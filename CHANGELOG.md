@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.25] - 2026-11-30
+
+### Fixed
+
+- On the TS target, partially applying a standard function that a provider implements, such as `http.withRequestHeader "x-a" "1"` or `multipart.appendText "name" "value"`, no longer ends in a Defect (#1464). The call now returns a function that waits for the remaining arguments, as on the native target, and a bare reference such as `let step: String -> String -> Request -> … = http.withRequestHeader` is curried. This covers the multi-argument functions of `std/http`, `std/http/server`, `std/http/multipart`, `std/sse`, `std/websocket`, `std/fs`, `std/path`, `std/random`, `std/web/navigation`, `std/web/storage` and `std/web/file`. Calls with every argument are unchanged.
+
 ## [0.62.24] - 2026-11-30
 
 ### Added

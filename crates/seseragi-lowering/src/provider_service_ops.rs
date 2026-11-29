@@ -954,6 +954,81 @@ const OPERATIONS: &[RuntimeProviderServiceOperation] = &[
     sqlite_operation!("close", "database.close"),
 ];
 
+/// Source stages of standard operations whose runtime export takes those
+/// parameters positionally. A call with fewer arguments waits for the rest
+/// instead of calling the export early. Checked against the runtime exports
+/// and the standard interface by `multi_stage_standard_operations_*` below.
+const SOURCE_ARITIES: &[(&str, usize)] = &[
+    ("std/random::intBetween", 2),
+    ("std/path::join", 2),
+    ("std/path::child", 2),
+    ("std/fs::readChunks", 2),
+    ("std/fs::writeBytes", 3),
+    ("std/fs::writeTextUtf8", 3),
+    ("std/fs::writeChunks", 3),
+    ("std/fs::writeAtomic", 2),
+    ("std/fs::move", 2),
+    ("std/fs::withTemporaryDirectory", 2),
+    ("std/fs::withTemporaryFile", 2),
+    ("std/web/navigation::resolveUrl", 2),
+    ("std/web/navigation::withPathSegments", 2),
+    ("std/web/navigation::withQuery", 2),
+    ("std/web/navigation::withFragment", 2),
+    ("std/web/navigation::appendQuery", 3),
+    ("std/web/navigation::setQuery", 3),
+    ("std/web/navigation::removeQuery", 2),
+    ("std/web/navigation::queryValues", 2),
+    ("std/web/storage::get", 2),
+    ("std/web/storage::set", 3),
+    ("std/web/storage::remove", 2),
+    ("std/http::appendHeader", 3),
+    ("std/http::setHeader", 3),
+    ("std/http::removeHeader", 2),
+    ("std/http::headerValues", 2),
+    ("std/http::request", 2),
+    ("std/http::withRequestHeader", 3),
+    ("std/http::withoutRequestHeader", 2),
+    ("std/http::exchange", 2),
+    ("std/http::sendBytes", 3),
+    ("std/http::sendEmpty", 2),
+    ("std/http/server::requestHeaderValues", 2),
+    ("std/http/server::header", 2),
+    ("std/http/server::emptyResponse", 2),
+    ("std/http/server::bytesResponse", 3),
+    ("std/http/server::streamResponse", 3),
+    ("std/http/server::textResponse", 3),
+    ("std/http/server::jsonResponse", 3),
+    ("std/http/server::pureHandler", 1),
+    ("std/http/server::recoverHandler", 2),
+    ("std/http/multipart::appendText", 3),
+    ("std/http/multipart::appendBytes", 5),
+    ("std/http/multipart::appendBody", 5),
+    ("std/web/file::fromBytes", 2),
+    ("std/web/file::readBytes", 2),
+    ("std/sse::withEventName", 2),
+    ("std/sse::withId", 2),
+    ("std/sse::withRetryMillis", 2),
+    ("std/sse::withLastEventId", 2),
+    ("std/sse::events", 2),
+    ("std/sse::response", 2),
+    ("std/websocket::sendText", 2),
+    ("std/websocket::sendBytes", 2),
+    ("std/websocket::closeConnection", 3),
+    ("std/websocket::foldEvent", 4),
+];
+
+fn with_source_arity(
+    mut operation: RuntimeProviderServiceOperation,
+) -> RuntimeProviderServiceOperation {
+    if operation.source_arity.is_none() {
+        operation.source_arity = SOURCE_ARITIES
+            .iter()
+            .find(|(canonical, _)| *canonical == operation.canonical)
+            .map(|(_, arity)| *arity);
+    }
+    operation
+}
+
 pub(crate) fn runtime_provider_service_operation(
     canonical: &str,
 ) -> Option<RuntimeProviderServiceOperation> {
@@ -962,6 +1037,7 @@ pub(crate) fn runtime_provider_service_operation(
         .iter()
         .copied()
         .find(|operation| operation.canonical == canonical || operation.canonical == normalized)
+        .map(with_source_arity)
 }
 
 fn stable_package_operation_identity(canonical: &str) -> String {
@@ -1004,10 +1080,14 @@ pub(crate) fn runtime_provider_service_value_operation(
         return None;
     }
     let member = name.rsplit('.').next()?;
-    OPERATIONS.iter().copied().find(|operation| {
-        operation.runtime_feature.starts_with("http-client.method.")
-            && operation.canonical.rsplit_once("::").map(|(_, name)| name) == Some(member)
-    })
+    OPERATIONS
+        .iter()
+        .copied()
+        .find(|operation| {
+            operation.runtime_feature.starts_with("http-client.method.")
+                && operation.canonical.rsplit_once("::").map(|(_, name)| name) == Some(member)
+        })
+        .map(with_source_arity)
 }
 
 pub(crate) fn runtime_provider_service_operation_for_feature(
@@ -1017,12 +1097,122 @@ pub(crate) fn runtime_provider_service_operation_for_feature(
         .iter()
         .copied()
         .find(|operation| operation.runtime_feature == feature)
+        .map(with_source_arity)
 }
 use crate::CoreType;
 
 #[cfg(test)]
 mod tests {
     use super::runtime_provider_service_operation;
+
+    /// The number of parameters of `export function name(...)` in a runtime
+    /// TypeScript source, counting only top-level commas.
+    fn runtime_export_parameters(source: &str, name: &str) -> Option<usize> {
+        let start = source
+            .find(&format!("export function {name}<"))
+            .or_else(|| source.find(&format!("export function {name}(")))?;
+        let bytes = source.as_bytes();
+        let mut index = start + "export function ".len() + name.len();
+        if bytes[index] == b'<' {
+            let mut depth = 0;
+            loop {
+                match bytes[index] {
+                    b'<' => depth += 1,
+                    b'>' if bytes[index - 1] != b'=' => depth -= 1,
+                    _ => {}
+                }
+                index += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+        assert_eq!(bytes[index], b'(', "{name}");
+        let open = index + 1;
+        let mut depth = 1;
+        let mut commas = 0;
+        index = open;
+        while depth > 0 {
+            match bytes[index] {
+                b'(' | b'[' | b'{' | b'<' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                b'>' if bytes[index - 1] != b'=' => depth -= 1,
+                b',' if depth == 1 => commas += 1,
+                _ => {}
+            }
+            index += 1;
+        }
+        let parameters = source[open..index - 1].trim();
+        Some(if parameters.is_empty() {
+            0
+        } else if parameters.ends_with(',') {
+            commas
+        } else {
+            commas + 1
+        })
+    }
+
+    #[test]
+    fn multi_stage_standard_operations_take_their_source_stages_from_the_runtime_export() {
+        use seseragi_syntax::InterfaceType;
+
+        let runtime = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../runtime/ts/src");
+        let mut certified = 0;
+        for operation in super::OPERATIONS {
+            let operation = runtime_provider_service_operation(operation.canonical).unwrap();
+            let Some((module, _)) = operation.canonical.rsplit_once("::") else {
+                continue;
+            };
+            let Some(target) = seseragi_project::standard_module_target(module) else {
+                continue;
+            };
+            let export = target
+                .interface()
+                .exports
+                .iter()
+                .find(|export| export.symbol == operation.canonical)
+                .unwrap();
+            let mut remaining = &export.scheme.type_ref;
+            let mut stages = 0;
+            while let InterfaceType::Function { result, .. } = remaining {
+                stages += 1;
+                remaining = result;
+            }
+            // A call with fewer arguments than the runtime export takes must
+            // wait for the rest, so every multi-stage source has its arity.
+            if stages < 2 || !export.scheme.constraints.is_empty() {
+                continue;
+            }
+            // The runtime subpath names its TypeScript source file.
+            let (_, file) = operation.module.rsplit_once('/').unwrap();
+            let source = std::fs::read_to_string(runtime.join(format!("{file}.ts")))
+                .unwrap_or_else(|error| panic!("{file}: {error}"));
+            let parameters = runtime_export_parameters(&source, operation.export_name)
+                .unwrap_or_else(|| panic!("{} has no runtime export", operation.canonical));
+            assert!(parameters <= stages, "{}", operation.canonical);
+            assert_eq!(
+                operation.source_arity,
+                Some(parameters),
+                "{}",
+                operation.canonical
+            );
+            certified += 1;
+        }
+        assert!(certified > 60, "{certified}");
+    }
+
+    #[test]
+    fn source_arities_name_existing_operations_once() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (canonical, _) in super::SOURCE_ARITIES {
+            assert!(seen.insert(*canonical), "{canonical}");
+            let operation = super::OPERATIONS
+                .iter()
+                .find(|operation| operation.canonical == *canonical)
+                .unwrap_or_else(|| panic!("{canonical}"));
+            assert!(operation.source_arity.is_none(), "{canonical}");
+        }
+    }
 
     #[test]
     fn non_empty_list_source_stages_match_the_standard_interface() {
