@@ -5,11 +5,6 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 154,
-      "end": 196
-    },
-    {
-      "source": "main.ssrg",
       "start": 160,
       "end": 173
     },
@@ -128,66 +123,48 @@
                 "name": "current"
               },
               "elseBranch": {
-                "kind": "runtime-call",
-                "callee": "$ssrg$atSource",
+                "kind": "call",
+                "callee": "loop",
                 "arguments": [
                   {
+                    "kind": "runtime-call",
+                    "callee": "_ssrg_int_subtract",
+                    "arguments": [
+                      {
+                        "kind": "identifier",
+                        "name": "remaining"
+                      },
+                      {
+                        "kind": "number",
+                        "value": "1"
+                      },
+                      {
+                        "kind": "identifier",
+                        "name": "$ssrg$source160"
+                      }
+                    ]
+                  },
+                  {
                     "kind": "identifier",
-                    "name": "$ssrg$source154"
+                    "name": "next"
                   },
                   {
-                    "kind": "lambda",
-                    "parameter": "",
-                    "body": {
-                      "kind": "call",
-                      "callee": "loop",
-                      "arguments": [
-                        {
-                          "kind": "runtime-call",
-                          "callee": "_ssrg_int_subtract",
-                          "arguments": [
-                            {
-                              "kind": "identifier",
-                              "name": "remaining"
-                            },
-                            {
-                              "kind": "number",
-                              "value": "1"
-                            },
-                            {
-                              "kind": "identifier",
-                              "name": "$ssrg$source160"
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "identifier",
-                          "name": "next"
-                        },
-                        {
-                          "kind": "runtime-call",
-                          "callee": "_ssrg_int_add",
-                          "arguments": [
-                            {
-                              "kind": "identifier",
-                              "name": "current"
-                            },
-                            {
-                              "kind": "identifier",
-                              "name": "next"
-                            },
-                            {
-                              "kind": "identifier",
-                              "name": "$ssrg$source181"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "kind": "boolean",
-                    "value": false
+                    "kind": "runtime-call",
+                    "callee": "_ssrg_int_add",
+                    "arguments": [
+                      {
+                        "kind": "identifier",
+                        "name": "current"
+                      },
+                      {
+                        "kind": "identifier",
+                        "name": "next"
+                      },
+                      {
+                        "kind": "identifier",
+                        "name": "$ssrg$source181"
+                      }
+                    ]
                   }
                 ]
               }

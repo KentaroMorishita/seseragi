@@ -394,10 +394,11 @@ fn foreign_result_proof_follows_import_aliases_and_reexports() {
             "selected",
         ),
         (
-            "import * as foreign from \"./foreign\"",
-            "foreign.choose",
+            // `foreign` is a keyword, so it cannot name the namespace (#1446).
+            "import * as host from \"./foreign\"",
+            "host.choose",
             "fixture/proof::foreign",
-            "foreign$member$choose",
+            "host$member$choose",
         ),
         (
             "import {again as selected} from \"./facade\"",

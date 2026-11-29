@@ -2928,7 +2928,7 @@ fn lower_core_statement_to_typescript(
                     .filter(|parameter| parameter.is_constructor())
                     .map(|parameter| parameter.name.clone())
                     .collect::<Vec<_>>();
-                TypeScriptStatement::LocalFunction {
+                let mut statement = TypeScriptStatement::LocalFunction {
                     initializer_in_outer_scope,
                     rec_group,
                     return_type: return_type
@@ -2965,7 +2965,22 @@ fn lower_core_statement_to_typescript(
                         .collect::<Lowered<Vec<_>>>()?,
                     body: lower_core_expr_to_typescript(body, imported_values, imported_types)?,
                     origin,
+                };
+                if let TypeScriptStatement::LocalFunction {
+                    initializer_in_outer_scope: false,
+                    name,
+                    constraints,
+                    parameters,
+                    body,
+                    ..
+                } = &mut statement
+                {
+                    let arity = parameters.len() + constraints.len();
+                    crate::self_tail_sources::elide_self_tail_step_sources(
+                        body, name, parameters, arity,
+                    );
                 }
+                statement
             }
         })
     })()

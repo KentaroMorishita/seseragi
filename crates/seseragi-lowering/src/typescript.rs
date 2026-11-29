@@ -1182,6 +1182,24 @@ pub fn lower_core_module_to_typescript_ir_with_options(
         bindings,
         functions,
     };
+    for TypeScriptFunction::ConstFunction {
+        is_effect,
+        scalar_tail_loop,
+        name,
+        constraints,
+        parameters,
+        body,
+        ..
+    } in &mut typescript.functions
+    {
+        // An effect fn defers its self calls to the Effect machine, and the
+        // scalar loop keeps a frame around each argument instead.
+        if !*is_effect && !*scalar_tail_loop {
+            let arity = parameters.len() + constraints.len();
+            crate::self_tail_sources::elide_self_tail_step_sources(body, name, parameters, arity);
+        }
+    }
+    crate::self_tail_sources::retain_referenced_runtime_sources(&mut typescript);
     fn codecs(members: &mut [TypeScriptForeignMember]) {
         for member in members {
             member

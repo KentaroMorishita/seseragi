@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.62.22] - 2026-11-29
+
+### Fixed
+
+- Generated TypeScript no longer declares a `$ssrg$source` constant that nothing uses. Since 0.62.19, a self-recursive tail call that runs as a loop step has no source frame of its own; the frame is now removed from the TypeScript IR too, so `runtime_sources` lists only the frames the output declares and uses.
+- A field that a `std/web/svg` tag does not declare, written in the record literal passed to that tag, such as `svg.rect { widht: 3.0 }`, now gets the `SES-L0101` warning with a spelling suggestion, as HTML tags already do (#1442). Before, such a field was dropped without any diagnostic. A record passed on through a variable or parameter is still accepted by width subtyping.
+
+### Added
+
+- SVG props now include `style`, which the renderers already wrote, `strokeDasharray` on every tag, and `fontSize`, `fontWeight` and `letterSpacing` on `svg.text` (#1442). The TS and native renderers write them as `stroke-dasharray`, `font-size`, `font-weight` and `letter-spacing`, so the labels and dashed lines that the `html-components` and `project-flow-app` examples already declared are now drawn.
+
 ## [0.62.21] - 2026-11-29
 
 ### Fixed
