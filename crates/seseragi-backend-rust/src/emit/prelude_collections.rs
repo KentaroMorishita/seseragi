@@ -195,7 +195,11 @@ impl Backend<'_> {
         Ok(())
     }
 
-    fn validate_prelude_reducible(&self, selected: &CoreCallEvidence, scope: &Scope) -> Result<()> {
+    pub(super) fn validate_prelude_reducible(
+        &self,
+        selected: &CoreCallEvidence,
+        scope: &Scope,
+    ) -> Result<()> {
         let arguments = selected
             .constraint
             .arguments

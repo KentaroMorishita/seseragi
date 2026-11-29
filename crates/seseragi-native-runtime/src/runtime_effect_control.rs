@@ -141,6 +141,96 @@ pub fn native_effect_control(name: &str, dictionaries: Vec<V>, arguments: Vec<V>
                 .unwrap_or_else(|_| panic!("Rust ABI: race source arity"));
             native_race(left, right)
         }
+        "std/effect::NonPositiveParallelism" => {
+            V::adt("std/effect::NonPositiveParallelism", arguments[0].clone())
+        }
+        "std/effect::parallelism" => {
+            assert!(dictionaries.is_empty());
+            let value = native_effect_int(&arguments[0]);
+            if value > 0 {
+                V::adt(
+                    "std/prelude::Right",
+                    V::adt("std/effect::Parallelism", V::Int(value)),
+                )
+            } else {
+                V::adt(
+                    "std/prelude::Left",
+                    V::adt("std/effect::NonPositiveParallelism", V::Int(value)),
+                )
+            }
+        }
+        "std/effect::unboundedParallelism" => {
+            assert!(dictionaries.is_empty());
+            V::adt("std/effect::Parallelism", V::Int(i64::MAX))
+        }
+        "std/effect::parallel" => {
+            assert!(dictionaries.is_empty());
+            let [effects]: [V; 1] = arguments
+                .try_into()
+                .unwrap_or_else(|_| panic!("Rust ABI: parallel source arity"));
+            V::effect(
+                Instruction::Defer,
+                vec![V::fun(vec![effects], |c, _| {
+                    let V::Array(effects) = &c[0] else {
+                        panic!("Rust ABI: parallel requires an Array")
+                    };
+                    native_traverse_parallel(
+                        i64::MAX,
+                        V::fun(vec![], |_, effect| effect),
+                        effects.get().clone(),
+                        false,
+                    )
+                })],
+            )
+        }
+        "std/effect::forEachParallel" | "std/effect::traverseParallel" => {
+            let [reducible]: [V; 1] = dictionaries
+                .try_into()
+                .unwrap_or_else(|_| panic!("Rust ABI: {name} Reducible"));
+            let [concurrency, action, values]: [V; 3] = arguments
+                .try_into()
+                .unwrap_or_else(|_| panic!("Rust ABI: {name} source arity"));
+            assert!(
+                concurrency.tagged("std/effect::Parallelism"),
+                "Rust ABI: {name} Parallelism"
+            );
+            V::effect(
+                Instruction::Defer,
+                vec![V::fun(
+                    vec![
+                        reducible,
+                        concurrency.payload(),
+                        action,
+                        values,
+                        V::Bool(name == "std/effect::forEachParallel"),
+                    ],
+                    |c, _| {
+                        // The values are collected when the Effect runs, as in TS.
+                        let prepend = V::fun(vec![], |_, items| {
+                            V::fun(vec![items], |c, value| V::list_cons(value, c[0].clone()))
+                        });
+                        let mut cursor = c[0]
+                            .field("reduce")
+                            .apply(V::ListEmpty)
+                            .apply(prepend)
+                            .apply(c[3].clone());
+                        let mut items = Vec::new();
+                        while let Some(cell) = cursor.list_cell() {
+                            items.push(cell.head.clone());
+                            let tail = cell.tail.clone();
+                            cursor = tail;
+                        }
+                        items.reverse();
+                        native_traverse_parallel(
+                            native_effect_int(&c[1]),
+                            c[2].clone(),
+                            items,
+                            c[4].boolean(),
+                        )
+                    },
+                )],
+            )
+        }
         _ => panic!("Rust ABI: unsupported Effect control {name}"),
     }
 }
@@ -614,6 +704,90 @@ mod effect_control_tests {
         drop(owned);
         finish();
     }
+
+    fn array(values: Vec<V>) -> V {
+        V::Array(Shared::new(values))
+    }
+
+    #[test]
+    fn parallel_keeps_input_order_and_the_lowest_failure_of_one_turn() {
+        enable_cycle_collection();
+        let all = operation(
+            "std/effect::parallel",
+            vec![array(vec![
+                succeed(V::Int(1)),
+                succeed(V::Int(2)),
+                succeed(V::Int(3)),
+            ])],
+        );
+        // A cold Effect: each run starts its Fibers again.
+        for _ in 0..2 {
+            let result = NativeContext::default().root(all.clone()).ok().unwrap();
+            assert_eq!(result.render(), "[1, 2, 3]");
+        }
+        let failing = operation(
+            "std/effect::parallel",
+            vec![array(vec![
+                succeed(V::Int(1)),
+                native_operation("effect.fail", vec![V::Int(8)]),
+                native_operation("effect.fail", vec![V::Int(9)]),
+            ])],
+        );
+        let Err(NativeExit::Failure(failure)) = NativeContext::default().root(failing) else {
+            panic!("parallel failure")
+        };
+        assert!(matches!(failure.value, V::Int(8)));
+        let empty = operation("std/effect::parallel", vec![array(vec![])]);
+        let result = NativeContext::default().root(empty).ok().unwrap();
+        assert_eq!(result.render(), "[]");
+        drop((all, result));
+        finish();
+    }
+
+    #[test]
+    fn a_parallel_limit_bounds_the_running_fibers_and_leaves_none_behind() {
+        enable_cycle_collection();
+        let running = V::reference(V::Int(0));
+        let peak = V::reference(V::Int(0));
+        // Each action counts itself in, yields so others may start, and out.
+        let action = V::fun(vec![running.clone(), peak.clone()], |c, value| {
+            let enter = V::leaf(vec![c[0].clone(), c[1].clone()], |c, _| {
+                let now = native_effect_int(&c[0].read_reference()) + 1;
+                c[0].write_reference(V::Int(now));
+                if now > native_effect_int(&c[1].read_reference()) {
+                    c[1].write_reference(V::Int(now));
+                }
+                Ok(V::Unit)
+            });
+            let leave = V::leaf(vec![c[0].clone(), value], |c, _| {
+                let now = native_effect_int(&c[0].read_reference()) - 1;
+                c[0].write_reference(V::Int(now));
+                Ok(c[1].clone())
+            });
+            native_effect_then(
+                enter,
+                native_effect_then(
+                    native_operation("std/effect::yieldNow", vec![V::Unit]),
+                    leave,
+                ),
+            )
+        });
+        let values = (0..7).map(V::Int).collect::<Vec<_>>();
+        for (limit, expected) in [(2, 2), (i64::MAX, 7)] {
+            peak.write_reference(V::Int(0));
+            let plan = native_traverse_parallel(limit, action.clone(), values.clone(), false);
+            let mut context = NativeContext::default();
+            let result = context.root(plan).ok().unwrap();
+            assert_eq!(result.render(), "[0, 1, 2, 3, 4, 5, 6]");
+            assert!(matches!(peak.read_reference(), V::Int(found) if found == expected));
+            assert!(matches!(running.read_reference(), V::Int(0)));
+            assert!(context.scopes.iter().all(|scope| scope.children.is_empty()));
+        }
+        assert!(operation("std/effect::parallelism", vec![V::Int(0)]).tagged("std/prelude::Left"));
+        assert!(operation("std/effect::parallelism", vec![V::Int(3)]).tagged("std/prelude::Right"));
+        drop((running, peak, action, values));
+        finish();
+    }
 }
 
 fn native_effect_then(first: V, next: V) -> V {
@@ -681,6 +855,270 @@ fn native_race_fibers(left: V, right: V) -> V {
                 }),
             )
         }),
+    )
+}
+
+// The state of one parallel traversal run. Every slot starts empty, holds
+// its Fiber while it runs and its result once it succeeded.
+const PARALLEL_ACTION: usize = 0;
+const PARALLEL_VALUES: usize = 1;
+const PARALLEL_SLOTS: usize = 2;
+// The indices of the Fibers that ended, in the order they ended.
+const PARALLEL_FINISHED: usize = 3;
+// The Deferred the traversal waits on, or Unit while it does not wait.
+const PARALLEL_WAKE: usize = 4;
+const PARALLEL_NEXT: usize = 5;
+const PARALLEL_ACTIVE: usize = 6;
+const PARALLEL_LIMIT: usize = 7;
+const PARALLEL_UNIT: usize = 8;
+
+fn native_parallel_part(state: &V, part: usize) -> V {
+    let V::Tuple(parts) = state else {
+        panic!("Rust ABI: parallel state")
+    };
+    parts.get()[part].clone()
+}
+
+fn native_parallel_slot(state: &V, index: i64) -> V {
+    let V::Array(slots) = native_parallel_part(state, PARALLEL_SLOTS) else {
+        panic!("Rust ABI: parallel slots")
+    };
+    slots.get()[index as usize].clone()
+}
+
+fn native_parallel_count(state: &V, part: usize) -> i64 {
+    native_effect_int(&native_parallel_part(state, part).read_reference())
+}
+
+// Runs `action` on every value as its own Fiber, at most `limit` at a time,
+// starting them in input order. The results keep the input order. When some
+// Fibers end in the same scheduler turn, the failure of the lowest input
+// index wins, and a cancelled Fiber cancels the traversal only when none of
+// them failed. A failure, a Defect or the traversal's own cancellation
+// cancels the Fibers still running, and their finalizers finish before it
+// ends, because the traversal closes its own scope.
+fn native_traverse_parallel(limit: i64, action: V, values: Vec<V>, unit: bool) -> V {
+    let slots = values.iter().map(|_| V::reference(V::Unit)).collect();
+    let state = V::Tuple(Shared::new(vec![
+        action,
+        V::Array(Shared::new(values)),
+        V::Array(Shared::new(slots)),
+        V::reference(V::Array(Shared::new(vec![]))),
+        V::reference(V::Unit),
+        V::reference(V::Int(0)),
+        V::reference(V::Int(0)),
+        V::Int(limit),
+        V::Bool(unit),
+    ]));
+    native_operation("std/effect::scoped", vec![native_parallel_step(state)])
+}
+
+// Starts Fibers up to the limit, then waits for one to end.
+fn native_parallel_step(state: V) -> V {
+    V::effect(
+        Instruction::Defer,
+        vec![V::fun(vec![state], |c, _| {
+            let state = &c[0];
+            let next = native_parallel_count(state, PARALLEL_NEXT);
+            let active = native_parallel_count(state, PARALLEL_ACTIVE);
+            let V::Array(values) = native_parallel_part(state, PARALLEL_VALUES) else {
+                panic!("Rust ABI: parallel values")
+            };
+            let limit = native_effect_int(&native_parallel_part(state, PARALLEL_LIMIT));
+            let remaining = values.get().len() as i64 - next;
+            let count = remaining.min(limit - active);
+            if count > 0 {
+                native_parallel_part(state, PARALLEL_NEXT).write_reference(V::Int(next + count));
+                native_parallel_part(state, PARALLEL_ACTIVE)
+                    .write_reference(V::Int(active + count));
+                let action = native_parallel_part(state, PARALLEL_ACTION);
+                let children = (next..next + count)
+                    .map(|index| {
+                        let effect = action.apply(values.get()[index as usize].clone());
+                        native_parallel_child(effect, state.clone(), index)
+                    })
+                    .collect();
+                // All of them start in one turn, as TS starts them at once.
+                return V::bind(
+                    V::effect(
+                        Instruction::Concurrent(ConcurrentOperation::ForkAll),
+                        vec![V::Array(Shared::new(children))],
+                    ),
+                    V::fun(vec![state.clone(), V::Int(next)], |c, fibers| {
+                        let V::Array(fibers) = fibers else {
+                            panic!("Rust ABI: ForkAll result")
+                        };
+                        let first = native_effect_int(&c[1]);
+                        for (offset, fiber) in fibers.get().iter().enumerate() {
+                            native_parallel_slot(&c[0], first + offset as i64)
+                                .write_reference(fiber.clone());
+                        }
+                        native_parallel_step(c[0].clone())
+                    }),
+                );
+            }
+            if active == 0 {
+                if native_parallel_part(state, PARALLEL_UNIT).boolean() {
+                    return native_operation("effect.succeed", vec![V::Unit]);
+                }
+                let V::Array(slots) = native_parallel_part(state, PARALLEL_SLOTS) else {
+                    panic!("Rust ABI: parallel slots")
+                };
+                let results = slots.get().iter().map(V::read_reference).collect();
+                return native_operation("effect.succeed", vec![V::Array(Shared::new(results))]);
+            }
+            V::bind(
+                native_operation("std/deferred::make", vec![V::Unit]),
+                V::fun(vec![state.clone()], |c, wake| {
+                    // A Fiber that ends from now on completes `wake`, so one
+                    // that ends before the wait below starts is not missed.
+                    native_parallel_part(&c[0], PARALLEL_WAKE).write_reference(wake.clone());
+                    let V::Array(finished) =
+                        native_parallel_part(&c[0], PARALLEL_FINISHED).read_reference()
+                    else {
+                        panic!("Rust ABI: parallel finished")
+                    };
+                    if !finished.get().is_empty() {
+                        return native_parallel_settle(c[0].clone());
+                    }
+                    V::bind(
+                        native_operation("std/deferred::await", vec![wake]),
+                        V::fun(vec![c[0].clone()], |c, _| {
+                            native_parallel_settle(c[0].clone())
+                        }),
+                    )
+                }),
+            )
+        })],
+    )
+}
+
+// `effect`, which records `index` as ended and wakes the traversal when it
+// ends in any way, after its own finalizers.
+fn native_parallel_child(effect: V, state: V, index: i64) -> V {
+    let signal = V::fun(vec![state, V::Int(index)], |c, _| {
+        V::bind(
+            V::leaf(vec![c[0].clone(), c[1].clone()], |c, _| {
+                let finished = native_parallel_part(&c[0], PARALLEL_FINISHED);
+                let V::Array(indices) = finished.read_reference() else {
+                    panic!("Rust ABI: parallel finished")
+                };
+                let mut indices = indices.get().clone();
+                indices.push(c[1].clone());
+                finished.write_reference(V::Array(Shared::new(indices)));
+                Ok(native_parallel_part(&c[0], PARALLEL_WAKE).read_reference())
+            }),
+            V::fun(vec![], |_, wake| {
+                if matches!(wake, V::Unit) {
+                    return native_operation("effect.succeed", vec![V::Unit]);
+                }
+                native_effect_then(
+                    native_operation("std/deferred::succeed", vec![V::Unit, wake]),
+                    native_operation("effect.succeed", vec![V::Unit]),
+                )
+            }),
+        )
+    });
+    native_operation(
+        "std/effect::scoped",
+        vec![native_effect_then(
+            native_operation(
+                "std/effect::acquireRelease",
+                vec![native_operation("effect.succeed", vec![V::Unit]), signal],
+            ),
+            effect,
+        )],
+    )
+}
+
+// Takes the Fibers that ended, in input order, and waits for their exits.
+fn native_parallel_settle(state: V) -> V {
+    V::effect(
+        Instruction::Defer,
+        vec![V::fun(vec![state], |c, _| {
+            let state = &c[0];
+            let finished = native_parallel_part(state, PARALLEL_FINISHED);
+            let V::Array(indices) = finished.read_reference() else {
+                panic!("Rust ABI: parallel finished")
+            };
+            let mut indices = indices
+                .get()
+                .iter()
+                .map(native_effect_int)
+                .collect::<Vec<_>>();
+            indices.sort_unstable();
+            finished.write_reference(V::Array(Shared::new(vec![])));
+            native_parallel_part(state, PARALLEL_WAKE).write_reference(V::Unit);
+            let indices = indices.into_iter().map(V::Int).collect();
+            native_parallel_collect(vec![
+                state.clone(),
+                V::Array(Shared::new(indices)),
+                V::Int(0),
+                V::adt("std/prelude::Nothing", V::Unit),
+                V::Bool(false),
+            ])
+        })],
+    )
+}
+
+// Waits for the exit of each ended Fiber from `position` on. A failure ends
+// the traversal with the first failure; otherwise a cancelled Fiber cancels
+// it; otherwise the results are stored and more Fibers start.
+fn native_parallel_collect(parts: Vec<V>) -> V {
+    let [state, indices, position, failure, cancelled]: [V; 5] = parts
+        .try_into()
+        .unwrap_or_else(|_| panic!("Rust ABI: parallel collect"));
+    let V::Array(list) = &indices else {
+        panic!("Rust ABI: parallel indices")
+    };
+    let position_value = native_effect_int(&position) as usize;
+    if position_value == list.get().len() {
+        if failure.tagged("std/prelude::Just") {
+            return native_operation("effect.fail", vec![failure.payload()]);
+        }
+        if cancelled.boolean() {
+            return V::leaf(vec![], |_, context| {
+                context.cancelled = true;
+                Err(NativeExit::Cancelled)
+            });
+        }
+        let active = native_parallel_count(&state, PARALLEL_ACTIVE);
+        native_parallel_part(&state, PARALLEL_ACTIVE)
+            .write_reference(V::Int(active - list.get().len() as i64));
+        return native_parallel_step(state);
+    }
+    let index = native_effect_int(&list.get()[position_value]);
+    let fiber = native_parallel_slot(&state, index).read_reference();
+    V::bind(
+        native_operation("std/effect::await", vec![fiber]),
+        V::fun(
+            vec![state, indices, position, failure, cancelled, V::Int(index)],
+            |c, exit| {
+                let mut failure = c[3].clone();
+                let mut cancelled = c[4].clone();
+                if exit.tagged("std/effect::FiberSucceeded") {
+                    native_parallel_slot(&c[0], native_effect_int(&c[5]))
+                        .write_reference(exit.payload());
+                } else if exit.tagged("std/effect::FiberFailed") {
+                    if !failure.tagged("std/prelude::Just") {
+                        failure = V::adt("std/prelude::Just", exit.payload());
+                    }
+                } else {
+                    assert!(
+                        exit.tagged("std/effect::FiberCancelled"),
+                        "Rust ABI: parallel FiberExit"
+                    );
+                    cancelled = V::Bool(true);
+                }
+                native_parallel_collect(vec![
+                    c[0].clone(),
+                    c[1].clone(),
+                    V::Int(native_effect_int(&c[2]) + 1),
+                    failure,
+                    cancelled,
+                ])
+            },
+        ),
     )
 }
 

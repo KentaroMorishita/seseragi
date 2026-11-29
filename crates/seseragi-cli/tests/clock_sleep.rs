@@ -474,6 +474,13 @@ fn race_and_timeout_boundaries_and_user_schedules_match_the_ts_target() {
 }
 
 #[test]
+fn parallel_traversals_match_the_ts_target() {
+    // Result order, the concurrency limit, the failure that wins in one turn,
+    // finalizers of cancelled Fibers and collections other than Array.
+    compare_clock_fixture("effect-parallel", CLOCK_PROVIDER, false);
+}
+
+#[test]
 fn temporal_controls_without_a_clock_provider_are_refused_at_their_call() {
     let scratch = Scratch::new();
     let source = scratch.0.join("main.ssrg");

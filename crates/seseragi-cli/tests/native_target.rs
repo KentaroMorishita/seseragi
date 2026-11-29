@@ -446,8 +446,9 @@ fn native_reports_type_and_backend_errors_like_the_ts_target() {
     fs::write(
         root.join("backend.ssrg"),
         concat!(
-            "import * as effects from \"std/effect\"\n",
-            "pub effect fn main -> Array<Int> = effects.parallel [effects.succeed 1]\n",
+            "import * as ws from \"std/websocket\"\n",
+            "pub let saved: ws.WebSocketConnection -> String = ws.selectedProtocol\n",
+            "pub fn main -> Int = 1\n",
         ),
     )
     .unwrap();
@@ -456,12 +457,12 @@ fn native_reports_type_and_backend_errors_like_the_ts_target() {
     let text = String::from_utf8_lossy(&native.stderr);
     assert!(
         text.starts_with(
-            "backend.ssrg:2:36: error[SES-RUST-0001]: The target cannot compile this code\n  | pub effect fn main"
+            "backend.ssrg:2:51: error[SES-RUST-0001]: The target cannot compile this code\n  | pub let saved"
         ),
         "{text}"
     );
     assert!(
-        text.contains("\n  |                                    ^"),
+        text.contains(&format!("\n  |{}^", " ".repeat(51))),
         "{text}"
     );
     assert!(!text.contains("seseragi:"), "{text}");

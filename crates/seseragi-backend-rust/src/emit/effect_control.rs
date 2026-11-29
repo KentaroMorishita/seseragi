@@ -8,13 +8,19 @@ fn arity(name: &str) -> Option<usize> {
         | "std/effect::NegativeRecurrences"
         | "std/effect::schedule"
         | "std/effect::recurs"
-        | "std/effect::whileInput" => Some(1),
+        | "std/effect::whileInput"
+        | "std/effect::NonPositiveParallelism"
+        | "std/effect::parallelism"
+        | "std/effect::unboundedParallelism"
+        | "std/effect::parallel" => Some(1),
         "std/effect::spaced" | "std/effect::retry" | "std/effect::repeat" => Some(2),
         "std/effect::fromMaybe"
         | "std/effect::forEachUntil"
         | "std/effect::race"
         | "std/effect::timeout" => Some(2),
-        "std/effect::timeoutFail" => Some(3),
+        "std/effect::timeoutFail"
+        | "std/effect::forEachParallel"
+        | "std/effect::traverseParallel" => Some(3),
         _ => None,
     }
 }
@@ -33,6 +39,15 @@ fn function(parameters: &[CoreType], result: CoreType) -> CoreType {
             result: Box::new(result),
         })
 }
+/// Effect control operations that run Fibers and keep their state in Refs,
+/// which need the tracked heap.
+fn uses_fibers(name: &str) -> bool {
+    matches!(
+        name,
+        "std/effect::parallel" | "std/effect::forEachParallel" | "std/effect::traverseParallel"
+    )
+}
+
 /// Effect control operations that wait on the native Clock.
 fn uses_clock(name: &str) -> bool {
     matches!(
@@ -338,9 +353,93 @@ impl Backend<'_> {
                 }
                 parameters[0].clone()
             }
+            "std/effect::NonPositiveParallelism" => {
+                if parameters[0] != named("std/prelude::Int", vec![]) {
+                    return Err("Rust backend: NonPositiveParallelism requires an Int".into());
+                }
+                named("std/effect::ParallelismError", vec![])
+            }
+            "std/effect::parallelism" => {
+                if parameters[0] != named("std/prelude::Int", vec![]) {
+                    return Err("Rust backend: parallelism requires an Int".into());
+                }
+                named(
+                    "std/prelude::Either",
+                    vec![
+                        named("std/effect::ParallelismError", vec![]),
+                        named("std/effect::Parallelism", vec![]),
+                    ],
+                )
+            }
+            "std/effect::unboundedParallelism" => {
+                if parameters[0] != named("std/prelude::Unit", vec![]) {
+                    return Err("Rust backend: unboundedParallelism requires Unit".into());
+                }
+                named("std/effect::Parallelism", vec![])
+            }
+            "std/effect::parallel" => {
+                let CoreType::Named { name, arguments } = &parameters[0] else {
+                    return Err("Rust backend: parallel requires an Array of Effects".into());
+                };
+                if name != "std/prelude::Array" || arguments.len() != 1 {
+                    return Err("Rust backend: parallel requires an Array of Effects".into());
+                }
+                let slots = effect_arguments(&arguments[0])?;
+                named(
+                    "std/prelude::Effect",
+                    vec![
+                        slots[0].clone(),
+                        slots[1].clone(),
+                        named("std/prelude::Array", vec![slots[2].clone()]),
+                    ],
+                )
+            }
+            "std/effect::forEachParallel" | "std/effect::traverseParallel" => {
+                let [selected] = evidence else {
+                    return Err(
+                        "Rust backend: parallel traversal requires selected Reducible".into(),
+                    );
+                };
+                self.validate_prelude_reducible(selected, scope)?;
+                let CoreType::Function { parameter, result } = &parameters[1] else {
+                    return Err("Rust backend: parallel traversal requires an action".into());
+                };
+                let slots = effect_arguments(result)?;
+                if parameters[0] != named("std/effect::Parallelism", vec![])
+                    || self.local_canonical_type(&selected.constraint.arguments[0], scope)?
+                        != parameters[2]
+                    || self.local_canonical_type(&selected.constraint.arguments[1], scope)?
+                        != **parameter
+                    || (name == "std/effect::forEachParallel"
+                        && slots[2] != named("std/prelude::Unit", vec![]))
+                {
+                    return Err(
+                        "Rust backend: parallel traversal Parallelism, source or element mismatch"
+                            .into(),
+                    );
+                }
+                named(
+                    "std/prelude::Effect",
+                    vec![
+                        slots[0].clone(),
+                        slots[1].clone(),
+                        if name == "std/effect::forEachParallel" {
+                            named("std/prelude::Unit", vec![])
+                        } else {
+                            named("std/prelude::Array", vec![slots[2].clone()])
+                        },
+                    ],
+                )
+            }
             _ => unreachable!(),
         };
-        if name != "std/effect::forEachUntil" && !evidence.is_empty() {
+        if !matches!(
+            name,
+            "std/effect::forEachUntil"
+                | "std/effect::forEachParallel"
+                | "std/effect::traverseParallel"
+        ) && !evidence.is_empty()
+        {
             return Err("Rust backend: unexpected Effect control dictionary".into());
         }
         // Requirement rows are records, which list fields in any order.
@@ -399,6 +498,10 @@ impl Backend<'_> {
             self.require_clock("std/clock::sleep", origin)?;
         }
         self.capabilities.insert("effect-sync".into());
+        if uses_fibers(name) {
+            self.capabilities
+                .extend(["fiber".into(), "deferred".into(), "ref".into()]);
+        }
         Ok(Some(
             self.effect_control_callable(name, arity, evidence, scope)?,
         ))
@@ -498,6 +601,10 @@ impl Backend<'_> {
             self.require_clock("std/clock::sleep", core_expr_origin(expr))?;
         }
         self.capabilities.insert("effect-sync".into());
+        if uses_fibers(name) {
+            self.capabilities
+                .extend(["fiber".into(), "deferred".into(), "ref".into()]);
+        }
         if arguments.len() == arity {
             self.direct_calls += 1;
             let dictionaries = self.evidence(evidence, scope)?;
