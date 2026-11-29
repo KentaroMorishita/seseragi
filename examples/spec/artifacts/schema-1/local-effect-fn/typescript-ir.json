@@ -45,11 +45,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 400,
-      "end": 413
-    },
-    {
-      "source": "main.ssrg",
       "start": 407,
       "end": 412
     },
@@ -815,44 +810,26 @@
                           ]
                         },
                         "elseBranch": {
-                          "kind": "runtime-call",
-                          "callee": "$ssrg$atSource",
+                          "kind": "call",
+                          "callee": "count",
                           "arguments": [
                             {
-                              "kind": "identifier",
-                              "name": "$ssrg$source400"
-                            },
-                            {
-                              "kind": "lambda",
-                              "parameter": "",
-                              "body": {
-                                "kind": "call",
-                                "callee": "count",
-                                "arguments": [
-                                  {
-                                    "kind": "runtime-call",
-                                    "callee": "_ssrg_int_subtract",
-                                    "arguments": [
-                                      {
-                                        "kind": "identifier",
-                                        "name": "n"
-                                      },
-                                      {
-                                        "kind": "number",
-                                        "value": "1"
-                                      },
-                                      {
-                                        "kind": "identifier",
-                                        "name": "$ssrg$source407"
-                                      }
-                                    ]
-                                  }
-                                ]
-                              }
-                            },
-                            {
-                              "kind": "boolean",
-                              "value": true
+                              "kind": "runtime-call",
+                              "callee": "_ssrg_int_subtract",
+                              "arguments": [
+                                {
+                                  "kind": "identifier",
+                                  "name": "n"
+                                },
+                                {
+                                  "kind": "number",
+                                  "value": "1"
+                                },
+                                {
+                                  "kind": "identifier",
+                                  "name": "$ssrg$source407"
+                                }
+                              ]
                             }
                           ]
                         }

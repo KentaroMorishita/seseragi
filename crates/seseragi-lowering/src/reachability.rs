@@ -382,7 +382,7 @@ fn types(value: &TypeScriptType, refs: &mut Names) {
         | TypeScriptType::Range => {}
     }
 }
-fn expression(value: &TypeScriptExpr) -> Names {
+pub(crate) fn expression(value: &TypeScriptExpr) -> Names {
     let mut refs = Names::new();
     match value {
         TypeScriptExpr::Identifier { name }
@@ -605,7 +605,7 @@ fn dictionary(value: &TypeScriptShowDictionaryReference, refs: &mut Names) {
         }
     }
 }
-fn instance_refs(instance: &TypeScriptInstance) -> Names {
+pub(crate) fn instance_refs(instance: &TypeScriptInstance) -> Names {
     let mut refs = Names::new();
     for argument in &instance.arguments {
         types(argument, &mut refs);

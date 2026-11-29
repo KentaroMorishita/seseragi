@@ -10,11 +10,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 550,
-      "end": 594
-    },
-    {
-      "source": "main.ssrg",
       "start": 566,
       "end": 593
     },
@@ -1092,58 +1087,40 @@
               }
             ],
             "value": {
-              "kind": "runtime-call",
-              "callee": "$ssrg$atSource",
+              "kind": "call",
+              "callee": "requireContext",
               "arguments": [
                 {
-                  "kind": "identifier",
-                  "name": "$ssrg$source550"
-                },
-                {
-                  "kind": "lambda",
-                  "parameter": "",
-                  "body": {
-                    "kind": "call",
-                    "callee": "requireContext",
-                    "arguments": [
-                      {
+                  "kind": "runtime-call",
+                  "callee": "$ssrg$atSource",
+                  "arguments": [
+                    {
+                      "kind": "identifier",
+                      "name": "$ssrg$source566"
+                    },
+                    {
+                      "kind": "lambda",
+                      "parameter": "",
+                      "body": {
                         "kind": "runtime-call",
-                        "callee": "$ssrg$atSource",
+                        "callee": "_ssrg_decimal_context",
                         "arguments": [
                           {
-                            "kind": "identifier",
-                            "name": "$ssrg$source566"
+                            "kind": "number",
+                            "value": "1"
                           },
                           {
-                            "kind": "lambda",
-                            "parameter": "",
-                            "body": {
-                              "kind": "runtime-call",
-                              "callee": "_ssrg_decimal_context",
-                              "arguments": [
-                                {
-                                  "kind": "number",
-                                  "value": "1"
-                                },
-                                {
-                                  "kind": "runtime-reference",
-                                  "name": "_ssrg_number_HalfEven"
-                                }
-                              ]
-                            }
-                          },
-                          {
-                            "kind": "boolean",
-                            "value": false
+                            "kind": "runtime-reference",
+                            "name": "_ssrg_number_HalfEven"
                           }
                         ]
                       }
-                    ]
-                  }
-                },
-                {
-                  "kind": "boolean",
-                  "value": false
+                    },
+                    {
+                      "kind": "boolean",
+                      "value": false
+                    }
+                  ]
                 }
               ]
             }

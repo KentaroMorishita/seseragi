@@ -1086,7 +1086,7 @@ fn render_function_body_with_return(
 }
 
 // Only calls in the scope of the original self binder enter the trampoline.
-fn statements_bind_name(statements: &[TypeScriptStatement], name: &str) -> bool {
+pub(crate) fn statements_bind_name(statements: &[TypeScriptStatement], name: &str) -> bool {
     statements.iter().any(|statement| match statement {
         TypeScriptStatement::PureLet { name: bound, .. }
         | TypeScriptStatement::Const { name: bound, .. }
@@ -1107,7 +1107,7 @@ fn defers_effect_self_tail_calls(
         && contains_direct_self_tail_call(body, name, parameters.len(), true)
 }
 
-fn contains_direct_self_tail_call(
+pub(crate) fn contains_direct_self_tail_call(
     expr: &TypeScriptExpr,
     self_name: &str,
     arity: usize,
@@ -1350,7 +1350,7 @@ fn statements_run_effects(statements: &[TypeScriptStatement]) -> bool {
     })
 }
 
-fn source_action(
+pub(crate) fn source_action(
     expr: &TypeScriptExpr,
 ) -> Option<(&str, &TypeScriptExpr, &TypeScriptExpr, &TypeScriptExpr)> {
     let TypeScriptExpr::RuntimeCall { callee, arguments } = expr else {

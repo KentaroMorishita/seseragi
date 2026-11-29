@@ -65,11 +65,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 649,
-      "end": 662
-    },
-    {
-      "source": "main.ssrg",
       "start": 656,
       "end": 661
     },
@@ -1089,44 +1084,26 @@
                     "name": "outer"
                   },
                   "elseBranch": {
-                    "kind": "runtime-call",
-                    "callee": "$ssrg$atSource",
+                    "kind": "call",
+                    "callee": "count",
                     "arguments": [
                       {
-                        "kind": "identifier",
-                        "name": "$ssrg$source649"
-                      },
-                      {
-                        "kind": "lambda",
-                        "parameter": "",
-                        "body": {
-                          "kind": "call",
-                          "callee": "count",
-                          "arguments": [
-                            {
-                              "kind": "runtime-call",
-                              "callee": "_ssrg_int_subtract",
-                              "arguments": [
-                                {
-                                  "kind": "identifier",
-                                  "name": "n"
-                                },
-                                {
-                                  "kind": "number",
-                                  "value": "1"
-                                },
-                                {
-                                  "kind": "identifier",
-                                  "name": "$ssrg$source656"
-                                }
-                              ]
-                            }
-                          ]
-                        }
-                      },
-                      {
-                        "kind": "boolean",
-                        "value": false
+                        "kind": "runtime-call",
+                        "callee": "_ssrg_int_subtract",
+                        "arguments": [
+                          {
+                            "kind": "identifier",
+                            "name": "n"
+                          },
+                          {
+                            "kind": "number",
+                            "value": "1"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source656"
+                          }
+                        ]
                       }
                     ]
                   }

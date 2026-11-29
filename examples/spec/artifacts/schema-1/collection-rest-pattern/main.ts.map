@@ -13,7 +13,6 @@
     "loop",
     "head",
     "tail",
-    "$ssrg$atSource",
     "loop",
     "add",
     "$ssrg$atSource",
@@ -22,7 +21,6 @@
     "loop",
     "head",
     "tail",
-    "$ssrg$atSource",
     "loop",
     "add",
     "$ssrg$atSource",
@@ -36,5 +34,5 @@
     "sumList",
     "fromArray"
   ],
-  "mappings": ";;;;;;;;;;;;;;AAAAA;AAUAS;AAUAS"
+  "mappings": ";;;;;;;;;;;;AAAAA;AAUAQ;AAUAQ"
 }

@@ -29,6 +29,7 @@ mod regex_ops;
 mod runtime_exports;
 mod runtime_modules;
 mod runtime_types;
+mod self_tail_sources;
 mod signal_ops;
 mod span;
 mod standard_ops;
@@ -1122,6 +1123,56 @@ pub fn sum remaining: Int -> values: Array<Int> -> total: Int -> Int =
             "{}",
             bundle.typescript
         );
+    }
+
+    #[test]
+    fn declares_only_the_source_frames_left_after_self_tail_steps() {
+        let source = "\
+pub fn count n: Int -> values: List<Int> -> Int = if n == 0 then 0 else count (n - 1) values
+
+pub fn outer n: Int -> Int = {
+  fn inner m: Int -> Int = if m == 0 then n else inner (m - 1)
+  inner n
+}
+";
+        let typed = type_module("artifact/tail-source-frames/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript = lower_core_module_to_typescript_ir_with_options(
+            core,
+            &TypeScriptOutputPlan::default(),
+            &TypeScriptLoweringOptions {
+                runtime_sources: true,
+                ..TypeScriptLoweringOptions::default()
+            },
+        )
+        .expect("valid test lowering input");
+        let starts = typescript
+            .runtime_sources
+            .iter()
+            .map(|origin| origin.start)
+            .collect::<Vec<_>>();
+        // The self calls lose their frames; the subtractions keep theirs.
+        assert!(!starts.contains(&source.find("count (n - 1)").unwrap()));
+        assert!(!starts.contains(&source.find("inner (m - 1)").unwrap()));
+        assert!(starts.contains(&source.find("n - 1").unwrap()));
+        assert!(starts.contains(&source.find("m - 1").unwrap()));
+        let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+        assert_eq!(
+            bundle.typescript.matches("const $ssrg$source").count(),
+            starts.len(),
+            "{}",
+            bundle.typescript
+        );
+        for start in starts {
+            let name = format!("$ssrg$source{start}");
+            assert!(
+                bundle.typescript.matches(&format!("{name},")).count()
+                    + bundle.typescript.matches(&format!("{name})")).count()
+                    > 0,
+                "{name} is declared but unused\n{}",
+                bundle.typescript
+            );
+        }
     }
 
     #[test]

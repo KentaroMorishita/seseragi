@@ -16,11 +16,10 @@
     "$ssrg$atSource",
     "identity",
     "add",
-    "$ssrg$atSource",
     "countdown",
     "subtract",
     "$ssrg$atSource",
     "countdown"
   ],
-  "mappings": ";;;;;;;;;;AAAAA"
+  "mappings": ";;;;;;;;;AAAAA"
 }
