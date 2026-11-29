@@ -8,6 +8,7 @@
   "extensionIcon": "extension/icon.png",
   "publicBrandDirectory": "public/brand",
   "publicIcon": "public/brand/seseragi-icon.svg",
+  "publicLogoDark": "public/brand/seseragi-logo-dark.svg",
   "favicon16": "public/brand/favicon-16x16.png",
   "favicon32": "public/brand/favicon-32x32.png",
   "favicon48": "public/brand/favicon-48x48.png",

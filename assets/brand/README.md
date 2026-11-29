@@ -14,6 +14,7 @@ This directory is the canonical home for the Seseragi visual identity.
 | `extension/icon.png` | VS Code Marketplace and square product icon (128×128 RGBA) |
 | `social/seseragi-social-preview.svg` | Editable 1200×630 social preview source |
 | `public/brand/seseragi-icon.svg` | Canonical icon copy deployed by Vite |
+| `public/brand/seseragi-logo-dark.svg` | Canonical dark lockup copy deployed by Vite, used by dark Playground samples such as the landing page |
 | `public/brand/favicon-16x16.png` | Browser favicon, 16×16 |
 | `public/brand/favicon-32x32.png` | Browser favicon, 32×32 |
 | `public/brand/favicon-48x48.png` | Browser favicon, 48×48 |
@@ -30,6 +31,7 @@ This directory is the canonical home for the Seseragi visual identity.
 - Root README uses the light / dark horizontal SVG lockups through `<picture>`.
 - VS Code uses the canonical icon rendered as a truecolor RGBA PNG because packaged extension README and Marketplace surfaces do not accept every SVG reference.
 - Playground and Tour use the canonical icon-only SVG in their compact headers.
+- Playground samples on dark surfaces load the deployed dark lockup from `/brand/seseragi-logo-dark.svg` instead of redrawing the logo.
 - Playground and Tour receive favicon, manifest, Open Graph, and Twitter metadata from the shared Vite HTML transform.
 - `public/brand/seseragi-social-preview.png` is the repository social-preview upload candidate and the deployed Open Graph image.
 - Surface-specific copies must not alter the shape, proportions, gradient, terminal nodes, or white underlay.
