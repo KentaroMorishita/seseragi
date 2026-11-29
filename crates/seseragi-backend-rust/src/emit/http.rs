@@ -27,6 +27,9 @@ fn arrow(parameters: &[CoreType], result: CoreType) -> CoreType {
 }
 
 fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
+    if let Some(signature) = super::http_server::signature(name) {
+        return Some(signature);
+    }
     let string = || ty("std/prelude::String");
     let int = || ty("std/prelude::Int");
     let bool = || ty("std/prelude::Bool");
@@ -117,13 +120,15 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
 // The Body and exchange functions take the environment and failure of the
 // request body Stream as type arguments, read from the canonical type in use.
 fn generic(name: &str) -> bool {
-    matches!(
-        name,
-        "std/http::emptyBody"
-            | "std/http::bytesBody"
-            | "std/http::streamBody"
-            | "std/http::exchange"
-    ) || multipart(name)
+    super::http_server::generic(name)
+        || matches!(
+            name,
+            "std/http::emptyBody"
+                | "std/http::bytesBody"
+                | "std/http::streamBody"
+                | "std/http::exchange"
+        )
+        || multipart(name)
 }
 
 fn multipart(name: &str) -> bool {
@@ -217,6 +222,15 @@ fn multipart_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, Co
 
 // R & { httpClient: HttpClient }, with closed records merged as the checker does.
 fn http_requirements(environment: CoreType) -> Result<CoreType> {
+    service_requirements(environment, "httpClient", ty("std/http::HttpClient"))
+}
+
+// R & { field: service }, with closed records merged as the checker does.
+pub(super) fn service_requirements(
+    environment: CoreType,
+    field: &str,
+    service: CoreType,
+) -> Result<CoreType> {
     let mut operands = match environment {
         CoreType::RequirementMerge { operands } => operands,
         environment => vec![environment],
@@ -224,9 +238,9 @@ fn http_requirements(environment: CoreType) -> Result<CoreType> {
     operands.push(CoreType::Record {
         closed: true,
         fields: vec![seseragi_lowering::CoreRecordField {
-            name: "httpClient".into(),
+            name: field.into(),
             optional: false,
-            type_ref: ty("std/http::HttpClient"),
+            type_ref: service,
         }],
     });
     let mut fields = BTreeMap::new();
@@ -240,7 +254,7 @@ fn http_requirements(environment: CoreType) -> Result<CoreType> {
                 for field in row {
                     if let Some(previous) = fields.insert(field.name.clone(), field.clone()) {
                         if previous != field {
-                            return Err("Rust backend: conflicting HttpClient requirement".into());
+                            return Err("Rust backend: conflicting HTTP service requirement".into());
                         }
                     }
                 }
@@ -261,6 +275,9 @@ fn http_requirements(environment: CoreType) -> Result<CoreType> {
 }
 
 fn generic_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, CoreType)> {
+    if super::http_server::generic(name) {
+        return super::http_server::generic_signature(name, full);
+    }
     if multipart(name) {
         return multipart_signature(name, full);
     }
@@ -369,6 +386,14 @@ impl Backend<'_> {
         if generic(name) {
             self.capabilities.insert("stream".into());
         }
+        if name.starts_with("std/http/server::") {
+            self.capabilities.extend([
+                "http-server".into(),
+                "effect-sync".into(),
+                "fiber".into(),
+                "stream".into(),
+            ]);
+        }
         if matches!(
             name,
             "std/http::sendBytes" | "std/http::sendEmpty" | "std/http::exchange"
@@ -384,7 +409,9 @@ impl Backend<'_> {
             .map(|name| format!("{}.clone()", id(name)))
             .collect::<Vec<_>>()
             .join(",");
-        let operation = if multipart(name) {
+        let operation = if name.starts_with("std/http/server::") {
+            "native_http_server_operation"
+        } else if multipart(name) {
             "native_multipart_operation"
         } else {
             "native_http_operation"

@@ -27,13 +27,11 @@ pub(super) fn sse_interface() -> ModuleInterface {
         "HttpEvent",
         Vec::new(),
     );
-    let header = external_type(
-        "HttpHeader",
-        "std/http/server::HttpHeader",
-        "std/http/server",
-        "HttpHeader",
-        Vec::new(),
-    );
+    // The std/http/server HttpHeader alias, spelled out.
+    let header = record([
+        required("name", named("String")),
+        required("value", named("String")),
+    ]);
     let response = external_type(
         "HttpServerResponse",
         "std/http/server::HttpServerResponse",

@@ -644,7 +644,8 @@ pub extern "C" fn ssrg_poll(quantum: u32) -> u32 {
                 | NativeTurn::Stdin(_, _)
                 | NativeTurn::Http(_)
                 | NativeTurn::HttpNext(_)
-                | NativeTurn::HttpWrite(_) => {
+                | NativeTurn::HttpWrite(_)
+                | NativeTurn::HttpServerWait(_) => {
                     // Full target admission prevents these turns. Preserve the
                     // scope stack even for a violated internal contract.
                     run.machine.resume(Err(NativeExit::defects(vec![

@@ -69957,9 +69957,26 @@
                   "name": "Array",
                   "arguments": [
                     {
-                      "kind": "named",
-                      "name": "HttpHeader",
-                      "arguments": []
+                      "kind": "record",
+                      "closed": true,
+                      "fields": [
+                        {
+                          "name": "name",
+                          "type": {
+                            "kind": "named",
+                            "name": "String",
+                            "arguments": []
+                          }
+                        },
+                        {
+                          "name": "value",
+                          "type": {
+                            "kind": "named",
+                            "name": "String",
+                            "arguments": []
+                          }
+                        }
+                      ]
                     }
                   ]
                 }
@@ -70067,9 +70084,26 @@
                     "arguments": []
                   },
                   "result": {
-                    "kind": "named",
-                    "name": "HttpHeader",
-                    "arguments": []
+                    "kind": "record",
+                    "closed": true,
+                    "fields": [
+                      {
+                        "name": "name",
+                        "type": {
+                          "kind": "named",
+                          "name": "String",
+                          "arguments": []
+                        }
+                      },
+                      {
+                        "name": "value",
+                        "type": {
+                          "kind": "named",
+                          "name": "String",
+                          "arguments": []
+                        }
+                      }
+                    ]
                   }
                 }
               }
@@ -70102,9 +70136,26 @@
                     "name": "Array",
                     "arguments": [
                       {
-                        "kind": "named",
-                        "name": "HttpHeader",
-                        "arguments": []
+                        "kind": "record",
+                        "closed": true,
+                        "fields": [
+                          {
+                            "name": "name",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          },
+                          {
+                            "name": "value",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
@@ -70144,9 +70195,26 @@
                     "name": "Array",
                     "arguments": [
                       {
-                        "kind": "named",
-                        "name": "HttpHeader",
-                        "arguments": []
+                        "kind": "record",
+                        "closed": true,
+                        "fields": [
+                          {
+                            "name": "name",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          },
+                          {
+                            "name": "value",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
@@ -70199,9 +70267,26 @@
                     "name": "Array",
                     "arguments": [
                       {
-                        "kind": "named",
-                        "name": "HttpHeader",
-                        "arguments": []
+                        "kind": "record",
+                        "closed": true,
+                        "fields": [
+                          {
+                            "name": "name",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          },
+                          {
+                            "name": "value",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
@@ -70287,9 +70372,26 @@
                     "name": "Array",
                     "arguments": [
                       {
-                        "kind": "named",
-                        "name": "HttpHeader",
-                        "arguments": []
+                        "kind": "record",
+                        "closed": true,
+                        "fields": [
+                          {
+                            "name": "name",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          },
+                          {
+                            "name": "value",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
@@ -70337,9 +70439,26 @@
                     "name": "Array",
                     "arguments": [
                       {
-                        "kind": "named",
-                        "name": "HttpHeader",
-                        "arguments": []
+                        "kind": "record",
+                        "closed": true,
+                        "fields": [
+                          {
+                            "name": "name",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          },
+                          {
+                            "name": "value",
+                            "type": {
+                              "kind": "named",
+                              "name": "String",
+                              "arguments": []
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
@@ -72539,12 +72658,26 @@
                   "name": "Array",
                   "arguments": [
                     {
-                      "kind": "external-named",
-                      "name": "HttpHeader",
-                      "canonical": "std/http/server::HttpHeader",
-                      "providerModule": "std/http/server",
-                      "providerExport": "HttpHeader",
-                      "arguments": []
+                      "kind": "record",
+                      "closed": true,
+                      "fields": [
+                        {
+                          "name": "name",
+                          "type": {
+                            "kind": "named",
+                            "name": "String",
+                            "arguments": []
+                          }
+                        },
+                        {
+                          "name": "value",
+                          "type": {
+                            "kind": "named",
+                            "name": "String",
+                            "arguments": []
+                          }
+                        }
+                      ]
                     }
                   ]
                 },
