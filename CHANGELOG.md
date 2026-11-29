@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.21] - 2026-11-29
+
+### Fixed
+
+- Formatting the output of `seseragi format` again no longer changes it (#1458). A long one-line trait or instance body is laid out member by member, as a later run reads it, so a member is no longer broken between `match left` and its `{`. A long line is also split after a `;` that separates the items of a `do { }` block, and the line after it takes one level per delimiter still open. A `;` of an inline match nested in a split block no longer splits it, two closing type-argument angles (`Marker<Array<String>> {`) are no longer broken as an operator, and a conditional inside an inline match arm no longer breaks at `then` or `else`.
+
 ## [0.62.20] - 2026-11-29
 
 ### Fixed
