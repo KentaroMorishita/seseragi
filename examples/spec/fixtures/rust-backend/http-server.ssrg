@@ -1,0 +1,248 @@
+// std/http/server answering requests from the program's own HttpClient. The
+// port to listen on is the first argument, and it is masked wherever a URL
+// shows it. Client errors print only their tag, because the messages come
+// from each host's HTTP stack.
+import * as server from "std/http/server"
+import * as http from "std/http"
+import * as process from "std/process"
+import * as effects from "std/effect"
+import * as text from "std/text"
+import * as streams from "std/stream"
+import * as refs from "std/ref"
+import * as deferred from "std/deferred"
+import * as bytes from "std/bytes"
+import * as int from "std/int"
+import * as time from "std/time"
+import * as clock from "std/clock"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+fn tag error: http.HttpError -> String = match error {
+  http.HttpDnsFailure _ -> "HttpDnsFailure"
+  http.HttpConnectionFailure _ -> "HttpConnectionFailure"
+  http.HttpTlsFailure _ -> "HttpTlsFailure"
+  http.HttpProtocolFailure _ -> "HttpProtocolFailure"
+  http.HttpRequestBodyFailure _ -> "HttpRequestBodyFailure"
+  http.HttpRequestLengthMismatch _ -> "HttpRequestLengthMismatch"
+  http.HttpResponseBodyLimitExceeded _ -> "HttpResponseBodyLimitExceeded"
+  http.HttpClientUnavailable -> "HttpClientUnavailable"
+}
+
+fn utf8 value: bytes.Bytes -> String = match text.decodeUtf8 value {
+  Right decoded -> decoded
+  Left _ -> "<binary>"
+}
+
+fn described result: Either<http.HttpError, http.Response> -> String = match result {
+  Right response ->
+    show (http.statusCode (http.responseStatus response))
+    + " " + show (http.headerValues "content-type" (http.responseHeaders response))
+    + " " + show (http.headerValues "x-multi" (http.responseHeaders response))
+    + " " + utf8 (http.responseBody response)
+  Left error -> "error " + tag error
+}
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+// The x- names among header names, in the order they arrived.
+fn testNames names: Array<String> -> String = match names {
+  [] -> ""
+  [first, ...rest] -> (if text.startsWith "x-" first then first + "," else "") + testNames rest
+}
+
+fn headerNames request: server.HttpServerRequest -> Array<String> =
+  map (\entry: server.HttpHeader -> entry.name) (server.requestHeaders request)
+
+// What a handler saw of its request.
+fn seen port: Int -> request: server.HttpServerRequest -> String =
+  server.requestMethod request
+  + " " + text.replaceAll (show port) "PORT" (server.requestUrl request)
+  + " " + server.requestPath request
+  + " " + show (server.requestQuery request)
+  + " " + text.join "|" (server.requestHeaderValues "X-Test" request)
+  + " " + testNames (headerNames request)
+  + " " + show (bytes.length (server.requestBody request))
+  + " " + utf8 (server.requestBody request)
+
+fn route port: Int -> request: server.HttpServerRequest -> server.HttpServerResponse =
+  match server.requestPath request {
+    "/text" -> server.textResponse 200 [server.header "X-Multi" "a", server.header "x-multi" "b"] "hello"
+    "/json" -> server.jsonResponse 201 [] "{\"a\":1}"
+    "/typed" -> server.textResponse 200 [server.header "Content-Type" "text/html"] "<b>"
+    "/empty" -> server.emptyResponse 204 []
+    "/bytes" -> server.bytesResponse 202 [server.header "content-type" "application/octet-stream"] (text.encodeUtf8 "雪")
+    "/echo" -> server.textResponse 200 [] (seen port request)
+    "/late" -> server.textResponse 599 [] "late"
+    _ -> server.textResponse 404 [] "not found"
+  }
+
+fn withHeaders headers: Array<(String, String)> -> request: http.Request -> Either<http.HttpBuildError, http.Request> =
+  match headers {
+    [] -> Right request
+    [(name, value), ...rest] -> match http.withRequestHeader name value request {
+      Right next -> withHeaders rest next
+      Left error -> Left error
+    }
+  }
+
+effect fn send base: String -> path: String -> method: http.Method -> body: bytes.Bytes -> headers: Array<(String, String)> -> String with { httpClient: http.HttpClient } =
+  match http.parseUrl (base + path) {
+    Right url -> match withHeaders headers (http.request method url) {
+      Right request -> do {
+        result <- effects.attempt (http.sendBytes (http.defaultBodyLimit ()) body request)
+        effects.succeed (described result)
+      }
+      Left error -> effects.succeed (show error)
+    }
+    Left error -> effects.succeed (show error)
+  }
+
+effect fn get base: String -> path: String -> Unit with Console, { httpClient: http.HttpClient } = do {
+  answer <- send base path http.get (text.encodeUtf8 "") []
+  say (path + ": " + answer)
+}
+
+effect fn note log: refs.Ref<String> -> message: String -> Unit = do {
+  current <- refs.get log
+  refs.set (current + message + ";") log
+}
+
+// Plain responses from a pure handler. A second server cannot take the port,
+// and once closed, twice, the port refuses connections.
+effect fn plain port: Int -> base: String -> Unit with Console, { httpClient: http.HttpClient, httpServer: server.HttpServer } fails String = do {
+  handle <- server.listen { hostname: "127.0.0.1", port, handler: server.pureHandler (route port) }
+    |> effects.mapError server.errorMessage
+  get base "/text"
+  get base "/json"
+  get base "/typed"
+  get base "/empty"
+  get base "/bytes"
+  get base "/missing"
+  get base "/late"
+  echoed <- send base "/echo?a=1&b=%20x" http.post (text.encodeUtf8 "雪abc") [("X-Test", "1"), ("x-test", "2"), ("X-Other", "3")]
+  say ("/echo: " + echoed)
+  emptied <- send base "/echo" http.put (text.encodeUtf8 "") []
+  say ("/echo put: " + emptied)
+  again <- effects.attempt (server.listen { hostname: "127.0.0.1", port, handler: server.pureHandler (route port) })
+  say ("second listen: " + match again {
+    Right _ -> "listening"
+    Left _ -> "unavailable"
+  })
+  server.close handle
+  server.close handle
+  get base "/text"
+}
+
+type Refusal = | NotAllowed String
+
+effect fn guarded request: server.HttpServerRequest -> server.HttpServerResponse fails Refusal =
+  if server.requestMethod request == "GET" then
+    effects.succeed (server.textResponse 200 [] "allowed")
+  else
+    effects.fail (NotAllowed (server.requestMethod request))
+
+fn refused error: Refusal -> server.HttpServerResponse = match error {
+  NotAllowed method -> server.textResponse 405 [] ("no " + method)
+}
+
+// A typed failure becomes the response recoverHandler renders.
+effect fn recovered port: Int -> base: String -> Unit with Console, { httpClient: http.HttpClient, httpServer: server.HttpServer } fails String = do {
+  handle <- server.listen { hostname: "127.0.0.1", port, handler: server.recoverHandler refused guarded }
+    |> effects.mapError server.errorMessage
+  get base "/guarded"
+  posted <- send base "/guarded" http.post (text.encodeUtf8 "x") []
+  say ("/guarded post: " + posted)
+  server.close handle
+}
+
+// A streamed body keeps the request scope open until the body ends, so its
+// resources are released after the last chunk.
+effect fn streamed log: refs.Ref<String> -> request: server.HttpServerRequest -> server.HttpServerResponse = do {
+  effects.acquireRelease (note log "acquired") (\_: Unit -> note log "released")
+  let chunks: streams.Stream<{}, Never, bytes.Bytes> = match server.requestPath request {
+    "/many" -> streams.fromArray [text.encodeUtf8 "ab", text.encodeUtf8 "c", text.encodeUtf8 "雪"]
+    _ -> streams.fromArray []
+  }
+  server.streamResponse 200 [server.header "content-type" "text/plain"] (streams.flatMap (\chunk: bytes.Bytes -> streams.fromEffect (do {
+    note log "chunk"
+    effects.succeed chunk
+  })) chunks)
+}
+
+effect fn streaming port: Int -> base: String -> Unit with Console, { httpClient: http.HttpClient, httpServer: server.HttpServer } fails String = do {
+  log <- refs.make ""
+  handle <- server.listen { hostname: "127.0.0.1", port, handler: streamed log }
+    |> effects.mapError server.errorMessage
+  get base "/many"
+  get base "/none"
+  server.close handle
+  notes <- refs.get log
+  say ("stream log: " + notes)
+}
+
+// A handler that never answers is cancelled when its server closes, and its
+// resources are released before close returns.
+effect fn hanging log: refs.Ref<String> -> request: server.HttpServerRequest -> server.HttpServerResponse = do {
+  effects.acquireRelease (note log "hanging") (\_: Unit -> note log "released")
+  gate <- deferred.make ()
+  stall gate
+}
+
+effect fn stall gate: deferred.Deferred<Never, server.HttpServerResponse> -> server.HttpServerResponse = deferred.await gate
+
+effect fn cancelled port: Int -> base: String -> Unit with Console, Clock, { httpClient: http.HttpClient, httpServer: server.HttpServer } fails String = do {
+  log <- refs.make ""
+  handle <- server.listen { hostname: "127.0.0.1", port, handler: hanging log }
+    |> effects.mapError server.errorMessage
+  answer <- effects.timeout (millis 300) (get base "/hang")
+  say ("/hang: " + match answer {
+    Just _ -> "answered"
+    Nothing -> "timed out"
+  })
+  server.close handle
+  notes <- refs.get log
+  say ("hang log: " + notes)
+}
+
+// serveOnce binds every interface when no hostname is given. The client
+// retries until the server is listening.
+effect fn retried base: String -> path: String -> attempts: Int -> String with Clock, { httpClient: http.HttpClient } = do {
+  answer <- send base path http.get (text.encodeUtf8 "") []
+  if answer == "error HttpConnectionFailure" && attempts > 0 then do {
+    clock.sleep (millis 20)
+    retried base path (attempts - 1)
+  } else effects.succeed answer
+}
+
+effect fn once port: Int -> base: String -> Unit with Console, Clock, { httpClient: http.HttpClient, httpServer: server.HttpServer } fails String = do {
+  fiber <- effects.fork (server.serveOnce { port, handler: server.pureHandler (route port) })
+  answer <- retried base "/text" 100
+  say ("once: " + answer)
+  served <- effects.await fiber
+  say ("served: " + match served {
+    effects.FiberSucceeded _ -> "done"
+    _ -> "failed"
+  })
+  get base "/text"
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpClient: http.HttpClient, httpServer: server.HttpServer, process: process.Process } fails String = do {
+  args <- process.arguments () |> effects.mapError show
+  let port = match args {
+    [first, ..._] -> match int.parse first {
+      Right value -> value
+      Left _ -> 41287
+    }
+    _ -> 41287
+  }
+  let base = "http://127.0.0.1:" + show port
+  plain port base
+  recovered port base
+  streaming port base
+  cancelled port base
+  once port base
+}

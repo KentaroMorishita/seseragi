@@ -211,6 +211,7 @@ struct NativeTask {
     http_next: Option<i64>,
     // The request body chunk this task waits to hand to its exchange.
     http_write: Option<NativeHttpWrite>,
+    http_server: Option<NativeHttpServerWait>,
     timer: Option<NativeTimer>,
     process_signal: Option<usize>,
 }
@@ -247,6 +248,7 @@ fn native_hostless_turn(machine: &mut NativeMachine, turn: NativeTurn) -> Native
         | NativeTurn::Http(..)
         | NativeTurn::HttpNext(..)
         | NativeTurn::HttpWrite(..)
+        | NativeTurn::HttpServerWait(..)
         | NativeTurn::Stdin(..)
         | NativeTurn::Operation(ConcurrentOperation::ClockSleep, _) => {
             "program ABI: unadmitted host operation"
@@ -294,6 +296,7 @@ impl NativeScheduler {
                 http: None,
                 http_next: None,
                 http_write: None,
+                http_server: None,
                 timer: None,
                 process_signal: None,
             },
@@ -375,6 +378,7 @@ impl NativeScheduler {
         self.poll_http();
         self.poll_http_next();
         self.poll_http_write();
+        self.poll_http_server();
         for body in native_http_body_tasks_to_stop() {
             self.cancel(body);
         }
@@ -408,6 +412,7 @@ impl NativeScheduler {
                 | NativeTurn::Http(..)
                 | NativeTurn::HttpNext(..)
                 | NativeTurn::HttpWrite(..)
+                | NativeTurn::HttpServerWait(..)
                 | NativeTurn::Stdin(..)
                 | NativeTurn::ProcessSignalPull(..)
                 | NativeTurn::ChildProcess(..)
@@ -448,6 +453,14 @@ impl NativeScheduler {
                         self.ready.push_back(id);
                     }
                     None => task.http_write = Some(write),
+                }
+            }
+            NativeTurn::HttpServerWait(captures) => {
+                task.http_server = Some(NativeHttpServerWait::new(&captures));
+                if let Some(outcome) = self.http_server_ready(&mut task) {
+                    task.http_server = None;
+                    task.machine.resume(outcome);
+                    self.ready.push_back(id);
                 }
             }
             NativeTurn::Http(captures) => match NativeHttpTask::start(captures) {
@@ -541,6 +554,7 @@ impl NativeScheduler {
             }
             NativeTurn::Complete(outcome) => {
                 native_http_body_task_ended(id, &outcome);
+                native_http_server_task_ended(id, &outcome);
                 task.handle.fiber().outcome.replace(Some(outcome.clone()));
                 self.wake(WaitKey::Fiber(id));
                 self.roots.remove(&id);
@@ -553,6 +567,7 @@ impl NativeScheduler {
             || task.http.is_some()
             || task.http_next.is_some()
             || task.http_write.is_some()
+            || task.http_server.is_some()
             || task.stdin.is_some()
             || task.child.is_some()
             || task.timer.is_some()
@@ -640,6 +655,10 @@ impl NativeScheduler {
             task.machine.resume(Err(NativeExit::Cancelled));
             self.ready.push_back(id);
         }
+        if task.http_server.take().is_some() {
+            task.machine.resume(Err(NativeExit::Cancelled));
+            self.ready.push_back(id);
+        }
         if let Some(file) = &task.file {
             // A blocking OS call has no invented abort. Observe it and join
             // its worker after close, before running language finalizers.
@@ -679,6 +698,67 @@ impl NativeScheduler {
                 task.http_write = None;
                 task.machine.resume(outcome);
                 self.ready.push_back(*id);
+            }
+        }
+    }
+    fn poll_http_server(&mut self) {
+        let waiting: Vec<usize> = self
+            .tasks
+            .iter()
+            .filter(|(_, task)| task.http_server.is_some())
+            .map(|(id, _)| *id)
+            .collect();
+        for id in waiting {
+            let mut task = self.tasks.remove(&id).expect("waiting native task");
+            if let Some(outcome) = self.http_server_ready(&mut task) {
+                task.http_server = None;
+                task.machine.resume(outcome);
+                self.ready.push_back(id);
+            }
+            self.tasks.insert(id, task);
+        }
+    }
+    // A dispatcher takes the next request by starting its Fiber, in the same
+    // turn, so no request is taken without a Fiber to answer it.
+    fn http_server_ready(&mut self, task: &mut NativeTask) -> Option<NativeOutcome> {
+        match task.http_server.as_ref()? {
+            NativeHttpServerWait::Accept(server, handler) => {
+                let handler = handler.clone();
+                match native_http_server_take(*server)? {
+                    NativeHttpServerTaken::Closed => Some(Ok(V::Bool(false))),
+                    NativeHttpServerTaken::Request(rid, request) => {
+                        // Requests that ended have left the dispatcher's scope.
+                        let scope = task
+                            .machine
+                            .context
+                            .scopes
+                            .last_mut()
+                            .expect("dispatcher scope");
+                        scope
+                            .children
+                            .retain(|child| child.fiber().outcome.borrow().is_none());
+                        scope.finalizers.retain(|plan| {
+                            let (instruction, captures) = plan.plan();
+                            !matches!(
+                                instruction,
+                                Instruction::Concurrent(ConcurrentOperation::Supervise)
+                            ) || captures[0].fiber().outcome.borrow().is_none()
+                        });
+                        let child = self.fork_child(
+                            task,
+                            native_http_server_request_plan(rid, request, handler),
+                        );
+                        native_http_server_attach(rid, child.fiber().task);
+                        Some(Ok(V::Bool(true)))
+                    }
+                }
+            }
+            NativeHttpServerWait::Acknowledge(rid) => native_http_server_acknowledged(*rid),
+            NativeHttpServerWait::Drained(server) => {
+                native_http_server_drained(*server).then_some(Ok(V::Unit))
+            }
+            NativeHttpServerWait::Claimed(server) => {
+                native_http_server_claimed(*server).then_some(Ok(V::Unit))
             }
         }
     }

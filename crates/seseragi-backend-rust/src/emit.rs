@@ -47,6 +47,7 @@ mod hashing;
 mod html;
 mod html_flow;
 mod http;
+mod http_server;
 mod iterable;
 mod iterator;
 mod json;

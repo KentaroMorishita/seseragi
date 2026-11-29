@@ -1,0 +1,44 @@
+// A native std/http/server for a test that speaks raw HTTP/1.1 to it. The
+// port is the first argument. It prints `listening` once the port is bound,
+// and closes after a request to /stop.
+import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as process from "std/process"
+import * as deferred from "std/deferred"
+import * as streams from "std/stream"
+import * as text from "std/text"
+import * as int from "std/int"
+import * as bytes from "std/bytes"
+
+fn chunks values: Array<String> -> streams.Stream<{}, Never, bytes.Bytes> =
+  streams.fromArray (map text.encodeUtf8 values)
+
+effect fn route stop: deferred.Deferred<Never, Unit> -> request: server.HttpServerRequest -> server.HttpServerResponse =
+  match server.requestPath request {
+    "/stop" -> do {
+      deferred.succeed () stop
+      effects.succeed (server.emptyResponse 204 [])
+    }
+    "/status" -> effects.succeed (server.textResponse 700 [] "status")
+    "/header" -> effects.succeed (server.textResponse 200 [server.header "a\nb" "x"] "header")
+    "/chunk" -> server.streamResponse 200 [] (chunks ["ab", ""])
+    "/stream" -> server.streamResponse 200 [server.header "content-type" "text/plain"] (chunks ["ab", "cd"])
+    _ -> effects.succeed (server.bytesResponse 200 [server.header "x-method" (server.requestMethod request)] (server.requestBody request))
+  }
+
+pub effect fn main -> Unit with Console, { httpServer: server.HttpServer, process: process.Process } fails String = do {
+  args <- process.arguments () |> effects.mapError show
+  let port = match args {
+    [first, ..._] -> match int.parse first {
+      Right value -> value
+      Left _ -> 0
+    }
+    _ -> 0
+  }
+  stop <- deferred.make ()
+  handle <- server.listen { hostname: "127.0.0.1", port, handler: route stop }
+    |> effects.mapError server.errorMessage
+  println "listening" |> effects.mapError show
+  deferred.await stop
+  server.close handle
+}

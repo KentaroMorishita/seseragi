@@ -18,7 +18,12 @@ pub(super) fn http_server_interface() -> ModuleInterface {
         "HttpServerResponse",
         Vec::new(),
     );
-    let header = named("HttpHeader");
+    // Signatures spell the HttpHeader alias out, as an alias export is
+    // expanded only where a program names it.
+    let header = record([
+        required("name", named("String")),
+        required("value", named("String")),
+    ]);
     let headers = named_with("Array", vec![header.clone()]);
     let handler = |environment: InterfaceType, failure: InterfaceType| {
         function_type(
@@ -39,15 +44,7 @@ pub(super) fn http_server_interface() -> ModuleInterface {
         type_export(module, "HttpServerResponse", 0, "opaque-type"),
         type_export(module, "HttpServerHandle", 0, "opaque-type"),
         type_export(module, "HttpServerError", 0, "opaque-type"),
-        alias_type_export(
-            module,
-            "HttpHeader",
-            [],
-            record([
-                required("name", named("String")),
-                required("value", named("String")),
-            ]),
-        ),
+        alias_type_export(module, "HttpHeader", [], header.clone()),
         alias_type_export(
             module,
             "Handler",

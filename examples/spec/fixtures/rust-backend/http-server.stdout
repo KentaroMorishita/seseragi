@@ -1,0 +1,21 @@
+/text: 200 [text/plain; charset=utf-8] [a, b] hello
+/json: 201 [application/json; charset=utf-8] [] {"a":1}
+/typed: 200 [text/html] [] <b>
+/empty: 204 [] [] 
+/bytes: 202 [application/octet-stream] [] 雪
+/missing: 404 [text/plain; charset=utf-8] [] not found
+/late: 599 [text/plain; charset=utf-8] [] late
+/echo: 200 [text/plain; charset=utf-8] [] POST http://127.0.0.1:PORT/echo?a=1&b=%20x /echo Just a=1&b=%20x 1, 2 x-other,x-test, 6 雪abc
+/echo put: 200 [text/plain; charset=utf-8] [] PUT http://127.0.0.1:PORT/echo /echo Nothing   0 
+second listen: unavailable
+/text: error HttpConnectionFailure
+/guarded: 200 [text/plain; charset=utf-8] [] allowed
+/guarded post: 405 [text/plain; charset=utf-8] [] no POST
+/many: 200 [text/plain] [] abc雪
+/none: 200 [text/plain] [] 
+stream log: acquired;chunk;chunk;chunk;released;acquired;released;
+/hang: timed out
+hang log: hanging;released;
+once: 200 [text/plain; charset=utf-8] [a, b] hello
+served: done
+/text: error HttpConnectionFailure

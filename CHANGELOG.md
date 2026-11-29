@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.26] - 2026-11-30
+
+### Added
+
+- `std/http/server` now works on the native target (#1087). `listen`, `serveOnce` and `close` serve HTTP/1.1 from a built-in host, and every request and response function compiles and runs natively. As on the TS target, each request runs its handler in its own scope inside the server's scope: a whole response is written after the request's resources are released, a `streamResponse` body is written chunk by chunk before they are, closing the server cancels the requests still running and waits for their finalizers, and `serveOnce` answers the first request, then waits for it before closing. Request headers are listed as the TS target's Bun host lists them, and a request body over 8 MiB is refused with 413. A handler that ends in a Defect is answered with 500 and reported on stderr.
+
+### Fixed
+
+- The records that `std/http/server`'s `requestHeaders` and `header` return, and the headers that `std/sse`'s `response` takes, can now be used as `HttpHeader` records. Before, `entry.name` on a header from `requestHeaders`, or passing that Array where `Array<server.HttpHeader>` was written, failed to type-check.
+
 ## [0.62.25] - 2026-11-30
 
 ### Fixed

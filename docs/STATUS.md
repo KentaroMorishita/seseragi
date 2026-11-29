@@ -12,7 +12,7 @@
 | --- | --- |
 | 言語仕様 | 全章の初稿があります。実装しながら直しています |
 | TypeScript ターゲット | 日常的に使える状態です。README とドキュメントサイトに載せた機能はすべて動きます |
-| ネイティブターゲット（Rust） | 開発中です。公式サンプル24本のうち、画面を持たない18本すべてが動きます。サーバーと並行処理はこれからです |
+| ネイティブターゲット（Rust） | 開発中です。公式サンプル24本のうち、画面を持たない18本すべてが動きます。HTTP のクライアントとサーバーは動きます。Server-Sent Events と WebSocket はこれからです |
 | CLI | `run`・`build`・`dev`・`test`・`format`・`lint` などが使えます |
 | エディター | VS Code 拡張と LSP があります |
 | Playground | ブラウザで書いて実行できます。Tour もあります |
@@ -44,10 +44,11 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 - 言語機能（M1）: 公式サンプルが使う機能すべて
 - CLI ツールに要るもの（M2）: ファイル・プロセス・テキスト・正規表現・日時・テストなど
 - 並行処理の一部（M3）: Fiber と Deferred、Effect の race・parallel・並行 traverse、`std/queue`、`std/semaphore`、Stream の作成・変換・終端操作と zip・merge・buffer
+- HTTP（M3）: `std/http` のクライアントと multipart、`std/http/server` のサーバー（listen・serveOnce・close、Stream で返すレスポンス）
 
 まだ足りないもの:
 
-- サーバーと並行処理（M3）: Effect の service と provide、HTTP、Server-Sent Events、WebSocket
+- サーバーと並行処理（M3）: Effect の service と provide、https のクライアント、Server-Sent Events、WebSocket
 - 外部との連携（M4）: `foreign` 宣言、provider のネイティブ実装、SQLite と Postgres の adapter
 
 それぞれの Issue は、[ROADMAP](./ROADMAP.md) のマイルストーンから探せます。

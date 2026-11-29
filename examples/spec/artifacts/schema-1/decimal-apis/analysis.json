@@ -24926,7 +24926,7 @@
       "module": "std/http/server",
       "category": "Prelude",
       "kind": "function",
-      "signature": "bytesResponse arg1: Int -> arg2: Array<HttpHeader> -> arg3: Bytes -> HttpServerResponse",
+      "signature": "bytesResponse arg1: Int -> arg2: Array<{ name: String, value: String }> -> arg3: Bytes -> HttpServerResponse",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
@@ -25542,7 +25542,7 @@
       "module": "std/http/server",
       "category": "Prelude",
       "kind": "function",
-      "signature": "emptyResponse arg1: Int -> arg2: Array<HttpHeader> -> HttpServerResponse",
+      "signature": "emptyResponse arg1: Int -> arg2: Array<{ name: String, value: String }> -> HttpServerResponse",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
@@ -26282,7 +26282,7 @@
       "module": "std/http/server",
       "category": "Prelude",
       "kind": "function",
-      "signature": "header arg1: String -> arg2: String -> HttpHeader",
+      "signature": "header arg1: String -> arg2: String -> { name: String, value: String }",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
@@ -26605,7 +26605,7 @@
       "module": "std/http/server",
       "category": "Prelude",
       "kind": "function",
-      "signature": "jsonResponse arg1: Int -> arg2: Array<HttpHeader> -> arg3: String -> HttpServerResponse",
+      "signature": "jsonResponse arg1: Int -> arg2: Array<{ name: String, value: String }> -> arg3: String -> HttpServerResponse",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
@@ -27941,7 +27941,7 @@
       "module": "std/http/server",
       "category": "Prelude",
       "kind": "function",
-      "signature": "requestHeaders arg1: HttpServerRequest -> Array<HttpHeader>",
+      "signature": "requestHeaders arg1: HttpServerRequest -> Array<{ name: String, value: String }>",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
@@ -28018,7 +28018,7 @@
       "module": "std/sse",
       "category": "Prelude",
       "kind": "effect-function",
-      "signature": "response<R> arg1: Array<HttpHeader> -> arg2: Stream<R, Never, Event> -> Effect<R, Never, HttpServerResponse>",
+      "signature": "response<R> arg1: Array<{ name: String, value: String }> -> arg2: Stream<R, Never, Event> -> Effect<R, Never, HttpServerResponse>",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [
         "R"
@@ -28583,7 +28583,7 @@
       "module": "std/http/server",
       "category": "Prelude",
       "kind": "effect-function",
-      "signature": "streamResponse<R> arg1: Int -> arg2: Array<HttpHeader> -> arg3: Stream<R, Never, Bytes> -> Effect<R, Never, HttpServerResponse>",
+      "signature": "streamResponse<R> arg1: Int -> arg2: Array<{ name: String, value: String }> -> arg3: Stream<R, Never, Bytes> -> Effect<R, Never, HttpServerResponse>",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [
         "R"
@@ -28723,7 +28723,7 @@
       "module": "std/http/server",
       "category": "Prelude",
       "kind": "function",
-      "signature": "textResponse arg1: Int -> arg2: Array<HttpHeader> -> arg3: String -> HttpServerResponse",
+      "signature": "textResponse arg1: Int -> arg2: Array<{ name: String, value: String }> -> arg3: String -> HttpServerResponse",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []

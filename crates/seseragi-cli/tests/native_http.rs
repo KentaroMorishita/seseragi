@@ -329,3 +329,258 @@ fn http_exchanges_match_bun_node_and_native() {
         );
     }
 }
+
+// A port that was free a moment ago, for a server under test.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+// The program's own HttpClient talks to its std/http/server. The process
+// target serves with Bun's provider, so the TS side runs on Bun.
+#[test]
+fn http_server_matches_bun_and_native() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "seseragi-native-http-server-{}",
+        std::process::id()
+    )));
+    fs::create_dir(&scratch.0).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let source = root.join("examples/spec/fixtures/rust-backend/http-server.ssrg");
+    let expected = fs::read(source.with_extension("stdout")).unwrap();
+    let directory = scratch.0.join("http-server");
+    fs::create_dir(&directory).unwrap();
+    let input = process::copy_input(&source, &directory);
+    let native = directory.join("native");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "build-native"])
+            .arg(&input)
+            .args(["--entry", "main"])
+            .args([
+                "--provider",
+                "std/clock::Clock=seseragi/runtime-native#clock",
+            ])
+            .args(["--out-dir"])
+            .arg(&native),
+        &directory,
+    ));
+    let output = successful(bounded(
+        Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
+            .arg(free_port().to_string())
+            .env("PATH", "")
+            .env("SESERAGI_NATIVE_METRICS", "1"),
+        &directory,
+    ));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&expected),
+        "native"
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("managed-live=0"),
+        "{output:?}"
+    );
+    let ts = directory.join("ts");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(&input)
+            .args(["--target", "process", "--out-dir"])
+            .arg(&ts),
+        &directory,
+    ));
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
+    let entry = ts.join(manifest["entry"].as_str().unwrap());
+    let output = successful(bounded(
+        Command::new(runtime("bun", &directory))
+            .arg(&entry)
+            .arg(free_port().to_string())
+            .env("PATH", ""),
+        &directory,
+    ));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&expected),
+        "bun"
+    );
+}
+
+// Sends raw bytes and reads until the server closes the connection. With
+// `continued`, the rest is sent after the interim 100 response.
+fn exchange(port: u16, request: &[u8], continued: Option<&[u8]>) -> String {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .unwrap();
+    stream.write_all(request).unwrap();
+    let mut response = Vec::new();
+    if let Some(rest) = continued {
+        let interim = b"HTTP/1.1 100 Continue\r\n\r\n";
+        let mut head = vec![0; interim.len()];
+        stream.read_exact(&mut head).unwrap();
+        assert_eq!(head, interim);
+        stream.write_all(rest).unwrap();
+    }
+    let _ = stream.read_to_end(&mut response);
+    String::from_utf8_lossy(&response).into_owned()
+}
+
+// What the TS hosts leave to each host's HTTP stack, on the native server:
+// request framing, refused requests, and handlers that end in a Defect.
+#[test]
+fn native_http_server_speaks_http1() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "seseragi-native-http-protocol-{}",
+        std::process::id()
+    )));
+    fs::create_dir(&scratch.0).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let source = root.join("examples/spec/fixtures/rust-backend/http-server-protocol.ssrg");
+    let directory = scratch.0.join("http-server-protocol");
+    fs::create_dir(&directory).unwrap();
+    let input = process::copy_input(&source, &directory);
+    let native = directory.join("native");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "build-native"])
+            .arg(&input)
+            .args(["--entry", "main", "--out-dir"])
+            .arg(&native),
+        &directory,
+    ));
+    let port = free_port();
+    let mut server = process::OwnedChild::start(
+        Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
+            .arg(port.to_string())
+            .env("PATH", ""),
+        &directory,
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !fs::read_to_string(directory.join("stdout"))
+        .unwrap()
+        .contains("listening")
+    {
+        assert!(std::time::Instant::now() < deadline, "server did not start");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let close = "connection: close\r\n\r\n";
+    assert_eq!(
+        exchange(port, b"GET /status HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\n{close}")
+    );
+    assert_eq!(
+        exchange(port, b"GET /header HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 500 Internal Server Error\r\ncontent-length: 0\r\n{close}")
+    );
+    // An empty chunk ends the response before its last chunk.
+    assert_eq!(
+        exchange(port, b"GET /chunk HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n{close}2\r\nab\r\n")
+    );
+    let streamed = format!(
+        "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ntransfer-encoding: chunked\r\n{close}"
+    );
+    assert_eq!(
+        exchange(port, b"GET /stream HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        format!("{streamed}2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n")
+    );
+    assert_eq!(
+        exchange(port, b"HEAD /stream HTTP/1.1\r\nHost: x\r\n\r\n", None),
+        streamed
+    );
+    let echoed = |method: &str, body: &str| {
+        format!(
+            "HTTP/1.1 200 OK\r\nx-method: {method}\r\ncontent-length: {}\r\n{close}{body}",
+            body.len()
+        )
+    };
+    assert_eq!(
+        exchange(
+            port,
+            b"POST /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 3\r\n\r\nabc",
+            None
+        ),
+        echoed("POST", "abc")
+    );
+    // Fetch upper-cases the standard methods, and only those.
+    assert_eq!(
+        exchange(
+            port,
+            b"post /echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2;x=y\r\nde\r\n0\r\nx-t: 1\r\n\r\n",
+            None
+        ),
+        echoed("POST", "abcde")
+    );
+    assert_eq!(
+        exchange(
+            port,
+            b"patch /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\n\r\nz",
+            None
+        ),
+        echoed("patch", "z")
+    );
+    assert_eq!(
+        exchange(
+            port,
+            b"POST /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\nExpect: 100-continue\r\n\r\n",
+            Some(b"hi")
+        ),
+        echoed("POST", "hi")
+    );
+    let refused = |status: &str, body: &str| {
+        format!(
+            "HTTP/1.1 {status}\r\ncontent-type: text/plain; charset=utf-8\r\ncontent-length: {}\r\n{close}{body}",
+            body.len()
+        )
+    };
+    assert_eq!(
+        exchange(
+            port,
+            b"POST /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 8388609\r\n\r\n",
+            None
+        ),
+        refused("413 Payload Too Large", "Request body too large")
+    );
+    assert_eq!(
+        exchange(
+            port,
+            b"POST /echo HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n800001\r\n",
+            None
+        ),
+        refused("413 Payload Too Large", "Request body too large")
+    );
+    for request in [
+        &b"GARBAGE\r\n\r\n"[..],
+        b"GET /echo HTTP/2.0\r\nHost: x\r\n\r\n",
+        b"GET /echo HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n",
+        b"GET /echo HTTP/1.1\r\nHost: a/b\r\n\r\n",
+    ] {
+        assert_eq!(
+            exchange(port, request, None),
+            refused("400 Bad Request", "")
+        );
+    }
+    // Closing the server cuts the connection of the request that closes it,
+    // as Bun's forced stop does.
+    exchange(port, b"GET /stop HTTP/1.1\r\nHost: x\r\n\r\n", None);
+    let output = successful(server.wait(std::time::Duration::from_secs(60)));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "listening\n");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "native HTTP server: request handler failed: HTTP server response status must be 200 through 599\n\
+         native HTTP server: request handler failed: HTTP header is invalid\n\
+         native HTTP server: request handler failed: HTTP server response body chunks must contain 1 through 65536 bytes\n"
+    );
+}

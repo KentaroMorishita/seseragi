@@ -35,6 +35,9 @@ enum Instruction {
     // Captures: the handle of an open exchange and one request body chunk,
     // or Unit for the end of the body.
     HttpWrite,
+    // Captures: what an HTTP server Fiber waits for, its server or request,
+    // and the handler of the requests it accepts.
+    HttpServerWait,
     SignalTransaction,
     SignalSubscribe,
 }
@@ -247,6 +250,7 @@ enum NativeTurn {
     Http(Vec<V>),
     HttpNext(Vec<V>),
     HttpWrite(Vec<V>),
+    HttpServerWait(Vec<V>),
     CloseScope(NativeOutcome, bool),
     Complete(NativeOutcome),
 }
@@ -344,6 +348,13 @@ impl NativeMachine {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::HttpWrite(c);
+                            }
+                        }
+                        Instruction::HttpServerWait => {
+                            if let Err(exit) = context.checkpoint() {
+                                NativeState::Return(Err(exit))
+                            } else {
+                                return NativeTurn::HttpServerWait(c);
                             }
                         }
                         Instruction::HttpSend => {

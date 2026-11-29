@@ -450,7 +450,7 @@
       "capabilityServices": [
         "std/http/server::HttpServer"
       ],
-      "interfaceFingerprint": "fnv1a64:379ee1bdc2bb74c4",
+      "interfaceFingerprint": "fnv1a64:ac9de9c419cb2ff1",
       "implementation": "lowering-runtime",
       "route": "process-provider-project"
     },
@@ -470,7 +470,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:00445fb2cd4b8d7c",
+      "interfaceFingerprint": "fnv1a64:2614b03f2cb26a1d",
       "implementation": "lowering-runtime",
       "route": "sse-stream-project"
     },
