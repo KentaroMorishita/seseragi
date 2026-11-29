@@ -1,0 +1,91 @@
+"first\r\nsecond\rthird\n" Nothing Nothing Nothing
+"data: first\ndata: second\ndata: third\ndata: \n\n"
+"data: \n\n"
+name ok "first\r\nsecond\rthird\n" Just "update" Nothing Nothing
+name ok "first\r\nsecond\rthird\n" Just "" Nothing Nothing
+name error InvalidSseEventName "a\nb"
+name error InvalidSseEventName "a\rb"
+id ok "first\r\nsecond\rthird\n" Nothing Just "event-42" Nothing
+id error InvalidSseEventId "bad\nid"
+id error InvalidSseEventId "nul\0"
+retry ok "first\r\nsecond\rthird\n" Nothing Nothing Just 1500
+retry ok "first\r\nsecond\rthird\n" Nothing Nothing Just 0
+retry error InvalidSseRetryMillis -1
+retry ok "first\r\nsecond\rthird\n" Nothing Nothing Just 9007199254740991
+"雪\n" Just "update" Just "7" Just 250
+"event: update\nid: 7\nretry: 250\ndata: 雪\ndata: \n\n"
+"雪\n" Just "other" Just "7" Just 250
+keepAlive ok ": still here\n\n"
+keepAlive ok ": \n\n"
+keepAlive error InvalidSseComment "a\rb"
+limit ok limit
+limit error InvalidSseDecodeLimit 0
+limit error InvalidSseDecodeLimit -5
+split event "first\n海" Just "update" Just "event-42" Just 1500
+split done
+bomSplit event "y" Nothing Nothing Nothing
+bomSplit done
+secondBom event "y" Nothing Nothing Nothing
+secondBom done
+partial event "complete" Nothing Nothing Nothing
+partial done
+finalCr done
+finalCrlf event "a" Nothing Nothing Nothing
+finalCrlf done
+crSplit done
+crOnly event "x" Nothing Nothing Nothing
+crOnly event "y" Nothing Nothing Nothing
+crOnly event "z" Nothing Nothing Nothing
+crOnly done
+fields event "" Just "" Nothing Nothing
+fields event "x\n y" Nothing Nothing Nothing
+fields event "" Nothing Just "5" Nothing
+fields done
+idThenData event "a" Nothing Just "1" Nothing
+idThenData event "" Nothing Just "2" Nothing
+idThenData event "" Just "e" Nothing Just 7
+idThenData done
+retryZeros event "r" Nothing Nothing Just 15
+retryZeros done
+retryLater failed SseMalformedRetry "later"
+retryEmpty failed SseMalformedRetry ""
+retrySafe event "s" Nothing Nothing Just 9007199254740991
+retrySafe done
+retryUnsafe failed SseMalformedRetry "9007199254740992"
+retrySign failed SseMalformedRetry "+5"
+nulId failed SseMalformedId
+invalidUtf8 event "ok" Nothing Nothing Nothing
+invalidUtf8 failed SseInvalidUtf8
+truncatedUtf8 event "ok" Nothing Nothing Nothing
+truncatedUtf8 failed SseInvalidUtf8
+surrogate failed SseInvalidUtf8
+jsonType failed SseInvalidContentType "application/json"
+paramType event "p" Nothing Nothing Nothing
+paramType done
+twoTypes failed SseInvalidContentType "text/event-stream"
+noType failed SseInvalidContentType ""
+notFound failed SseUnexpectedStatus 404
+redirect failed SseUnexpectedStatus 302
+informational event "i" Nothing Nothing Nothing
+informational done
+lateInformational failed SseMalformedHttpEvents "informational response followed final response"
+bodyFirst failed SseMalformedHttpEvents "body arrived before response head"
+twice failed SseMalformedHttpEvents "response started twice"
+trailers event "t" Nothing Nothing Nothing
+trailers failed SseMalformedHttpEvents "body arrived after trailers"
+trailersTwice failed SseMalformedHttpEvents "trailers are out of order"
+trailersFirst failed SseMalformedHttpEvents "trailers are out of order"
+empty failed SseMalformedHttpEvents "response did not start"
+headOnly done
+wide failed SseEventTooLarge 10
+exact failed SseEventTooLarge 10
+blankOver failed SseEventTooLarge 10
+fits event "ab" Nothing Nothing Nothing
+fits event "cd" Nothing Nothing Nothing
+fits done
+pending failed SseEventTooLarge 10
+pendingEnd done
+pendingAtEnd failed SseEventTooLarge 10
+failing event "before" Nothing Nothing Nothing
+failing failed source network disconnected
+taken ["first"]

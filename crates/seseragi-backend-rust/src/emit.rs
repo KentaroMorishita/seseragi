@@ -78,6 +78,7 @@ mod scalar;
 mod sequence_operations;
 mod sequence_order;
 mod signal;
+mod sse;
 mod standard_errors;
 mod standard_instances;
 mod standard_values;

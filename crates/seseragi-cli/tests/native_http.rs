@@ -1,4 +1,4 @@
-// std/http values that need no HttpClient match on every target.
+// std/http and std/sse values that need no HttpClient match on every target.
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -27,6 +27,7 @@ fn http_values_match_bun_node_and_native() {
         .unwrap();
     for (name, sample) in [
         ("http-values", false),
+        ("sse-values", false),
         ("provider-partial-application", false),
     ] {
         let input = if sample {
@@ -339,8 +340,9 @@ fn free_port() -> u16 {
         .port()
 }
 
-// The program's own HttpClient talks to its std/http/server. The process
-// target serves with Bun's provider, so the TS side runs on Bun.
+// The program's own HttpClient talks to its std/http/server, with plain
+// responses and with Server-Sent Events. The process target serves with
+// Bun's provider, so the TS side runs on Bun.
 #[test]
 fn http_server_matches_bun_and_native() {
     let scratch = Scratch(std::env::temp_dir().join(format!(
@@ -352,65 +354,67 @@ fn http_server_matches_bun_and_native() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    let source = root.join("examples/spec/fixtures/rust-backend/http-server.ssrg");
-    let expected = fs::read(source.with_extension("stdout")).unwrap();
-    let directory = scratch.0.join("http-server");
-    fs::create_dir(&directory).unwrap();
-    let input = process::copy_input(&source, &directory);
-    let native = directory.join("native");
-    successful(bounded(
-        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+    // Whether the program uses the native Clock.
+    for (name, clock) in [("http-server", true), ("sse-server", false)] {
+        let source = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
+        let expected = fs::read(source.with_extension("stdout")).unwrap();
+        let directory = scratch.0.join(name);
+        fs::create_dir(&directory).unwrap();
+        let input = process::copy_input(&source, &directory);
+        let native = directory.join("native");
+        let mut build = Command::new(env!("CARGO_BIN_EXE_seseragi"));
+        build
             .args(["experimental", "build-native"])
             .arg(&input)
-            .args(["--entry", "main"])
-            .args([
+            .args(["--entry", "main"]);
+        if clock {
+            build.args([
                 "--provider",
                 "std/clock::Clock=seseragi/runtime-native#clock",
-            ])
-            .args(["--out-dir"])
-            .arg(&native),
-        &directory,
-    ));
-    let output = successful(bounded(
-        Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
-            .arg(free_port().to_string())
-            .env("PATH", "")
-            .env("SESERAGI_NATIVE_METRICS", "1"),
-        &directory,
-    ));
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&expected),
-        "native"
-    );
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("managed-live=0"),
-        "{output:?}"
-    );
-    let ts = directory.join("ts");
-    successful(bounded(
-        Command::new(env!("CARGO_BIN_EXE_seseragi"))
-            .arg("build")
-            .arg(&input)
-            .args(["--target", "process", "--out-dir"])
-            .arg(&ts),
-        &directory,
-    ));
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
-    let entry = ts.join(manifest["entry"].as_str().unwrap());
-    let output = successful(bounded(
-        Command::new(runtime("bun", &directory))
-            .arg(&entry)
-            .arg(free_port().to_string())
-            .env("PATH", ""),
-        &directory,
-    ));
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&expected),
-        "bun"
-    );
+            ]);
+        }
+        successful(bounded(build.args(["--out-dir"]).arg(&native), &directory));
+        let output = successful(bounded(
+            Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
+                .arg(free_port().to_string())
+                .env("PATH", "")
+                .env("SESERAGI_NATIVE_METRICS", "1"),
+            &directory,
+        ));
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&expected),
+            "{name} native"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("managed-live=0"),
+            "{output:?}"
+        );
+        let ts = directory.join("ts");
+        successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .arg("build")
+                .arg(&input)
+                .args(["--target", "process", "--out-dir"])
+                .arg(&ts),
+            &directory,
+        ));
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
+        let entry = ts.join(manifest["entry"].as_str().unwrap());
+        let output = successful(bounded(
+            Command::new(runtime("bun", &directory))
+                .arg(&entry)
+                .arg(free_port().to_string())
+                .env("PATH", ""),
+            &directory,
+        ));
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&expected),
+            "{name} bun"
+        );
+    }
 }
 
 // Sends raw bytes and reads until the server closes the connection. With
