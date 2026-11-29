@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.22] - 2026-11-29
+
+### Fixed
+
+- Direct non-effect self-tail-call `$ssrg$atSource` stripping now runs in `TypeScriptModule` IR lowering and prunes unreferenced `runtime_sources`, keeping emitted `$ssrg$source` declarations consistent with `typescript_ir.runtime_sources` and preserving effect frames on local effect functions (#1461). Updated the `list_cons` and `primitive_evidence_identity` driver tests and regenerated the affected `schema-1` conformance artifacts.
+
 ## [0.62.21] - 2026-11-29
 
 ### Fixed
