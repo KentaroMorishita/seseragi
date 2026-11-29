@@ -624,11 +624,11 @@ let result=(account','\u{03BB}','\'','\\')
         );
         let expected = concat!(
             "instance Renamed<Local> {\n",
-            "  fn paint<A> prefix: String -> owner: Local -> value: A -> (String -> String) where\n",
-            "    Show<A>, Debug<A> = {\n",
-            "      let text = show value\n",
-            "      \\suffix: String -> prefix + text + suffix\n",
-            "    }\n",
+            "  fn paint<A> prefix: String -> owner: Local -> value: A -> (String -> String)\n",
+            "  where Show<A>, Debug<A> = {\n",
+            "    let text = show value\n",
+            "    \\suffix: String -> prefix + text + suffix\n",
+            "  }\n",
             "}\n",
             "\n",
             "let after = 1\n",
@@ -664,6 +664,53 @@ let result=(account','\u{03BB}','\'','\\')
         let formatted = format_with_width(source, 48);
         assert_eq!(formatted.text, expected);
         assert!(!format_with_width(expected, 48).changed);
+    }
+
+    #[test]
+    fn keeps_block_items_apart_around_a_local_where_clause() {
+        let source = concat!(
+            "fn probe -> Int = {\n",
+            "  fn sum n: Int -> Int = n\n",
+            "  fn pair<A, B> left: A -> right: B -> Int where Read<A>, Read<B> = read left\n",
+            "  sum 1\n",
+            "}\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, source);
+        assert!(!formatted.changed);
+    }
+
+    #[test]
+    fn keeps_a_trait_member_with_where_constraints_on_its_line() {
+        let source = concat!(
+            "trait Pair<T> {\n",
+            "  fn both<A, B> tag: T -> left: A -> right: B -> String where Show<A>, Show<B>\n",
+            "}\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, source);
+        assert!(!formatted.changed);
+    }
+
+    #[test]
+    fn does_not_break_an_inline_match_arm_inside_its_body() {
+        let source = concat!(
+            "fn power result: Either<big.BigIntPowerError, big.BigInt> -> String = ",
+            "match result { Left (big.NegativeBigIntExponent exponent) -> ",
+            "\"negative:\" + ints.format exponent; Right result -> big.format result }\n",
+        );
+        let expected = concat!(
+            "fn power result: Either<big.BigIntPowerError, big.BigInt> -> String =\n",
+            "  match result { Left (big.NegativeBigIntExponent exponent) -> ",
+            "\"negative:\" + ints.format exponent;\n",
+            "    Right result -> big.format result }\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, expected);
+        assert!(!format(expected).changed);
     }
 
     #[test]
