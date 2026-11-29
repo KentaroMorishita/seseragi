@@ -1264,18 +1264,6 @@ fn render_tail_positions(
     let inner =
         |value: &TypeScriptExpr| render_tail_positions(value, self_name, arity, effect, tail_call);
     if let Some((callee, source, value, frame)) = source_action(expr) {
-        if !effect
-            && matches!(
-                value,
-                TypeScriptExpr::Call {
-                    callee: call_callee,
-                    arguments,
-                    ..
-                } if call_callee == self_name && arguments.len() == arity
-            )
-        {
-            return tail_call(value);
-        }
         return format!(
             "{callee}({}, () => {}, {})",
             render_typescript_expr(source),

@@ -5,11 +5,6 @@
   "runtimeSources": [
     {
       "source": "main.ssrg",
-      "start": 89,
-      "end": 126
-    },
-    {
-      "source": "main.ssrg",
       "start": 96,
       "end": 107
     },
@@ -93,62 +88,44 @@
           "name": "total"
         },
         "elseBranch": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
+          "kind": "call",
+          "callee": "sumTo",
           "arguments": [
             {
-              "kind": "identifier",
-              "name": "$ssrg$source89"
+              "kind": "runtime-call",
+              "callee": "_ssrg_int_subtract",
+              "arguments": [
+                {
+                  "kind": "identifier",
+                  "name": "current"
+                },
+                {
+                  "kind": "number",
+                  "value": "1"
+                },
+                {
+                  "kind": "identifier",
+                  "name": "$ssrg$source96"
+                }
+              ]
             },
             {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "call",
-                "callee": "sumTo",
-                "arguments": [
-                  {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_int_subtract",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "current"
-                      },
-                      {
-                        "kind": "number",
-                        "value": "1"
-                      },
-                      {
-                        "kind": "identifier",
-                        "name": "$ssrg$source96"
-                      }
-                    ]
-                  },
-                  {
-                    "kind": "runtime-call",
-                    "callee": "_ssrg_int_add",
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "total"
-                      },
-                      {
-                        "kind": "identifier",
-                        "name": "current"
-                      },
-                      {
-                        "kind": "identifier",
-                        "name": "$ssrg$source110"
-                      }
-                    ]
-                  }
-                ]
-              }
-            },
-            {
-              "kind": "boolean",
-              "value": false
+              "kind": "runtime-call",
+              "callee": "_ssrg_int_add",
+              "arguments": [
+                {
+                  "kind": "identifier",
+                  "name": "total"
+                },
+                {
+                  "kind": "identifier",
+                  "name": "current"
+                },
+                {
+                  "kind": "identifier",
+                  "name": "$ssrg$source110"
+                }
+              ]
             }
           ]
         }

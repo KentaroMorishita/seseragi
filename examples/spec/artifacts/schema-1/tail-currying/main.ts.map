@@ -10,16 +10,13 @@
   ],
   "names": [
     "advance",
-    "$ssrg$atSource",
     "advance",
     "subtract",
     "add",
     "capture",
-    "$ssrg$atSource",
     "capture",
     "subtract",
     "repeat",
-    "$ssrg$atSource",
     "repeat",
     "subtract",
     "tailCurryingWorks",
@@ -43,5 +40,5 @@
     "$ssrg$atSource",
     "repeated"
   ],
-  "mappings": ";;;;;;;;;;;;;;;;;;;AAAAA;AAGAK;AAGAI;AAGAI"
+  "mappings": ";;;;;;;;;;;;;;;;AAAAA;AAGAI;AAGAG;AAGAG"
 }

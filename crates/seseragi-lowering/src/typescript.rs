@@ -1205,8 +1205,451 @@ pub fn lower_core_module_to_typescript_ir_with_options(
             namespace(value);
         }
     }
+    prune_self_tail_call_sources(&mut typescript);
     freshen_runtime_imports(&mut typescript);
     Ok(typescript)
+}
+
+fn prune_self_tail_call_sources(module: &mut TypeScriptModule) {
+    if module.runtime_sources.is_empty() {
+        return;
+    }
+    let mut changed = false;
+    for function in &mut module.functions {
+        match function {
+            TypeScriptFunction::ConstFunction {
+                is_effect,
+                name,
+                constraints,
+                parameters,
+                body,
+                ..
+            } => {
+                if !*is_effect && !parameters.iter().any(|parameter| parameter.name == *name) {
+                    let arity = parameters.len() + constraints.len();
+                    changed |= strip_tail_call_sources(body, name, arity);
+                }
+                changed |= strip_local_function_tail_call_sources(body);
+            }
+        }
+    }
+    for binding in &mut module.bindings {
+        match binding {
+            TypeScriptBinding::Const { initializer, .. } => {
+                changed |= strip_local_function_tail_call_sources(initializer);
+            }
+        }
+    }
+    for instance in &mut module.instances {
+        if let TypeScriptInstanceImplementation::UserDefined { methods } =
+            &mut instance.implementation
+        {
+            for method in methods {
+                changed |= strip_local_function_tail_call_sources(&mut method.body);
+            }
+        }
+    }
+    if !changed {
+        return;
+    }
+    let mut referenced = std::collections::BTreeSet::new();
+    for dictionary in &module.closed_display_dictionaries {
+        collect_referenced_sources(&dictionary.factory, &mut referenced);
+    }
+    for binding in &module.bindings {
+        match binding {
+            TypeScriptBinding::Const { initializer, .. } => {
+                collect_referenced_sources(initializer, &mut referenced);
+            }
+        }
+    }
+    for function in &module.functions {
+        match function {
+            TypeScriptFunction::ConstFunction { body, .. } => {
+                collect_referenced_sources(body, &mut referenced);
+            }
+        }
+    }
+    for instance in &module.instances {
+        collect_instance_referenced_sources(&instance.implementation, &mut referenced);
+    }
+    module
+        .runtime_sources
+        .retain(|origin| referenced.contains(&format!("$ssrg$source{}", origin.start)));
+}
+
+fn strip_tail_call_sources(expr: &mut TypeScriptExpr, self_name: &str, arity: usize) -> bool {
+    let is_direct_self_tail_source = matches!(
+        expr,
+        TypeScriptExpr::RuntimeCall { callee, arguments }
+            if callee == "$ssrg$atSource"
+                && matches!(
+                    arguments.as_slice(),
+                    [
+                        _,
+                        TypeScriptExpr::Lambda { parameter, body },
+                        TypeScriptExpr::Boolean { value: false }
+                    ] if parameter.is_empty()
+                        && matches!(
+                            body.as_ref(),
+                            TypeScriptExpr::Call {
+                                callee: call_callee,
+                                arguments: call_args,
+                                ..
+                            } if call_callee == self_name && call_args.len() == arity
+                        )
+                )
+    );
+    if is_direct_self_tail_source {
+        let taken = std::mem::replace(expr, TypeScriptExpr::Undefined);
+        if let TypeScriptExpr::RuntimeCall { mut arguments, .. } = taken {
+            if let TypeScriptExpr::Lambda { body, .. } = arguments.remove(1) {
+                *expr = *body;
+                return true;
+            }
+        }
+        return false;
+    }
+    match expr {
+        TypeScriptExpr::RuntimeCall { callee, arguments } if callee == "$ssrg$atSource" => {
+            if let [_, TypeScriptExpr::Lambda { parameter, body }, TypeScriptExpr::Boolean { value: false }] =
+                arguments.as_mut_slice()
+            {
+                if parameter.is_empty() {
+                    return strip_tail_call_sources(body, self_name, arity);
+                }
+            }
+            false
+        }
+        TypeScriptExpr::CheckedResult { value, .. } => {
+            strip_tail_call_sources(value, self_name, arity)
+        }
+        TypeScriptExpr::Conditional {
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            let a = strip_tail_call_sources(then_branch, self_name, arity);
+            let b = strip_tail_call_sources(else_branch, self_name, arity);
+            a || b
+        }
+        TypeScriptExpr::Decision { branches, .. } => {
+            let mut changed = false;
+            for branch in branches {
+                if !branch
+                    .bindings
+                    .iter()
+                    .any(|binding| binding.name == self_name)
+                {
+                    changed |= strip_tail_call_sources(&mut branch.value, self_name, arity);
+                }
+            }
+            changed
+        }
+        TypeScriptExpr::Sequence { statements, result } => {
+            let binds_self = statements.iter().any(|statement| match statement {
+                TypeScriptStatement::PureLet { name, .. }
+                | TypeScriptStatement::Const { name, .. }
+                | TypeScriptStatement::LocalFunction { name, .. } => name == self_name,
+                TypeScriptStatement::Effect { .. } => false,
+            });
+            if binds_self {
+                false
+            } else {
+                strip_tail_call_sources(result, self_name, arity)
+            }
+        }
+        _ => false,
+    }
+}
+
+fn strip_local_function_tail_call_sources(expr: &mut TypeScriptExpr) -> bool {
+    let mut changed = false;
+    match expr {
+        TypeScriptExpr::Tuple { elements } | TypeScriptExpr::Array { elements, .. } => {
+            for element in elements {
+                changed |= strip_local_function_tail_call_sources(element);
+            }
+        }
+        TypeScriptExpr::FieldAccess { receiver, .. }
+        | TypeScriptExpr::OptionalFieldAccess { receiver, .. } => {
+            changed |= strip_local_function_tail_call_sources(receiver);
+        }
+        TypeScriptExpr::Record { items, .. } => {
+            for item in items {
+                match item {
+                    TypeScriptRecordValueItem::Field { value, .. }
+                    | TypeScriptRecordValueItem::Spread { value } => {
+                        changed |= strip_local_function_tail_call_sources(value);
+                    }
+                }
+            }
+        }
+        TypeScriptExpr::Lambda { body, .. } => {
+            changed |= strip_local_function_tail_call_sources(body);
+        }
+        TypeScriptExpr::Binary { left, right, .. } => {
+            changed |= strip_local_function_tail_call_sources(left);
+            changed |= strip_local_function_tail_call_sources(right);
+        }
+        TypeScriptExpr::Unary { operand, .. } => {
+            changed |= strip_local_function_tail_call_sources(operand);
+        }
+        TypeScriptExpr::Conditional {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            changed |= strip_local_function_tail_call_sources(condition);
+            changed |= strip_local_function_tail_call_sources(then_branch);
+            changed |= strip_local_function_tail_call_sources(else_branch);
+        }
+        TypeScriptExpr::Decision {
+            scrutinee,
+            branches,
+            ..
+        } => {
+            changed |= strip_local_function_tail_call_sources(scrutinee);
+            for branch in branches {
+                if let Some(guard) = &mut branch.guard {
+                    changed |= strip_local_function_tail_call_sources(guard);
+                }
+                changed |= strip_local_function_tail_call_sources(&mut branch.value);
+            }
+        }
+        TypeScriptExpr::Call { arguments, .. }
+        | TypeScriptExpr::ForeignTaskCall { arguments, .. }
+        | TypeScriptExpr::TypeApplicationCall { arguments, .. }
+        | TypeScriptExpr::RuntimeCall { arguments, .. } => {
+            for argument in arguments {
+                changed |= strip_local_function_tail_call_sources(argument);
+            }
+        }
+        TypeScriptExpr::CheckedResult { value, .. } | TypeScriptExpr::Await { value } => {
+            changed |= strip_local_function_tail_call_sources(value);
+        }
+        TypeScriptExpr::DictionaryCall {
+            dictionary,
+            arguments,
+            ..
+        } => {
+            changed |= strip_local_function_tail_call_sources(dictionary);
+            for argument in arguments {
+                changed |= strip_local_function_tail_call_sources(argument);
+            }
+        }
+        TypeScriptExpr::Sequence { statements, result } => {
+            for statement in statements {
+                changed |= strip_statement_local_tail_call_sources(statement);
+            }
+            changed |= strip_local_function_tail_call_sources(result);
+        }
+        TypeScriptExpr::MonadDo {
+            dictionary,
+            statements,
+            result,
+        } => {
+            changed |= strip_local_function_tail_call_sources(dictionary);
+            for statement in statements {
+                changed |= strip_statement_local_tail_call_sources(statement);
+            }
+            changed |= strip_local_function_tail_call_sources(result);
+        }
+        TypeScriptExpr::Undefined
+        | TypeScriptExpr::EmptyDictionary
+        | TypeScriptExpr::Bigint { .. }
+        | TypeScriptExpr::Number { .. }
+        | TypeScriptExpr::String { .. }
+        | TypeScriptExpr::Boolean { .. }
+        | TypeScriptExpr::Identifier { .. }
+        | TypeScriptExpr::RuntimeReference { .. }
+        | TypeScriptExpr::CurriedRuntimeReference { .. } => {}
+    }
+    changed
+}
+
+fn strip_statement_local_tail_call_sources(statement: &mut TypeScriptStatement) -> bool {
+    match statement {
+        TypeScriptStatement::Effect { value } => strip_local_function_tail_call_sources(value),
+        TypeScriptStatement::PureLet { initializer, .. }
+        | TypeScriptStatement::Const { initializer, .. } => {
+            strip_local_function_tail_call_sources(initializer)
+        }
+        TypeScriptStatement::LocalFunction {
+            name,
+            constraints,
+            parameters,
+            body,
+            ..
+        } => {
+            let mut changed = false;
+            if !parameters.iter().any(|parameter| parameter.name == *name) {
+                let arity = parameters.len() + constraints.len();
+                changed |= strip_tail_call_sources(body, name, arity);
+            }
+            changed |= strip_local_function_tail_call_sources(body);
+            changed
+        }
+    }
+}
+
+fn collect_referenced_sources(
+    expr: &TypeScriptExpr,
+    referenced: &mut std::collections::BTreeSet<String>,
+) {
+    match expr {
+        TypeScriptExpr::Identifier { name } => {
+            if name.starts_with("$ssrg$source") {
+                referenced.insert(name.clone());
+            }
+        }
+        TypeScriptExpr::Tuple { elements } | TypeScriptExpr::Array { elements, .. } => {
+            for element in elements {
+                collect_referenced_sources(element, referenced);
+            }
+        }
+        TypeScriptExpr::FieldAccess { receiver, .. }
+        | TypeScriptExpr::OptionalFieldAccess { receiver, .. } => {
+            collect_referenced_sources(receiver, referenced);
+        }
+        TypeScriptExpr::Record { items, .. } => {
+            for item in items {
+                collect_referenced_sources(item.value(), referenced);
+            }
+        }
+        TypeScriptExpr::Lambda { body, .. } => {
+            collect_referenced_sources(body, referenced);
+        }
+        TypeScriptExpr::Binary { left, right, .. } => {
+            collect_referenced_sources(left, referenced);
+            collect_referenced_sources(right, referenced);
+        }
+        TypeScriptExpr::Unary { operand, .. } => {
+            collect_referenced_sources(operand, referenced);
+        }
+        TypeScriptExpr::Conditional {
+            condition,
+            then_branch,
+            else_branch,
+        } => {
+            collect_referenced_sources(condition, referenced);
+            collect_referenced_sources(then_branch, referenced);
+            collect_referenced_sources(else_branch, referenced);
+        }
+        TypeScriptExpr::Decision {
+            scrutinee,
+            branches,
+            ..
+        } => {
+            collect_referenced_sources(scrutinee, referenced);
+            for branch in branches {
+                if let Some(guard) = &branch.guard {
+                    collect_referenced_sources(guard, referenced);
+                }
+                collect_referenced_sources(&branch.value, referenced);
+            }
+        }
+        TypeScriptExpr::Call { arguments, .. }
+        | TypeScriptExpr::ForeignTaskCall { arguments, .. }
+        | TypeScriptExpr::TypeApplicationCall { arguments, .. }
+        | TypeScriptExpr::RuntimeCall { arguments, .. } => {
+            for argument in arguments {
+                collect_referenced_sources(argument, referenced);
+            }
+        }
+        TypeScriptExpr::CheckedResult { value, .. } | TypeScriptExpr::Await { value } => {
+            collect_referenced_sources(value, referenced);
+        }
+        TypeScriptExpr::DictionaryCall {
+            dictionary,
+            arguments,
+            ..
+        } => {
+            collect_referenced_sources(dictionary, referenced);
+            for argument in arguments {
+                collect_referenced_sources(argument, referenced);
+            }
+        }
+        TypeScriptExpr::Sequence { statements, result } => {
+            for statement in statements {
+                collect_statement_referenced_sources(statement, referenced);
+            }
+            collect_referenced_sources(result, referenced);
+        }
+        TypeScriptExpr::MonadDo {
+            dictionary,
+            statements,
+            result,
+        } => {
+            collect_referenced_sources(dictionary, referenced);
+            for statement in statements {
+                collect_statement_referenced_sources(statement, referenced);
+            }
+            collect_referenced_sources(result, referenced);
+        }
+        TypeScriptExpr::Undefined
+        | TypeScriptExpr::EmptyDictionary
+        | TypeScriptExpr::Bigint { .. }
+        | TypeScriptExpr::Number { .. }
+        | TypeScriptExpr::String { .. }
+        | TypeScriptExpr::Boolean { .. }
+        | TypeScriptExpr::RuntimeReference { .. }
+        | TypeScriptExpr::CurriedRuntimeReference { .. } => {}
+    }
+}
+
+fn collect_statement_referenced_sources(
+    statement: &TypeScriptStatement,
+    referenced: &mut std::collections::BTreeSet<String>,
+) {
+    match statement {
+        TypeScriptStatement::Effect { value } => collect_referenced_sources(value, referenced),
+        TypeScriptStatement::PureLet { initializer, .. }
+        | TypeScriptStatement::Const { initializer, .. } => {
+            collect_referenced_sources(initializer, referenced);
+        }
+        TypeScriptStatement::LocalFunction { body, .. } => {
+            collect_referenced_sources(body, referenced);
+        }
+    }
+}
+
+fn collect_instance_referenced_sources(
+    implementation: &TypeScriptInstanceImplementation,
+    referenced: &mut std::collections::BTreeSet<String>,
+) {
+    match implementation {
+        TypeScriptInstanceImplementation::DerivedShow { variants, .. }
+        | TypeScriptInstanceImplementation::DerivedStructural { variants, .. }
+        | TypeScriptInstanceImplementation::DerivedJson { variants, .. } => {
+            for payload in variants
+                .iter()
+                .filter_map(|variant| variant.payload.as_ref())
+            {
+                if let TypeScriptShowDictionaryReference::Expression { expression } =
+                    &payload.dictionary
+                {
+                    collect_referenced_sources(expression, referenced);
+                }
+            }
+        }
+        TypeScriptInstanceImplementation::DerivedStructShow { fields, .. }
+        | TypeScriptInstanceImplementation::DerivedStructStructural { fields, .. }
+        | TypeScriptInstanceImplementation::DerivedStructJson { fields, .. } => {
+            for field in fields {
+                if let TypeScriptShowDictionaryReference::Expression { expression } =
+                    &field.dictionary
+                {
+                    collect_referenced_sources(expression, referenced);
+                }
+            }
+        }
+        TypeScriptInstanceImplementation::UserDefined { methods } => {
+            for method in methods {
+                collect_referenced_sources(&method.body, referenced);
+            }
+        }
+    }
 }
 
 // Start with closed value codecs whose TS representation introduces no nominal

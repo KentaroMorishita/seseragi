@@ -15,11 +15,6 @@
     },
     {
       "source": "main.ssrg",
-      "start": 218,
-      "end": 241
-    },
-    {
-      "source": "main.ssrg",
       "start": 229,
       "end": 240
     },
@@ -178,44 +173,26 @@
                 ]
               },
               "elseBranch": {
-                "kind": "runtime-call",
-                "callee": "$ssrg$atSource",
+                "kind": "call",
+                "callee": "countdown",
                 "arguments": [
                   {
-                    "kind": "identifier",
-                    "name": "$ssrg$source218"
-                  },
-                  {
-                    "kind": "lambda",
-                    "parameter": "",
-                    "body": {
-                      "kind": "call",
-                      "callee": "countdown",
-                      "arguments": [
-                        {
-                          "kind": "runtime-call",
-                          "callee": "_ssrg_int_subtract",
-                          "arguments": [
-                            {
-                              "kind": "identifier",
-                              "name": "current"
-                            },
-                            {
-                              "kind": "number",
-                              "value": "1"
-                            },
-                            {
-                              "kind": "identifier",
-                              "name": "$ssrg$source229"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  },
-                  {
-                    "kind": "boolean",
-                    "value": false
+                    "kind": "runtime-call",
+                    "callee": "_ssrg_int_subtract",
+                    "arguments": [
+                      {
+                        "kind": "identifier",
+                        "name": "current"
+                      },
+                      {
+                        "kind": "number",
+                        "value": "1"
+                      },
+                      {
+                        "kind": "identifier",
+                        "name": "$ssrg$source229"
+                      }
+                    ]
                   }
                 ]
               }

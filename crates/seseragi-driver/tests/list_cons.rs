@@ -17,10 +17,9 @@ let result = (values, prepend 4 values, 1 + 2 : `[4])
     source_locations::canonical_typescript(&result, source);
     let generated = result.generated.typescript;
     assert!(
-        generated.contains(&format!(
-            "_ssrg_list_cons<number>(1, $ssrg$atSource($ssrg$source{}, () => _ssrg_list_cons<number>(2, $ssrg$atSource($ssrg$source{}, () => _ssrg_list_cons<number>(3,",
-            source.find("2 : 3").unwrap(), source.find("3 : `[]").unwrap()
-        )),
+        generated.contains(
+            "_ssrg_list_cons<number>(1, _ssrg_list_cons<number>(2, _ssrg_list_cons<number>(3,"
+        ),
         "{generated}"
     );
     assert!(generated.contains("Cons as _ssrg_list_cons"), "{generated}");

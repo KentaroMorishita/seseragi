@@ -394,10 +394,10 @@ fn foreign_result_proof_follows_import_aliases_and_reexports() {
             "selected",
         ),
         (
-            "import * as foreign from \"./foreign\"",
-            "foreign.choose",
+            "import * as foreignMod from \"./foreign\"",
+            "foreignMod.choose",
             "fixture/proof::foreign",
-            "foreign$member$choose",
+            "foreignMod$member$choose",
         ),
         (
             "import {again as selected} from \"./facade\"",
