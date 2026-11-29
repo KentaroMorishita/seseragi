@@ -187,7 +187,7 @@ impl NativeSseParser {
 
     // Decodes a chunk as a streaming fatal TextDecoder does: an invalid
     // sequence fails the whole chunk, and an incomplete one waits.
-    fn push(&mut self, limit: usize, chunk: &[u8]) -> Result<(), V> {
+    fn push(&mut self, limit: u64, chunk: &[u8]) -> Result<(), V> {
         let mut bytes = std::mem::take(&mut self.partial);
         bytes.extend_from_slice(chunk);
         let valid = match std::str::from_utf8(&bytes) {
@@ -200,7 +200,7 @@ impl NativeSseParser {
         self.drain(limit, false)
     }
 
-    fn finish(&mut self, limit: usize) -> Result<(), V> {
+    fn finish(&mut self, limit: u64) -> Result<(), V> {
         if !self.partial.is_empty() {
             return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit));
         }
@@ -219,7 +219,7 @@ impl NativeSseParser {
         self.text.extend_from_slice(decoded);
     }
 
-    fn drain(&mut self, limit: usize, end: bool) -> Result<(), V> {
+    fn drain(&mut self, limit: u64, end: bool) -> Result<(), V> {
         let too_large = || native_sse_error("std/sse::SseEventTooLarge", V::Int(limit as i64));
         let mut start = 0;
         loop {
@@ -236,7 +236,7 @@ impl NativeSseParser {
             let Some((index, length)) = ending else {
                 let pending = self.text.len() - start;
                 self.text.drain(..start);
-                if self.block + pending > limit {
+                if (self.block + pending) as u64 > limit {
                     return Err(too_large());
                 }
                 if end {
@@ -248,7 +248,7 @@ impl NativeSseParser {
                 String::from_utf8(rest[..index].to_vec()).expect("decoded SSE text is UTF-8");
             start += index + length;
             self.block += index + length;
-            if self.block > limit {
+            if self.block as u64 > limit {
                 self.text.drain(..start);
                 return Err(too_large());
             }
@@ -326,7 +326,7 @@ impl NativeSseParser {
     }
 
     // Applies one HTTP event of the response.
-    fn http_event(&mut self, limit: usize, event: &V) -> Result<(), V> {
+    fn http_event(&mut self, limit: u64, event: &V) -> Result<(), V> {
         let malformed =
             |message: &str| native_sse_error("std/sse::SseMalformedHttpEvents", V::text(message));
         if event.tagged("std/http::InformationalResponse") {
@@ -397,8 +397,8 @@ fn native_sse_fail(error: V) -> V {
     })
 }
 
-fn native_sse_limit(limit: &V) -> usize {
-    native_http_int(native_http_inner(limit, NATIVE_SSE_DECODE_LIMIT)) as usize
+fn native_sse_limit(limit: &V) -> u64 {
+    native_http_int(native_http_inner(limit, NATIVE_SSE_DECODE_LIMIT)) as u64
 }
 
 // The next event. Captures: the limit, the parser state cell, the HTTP event
@@ -620,7 +620,7 @@ mod sse_tests {
     use super::*;
 
     // The events a body yields, read in the given pieces, or the failure.
-    fn parse(limit: usize, pieces: &[&[u8]]) -> Result<Vec<String>, String> {
+    fn parse(limit: u64, pieces: &[&[u8]]) -> Result<Vec<String>, String> {
         let mut parser = NativeSseParser::default();
         let mut events = Vec::new();
         for piece in pieces {
