@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.27] - 2026-11-30
+
+### Added
+
+- `std/sse` now works on the native target (#1088). Every function compiles and runs natively: building and encoding events, `keepAlive`, decode limits, `withLastEventId`, `events` over an HTTP event stream, and `response` as a streaming `std/http/server` response. The parser matches the TS target's: a leading BOM is dropped once, a UTF-8 character split across chunks is held until it is complete, an invalid byte fails with `SseInvalidUtf8`, the decode limit counts the bytes of an event's lines and of the line still being read, and an incomplete final event is discarded at the end of the body. Failures from the HTTP stream stay in `Left` and parser failures are in `Right`, as on TS.
+- On the native target, user code can build `std/http` `HttpEvent` values (`InformationalResponse`, `ResponseStarted`, `ResponseBodyChunk` and `ResponseTrailers`), as it already could on the TS target.
+
 ## [0.62.26] - 2026-11-30
 
 ### Added
