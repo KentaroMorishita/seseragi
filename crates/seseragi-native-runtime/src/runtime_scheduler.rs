@@ -3,6 +3,9 @@
 #[derive(Clone, Copy)]
 enum ConcurrentOperation {
     Fork,
+    // Forks every plan of an Array in one turn, as TS starts a parallel
+    // traversal's first Fibers synchronously. Not a source operation.
+    ForkAll,
     Supervise,
     AwaitFiber,
     PollFiber,
@@ -776,6 +779,34 @@ impl NativeScheduler {
             self.ready.push_back(id);
         }
     }
+    // Starts `plan` as a Fiber owned by the current scope of `task`.
+    fn fork_child(&mut self, task: &mut NativeTask, plan: V) -> V {
+        let child = self.spawn(
+            NativeContext {
+                gc_every: task.machine.context.gc_every,
+                stdin: task.machine.context.stdin.clone(),
+                random: task.machine.context.random.clone(),
+                test: task.machine.context.test.clone(),
+                temporaries: task.machine.context.temporaries.clone(),
+                process: task.machine.context.process.clone(),
+                environment: task.machine.context.environment.clone(),
+                ..NativeContext::default()
+            },
+            plan,
+        );
+        let scope = task
+            .machine
+            .context
+            .scopes
+            .last_mut()
+            .expect("owning Fiber scope");
+        scope.children.push(child.clone());
+        scope.finalizers.push(V::effect(
+            Instruction::Concurrent(ConcurrentOperation::Supervise),
+            vec![child.clone()],
+        ));
+        child
+    }
     fn operation(
         &mut self,
         id: usize,
@@ -819,32 +850,17 @@ impl NativeScheduler {
                 }
                 return;
             }
-            ConcurrentOperation::Fork => {
-                let child = self.spawn(
-                    NativeContext {
-                        gc_every: task.machine.context.gc_every,
-                        stdin: task.machine.context.stdin.clone(),
-                        random: task.machine.context.random.clone(),
-                        test: task.machine.context.test.clone(),
-                        temporaries: task.machine.context.temporaries.clone(),
-                        process: task.machine.context.process.clone(),
-                        environment: task.machine.context.environment.clone(),
-                        ..NativeContext::default()
-                    },
-                    c[0].clone(),
-                );
-                let scope = task
-                    .machine
-                    .context
-                    .scopes
-                    .last_mut()
-                    .expect("owning Fiber scope");
-                scope.children.push(child.clone());
-                scope.finalizers.push(V::effect(
-                    Instruction::Concurrent(ConcurrentOperation::Supervise),
-                    vec![child.clone()],
-                ));
-                Ok(child)
+            ConcurrentOperation::Fork => Ok(self.fork_child(task, c[0].clone())),
+            ConcurrentOperation::ForkAll => {
+                let V::Array(plans) = &c[0] else {
+                    panic!("Rust ABI: ForkAll requires an Array")
+                };
+                let children = plans
+                    .get()
+                    .iter()
+                    .map(|plan| self.fork_child(task, plan.clone()))
+                    .collect();
+                Ok(V::Array(Shared::new(children)))
             }
             ConcurrentOperation::AwaitFiber
             | ConcurrentOperation::Join

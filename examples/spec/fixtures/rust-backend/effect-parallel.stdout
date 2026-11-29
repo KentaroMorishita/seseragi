@@ -1,0 +1,54 @@
+start a
+start b
+start c
+end b
+end c
+end a
+parallel [300, 100, 200]
+start 3
+start 1
+end 1
+start 1
+end 1
+start 2
+end 3
+end 2
+traverse [300, 100, 100, 200]
+each 1
+each 2
+each 3
+NonPositiveParallelism 0
+empty []
+fail x
+release slow started
+release mid started
+release slow finished
+release mid finished
+first Left failed x
+instant b
+instant a
+same turn Left instant b
+done 1
+release 1 started
+release 1 finished
+fail 2
+stopped Left failed 2
+total 45
+tasks [1, 2]
+list [2, 4, 6]
+set [6, 2, 4]
+done n2
+release n2 started
+release n2 finished
+done n3
+release n3 started
+release n3 finished
+done n1
+release n1 started
+release n1 finished
+nested [[300, 100], [200]]
+release r1 started
+release r2 started
+release r1 finished
+release r2 finished
+raced [0]

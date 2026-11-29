@@ -531,6 +531,8 @@ impl Backend<'_> {
             | "std/effect::LoopControl"
             | "std/effect::ScheduleDecision"
             | "std/effect::ScheduleError"
+            | "std/effect::Parallelism"
+            | "std/effect::ParallelismError"
             | "std/prelude::Int"
             | "std/prelude::Float"
             | "std/prelude::Bool"

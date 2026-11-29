@@ -1,0 +1,126 @@
+// parallel, forEachParallel and traverseParallel: input order of results,
+// the concurrency limit, the failure that wins when several end in the same
+// turn, the finalizers of cancelled Fibers, and collections other than Array.
+import * as effects from "std/effect"
+import * as clock from "std/clock"
+import * as refs from "std/ref"
+import * as set from "std/set"
+import * as time from "std/time"
+
+effect fn say text: String -> Unit with Console, Clock fails String =
+  println text
+  |> effects.mapError show
+
+effect fn ignore _error: String -> Unit with Console, Clock = effects.succeed ()
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn limit value: Int -> effects.Parallelism = match effects.parallelism value {
+  Right parallelism -> parallelism
+  Left _ -> effects.unboundedParallelism ()
+}
+
+effect fn work label: String -> delay: Int -> Int with Console, Clock fails String =
+  do {
+    say ("start " + label)
+    clock.sleep (millis delay)
+    say ("end " + label)
+    effects.succeed delay
+  }
+
+effect fn acquire -> Unit with Console, Clock = effects.succeed ()
+
+// The finalizer waits before it reports, so a result returned before it
+// finishes would print first.
+effect fn slowRelease label: String -> _unit: Unit -> Unit with Console, Clock = (do {
+    say ("release " + label + " started")
+    clock.sleep (millis 20)
+    say ("release " + label + " finished")
+}) |> effects.recover ignore
+
+effect fn guarded label: String -> delay: Int -> Int with Console, Clock fails String =
+  effects.scoped (do {
+    effects.acquireRelease (acquire ()) (slowRelease label)
+    clock.sleep (millis delay)
+    say ("done " + label)
+    effects.succeed delay
+  }
+)
+
+effect fn failing label: String -> delay: Int -> Int with Console, Clock fails String =
+  do {
+    clock.sleep (millis delay)
+    say ("fail " + label)
+    effects.fail ("failed " + label)
+  }
+
+effect fn instant label: String -> Int with Console, Clock fails String = do {
+  say ("instant " + label)
+  effects.fail ("instant " + label)
+}
+
+effect fn twice value: Int -> Int with Console, Clock fails String =
+  effects.succeed (value * 2)
+
+effect fn quick -> Array<Int> with Console, Clock fails String = effects.succeed [0]
+
+let none: Array<Int> = []
+
+// A partially applied reference runs like a direct call.
+pub let runAll: Array<Task<Int>> -> Task<Array<Int>> = effects.parallel
+
+effect fn scaled value: Int -> Int with Console, Clock fails String =
+  work (show value) (value * 100)
+
+effect fn each value: Int -> Unit with Console, Clock fails String =
+  say ("each " + show value)
+
+effect fn stopAtTwo value: Int -> Int with Console, Clock fails String =
+  if value == 2 then failing (show value) 1 else guarded (show value) 1
+
+fn addTo value: Int -> total: Int -> (Unit, Int) = ((), total + value)
+
+effect fn add counter: refs.Ref<Int> -> value: Int -> Unit
+with Console, Clock
+fails String =
+  refs.modify (addTo value) counter
+
+pub effect fn main -> Unit with Console, Clock fails String = do {
+  all <- effects.parallel [work "a" 300, work "b" 100, work "c" 200]
+  say ("parallel " + show all)
+  bounded <- effects.traverseParallel (limit 2) scaled [3, 1, 1, 2]
+  say ("traverse " + show bounded)
+  effects.forEachParallel (effects.unboundedParallelism ()) each [1, 2, 3]
+  say (match effects.parallelism 0 { Right _ -> "accepted"; Left error -> show error })
+  empty <- effects.traverseParallel (limit 2) twice none
+  say ("empty " + show empty)
+  let slowAndFailing = [guarded "slow" 60000, failing "x" 10, guarded "mid" 60000]
+  first <- effects.attempt (effects.parallel slowAndFailing)
+  say ("first " + show first)
+  same <- effects.attempt (effects.parallel [instant "b", instant "a"])
+  say ("same turn " + show same)
+  stopped <- effects.attempt (effects.traverseParallel (limit 1) stopAtTwo [1, 2, 3])
+  say ("stopped " + show stopped)
+  counter <- refs.make 0
+  effects.forEachParallel (limit 2) (add counter) (1 .. 10)
+  total <- refs.get counter
+  say ("total " + show total)
+  tasks <- runAll [effects.succeed 1, effects.succeed 2] |> effects.mapError show
+  say ("tasks " + show tasks)
+  fromList <- effects.traverseParallel (limit 2) twice `[1, 2, 3]
+  say ("list " + show fromList)
+  fromSet <- effects.traverseParallel (limit 2) twice (set.fromIterable [3, 1, 2])
+  say ("set " + show fromSet)
+  let inner = [guarded "n1" 300, guarded "n2" 100]
+  nested <- effects.parallel [
+    effects.parallel inner,
+    effects.parallel [guarded "n3" 200]
+  ]
+  say ("nested " + show nested)
+  let losers = [guarded "r1" 60000, guarded "r2" 60000]
+  raced <- effects.race (effects.parallel losers) (quick ())
+  say ("raced " + show raced)
+}
