@@ -714,6 +714,99 @@ let result=(account','\u{03BB}','\'','\\')
     }
 
     #[test]
+    fn lays_out_a_one_line_instance_member_like_its_own_line() {
+        let source = concat!(
+            "instance Functor<Box> { fn map<A, B> callback: (A -> B) -> value: Box<A> -> Box<B> = ",
+            "match value { Empty -> Empty; Box item -> Box (callback item) } }\n",
+        );
+        let expected = concat!(
+            "instance Functor<Box> {\n",
+            "  fn map<A, B> callback: (A -> B) -> value: Box<A> -> Box<B> =\n",
+            "    match value { Empty -> Empty; Box item -> Box (callback item) }\n",
+            "}\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, expected);
+        assert!(!format(expected).changed);
+    }
+
+    #[test]
+    fn keeps_a_one_line_instance_header_with_a_tuple_argument_together() {
+        let source = concat!(
+            "instance Iterable<Rows, (Key, String)> { fn iterate input: Rows -> ",
+            "iterator.Iterator<(Key, String)> = match input { Rows values -> iterator.unfold step 0 } }\n",
+        );
+        let expected = concat!(
+            "instance Iterable<Rows, (Key, String)> {\n",
+            "  fn iterate input: Rows -> iterator.Iterator<(Key, String)> =\n",
+            "    match input { Rows values -> iterator.unfold step 0 }\n",
+            "}\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, expected);
+        assert!(!format(expected).changed);
+    }
+
+    #[test]
+    fn does_not_break_between_closing_type_argument_angles() {
+        let source = concat!(
+            "pub let marker: Marker<Array<String>> = ",
+            "Marker<Array<String>> { label: \"ready\", value: [] }\n",
+        );
+        let expected = concat!(
+            "pub let marker: Marker<Array<String>> = Marker<Array<String>> {\n",
+            "  label: \"ready\",\n",
+            "  value: []\n",
+            "}\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, expected);
+        assert!(!format(expected).changed);
+    }
+
+    #[test]
+    fn does_not_break_a_conditional_inside_an_inline_match_arm() {
+        let source = concat!(
+            "pub fn advance state: State -> Maybe<(String, State)> = match state { ",
+            "State n -> if n >= 2 then Nothing else Just (\"cell:\" + show n, State (n + 1)) }\n",
+        );
+        let expected = concat!(
+            "pub fn advance state: State -> Maybe<(String, State)> =\n",
+            "  match state { State n -> if n >= 2 then Nothing else ",
+            "Just (\"cell:\" + show n, State (n + 1)) }\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, expected);
+        assert!(!format(expected).changed);
+    }
+
+    #[test]
+    fn lays_out_a_line_broken_after_a_do_item_semicolon_like_a_later_run() {
+        let source = concat!(
+            "pub effect fn main = do {\n",
+            "  fromEither bad |> effects.recover (\\message: String -> ",
+            "do { say message; effects.succeed 0 })\n",
+            "  effects.succeed ()\n",
+            "}\n",
+        );
+        let expected = concat!(
+            "pub effect fn main = do {\n",
+            "  fromEither bad |> effects.recover (\\message: String -> do { say message;\n",
+            "      effects.succeed 0 })\n",
+            "  effects.succeed ()\n",
+            "}\n",
+        );
+
+        let formatted = format(source);
+        assert_eq!(formatted.text, expected);
+        assert!(!format(expected).changed);
+    }
+
+    #[test]
     fn keeps_a_logical_chain_that_fits_its_line_after_the_break() {
         let source = concat!(
             "fn inBounds r: Int -> c: Int -> Bool = r >= 0 && r < 8 && c >= 0 && c < 8\n",
