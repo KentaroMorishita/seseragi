@@ -24,3 +24,20 @@ exchange /echo: body failed boom
 exchange /echo declared: error HttpRequestLengthMismatch: declared 5, actual 3
 exchange /reject: [started 413]too large
 exchange /first: [started 200]first ab
+multipart/form-data; boundary=BOUNDARY
+fresh boundary: True
+empty name: InvalidMultipartFieldName 
+newline name: InvalidMultipartFieldName a^b
+delete name: InvalidMultipartFieldName a^
+empty filename: InvalidMultipartFileName 
+return filename: InvalidMultipartFileName a^b
+bare mime: InvalidMultipartMimeType text
+spaced mime: InvalidMultipartMimeType text/pl ain
+empty parameter: InvalidMultipartMimeType text/plain; a=
+open quote: InvalidMultipartMimeType text/plain; a="x
+trailing space: InvalidMultipartMimeType text/plain 
+parameters: accepted
+unicode name: accepted
+multipart empty: [started 200]POST 51 --BOUNDARY--|
+multipart form: [started 200]POST 634 --BOUNDARY|Content-Disposition: form-data; name="title"|Content-Type: text/plain; charset=utf-8||雪 "q" \ end|--BOUNDARY|Content-Disposition: form-data; name="data"; filename="a\"b\\c.bin"|Content-Type: application/octet-stream||xyz|--BOUNDARY|Content-Disposition: form-data; name="streamed"||abc|--BOUNDARY|Content-Disposition: form-data; name="blank"; filename="e.txt"|Content-Type: text/plain; charset="utf-8"|||--BOUNDARY--|
+multipart failing: body failed boom

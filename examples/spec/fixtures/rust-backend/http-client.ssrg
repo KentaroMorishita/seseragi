@@ -9,6 +9,8 @@ import * as time from "std/time"
 import * as streams from "std/stream"
 import * as deferred from "std/deferred"
 import * as bytes from "std/bytes"
+import * as multipart from "std/http/multipart"
+import * as regex from "std/regex"
 
 effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
 effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
@@ -158,6 +160,85 @@ effect fn cancelled base: String -> limit: http.HttpBodyLimit -> Unit with Conso
     Left error -> say (show error)
   }
 
+// Multipart bodies, echoed back with the random boundary masked, each CRLF
+// shown as `|` and any other control character as `^`.
+alias Form = multipart.Multipart<{}, String>
+alias Built = Either<multipart.MultipartBuildError, Form>
+
+fn masked value: String -> String =
+  match (regex.compile "seseragi-[0-9a-f]{36}", regex.compile "\r\n", regex.compile "[\u{0}-\u{1f}\u{7f}]") {
+    (Right boundary, Right newline, Right control) ->
+      regex.replaceAll control "^" (regex.replaceAll newline "|" (regex.replaceAll boundary "BOUNDARY" value))
+    _ -> value
+  }
+
+fn buildError error: multipart.MultipartBuildError -> String = match error {
+  multipart.InvalidMultipartFieldName value -> "InvalidMultipartFieldName " + masked value
+  multipart.InvalidMultipartFileName value -> "InvalidMultipartFileName " + masked value
+  multipart.InvalidMultipartMimeType value -> "InvalidMultipartMimeType " + masked value
+}
+
+fn next step: (Form -> Built) -> built: Built -> Built = match built {
+  Right form -> step form
+  Left error -> Left error
+}
+
+fn checked label: String -> built: Built -> String = match built {
+  Right _ -> label + ": accepted"
+  Left error -> label + ": " + buildError error
+}
+
+fn mime value: String -> Built =
+  multipart.appendBytes "f" Nothing (Just value) (text.encodeUtf8 "x") (multipart.empty ())
+
+fn refusals -> Array<String> = [
+  checked "empty name" (multipart.appendText "" "x" (multipart.empty ())),
+  checked "newline name" (multipart.appendText "a\nb" "x" (multipart.empty ())),
+  checked "delete name" (multipart.appendText "a\u{7f}" "x" (multipart.empty ())),
+  checked "empty filename" (multipart.appendBytes "f" (Just "") Nothing (text.encodeUtf8 "x") (multipart.empty ())),
+  checked "return filename" (multipart.appendBytes "f" (Just "a\rb") Nothing (text.encodeUtf8 "x") (multipart.empty ())),
+  checked "bare mime" (mime "text"),
+  checked "spaced mime" (mime "text/pl ain"),
+  checked "empty parameter" (mime "text/plain; a="),
+  checked "open quote" (mime "text/plain; a=\"x"),
+  checked "trailing space" (mime "text/plain "),
+  checked "parameters" (mime "application/x.a+b; a=1;b=\"x y; z\""),
+  checked "unicode name" (multipart.appendText "名前" "x" (multipart.empty ()))
+]
+
+fn form -> Built =
+  multipart.appendText "title" "雪 \"q\" \\ end" (multipart.empty ())
+  |> next (\built: Form -> multipart.appendBytes "data" (Just "a\"b\\c.bin") (Just "application/octet-stream") (text.encodeUtf8 "xyz") built)
+  |> next (\built: Form -> multipart.appendBody "streamed" Nothing Nothing (http.streamBody (streams.fromArray [text.encodeUtf8 "ab", text.encodeUtf8 "", text.encodeUtf8 "c"])) built)
+  |> next (\built: Form -> multipart.appendBytes "blank" (Just "e.txt") (Just "text/plain; charset=\"utf-8\"") (text.encodeUtf8 "") built)
+
+fn failing -> Built =
+  multipart.appendText "first" "1" (multipart.empty ())
+  |> next (\built: Form -> multipart.appendBody "second" Nothing Nothing (second 0) built)
+
+effect fn upload base: String -> label: String -> built: Built -> Unit with Console, { httpClient: http.HttpClient } =
+  match (built, http.parseUrl (base + "/echo")) {
+    (Right form, Right url) -> match http.withRequestHeader "content-type" (multipart.contentType form) (http.request http.post url) {
+      Right request -> do {
+        result <- effects.attempt (streams.runFold "" step (http.exchange (multipart.body form) request))
+        say ("multipart " + label + ": " + masked (exchanged result))
+      }
+      Left error -> say (show error)
+    }
+    (Left error, _) -> say ("multipart " + label + ": " + buildError error)
+    (_, Left error) -> say (show error)
+  }
+
+effect fn multiparts base: String -> Unit with Console, { httpClient: http.HttpClient } = do {
+  let blank: Form = multipart.empty ()
+  say (masked (multipart.contentType blank))
+  say ("fresh boundary: " + show (multipart.contentType blank != multipart.contentType (multipart.empty ())))
+  forEach say (refusals ())
+  upload base "empty" (Right blank)
+  upload base "form" (form ())
+  upload base "failing" (failing ())
+}
+
 pub effect fn main -> Unit with Console, Clock, { httpClient: http.HttpClient, process: process.Process } fails String = do {
   args <- process.arguments () |> effects.mapError show
   let base = match args { [first, ..._] -> first; _ -> "http://127.0.0.1:9" }
@@ -181,4 +262,5 @@ pub effect fn main -> Unit with Console, Clock, { httpClient: http.HttpClient, p
   events base "/early" http.get (http.emptyBody ())
   events "http://127.0.0.1:9" "/refused" http.get (http.emptyBody ())
   streaming base
+  multiparts base
 }

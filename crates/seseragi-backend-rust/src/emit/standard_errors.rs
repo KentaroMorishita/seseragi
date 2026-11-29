@@ -29,6 +29,7 @@ pub(super) const ERROR_TYPES: &[&str] = &[
     "std/fs::FileTextError",
     "std/http::HttpBuildError",
     "std/http::HttpError",
+    "std/http/multipart::MultipartBuildError",
     "std/int::IntParseError",
     "std/log::LogError",
     "std/path::PathError",

@@ -1,7 +1,8 @@
 use super::*;
 
 // The `std/http` values and functions that need no HttpClient. Each one maps
-// to `native_http_operation` with its arguments in source order.
+// to `native_http_operation` with its arguments in source order; the
+// `std/http/multipart` functions map to `native_multipart_operation`.
 
 fn ty(name: &str) -> CoreType {
     CoreType::Named {
@@ -122,7 +123,96 @@ fn generic(name: &str) -> bool {
             | "std/http::bytesBody"
             | "std/http::streamBody"
             | "std/http::exchange"
+    ) || multipart(name)
+}
+
+fn multipart(name: &str) -> bool {
+    matches!(
+        name,
+        "std/http/multipart::empty"
+            | "std/http/multipart::appendText"
+            | "std/http/multipart::appendBytes"
+            | "std/http/multipart::appendBody"
+            | "std/http/multipart::contentType"
+            | "std/http/multipart::body"
     )
+}
+
+// The parameters of a curried function type, up to `count` of them, and what
+// remains.
+fn uncurried(full: &CoreType, count: usize) -> Option<(Vec<CoreType>, CoreType)> {
+    let mut parameters = Vec::new();
+    let mut rest = full;
+    while parameters.len() < count {
+        let CoreType::Function { parameter, result } = rest else {
+            return None;
+        };
+        parameters.push((**parameter).clone());
+        rest = result;
+    }
+    Some((parameters, rest.clone()))
+}
+
+// Every multipart function is generic over the environment and failure of
+// the Bodies it holds, read from the Multipart in its canonical type.
+fn multipart_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, CoreType)> {
+    let (count, position) = match name {
+        "std/http/multipart::empty" => (1, None),
+        "std/http/multipart::appendText" => (3, Some(2)),
+        "std/http/multipart::appendBytes" | "std/http/multipart::appendBody" => (5, Some(4)),
+        _ => (1, Some(0)),
+    };
+    let (parameters, result) = uncurried(full, count)
+        .ok_or("Rust backend: std/http/multipart functions need an applied type")?;
+    let value = position.map_or(&result, |index| &parameters[index]);
+    let CoreType::Named {
+        name: owner,
+        arguments,
+    } = value
+    else {
+        return Err("Rust backend: expected canonical std/http/multipart::Multipart".into());
+    };
+    if owner != "std/http/multipart::Multipart" || arguments.len() != 2 {
+        return Err("Rust backend: expected canonical std/http/multipart::Multipart".into());
+    }
+    let multipart = || applied("std/http/multipart::Multipart", arguments.clone());
+    let string = || ty("std/prelude::String");
+    let maybe = || applied("std/prelude::Maybe", vec![string()]);
+    let built = || {
+        applied(
+            "std/prelude::Either",
+            vec![ty("std/http/multipart::MultipartBuildError"), multipart()],
+        )
+    };
+    Ok(match name {
+        "std/http/multipart::empty" => (vec![ty("std/prelude::Unit")], multipart()),
+        "std/http/multipart::appendText" => (vec![string(), string(), multipart()], built()),
+        "std/http/multipart::appendBytes" => (
+            vec![
+                string(),
+                maybe(),
+                maybe(),
+                ty("std/bytes::Bytes"),
+                multipart(),
+            ],
+            built(),
+        ),
+        "std/http/multipart::appendBody" => (
+            vec![
+                string(),
+                maybe(),
+                maybe(),
+                applied("std/http::Body", arguments.clone()),
+                multipart(),
+            ],
+            built(),
+        ),
+        "std/http/multipart::contentType" => (vec![multipart()], string()),
+        _ => (
+            vec![multipart()],
+            applied("std/http::Body", arguments.clone()),
+        ),
+    })
 }
 
 // R & { httpClient: HttpClient }, with closed records merged as the checker does.
@@ -171,6 +261,9 @@ fn http_requirements(environment: CoreType) -> Result<CoreType> {
 }
 
 fn generic_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, CoreType)> {
+    if multipart(name) {
+        return multipart_signature(name, full);
+    }
     let body = |environment: CoreType, failure: CoreType| {
         applied("std/http::Body", vec![environment, failure])
     };
@@ -291,7 +384,12 @@ impl Backend<'_> {
             .map(|name| format!("{}.clone()", id(name)))
             .collect::<Vec<_>>()
             .join(",");
-        let mut body = format!("native_http_operation({}, vec![{arguments}])", quoted(name));
+        let operation = if multipart(name) {
+            "native_multipart_operation"
+        } else {
+            "native_http_operation"
+        };
+        let mut body = format!("{operation}({}, vec![{arguments}])", quoted(name));
         for i in (0..names.len()).rev() {
             body = Self::closure(&names[i], &body, &names[..i].iter().cloned().collect());
         }
