@@ -99,7 +99,8 @@ fn native_sse_js_whitespace(character: char) -> bool {
 }
 
 // The parser state between pulls. A cursor keeps it in a reference cell as a
-// record, so it lives and dies with the cursor.
+// record, so it lives and dies with the cursor. The events of a chunk are
+// moved to the cursor's queue before the next pull.
 #[derive(Default)]
 struct NativeSseParser {
     // Bytes of a UTF-8 sequence that the next chunk completes.
@@ -157,7 +158,7 @@ impl NativeSseParser {
             id: native_sse_read_maybe(&value.field("id")).map(|v| native_text(&v).to_owned()),
             retry: native_sse_read_maybe(&value.field("retry")).map(|v| native_http_int(&v)),
             recognized: value.field("recognized").boolean(),
-            events: native_sse_list(&value.field("events")).into(),
+            events: Default::default(),
             started: value.field("started").boolean(),
             trailers: value.field("trailers").boolean(),
         }
@@ -179,10 +180,6 @@ impl NativeSseParser {
             ("id", native_sse_maybe_text(self.id.as_deref())),
             ("retry", native_maybe(self.retry.map(V::Int))),
             ("recognized", V::Bool(self.recognized)),
-            (
-                "events",
-                V::Array(Shared::new(self.events.into_iter().collect())),
-            ),
             ("started", V::Bool(self.started)),
             ("trailers", V::Bool(self.trailers)),
         ])
@@ -404,13 +401,18 @@ fn native_sse_limit(limit: &V) -> usize {
     native_http_int(native_http_inner(limit, NATIVE_SSE_DECODE_LIMIT)) as usize
 }
 
-// The next event. Captures: the limit, the state cell and the HTTP event
-// cursor. Underlying failures are wrapped in Left, parser failures in Right.
+// The next event. Captures: the limit, the parser state cell, the HTTP event
+// cursor and the queue cell, which holds the events of the last chunk and the
+// index of the next one. Underlying failures are wrapped in Left, parser
+// failures in Right.
 fn native_sse_pull(c: &[V]) -> V {
-    let mut parser = NativeSseParser::load(&c[1].read_reference());
-    if let Some(event) = parser.events.pop_front() {
-        c[1].write_reference(parser.store());
-        return stream_pure(stream_item(event));
+    let queue = c[3].read_reference();
+    let (V::Array(events), V::Int(next)) = (queue.field("events"), queue.field("next")) else {
+        panic!("Rust ABI: expected the SSE event queue")
+    };
+    if let Some(event) = events.get().get(next as usize) {
+        c[3].write_reference(native_sse_queue(events.clone(), next + 1));
+        return stream_pure(stream_item(event.clone()));
     }
     V::bind(
         V::effect(
@@ -420,7 +422,7 @@ fn native_sse_pull(c: &[V]) -> V {
         V::fun(c.to_vec(), |c, next| {
             let limit = native_sse_limit(&c[0]);
             let mut parser = NativeSseParser::load(&c[1].read_reference());
-            let result = if next.tagged("std/prelude::Nothing") {
+            if next.tagged("std/prelude::Nothing") {
                 // Events completed by the end of the body are not emitted, as
                 // on the TS target.
                 let result = parser.finish(limit).and_then(|()| {
@@ -433,25 +435,32 @@ fn native_sse_pull(c: &[V]) -> V {
                         ))
                     }
                 });
-                parser.events.clear();
                 c[1].write_reference(parser.store());
                 return match result {
                     Ok(()) => stream_pure(stream_done()),
                     Err(error) => native_sse_fail(error),
                 };
-            } else {
-                parser.http_event(limit, &next.payload())
-            };
-            if result.is_err() {
-                parser.events.clear();
             }
+            // A failing chunk emits none of its events, as on the TS target.
+            let result = parser.http_event(limit, &next.payload());
+            let events = std::mem::take(&mut parser.events);
             c[1].write_reference(parser.store());
             match result {
-                Ok(()) => native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c)),
+                Ok(()) => {
+                    c[3].write_reference(native_sse_queue(
+                        Shared::new(events.into_iter().collect()),
+                        0,
+                    ));
+                    native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c))
+                }
                 Err(error) => native_sse_fail(error),
             }
         }),
     )
+}
+
+fn native_sse_queue(events: Shared<Vec<V>>, next: i64) -> V {
+    native_http_record(vec![("events", V::Array(events)), ("next", V::Int(next))])
 }
 
 fn native_sse_events(limit: V, source: V) -> V {
@@ -463,7 +472,8 @@ fn native_sse_events(limit: V, source: V) -> V {
             ),
             V::fun(vec![c[0].clone()], |c, cursor| {
                 let state = stream_cell(NativeSseParser::default().store());
-                let pull = V::fun(vec![c[0].clone(), state, cursor.clone()], |c, _| {
+                let queue = stream_cell(native_sse_queue(Shared::new(Vec::new()), 0));
+                let pull = V::fun(vec![c[0].clone(), state, cursor.clone(), queue], |c, _| {
                     native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c))
                 });
                 stream_pure(stream_forward_close(pull, cursor))
