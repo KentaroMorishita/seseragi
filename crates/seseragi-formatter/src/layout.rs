@@ -44,32 +44,58 @@ pub(super) fn format_valid_module(
             .iter()
             .copied()
             .filter_map(|open| {
-                if !statement_blocks.contains(&open) {
+                let member_body = tokens.tokens[open].kind == TokenKind::PunctuationBraceLeft
+                    && member_body_for_open(open, &tokens.tokens).is_some();
+                if !statement_blocks.contains(&open) && !member_body {
                     return None;
                 }
                 let close = delimiters.matching(open)?;
                 indices.contains(&close).then_some((open, close))
             })
             .collect();
-        if blocks.is_empty() {
+        // A later run reads a line broken after a `;` as its own logical line
+        // unless the brace around it joins its lines (a record, a match body),
+        // so split there now and lay out each part the same way.
+        let separates_items = |open: usize| {
+            blocks.iter().any(|(block, _)| *block == open)
+                || tokens.tokens[open].kind == TokenKind::PunctuationBraceLeft
+                    && !delimiters.joinable_open(open)
+                    && !delimiters.match_body_open(open)
+        };
+        if blocks.is_empty()
+            && !indices
+                .iter()
+                .any(|index| tokens.tokens[*index].kind == TokenKind::PunctuationSemicolon)
+        {
             return vec![line];
         }
         let mut result = Vec::new();
         let mut part = Vec::new();
+        // Delimiters open at the current token, innermost last. A `;` splits
+        // only when it separates the items of a split block itself, not the
+        // arms of an inline match nested inside one.
+        let mut open_delimiters = Vec::new();
         for index in indices.iter().copied() {
+            let kind = tokens.tokens[index].kind;
             if blocks.iter().any(|(_, close)| *close == index) && !part.is_empty() {
                 result.push(LogicalLine::Content(std::mem::take(&mut part)));
             }
             part.push(index);
+            if is_close_delimiter(kind) {
+                open_delimiters.pop();
+            }
             if blocks
                 .iter()
                 .any(|(open, close)| *open == index || *close == index)
-                || tokens.tokens[index].kind == TokenKind::PunctuationSemicolon
-                    && blocks
-                        .iter()
-                        .any(|(open, close)| *open < index && index < *close)
+                || kind == TokenKind::PunctuationSemicolon
+                    && open_delimiters
+                        .last()
+                        .is_some_and(|open| separates_items(*open))
             {
                 result.push(LogicalLine::Content(std::mem::take(&mut part)));
+            }
+            if is_open_delimiter(kind) {
+                open_delimiters.push(index);
             }
         }
         if !part.is_empty() {
@@ -571,9 +597,17 @@ fn format_logical_line(
                 .is_some_and(|open| expanded.contains(&open));
         let is_member_body_close = token.kind == TokenKind::PunctuationBraceRight
             && member_bodies.get(index).copied().flatten().is_some();
+        // A newline directly inside a match body ends the arm, so an inline
+        // match only breaks after its `;` separators, never inside an arm.
+        let directly_inside_match_body = stack.last().is_some_and(|(open, _)| {
+            !expanded.contains(open) && delimiters.match_body_open(indices[*open])
+        });
         if token.kind == TokenKind::KeywordElse && needs_breaking {
-            else_indent = conditional_indents.pop().unwrap_or(base_indent);
-            writer.break_line(else_indent);
+            let indent = conditional_indents.pop().unwrap_or(base_indent);
+            if !directly_inside_match_body {
+                else_indent = indent;
+                writer.break_line(else_indent);
+            }
         } else if is_member_body_close {
             writer.break_line(if position == 0 {
                 base_indent
@@ -666,7 +700,8 @@ fn format_logical_line(
                 Some(base_indent + 1)
             } else if position > 0
                 && !in_signature
-                && (!angles.contains(&index) && is_breakable_operator(token)
+                && !angles.contains(&index)
+                && (is_breakable_operator(token)
                     || starts_composite_operator(position, indices, tokens))
                 && !writer
                     .previous
@@ -700,11 +735,6 @@ fn format_logical_line(
             tokens[indices[*open]].kind == TokenKind::PunctuationParenLeft
                 && !expanded.contains(open)
         });
-        // A newline directly inside a match body ends the arm, so an inline
-        // match only breaks after its `;` separators, never inside an arm.
-        let directly_inside_match_body = stack.last().is_some_and(|(open, _)| {
-            !expanded.contains(open) && delimiters.match_body_open(indices[*open])
-        });
         if needs_breaking
             && !stack.is_empty()
             && !inside_parenthesized_atom
@@ -734,6 +764,7 @@ fn format_logical_line(
             writer.break_line(base_indent + 1);
         } else if matches!(token.kind, TokenKind::KeywordThen | TokenKind::KeywordElse)
             && needs_breaking
+            && !directly_inside_match_body
             && !(token.kind == TokenKind::KeywordElse
                 && indices
                     .get(position + 1)
@@ -765,10 +796,13 @@ fn format_logical_line(
                 }
             }
         } else if token.kind == TokenKind::PunctuationSemicolon {
+            // Match the indent a later run gives the next line as its own
+            // logical line: one level per delimiter still open, and at least
+            // one past the line where the innermost one starts.
             writer.break_line(
                 stack
                     .last()
-                    .map(|(_, child_indent)| *child_indent)
+                    .map(|(_, child_indent)| (*child_indent).max(base_indent + stack.len()))
                     .unwrap_or(base_indent),
             );
         }
