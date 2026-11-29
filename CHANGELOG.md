@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.24] - 2026-11-30
+
+### Added
+
+- The native target now runs `std/effect`'s `parallel`, `forEachParallel` and `traverseParallel`, and builds `Parallelism` values with `parallelism` and `unboundedParallelism` (#1070). As on the TS target, at most the given number of Fibers run at a time and start in input order, the results keep the input order, and a failure (the lowest input index when several end in the same turn) cancels the Fibers still running and waits for their finalizers. Each batch of Fibers starts in one scheduler turn, as on TS.
+
 ## [0.62.23] - 2026-11-29
 
 ### Added
