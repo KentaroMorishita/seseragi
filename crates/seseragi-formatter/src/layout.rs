@@ -700,9 +700,15 @@ fn format_logical_line(
             tokens[indices[*open]].kind == TokenKind::PunctuationParenLeft
                 && !expanded.contains(open)
         });
+        // A newline directly inside a match body ends the arm, so an inline
+        // match only breaks after its `;` separators, never inside an arm.
+        let directly_inside_match_body = stack.last().is_some_and(|(open, _)| {
+            !expanded.contains(open) && delimiters.match_body_open(indices[*open])
+        });
         if needs_breaking
             && !stack.is_empty()
             && !inside_parenthesized_atom
+            && !directly_inside_match_body
             && writer.projected_width_by(application_width, index) > line_width
             && writer.previous.is_some_and(|previous| {
                 is_application_boundary(previous, index, next, tokens, angles)
@@ -1912,7 +1918,37 @@ fn has_direct_comma_in_range(
 ) -> bool {
     let mut cursor = open + 1;
     let mut angle_depth = 0usize;
+    let mut previous: Option<usize> = None;
     while cursor < close {
+        if is_trivia(tokens[cursor].kind) {
+            cursor += 1;
+            continue;
+        }
+        // The commas between a local or member declaration's `where`
+        // constraints belong to its header, not to the braces: a block or a
+        // member body holding one is still laid out one item per line. A
+        // field named `where` follows the brace or a comma instead.
+        if angle_depth == 0
+            && tokens[cursor].raw == "where"
+            && previous.is_some_and(|index| {
+                !matches!(
+                    tokens[index].kind,
+                    TokenKind::PunctuationBraceLeft | TokenKind::PunctuationComma
+                )
+            })
+        {
+            cursor += 1;
+            while cursor < close
+                && !matches!(
+                    tokens[cursor].kind,
+                    TokenKind::OperatorEquals | TokenKind::PunctuationBraceLeft
+                )
+            {
+                cursor += 1;
+            }
+            continue;
+        }
+        previous = Some(cursor);
         if angles.contains(&cursor) {
             if tokens[cursor].raw == "<" {
                 angle_depth += 1;
@@ -1927,6 +1963,7 @@ fn has_direct_comma_in_range(
         }
         if angle_depth == 0 && is_open_delimiter(tokens[cursor].kind) {
             if let Some(nested_close) = matching[cursor] {
+                previous = Some(nested_close);
                 cursor = nested_close + 1;
                 continue;
             }

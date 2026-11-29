@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.20] - 2026-11-29
+
+### Fixed
+
+- `seseragi format` no longer produces output that fails to parse (#1457). A comma between `where` constraints (`where Show<A>, Show<B>`) no longer makes the enclosing block, trait body or instance body look like a record, so its items keep their own lines instead of being joined into one. A long inline match body (`{ A -> ...; B -> ... }`) is no longer broken inside an arm, where a newline would start a new arm; it breaks only after its `;` separators.
+
 ## [0.62.19] - 2026-11-28
 
 ### Changed
