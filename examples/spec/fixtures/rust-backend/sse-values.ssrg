@@ -1,0 +1,239 @@
+// std/sse without a network: building and encoding events, and parsing HTTP
+// events into SSE events, including every refusal and parser failure.
+import * as sse from "std/sse"
+import * as http from "std/http"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as bytes from "std/bytes"
+import * as text from "std/text"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+// Quotes a string with its line breaks, NUL and backslashes escaped.
+fn escape value: String -> String =
+  "\"" + (value |> text.replaceAll "\\" "\\\\" |> text.replaceAll "\r" "\\r" |> text.replaceAll "\n" "\\n" |> text.replaceAll "\u{0}" "\\0") + "\""
+
+fn maybeText value: Maybe<String> -> String = match value {
+  Just text -> "Just " + escape text
+  Nothing -> "Nothing"
+}
+
+fn eventText value: sse.Event -> String =
+  escape (sse.eventData value) + " " + maybeText (sse.eventName value) + " " + maybeText (sse.eventId value) + " " + show (sse.eventRetryMillis value)
+
+fn buildError error: sse.SseBuildError -> String = match error {
+  sse.InvalidSseEventName value -> "InvalidSseEventName " + escape value
+  sse.InvalidSseEventId value -> "InvalidSseEventId " + escape value
+  sse.InvalidSseRetryMillis value -> "InvalidSseRetryMillis " + show value
+  sse.InvalidSseComment value -> "InvalidSseComment " + escape value
+  sse.InvalidSseDecodeLimit value -> "InvalidSseDecodeLimit " + show value
+}
+
+fn built<A> label: String
+  -> render: (A -> String)
+  -> result: Either<sse.SseBuildError, A>
+  -> String =
+  match result {
+    Right value -> label + " ok " + render value
+    Left error -> label + " error " + buildError error
+  }
+
+fn bytesText value: bytes.Bytes -> String = match text.decodeUtf8 value {
+  Right decoded -> escape decoded
+  Left _ -> "invalid UTF-8"
+}
+
+fn limitText _limit: sse.DecodeLimit -> String = "limit"
+
+fn parseError error: sse.SseParseError -> String = match error {
+  sse.SseUnexpectedStatus code -> "SseUnexpectedStatus " + show code
+  sse.SseInvalidContentType value -> "SseInvalidContentType " + escape value
+  sse.SseInvalidUtf8 -> "SseInvalidUtf8"
+  sse.SseEventTooLarge limit -> "SseEventTooLarge " + show limit
+  sse.SseMalformedId -> "SseMalformedId"
+  sse.SseMalformedRetry value -> "SseMalformedRetry " + escape value
+  sse.SseMalformedHttpEvents message -> "SseMalformedHttpEvents " + escape message
+}
+
+fn streamError error: Either<String, sse.SseParseError> -> String = match error {
+  Left failure -> "source " + failure
+  Right failure -> parseError failure
+}
+
+fn statusOf code: Int -> http.Status = match http.status code {
+  Right value -> value
+  Left _ -> statusOf 200
+}
+
+fn typed values: Array<String> -> http.Headers = match values {
+  [] -> http.emptyHeaders
+  [first, ...rest] -> match http.appendHeader "content-type" first (typed rest) {
+    Right headers -> headers
+    Left _ -> typed rest
+  }
+}
+
+fn started code: Int -> types: Array<String> -> http.HttpEvent =
+  http.ResponseStarted (http.ResponseHead { version: http.Http1_1, status: statusOf code, headers: typed types })
+
+fn informational code: Int -> http.HttpEvent =
+  http.InformationalResponse (http.ResponseHead { version: http.Http1_1, status: statusOf code, headers: http.emptyHeaders })
+
+fn ok -> http.HttpEvent = started 200 ["text/event-stream"]
+
+fn chunk value: String -> http.HttpEvent = http.ResponseBodyChunk (text.encodeUtf8 value)
+
+fn raw values: Array<Int> -> http.HttpEvent = match bytes.fromInts values {
+  Right value -> http.ResponseBodyChunk value
+  Left _ -> chunk ""
+}
+
+fn trailers -> http.HttpEvent = http.ResponseTrailers http.emptyHeaders
+
+alias Events = streams.Stream<{ console: Console }, String, http.HttpEvent>
+
+fn source values: Array<http.HttpEvent> -> Events = streams.fromArray values
+
+effect fn lost -> http.HttpEvent with Console fails String = do {
+  effects.fail "network disconnected"
+}
+
+fn disconnected -> Events = streams.fromEffect (lost ())
+
+fn limitOf value: Int -> sse.DecodeLimit = match sse.decodeLimit value {
+  Right limit -> limit
+  Left _ -> sse.defaultDecodeLimit ()
+}
+
+// Prints each event as it arrives, then how the stream ended.
+effect fn parseWith label: String
+  -> limit: sse.DecodeLimit
+  -> events: Events
+  -> Unit with Console =
+  (do {
+    events
+      |> sse.events limit
+      |> streams.runForEach (report label)
+      |> effects.mapError streamError
+    say (label + " done")
+  })
+    |> effects.recover (\message: String -> say (label + " failed " + message))
+
+effect fn report label: String -> value: sse.Event -> Unit with Console fails Either<String, sse.SseParseError> = do {
+  say (label + " event " + eventText value)
+}
+
+effect fn parse label: String -> values: Array<http.HttpEvent> -> Unit with Console =
+  parseWith label (sse.defaultDecodeLimit ()) (source values)
+
+effect fn takeFirst -> Unit with Console = do {
+  taken <- (source [ok (), chunk "data: first\n\ndata: second\n\n"]
+    |> sse.events (sse.defaultDecodeLimit ())
+    |> streams.take 1
+    |> streams.runCollect
+    |> effects.mapError streamError)
+  say ("taken " + show (map escape (map sse.eventData taken)))
+}
+  |> effects.recover (\message: String -> say ("taken failed " + message))
+
+effect fn building -> Unit with Console = do {
+  let plain = sse.event "first\r\nsecond\rthird\n"
+  say (eventText plain)
+  say (bytesText (sse.encode plain))
+  say (bytesText (sse.encode (sse.event "")))
+  say (built "name" eventText (sse.withEventName "update" plain))
+  say (built "name" eventText (sse.withEventName "" plain))
+  say (built "name" eventText (sse.withEventName "a\nb" plain))
+  say (built "name" eventText (sse.withEventName "a\rb" plain))
+  say (built "id" eventText (sse.withId "event-42" plain))
+  say (built "id" eventText (sse.withId "bad\nid" plain))
+  say (built "id" eventText (sse.withId "nul\u{0}" plain))
+  say (built "retry" eventText (sse.withRetryMillis 1500 plain))
+  say (built "retry" eventText (sse.withRetryMillis 0 plain))
+  say (built "retry" eventText (sse.withRetryMillis (-1) plain))
+  say (built "retry" eventText (sse.withRetryMillis 9007199254740991 plain))
+  let full = match sse.withEventName "update" (sse.event "雪\n") {
+    Right named -> match sse.withId "7" named {
+      Right identified -> match sse.withRetryMillis 250 identified {
+        Right value -> value
+        Left _ -> identified
+      }
+      Left _ -> named
+    }
+    Left _ -> plain
+  }
+  say (eventText full)
+  say (bytesText (sse.encode full))
+  let renamed = match sse.withEventName "other" full { Right value -> value; Left _ -> full }
+  say (eventText renamed)
+  say (built "keepAlive" bytesText (sse.keepAlive "still here"))
+  say (built "keepAlive" bytesText (sse.keepAlive ""))
+  say (built "keepAlive" bytesText (sse.keepAlive "a\rb"))
+  say (built "limit" limitText (sse.decodeLimit 1))
+  say (built "limit" limitText (sse.decodeLimit 0))
+  say (built "limit" limitText (sse.decodeLimit (-5)))
+}
+
+effect fn parsing -> Unit with Console = do {
+  // A BOM, CRLF, a comment, multiline data and a UTF-8 character split
+  // across chunks.
+  parse "split" [
+    ok (),
+    raw [239, 187, 191],
+    chunk ": keepalive\r\ndata: first\r\ndata: ",
+    raw [230],
+    raw [181, 183],
+    chunk "\r\nevent: update\r\nid: event-42\r\nretry: 1500\r\n\r\n"
+  ]
+  parse "bomSplit" [ok (), raw [239], raw [187, 191, 100, 97, 116, 97, 58, 32, 121, 10, 10]]
+  parse "secondBom" [ok (), chunk "\u{feff}\u{feff}data: x\n\ndata: y\n\n"]
+  parse "partial" [ok (), chunk "data: complete\n\ndata: partial"]
+  parse "finalCr" [ok (), chunk "data: a\n\r"]
+  parse "finalCrlf" [ok (), chunk "data: a\r\n\r\n"]
+  parse "crSplit" [ok (), chunk "data: a\r", chunk "\ndata: b\r", chunk "\r"]
+  parse "crOnly" [ok (), chunk "data: x\r\rdata: y\r\r", chunk "data: z\n\n"]
+  parse "fields" [ok (), chunk "data\nevent\n\ndata:x\ndata:  y\nunknown: z\n\n:only a comment\n\nid: 5\n\n"]
+  parse "idThenData" [ok (), chunk "id: 1\ndata: a\n\nid: 2\n\nevent: e\nretry: 7\n\n"]
+  parse "retryZeros" [ok (), chunk "retry: 0015\ndata: r\n\n"]
+  parse "retryLater" [ok (), chunk "data: ok\n\nretry: later\n\n"]
+  parse "retryEmpty" [ok (), chunk "retry\n\n"]
+  parse "retrySafe" [ok (), chunk "retry: 9007199254740991\ndata: s\n\n"]
+  parse "retryUnsafe" [ok (), chunk "retry: 9007199254740992\n\n"]
+  parse "retrySign" [ok (), chunk "retry: +5\n\n"]
+  parse "nulId" [ok (), raw [105, 100, 58, 32, 0, 10, 10]]
+  parse "invalidUtf8" [ok (), chunk "data: ok\n\n", raw [100, 97, 116, 97, 58, 32, 255]]
+  parse "truncatedUtf8" [ok (), chunk "data: ok\n\n", raw [230, 181]]
+  parse "surrogate" [ok (), raw [237, 160, 128, 10, 10]]
+  parse "jsonType" [started 200 ["application/json"]]
+  parse "paramType" [started 200 [" Text/Event-Stream ; charset=utf-8"], chunk "data: p\n\n"]
+  parse "twoTypes" [started 200 ["text/event-stream", "text/event-stream"]]
+  parse "noType" [started 200 []]
+  parse "notFound" [started 404 ["text/event-stream"]]
+  parse "redirect" [started 302 ["text/event-stream"]]
+  parse "informational" [informational 103, ok (), chunk "data: i\n\n"]
+  parse "lateInformational" [ok (), informational 100]
+  parse "bodyFirst" [chunk "data: x\n\n"]
+  parse "twice" [ok (), ok ()]
+  parse "trailers" [ok (), chunk "data: t\n\n", trailers (), chunk "data: u\n\n"]
+  parse "trailersTwice" [ok (), trailers (), trailers ()]
+  parse "trailersFirst" [trailers ()]
+  parse "empty" []
+  parse "headOnly" [ok ()]
+  let ten = limitOf 10
+  parseWith "wide" ten (source [ok (), chunk "data: 海\n\n"])
+  parseWith "exact" ten (source [ok (), chunk "data: abc\nd\n\n"])
+  parseWith "blankOver" ten (source [ok (), chunk "data: abc\n\n"])
+  parseWith "fits" ten (source [ok (), chunk "data: ab\n\n", chunk "data: cd\n\n"])
+  parseWith "pending" ten (source [ok (), chunk "data: 01234"])
+  parseWith "pendingEnd" ten (source [ok (), chunk "data: 0123"])
+  parseWith "pendingAtEnd" ten (source [ok (), chunk "data: ab\n\ndata: 0123456"])
+  let failing = source [ok (), chunk "data: before\n\n"] |> streams.concat (disconnected ())
+  parseWith "failing" (sse.defaultDecodeLimit ()) failing
+  takeFirst ()
+}
+
+pub effect fn main -> Unit with Console = do {
+  building ()
+  parsing ()
+}

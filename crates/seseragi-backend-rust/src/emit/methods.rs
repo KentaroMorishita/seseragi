@@ -494,6 +494,8 @@ impl Backend<'_> {
             | "std/http/server::HttpServerResponse"
             | "std/http/server::HttpServerHandle"
             | "std/http/server::HttpServerError"
+            | "std/sse::Event"
+            | "std/sse::DecodeLimit"
             | "std/bytes::Byte"
             | "std/bytes::Bytes"
             | "std/bytes::ByteError"

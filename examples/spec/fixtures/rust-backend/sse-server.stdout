@@ -1,0 +1,9 @@
+/events 200 [text/event-stream] [no-cache] [1] "data: last []\n\nevent: update\nid: 7\nretry: 250\ndata: a\ndata: b\n\ndata: \n\n"
+/custom 200 [text/event-stream; charset=utf-8] [no-store] [] "data: custom\n\n"
+/none 200 [text/event-stream] [no-cache] [] ""
+/events events ["last [previous-7]" Nothing Nothing Nothing, "a\nb" Just "update" Just "7" Just 250, "" Nothing Nothing Nothing]
+/events events ["last []" Nothing Nothing Nothing, "a\nb" Just "update" Just "7" Just 250, "" Nothing Nothing Nothing]
+/events InvalidSseEventId "bad\nid"
+/events InvalidSseEventId "nul\0"
+/custom events ["custom" Nothing Nothing Nothing]
+closed

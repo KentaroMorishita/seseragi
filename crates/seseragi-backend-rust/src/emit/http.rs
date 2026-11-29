@@ -30,6 +30,9 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
     if let Some(signature) = super::http_server::signature(name) {
         return Some(signature);
     }
+    if let Some(signature) = super::sse::signature(name) {
+        return Some(signature);
+    }
     let string = || ty("std/prelude::String");
     let int = || ty("std/prelude::Int");
     let bool = || ty("std/prelude::Bool");
@@ -121,6 +124,7 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
 // request body Stream as type arguments, read from the canonical type in use.
 fn generic(name: &str) -> bool {
     super::http_server::generic(name)
+        || super::sse::generic(name)
         || matches!(
             name,
             "std/http::emptyBody"
@@ -278,6 +282,9 @@ fn generic_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, Core
     if super::http_server::generic(name) {
         return super::http_server::generic_signature(name, full);
     }
+    if super::sse::generic(name) {
+        return super::sse::generic_signature(name, full);
+    }
     if multipart(name) {
         return multipart_signature(name, full);
     }
@@ -394,6 +401,9 @@ impl Backend<'_> {
                 "stream".into(),
             ]);
         }
+        if matches!(name, "std/sse::events" | "std/sse::response") {
+            self.capabilities.insert("effect-sync".into());
+        }
         if matches!(
             name,
             "std/http::sendBytes" | "std/http::sendEmpty" | "std/http::exchange"
@@ -411,6 +421,8 @@ impl Backend<'_> {
             .join(",");
         let operation = if name.starts_with("std/http/server::") {
             "native_http_server_operation"
+        } else if name.starts_with("std/sse::") {
+            "native_sse_operation"
         } else if multipart(name) {
             "native_multipart_operation"
         } else {

@@ -67,6 +67,9 @@ const RELATED_TYPES: &[&str] = &[
     "std/child-process::ChildInput",
     "std/child-process::ChildEvent",
     "std/web/storage::StorageArea",
+    "std/http::HttpEvent",
+    "std/sse::SseBuildError",
+    "std/sse::SseParseError",
 ];
 pub(super) fn constructor_slots(name: &str) -> Option<Vec<u32>> {
     if name == "std/web/dom::DomRuntimeError" {

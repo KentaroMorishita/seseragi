@@ -1,0 +1,149 @@
+// std/sse between the program's own HTTP server and client: streaming
+// responses with their default and given headers, and the Last-Event-ID
+// header on reconnecting requests. The port is the first argument.
+import * as sse from "std/sse"
+import * as server from "std/http/server"
+import * as http from "std/http"
+import * as process from "std/process"
+import * as effects from "std/effect"
+import * as text from "std/text"
+import * as streams from "std/stream"
+import * as int from "std/int"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+fn escape value: String -> String =
+  "\"" + (value |> text.replaceAll "\r" "\\r" |> text.replaceAll "\n" "\\n" |> text.replaceAll "\u{0}" "\\0") + "\""
+
+fn maybeText value: Maybe<String> -> String = match value {
+  Just found -> "Just " + escape found
+  Nothing -> "Nothing"
+}
+
+fn eventText value: sse.Event -> String =
+  escape (sse.eventData value) + " " + maybeText (sse.eventName value) + " " + maybeText (sse.eventId value) + " " + show (sse.eventRetryMillis value)
+
+fn tag error: http.HttpError -> String = match error {
+  http.HttpDnsFailure _ -> "HttpDnsFailure"
+  http.HttpConnectionFailure _ -> "HttpConnectionFailure"
+  http.HttpTlsFailure _ -> "HttpTlsFailure"
+  http.HttpProtocolFailure _ -> "HttpProtocolFailure"
+  http.HttpRequestBodyFailure _ -> "HttpRequestBodyFailure"
+  http.HttpRequestLengthMismatch _ -> "HttpRequestLengthMismatch"
+  http.HttpResponseBodyLimitExceeded _ -> "HttpResponseBodyLimitExceeded"
+  http.HttpClientUnavailable -> "HttpClientUnavailable"
+}
+
+fn parseError error: sse.SseParseError -> String = match error {
+  sse.SseUnexpectedStatus code -> "SseUnexpectedStatus " + show code
+  sse.SseInvalidContentType value -> "SseInvalidContentType " + escape value
+  sse.SseInvalidUtf8 -> "SseInvalidUtf8"
+  sse.SseEventTooLarge limit -> "SseEventTooLarge " + show limit
+  sse.SseMalformedId -> "SseMalformedId"
+  sse.SseMalformedRetry value -> "SseMalformedRetry " + escape value
+  sse.SseMalformedHttpEvents message -> "SseMalformedHttpEvents " + escape message
+}
+
+fn streamError error: Either<Either<Never, http.HttpError>, sse.SseParseError> -> String = match error {
+  Left source -> match source {
+    Left _ -> "impossible"
+    Right failure -> tag failure
+  }
+  Right failure -> parseError failure
+}
+
+fn buildError error: sse.SseBuildError -> String = match error {
+  sse.InvalidSseEventName value -> "InvalidSseEventName " + escape value
+  sse.InvalidSseEventId value -> "InvalidSseEventId " + escape value
+  sse.InvalidSseRetryMillis value -> "InvalidSseRetryMillis " + show value
+  sse.InvalidSseComment value -> "InvalidSseComment " + escape value
+  sse.InvalidSseDecodeLimit value -> "InvalidSseDecodeLimit " + show value
+}
+
+fn full -> sse.Event = match sse.withEventName "update" (sse.event "a\nb") {
+  Right named -> match sse.withId "7" named {
+    Right identified -> match sse.withRetryMillis 250 identified {
+      Right value -> value
+      Left _ -> identified
+    }
+    Left _ -> named
+  }
+  Left _ -> sse.event "unbuilt"
+}
+
+fn route request: server.HttpServerRequest -> Effect<{}, Never, server.HttpServerResponse> =
+  match server.requestPath request {
+    "/events" -> sse.response [server.header "x-extra" "1"] (streams.fromArray [
+      sse.event ("last " + show (server.requestHeaderValues "last-event-id" request)),
+      full (),
+      sse.event ""
+    ])
+    "/custom" -> sse.response [
+      server.header "Content-Type" "text/event-stream; charset=utf-8",
+      server.header "Cache-Control" "no-store"
+    ] (streams.fromArray [sse.event "custom"])
+    _ -> sse.response [] (streams.fromArray [])
+  }
+
+fn described response: http.Response -> String =
+  show (http.statusCode (http.responseStatus response))
+  + " " + show (http.headerValues "content-type" (http.responseHeaders response))
+  + " " + show (http.headerValues "cache-control" (http.responseHeaders response))
+  + " " + show (http.headerValues "x-extra" (http.responseHeaders response))
+  + " " + (match text.decodeUtf8 (http.responseBody response) {
+    Right body -> escape body
+    Left _ -> "<binary>"
+  })
+
+// The whole response, as bytes.
+effect fn raw base: String -> path: String -> Unit with Console, { httpClient: http.HttpClient } = match http.parseUrl (base + path) {
+  Right url -> do {
+    result <- effects.attempt (http.sendEmpty (http.defaultBodyLimit ()) (http.request http.get url))
+    say (path + " " + match result {
+      Right response -> described response
+      Left error -> "error " + tag error
+    })
+  }
+  Left _ -> say (path + " bad URL")
+}
+
+// The response, as SSE events, after an event with the given id.
+effect fn events base: String -> path: String -> lastId: String -> Unit with Console, { httpClient: http.HttpClient } = match http.parseUrl (base + path) {
+  Right url -> match sse.withLastEventId lastId (http.request http.get url) {
+    Right request -> do {
+      let body: http.Body<{}, Never> = http.emptyBody ()
+      result <- effects.attempt (http.exchange body request |> sse.events (sse.defaultDecodeLimit ()) |> streams.runCollect)
+      match result {
+        Right received -> say (path + " events " + show (map eventText received))
+        Left error -> say (path + " failed " + streamError error)
+      }
+    }
+    Left error -> say (path + " " + buildError error)
+  }
+  Left _ -> say (path + " bad URL")
+}
+
+pub effect fn main -> Unit with Console, { httpClient: http.HttpClient, httpServer: server.HttpServer, process: process.Process } fails String = do {
+  args <- process.arguments () |> effects.mapError show
+  let port = match args {
+    [first, ..._] -> match int.parse first {
+      Right value -> value
+      Left _ -> 41291
+    }
+    _ -> 41291
+  }
+  let base = "http://127.0.0.1:" + show port
+  handle <- server.listen { hostname: "127.0.0.1", port, handler: route }
+    |> effects.mapError server.errorMessage
+  raw base "/events"
+  raw base "/custom"
+  raw base "/none"
+  events base "/events" "previous-7"
+  events base "/events" ""
+  events base "/events" "bad\nid"
+  events base "/events" "nul\u{0}"
+  events base "/custom" "x"
+  server.close handle
+  say "closed"
+}

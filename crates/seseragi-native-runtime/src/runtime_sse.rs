@@ -1,0 +1,680 @@
+// `std/sse`: Server-Sent Events values, the wire encoding, the event-stream
+// parser over HTTP events, and the streaming response. The parser follows the
+// TS target's: a fatal UTF-8 decoder that drops one leading BOM, EventSource
+// line framing, and a per-event byte limit.
+
+const NATIVE_SSE_EVENT: &str = "std/sse::Event";
+const NATIVE_SSE_DECODE_LIMIT: &str = "std/sse::DecodeLimit";
+const NATIVE_SSE_DEFAULT_DECODE_LIMIT: i64 = 1024 * 1024;
+const NATIVE_SSE_MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+
+fn native_sse_event(data: V, name: V, id: V, retry: V) -> V {
+    V::adt(
+        NATIVE_SSE_EVENT,
+        native_http_record(vec![
+            ("data", data),
+            ("event", name),
+            ("id", id),
+            ("retryMillis", retry),
+        ]),
+    )
+}
+
+fn native_sse_event_field(event: &V, field: &str) -> V {
+    native_http_inner(event, NATIVE_SSE_EVENT).field(field)
+}
+
+fn native_sse_line_break(text: &str) -> bool {
+    text.contains('\r') || text.contains('\n')
+}
+
+fn native_sse_error(tag: &'static str, payload: V) -> V {
+    V::adt(tag, payload)
+}
+
+// Rebuilds an event with one field replaced.
+fn native_sse_with(event: &V, field: &str, value: V) -> V {
+    let mut fields =
+        ["data", "event", "id", "retryMillis"].map(|name| native_sse_event_field(event, name));
+    let index = match field {
+        "event" => 1,
+        "id" => 2,
+        _ => 3,
+    };
+    fields[index] = value;
+    let [data, name, id, retry] = fields;
+    native_sse_event(data, name, id, retry)
+}
+
+fn native_sse_encode(event: &V) -> Vec<u8> {
+    let mut lines = Vec::new();
+    for (field, label) in [("event", "event"), ("id", "id"), ("retryMillis", "retry")] {
+        let value = native_sse_event_field(event, field);
+        if let Some(value) = native_sse_read_maybe(&value) {
+            let value = match value {
+                V::Int(value) => value.to_string(),
+                value => native_text(&value).to_owned(),
+            };
+            lines.push(format!("{label}: {value}"));
+        }
+    }
+    let data = native_sse_event_field(event, "data");
+    for line in native_sse_split_lines(native_text(&data)) {
+        lines.push(format!("data: {line}"));
+    }
+    format!("{}\n\n", lines.join("\n")).into_bytes()
+}
+
+// Splits on CRLF, CR or LF, as `split(/\r\n|\r|\n/u)` does.
+fn native_sse_split_lines(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut lines = Vec::new();
+    let (mut start, mut index) = (0, 0);
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\r' => {
+                lines.push(&text[start..index]);
+                index += if bytes.get(index + 1) == Some(&b'\n') {
+                    2
+                } else {
+                    1
+                };
+                start = index;
+            }
+            b'\n' => {
+                lines.push(&text[start..index]);
+                index += 1;
+                start = index;
+            }
+            _ => index += 1,
+        }
+    }
+    lines.push(&text[start..]);
+    lines
+}
+
+// The whitespace that JavaScript's `String.prototype.trim` removes.
+fn native_sse_js_whitespace(character: char) -> bool {
+    (character.is_whitespace() && character != '\u{85}') || character == '\u{feff}'
+}
+
+// The parser state between pulls. A cursor keeps it in a reference cell as a
+// record, so it lives and dies with the cursor. The events of a chunk are
+// moved to the cursor's queue before the next pull.
+#[derive(Default)]
+struct NativeSseParser {
+    // Bytes of a UTF-8 sequence that the next chunk completes.
+    partial: Vec<u8>,
+    // Whether the first character was decoded, and its BOM dropped.
+    decoded: bool,
+    // Decoded text after the last line ending.
+    text: Vec<u8>,
+    // The bytes of the lines of the event being read.
+    block: usize,
+    data: Vec<String>,
+    event: Option<String>,
+    id: Option<String>,
+    retry: Option<i64>,
+    recognized: bool,
+    events: std::collections::VecDeque<V>,
+    started: bool,
+    trailers: bool,
+}
+
+fn native_sse_maybe_text(value: Option<&str>) -> V {
+    native_maybe(value.map(V::text))
+}
+
+fn native_sse_read_maybe(value: &V) -> Option<V> {
+    value.tagged("std/prelude::Just").then(|| value.payload())
+}
+
+fn native_sse_bytes(value: &V) -> Vec<u8> {
+    let V::Bytes(bytes) = value else {
+        panic!("Rust ABI: expected Bytes")
+    };
+    bytes.get().clone()
+}
+
+fn native_sse_list(value: &V) -> Vec<V> {
+    let V::Array(values) = value else {
+        panic!("Rust ABI: expected Array")
+    };
+    values.get().clone()
+}
+
+impl NativeSseParser {
+    fn load(value: &V) -> Self {
+        Self {
+            partial: native_sse_bytes(&value.field("partial")),
+            decoded: value.field("decoded").boolean(),
+            text: native_sse_bytes(&value.field("text")),
+            block: native_http_int(&value.field("block")) as usize,
+            data: native_sse_list(&value.field("data"))
+                .iter()
+                .map(|line| native_text(line).to_owned())
+                .collect(),
+            event: native_sse_read_maybe(&value.field("event")).map(|v| native_text(&v).to_owned()),
+            id: native_sse_read_maybe(&value.field("id")).map(|v| native_text(&v).to_owned()),
+            retry: native_sse_read_maybe(&value.field("retry")).map(|v| native_http_int(&v)),
+            recognized: value.field("recognized").boolean(),
+            events: Default::default(),
+            started: value.field("started").boolean(),
+            trailers: value.field("trailers").boolean(),
+        }
+    }
+
+    fn store(self) -> V {
+        native_http_record(vec![
+            ("partial", V::Bytes(Shared::new(self.partial))),
+            ("decoded", V::Bool(self.decoded)),
+            ("text", V::Bytes(Shared::new(self.text))),
+            ("block", V::Int(self.block as i64)),
+            (
+                "data",
+                V::Array(Shared::new(
+                    self.data.iter().map(|line| V::text(line)).collect(),
+                )),
+            ),
+            ("event", native_sse_maybe_text(self.event.as_deref())),
+            ("id", native_sse_maybe_text(self.id.as_deref())),
+            ("retry", native_maybe(self.retry.map(V::Int))),
+            ("recognized", V::Bool(self.recognized)),
+            ("started", V::Bool(self.started)),
+            ("trailers", V::Bool(self.trailers)),
+        ])
+    }
+
+    // Decodes a chunk as a streaming fatal TextDecoder does: an invalid
+    // sequence fails the whole chunk, and an incomplete one waits.
+    fn push(&mut self, limit: u64, chunk: &[u8]) -> Result<(), V> {
+        let mut bytes = std::mem::take(&mut self.partial);
+        bytes.extend_from_slice(chunk);
+        let valid = match std::str::from_utf8(&bytes) {
+            Ok(_) => bytes.len(),
+            Err(error) if error.error_len().is_none() => error.valid_up_to(),
+            Err(_) => return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit)),
+        };
+        self.partial = bytes.split_off(valid);
+        self.append(&bytes);
+        self.drain(limit, false)
+    }
+
+    fn finish(&mut self, limit: u64) -> Result<(), V> {
+        if !self.partial.is_empty() {
+            return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit));
+        }
+        // EOF is not a blank line, so an incomplete final block is dropped.
+        self.drain(limit, true)
+    }
+
+    fn append(&mut self, decoded: &[u8]) {
+        let mut decoded = decoded;
+        if !self.decoded && !decoded.is_empty() {
+            self.decoded = true;
+            decoded = decoded
+                .strip_prefix("\u{feff}".as_bytes())
+                .unwrap_or(decoded);
+        }
+        self.text.extend_from_slice(decoded);
+    }
+
+    fn drain(&mut self, limit: u64, end: bool) -> Result<(), V> {
+        let too_large = || native_sse_error("std/sse::SseEventTooLarge", V::Int(limit as i64));
+        let mut start = 0;
+        loop {
+            let rest = &self.text[start..];
+            let ending = rest.iter().position(|b| matches!(b, b'\n' | b'\r'));
+            let ending = match ending {
+                Some(index) if rest[index] == b'\r' && index + 1 >= rest.len() && !end => None,
+                Some(index) if rest[index] == b'\r' && rest.get(index + 1) == Some(&b'\n') => {
+                    Some((index, 2))
+                }
+                Some(index) => Some((index, 1)),
+                None => None,
+            };
+            let Some((index, length)) = ending else {
+                let pending = self.text.len() - start;
+                self.text.drain(..start);
+                if (self.block + pending) as u64 > limit {
+                    return Err(too_large());
+                }
+                if end {
+                    self.text.clear();
+                }
+                return Ok(());
+            };
+            let line =
+                String::from_utf8(rest[..index].to_vec()).expect("decoded SSE text is UTF-8");
+            start += index + length;
+            self.block += index + length;
+            if self.block as u64 > limit {
+                self.text.drain(..start);
+                return Err(too_large());
+            }
+            if let Err(error) = self.line(line) {
+                self.text.drain(..start);
+                return Err(error);
+            }
+        }
+    }
+
+    fn line(&mut self, line: String) -> Result<(), V> {
+        if line.is_empty() {
+            if self.recognized {
+                self.events.push_back(native_sse_event(
+                    V::text(&self.data.join("\n")),
+                    native_sse_maybe_text(self.event.as_deref()),
+                    native_sse_maybe_text(self.id.as_deref()),
+                    native_maybe(self.retry.map(V::Int)),
+                ));
+            }
+            self.block = 0;
+            self.data.clear();
+            self.event = None;
+            self.id = None;
+            self.retry = None;
+            self.recognized = false;
+            return Ok(());
+        }
+        if line.starts_with(':') {
+            return Ok(());
+        }
+        let (name, raw) = match line.find(':') {
+            Some(separator) => (&line[..separator], &line[separator + 1..]),
+            None => (line.as_str(), ""),
+        };
+        let value = raw.strip_prefix(' ').unwrap_or(raw);
+        match name {
+            "data" => {
+                self.recognized = true;
+                self.data.push(value.to_owned());
+            }
+            "event" => {
+                self.recognized = true;
+                self.event = Some(value.to_owned());
+            }
+            "id" => {
+                if value.contains('\0') {
+                    return Err(native_sse_error("std/sse::SseMalformedId", V::Unit));
+                }
+                self.recognized = true;
+                self.id = Some(value.to_owned());
+            }
+            "retry" => {
+                let malformed = || native_sse_error("std/sse::SseMalformedRetry", V::text(value));
+                if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                    return Err(malformed());
+                }
+                let digits = value.trim_start_matches('0');
+                let retry = if digits.is_empty() {
+                    0
+                } else if digits.len() > 16 {
+                    return Err(malformed());
+                } else {
+                    digits.parse::<i64>().map_err(|_| malformed())?
+                };
+                if retry > NATIVE_SSE_MAX_SAFE_INTEGER {
+                    return Err(malformed());
+                }
+                self.recognized = true;
+                self.retry = Some(retry);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    // Applies one HTTP event of the response.
+    fn http_event(&mut self, limit: u64, event: &V) -> Result<(), V> {
+        let malformed =
+            |message: &str| native_sse_error("std/sse::SseMalformedHttpEvents", V::text(message));
+        if event.tagged("std/http::InformationalResponse") {
+            if self.started {
+                return Err(malformed("informational response followed final response"));
+            }
+            return Ok(());
+        }
+        if event.tagged("std/http::ResponseStarted") {
+            if self.started {
+                return Err(malformed("response started twice"));
+            }
+            self.started = true;
+            let head = event.payload();
+            let status =
+                native_http_int(native_http_inner(&head.field("status"), "std/http::Status"));
+            if !(200..=299).contains(&status) {
+                return Err(native_sse_error(
+                    "std/sse::SseUnexpectedStatus",
+                    V::Int(status),
+                ));
+            }
+            let values: Vec<String> = native_http_headers(&head.field("headers"))
+                .into_iter()
+                .filter(|(name, _)| name == "content-type")
+                .map(|(_, value)| value)
+                .collect();
+            let value = values.first().cloned().unwrap_or_default();
+            let media = value
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim_matches(native_sse_js_whitespace)
+                .to_lowercase();
+            if values.len() != 1 || media != "text/event-stream" {
+                return Err(native_sse_error(
+                    "std/sse::SseInvalidContentType",
+                    V::text(&value),
+                ));
+            }
+            return Ok(());
+        }
+        if event.tagged("std/http::ResponseBodyChunk") {
+            if !self.started || self.trailers {
+                return Err(malformed(if !self.started {
+                    "body arrived before response head"
+                } else {
+                    "body arrived after trailers"
+                }));
+            }
+            return self.push(limit, &native_sse_bytes(&event.payload()));
+        }
+        if !self.started || self.trailers {
+            return Err(malformed("trailers are out of order"));
+        }
+        self.trailers = true;
+        Ok(())
+    }
+}
+
+fn native_sse_left() -> V {
+    V::fun(vec![], |_, failure| native_left(failure))
+}
+
+fn native_sse_fail(error: V) -> V {
+    V::leaf(vec![error], |c, _| {
+        Err(NativeExit::failure(native_right(c[0].clone())))
+    })
+}
+
+fn native_sse_limit(limit: &V) -> u64 {
+    native_http_int(native_http_inner(limit, NATIVE_SSE_DECODE_LIMIT)) as u64
+}
+
+// The next event. Captures: the limit, the parser state cell, the HTTP event
+// cursor and the queue cell, which holds the events of the last chunk and the
+// index of the next one. Underlying failures are wrapped in Left, parser
+// failures in Right.
+fn native_sse_pull(c: &[V]) -> V {
+    let queue = c[3].read_reference();
+    let (V::Array(events), V::Int(next)) = (queue.field("events"), queue.field("next")) else {
+        panic!("Rust ABI: expected the SSE event queue")
+    };
+    if let Some(event) = events.get().get(next as usize) {
+        c[3].write_reference(native_sse_queue(events.clone(), next + 1));
+        return stream_pure(stream_item(event.clone()));
+    }
+    V::bind(
+        V::effect(
+            Instruction::MapError,
+            vec![native_sse_left(), stream_pull(&c[2])],
+        ),
+        V::fun(c.to_vec(), |c, next| {
+            let limit = native_sse_limit(&c[0]);
+            let mut parser = NativeSseParser::load(&c[1].read_reference());
+            if next.tagged("std/prelude::Nothing") {
+                // Events completed by the end of the body are not emitted, as
+                // on the TS target.
+                let result = parser.finish(limit).and_then(|()| {
+                    if parser.started {
+                        Ok(())
+                    } else {
+                        Err(native_sse_error(
+                            "std/sse::SseMalformedHttpEvents",
+                            V::text("response did not start"),
+                        ))
+                    }
+                });
+                c[1].write_reference(parser.store());
+                return match result {
+                    Ok(()) => stream_pure(stream_done()),
+                    Err(error) => native_sse_fail(error),
+                };
+            }
+            // A failing chunk emits none of its events, as on the TS target.
+            let result = parser.http_event(limit, &next.payload());
+            let events = std::mem::take(&mut parser.events);
+            c[1].write_reference(parser.store());
+            match result {
+                Ok(()) => {
+                    c[3].write_reference(native_sse_queue(
+                        Shared::new(events.into_iter().collect()),
+                        0,
+                    ));
+                    native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c))
+                }
+                Err(error) => native_sse_fail(error),
+            }
+        }),
+    )
+}
+
+fn native_sse_queue(events: Shared<Vec<V>>, next: i64) -> V {
+    native_http_record(vec![("events", V::Array(events)), ("next", V::Int(next))])
+}
+
+fn native_sse_events(limit: V, source: V) -> V {
+    V::fun(vec![limit, source], |c, _| {
+        V::bind(
+            V::effect(
+                Instruction::MapError,
+                vec![native_sse_left(), stream_open(&c[1])],
+            ),
+            V::fun(vec![c[0].clone()], |c, cursor| {
+                let state = stream_cell(NativeSseParser::default().store());
+                let queue = stream_cell(native_sse_queue(Shared::new(Vec::new()), 0));
+                let pull = V::fun(vec![c[0].clone(), state, cursor.clone(), queue], |c, _| {
+                    native_stream_defer(c.to_vec(), |c, _| native_sse_pull(c))
+                });
+                stream_pure(stream_forward_close(pull, cursor))
+            }),
+        )
+    })
+}
+
+// Adds the event-stream content type and `no-cache` unless given.
+fn native_sse_response_headers(headers: &V) -> V {
+    let mut entries = native_sse_list(headers);
+    let has = |entries: &[V], name: &str| {
+        entries
+            .iter()
+            .any(|entry| native_text(&entry.field("name")).to_lowercase() == name)
+    };
+    for (name, value) in [
+        ("content-type", "text/event-stream"),
+        ("cache-control", "no-cache"),
+    ] {
+        if !has(&entries, name) {
+            entries.push(native_http_record(vec![
+                ("name", V::text(name)),
+                ("value", V::text(value)),
+            ]));
+        }
+    }
+    V::Array(Shared::new(entries))
+}
+
+pub fn native_sse_operation(name: &str, arguments: Vec<V>) -> V {
+    let a = &arguments;
+    let nothing = || native_maybe(None);
+    match name {
+        "std/sse::event" => native_sse_event(a[0].clone(), nothing(), nothing(), nothing()),
+        "std/sse::withEventName" => {
+            if native_sse_line_break(native_text(&a[0])) {
+                native_left(native_sse_error(
+                    "std/sse::InvalidSseEventName",
+                    a[0].clone(),
+                ))
+            } else {
+                native_right(native_sse_with(
+                    &a[1],
+                    "event",
+                    native_maybe(Some(a[0].clone())),
+                ))
+            }
+        }
+        "std/sse::withId" => {
+            let id = native_text(&a[0]);
+            if native_sse_line_break(id) || id.contains('\0') {
+                native_left(native_sse_error("std/sse::InvalidSseEventId", a[0].clone()))
+            } else {
+                native_right(native_sse_with(
+                    &a[1],
+                    "id",
+                    native_maybe(Some(a[0].clone())),
+                ))
+            }
+        }
+        "std/sse::withRetryMillis" => {
+            let retry = native_http_int(&a[0]);
+            if (0..=NATIVE_SSE_MAX_SAFE_INTEGER).contains(&retry) {
+                native_right(native_sse_with(
+                    &a[1],
+                    "retryMillis",
+                    native_maybe(Some(a[0].clone())),
+                ))
+            } else {
+                native_left(native_sse_error(
+                    "std/sse::InvalidSseRetryMillis",
+                    a[0].clone(),
+                ))
+            }
+        }
+        "std/sse::eventData" => native_sse_event_field(&a[0], "data"),
+        "std/sse::eventName" => native_sse_event_field(&a[0], "event"),
+        "std/sse::eventId" => native_sse_event_field(&a[0], "id"),
+        "std/sse::eventRetryMillis" => native_sse_event_field(&a[0], "retryMillis"),
+        "std/sse::encode" => V::Bytes(Shared::new(native_sse_encode(&a[0]))),
+        "std/sse::keepAlive" => {
+            let comment = native_text(&a[0]);
+            if native_sse_line_break(comment) {
+                native_left(native_sse_error("std/sse::InvalidSseComment", a[0].clone()))
+            } else {
+                native_right(V::Bytes(Shared::new(
+                    format!(": {comment}\n\n").into_bytes(),
+                )))
+            }
+        }
+        "std/sse::decodeLimit" => {
+            let bytes = native_http_int(&a[0]);
+            if (1..=NATIVE_SSE_MAX_SAFE_INTEGER).contains(&bytes) {
+                native_right(V::adt(NATIVE_SSE_DECODE_LIMIT, a[0].clone()))
+            } else {
+                native_left(native_sse_error(
+                    "std/sse::InvalidSseDecodeLimit",
+                    a[0].clone(),
+                ))
+            }
+        }
+        "std/sse::defaultDecodeLimit" => V::adt(
+            NATIVE_SSE_DECODE_LIMIT,
+            V::Int(NATIVE_SSE_DEFAULT_DECODE_LIMIT),
+        ),
+        "std/sse::withLastEventId" => {
+            let id = native_text(&a[0]);
+            if native_sse_line_break(id) || id.contains('\0') {
+                return native_left(native_sse_error("std/sse::InvalidSseEventId", a[0].clone()));
+            }
+            let result = native_http_operation(
+                "std/http::withRequestHeader",
+                vec![V::text("last-event-id"), a[0].clone(), a[1].clone()],
+            );
+            if result.tagged("std/prelude::Left") {
+                panic!("validated Last-Event-ID was rejected");
+            }
+            result
+        }
+        "std/sse::events" => native_sse_events(a[0].clone(), a[1].clone()),
+        "std/sse::response" => native_http_server_operation(
+            "std/http/server::streamResponse",
+            vec![
+                V::Int(200),
+                native_sse_response_headers(&a[0]),
+                native_stream_operation(
+                    "std/stream::map",
+                    vec![
+                        V::fun(vec![], |_, event| {
+                            V::Bytes(Shared::new(native_sse_encode(&event)))
+                        }),
+                        a[1].clone(),
+                    ],
+                ),
+            ],
+        ),
+        _ => panic!("Rust ABI: unknown std/sse operation {name}"),
+    }
+}
+
+#[cfg(test)]
+mod sse_tests {
+    use super::*;
+
+    // The events a body yields, read in the given pieces, or the failure.
+    fn parse(limit: u64, pieces: &[&[u8]]) -> Result<Vec<String>, String> {
+        let mut parser = NativeSseParser::default();
+        let mut events = Vec::new();
+        for piece in pieces {
+            parser.push(limit, piece).map_err(|error| error.render())?;
+            events.extend(parser.events.drain(..));
+        }
+        parser.finish(limit).map_err(|error| error.render())?;
+        Ok(events
+            .iter()
+            .map(|event| native_text(&native_sse_event_field(event, "data")).to_owned())
+            .collect())
+    }
+
+    #[test]
+    fn a_body_reads_the_same_in_any_pieces() {
+        let body = "\u{feff}: c\r\ndata: 雪\r\ndata: b\r\rdata: c\n\nid: 1\r\n\r\ndata: tail";
+        let whole = parse(1024, &[body.as_bytes()]).unwrap();
+        assert_eq!(whole, ["雪\nb", "c", ""]);
+        let bytes: Vec<&[u8]> = body.as_bytes().chunks(1).collect();
+        assert_eq!(parse(1024, &bytes).unwrap(), whole);
+        let pairs: Vec<&[u8]> = body.as_bytes().chunks(2).collect();
+        assert_eq!(parse(1024, &pairs).unwrap(), whole);
+    }
+
+    #[test]
+    fn the_limit_counts_the_bytes_of_an_event_and_its_pending_line() {
+        assert!(parse(10, &[b"data: ab\n\n"]).is_ok());
+        assert!(parse(10, &[b"data: abc\n\n"]).is_err());
+        assert!(parse(10, &[b"data: 0123"]).is_ok());
+        assert!(parse(10, &[b"data: 01234"]).is_err());
+        // A held partial character is not counted until it is decoded.
+        let mut parser = NativeSseParser::default();
+        assert!(parser.push(10, b"data: 0123\xe6").is_ok());
+        assert!(parser.push(10, b"\xb5").is_ok());
+        assert!(parser.push(10, b"\xb7").is_err());
+    }
+
+    #[test]
+    fn utf8_fails_at_the_first_impossible_byte_or_at_the_end() {
+        assert!(parse(64, &[b"data: \xe6"]).is_err());
+        assert!(parse(64, &[b"data: \xe6\x41\n\n"]).is_err());
+        assert!(parse(64, &[b"data: \xed\xa0\x80\n\n"]).is_err());
+        assert_eq!(
+            parse(64, &[b"\xef", b"\xbb\xbfdata: x\n\n"]).unwrap(),
+            ["x"]
+        );
+    }
+
+    #[test]
+    fn encoding_splits_data_on_every_line_ending() {
+        assert_eq!(native_sse_split_lines("a\r\nb\rc\nd"), ["a", "b", "c", "d"]);
+        assert_eq!(native_sse_split_lines("\r\n"), ["", ""]);
+        assert_eq!(native_sse_split_lines(""), [""]);
+        assert!(native_sse_js_whitespace('\u{feff}'));
+        assert!(!native_sse_js_whitespace('\u{85}'));
+    }
+}
