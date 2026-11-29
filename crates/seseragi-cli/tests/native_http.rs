@@ -25,7 +25,10 @@ fn http_values_match_bun_node_and_native() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    for (name, sample) in [("http-values", false)] {
+    for (name, sample) in [
+        ("http-values", false),
+        ("provider-partial-application", false),
+    ] {
         let input = if sample {
             root.join(format!("examples/samples/{name}/main.ssrg"))
         } else {

@@ -1,0 +1,61 @@
+// Standard functions that a provider implements, partially applied: a call
+// with fewer arguments waits for the rest, a bare reference is curried, and
+// a call with every argument runs at once.
+import * as http from "std/http"
+import * as multipart from "std/http/multipart"
+import * as paths from "std/path"
+import * as text from "std/text"
+import * as effects from "std/effect"
+
+effect fn say line: String -> Unit with Console = println line |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+alias Form = multipart.Multipart<{}, String>
+alias RequestStep = http.Request -> Either<http.HttpBuildError, http.Request>
+alias HeaderStep = http.Headers -> Either<http.HttpBuildError, http.Headers>
+
+fn requestStep step: RequestStep -> String = match http.parseUrl "http://example.com/" {
+  Right url -> match step (http.request http.get url) {
+    Right _ -> "request built"
+    Left error -> "request refused " + show error
+  }
+  Left _ -> "bad url"
+}
+
+fn headersStep step: HeaderStep -> String = match step http.emptyHeaders {
+  Right headers -> "headers " + show (http.headerValues "x-b" headers)
+  Left error -> "headers refused " + show error
+}
+
+fn formStep step: (Form -> Either<multipart.MultipartBuildError, Form>) -> String =
+  match step (multipart.empty ()) {
+    Right _ -> "form built"
+    Left _ -> "form refused"
+  }
+
+fn pathStep step: (paths.Path -> Either<paths.PathError, paths.Path>) -> String =
+  match paths.parse "base" {
+    Right base -> match step base {
+      Right path -> "path " + paths.render path
+      Left error -> "path refused " + show error
+    }
+    Left _ -> "bad base"
+  }
+
+fn withHeader name: String -> String -> RequestStep = http.withRequestHeader name
+
+pub effect fn main -> Unit with Console = do {
+  say (requestStep (http.withRequestHeader "x-a" "1"))
+  say (requestStep (withHeader "x-a" "2"))
+  say (requestStep (http.withRequestHeader "bad name" "3"))
+  let curried: String -> String -> RequestStep = http.withRequestHeader
+  say (requestStep (curried "x-a" "4"))
+  say (headersStep (http.appendHeader "x-b" "5"))
+  let named = http.setHeader "x-b"
+  say (headersStep (named "6"))
+  say (formStep (multipart.appendText "name" "value"))
+  say (formStep (multipart.appendBytes "file" Nothing Nothing (text.encodeUtf8 "data")))
+  say (formStep (multipart.appendText "" "value"))
+  say (pathStep (paths.child "child"))
+  say (pathStep (paths.child "../.."))
+}
