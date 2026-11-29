@@ -44,9 +44,12 @@ test("renders seseragi-landing-page with default settings without network prompt
   await expect(page.locator("#preview-network-notice")).toBeHidden()
   expect(images).toBe(0)
   const frame = page.frameLocator("#html-preview")
-  await expect(
-    frame.getByRole("img", { name: "Seseragi ロゴマーク" }).first()
-  ).toBeVisible()
+  // The official logo comes from the Playground's own /brand/ assets.
+  const logo = frame.getByRole("img", { name: "Seseragi" }).first()
+  await expect(logo).toBeVisible()
+  await expect
+    .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0)
   await expect(frame.getByRole("img", { name: "流れる緑の光" })).toBeVisible()
 })
 
