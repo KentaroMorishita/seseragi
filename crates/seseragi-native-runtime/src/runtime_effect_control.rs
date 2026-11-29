@@ -206,10 +206,9 @@ pub fn native_effect_control(name: &str, dictionaries: Vec<V>, arguments: Vec<V>
                     ],
                     |c, _| {
                         // The values are collected when the Effect runs, as in TS.
-                        let prepend =
-                            V::fun(vec![], |_, items| V::fun(vec![items], |c, value| {
-                                V::list_cons(value, c[0].clone())
-                            }));
+                        let prepend = V::fun(vec![], |_, items| {
+                            V::fun(vec![items], |c, value| V::list_cons(value, c[0].clone()))
+                        });
                         let mut cursor = c[0]
                             .field("reduce")
                             .apply(V::ListEmpty)
@@ -715,7 +714,11 @@ mod effect_control_tests {
         enable_cycle_collection();
         let all = operation(
             "std/effect::parallel",
-            vec![array(vec![succeed(V::Int(1)), succeed(V::Int(2)), succeed(V::Int(3))])],
+            vec![array(vec![
+                succeed(V::Int(1)),
+                succeed(V::Int(2)),
+                succeed(V::Int(3)),
+            ])],
         );
         // A cold Effect: each run starts its Fibers again.
         for _ in 0..2 {
@@ -763,7 +766,10 @@ mod effect_control_tests {
             });
             native_effect_then(
                 enter,
-                native_effect_then(native_operation("std/effect::yieldNow", vec![V::Unit]), leave),
+                native_effect_then(
+                    native_operation("std/effect::yieldNow", vec![V::Unit]),
+                    leave,
+                ),
             )
         });
         let values = (0..7).map(V::Int).collect::<Vec<_>>();
@@ -977,7 +983,9 @@ fn native_parallel_step(state: V) -> V {
                     }
                     V::bind(
                         native_operation("std/deferred::await", vec![wake]),
-                        V::fun(vec![c[0].clone()], |c, _| native_parallel_settle(c[0].clone())),
+                        V::fun(vec![c[0].clone()], |c, _| {
+                            native_parallel_settle(c[0].clone())
+                        }),
                     )
                 }),
             )
@@ -1033,7 +1041,11 @@ fn native_parallel_settle(state: V) -> V {
             let V::Array(indices) = finished.read_reference() else {
                 panic!("Rust ABI: parallel finished")
             };
-            let mut indices = indices.get().iter().map(native_effect_int).collect::<Vec<_>>();
+            let mut indices = indices
+                .get()
+                .iter()
+                .map(native_effect_int)
+                .collect::<Vec<_>>();
             indices.sort_unstable();
             finished.write_reference(V::Array(Shared::new(vec![])));
             native_parallel_part(state, PARALLEL_WAKE).write_reference(V::Unit);
