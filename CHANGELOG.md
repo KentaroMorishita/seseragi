@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.23] - 2026-11-29
+
+### Added
+
+- `std/http/multipart` now works on the native target (#1086). `empty`, `appendText`, `appendBytes`, `appendBody`, `contentType` and `body` compile and run natively, with the same boundary shape, part headers, separators and build errors as the TS target. A part's Body is opened only when the stream reaches it and is closed when the part ends.
+
 ## [0.62.22] - 2026-11-29
 
 ### Fixed
