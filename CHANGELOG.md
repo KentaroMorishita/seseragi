@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.30] - 2026-11-30
+
+### Security
+
+- The official VS Code extension's packaging tool `@vscode/vsce` now resolves `@azure/identity` 4.14.1, which uses the fixed `@azure/msal-node` 7, so the development dependencies no longer include GHSA-xcx6-jx8p-x3h5 (#971). Only the identity and MSAL packages and what they newly need change in the lock; the packaged VSIX contents do not depend on them.
+
 ## [0.62.29] - 2026-11-30
 
 ### Added
