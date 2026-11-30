@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.34] - 2026-12-01
+
+### Fixed
+
+- On the TS target, writing `http.ResponseHead` in a type annotation, such as `fn head -> http.ResponseHead = …`, no longer stops the compiler with an internal error (`MissingTypeOutputSpecifier`) (#1480). A test now checks that every type a standard module exports has a runtime type to name in TypeScript output.
+
 ## [0.62.33] - 2026-12-01
 
 ### Added

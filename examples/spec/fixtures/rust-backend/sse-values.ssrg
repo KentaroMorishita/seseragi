@@ -74,11 +74,12 @@ fn typed values: Array<String> -> http.Headers = match values {
   }
 }
 
-fn started code: Int -> types: Array<String> -> http.HttpEvent =
-  http.ResponseStarted (http.ResponseHead { version: http.Http1_1, status: statusOf code, headers: typed types })
+fn head code: Int -> types: Array<String> -> http.ResponseHead =
+  http.ResponseHead { version: http.Http1_1, status: statusOf code, headers: typed types }
 
-fn informational code: Int -> http.HttpEvent =
-  http.InformationalResponse (http.ResponseHead { version: http.Http1_1, status: statusOf code, headers: http.emptyHeaders })
+fn started code: Int -> types: Array<String> -> http.HttpEvent = http.ResponseStarted (head code types)
+
+fn informational code: Int -> http.HttpEvent = http.InformationalResponse (head code [])
 
 fn ok -> http.HttpEvent = started 200 ["text/event-stream"]
 
