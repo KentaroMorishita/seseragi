@@ -29,6 +29,9 @@ listening
 [chat.v2] closed 1001 "server shutdown" True
 [chat.v2] handler done
 closed
+scoped connected
+scoped handler done
+scoped ok
 --- client
 other path 404
 plain request 400

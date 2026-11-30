@@ -52,6 +52,8 @@ struct NativeWsServerEntry {
     // The connections the server accepted, and how many handlers run.
     connections: Vec<i64>,
     running: usize,
+    // The handlers are to be cancelled, as the program was.
+    cancelling: bool,
 }
 
 #[derive(Default)]
@@ -320,6 +322,7 @@ fn native_ws_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
                 acceptor: Some(acceptor),
                 connections: Vec::new(),
                 running: 0,
+                cancelling: false,
             },
         );
         id
@@ -430,6 +433,27 @@ fn native_ws_server_close(server: i64) {
     shared.runtime.unpark();
 }
 
+// The handlers of servers whose close found the program cancelled. On TS a
+// handler runs in an execution linked to the cancellation of `listen`.
+fn native_ws_server_tasks_to_cancel() -> Vec<usize> {
+    native_ws_server_host(|host| {
+        let cancelling: Vec<i64> = host
+            .servers
+            .iter_mut()
+            .filter(|(_, entry)| entry.cancelling)
+            .map(|(server, entry)| {
+                entry.cancelling = false;
+                *server
+            })
+            .collect();
+        host.tasks
+            .iter()
+            .filter(|(_, (server, _))| cancelling.contains(server))
+            .map(|(task, _)| *task)
+            .collect()
+    })
+}
+
 fn native_ws_server_forget(server: i64) {
     native_ws_server_host(|host| host.servers.remove(&server));
 }
@@ -438,9 +462,8 @@ fn native_ws_server_wait(operation: NativeWebSocketOperation, captures: Vec<V>) 
     V::effect(Instruction::WebSocket(operation), captures)
 }
 
-// The dispatcher Fiber: each connection starts a handler Fiber it owns, so
-// cancelling the dispatcher cancels them. Once the server closes, it waits
-// for the handlers to end.
+// The dispatcher Fiber: each connection starts a handler Fiber of the
+// server. Once the server closes, it waits for the handlers to end.
 fn native_ws_server_dispatch(server: V, handler: V) -> V {
     V::bind(
         native_ws_server_wait(
@@ -472,23 +495,37 @@ fn native_ws_server_parts(handle: &V) -> (V, V) {
     (handle.field("server"), handle.field("dispatcher"))
 }
 
-// Closes a server and waits for its handlers. Closing twice does nothing
-// more.
+// Closes a server and waits for its handlers, then stops its dispatcher.
+// A program that is cancelled also cancels the handlers. Closing twice does
+// nothing more.
 fn native_ws_server_close_effect(handle: V) -> V {
     let (server, dispatcher) = native_ws_server_parts(&handle);
     V::bind(
-        V::leaf(vec![server.clone()], |c, _| {
-            native_ws_server_close(native_http_int(&c[0]));
+        V::leaf(vec![server.clone()], |c, context| {
+            let server = native_http_int(&c[0]);
+            native_ws_server_close(server);
+            if context.cancelled {
+                native_ws_server_host(|host| {
+                    if let Some(entry) = host.servers.get_mut(&server) {
+                        entry.cancelling = true;
+                    }
+                });
+            }
             Ok(V::Unit)
         }),
         V::fun(vec![server, dispatcher], |c, _| {
             V::bind(
-                native_operation("std/effect::join", vec![c[1].clone()]),
-                V::fun(vec![c[0].clone()], |c, _| {
-                    V::leaf(vec![c[0].clone()], |c, _| {
-                        native_ws_server_forget(native_http_int(&c[0]));
-                        Ok(V::Unit)
-                    })
+                native_ws_server_wait(NativeWebSocketOperation::ServerDrained, vec![c[0].clone()]),
+                V::fun(c.to_vec(), |c, _| {
+                    V::bind(
+                        native_operation("std/effect::interrupt", vec![c[1].clone()]),
+                        V::fun(vec![c[0].clone()], |c, _| {
+                            V::leaf(vec![c[0].clone()], |c, _| {
+                                native_ws_server_forget(native_http_int(&c[0]));
+                                Ok(V::Unit)
+                            })
+                        }),
+                    )
                 }),
             )
         }),

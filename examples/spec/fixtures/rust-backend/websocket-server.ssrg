@@ -1,7 +1,9 @@
 // std/websocket/server driven by a scripted client: the handler reports each
 // connection's protocol and events, and reacts to text commands. A "stop"
 // command closes the server, which closes the connections still open with
-// 1001 and waits for their handlers. The port is the first argument.
+// 1001 and waits for their handlers. Then a server that its scope closes,
+// with the program's own client still connected. The port is the first
+// argument.
 import * as websocket from "std/websocket"
 import * as server from "std/websocket/server"
 import * as deferred from "std/deferred"
@@ -88,11 +90,25 @@ effect fn handle done: deferred.Deferred<Never, Unit> -> connection: websocket.W
   say (label + " handler done")
 }
 
+effect fn scopedHandler connection: websocket.WebSocketConnection -> Unit with Console = do {
+  _ <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  say "scoped handler done"
+}
+
+// The server is not closed by hand; its scope closes it after the client's
+// connection, and waits for the handler.
+effect fn scoped port: Int -> Unit with Console, { webSocketServer: server.WebSocketServer, webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  _ <- server.listen { hostname: "127.0.0.1", port, path: "/scoped", protocols: [], receiveBuffer: capacityOf 4, handler: scopedHandler }
+  connection <- websocket.connect { url: "ws://127.0.0.1:" + show port + "/scoped", protocols: [], receiveBuffer: capacityOf 4 }
+  websocket.sendText "hi" connection
+  say "scoped connected"
+}
+
 // A second server on the same port.
 effect fn listenAgain port: Int -> done: deferred.Deferred<Never, Unit> -> server.WebSocketServerHandle with Console, { webSocketServer: server.WebSocketServer } fails websocket.WebSocketError =
   server.listen { hostname: "127.0.0.1", port, path: "/socket", protocols: [], receiveBuffer: capacityOf 4, handler: handle done }
 
-pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServer, process: process.Process } fails String = do {
+pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServer, webSocketClient: websocket.WebSocketClient, process: process.Process } fails String = do {
   args <- process.arguments () |> effects.mapError show
   let port = match args {
     [first, ..._] -> match int.parse first {
@@ -113,4 +129,6 @@ pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServ
   deferred.await done
   server.closeServer handle
   say "closed"
+  scopedResult <- effects.attempt (effects.scoped (scoped port))
+  say ("scoped " + outcome scopedResult)
 }

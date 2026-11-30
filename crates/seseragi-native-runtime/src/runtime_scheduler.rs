@@ -386,6 +386,9 @@ impl NativeScheduler {
         for body in native_http_body_tasks_to_stop() {
             self.cancel(body);
         }
+        for handler in native_ws_server_tasks_to_cancel() {
+            self.cancel(handler);
+        }
         self.poll_stdin();
         self.poll_children();
         self.poll_timers();
@@ -741,26 +744,20 @@ impl NativeScheduler {
         let Some(link) = native_ws_server_take(server)? else {
             return Some(Ok(V::Bool(false)));
         };
-        // Handlers that ended have left the dispatcher's scope.
-        let scope = task
-            .machine
-            .context
-            .scopes
-            .last_mut()
-            .expect("dispatcher scope");
-        scope
-            .children
-            .retain(|child| child.fiber().outcome.borrow().is_none());
-        scope.finalizers.retain(|plan| {
-            let (instruction, captures) = plan.plan();
-            !matches!(
-                instruction,
-                Instruction::Concurrent(ConcurrentOperation::Supervise)
-            ) || captures[0].fiber().outcome.borrow().is_none()
-        });
+        // A handler belongs to the server, not to the dispatcher's scope:
+        // closing the server waits for it, as on TS.
         let connection = native_ws_connection_value(link);
-        let child = self.fork_child(
-            task,
+        let child = self.spawn(
+            NativeContext {
+                gc_every: task.machine.context.gc_every,
+                stdin: task.machine.context.stdin.clone(),
+                random: task.machine.context.random.clone(),
+                test: task.machine.context.test.clone(),
+                temporaries: task.machine.context.temporaries.clone(),
+                process: task.machine.context.process.clone(),
+                environment: task.machine.context.environment.clone(),
+                ..NativeContext::default()
+            },
             native_ws_server_handler_plan(handler, connection.clone()),
         );
         native_ws_server_attach(server, &connection, child.fiber().task);
