@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.35] - 2026-12-01
+
+### Fixed
+
+- On the TS target, a `std/websocket` client connection now closes on hosts whose WebSocket follows the WHATWG `close()`, such as Node and browsers, when its receive buffer overflows or the process shuts down (#1482). The provider closed with 1008 and 1001, which those hosts refuse with `InvalidAccessError`, so the connection stayed open; it now closes without a code there. Bun still receives 1008 and 1001.
+
 ## [0.62.34] - 2026-12-01
 
 ### Fixed
