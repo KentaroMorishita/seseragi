@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.31] - 2026-11-30
+
+### Security
+
+- The official VS Code extension's development dependencies now resolve `qs` 6.17.1, which fixes GHSA-6pq8-jhm2-2vcw (#1474). Only the `qs` entry changes in the lock; `qs` is used by `@vscode/vsce` and is not part of the packaged VSIX.
+
 ## [0.62.30] - 2026-11-30
 
 ### Security
