@@ -404,6 +404,23 @@ fn compile_project(
         .metadata
         .capabilities
         .iter()
+        .any(|capability| capability == "websocket-server")
+    {
+        for (_, package) in project.packages().packages() {
+            if package
+                .manifest()
+                .providers
+                .contains_key("std/websocket/server::WebSocketServer")
+                || !package.manifest().provider_artifacts.is_empty()
+            {
+                return Err(format!("{}: SES-RUST-0001: unsupported native WebSocketServer provider selection/artifact configuration; this target currently uses its built-in WebSocket host", package.root().join("seseragi.toml").display()));
+            }
+        }
+    }
+    if artifact
+        .metadata
+        .capabilities
+        .iter()
         .any(|capability| capability == "http-server")
     {
         for (_, package) in project.packages().packages() {

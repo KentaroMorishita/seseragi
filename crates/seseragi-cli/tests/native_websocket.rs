@@ -353,3 +353,329 @@ fn websocket_client_matches_bun_node_and_native() {
         }
     }
 }
+
+// A port that was free a moment ago, for a server under test.
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+const KEY: &str = "dGhlIHNhbXBsZSBub25jZQ==";
+
+fn upgrade_request(path: &str, protocols: Option<&str>) -> String {
+    let protocols = protocols
+        .map(|protocols| format!("Sec-WebSocket-Protocol: {protocols}\r\n"))
+        .unwrap_or_default();
+    format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {KEY}\r\nSec-WebSocket-Version: 13\r\n{protocols}\r\n")
+}
+
+// The status of the answer to a request the server refuses.
+fn refused(port: u16, request: &str) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut line = String::new();
+    let _ = BufReader::new(stream).read_line(&mut line);
+    line.split_whitespace().nth(1).unwrap_or("none").to_owned()
+}
+
+// One client connection with masked frames.
+struct Client {
+    stream: TcpStream,
+    reader: BufReader<TcpStream>,
+}
+
+impl Client {
+    // Opens the connection; the answer's status, protocol and whether its
+    // accept key is right.
+    fn open(port: u16, protocols: &str, transcript: &mut Vec<String>, label: &str) -> Self {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .unwrap();
+        stream
+            .write_all(upgrade_request("/socket", Some(protocols)).as_bytes())
+            .unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut status = String::new();
+        reader.read_line(&mut status).unwrap();
+        let (mut protocol, mut accept) = (String::new(), String::new());
+        loop {
+            let mut header = String::new();
+            if reader.read_line(&mut header).unwrap_or(0) == 0 || header.trim().is_empty() {
+                break;
+            }
+            if let Some((name, value)) = header.split_once(':') {
+                if name.eq_ignore_ascii_case("sec-websocket-protocol") {
+                    protocol = value.trim().to_owned();
+                } else if name.eq_ignore_ascii_case("sec-websocket-accept") {
+                    accept = value.trim().to_owned();
+                }
+            }
+        }
+        let expected = base64(&sha1(
+            format!("{KEY}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
+        ));
+        transcript.push(format!(
+            "{label} {} protocol {protocol:?} accept {}",
+            status.split_whitespace().nth(1).unwrap_or("none"),
+            accept == expected
+        ));
+        Self { stream, reader }
+    }
+
+    fn send(&mut self, opcode: u8, fin: bool, payload: &[u8]) {
+        let mask = [1u8, 2, 3, 4];
+        let mut frame = vec![u8::from(fin) << 7 | opcode, 0x80 | payload.len() as u8];
+        frame.extend_from_slice(&mask);
+        frame.extend(payload.iter().enumerate().map(|(i, b)| b ^ mask[i % 4]));
+        self.stream.write_all(&frame).unwrap();
+    }
+
+    fn close(&mut self, code: u16, reason: &str) {
+        let mut payload = code.to_be_bytes().to_vec();
+        payload.extend_from_slice(reason.as_bytes());
+        self.send(8, true, &payload);
+    }
+
+    // The next server frame, as text, or how the connection ended.
+    fn next(&mut self) -> String {
+        let mut head = [0u8; 2];
+        if self.reader.read_exact(&mut head).is_err() {
+            return "end".into();
+        }
+        let masked = head[1] & 0x80 != 0;
+        let mut length = u64::from(head[1] & 0x7f);
+        if length == 126 {
+            let mut extended = [0u8; 2];
+            self.reader.read_exact(&mut extended).unwrap();
+            length = u64::from(u16::from_be_bytes(extended));
+        } else if length == 127 {
+            let mut extended = [0u8; 8];
+            self.reader.read_exact(&mut extended).unwrap();
+            length = u64::from_be_bytes(extended);
+        }
+        let mut mask = [0u8; 4];
+        if masked {
+            self.reader.read_exact(&mut mask).unwrap();
+        }
+        let mut payload = vec![0u8; length as usize];
+        self.reader.read_exact(&mut payload).unwrap();
+        for (index, byte) in payload.iter_mut().enumerate() {
+            *byte ^= mask[index % 4];
+        }
+        let fin = if head[0] & 0x80 != 0 { "" } else { " partial" };
+        let masked = if masked { " masked" } else { "" };
+        match head[0] & 0x0f {
+            1 => format!("text {:?}{fin}{masked}", String::from_utf8_lossy(&payload)),
+            2 => format!("bytes {payload:?}{fin}{masked}"),
+            8 if payload.len() >= 2 => format!(
+                "close {} {:?}{masked}",
+                u16::from_be_bytes([payload[0], payload[1]]),
+                String::from_utf8_lossy(&payload[2..])
+            ),
+            8 => format!("close {payload:?}{masked}"),
+            9 => format!("ping {:?}", String::from_utf8_lossy(&payload)),
+            10 => format!("pong {:?}", String::from_utf8_lossy(&payload)),
+            opcode => format!("opcode {opcode}"),
+        }
+    }
+
+    // Reads frames until the server ends the connection.
+    fn rest(&mut self, label: &str, transcript: &mut Vec<String>) {
+        loop {
+            let frame = self.next();
+            transcript.push(format!("{label} {frame}"));
+            if frame == "end" {
+                return;
+            }
+        }
+    }
+}
+
+fn pause() {
+    std::thread::sleep(std::time::Duration::from_millis(300));
+}
+
+// Drives the program's server through every case and returns what the
+// client saw.
+fn drive(port: u16) -> Vec<String> {
+    let mut t = Vec::new();
+    // Refused requests: another path, no upgrade, a protocol the server
+    // does not support, and no protocol where the server requires one.
+    t.push(format!(
+        "other path {}",
+        refused(port, &upgrade_request("/other", Some("chat.v1")))
+    ));
+    t.push(format!(
+        "plain request {}",
+        refused(port, "GET /socket HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+    ));
+    t.push(format!(
+        "plain request with protocol {}",
+        refused(
+            port,
+            "GET /socket HTTP/1.1\r\nHost: 127.0.0.1\r\nSec-WebSocket-Protocol: chat.v2\r\n\r\n"
+        )
+    ));
+    t.push(format!(
+        "unknown protocol {}",
+        refused(port, &upgrade_request("/socket", Some("x")))
+    ));
+    t.push(format!(
+        "no protocol {}",
+        refused(port, &upgrade_request("/socket", None))
+    ));
+    // Messages, a fragmented message around a ping, and a handler that ends.
+    let mut a = Client::open(port, "x, chat.v2, chat.v1", &mut t, "a");
+    a.send(1, true, b"hello");
+    t.push(format!("a {}", a.next()));
+    a.send(2, true, &[1, 2, 3]);
+    t.push(format!("a {}", a.next()));
+    a.send(1, false, b"frag");
+    a.send(9, true, b"p");
+    a.send(0, true, b"ment");
+    t.push(format!("a {}", a.next()));
+    t.push(format!("a {}", a.next()));
+    a.send(1, true, b"end");
+    let frame = a.next();
+    t.push(format!("a {frame}"));
+    a.close(1000, "");
+    a.rest("a", &mut t);
+    pause();
+    // The handler closes; sending after the close fails.
+    let mut b = Client::open(port, "chat.v2", &mut t, "b");
+    b.send(1, true, b"close");
+    t.push(format!("b {}", b.next()));
+    b.close(4000, "bye");
+    b.rest("b", &mut t);
+    pause();
+    // The client closes.
+    let mut c = Client::open(port, "chat.v1", &mut t, "c");
+    c.close(4100, "client");
+    c.rest("c", &mut t);
+    pause();
+    // An unmasked client frame.
+    let mut d = Client::open(port, "chat.v1", &mut t, "d");
+    d.stream.write_all(&[0x81, 1, b'x']).unwrap();
+    d.rest("d", &mut t);
+    pause();
+    // A connection lost without a close.
+    let e = Client::open(port, "chat.v1", &mut t, "e");
+    e.stream.shutdown(Shutdown::Both).unwrap();
+    pause();
+    // Closing the server closes the open connections with 1001.
+    let mut f = Client::open(port, "chat.v1", &mut t, "f");
+    let mut g = Client::open(port, "chat.v2", &mut t, "g");
+    pause();
+    g.send(1, true, b"stop");
+    t.push(format!("f {}", f.next()));
+    f.close(1001, "");
+    f.rest("f", &mut t);
+    pause();
+    t.push(format!("g {}", g.next()));
+    g.close(1001, "");
+    g.rest("g", &mut t);
+    t
+}
+
+// Runs a program that serves on `port`, drives it, and returns its output
+// with the port replaced, followed by what the client saw.
+fn served(mut command: Command, port: u16, directory: &Path) -> String {
+    let stdout = directory.join("served-stdout");
+    let stderr = directory.join("served-stderr");
+    let mut child = command
+        .arg(port.to_string())
+        .stdout(fs::File::create(&stdout).unwrap())
+        .stderr(fs::File::create(&stderr).unwrap())
+        .spawn()
+        .unwrap();
+    let started = std::time::Instant::now();
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(60),
+            "the server did not start: {}",
+            fs::read_to_string(&stderr).unwrap_or_default()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let transcript = drive(port);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if started.elapsed() > std::time::Duration::from_secs(90) {
+            let _ = child.kill();
+            panic!("the server did not end");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let errors = fs::read_to_string(&stderr).unwrap();
+    assert!(status.success(), "{errors}");
+    let output = fs::read_to_string(&stdout)
+        .unwrap()
+        .replace(&port.to_string(), "PORT");
+    format!(
+        "{output}--- client\n{}\n--- stderr\n{errors}",
+        transcript.join("\n")
+    )
+}
+
+// The program's std/websocket/server driven by a raw client. The process
+// target serves with Bun's provider, so the TS side runs on Bun.
+#[test]
+fn websocket_server_matches_bun_and_native() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "seseragi-native-websocket-server-{}",
+        std::process::id()
+    )));
+    fs::create_dir(&scratch.0).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let source = root.join("examples/spec/fixtures/rust-backend/websocket-server.ssrg");
+    let expected = fs::read_to_string(source.with_extension("stdout")).unwrap();
+    let directory = scratch.0.join("websocket-server");
+    fs::create_dir(&directory).unwrap();
+    let input = process::copy_input(&source, &directory);
+    let ts = directory.join("ts");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(&input)
+            .args(["--target", "process", "--out-dir"])
+            .arg(&ts),
+        &directory,
+    ));
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
+    let mut bun = Command::new(runtime("bun", &directory));
+    bun.arg(ts.join(manifest["entry"].as_str().unwrap()))
+        .env("PATH", "");
+    let output = served(bun, free_port(), &directory);
+    assert_eq!(output, expected, "bun");
+    let native = directory.join("native");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "build-native"])
+            .arg(&input)
+            .args(["--entry", "main", "--out-dir"])
+            .arg(&native),
+        &directory,
+    ));
+    let mut program = Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)));
+    program.env("PATH", "").env("SESERAGI_NATIVE_METRICS", "1");
+    let output = served(program, free_port(), &directory);
+    let (output, metrics) = output
+        .split_once("--- stderr\n")
+        .map(|(output, errors)| (format!("{output}--- stderr\n"), errors.to_owned()))
+        .unwrap();
+    assert!(metrics.contains("managed-live=0"), "{metrics}");
+    assert_eq!(output, expected, "native");
+}

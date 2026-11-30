@@ -501,6 +501,8 @@ impl Backend<'_> {
             | "std/websocket::WebSocketEvent"
             | "std/websocket::WebSocketClose"
             | "std/websocket::WebSocketError"
+            | "std/websocket/server::WebSocketServer"
+            | "std/websocket/server::WebSocketServerHandle"
             | "std/bytes::Byte"
             | "std/bytes::Bytes"
             | "std/bytes::ByteError"

@@ -569,6 +569,7 @@ impl NativeScheduler {
             NativeTurn::Complete(outcome) => {
                 native_http_body_task_ended(id, &outcome);
                 native_http_server_task_ended(id, &outcome);
+                native_ws_server_task_ended(id, &outcome);
                 task.handle.fiber().outcome.replace(Some(outcome.clone()));
                 self.wake(WaitKey::Fiber(id));
                 self.roots.remove(&id);
@@ -706,6 +707,25 @@ impl NativeScheduler {
         if self.ready.is_empty() {
             native_ws_deliver_all();
         }
+        let accepting: Vec<usize> = self
+            .tasks
+            .iter()
+            .filter(|(_, task)| {
+                task.websocket
+                    .as_ref()
+                    .is_some_and(|wait| wait.accept_target().is_some())
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in accepting {
+            let mut task = self.tasks.remove(&id).expect("waiting native task");
+            if let Some(outcome) = self.websocket_accept(&mut task) {
+                task.websocket = None;
+                task.machine.resume(outcome);
+                self.ready.push_back(id);
+            }
+            self.tasks.insert(id, task);
+        }
         for (id, task) in &mut self.tasks {
             if let Some(outcome) = task.websocket.as_mut().and_then(NativeWebSocketWait::poll) {
                 task.websocket = None;
@@ -713,6 +733,38 @@ impl NativeScheduler {
                 self.ready.push_back(*id);
             }
         }
+    }
+    // A dispatcher takes the next connection by starting its handler Fiber,
+    // in the same turn, so no connection is taken without a handler.
+    fn websocket_accept(&mut self, task: &mut NativeTask) -> Option<NativeOutcome> {
+        let (server, handler) = task.websocket.as_ref()?.accept_target()?;
+        let Some(link) = native_ws_server_take(server)? else {
+            return Some(Ok(V::Bool(false)));
+        };
+        // Handlers that ended have left the dispatcher's scope.
+        let scope = task
+            .machine
+            .context
+            .scopes
+            .last_mut()
+            .expect("dispatcher scope");
+        scope
+            .children
+            .retain(|child| child.fiber().outcome.borrow().is_none());
+        scope.finalizers.retain(|plan| {
+            let (instruction, captures) = plan.plan();
+            !matches!(
+                instruction,
+                Instruction::Concurrent(ConcurrentOperation::Supervise)
+            ) || captures[0].fiber().outcome.borrow().is_none()
+        });
+        let connection = native_ws_connection_value(link);
+        let child = self.fork_child(
+            task,
+            native_ws_server_handler_plan(handler, connection.clone()),
+        );
+        native_ws_server_attach(server, &connection, child.fiber().task);
+        Some(Ok(V::Bool(true)))
     }
     fn poll_http_next(&mut self) {
         for (id, task) in &mut self.tasks {
