@@ -293,6 +293,106 @@ describe("WebSocket receive failures", () => {
   }
 })
 
+describe("WebSocket host sockets with a WHATWG close", () => {
+  async function connect() {
+    const execution = createEffectExecution()
+    const client = createProviderWebSocketClient({
+      provider: "test/browser#websocket-client-strict",
+      service: "std/websocket::WebSocketClient",
+      entry: createWebSocketClientProvider(
+        "test/browser#websocket-client-strict",
+        "browser",
+        StrictWebSocket
+      ),
+    })
+    const connected = await client.connect(
+      { url: "ws://example.test/socket", protocols: [], receiveBuffer },
+      execution.context
+    )
+    return { execution, connected }
+  }
+
+  test("closes an overflowing connection without a code close refuses", async () => {
+    const { execution, connected } = await connect()
+    if (connected.kind === "failure") throw new Error(connected.error.message)
+    try {
+      for (let index = 0; index < 5; index += 1) {
+        StrictWebSocket.latest.emit("message", { data: `m${index}` })
+      }
+      await Bun.sleep(1)
+      expect(StrictWebSocket.latest.closes).toEqual([
+        [1008, "receive buffer overflow"],
+        [undefined, undefined],
+      ])
+      expect(StrictWebSocket.latest.readyState).toBe(3)
+      expect(
+        await run(runCollect(connected.value.events), {}, execution.context)
+      ).toEqual({
+        kind: "failure",
+        error: {
+          tag: "WebSocketBufferOverflow",
+          message: "WebSocket receive buffer exceeded 4 messages",
+        },
+      })
+    } finally {
+      await execution.close()
+    }
+  })
+})
+
+// A host whose close takes only the codes the WHATWG WebSocket takes, as
+// Node and browsers do.
+class StrictWebSocket implements WebSocketHost {
+  static latest: StrictWebSocket
+
+  readyState = 0
+  readonly protocol = ""
+  readonly bufferedAmount = 0
+  binaryType = "arraybuffer"
+  readonly closes: Array<[number | undefined, string | undefined]> = []
+  readonly #listeners = new Map<string, Set<(event: never) => void>>()
+
+  constructor(_url: string, _protocols?: string | string[]) {
+    StrictWebSocket.latest = this
+    queueMicrotask(() => {
+      this.readyState = 1
+      this.emit("open")
+    })
+  }
+
+  send(_data: string | Uint8Array): void {}
+
+  close(code?: number, reason?: string): void {
+    this.closes.push([code, reason])
+    if (code !== undefined && code !== 1000 && (code < 3000 || code > 4999)) {
+      throw new DOMException("invalid code", "InvalidAccessError")
+    }
+    if (this.readyState >= 2) return
+    this.readyState = 3
+    this.emit("close", {
+      code: code ?? 1005,
+      reason: reason ?? "",
+      wasClean: true,
+    })
+  }
+
+  addEventListener(type: string, listener: (event: never) => void): void {
+    const listeners = this.#listeners.get(type) ?? new Set()
+    listeners.add(listener)
+    this.#listeners.set(type, listeners)
+  }
+
+  removeEventListener(type: string, listener: (event: never) => void): void {
+    this.#listeners.get(type)?.delete(listener)
+  }
+
+  emit(type: string, event: unknown = undefined): void {
+    for (const listener of this.#listeners.get(type) ?? []) {
+      listener(event as never)
+    }
+  }
+}
+
 class ScriptedWebSocket implements WebSocketHost {
   static latest: ScriptedWebSocket
 

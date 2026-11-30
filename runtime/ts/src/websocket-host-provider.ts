@@ -132,7 +132,7 @@ class ConnectionToken {
         tag: "WebSocketBufferOverflow",
         message: `WebSocket receive buffer exceeded ${this.#capacity} messages`,
       })
-      this.socket.close(1008, "receive buffer overflow")
+      closeSocket(this.socket, 1008, "receive buffer overflow")
       return
     }
     this.#queue.push(event)
@@ -204,7 +204,9 @@ export function createWebSocketClientProvider(
     },
     shutdown: async () => {
       for (const token of connections) {
-        if (token.socket.readyState < 2) token.socket.close(1001, "shutdown")
+        if (token.socket.readyState < 2) {
+          closeSocket(token.socket, 1001, "shutdown")
+        }
       }
       connections.clear()
     },
@@ -268,6 +270,26 @@ async function connect(
     signal.addEventListener("abort", onAbort, { once: true })
     if (signal.aborted) onAbort()
   })
+}
+
+// Closes a host socket. The WHATWG `close()` takes only 1000 and 3000–4999
+// and throws for other codes, which Bun accepts; such a host closes without
+// a code instead.
+function closeSocket(
+  socket: WebSocketHost,
+  code?: number,
+  reason?: string
+): void {
+  try {
+    if (code === undefined) socket.close()
+    else socket.close(code, reason)
+  } catch {
+    try {
+      socket.close()
+    } catch {
+      // A socket that cannot close is already closing.
+    }
+  }
 }
 
 function send(value: unknown): Promise<ProviderResult> {
