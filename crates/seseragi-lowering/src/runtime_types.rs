@@ -1298,6 +1298,12 @@ const RUNTIME_TYPE_IMPORTS: &[RuntimeTypeImport] = &[
         export_name: "Body",
     },
     RuntimeTypeImport {
+        canonical: "std/http::ResponseHead",
+        runtime_feature: "http-client.response-head-type",
+        module: "@seseragi/runtime/http-client",
+        export_name: "ResponseHead",
+    },
+    RuntimeTypeImport {
         canonical: "std/http::HttpVersion",
         runtime_feature: "http-client.version-type",
         module: "@seseragi/runtime/http-client",
@@ -1527,6 +1533,22 @@ mod tests {
         let json_decimal = runtime_type_import_for_feature("json.decimal-type").unwrap();
         assert_eq!(json_decimal.canonical, "std/decimal::Decimal");
         assert_eq!(json_decimal.module, "@seseragi/runtime/decimal");
+    }
+
+    // Every type a standard module exports, except aliases, has a runtime
+    // type to name in TypeScript output, or names one by another identity.
+    #[test]
+    fn standard_module_types_have_runtime_types() {
+        let missing: Vec<String> = seseragi_project::standard_module_interfaces()
+            .into_iter()
+            .flat_map(|interface| interface.exports)
+            .filter(|export| {
+                export.namespace == "type" && export.declaration_kind.as_deref() != Some("alias")
+            })
+            .map(|export| export.symbol)
+            .filter(|symbol| runtime_type_import(symbol).is_none())
+            .collect();
+        assert_eq!(missing, Vec::<String>::new());
     }
 
     #[test]
