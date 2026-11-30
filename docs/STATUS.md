@@ -43,12 +43,12 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 
 - 言語機能（M1）: 公式サンプルが使う機能すべて
 - CLI ツールに要るもの（M2）: ファイル・プロセス・テキスト・正規表現・日時・テストなど
-- 並行処理の一部（M3）: Fiber と Deferred、Effect の race・parallel・並行 traverse、`std/queue`、`std/semaphore`、Stream の作成・変換・終端操作と zip・merge・buffer
+- 並行処理（M3）: Fiber と Deferred、Effect の race・parallel・並行 traverse、Effect の service と provide、`std/queue`、`std/semaphore`、Stream の作成・変換・終端操作と zip・merge・buffer
 - HTTP（M3）: `std/http` のクライアントと multipart、`std/http/server` のサーバー（listen・serveOnce・close、Stream で返すレスポンス）、`std/sse` の Server-Sent Events（イベントの組み立てと符号化、HTTP のイベントからの読み取り、Stream で返すレスポンス）、`std/websocket` のクライアント（ws の接続、テキストとバイト列の送受信、サブプロトコル、close）、`std/websocket/server` のサーバー（listen・closeServer）
 
 まだ足りないもの:
 
-- サーバーと並行処理（M3）: Effect の service と provide、https と wss のクライアント
+- https と wss のクライアント（[#1438](https://github.com/KentaroMorishita/seseragi/issues/1438)。M4 の provider のネイティブ実装の上に作ります）
 - 外部との連携（M4）: `foreign` 宣言、provider のネイティブ実装、SQLite と Postgres の adapter
 
 それぞれの Issue は、[ROADMAP](./ROADMAP.md) のマイルストーンから探せます。
