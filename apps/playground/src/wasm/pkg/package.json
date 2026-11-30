@@ -1,7 +1,7 @@
 {
   "name": "seseragi-wasm",
   "type": "module",
-  "version": "0.62.31",
+  "version": "0.62.32",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

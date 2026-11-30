@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.32] - 2026-11-30
+
+### Security
+
+- The official VS Code extension is now packaged with `@vscode/vsce` 4, which no longer depends on `glob`, so the development dependencies no longer include GHSA-3g3m-2fjr-6pw4 (#1474). The VSIX contains the same files as before. Packaging needs Node 22 or later, and every CI job that packages a VSIX pins Node 24.22.1.
+
 ## [0.62.31] - 2026-11-30
 
 ### Security

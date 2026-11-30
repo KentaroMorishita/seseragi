@@ -110,6 +110,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      # @vscode/vsce 4 needs Node 22 or later; pin the version CI uses elsewhere.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
       - name: Install extension dependencies
         working-directory: extensions/seseragi
         run: bun install --frozen-lockfile
@@ -133,6 +137,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      # @vscode/vsce 4 needs Node 22 or later; pin the version CI uses elsewhere.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
       - name: Install extension dependencies
         working-directory: extensions/seseragi
         run: bun install --frozen-lockfile
