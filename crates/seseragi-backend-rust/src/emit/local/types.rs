@@ -86,7 +86,9 @@ pub(in crate::emit) fn argument_type(expr: &CoreExpr) -> Option<CoreType> {
         | CoreExpr::Unary { type_ref, .. }
         | CoreExpr::Binary { type_ref, .. }
         | CoreExpr::MonadDo { type_ref, .. } => return Some(type_ref.clone()),
-        CoreExpr::Sequence { result, .. } => return argument_type(result),
+        CoreExpr::Sequence {
+            statements, result, ..
+        } => return effect_block_type(statements, result).or_else(|| argument_type(result)),
         CoreExpr::EffectOperation {
             requirements,
             failure,
@@ -110,6 +112,128 @@ pub(in crate::emit) fn argument_type(expr: &CoreExpr) -> Option<CoreType> {
         name: primitive.into(),
         canonical: format!("std/prelude::{primitive}"),
         arguments: vec![],
+    })
+}
+
+// Types recorded in Core may still use the prelude's short names, such as
+// `Effect` and `Never`; canonicalization resolves them later.
+fn is_prelude(ty: &CoreType, short: &str) -> bool {
+    match ty {
+        CoreType::Named { name, .. } => {
+            name == short || name.strip_prefix("std/prelude::") == Some(short)
+        }
+        CoreType::ExternalNamed { canonical, .. } => {
+            canonical.strip_prefix("std/prelude::") == Some(short)
+        }
+        _ => false,
+    }
+}
+
+/// The requirements, failure and success of an `Effect` type.
+fn effect_parts(ty: &CoreType) -> Option<&[CoreType]> {
+    match ty {
+        CoreType::Named { arguments, .. } | CoreType::ExternalNamed { arguments, .. }
+            if is_prelude(ty, "Effect") && arguments.len() == 3 =>
+        {
+            Some(arguments)
+        }
+        _ => None,
+    }
+}
+
+fn is_never_failure(ty: &CoreType) -> bool {
+    is_prelude(ty, "Never")
+}
+
+/// The rows of several requirements, merged as the checker merges them:
+/// closed records become one record with the fields of all of them, and any
+/// other row, such as a type variable, stays as its own operand.
+fn merged_requirements(rows: Vec<CoreType>) -> CoreType {
+    // Rows that are all the same stay as written.
+    if rows.windows(2).all(|pair| pair[0] == pair[1]) {
+        if let Some(row) = rows.first() {
+            return row.clone();
+        }
+    }
+    let mut fields = std::collections::BTreeMap::new();
+    let mut other: Vec<CoreType> = Vec::new();
+    let mut records = false;
+    for row in rows {
+        let operands = match row {
+            CoreType::RequirementMerge { operands } => operands,
+            row => vec![row],
+        };
+        for operand in operands {
+            match operand {
+                CoreType::Record {
+                    closed: true,
+                    fields: row,
+                } => {
+                    records = true;
+                    for field in row {
+                        fields.entry(field.name.clone()).or_insert(field);
+                    }
+                }
+                operand => {
+                    if !other.contains(&operand) {
+                        other.push(operand);
+                    }
+                }
+            }
+        }
+    }
+    if records || other.is_empty() {
+        other.push(CoreType::Record {
+            closed: true,
+            fields: fields.into_values().collect(),
+        });
+    }
+    if other.len() == 1 {
+        other.pop().unwrap()
+    } else {
+        CoreType::RequirementMerge { operands: other }
+    }
+}
+
+/// The type of an Effect `do` block. Its requirements are those of every
+/// statement and of the result, its failure is the one failure that is not
+/// `Never`, and its success is the result's. Only the result's type would
+/// leave out what the earlier statements need and how they fail.
+fn effect_block_type(statements: &[CoreStatement], result: &CoreExpr) -> Option<CoreType> {
+    let actions = statements
+        .iter()
+        .filter_map(|statement| match statement {
+            CoreStatement::Effect { value } | CoreStatement::Bind { value, .. } => Some(value),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    if actions.is_empty() {
+        return None;
+    }
+    let result_type = argument_type(result)?;
+    let success = effect_parts(&result_type)?[2].clone();
+    let mut requirements = Vec::new();
+    let mut failure = None;
+    for action in actions.into_iter().chain([result]) {
+        let ty = argument_type(action)?;
+        let parts = effect_parts(&ty)?;
+        requirements.push(parts[0].clone());
+        if failure.is_none() && !is_never_failure(&parts[1]) {
+            failure = Some(parts[1].clone());
+        }
+    }
+    let never = CoreType::Named {
+        name: "Never".into(),
+        arguments: vec![],
+    };
+    Some(CoreType::ExternalNamed {
+        name: "Effect".into(),
+        canonical: "std/prelude::Effect".into(),
+        arguments: vec![
+            merged_requirements(requirements),
+            failure.unwrap_or(never),
+            success,
+        ],
     })
 }
 
