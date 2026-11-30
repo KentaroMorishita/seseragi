@@ -32,6 +32,17 @@ describe("Playground brand asset contract", () => {
     expect(distributed).toBe(canonical)
   })
 
+  test("ships the canonical dark lockup for samples on dark surfaces", async () => {
+    const canonical = await Bun.file(
+      new URL("source/seseragi-logo-dark.svg", canonicalBrand)
+    ).text()
+    const distributed = await Bun.file(
+      new URL("seseragi-logo-dark.svg", publicBrand)
+    ).text()
+
+    expect(distributed).toBe(canonical)
+  })
+
   test("ships a self-contained 1200x630 social preview", async () => {
     const source = await Bun.file(
       new URL("social/seseragi-social-preview.svg", canonicalBrand)

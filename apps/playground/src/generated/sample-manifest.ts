@@ -1423,7 +1423,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestHash": "sha256:fc0ae07afa43259aceef4b81e4385cc8b2340973075035d8d47bf35a9a2c1950",
       "guidePath": "examples/samples/seseragi-landing-page/guide.md",
       "sourceHash": "sha256:a1b9bc82d1c92c4d220752eb9e6d0bef2e88fca2413e14a8b8e4dbffa5780880",
-      "workspaceHash": "sha256:afa81d9848cdffa4a5b5c11f05e5a505c4fcbce29777c045b941b5089f5c01fb",
+      "workspaceHash": "sha256:8d3b5c848dd332820d9c9be920dd5c218794708a83d3211e3dbb7b23411fb785",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -1453,7 +1453,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "components/brand.ssrg",
             "sourcePath": "examples/samples/seseragi-landing-page/src/components/brand.ssrg",
-            "sourceHash": "sha256:dc6a0fbe68f88049d1369144c7852c1a97cf43481fcb6ea1723ed4ba1d9b987c"
+            "sourceHash": "sha256:0107dcad7aa919307970330f1b27d7ea9049c96a6992ebb2518dd2caa547ab24"
           },
           {
             "path": "components/chapter/code-panel.ssrg",
