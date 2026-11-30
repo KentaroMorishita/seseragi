@@ -1,0 +1,64 @@
+second listen failed "Failed to start server. Is port PORT in use?"
+listening
+[chat.v1] open
+[chat.v1] text "hello"
+[chat.v1] bytes [1, 2, 3]
+[chat.v1] bytes sent ok
+[chat.v1] text "fragment"
+[chat.v1] end
+[chat.v1] handler done
+[chat.v2] open
+[chat.v2] close ok
+[chat.v2] send after close failed "WebSocket is closed"
+[chat.v2] closed 4000 "bye" True
+[chat.v2] handler done
+[chat.v1] open
+[chat.v1] closed 4100 "client" True
+[chat.v1] handler done
+[chat.v1] open
+[chat.v1] closed 1006 "Received an incorrectly masked frame" False
+[chat.v1] handler done
+[chat.v1] open
+[chat.v1] closed 1006 "" False
+[chat.v1] handler done
+[chat.v1] open
+[chat.v2] open
+[chat.v2] stop
+[chat.v1] closed 1001 "server shutdown" True
+[chat.v1] handler done
+[chat.v2] closed 1001 "server shutdown" True
+[chat.v2] handler done
+closed
+scoped connected
+scoped handler done
+scoped ok
+--- client
+other path 404
+plain request 400
+plain request with protocol 426
+unknown protocol 400
+no protocol 400
+a 101 protocol "chat.v1" accept true
+a text "echo hello"
+a bytes [1, 2, 3]
+a pong "p"
+a text "echo fragment"
+a close 1000 "handler completed"
+a end
+b 101 protocol "chat.v2" accept true
+b close 4000 "bye"
+b end
+c 101 protocol "chat.v1" accept true
+c close 4100 "client"
+c end
+d 101 protocol "chat.v1" accept true
+d close 1002 "Received an incorrectly masked frame"
+d end
+e 101 protocol "chat.v1" accept true
+f 101 protocol "chat.v1" accept true
+g 101 protocol "chat.v2" accept true
+f close 1001 "server shutdown"
+f end
+g close 1001 "server shutdown"
+g end
+--- stderr

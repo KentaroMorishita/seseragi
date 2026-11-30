@@ -1,0 +1,134 @@
+// std/websocket/server driven by a scripted client: the handler reports each
+// connection's protocol and events, and reacts to text commands. A "stop"
+// command closes the server, which closes the connections still open with
+// 1001 and waits for their handlers. Then a server that its scope closes,
+// with the program's own client still connected. The port is the first
+// argument.
+import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as deferred from "std/deferred"
+import * as process from "std/process"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as bytes from "std/bytes"
+import * as int from "std/int"
+import * as text from "std/text"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+fn escape value: String -> String =
+  "\"" + (value |> text.replaceAll "\r" "\\r" |> text.replaceAll "\n" "\\n") + "\""
+
+fn capacityOf size: Int -> streams.BufferCapacity = match streams.bufferCapacity size {
+  Right value -> value
+  Left _ -> capacityOf 8
+}
+
+fn outcome result: Either<websocket.WebSocketError, Unit> -> String = match result {
+  Right _ -> "ok"
+  Left error -> "failed " + escape (websocket.errorMessage error)
+}
+
+// What the handler does with one event.
+type Step =
+  | Text String
+  | Binary bytes.Bytes
+  | Closed websocket.WebSocketClose
+
+fn closeText close: websocket.WebSocketClose -> String =
+  show (websocket.closeCode close) + " " + escape (websocket.closeReason close) + " " + show (websocket.closeWasClean close)
+
+effect fn send label: String -> message: String -> connection: websocket.WebSocketConnection -> Unit with Console = do {
+  result <- effects.attempt (websocket.sendText message connection)
+  match result {
+    Right _ -> effects.succeed ()
+    Left error -> say (label + " send " + outcome (Left error))
+  }
+}
+
+// Takes one event at a time; the client waits for each answer.
+effect fn serve label: String -> done: deferred.Deferred<Never, Unit> -> connection: websocket.WebSocketConnection -> Unit with Console = do {
+  result <- effects.attempt (websocket.messages connection |> streams.take 1 |> streams.runCollect)
+  match result {
+    Left error -> say (label + " failed " + escape (websocket.errorMessage error))
+    Right events -> match map (websocket.foldEvent Text Binary Closed) events {
+      [] -> say (label + " ended")
+      [Closed close, ..._] -> say (label + " closed " + closeText close)
+      [Binary value, ..._] -> do {
+        say (label + " bytes " + show (bytes.toInts value))
+        sent <- effects.attempt (websocket.sendBytes value connection)
+        say (label + " bytes sent " + outcome sent)
+        serve label done connection
+      }
+      [Text "end", ..._] -> say (label + " end")
+      [Text "close", ..._] -> do {
+        closed <- effects.attempt (websocket.closeConnection 4000 "bye" connection)
+        say (label + " close " + outcome closed)
+        late <- effects.attempt (websocket.sendText "late" connection)
+        say (label + " send after close " + outcome late)
+        serve label done connection
+      }
+      [Text "stop", ..._] -> do {
+        _ <- deferred.succeed () done
+        say (label + " stop")
+        serve label done connection
+      }
+      [Text message, ..._] -> do {
+        say (label + " text " + escape message)
+        send label ("echo " + message) connection
+        serve label done connection
+      }
+    }
+  }
+}
+
+effect fn handle done: deferred.Deferred<Never, Unit> -> connection: websocket.WebSocketConnection -> Unit with Console = do {
+  let label = "[" + websocket.selectedProtocol connection + "]"
+  say (label + " open")
+  serve label done connection
+  say (label + " handler done")
+}
+
+effect fn scopedHandler connection: websocket.WebSocketConnection -> Unit with Console = do {
+  _ <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  say "scoped handler done"
+}
+
+// The server is not closed by hand; its scope closes it after the client's
+// connection, and waits for the handler.
+effect fn scoped port: Int -> Unit with Console, { webSocketServer: server.WebSocketServer, webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  _ <- server.listen { hostname: "127.0.0.1", port, path: "/scoped", protocols: [], receiveBuffer: capacityOf 4, handler: scopedHandler }
+  connection <- websocket.connect { url: "ws://127.0.0.1:" + show port + "/scoped", protocols: [], receiveBuffer: capacityOf 4 }
+  websocket.sendText "hi" connection
+  say "scoped connected"
+}
+
+// A second server on the same port.
+effect fn listenAgain port: Int -> done: deferred.Deferred<Never, Unit> -> server.WebSocketServerHandle with Console, { webSocketServer: server.WebSocketServer } fails websocket.WebSocketError =
+  server.listen { hostname: "127.0.0.1", port, path: "/socket", protocols: [], receiveBuffer: capacityOf 4, handler: handle done }
+
+pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServer, webSocketClient: websocket.WebSocketClient, process: process.Process } fails String = do {
+  args <- process.arguments () |> effects.mapError show
+  let port = match args {
+    [first, ..._] -> match int.parse first {
+      Right value -> value
+      Left _ -> 41293
+    }
+    _ -> 41293
+  }
+  done <- deferred.make<Never, Unit> ()
+  handle <- server.listen { hostname: "127.0.0.1", port, path: "/socket", protocols: ["chat.v1", "chat.v2"], receiveBuffer: capacityOf 4, handler: handle done }
+    |> effects.mapError websocket.errorMessage
+  taken <- effects.attempt (listenAgain port done)
+  say ("second listen " + match taken {
+    Right _ -> "ok"
+    Left error -> "failed " + escape (websocket.errorMessage error)
+  })
+  say "listening"
+  deferred.await done
+  server.closeServer handle
+  say "closed"
+  scopedResult <- effects.attempt (effects.scoped (scoped port))
+  say ("scoped " + outcome scopedResult)
+}

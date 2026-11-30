@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.33] - 2026-12-01
+
+### Added
+
+- `std/websocket/server` now works on the native target (#1090). `listen` runs the handler of each connection in a Fiber of the server and closes the server when its scope ends, and `closeServer` stops accepting, closes the connections still open with 1001 "server shutdown" and waits for their handlers. The end of the scope that called `listen` closes the server the same way; only a cancelled program also cancels the handlers. Behaviour follows the TS target's Bun host: another path is refused with 404, a server with protocols refuses a request offering none of them with 400, a request that is not a WebSocket upgrade gets 426, and the protocol chosen is the server's first one the client offered. A handler that ends closes its connection with 1000 "handler completed", or 1011 "handler failed" when it did not succeed. A connection the server closed reports the close it sent, an unmasked client frame closes the connection with 1002 and reaches the handler as 1006, and a port in use fails with "Failed to start server. Is port N in use?".
+
 ## [0.62.32] - 2026-11-30
 
 ### Security

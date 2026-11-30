@@ -386,6 +386,9 @@ impl NativeScheduler {
         for body in native_http_body_tasks_to_stop() {
             self.cancel(body);
         }
+        for handler in native_ws_server_tasks_to_cancel() {
+            self.cancel(handler);
+        }
         self.poll_stdin();
         self.poll_children();
         self.poll_timers();
@@ -569,6 +572,7 @@ impl NativeScheduler {
             NativeTurn::Complete(outcome) => {
                 native_http_body_task_ended(id, &outcome);
                 native_http_server_task_ended(id, &outcome);
+                native_ws_server_task_ended(id, &outcome);
                 task.handle.fiber().outcome.replace(Some(outcome.clone()));
                 self.wake(WaitKey::Fiber(id));
                 self.roots.remove(&id);
@@ -706,6 +710,25 @@ impl NativeScheduler {
         if self.ready.is_empty() {
             native_ws_deliver_all();
         }
+        let accepting: Vec<usize> = self
+            .tasks
+            .iter()
+            .filter(|(_, task)| {
+                task.websocket
+                    .as_ref()
+                    .is_some_and(|wait| wait.accept_target().is_some())
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in accepting {
+            let mut task = self.tasks.remove(&id).expect("waiting native task");
+            if let Some(outcome) = self.websocket_accept(&mut task) {
+                task.websocket = None;
+                task.machine.resume(outcome);
+                self.ready.push_back(id);
+            }
+            self.tasks.insert(id, task);
+        }
         for (id, task) in &mut self.tasks {
             if let Some(outcome) = task.websocket.as_mut().and_then(NativeWebSocketWait::poll) {
                 task.websocket = None;
@@ -713,6 +736,32 @@ impl NativeScheduler {
                 self.ready.push_back(*id);
             }
         }
+    }
+    // A dispatcher takes the next connection by starting its handler Fiber,
+    // in the same turn, so no connection is taken without a handler.
+    fn websocket_accept(&mut self, task: &mut NativeTask) -> Option<NativeOutcome> {
+        let (server, handler) = task.websocket.as_ref()?.accept_target()?;
+        let Some(link) = native_ws_server_take(server)? else {
+            return Some(Ok(V::Bool(false)));
+        };
+        // A handler belongs to the server, not to the dispatcher's scope:
+        // closing the server waits for it, as on TS.
+        let connection = native_ws_connection_value(link);
+        let child = self.spawn(
+            NativeContext {
+                gc_every: task.machine.context.gc_every,
+                stdin: task.machine.context.stdin.clone(),
+                random: task.machine.context.random.clone(),
+                test: task.machine.context.test.clone(),
+                temporaries: task.machine.context.temporaries.clone(),
+                process: task.machine.context.process.clone(),
+                environment: task.machine.context.environment.clone(),
+                ..NativeContext::default()
+            },
+            native_ws_server_handler_plan(handler, connection.clone()),
+        );
+        native_ws_server_attach(server, &connection, child.fiber().task);
+        Some(Ok(V::Bool(true)))
     }
     fn poll_http_next(&mut self) {
         for (id, task) in &mut self.tasks {

@@ -86,6 +86,7 @@ include!("runtime_http_multipart.rs");
 include!("runtime_http_server.rs");
 include!("runtime_sse.rs");
 include!("runtime_websocket.rs");
+include!("runtime_websocket_server.rs");
 include!("runtime_process_signals.rs");
 include!("runtime_process_signal_host.rs");
 include!("runtime_child_process.rs");

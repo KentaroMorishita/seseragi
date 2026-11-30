@@ -290,7 +290,7 @@ fn generic_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, Core
         return super::sse::generic_signature(name, full);
     }
     if super::websocket::generic(name) {
-        return super::websocket::generic_signature(full);
+        return super::websocket::generic_signature(name, full);
     }
     if multipart(name) {
         return multipart_signature(name, full);
@@ -425,6 +425,14 @@ impl Backend<'_> {
                 "websocket-client".into(),
             ]);
         }
+        if name.starts_with("std/websocket/server::") {
+            self.capabilities.extend([
+                "effect-sync".into(),
+                "fiber".into(),
+                "stream".into(),
+                "websocket-server".into(),
+            ]);
+        }
         if matches!(
             name,
             "std/http::sendBytes" | "std/http::sendEmpty" | "std/http::exchange"
@@ -446,6 +454,8 @@ impl Backend<'_> {
             "native_sse_operation"
         } else if name.starts_with("std/websocket::") {
             "native_websocket_operation"
+        } else if name.starts_with("std/websocket/server::") {
+            "native_websocket_server_operation"
         } else if multipart(name) {
             "native_multipart_operation"
         } else {

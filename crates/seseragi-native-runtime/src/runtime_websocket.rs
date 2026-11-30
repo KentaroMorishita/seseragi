@@ -34,6 +34,11 @@ pub enum NativeWebSocketOperation {
     Send,
     // Captures: the code, the reason and the connection.
     Close,
+    // Captures: the server and its handler. A dispatcher waits for the next
+    // connection; the scheduler starts its handler Fiber.
+    ServerAccept,
+    // Captures: the server. Waits for its handler Fibers to end.
+    ServerDrained,
 }
 
 fn native_sha1(data: &[u8]) -> [u8; 20] {
@@ -92,8 +97,23 @@ fn native_sha1(data: &[u8]) -> [u8; 20] {
     digest
 }
 
+// Standard base64 with padding. Worker threads use it, so it builds no V.
 fn native_ws_base64(bytes: &[u8]) -> String {
-    native_text(&native_base64_encode(bytes, false)).to_owned()
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::new();
+    for chunk in bytes.chunks(3) {
+        let value = (u32::from(chunk[0]) << 16)
+            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for index in 0..4 {
+            output.push(if index <= chunk.len() {
+                alphabet[(value >> (18 - 6 * index) & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    output
 }
 
 #[derive(Clone)]
@@ -204,8 +224,11 @@ struct NativeWsShared {
     // The socket's readyState as the program sees it: 1 open, 2 closing,
     // 3 closed.
     ready: u8,
-    // A close frame went to the writer.
-    close_sent: bool,
+    // The close frame that went to the writer: its code and reason.
+    sent_close: Option<(i64, String)>,
+    // The server side of a connection: it reports the close it sent, and a
+    // send to a closed connection fails with "WebSocket is closed".
+    server: bool,
     // `closeConnection` was called.
     closed: bool,
     pending_sends: usize,
@@ -220,7 +243,7 @@ enum NativeWsArrival {
 }
 
 impl NativeWsShared {
-    fn new(capacity: usize) -> Self {
+    fn new(capacity: usize, server: bool) -> Self {
         Self {
             capacity,
             queue: Default::default(),
@@ -230,7 +253,8 @@ impl NativeWsShared {
             subscriptions: 0,
             inbox: Default::default(),
             ready: 1,
-            close_sent: false,
+            sent_close: None,
+            server,
             closed: false,
             pending_sends: 0,
             buffered: 0,
@@ -338,13 +362,13 @@ fn native_ws_send_close(
     reason: &str,
     written: Option<std::sync::mpsc::Sender<bool>>,
 ) {
-    if shared.close_sent {
+    if shared.sent_close.is_some() {
         if let Some(written) = written {
             let _ = written.send(true);
         }
         return;
     }
-    shared.close_sent = true;
+    shared.sent_close = Some((code, reason.to_owned()));
     let _ = writer.send(NativeWsFrame {
         opcode: 8,
         payload: native_ws_close_payload(code, reason),
@@ -372,24 +396,29 @@ fn native_ws_close_socket(
     native_ws_send_close(shared, writer, code, reason, written);
 }
 
-// One client frame: final, masked with a fresh key.
-fn native_ws_encode(opcode: u8, payload: &[u8]) -> Vec<u8> {
+// One final frame. A client masks it with a fresh key; a server does not.
+fn native_ws_encode(opcode: u8, payload: &[u8], masked: bool) -> Vec<u8> {
+    let length = payload.len();
+    let flag = if masked { 0x80 } else { 0 };
+    let mut frame = vec![0x80 | opcode];
+    if length < 126 {
+        frame.push(flag | length as u8);
+    } else if length < 65536 {
+        frame.push(flag | 126);
+        frame.extend_from_slice(&(length as u16).to_be_bytes());
+    } else {
+        frame.push(flag | 127);
+        frame.extend_from_slice(&(length as u64).to_be_bytes());
+    }
+    if !masked {
+        frame.extend_from_slice(payload);
+        return frame;
+    }
     let mut mask = [0u8; 4];
     if native_entropy_fill(&mut mask).is_err() {
         // The key only keeps proxies from reading frames as HTTP; a fixed
         // key still produces a valid frame.
         mask = [0x5A, 0xC3, 0x96, 0x3C];
-    }
-    let length = payload.len();
-    let mut frame = vec![0x80 | opcode];
-    if length < 126 {
-        frame.push(0x80 | length as u8);
-    } else if length < 65536 {
-        frame.push(0x80 | 126);
-        frame.extend_from_slice(&(length as u16).to_be_bytes());
-    } else {
-        frame.push(0x80 | 127);
-        frame.extend_from_slice(&(length as u64).to_be_bytes());
     }
     frame.extend_from_slice(&mask);
     frame.extend(
@@ -405,12 +434,13 @@ fn native_ws_write(
     mut writer: Box<dyn std::io::Write + Send>,
     frames: std::sync::mpsc::Receiver<NativeWsFrame>,
     state: NativeWsState,
+    masked: bool,
     runtime: std::thread::Thread,
 ) {
     let mut broken = false;
     for frame in frames {
         if !broken {
-            let bytes = native_ws_encode(frame.opcode, &frame.payload);
+            let bytes = native_ws_encode(frame.opcode, &frame.payload, masked);
             broken = writer
                 .write_all(&bytes)
                 .and_then(|()| writer.flush())
@@ -430,8 +460,8 @@ fn native_ws_write(
 enum NativeWsEnd {
     // The server's close frame: the code, or 1005, and the reason.
     Closed(i64, String),
-    // A protocol violation, with the close code it calls for.
-    Violation(i64),
+    // A protocol violation, with the close code it calls for and its reason.
+    Violation(i64, &'static str),
     // The connection ended or broke without a close frame.
     Lost,
 }
@@ -446,6 +476,7 @@ fn native_ws_read_frames(
     state: &NativeWsState,
     writer: &NativeWsWriter,
     runtime: &std::thread::Thread,
+    server: bool,
 ) -> NativeWsEnd {
     let mut fragments: Option<(u8, Vec<u8>)> = None;
     loop {
@@ -455,13 +486,18 @@ fn native_ws_read_frames(
         }
         let fin = head[0] & 0x80 != 0;
         let opcode = head[0] & 0x0f;
-        // Servers do not mask, and no extension gives the RSV bits meaning.
-        if head[0] & 0x70 != 0 || head[1] & 0x80 != 0 || !matches!(opcode, 0..=2 | 8..=10) {
-            return NativeWsEnd::Violation(1002);
+        // Clients mask and servers do not, as the TS hosts require. No
+        // extension gives the RSV bits meaning.
+        let masked = head[1] & 0x80 != 0;
+        if masked != server {
+            return NativeWsEnd::Violation(1002, "Received an incorrectly masked frame");
+        }
+        if head[0] & 0x70 != 0 || !matches!(opcode, 0..=2 | 8..=10) {
+            return NativeWsEnd::Violation(1002, "");
         }
         let mut length = u64::from(head[1] & 0x7f);
         if opcode >= 8 && (!fin || length > 125) {
-            return NativeWsEnd::Violation(1002);
+            return NativeWsEnd::Violation(1002, "");
         }
         if length == 126 {
             let mut extended = [0u8; 2];
@@ -476,13 +512,22 @@ fn native_ws_read_frames(
             }
             length = u64::from_be_bytes(extended);
             if length >> 63 != 0 {
-                return NativeWsEnd::Violation(1002);
+                return NativeWsEnd::Violation(1002, "");
             }
+        }
+        let mut mask = [0u8; 4];
+        if masked && reader.read_exact(&mut mask).is_err() {
+            return NativeWsEnd::Lost;
         }
         let mut payload = Vec::new();
         match std::io::Read::take(&mut *reader, length).read_to_end(&mut payload) {
             Ok(read) if read as u64 == length => {}
             _ => return NativeWsEnd::Lost,
+        }
+        if masked {
+            for (index, byte) in payload.iter_mut().enumerate() {
+                *byte ^= mask[index % 4];
+            }
         }
         let message = match opcode {
             8 => {
@@ -490,19 +535,19 @@ fn native_ws_read_frames(
                     return NativeWsEnd::Closed(1005, String::new());
                 }
                 if payload.len() == 1 {
-                    return NativeWsEnd::Violation(1002);
+                    return NativeWsEnd::Violation(1002, "");
                 }
                 let code = i64::from(u16::from_be_bytes([payload[0], payload[1]]));
                 if !native_ws_valid_close_code(code) {
-                    return NativeWsEnd::Violation(1002);
+                    return NativeWsEnd::Violation(1002, "");
                 }
                 return match String::from_utf8(payload[2..].to_vec()) {
                     Ok(reason) => NativeWsEnd::Closed(code, reason),
-                    Err(_) => NativeWsEnd::Violation(1007),
+                    Err(_) => NativeWsEnd::Violation(1007, ""),
                 };
             }
             9 => {
-                if !native_ws_lock(state).close_sent {
+                if native_ws_lock(state).sent_close.is_none() {
                     let _ = writer.send(NativeWsFrame {
                         opcode: 10,
                         payload,
@@ -515,7 +560,7 @@ fn native_ws_read_frames(
             10 => continue,
             0 => {
                 let Some((first, mut data)) = fragments.take() else {
-                    return NativeWsEnd::Violation(1002);
+                    return NativeWsEnd::Violation(1002, "");
                 };
                 data.extend_from_slice(&payload);
                 if !fin {
@@ -526,7 +571,7 @@ fn native_ws_read_frames(
             }
             _ => {
                 if fragments.is_some() {
-                    return NativeWsEnd::Violation(1002);
+                    return NativeWsEnd::Violation(1002, "");
                 }
                 if !fin {
                     fragments = Some((opcode, payload));
@@ -538,7 +583,7 @@ fn native_ws_read_frames(
         let event = match message {
             (1, data) => match String::from_utf8(data) {
                 Ok(text) => NativeWsEvent::Text(text),
-                Err(_) => return NativeWsEnd::Violation(1007),
+                Err(_) => return NativeWsEnd::Violation(1007, ""),
             },
             (_, data) => NativeWsEvent::Bytes(data),
         };
@@ -560,35 +605,51 @@ fn native_ws_read(
     writer: NativeWsWriter,
     shutdown: std::sync::Arc<dyn NativeHttpShutdown>,
     runtime: std::thread::Thread,
+    server: bool,
 ) {
-    let arrival = match native_ws_read_frames(&mut reader, &state, &writer, &runtime) {
+    let arrival = match native_ws_read_frames(&mut reader, &state, &writer, &runtime, server) {
         NativeWsEnd::Closed(code, reason) => {
-            // Answer a close the server started with the same close.
+            // Answer a close the peer started with the same close. A server
+            // reports the close it started, as the TS target's Bun host.
             let (written, wait) = std::sync::mpsc::channel();
-            native_ws_send_close(
-                &mut native_ws_lock(&state),
-                &writer,
-                code,
-                if code == 1005 { "" } else { &reason },
-                Some(written),
-            );
+            let reported = {
+                let mut shared = native_ws_lock(&state);
+                let reported = shared
+                    .sent_close
+                    .clone()
+                    .filter(|_| server)
+                    .unwrap_or((code, reason.clone()));
+                native_ws_send_close(
+                    &mut shared,
+                    &writer,
+                    code,
+                    if code == 1005 { "" } else { &reason },
+                    Some(written),
+                );
+                reported
+            };
             native_ws_await_written(wait);
-            NativeWsArrival::Closed(code, reason, true)
+            NativeWsArrival::Closed(reported.0, reported.1, true)
         }
-        NativeWsEnd::Violation(code) => {
+        NativeWsEnd::Violation(code, reason) => {
             let (written, wait) = std::sync::mpsc::channel();
             native_ws_send_close(
                 &mut native_ws_lock(&state),
                 &writer,
                 code,
-                "",
+                reason,
                 Some(written),
             );
             native_ws_await_written(wait);
-            NativeWsArrival::Failed(NativeWsFailure(
-                "std/websocket::WebSocketConnectionFailed",
-                "WebSocket transport failed".into(),
-            ))
+            // A client fails; a server's connection ends abnormally.
+            if server {
+                NativeWsArrival::Closed(1006, reason.into(), false)
+            } else {
+                NativeWsArrival::Failed(NativeWsFailure(
+                    "std/websocket::WebSocketConnectionFailed",
+                    "WebSocket transport failed".into(),
+                ))
+            }
         }
         NativeWsEnd::Lost => NativeWsArrival::Closed(1006, String::new(), false),
     };
@@ -749,18 +810,39 @@ fn native_ws_handshake(
         .first()
         .map(|value| (*value).to_owned())
         .unwrap_or_default();
-    let state = std::sync::Arc::new(std::sync::Mutex::new(NativeWsShared::new(capacity)));
+    native_ws_start(
+        reader,
+        writer,
+        transport.shutdown,
+        capacity,
+        false,
+        protocol,
+        runtime,
+    )
+}
+
+// Starts the reader and writer of an established connection.
+fn native_ws_start(
+    reader: std::io::BufReader<Box<dyn std::io::Read + Send>>,
+    writer: Box<dyn std::io::Write + Send>,
+    shutdown: std::sync::Arc<dyn NativeHttpShutdown>,
+    capacity: usize,
+    server: bool,
+    protocol: String,
+    runtime: &std::thread::Thread,
+) -> NativeWsConnectResult {
+    let state = std::sync::Arc::new(std::sync::Mutex::new(NativeWsShared::new(capacity, server)));
     let (frames, queued) = std::sync::mpsc::channel();
     let (writer_state, writer_runtime) = (state.clone(), runtime.clone());
     std::thread::Builder::new()
         .name("seseragi-websocket-writer".into())
-        .spawn(move || native_ws_write(writer, queued, writer_state, writer_runtime))
+        .spawn(move || native_ws_write(writer, queued, writer_state, !server, writer_runtime))
         .map_err(|error| format!("cannot start WebSocket writer: {error}"))?;
-    let (reader_state, reader_frames, reader_runtime, shutdown) = (
+    let (reader_state, reader_frames, reader_runtime, reader_shutdown) = (
         state.clone(),
         frames.clone(),
         runtime.clone(),
-        transport.shutdown.clone(),
+        shutdown.clone(),
     );
     std::thread::Builder::new()
         .name("seseragi-websocket-reader".into())
@@ -769,8 +851,9 @@ fn native_ws_handshake(
                 reader,
                 reader_state,
                 reader_frames,
-                shutdown,
+                reader_shutdown,
                 reader_runtime,
+                server,
             )
         })
         .map_err(|error| format!("cannot start WebSocket reader: {error}"))?;
@@ -778,7 +861,7 @@ fn native_ws_handshake(
         state,
         writer: frames,
         protocol,
-        shutdown: Some(transport.shutdown),
+        shutdown: Some(shutdown),
     })
 }
 
@@ -795,6 +878,8 @@ enum NativeWsWaiting {
     // host provider waits on `bufferedAmount`.
     Send(i64),
     Close(std::sync::mpsc::Receiver<bool>),
+    ServerAccept(i64, V),
+    ServerDrained(i64),
 }
 
 const NATIVE_WS_BUFFERED_BYTES: usize = 64 * 1024;
@@ -973,7 +1058,11 @@ fn native_ws_send(captures: &[V]) -> Result<NativeWebSocketWait, NativeOutcome> 
         if shared.ready != 1 {
             return Err(Err(native_ws_failure(
                 "std/websocket::WebSocketClosed",
-                "WebSocket is not open",
+                if shared.server {
+                    "WebSocket is closed"
+                } else {
+                    "WebSocket is not open"
+                },
             )));
         }
         if shared.pending_sends >= NATIVE_WS_PENDING_SENDS {
@@ -1038,6 +1127,26 @@ impl NativeWebSocketWait {
             }
             NativeWebSocketOperation::Send => native_ws_send(&captures),
             NativeWebSocketOperation::Close => native_ws_close(&captures),
+            NativeWebSocketOperation::ServerAccept => Ok(Self(NativeWsWaiting::ServerAccept(
+                native_http_int(&captures[0]),
+                captures[1].clone(),
+            ))),
+            NativeWebSocketOperation::ServerDrained => {
+                let server = native_http_int(&captures[0]);
+                if native_ws_server_drained(server) {
+                    Err(Ok(V::Unit))
+                } else {
+                    Ok(Self(NativeWsWaiting::ServerDrained(server)))
+                }
+            }
+        }
+    }
+
+    // The server and handler of a dispatcher waiting for a connection.
+    fn accept_target(&self) -> Option<(i64, V)> {
+        match &self.0 {
+            NativeWsWaiting::ServerAccept(server, handler) => Some((*server, handler.clone())),
+            _ => None,
         }
     }
 
@@ -1076,6 +1185,11 @@ impl NativeWebSocketWait {
                 Err(std::sync::mpsc::TryRecvError::Empty) => None,
                 _ => Some(Ok(V::Unit)),
             },
+            // The scheduler answers an accepting dispatcher.
+            NativeWsWaiting::ServerAccept(..) => None,
+            NativeWsWaiting::ServerDrained(server) => {
+                native_ws_server_drained(*server).then_some(Ok(V::Unit))
+            }
         }
     }
 
@@ -1107,7 +1221,9 @@ impl NativeWebSocketWait {
                 shared.pending_sends = shared.pending_sends.saturating_sub(1);
                 native_ws_close_socket(&mut shared, &connection.writer, 1000, "cancelled", None);
             }),
-            NativeWsWaiting::Close(_) => {}
+            NativeWsWaiting::Close(_)
+            | NativeWsWaiting::ServerAccept(..)
+            | NativeWsWaiting::ServerDrained(_) => {}
         }
     }
 }
@@ -1270,7 +1386,7 @@ mod websocket_tests {
     fn frames_are_masked_with_their_length() {
         for (length, header) in [(5usize, 2usize), (126, 4), (70_000, 10)] {
             let payload = vec![7u8; length];
-            let frame = native_ws_encode(2, &payload);
+            let frame = native_ws_encode(2, &payload, true);
             assert_eq!(frame[0], 0x82);
             assert_eq!(frame.len(), header + 4 + length);
             let mask = &frame[header..header + 4];
@@ -1283,7 +1399,7 @@ mod websocket_tests {
 
     #[test]
     fn queues_fail_one_event_past_their_capacity() {
-        let mut shared = NativeWsShared::new(2);
+        let mut shared = NativeWsShared::new(2, false);
         assert!(!shared.message(NativeWsEvent::Text("a".into())));
         assert!(!shared.message(NativeWsEvent::Text("b".into())));
         assert!(shared.message(NativeWsEvent::Text("c".into())));

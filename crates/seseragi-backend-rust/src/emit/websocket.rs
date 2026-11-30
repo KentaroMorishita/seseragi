@@ -77,17 +77,37 @@ pub(super) fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
         "std/websocket::closeReason" => (vec![close()], string()),
         "std/websocket::closeWasClean" => (vec![close()], ty("std/prelude::Bool")),
         "std/websocket::errorMessage" => (vec![error()], string()),
+        "std/websocket/server::closeServer" => (
+            vec![ty("std/websocket/server::WebSocketServerHandle")],
+            applied(
+                "std/prelude::Effect",
+                vec![
+                    record(vec![(
+                        "webSocketServer",
+                        ty("std/websocket/server::WebSocketServer"),
+                    )]),
+                    ty("std/prelude::Never"),
+                    unit(),
+                ],
+            ),
+        ),
         _ => return None,
     })
 }
 
-// `foldEvent` takes its result type as a type argument, read from the
-// canonical type in use.
+// `foldEvent` takes its result type as a type argument, and `listen` the
+// environment of its handler, read from the canonical type in use.
 pub(super) fn generic(name: &str) -> bool {
-    name == "std/websocket::foldEvent"
+    matches!(
+        name,
+        "std/websocket::foldEvent" | "std/websocket/server::listen"
+    )
 }
 
-pub(super) fn generic_signature(full: &CoreType) -> Result<(Vec<CoreType>, CoreType)> {
+pub(super) fn generic_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, CoreType)> {
+    if name == "std/websocket/server::listen" {
+        return listen_signature(full);
+    }
     let mut rest = full;
     for _ in 0..4 {
         let CoreType::Function { result, .. } = rest else {
@@ -108,5 +128,80 @@ pub(super) fn generic_signature(full: &CoreType) -> Result<(Vec<CoreType>, CoreT
             event(),
         ],
         value.clone(),
+    ))
+}
+
+// listen: the options record of the call, whose handler gives the
+// environment, and an Effect that also needs the WebSocketServer.
+fn listen_signature(full: &CoreType) -> Result<(Vec<CoreType>, CoreType)> {
+    let CoreType::Function { parameter, .. } = full else {
+        return Err("Rust backend: std/websocket/server::listen needs an applied type".into());
+    };
+    let CoreType::Record {
+        closed: true,
+        fields,
+    } = &**parameter
+    else {
+        return Err("Rust backend: expected std/websocket/server options".into());
+    };
+    let handler = fields
+        .iter()
+        .find(|field| field.name == "handler")
+        .ok_or("Rust backend: std/websocket/server options need a handler")?;
+    let CoreType::Function { result, .. } = &handler.type_ref else {
+        return Err("Rust backend: expected a std/websocket/server Handler".into());
+    };
+    let environment = match &**result {
+        CoreType::Named { name, arguments }
+            if name == "std/prelude::Effect" && arguments.len() == 3 =>
+        {
+            arguments[0].clone()
+        }
+        _ => return Err("Rust backend: expected a std/websocket/server Handler".into()),
+    };
+    let expected_handler = CoreType::Function {
+        parameter: Box::new(connection()),
+        result: Box::new(applied(
+            "std/prelude::Effect",
+            vec![
+                environment.clone(),
+                ty("std/prelude::Never"),
+                ty("std/prelude::Unit"),
+            ],
+        )),
+    };
+    // A call passes its record literal, where `hostname` may be given or
+    // left out.
+    let valid = fields.iter().all(|field| match field.name.as_str() {
+        "hostname" => field.type_ref == ty("std/prelude::String"),
+        "port" => !field.optional && field.type_ref == ty("std/prelude::Int"),
+        "path" => !field.optional && field.type_ref == ty("std/prelude::String"),
+        "protocols" => {
+            !field.optional
+                && field.type_ref == applied("std/prelude::Array", vec![ty("std/prelude::String")])
+        }
+        "receiveBuffer" => !field.optional && field.type_ref == ty("std/stream::BufferCapacity"),
+        "handler" => !field.optional && field.type_ref == expected_handler,
+        _ => false,
+    }) && ["port", "path", "protocols", "receiveBuffer", "handler"]
+        .iter()
+        .all(|name| fields.iter().any(|field| field.name == *name));
+    if !valid {
+        return Err("Rust backend: unproven std/websocket/server options".into());
+    }
+    Ok((
+        vec![(**parameter).clone()],
+        applied(
+            "std/prelude::Effect",
+            vec![
+                super::http::service_requirements(
+                    environment,
+                    "webSocketServer",
+                    ty("std/websocket/server::WebSocketServer"),
+                )?,
+                error(),
+                ty("std/websocket/server::WebSocketServerHandle"),
+            ],
+        ),
     ))
 }
