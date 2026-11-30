@@ -19,13 +19,14 @@ TypeScript ターゲットで使える言語機能と標準ライブラリを、
 | --- | --- | --- |
 | [M1 言語機能と公式サンプル](https://github.com/KentaroMorishita/seseragi/milestone/1) | Web UI 以外の公式サンプルがすべてネイティブで動き、`seseragi run --target native` が使える | 個別の Issue は完了。tracking の Issue（#811、#817）が残っています |
 | [M2 CLI ツールが書ける](https://github.com/KentaroMorishita/seseragi/milestone/2) | ファイル・プロセス・テキスト・正規表現・日時・テストなどがネイティブで使える | 完了 |
-| [M3 サーバーと並行処理](https://github.com/KentaroMorishita/seseragi/milestone/3) | HTTP・WebSocket・Effect の並行処理・Stream がネイティブで使える | **いま進めているマイルストーン** |
+| [M3 サーバーと並行処理](https://github.com/KentaroMorishita/seseragi/milestone/3) | HTTP・WebSocket・Effect の並行処理・Stream がネイティブで使える | 個別の Issue は完了。https と wss のクライアント（#1438）は、M4 の provider のネイティブ実装の上に作ります |
 | [M4 WASM と外部連携](https://github.com/KentaroMorishita/seseragi/milestone/4) | program WASM の対応を広げ、`foreign`・Provider・データベースの adapter を使えるようにする | M3 のあとに進めます |
 
-次に着手できる Issue は、M3 のマイルストーンの一覧から選びます。M3 には、次の分野の Issue があります。
+M3 の分野（Effect の service と provide、HTTP のクライアントとサーバー、multipart、Server-Sent Events、WebSocket）の Issue は、すべて完了しました。次に着手できる Issue は、M4 のマイルストーンの一覧から選びます。M4 には、次の分野の Issue があります。
 
-- Effect の service と provide
-- HTTP のクライアントとサーバー、multipart、Server-Sent Events、WebSocket
+- provider のネイティブ実装
+- `foreign` 宣言、ホストに渡す callback とハンドル
+- SQLite と Postgres の adapter
 
 分野ごとの tracking の Issue:
 
