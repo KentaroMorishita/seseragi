@@ -980,13 +980,9 @@ fn native_project_rejects_imported_boundaries_and_stale_locks_without_outputs() 
                 ("error[", Some(main.clone()), "value")
             }
             "unsupported" => {
-                let addition = "\nimport * as ws from \"std/websocket\"\npub let unsupported: ws.WebSocketConnection -> String = ws.selectedProtocol\n";
+                let addition = "\nimport * as nav from \"std/web/navigation\"\npub let unsupported: nav.Url -> String = nav.renderUrl\n";
                 fs::write(&library, fs::read_to_string(&library).unwrap() + addition).unwrap();
-                (
-                    "SES-RUST-0001",
-                    Some(library.clone()),
-                    "ws.selectedProtocol",
-                )
+                ("SES-RUST-0001", Some(library.clone()), "nav.renderUrl")
             }
             _ => ("SES-K0102", None, ""),
         };
@@ -1635,7 +1631,7 @@ fn emission_does_not_launch_rustc_and_invalid_targets_write_nothing() {
         let metadata: serde_json::Value = serde_json::from_slice(&fs::read(output.with_extension("rust-backend.json")).unwrap()).unwrap();
         assert!(metadata["capabilities"].as_array().unwrap().iter().any(|c| c == capability));
     }
-    for (name, source) in [("websocket-protocol", "import * as ws from \"std/websocket\"\npub let saved: ws.WebSocketConnection -> String = ws.selectedProtocol\npub fn answer -> Int = 1\n")] {
+    for (name, source) in [("navigation-url", "import * as nav from \"std/web/navigation\"\npub let saved: nav.Url -> String = nav.renderUrl\npub fn answer -> Int = 1\n")] {
         let bad_path = scratch.0.join(format!("{name}.ssrg"));
         fs::write(&bad_path, source).unwrap();
         let bad_output = scratch.0.join(format!("{name}.rs"));
@@ -2500,7 +2496,7 @@ fn unsupported_standard_operation_has_a_source_range_and_writes_nothing() {
     let path = scratch.0.join("async.ssrg");
     fs::write(
         &path,
-        "import * as ws from \"std/websocket\"\npub let saved: ws.WebSocketConnection -> String = ws.selectedProtocol\npub fn main -> Int = 1\n",
+        "import * as nav from \"std/web/navigation\"\npub let saved: nav.Url -> String = nav.renderUrl\npub fn main -> Int = 1\n",
     )
     .unwrap();
     let output = scratch.0.join("unsupported.rs");
@@ -2515,7 +2511,7 @@ fn unsupported_standard_operation_has_a_source_range_and_writes_nothing() {
     let error = String::from_utf8_lossy(&result.stderr);
     assert_eq!(result.status.code(), Some(2));
     assert!(
-        error.contains("SES-RUST-0001") && error.contains("std/websocket::selectedProtocol"),
+        error.contains("SES-RUST-0001") && error.contains("std/web/navigation::renderUrl"),
         "{error}"
     );
     assert!(error.contains("async.ssrg:"), "{error}");

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import { provider as browserClientProvider } from "../../../runtime/ts/src/browser/provider-websocket"
-import { createEffectExecution } from "../../../runtime/ts/src/effect"
+import { createEffectExecution, run } from "../../../runtime/ts/src/effect"
 import type { ProviderPackageEntry } from "../../../runtime/ts/src/provider-package"
 import { createProviderWebSocketClient } from "../../../runtime/ts/src/provider-websocket"
 import { createProviderWebSocketServer } from "../../../runtime/ts/src/provider-websocket-server"
-import { bufferCapacity } from "../../../runtime/ts/src/stream"
+import { bufferCapacity, runCollect } from "../../../runtime/ts/src/stream"
 import type {
   WebSocketConnection,
   WebSocketEvent,
@@ -237,6 +237,103 @@ describe("portable WebSocket providers", () => {
     }
   })
 })
+
+describe("WebSocket receive failures", () => {
+  for (const [name, fail, error] of [
+    [
+      "a transport failure",
+      (socket: ScriptedWebSocket) => socket.emit("error"),
+      {
+        tag: "WebSocketConnectionFailed",
+        message: "WebSocket transport failed",
+      },
+    ],
+    [
+      "a receive buffer overflow",
+      (socket: ScriptedWebSocket) => {
+        for (let index = 0; index < 5; index += 1) {
+          socket.emit("message", { data: `m${index}` })
+        }
+      },
+      {
+        tag: "WebSocketBufferOverflow",
+        message: "WebSocket receive buffer exceeded 4 messages",
+      },
+    ],
+  ] as const) {
+    test(`fail the messages Stream with ${name} as a WebSocketError`, async () => {
+      const execution = createEffectExecution()
+      const entry = createWebSocketClientProvider(
+        "test/browser#websocket-client-failure",
+        "browser",
+        ScriptedWebSocket
+      )
+      const client = createProviderWebSocketClient({
+        provider: "test/browser#websocket-client-failure",
+        service: "std/websocket::WebSocketClient",
+        entry,
+      })
+      const connected = await client.connect(
+        { url: "ws://example.test/socket", protocols: [], receiveBuffer },
+        execution.context
+      )
+      if (connected.kind === "failure") {
+        throw new Error(connected.error.message)
+      }
+      try {
+        fail(ScriptedWebSocket.latest)
+        await Bun.sleep(1)
+        expect(
+          await run(runCollect(connected.value.events), {}, execution.context)
+        ).toEqual({ kind: "failure", error })
+      } finally {
+        await execution.close()
+      }
+    })
+  }
+})
+
+class ScriptedWebSocket implements WebSocketHost {
+  static latest: ScriptedWebSocket
+
+  readyState = 0
+  readonly protocol = ""
+  readonly bufferedAmount = 0
+  binaryType = "arraybuffer"
+  readonly #listeners = new Map<string, Set<(event: never) => void>>()
+
+  constructor(_url: string, _protocols?: string | string[]) {
+    ScriptedWebSocket.latest = this
+    queueMicrotask(() => {
+      this.readyState = 1
+      this.emit("open")
+    })
+  }
+
+  send(_data: string | Uint8Array): void {}
+
+  close(code = 1000, reason = ""): void {
+    if (this.readyState >= 2) return
+    this.readyState = 3
+    this.emit("close", { code, reason, wasClean: true })
+  }
+
+  addEventListener(type: string, listener: (event: never) => void): void {
+    const listeners = this.#listeners.get(type) ?? new Set()
+    listeners.add(listener)
+    this.#listeners.set(type, listeners)
+  }
+
+  removeEventListener(type: string, listener: (event: never) => void): void {
+    this.#listeners.get(type)?.delete(listener)
+  }
+
+  emit(type: string, event: unknown = undefined): void {
+    for (const listener of this.#listeners.get(type) ?? []) {
+      listener(event as never)
+    }
+  }
+}
 
 class BackpressuredWebSocket implements WebSocketHost {
   static latest: BackpressuredWebSocket

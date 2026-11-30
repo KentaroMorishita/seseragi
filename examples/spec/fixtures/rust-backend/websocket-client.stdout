@@ -1,0 +1,33 @@
+closing protocol "a.v1"
+closing send after close failed "WebSocket is closed"
+closing close again ok
+closing events [close 4100 "done" True]
+echoes [text "1"] [text "", bytes []] [text of 131072 bytes]
+echoes events [close 1000 "" True]
+/empty-close events [close 1005 "" True]
+/empty-close send failed "WebSocket is not open"
+/empty-close close ok
+/script protocol ""
+/script events [text "hello", bytes [1, 2, 3], text "fragment", close 4001 "bye" True]
+/drop protocol ""
+/drop events [text "x", close 1006 "" False]
+/invalid-utf8 protocol ""
+/invalid-utf8 failed "WebSocket transport failed"
+/masked protocol ""
+/masked failed "WebSocket transport failed"
+/short-close protocol ""
+/short-close failed "WebSocket transport failed"
+/reserved protocol ""
+/reserved failed "WebSocket transport failed"
+/other-protocol connect failed "WebSocket handshake failed"
+/unrequested-protocol connect failed "WebSocket handshake failed"
+/not-found connect failed "WebSocket handshake failed"
+/fragment connect failed "URL has fragment component ws://127.0.0.1:1/#part"
+refused connect failed "WebSocket handshake failed"
+invalid connect failed "WebSocket URL is invalid"
+http connect failed "WebSocket URL must use ws or wss"
+/flood failed "WebSocket receive buffer exceeded 2 messages"
+/received after overflow protocol ""
+/received after overflow events [text "1008:receive buffer overflow", close 1000 "" True]
+/received after scope protocol ""
+/received after scope events [text "1000:", close 1000 "" True]

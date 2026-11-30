@@ -96,6 +96,7 @@ mod transformer_state;
 mod transformer_writer;
 mod validation;
 mod variables;
+mod websocket;
 
 pub(crate) use check::diagnose;
 use local::{LocalCallable, Scope};

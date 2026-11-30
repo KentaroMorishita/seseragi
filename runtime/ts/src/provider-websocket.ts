@@ -1,5 +1,6 @@
 import {
   type EffectContext,
+  fail,
   registerResourceFinalizer,
   type Unit,
 } from "./effect"
@@ -110,24 +111,36 @@ function connectionFor(
 ): WebSocketConnection {
   let closed = false
   const contracts = contractsFor(loaded.service)
-  const events = fromPull<unknown, WebSocketError, WebSocketEvent>(
-    () =>
-      openProviderSubscription({
-        provider: loaded.provider,
-        service: loaded.service,
-        operation: contracts.receive,
-        entry: loaded.entry,
-        input: handle,
-        codecs,
-        pushBuffer: {
-          capacity: options.receiveBuffer.value,
-          overflowFailure: Object.freeze({
-            tag: "WebSocketBufferOverflow",
-            message: `WebSocket receive buffer exceeded ${options.receiveBuffer.value} messages`,
-          }),
-        },
-      }) as PullStreamSource<WebSocketEvent>
-  )
+  const events = fromPull<unknown, WebSocketError, WebSocketEvent>(() => {
+    const source = openProviderSubscription({
+      provider: loaded.provider,
+      service: loaded.service,
+      operation: contracts.receive,
+      entry: loaded.entry,
+      input: handle,
+      codecs,
+      pushBuffer: {
+        capacity: options.receiveBuffer.value,
+        overflowFailure: Object.freeze({
+          tag: "WebSocketBufferOverflow",
+          message: `WebSocket receive buffer exceeded ${options.receiveBuffer.value} messages`,
+        }),
+      },
+    })
+    // The subscription rejects a pull with the decoded WebSocketError; the
+    // Stream fails with it, as a typed failure rather than a Defect.
+    return Object.freeze({
+      async pull(context: EffectContext) {
+        try {
+          return (await source.pull(context)) as IteratorResult<WebSocketEvent>
+        } catch (cause) {
+          if (!isWebSocketError(cause)) throw cause
+          return await fail(cause)(undefined, context)
+        }
+      },
+      close: source.close,
+    }) satisfies PullStreamSource<WebSocketEvent>
+  })
   return Object.freeze({
     handle,
     protocol,
@@ -292,6 +305,16 @@ function validateError(value: unknown): WebSocketError {
     tag: (value as WebSocketError).tag,
     message: (value as WebSocketError).message,
   })
+}
+
+function isWebSocketError(value: unknown): value is WebSocketError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !(value instanceof Error) &&
+    isWebSocketErrorTag((value as WebSocketError).tag) &&
+    typeof (value as WebSocketError).message === "string"
+  )
 }
 
 function isWebSocketErrorTag(value: unknown): value is WebSocketError["tag"] {

@@ -346,7 +346,7 @@ fn native_http_server_url(target: &str, headers: &[(String, String)]) -> Option<
     };
     match native_url_parse(&text)? {
         NativeHttpUrl::Http { href, .. } => Some(href),
-        NativeHttpUrl::Other(_) => None,
+        NativeHttpUrl::Other(_) | NativeHttpUrl::WebSocket { .. } => None,
     }
 }
 

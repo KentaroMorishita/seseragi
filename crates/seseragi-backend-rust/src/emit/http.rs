@@ -33,6 +33,9 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
     if let Some(signature) = super::sse::signature(name) {
         return Some(signature);
     }
+    if let Some(signature) = super::websocket::signature(name) {
+        return Some(signature);
+    }
     let string = || ty("std/prelude::String");
     let int = || ty("std/prelude::Int");
     let bool = || ty("std/prelude::Bool");
@@ -125,6 +128,7 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
 fn generic(name: &str) -> bool {
     super::http_server::generic(name)
         || super::sse::generic(name)
+        || super::websocket::generic(name)
         || matches!(
             name,
             "std/http::emptyBody"
@@ -285,6 +289,9 @@ fn generic_signature(name: &str, full: &CoreType) -> Result<(Vec<CoreType>, Core
     if super::sse::generic(name) {
         return super::sse::generic_signature(name, full);
     }
+    if super::websocket::generic(name) {
+        return super::websocket::generic_signature(full);
+    }
     if multipart(name) {
         return multipart_signature(name, full);
     }
@@ -406,6 +413,20 @@ impl Backend<'_> {
         }
         if matches!(
             name,
+            "std/websocket::connect"
+                | "std/websocket::messages"
+                | "std/websocket::sendText"
+                | "std/websocket::sendBytes"
+                | "std/websocket::closeConnection"
+        ) {
+            self.capabilities.extend([
+                "effect-sync".into(),
+                "stream".into(),
+                "websocket-client".into(),
+            ]);
+        }
+        if matches!(
+            name,
             "std/http::sendBytes" | "std/http::sendEmpty" | "std/http::exchange"
         ) {
             self.capabilities.insert("effect-sync".into());
@@ -423,6 +444,8 @@ impl Backend<'_> {
             "native_http_server_operation"
         } else if name.starts_with("std/sse::") {
             "native_sse_operation"
+        } else if name.starts_with("std/websocket::") {
+            "native_websocket_operation"
         } else if multipart(name) {
             "native_multipart_operation"
         } else {

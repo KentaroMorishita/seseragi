@@ -1,0 +1,178 @@
+// std/websocket against a scripted local server: messages in both
+// directions, subprotocols, the closing handshake from either side, a lost
+// connection, protocol violations, refused handshakes, the receive buffer and
+// the close of a connection when its scope ends. The server's ws:// base URL
+// is the first argument.
+import * as websocket from "std/websocket"
+import * as process from "std/process"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as bytes from "std/bytes"
+import * as text from "std/text"
+import * as clock from "std/clock"
+import * as time from "std/time"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+fn escape value: String -> String =
+  "\"" + (value |> text.replaceAll "\r" "\\r" |> text.replaceAll "\n" "\\n") + "\""
+
+fn closeText close: websocket.WebSocketClose -> String =
+  "close " + show (websocket.closeCode close) + " " + escape (websocket.closeReason close) + " " + show (websocket.closeWasClean close)
+
+fn bytesText value: bytes.Bytes -> String = "bytes " + show (bytes.toInts value)
+
+fn textText value: String -> String = "text " + escape value
+
+fn eventText event: websocket.WebSocketEvent -> String =
+  websocket.foldEvent textText bytesText closeText event
+
+fn textSize value: String -> String = "text of " + show (bytes.length (text.encodeUtf8 value)) + " bytes"
+
+fn bytesSize value: bytes.Bytes -> String = "bytes of " + show (bytes.length value)
+
+fn sizeText event: websocket.WebSocketEvent -> String = websocket.foldEvent textSize bytesSize closeText event
+
+fn capacityOf size: Int -> streams.BufferCapacity = match streams.bufferCapacity size {
+  Right value -> value
+  Left _ -> capacityOf 8
+}
+
+fn payload -> bytes.Bytes = match bytes.fromInts [0, 255, 7] {
+  Right value -> value
+  Left _ -> text.encodeUtf8 ""
+}
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+// 131072 bytes: a frame with a 64-bit length.
+fn doubled count: Int -> value: String -> String = if count == 0 then value else doubled (count - 1) (value + value)
+
+fn large -> String = doubled 17 "a"
+
+fn failure error: websocket.WebSocketError -> String = "failed " + escape (websocket.errorMessage error)
+
+fn outcome result: Either<websocket.WebSocketError, Unit> -> String = match result {
+  Right _ -> "ok"
+  Left error -> failure error
+}
+
+effect fn collect label: String -> connection: websocket.WebSocketConnection -> Unit with Console = do {
+  result <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  match result {
+    Right events -> say (label + " events " + show (map eventText events))
+    Left error -> say (label + " " + failure error)
+  }
+}
+
+effect fn connectTo url: String -> protocols: Array<String> -> size: Int -> websocket.WebSocketConnection with { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError =
+  websocket.connect { url, protocols, receiveBuffer: capacityOf size }
+
+// Connects, then prints every event until the server closes.
+effect fn session label: String -> url: String -> protocols: Array<String> -> Unit with Console, { webSocketClient: websocket.WebSocketClient } = do {
+  result <- effects.attempt (connectTo url protocols 8)
+  match result {
+    Right connection -> do {
+      say (label + " protocol " + escape (websocket.selectedProtocol connection))
+      collect label connection
+    }
+    Left error -> say (label + " connect " + failure error)
+  }
+}
+
+// Messages echoed after `closeConnection` are dropped; the Stream ends with
+// the server's answer to the close.
+effect fn closing base: String -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo (base + "/echo") ["a.v1", "b.v2"] 8
+  say ("closing protocol " + escape (websocket.selectedProtocol connection))
+  websocket.sendText "雪" connection
+  websocket.sendBytes (payload ()) connection
+  websocket.closeConnection 4100 "done" connection
+  late <- effects.attempt (websocket.sendText "late" connection)
+  say ("closing send after close " + outcome late)
+  again <- effects.attempt (websocket.closeConnection 4200 "again" connection)
+  say ("closing close again " + outcome again)
+  collect "closing" connection
+}
+
+// Each `messages` Stream takes what arrives while it runs.
+effect fn echoes base: String -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo (base + "/echo") [] 8
+  websocket.sendText "1" connection
+  first <- websocket.messages connection |> streams.take 1 |> streams.runCollect
+  websocket.sendText "" connection
+  websocket.sendBytes (text.encodeUtf8 "") connection
+  second <- websocket.messages connection |> streams.take 2 |> streams.runCollect
+  websocket.sendText (large ()) connection
+  third <- websocket.messages connection |> streams.take 1 |> streams.runCollect
+  say ("echoes " + show (map eventText first) + " " + show (map eventText second) + " " + show (map sizeText third))
+  websocket.closeConnection 1000 "" connection
+  collect "echoes" connection
+}
+
+// After the server closed, sends fail and a close does nothing.
+effect fn remoteClose base: String -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo (base + "/empty-close") [] 8
+  collect "/empty-close" connection
+  late <- effects.attempt (websocket.sendText "late" connection)
+  say ("/empty-close send " + outcome late)
+  closed <- effects.attempt (websocket.closeConnection 1000 "" connection)
+  say ("/empty-close close " + outcome closed)
+}
+
+// Five messages arrive while nothing reads them; the third overflows.
+effect fn overflow base: String -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo (base + "/flood") [] 2
+  clock.sleep (millis 500)
+  collect "/flood" connection
+}
+
+// The connection closes with 1000 when its scope ends.
+effect fn scoped base: String -> Unit with { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo (base + "/echo") [] 8
+  websocket.sendText "scoped" connection
+}
+
+effect fn attempted label: String -> result: Either<websocket.WebSocketError, Unit> -> Unit with Console =
+  match result {
+    Right _ -> effects.succeed ()
+    Left error -> say (label + " " + failure error)
+  }
+
+pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient, process: process.Process } fails String = do {
+  args <- process.arguments () |> effects.mapError show
+  let base = match args {
+    [first, ..._] -> first
+    _ -> "ws://127.0.0.1:1"
+  }
+  closingResult <- effects.attempt (closing base)
+  attempted "closing" closingResult
+  echoesResult <- effects.attempt (echoes base)
+  attempted "echoes" echoesResult
+  remoteResult <- effects.attempt (remoteClose base)
+  attempted "/empty-close" remoteResult
+  session "/script" (base + "/script") []
+  session "/drop" (base + "/drop") []
+  session "/invalid-utf8" (base + "/invalid-utf8") []
+  session "/masked" (base + "/masked") []
+  session "/short-close" (base + "/short-close") []
+  session "/reserved" (base + "/reserved") []
+  session "/other-protocol" (base + "/other-protocol") ["a.v1"]
+  session "/unrequested-protocol" (base + "/unrequested-protocol") []
+  session "/not-found" (base + "/not-found") []
+  session "/fragment" "ws://127.0.0.1:1/#part" []
+  session "refused" "ws://127.0.0.1:1/" []
+  session "invalid" "not a url" []
+  session "http" "http://127.0.0.1:1/" []
+  overflowResult <- effects.attempt (overflow base)
+  attempted "/flood" overflowResult
+  session "/received after overflow" (base + "/received") []
+  scopedResult <- effects.attempt (effects.scoped (scoped base))
+  attempted "scoped" scopedResult
+  clock.sleep (millis 300)
+  session "/received after scope" (base + "/received") []
+}

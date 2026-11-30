@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.29] - 2026-11-30
+
+### Added
+
+- The `std/websocket` client now works on the native target (#1089). `connect` opens a ws connection over the native HTTP connection layer and closes it with 1000 when its scope ends, and `messages`, `sendText`, `sendBytes`, `closeConnection`, `selectedProtocol`, `foldEvent` and the close and error accessors compile and run natively. Behaviour follows the TS target's Bun host: fragmented messages are joined and pings answered, a send waits only while more than 64 KiB is buffered, what arrives is handed to the program only while it waits, messages after `closeConnection` are dropped, a server close is answered with the same code and reason, a connection lost without a close ends with 1006, protocol violations fail with "WebSocket transport failed", and the receive buffer fails with `WebSocketBufferOverflow` and closes with 1008. wss needs TLS, which the native target does not support yet.
+
+### Fixed
+
+- On the TS target, a `std/websocket` `messages` Stream that fails, from a transport failure or a receive buffer overflow, now fails with its `WebSocketError` instead of ending the program with `Seseragi Defect: [object Object]`. Connections of `std/websocket/server` are covered too.
+
 ## [0.62.28] - 2026-11-30
 
 ### Fixed
