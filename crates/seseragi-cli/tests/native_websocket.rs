@@ -192,7 +192,9 @@ fn session(mut stream: TcpStream, received: &Mutex<String>) {
     let _ = stream.write_all(format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n{protocol}\r\n").as_bytes());
     let sent_close = matches!(path.as_str(), "/script" | "/empty-close" | "/received");
     let script: Vec<u8> = match path.as_str() {
-        // A client fails these handshakes; nothing more is sent.
+        // A client fails these handshakes. Node's WebSocket then reports the
+        // socket closed but keeps the TCP connection open, so the server
+        // closes it.
         "/other-protocol" | "/unrequested-protocol" => {
             let _ = stream.shutdown(Shutdown::Both);
             return;
