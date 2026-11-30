@@ -246,3 +246,58 @@ fn a_saved_environment_projection_runs_only_when_its_effect_runs() {
         None,
     );
 }
+
+// #1471: a `do` block passed straight to an Effect control has the
+// requirements and failure of all its statements, not only of its last one.
+#[test]
+fn do_blocks_passed_to_effect_controls_keep_every_statement_type() {
+    compare(
+        r#"import * as effects from "std/effect"
+import * as process from "std/process"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+effect fn risky -> Int fails String = effects.fail "boom"
+
+effect fn arguments -> Array<String> fails String with { process: process.Process } =
+  process.arguments () |> effects.mapError (\_error: process.ProcessError -> "no arguments")
+
+fn describe result: Either<String, Unit> -> String = match result {
+  Right _ -> "ok"
+  Left message -> "failed " + message
+}
+
+pub effect fn main -> Unit with Console, { process: process.Process } = do {
+  first <- effects.attempt (do {
+    value <- risky ()
+    say (show value)
+  })
+  say ("same requirements: " + describe first)
+  second <- effects.attempt (do {
+    _args <- arguments ()
+    say "after arguments"
+    value <- risky ()
+    say (show value)
+  })
+  say ("process and console: " + describe second)
+  effects.recover (\message: String -> say ("recovered " + message)) (do {
+    say "before risky"
+    value <- risky ()
+    say (show value)
+  })
+  third <- effects.attempt (effects.mapError (\message: String -> "mapped " + message) (do {
+    value <- risky ()
+    say (show value)
+  }))
+  say ("mapError: " + describe third)
+  fourth <- effects.attempt (do {
+    say "succeeds"
+    say "twice"
+  })
+  say ("no failure: " + describe (match fourth { Right _ -> Right (); Left never -> Left (show never) }))
+}"#,
+        b"same requirements: failed boom\nafter arguments\nprocess and console: failed boom\nbefore risky\nrecovered boom\nmapError: failed mapped boom\nsucceeds\ntwice\nno failure: ok\n",
+        None,
+    );
+}
