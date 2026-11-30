@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.28] - 2026-11-30
+
+### Fixed
+
+- On the native target, a `do` block passed straight to an Effect control such as `effects.attempt`, `effects.recover` or `effects.mapError` no longer fails to compile with "Effect control canonical result mismatch" (#1471). The block's type now includes the requirements and failure of every statement, not only of its last one, so it matches the TS target.
+
 ## [0.62.27] - 2026-11-30
 
 ### Added
