@@ -30,6 +30,8 @@ on:
       - "crates/seseragi-cli/build.rs"
       - "crates/seseragi-cli/tests/rust_backend.rs"
       - "crates/seseragi-cli/tests/native_toolchain.rs"
+      - "crates/seseragi-cli/tests/native_http.rs"
+      - "crates/seseragi-cli/tests/native_websocket.rs"
       - "crates/seseragi-cli/tests/differential.rs"
       - "crates/seseragi-cli/tests/support/differential/**"
       - "crates/seseragi-cli/tests/support/generic_impl_process.rs"
@@ -113,6 +115,8 @@ on:
       - "crates/seseragi-cli/build.rs"
       - "crates/seseragi-cli/tests/rust_backend.rs"
       - "crates/seseragi-cli/tests/native_toolchain.rs"
+      - "crates/seseragi-cli/tests/native_http.rs"
+      - "crates/seseragi-cli/tests/native_websocket.rs"
       - "crates/seseragi-cli/tests/differential.rs"
       - "crates/seseragi-cli/tests/support/differential/**"
       - "crates/seseragi-cli/tests/support/generic_impl_process.rs"
@@ -287,6 +291,15 @@ jobs:
           --test program_wasm
           --test program_wasm_host_effect
           --test alias_constructor_sections
+      # The native HTTP, SSE and WebSocket hosts bind local ports; they are
+      # compared with Bun and Node on Linux.
+      - name: Compare native HTTP, Server-Sent Events and WebSocket programs
+        if: runner.os == 'Linux'
+        run: >-
+          bun scripts/cargo-test-shard.ts ${{ matrix.shard }}/3
+          --locked -p seseragi-cli
+          --test native_http
+          --test native_websocket
       # Each extra Cargo invocation after the CLI suites rebuilt the workspace
       # (~32s on Ubuntu) because seseragi-release reruns on .git/index changes.
       # The filters below match only the intended tests in each binary.

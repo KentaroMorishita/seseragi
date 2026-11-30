@@ -212,6 +212,7 @@ struct NativeTask {
     // The request body chunk this task waits to hand to its exchange.
     http_write: Option<NativeHttpWrite>,
     http_server: Option<NativeHttpServerWait>,
+    websocket: Option<NativeWebSocketWait>,
     timer: Option<NativeTimer>,
     process_signal: Option<usize>,
 }
@@ -249,6 +250,7 @@ fn native_hostless_turn(machine: &mut NativeMachine, turn: NativeTurn) -> Native
         | NativeTurn::HttpNext(..)
         | NativeTurn::HttpWrite(..)
         | NativeTurn::HttpServerWait(..)
+        | NativeTurn::WebSocket(..)
         | NativeTurn::Stdin(..)
         | NativeTurn::Operation(ConcurrentOperation::ClockSleep, _) => {
             "program ABI: unadmitted host operation"
@@ -297,6 +299,7 @@ impl NativeScheduler {
                 http_next: None,
                 http_write: None,
                 http_server: None,
+                websocket: None,
                 timer: None,
                 process_signal: None,
             },
@@ -379,6 +382,7 @@ impl NativeScheduler {
         self.poll_http_next();
         self.poll_http_write();
         self.poll_http_server();
+        self.poll_websocket();
         for body in native_http_body_tasks_to_stop() {
             self.cancel(body);
         }
@@ -413,6 +417,7 @@ impl NativeScheduler {
                 | NativeTurn::HttpNext(..)
                 | NativeTurn::HttpWrite(..)
                 | NativeTurn::HttpServerWait(..)
+                | NativeTurn::WebSocket(..)
                 | NativeTurn::Stdin(..)
                 | NativeTurn::ProcessSignalPull(..)
                 | NativeTurn::ChildProcess(..)
@@ -453,6 +458,15 @@ impl NativeScheduler {
                         self.ready.push_back(id);
                     }
                     None => task.http_write = Some(write),
+                }
+            }
+            NativeTurn::WebSocket(operation, captures) => {
+                match NativeWebSocketWait::start(operation, captures) {
+                    Ok(wait) => task.websocket = Some(wait),
+                    Err(outcome) => {
+                        task.machine.resume(outcome);
+                        self.ready.push_back(id);
+                    }
                 }
             }
             NativeTurn::HttpServerWait(captures) => {
@@ -568,6 +582,7 @@ impl NativeScheduler {
             || task.http_next.is_some()
             || task.http_write.is_some()
             || task.http_server.is_some()
+            || task.websocket.is_some()
             || task.stdin.is_some()
             || task.child.is_some()
             || task.timer.is_some()
@@ -659,6 +674,11 @@ impl NativeScheduler {
             task.machine.resume(Err(NativeExit::Cancelled));
             self.ready.push_back(id);
         }
+        if let Some(wait) = task.websocket.take() {
+            wait.cancel();
+            task.machine.resume(Err(NativeExit::Cancelled));
+            self.ready.push_back(id);
+        }
         if let Some(file) = &task.file {
             // A blocking OS call has no invented abort. Observe it and join
             // its worker after close, before running language finalizers.
@@ -677,6 +697,20 @@ impl NativeScheduler {
                 self.detach_sync(id, &value);
             } else if matches!(wait, NativeWait::Settle) {
                 self.settling.retain(|other| *other != id);
+            }
+        }
+    }
+    fn poll_websocket(&mut self) {
+        // A WebSocket delivers what it received only once no Fiber can run,
+        // as a host socket delivers events between event loop turns.
+        if self.ready.is_empty() {
+            native_ws_deliver_all();
+        }
+        for (id, task) in &mut self.tasks {
+            if let Some(outcome) = task.websocket.as_mut().and_then(NativeWebSocketWait::poll) {
+                task.websocket = None;
+                task.machine.resume(outcome);
+                self.ready.push_back(*id);
             }
         }
     }

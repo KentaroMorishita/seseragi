@@ -7,8 +7,8 @@ use seseragi_driver::{compile_core_module, compile_module, CompileInput};
 #[test]
 fn diagnostics_match_native_refusals_without_changing_checked_core_or_ts() {
     for source in [
-        "import * as ws from \"std/websocket\"\npub fn main -> Int = { let saved: ws.WebSocketConnection -> String = ws.selectedProtocol; 1 }\n",
-        "import * as ws from \"std/websocket\"\npub let saved: ws.WebSocketConnection -> String = ws.selectedProtocol\npub fn main -> Int = 1\n",
+        "import * as nav from \"std/web/navigation\"\npub fn main -> Int = { let saved: nav.Url -> String = nav.renderUrl; 1 }\n",
+        "import * as nav from \"std/web/navigation\"\npub let saved: nav.Url -> String = nav.renderUrl\npub fn main -> Int = 1\n",
     ] {
         let input = CompileInput::new("target-雪🙂.ssrg", "target/main", source);
         let core = compile_core_module(input).unwrap().core_ir;
@@ -32,11 +32,11 @@ fn diagnostics_match_native_refusals_without_changing_checked_core_or_ts() {
 #[test]
 fn diagnostics_collect_multiple_uses_in_bindings_and_functions_without_an_entry() {
     let source = concat!(
-        "import { selectedProtocol as compete, WebSocketConnection } from \"std/websocket\"\n",
-        "pub fn first connection: WebSocketConnection -> String = compete connection\n",
-        "pub fn pair connection: WebSocketConnection -> (String, String) = { let _prefix = \"雪🙂\"; (compete connection, compete connection) }\n",
-        "pub fn selectedProtocol value: Int -> Int = value\n",
-        "pub fn ordinary -> Int = selectedProtocol 42\n",
+        "import { renderUrl as compete, Url } from \"std/web/navigation\"\n",
+        "pub fn first connection: Url -> String = compete connection\n",
+        "pub fn pair connection: Url -> (String, String) = { let _prefix = \"雪🙂\"; (compete connection, compete connection) }\n",
+        "pub fn renderUrl value: Int -> Int = value\n",
+        "pub fn ordinary -> Int = renderUrl 42\n",
     );
     let core = compile_core_module(CompileInput::new("uses.ssrg", "target/uses", source))
         .unwrap()
@@ -54,9 +54,7 @@ fn diagnostics_collect_multiple_uses_in_bindings_and_functions_without_an_entry(
         .collect::<Vec<_>>();
     for (diagnostic, start) in diagnostics.iter().zip(starts) {
         assert_eq!(diagnostic.code, "SES-RUST-0001");
-        assert!(diagnostic
-            .message
-            .contains("std/websocket::selectedProtocol"));
+        assert!(diagnostic.message.contains("std/web/navigation::renderUrl"));
         assert_eq!(diagnostic.module.as_deref(), Some("target/uses"));
         let origin = diagnostic.origin.as_ref().unwrap();
         assert_eq!(origin.source, "uses.ssrg");

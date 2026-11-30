@@ -12,6 +12,11 @@ enum NativeHttpUrl {
     },
     // A URL the TS parser accepts, with a scheme other than http and https.
     Other(String),
+    // A ws or wss URL, serialized, and whether it has a fragment.
+    WebSocket {
+        href: String,
+        fragment: bool,
+    },
 }
 
 const NATIVE_URL_SPECIAL: [(&str, Option<u16>); 6] = [
@@ -112,6 +117,12 @@ fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
         href.push('#');
         native_url_encode(&mut href, fragment, |b| {
             b < 0x21 || b > 0x7e || matches!(b, b'"' | b'<' | b'>' | b'`')
+        });
+    }
+    if scheme == "ws" || scheme == "wss" {
+        return Some(NativeHttpUrl::WebSocket {
+            href,
+            fragment: fragment.is_some(),
         });
     }
     if scheme != "http" && scheme != "https" {
@@ -823,6 +834,9 @@ mod http_url_tests {
         match native_url_parse(input)? {
             NativeHttpUrl::Http { href, .. } => Some(href),
             NativeHttpUrl::Other(scheme) => Some(format!("other {scheme}")),
+            NativeHttpUrl::WebSocket { href, .. } => {
+                Some(format!("other {}", href.split(':').next().unwrap_or("")))
+            }
         }
     }
 

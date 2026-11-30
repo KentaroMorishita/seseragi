@@ -38,6 +38,8 @@ enum Instruction {
     // Captures: what an HTTP server Fiber waits for, its server or request,
     // and the handler of the requests it accepts.
     HttpServerWait,
+    // A std/websocket operation; see runtime_websocket.rs for its captures.
+    WebSocket(NativeWebSocketOperation),
     SignalTransaction,
     SignalSubscribe,
 }
@@ -251,6 +253,7 @@ enum NativeTurn {
     HttpNext(Vec<V>),
     HttpWrite(Vec<V>),
     HttpServerWait(Vec<V>),
+    WebSocket(NativeWebSocketOperation, Vec<V>),
     CloseScope(NativeOutcome, bool),
     Complete(NativeOutcome),
 }
@@ -355,6 +358,13 @@ impl NativeMachine {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::HttpServerWait(c);
+                            }
+                        }
+                        Instruction::WebSocket(operation) => {
+                            if let Err(exit) = context.checkpoint() {
+                                NativeState::Return(Err(exit))
+                            } else {
+                                return NativeTurn::WebSocket(operation, c);
                             }
                         }
                         Instruction::HttpSend => {

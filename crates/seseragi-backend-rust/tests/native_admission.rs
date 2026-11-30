@@ -27,7 +27,7 @@ fn unsupported_features_have_target_codes_and_source_ranges() {
         "`[1, 2]",
     );
     let source =
-        "import * as ws from \"std/websocket\"\npub let saved: ws.WebSocketConnection -> String = ws.selectedProtocol\npub fn probe -> Int = 1\n";
+        "import * as server from \"std/websocket/server\"\npub let saved: server.WebSocketServerHandle -> Effect<{ webSocketServer: server.WebSocketServer }, Never, Unit> = server.closeServer\npub fn probe -> Int = 1\n";
     let core = compile_core_module(CompileInput::new("bad.ssrg", "native/bad", source))
         .unwrap()
         .core_ir;
@@ -35,5 +35,5 @@ fn unsupported_features_have_target_codes_and_source_ranges() {
     assert_eq!(error.code, "SES-RUST-0001");
     let origin = error.origin.unwrap();
     assert!(origin.end > origin.start);
-    assert!(error.message.contains("std/websocket::selectedProtocol"));
+    assert!(error.message.contains("std/websocket/server::closeServer"));
 }

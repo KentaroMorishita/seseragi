@@ -189,6 +189,10 @@ fn native_http_parse_url(text: &str) -> V {
         Some(NativeHttpUrl::Other(scheme)) => {
             native_http_build_error("std/http::UnsupportedHttpScheme", V::text(&scheme))
         }
+        Some(NativeHttpUrl::WebSocket { href, .. }) => native_http_build_error(
+            "std/http::UnsupportedHttpScheme",
+            V::text(href.split(':').next().unwrap_or("")),
+        ),
         Some(NativeHttpUrl::Http {
             href,
             credentials,
