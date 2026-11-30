@@ -308,11 +308,50 @@ jobs:
           bun test ./runtime/ts/tests/program-lifecycle.test.ts ./runtime/ts/tests/program-lifecycle-async.test.ts
           bunx tsc --strict --noEmit --skipLibCheck false --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2022,DOM runtime/ts/tests/program-lifecycle-types.ts
 
+  # The native runtime and Rust backend suites took about 30 of the native
+  # job's minutes, almost all of it running tests one binary after another.
+  # They run here in three shards; every test runs in exactly one shard.
+  native-values:
+    if: github.event_name != 'workflow_dispatch' || !inputs.async_io_only || inputs.integration
+    name: native-values (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    # Preserve every test and individual deadline with cold-workspace headroom.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.97.1
+          targets: wasm32-unknown-unknown
+      # Restore on every event; save only from main so PRs cannot evict it.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-backend-native-values
+          # Shards build the same targets and share the key; shard 1 saves.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+      - name: Install the comparison runtime
+        run: bun install --frozen-lockfile
+      - name: Verify native values, captures, dictionaries, and teardown
+        run: >-
+          bun scripts/cargo-test-shard.ts ${{ matrix.shard }}/3
+          --locked -p seseragi-native-runtime -p seseragi-backend-rust
+
   native:
     if: github.event_name != 'workflow_dispatch' || !inputs.async_io_only || inputs.integration
     runs-on: ubuntu-24.04
     # The 30m cold-run limit interrupted compilation after all 38 CLI tests passed.
-    # Preserve every test and individual deadline with cold-workspace headroom.
+    # Preserve every test and individual deadline with cold-workspace headroom;
+    # the runtime and backend suites run in native-values.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -358,8 +397,6 @@ jobs:
           cargo test --locked -p seseragi-driver --test captured_primitive_identity
           cargo test --locked -p seseragi-lowering --lib core_analysis::scalar
           cargo test --locked -p seseragi-driver --test scalar_globals
-      - name: Verify native values, captures, dictionaries, and teardown
-        run: cargo test --locked -p seseragi-native-runtime -p seseragi-backend-rust
       - name: Compare the CLI Rust target with TypeScript execution
         run: |
           cargo test --locked -p seseragi-cli --test rust_backend --test native_toolchain

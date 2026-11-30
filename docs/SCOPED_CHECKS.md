@@ -189,6 +189,10 @@ bun run test:e2e
 - macOS と Windows だけの失敗は、マージした後に初めて分かります。OS によって変わる変更（パス、プロセス、ファイルのハンドル、改行、WASM の作り直しなど）は、PR の前に手元の Mac で下の手順を実行します。
 - PR から動くワークフローは `concurrency`（ワークフロー、イベント、PR 番号ごと。PR だけ前の実行を取り消す）を持ちます。
 - Ubuntu の Rust のジョブは `Swatinem/rust-cache@v2` をジョブごとのキーで使い、保存は `main` への push のときだけにします（PR は読み出すだけ）。`CARGO_INCREMENTAL=0` は保ちます。
+- 長いテストは、`scripts/cargo-test-shard.ts` で並列のジョブに分けます。各テストは、ちょうど1つのジョブで実行されます。
+  - `rust-backend.yml` の `file-transform` は CLI のテストを、`native-values` は `seseragi-native-runtime` と `seseragi-backend-rust` のテストを、それぞれ3つのジョブに分けます。
+  - 分けたジョブはキャッシュのキーを共有し、保存は1つ目のジョブだけが行います。
+  - 各ジョブの所要時間は、`timeout-minutes` の7割以下に収めます。収まらなくなったら、上限を上げる前にジョブを増やします。
 
 ### 手元の Mac で macOS の CI を再現する
 
