@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.41] - 2026-12-02
+
+### Changed
+
+- On the native target, `std/json`'s `parse` and `stringify` now construct duplicate-field error paths lazily from parser frames instead of allocating `JsonIndex`/`JsonField` nodes on every element and field, build `JsonObject` maps directly from validated unique entries without repeated `std/map::insert` dictionary dispatches, scan strings in byte slices, and wrap owned strings via `V::string` (#1501, #816).
+
 ## [0.62.40] - 2026-12-01
 
 ### Changed

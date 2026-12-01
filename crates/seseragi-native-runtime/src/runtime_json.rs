@@ -137,42 +137,53 @@ impl NativeJsonParser<'_> {
     fn string(&mut self) -> Result<String, V> {
         assert_eq!(self.byte(), Some(b'"'));
         self.index += 1;
-        let mut output = String::new();
-        while let Some(byte) = self.byte() {
+        let bytes = self.source.as_bytes();
+        let mut chunk_start = self.index;
+        let mut output: Option<String> = None;
+        while let Some(&byte) = bytes.get(self.index) {
             if byte == b'"' {
+                let slice = &self.source[chunk_start..self.index];
                 self.index += 1;
-                return Ok(output);
+                return Ok(match output {
+                    None => slice.to_owned(),
+                    Some(mut text) => {
+                        text.push_str(slice);
+                        text
+                    }
+                });
             }
             if byte == b'\\' {
-                output.push(self.escape()?);
+                let text = output.get_or_insert_with(String::new);
+                text.push_str(&self.source[chunk_start..self.index]);
+                text.push(self.escape()?);
+                chunk_start = self.index;
                 continue;
             }
             if byte <= 0x1f {
                 return Err(self.fail("unescaped control character"));
             }
-            // Source String already consists of Unicode scalars; escaped UTF-16
-            // code units are checked separately before constructing a char.
-            let value = self.source[self.index..].chars().next().unwrap();
-            output.push(value);
-            self.index += value.len_utf8();
+            // Source String is already valid UTF-8; ASCII control/quote/backslash
+            // bytes (< 0x80) cannot appear inside multi-byte UTF-8 sequences.
+            self.index += 1;
         }
         Err(self.fail("unterminated JSON string"))
     }
     fn field(
         &mut self,
         names: &mut std::collections::BTreeSet<String>,
-        path: &[V],
+        enclosing_frames: &[NativeJsonFrame],
     ) -> Result<String, V> {
         if self.byte() != Some(b'"') {
             return Err(self.fail("expected object field"));
         }
         let name = self.string()?;
         if !names.insert(name.clone()) {
+            let path = native_json_path_from_frames(enclosing_frames);
             return Err(V::adt(
                 "std/json::DuplicateJsonField",
                 V::Record(Shared::new(BTreeMap::from([
-                    ("field".into(), V::text(&name)),
-                    ("path".into(), V::Array(Shared::new(path.to_vec()))),
+                    ("field".into(), V::string(name)),
+                    ("path".into(), V::Array(Shared::new(path))),
                 ]))),
             ));
         }
@@ -188,38 +199,83 @@ impl NativeJsonParser<'_> {
 enum NativeJsonFrame {
     Array {
         values: Vec<V>,
-        path_len: usize,
     },
     Object {
         entries: Vec<(String, V)>,
         names: std::collections::BTreeSet<String>,
         key: String,
-        path_len: usize,
     },
 }
+fn native_json_path_from_frames(frames: &[NativeJsonFrame]) -> Vec<V> {
+    let mut path = Vec::with_capacity(frames.len());
+    for frame in frames {
+        match frame {
+            NativeJsonFrame::Array { values } => {
+                path.push(V::adt(
+                    "std/json::JsonIndex",
+                    checked_int(i64::try_from(values.len()).expect("JSON index fits Int")),
+                ));
+            }
+            NativeJsonFrame::Object { key, .. } => {
+                path.push(V::adt("std/json::JsonField", V::text(key)));
+            }
+        }
+    }
+    path
+}
 fn native_json_object(entries: Vec<(String, V)>) -> V {
-    let dictionaries = vec![
-        native_operator_dictionary("std/string::Eq"),
-        native_hash_dictionary("std/string::Hash"),
-    ];
-    let mut map = native_map_operation("std/map::empty", vec![], vec![V::Unit]);
-    for (name, value) in entries {
-        map = native_map_operation(
-            "std/map::insert",
-            dictionaries.clone(),
-            vec![V::text(&name), value, map],
+    let seed = native_process_hash_seed();
+    if entries.is_empty() {
+        return V::adt(
+            "std/json::JsonObject",
+            V::Map(Shared::new(NativeMap::empty(seed))),
         );
     }
-    V::adt("std/json::JsonObject", map)
+    let count = entries.len();
+    let mut order = V::Unit;
+    let mut buckets = V::Unit;
+    for (index, (name, value)) in entries.into_iter().enumerate() {
+        let id = index as u64;
+        let hash = native_mix_hash(native_hash_scalars(name.chars()), seed);
+        let entry = V::MapEntry(Shared::new(NativeMapEntry {
+            key: V::string(name),
+            value,
+            hash,
+            previous: id.checked_sub(1),
+            next: (index + 1 < count).then_some(id + 1),
+        }));
+        order = native_map_index_set(&order, id, entry);
+        let bucket_key = u64::from(hash);
+        let mut bucket = match native_map_index_get(&buckets, bucket_key) {
+            None => Vec::with_capacity(1),
+            Some(V::Array(ids)) => {
+                let mut cloned = Vec::with_capacity(ids.get().len() + 1);
+                cloned.extend(ids.get().iter().cloned());
+                cloned
+            }
+            _ => panic!("Rust ABI: Map bucket"),
+        };
+        bucket.push(V::Int(id as i64));
+        buckets = native_map_index_set(&buckets, bucket_key, V::Array(Shared::new(bucket)));
+    }
+    V::adt(
+        "std/json::JsonObject",
+        V::Map(Shared::new(NativeMap {
+            seed,
+            buckets,
+            order,
+            first: Some(0),
+            last: Some((count - 1) as u64),
+        })),
+    )
 }
 fn native_json_parse_value(source: &str) -> Result<V, V> {
     let mut parser = NativeJsonParser { source, index: 0 };
     let mut frames = Vec::new();
-    let mut path = Vec::new();
     parser.whitespace();
     'next: loop {
         let mut value = match parser.byte() {
-            Some(b'"') => V::adt("std/json::JsonString", V::text(&parser.string()?)),
+            Some(b'"') => V::adt("std/json::JsonString", V::string(parser.string()?)),
             Some(b't') => parser.literal("true", V::adt("std/json::JsonBool", V::Bool(true)))?,
             Some(b'f') => parser.literal("false", V::adt("std/json::JsonBool", V::Bool(false)))?,
             Some(b'n') => parser.literal("null", V::adt("std/json::JsonNull", V::Unit))?,
@@ -231,11 +287,7 @@ fn native_json_parse_value(source: &str) -> Result<V, V> {
                     parser.index += 1;
                     V::adt("std/json::JsonArray", V::Array(Shared::new(vec![])))
                 } else {
-                    frames.push(NativeJsonFrame::Array {
-                        values: vec![],
-                        path_len: path.len(),
-                    });
-                    path.push(V::adt("std/json::JsonIndex", V::Int(0)));
+                    frames.push(NativeJsonFrame::Array { values: vec![] });
                     continue 'next;
                 }
             }
@@ -247,14 +299,11 @@ fn native_json_parse_value(source: &str) -> Result<V, V> {
                     native_json_object(vec![])
                 } else {
                     let mut names = std::collections::BTreeSet::new();
-                    let key = parser.field(&mut names, &path)?;
-                    let path_len = path.len();
-                    path.push(V::adt("std/json::JsonField", V::text(&key)));
+                    let key = parser.field(&mut names, &frames)?;
                     frames.push(NativeJsonFrame::Object {
                         entries: vec![],
                         names,
                         key,
-                        path_len,
                     });
                     continue 'next;
                 }
@@ -264,13 +313,12 @@ fn native_json_parse_value(source: &str) -> Result<V, V> {
         };
         loop {
             match frames.last_mut() {
-                Some(NativeJsonFrame::Array { values, path_len }) => {
-                    path.truncate(*path_len);
+                Some(NativeJsonFrame::Array { values }) => {
                     values.push(value);
                     parser.whitespace();
                     if parser.byte() == Some(b']') {
                         parser.index += 1;
-                        let Some(NativeJsonFrame::Array { values, .. }) = frames.pop() else {
+                        let Some(NativeJsonFrame::Array { values }) = frames.pop() else {
                             unreachable!()
                         };
                         value = V::adt("std/json::JsonArray", V::Array(Shared::new(values)));
@@ -283,20 +331,20 @@ fn native_json_parse_value(source: &str) -> Result<V, V> {
                         if parser.byte() == Some(b']') {
                             return Err(parser.fail("trailing array comma"));
                         }
-                        path.push(V::adt(
-                            "std/json::JsonIndex",
-                            checked_int(i64::try_from(values.len()).expect("JSON index fits Int")),
-                        ));
                         continue 'next;
                     }
                 }
-                Some(NativeJsonFrame::Object {
-                    entries,
-                    names,
-                    key,
-                    path_len,
-                }) => {
-                    path.truncate(*path_len);
+                Some(NativeJsonFrame::Object { .. }) => {
+                    let enclosing_len = frames.len() - 1;
+                    let (enclosing, current) = frames.split_at_mut(enclosing_len);
+                    let NativeJsonFrame::Object {
+                        entries,
+                        names,
+                        key,
+                    } = &mut current[0]
+                    else {
+                        unreachable!()
+                    };
                     entries.push((std::mem::take(key), value));
                     parser.whitespace();
                     if parser.byte() == Some(b'}') {
@@ -314,8 +362,7 @@ fn native_json_parse_value(source: &str) -> Result<V, V> {
                         if parser.byte() == Some(b'}') {
                             return Err(parser.fail("trailing object comma"));
                         }
-                        *key = parser.field(names, &path)?;
-                        path.push(V::adt("std/json::JsonField", V::text(key)));
+                        *key = parser.field(names, enclosing)?;
                         continue 'next;
                     }
                 }
@@ -338,22 +385,27 @@ fn native_json_parse(source: &str) -> V {
 }
 fn native_json_quote(value: &str, output: &mut String) {
     output.push('"');
-    for c in value.chars() {
-        match c {
-            '\u{8}' => output.push_str("\\b"),
-            '\t' => output.push_str("\\t"),
-            '\n' => output.push_str("\\n"),
-            '\u{c}' => output.push_str("\\f"),
-            '\r' => output.push_str("\\r"),
-            '"' => output.push_str("\\\""),
-            '\\' => output.push_str("\\\\"),
-            '\0'..='\u{1f}' => {
-                use std::fmt::Write;
-                write!(output, "\\u{:04X}", c as u32).unwrap();
+    let bytes = value.as_bytes();
+    let mut chunk_start = 0;
+    for (index, &byte) in bytes.iter().enumerate() {
+        if byte == b'"' || byte == b'\\' || byte <= 0x1f {
+            output.push_str(&value[chunk_start..index]);
+            match byte {
+                0x08 => output.push_str("\\b"),
+                b'\t' => output.push_str("\\t"),
+                b'\n' => output.push_str("\\n"),
+                0x0c => output.push_str("\\f"),
+                b'\r' => output.push_str("\\r"),
+                b'"' => output.push_str("\\\""),
+                b'\\' => output.push_str("\\\\"),
+                _ => {
+                    let _ = std::fmt::Write::write_fmt(output, format_args!("\\u{:04X}", byte));
+                }
             }
-            _ => output.push(c),
+            chunk_start = index + 1;
         }
     }
+    output.push_str(&value[chunk_start..]);
     output.push('"');
 }
 fn native_json_stringify(value: V) -> String {
@@ -442,7 +494,7 @@ pub fn native_json_operation(name: &'static str, mut arguments: Vec<V>) -> V {
             };
             native_json_parse(value.get())
         }
-        "std/json::stringify" => V::text(&native_json_stringify(arguments.remove(0))),
+        "std/json::stringify" => V::string(native_json_stringify(arguments.remove(0))),
         "std/json::JsonNull" => V::adt(name, V::Unit),
         "std/json::JsonBool"
         | "std/json::JsonNumber"
