@@ -37,6 +37,14 @@ fn native_text_push_case(output: &mut String, scalar: char, mapping: Option<&[u3
 fn native_text_case(name: &str, text: &str) -> String {
     use native_text_case_data::{CASED, CASE_IGNORABLE, FINAL_SIGMA, FULL_FOLD, LOWER, UPPER};
 
+    if text.is_ascii() {
+        return match name {
+            "std/text::toLower" | "std/text::caseFold" => text.to_ascii_lowercase(),
+            "std/text::toUpper" => text.to_ascii_uppercase(),
+            _ => panic!("Rust ABI: unsupported text casing operation"),
+        };
+    }
+
     let mut output = String::with_capacity(text.len());
     let table = match name {
         "std/text::toLower" => LOWER,
@@ -45,8 +53,28 @@ fn native_text_case(name: &str, text: &str) -> String {
         _ => panic!("Rust ABI: unsupported text casing operation"),
     };
     if name != "std/text::toLower" {
+        let to_upper = name == "std/text::toUpper";
         for scalar in text.chars() {
-            native_text_push_case(&mut output, scalar, native_text_case_mapping(table, scalar));
+            if scalar.is_ascii() {
+                output.push(if to_upper {
+                    scalar.to_ascii_uppercase()
+                } else {
+                    scalar.to_ascii_lowercase()
+                });
+            } else {
+                native_text_push_case(&mut output, scalar, native_text_case_mapping(table, scalar));
+            }
+        }
+        return output;
+    }
+
+    if !text.contains('\u{03A3}') {
+        for scalar in text.chars() {
+            if scalar.is_ascii() {
+                output.push(scalar.to_ascii_lowercase());
+            } else {
+                native_text_push_case(&mut output, scalar, native_text_case_mapping(LOWER, scalar));
+            }
         }
         return output;
     }

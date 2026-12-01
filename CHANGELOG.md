@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.39] - 2026-12-01
+
+### Changed
+
+- On the native target, `std/text` casing (`toLower`, `toUpper`, `caseFold`) now uses ASCII fast paths and skips the Final_Sigma two-pass vector allocation when the input does not contain `Σ` (`U+03A3`), and `std/text` operations (`concat`, `join`, `replace`, `replaceAll`, `decodeUtf8Lossy`, `split`, `trim`, `trimStart`, `trimEnd`, `sliceScalars`, `lengthScalars`) now wrap owned strings via `V::string`, pre-size output buffers, and reuse the input `V::Text` node when the result is unchanged (#1496, #816).
+
 ## [0.62.38] - 2026-12-01
 
 ### Changed
