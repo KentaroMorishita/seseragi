@@ -28,6 +28,8 @@ export function copySubstring(
 }
 
 export function stringFromPoints(points: readonly number[]): string {
+  if (points.length === 0) return ""
+  if (points.length <= 1024) return String.fromCodePoint(...points)
   const chunks: string[] = []
   // Bounded argument lists, including adversarially long combining sequences.
   for (let index = 0; index < points.length; index += 1024) {

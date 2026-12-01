@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.40] - 2026-12-01
+
+### Changed
+
+- On the TS target, `std/text` casing (`toLower`, `toUpper`, `caseFold`) now uses a host-ICU-independent ASCII fast path, returns unchanged inputs directly, skips the Final_Sigma two-pass context scan when `Σ` (`U+03A3`) is absent, and avoids per-character string and array allocations; `stringFromPoints` also avoids intermediate chunk arrays for strings up to 1024 code points (#1499, #1353).
+
 ## [0.62.39] - 2026-12-01
 
 ### Changed
