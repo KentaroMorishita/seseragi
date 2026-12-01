@@ -3,8 +3,21 @@ import type {
   RuntimeDictionary,
 } from "./collection"
 import type { Unit } from "./effect"
-import type { Eq } from "./equality"
-import { type Hash, type HashSeed, mixHash, processHashSeed } from "./hash"
+import {
+  boolEq,
+  charEq,
+  type Eq,
+  intEq,
+  stringEq,
+  unitEq,
+} from "./equality"
+import {
+  foldHashSeed,
+  type Hash,
+  type HashSeed,
+  mixFoldedHash,
+  processHashSeed,
+} from "./hash"
 import type { Iterator } from "./iterator"
 import {
   type Index,
@@ -23,9 +36,12 @@ type Entry<K, V> = Readonly<{
   next: number | undefined
 }>
 
+type Bucket = number | ReadonlyArray<number>
+
 type State<K, V> = Readonly<{
   seed: HashSeed
-  buckets: Index<ReadonlyArray<number>>
+  foldedSeed: number
+  buckets: Index<Bucket>
   order: Index<Entry<K, V>>
   first: number | undefined
   last: number | undefined
@@ -37,11 +53,12 @@ const stateKey = Symbol("Seseragi.Map")
 export type Map<K, V> = Readonly<{ [stateKey]: State<K, V> }>
 
 const wrap = <K, V>(state: State<K, V>): Map<K, V> =>
-  Object.freeze({ [stateKey]: Object.freeze(state) })
+  Object.freeze({ [stateKey]: state })
 
-const emptyWithSeed = <K, V>(seed: HashSeed): Map<K, V> =>
+const emptyWithSeed = <K, V>(seed: HashSeed, foldedSeed?: number): Map<K, V> =>
   wrap({
     seed,
+    foldedSeed: foldedSeed ?? foldHashSeed(seed),
     buckets: undefined,
     order: undefined,
     first: undefined,
@@ -57,14 +74,42 @@ function entryAt<K, V>(state: State<K, V>, id: number): Entry<K, V> {
   return entry
 }
 
+const isStrictPrimitiveEq = (eq: unknown): boolean =>
+  eq === intEq ||
+  eq === stringEq ||
+  eq === boolEq ||
+  eq === charEq ||
+  eq === unitEq
+
 function find<K, V>(
   eq: Eq<K> | RuntimeDictionary,
   key: K,
   hash: number,
   state: State<K, V>
 ): number | undefined {
-  for (const id of indexGet(state.buckets, hash) ?? []) {
-    if ((eq as Eq<K>).eq(entryAt(state, id).key)(key)) return id
+  const bucket = indexGet(state.buckets, hash)
+  if (bucket === undefined) return undefined
+  if (typeof bucket === "number") {
+    const existingKey = entryAt(state, bucket).key
+    return (
+      isStrictPrimitiveEq(eq)
+        ? existingKey === key
+        : (eq as Eq<K>).eq(existingKey)(key)
+    )
+      ? bucket
+      : undefined
+  }
+  if (isStrictPrimitiveEq(eq)) {
+    for (let index = 0; index < bucket.length; index += 1) {
+      const id = bucket[index] as number
+      if (entryAt(state, id).key === key) return id
+    }
+    return undefined
+  }
+  const eqFn = (eq as Eq<K>).eq
+  for (let index = 0; index < bucket.length; index += 1) {
+    const id = bucket[index] as number
+    if (eqFn(entryAt(state, id).key)(key)) return id
   }
   return undefined
 }
@@ -80,20 +125,32 @@ function append<K, V>(
   const id = indexVacant(state.order)
   let order = state.order
   if (state.last !== undefined) {
-    order = indexSet(
-      order,
-      state.last,
-      Object.freeze({ ...entryAt(state, state.last), next: id })
-    )
+    const prev = entryAt(state, state.last)
+    order = indexSet(order, state.last, {
+      key: prev.key,
+      value: prev.value,
+      hash: prev.hash,
+      previous: prev.previous,
+      next: id,
+    })
   }
-  order = indexSet(
-    order,
-    id,
-    Object.freeze({ key, value, hash, previous: state.last, next: undefined })
-  )
-  const bucket = Object.freeze([...(indexGet(state.buckets, hash) ?? []), id])
+  order = indexSet(order, id, {
+    key,
+    value,
+    hash,
+    previous: state.last,
+    next: undefined,
+  })
+  const existing = indexGet(state.buckets, hash)
+  const bucket: Bucket =
+    existing === undefined
+      ? id
+      : typeof existing === "number"
+        ? Object.freeze([existing, id])
+        : Object.freeze([...existing, id])
   return wrap({
     seed: state.seed,
+    foldedSeed: state.foldedSeed,
     buckets: indexSet(state.buckets, hash, bucket),
     order,
     first: state.first ?? id,
@@ -103,13 +160,20 @@ function append<K, V>(
 
 function replace<K, V>(id: number, value: V, values: Map<K, V>): Map<K, V> {
   const state = values[stateKey]
+  const prev = entryAt(state, id)
   return wrap({
-    ...state,
-    order: indexSet(
-      state.order,
-      id,
-      Object.freeze({ ...entryAt(state, id), value })
-    ),
+    seed: state.seed,
+    foldedSeed: state.foldedSeed,
+    buckets: state.buckets,
+    order: indexSet(state.order, id, {
+      key: prev.key,
+      value,
+      hash: prev.hash,
+      previous: prev.previous,
+      next: prev.next,
+    }),
+    first: state.first,
+    last: state.last,
   })
 }
 
@@ -132,7 +196,7 @@ export function get<K, V>(
   const id = find(
     eq,
     key,
-    mixHash((hash as Hash<K>).hash(key), state.seed),
+    mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed),
     state
   )
   return id === undefined ? Nothing : Just(entryAt(state, id).value)
@@ -144,7 +208,15 @@ export function containsKey<K, V>(
   key: K,
   values: Map<K, V>
 ): boolean {
-  return get(eq, hash, key, values).tag === "Just"
+  const state = values[stateKey]
+  return (
+    find(
+      eq,
+      key,
+      mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed),
+      state
+    ) !== undefined
+  )
 }
 
 export function insert<K, V>(
@@ -155,7 +227,7 @@ export function insert<K, V>(
   values: Map<K, V>
 ): Map<K, V> {
   const state = values[stateKey]
-  const mixed = mixHash((hash as Hash<K>).hash(key), state.seed)
+  const mixed = mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed)
   const id = find(eq, key, mixed, state)
   return id === undefined
     ? append(key, value, mixed, values)
@@ -170,7 +242,7 @@ export function upsert<K, V>(
   values: Map<K, V>
 ): Map<K, V> {
   const state = values[stateKey]
-  const mixed = mixHash((hash as Hash<K>).hash(key), state.seed)
+  const mixed = mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed)
   const id = find(eq, key, mixed, state)
   const value = update(
     id === undefined ? Nothing : Just(entryAt(state, id).value)
@@ -187,34 +259,48 @@ export function remove<K, V>(
   values: Map<K, V>
 ): Map<K, V> {
   const state = values[stateKey]
-  const mixed = mixHash((hash as Hash<K>).hash(key), state.seed)
+  const mixed = mixFoldedHash((hash as Hash<K>).hash(key), state.foldedSeed)
   const id = find(eq, key, mixed, state)
   if (id === undefined) return values
   const entry = entryAt(state, id)
   let order = indexRemove(state.order, id)
   if (entry.previous !== undefined) {
-    order = indexSet(
-      order,
-      entry.previous,
-      Object.freeze({ ...entryAt(state, entry.previous), next: entry.next })
-    )
+    const prev = entryAt(state, entry.previous)
+    order = indexSet(order, entry.previous, {
+      key: prev.key,
+      value: prev.value,
+      hash: prev.hash,
+      previous: prev.previous,
+      next: entry.next,
+    })
   }
   if (entry.next !== undefined) {
-    order = indexSet(
-      order,
-      entry.next,
-      Object.freeze({ ...entryAt(state, entry.next), previous: entry.previous })
-    )
+    const next = entryAt(state, entry.next)
+    order = indexSet(order, entry.next, {
+      key: next.key,
+      value: next.value,
+      hash: next.hash,
+      previous: entry.previous,
+      next: next.next,
+    })
   }
-  const bucket = (
-    indexGet(state.buckets, mixed) as ReadonlyArray<number>
-  ).filter((entryId) => entryId !== id)
+  const existing = indexGet(state.buckets, mixed) as Bucket
+  let buckets: Index<Bucket>
+  if (typeof existing === "number") {
+    buckets = indexRemove(state.buckets, mixed)
+  } else {
+    const remaining = existing.filter((entryId) => entryId !== id)
+    buckets =
+      remaining.length === 0
+        ? indexRemove(state.buckets, mixed)
+        : remaining.length === 1
+          ? indexSet(state.buckets, mixed, remaining[0] as number)
+          : indexSet(state.buckets, mixed, Object.freeze(remaining))
+  }
   return wrap({
     seed: state.seed,
-    buckets:
-      bucket.length === 0
-        ? indexRemove(state.buckets, mixed)
-        : indexSet(state.buckets, mixed, Object.freeze(bucket)),
+    foldedSeed: state.foldedSeed,
+    buckets,
     order,
     first: state.first === id ? entry.next : state.first,
     last: state.last === id ? entry.previous : state.last,
@@ -254,9 +340,13 @@ export function filter<K, V>(
   predicate: (key: K) => (value: V) => boolean,
   values: Map<K, V>
 ): Map<K, V> {
+  const sourceState = values[stateKey]
   const selected: Entry<K, V>[] = []
-  for (const entry of ordered(values)) {
+  let cursor = sourceState.first
+  while (cursor !== undefined) {
+    const entry = entryAt(sourceState, cursor)
     if (predicate(entry.key)(entry.value)) selected.push(entry)
+    cursor = entry.next
   }
   // Build collision buckets once, rather than copying an ever-growing bucket
   // per selected entry. filter is linear even when every user hash collides.
@@ -267,21 +357,25 @@ export function filter<K, V>(
     const bucket = bucketEntries.get(entry.hash)
     if (bucket === undefined) bucketEntries.set(entry.hash, [id])
     else bucket.push(id)
-    order = indexSet(
-      order,
-      id,
-      Object.freeze({
-        ...entry,
-        previous: id === 0 ? undefined : id - 1,
-        next: id + 1 === selected.length ? undefined : id + 1,
-      })
+    order = indexSet(order, id, {
+      key: entry.key,
+      value: entry.value,
+      hash: entry.hash,
+      previous: id === 0 ? undefined : id - 1,
+      next: id + 1 === selected.length ? undefined : id + 1,
+    })
+  }
+  let buckets: Index<Bucket>
+  for (const [hash, ids] of bucketEntries) {
+    buckets = indexSet(
+      buckets,
+      hash,
+      ids.length === 1 ? (ids[0] as number) : Object.freeze(ids)
     )
   }
-  let buckets: Index<ReadonlyArray<number>>
-  for (const [hash, ids] of bucketEntries)
-    buckets = indexSet(buckets, hash, Object.freeze(ids))
   return wrap({
-    seed: values[stateKey].seed,
+    seed: sourceState.seed,
+    foldedSeed: sourceState.foldedSeed,
     order,
     buckets,
     first: selected.length === 0 ? undefined : 0,
@@ -298,15 +392,24 @@ export function mapValues<K, A, B>(
   let id = state.first
   while (id !== undefined) {
     const entry = entryAt(state, id)
-    order = indexSet(
-      order,
-      id,
-      Object.freeze({ ...entry, value: f(entry.value) })
-    )
+    order = indexSet(order, id, {
+      key: entry.key,
+      value: f(entry.value),
+      hash: entry.hash,
+      previous: entry.previous,
+      next: entry.next,
+    })
     id = entry.next
   }
   // Buckets contain only integer addresses, so sharing cannot retain old values.
-  return wrap({ ...state, order })
+  return wrap({
+    seed: state.seed,
+    foldedSeed: state.foldedSeed,
+    buckets: state.buckets,
+    order,
+    first: state.first,
+    last: state.last,
+  })
 }
 
 export function mapKeysWith<K1, K2, V>(
@@ -316,7 +419,8 @@ export function mapKeysWith<K1, K2, V>(
   key: (key: K1) => K2,
   values: Map<K1, V>
 ): Map<K2, V> {
-  let result = emptyWithSeed<K2, V>(values[stateKey].seed)
+  const sourceState = values[stateKey]
+  let result = emptyWithSeed<K2, V>(sourceState.seed, sourceState.foldedSeed)
   for (const entry of ordered(values)) {
     result = upsert(
       eq,

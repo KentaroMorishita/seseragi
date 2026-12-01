@@ -27,8 +27,17 @@ const finishHash = (value: number): number => value | 0
 
 const hashScalarSequence = (value: string): number => {
   let state = FNV_OFFSET
-  for (const scalar of value) {
-    state = Math.imul(state ^ (scalar.codePointAt(0) as number), FNV_PRIME)
+  const len = value.length
+  for (let index = 0; index < len; index += 1) {
+    let code = value.charCodeAt(index)
+    if (code >= 0xd800 && code <= 0xdbff && index + 1 < len) {
+      const low = value.charCodeAt(index + 1)
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00)
+        index += 1
+      }
+    }
+    state = Math.imul(state ^ code, FNV_PRIME)
   }
   return finishHash(state)
 }
@@ -99,8 +108,28 @@ export const nonEmptyListHash = <Value>(
   })
 
 const foldInt = (value: number): number => {
-  const bits = BigInt.asUintN(64, BigInt(assertInt(value)))
-  return Number(BigInt.asUintN(32, bits ^ (bits >> 32n)))
+  const checked = assertInt(value)
+  if ((checked | 0) === checked) {
+    return checked < 0 ? ~checked >>> 0 : checked >>> 0
+  }
+  const high = Math.floor(checked / TWO_TO_32)
+  const low = checked - high * TWO_TO_32
+  return ((low >>> 0) ^ (high | 0)) >>> 0
+}
+
+/** Validates and folds a hash seed into its 32-bit FNV mix input once. */
+export function foldHashSeed(seed: HashSeed): number {
+  if (typeof seed === "number") return foldInt(seed)
+  const seedBits = BigInt.asUintN(64, validateSeed(seed) as bigint)
+  return Number(BigInt.asUintN(32, seedBits ^ (seedBits >> 32n)))
+}
+
+/** Mixes a pure user-level hash with an already validated and folded seed. */
+export function mixFoldedHash(hash: number, foldedSeed: number): number {
+  let state = Math.imul(FNV_OFFSET ^ foldedSeed, FNV_PRIME)
+  state = Math.imul(state ^ foldInt(hash), FNV_PRIME)
+  state ^= state >>> 16
+  return state >>> 0
 }
 
 /**
@@ -109,12 +138,7 @@ const foldInt = (value: number): number => {
  * the value returned by `Hash.hash`.
  */
 export function mixHash(hash: number, seed: HashSeed): number {
-  const seedBits = BigInt.asUintN(64, BigInt(validateSeed(seed)))
-  const foldedSeed = Number(BigInt.asUintN(32, seedBits ^ (seedBits >> 32n)))
-  let state = Math.imul(FNV_OFFSET ^ foldedSeed, FNV_PRIME)
-  state = Math.imul(state ^ foldInt(hash), FNV_PRIME)
-  state ^= state >>> 16
-  return state >>> 0
+  return mixFoldedHash(hash, foldHashSeed(seed))
 }
 
 function validateSeed(seed: HashSeed): HashSeed {
