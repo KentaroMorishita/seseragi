@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.43] - 2026-12-02
+
+### Changed
+
+- On the native target, `std/bytes` Base64 and Hex codecs (`base64.encode`, `base64.decode`, `hex.encode`, `hex.decode`) now use pre-sized output buffers, 256-byte const lookup tables, direct 4-byte Base64 block decoding without intermediate sextet allocations, and owned `V::string` wrapping while preserving exact error variants and offsets (#1505, #816).
+
 ## [0.62.42] - 2026-12-02
 
 ### Changed
