@@ -1,0 +1,8 @@
+// A foreign block whose members the native program never uses.
+pub foreign "typescript" from "./host.ts" {
+  opaque type Handle
+  pure fn open name: String -> Handle
+  pure fn label handle: Handle -> String
+}
+
+pub fn greet name: String -> String = "hello " + name
