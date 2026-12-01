@@ -230,4 +230,27 @@ describe("text lengthBytes, contains, replace, and replaceAll fast paths", () =>
     expect(text.trim(padded)).toBe("ok")
     expect(text.words(padded)).toEqual(["ok"])
   })
+
+  test("toLower, toUpper, and caseFold handle ASCII, chunked ASCII, astral, and Final_Sigma", () => {
+    expect(text.toLower("")).toBe("")
+    expect(text.toUpper("")).toBe("")
+    expect(text.caseFold("")).toBe("")
+    expect(text.toLower("already_lower_123")).toBe("already_lower_123")
+    expect(text.toUpper("ALREADY_UPPER_123")).toBe("ALREADY_UPPER_123")
+    expect(text.toLower("Hello_World_123")).toBe("hello_world_123")
+    expect(text.toUpper("Hello_World_123")).toBe("HELLO_WORLD_123")
+    expect(text.caseFold("Hello_World_123")).toBe("hello_world_123")
+
+    const longMixed = "AbCd".repeat(400)
+    expect(text.toLower(longMixed)).toBe("abcd".repeat(400))
+    expect(text.toUpper(longMixed)).toBe("ABCD".repeat(400))
+    expect(text.caseFold(longMixed)).toBe("abcd".repeat(400))
+
+    expect(text.toLower("こんにちは")).toBe("こんにちは")
+    expect(text.toUpper("こんにちは_World")).toBe("こんにちは_WORLD")
+    expect(text.caseFold("こんにちは_Straße")).toBe("こんにちは_strasse")
+    expect(text.toLower("\u{10400}A")).toBe("\u{10428}a")
+    expect(text.toUpper("\u{10428}a")).toBe("\u{10400}A")
+    expect(text.toLower("ΟΣ ΟΣΑ Σ")).toBe("ος οσα σ")
+  })
 })
