@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.42] - 2026-12-02
+
+### Changed
+
+- On the TS target, `std/json`'s `parse` and `stringify` now share a single `TextEncoder`, track parser paths in a mutable stack materialized only on `DuplicateJsonField`, scan whitespace/numbers/strings/escapes with `charCodeAt` and chunk slices instead of per-character RegExp and concatenation, and avoid intermediate `.map(...).join(",")` arrays (#1503, #1353).
+
 ## [0.62.41] - 2026-12-02
 
 ### Changed
