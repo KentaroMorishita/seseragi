@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.38] - 2026-12-01
+
+### Changed
+
+- On the TS target, `copySubstring` now detaches via UTF-8 encode/decode only when slicing a large input string (> 4096 UTF-16 code units) down to less than half its length, and `std/text`'s `lengthScalars`, `split`, `lines`, `words`, `trim`, `trimStart`, and `trimEnd` now scan UTF-16 code units directly with an ASCII whitespace fast path and backward end-trimming while retaining KMP matching for long separators (> 64 code units) (#1492, #1353).
+
 ## [0.62.37] - 2026-12-01
 
 ### Changed

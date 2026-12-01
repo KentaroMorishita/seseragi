@@ -1,6 +1,6 @@
 import type { Bytes } from "./bytes"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
-import { copySubstring } from "./text-core"
+import { copySubstring, detachString } from "./text-core"
 import { literalMatches } from "./text-search"
 import { fullFold, lowerCase, upperCase } from "./unicode-case"
 import { whitespace } from "./unicode-properties"
@@ -29,7 +29,14 @@ export const textSliceErrorEq = /* @__PURE__ */ Object.freeze({
 
 export function lengthScalars(text: string): number {
   let count = 0
-  for (const _scalar of text) count++
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index)
+    if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) index++
+    }
+    count++
+  }
   return count
 }
 
@@ -60,13 +67,40 @@ export const concat = (texts: ReadonlyArray<string>): string => texts.join("")
 export const join = (separator: string, texts: ReadonlyArray<string>): string =>
   texts.join(separator)
 
+function isWhitespaceUnit(unit: number): boolean {
+  if (unit <= 0x7f) return unit === 0x20 || (unit >= 0x09 && unit <= 0x0d)
+  return unit <= 0x3000 && whitespace(unit)
+}
+
 export function split(separator: string, text: string): ReadonlyArray<string> {
-  if (separator === "")
-    return Array.from(text, (scalar) =>
-      String.fromCodePoint(scalar.codePointAt(0)!)
-    )
+  if (separator.length === 0) {
+    const output: string[] = []
+    for (let index = 0; index < text.length; index++) {
+      const unit = text.charCodeAt(index)
+      if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length) {
+        const next = text.charCodeAt(index + 1)
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          output.push(text.slice(index, index + 2))
+          index++
+          continue
+        }
+      }
+      output.push(text[index]!)
+    }
+    return output
+  }
   const output: string[] = []
   let previous = 0
+  if (separator.length <= SHORT_NEEDLE_LIMIT) {
+    let index = text.indexOf(separator)
+    while (index >= 0) {
+      output.push(copySubstring(text, previous, index))
+      previous = index + separator.length
+      index = text.indexOf(separator, previous)
+    }
+    output.push(copySubstring(text, previous, text.length))
+    return output
+  }
   for (const index of literalMatches(separator, text)) {
     output.push(copySubstring(text, previous, index))
     previous = index + separator.length
@@ -78,21 +112,19 @@ export function split(separator: string, text: string): ReadonlyArray<string> {
 export function lines(text: string): ReadonlyArray<string> {
   const output: string[] = []
   let previous = 0
-  for (let index = 0; index < text.length; ) {
-    const point = text.codePointAt(index)!
-    let width = point > 0xffff ? 2 : 1
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index)
     if (
-      point === 0x0d ||
-      point === 0x0a ||
-      point === 0x85 ||
-      point === 0x2028 ||
-      point === 0x2029
+      unit === 0x0a ||
+      unit === 0x0d ||
+      unit === 0x85 ||
+      unit === 0x2028 ||
+      unit === 0x2029
     ) {
       output.push(copySubstring(text, previous, index))
-      if (point === 0x0d && text.charCodeAt(index + 1) === 0x0a) width++
-      previous = index + width
+      if (unit === 0x0d && text.charCodeAt(index + 1) === 0x0a) index++
+      previous = index + 1
     }
-    index += width
   }
   if (previous < text.length)
     output.push(copySubstring(text, previous, text.length))
@@ -101,50 +133,49 @@ export function lines(text: string): ReadonlyArray<string> {
 
 export function words(text: string): ReadonlyArray<string> {
   const output: string[] = []
-  let start = -1,
-    index = 0
-  for (const scalar of text) {
-    if (whitespace(scalar.codePointAt(0)!)) {
-      if (start >= 0) output.push(copySubstring(text, start, index))
-      start = -1
-    } else if (start < 0) start = index
-    index += scalar.length
+  let start = -1
+  for (let index = 0; index < text.length; index++) {
+    if (isWhitespaceUnit(text.charCodeAt(index))) {
+      if (start >= 0) {
+        output.push(copySubstring(text, start, index))
+        start = -1
+      }
+    } else if (start < 0) {
+      start = index
+    }
   }
-  if (start >= 0) output.push(copySubstring(text, start, index))
+  if (start >= 0) output.push(copySubstring(text, start, text.length))
   return output
 }
 
 export function trimStart(text: string): string {
   let start = 0
-  for (const scalar of text) {
-    if (!whitespace(scalar.codePointAt(0)!)) break
-    start += scalar.length
+  while (start < text.length && isWhitespaceUnit(text.charCodeAt(start))) {
+    start++
   }
   return copySubstring(text, start, text.length)
 }
 
 export function trimEnd(text: string): string {
-  let end = 0,
-    index = 0
-  for (const scalar of text) {
-    index += scalar.length
-    if (!whitespace(scalar.codePointAt(0)!)) end = index
+  let end = text.length
+  while (end > 0 && isWhitespaceUnit(text.charCodeAt(end - 1))) {
+    end--
   }
   return copySubstring(text, 0, end)
 }
 
 export function trim(text: string): string {
-  let start = -1,
-    end = 0,
-    index = 0
-  for (const scalar of text) {
-    if (!whitespace(scalar.codePointAt(0)!)) {
-      if (start < 0) start = index
-      end = index + scalar.length
-    }
-    index += scalar.length
+  let start = 0
+  const length = text.length
+  while (start < length && isWhitespaceUnit(text.charCodeAt(start))) {
+    start++
   }
-  return start < 0 ? "" : copySubstring(text, start, end)
+  if (start === length) return ""
+  let end = length
+  while (end > start && isWhitespaceUnit(text.charCodeAt(end - 1))) {
+    end--
+  }
+  return copySubstring(text, start, end)
 }
 
 const SHORT_NEEDLE_LIMIT = 64
@@ -153,7 +184,7 @@ const DETACH_SOURCE_THRESHOLD = 4096
 function detachIfShrunk(source: string, result: string): string {
   return source.length > DETACH_SOURCE_THRESHOLD &&
     result.length * 2 < source.length
-    ? copySubstring(result, 0, result.length)
+    ? detachString(result)
     : result
 }
 
