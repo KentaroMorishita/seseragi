@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.45] - 2026-12-02
+
+### Changed
+
+- On the native target, `Map`, `Set`, and `JsonObject` now store single-entry hash buckets inline as `V::Int` (promoting to `V::Array` only on hash collision and demoting back on removal), dispatch cached primitive `Eq`/`Hash` dictionaries (`Int`, `String`, `Bool`, `Char`, `Unit`) directly without dictionary lookups or curried closures, skip `Eq` dictionary lookups on empty buckets, use an ASCII fast path in `std/string::Hash`, pre-size `keys`/`values`/`entries` buffers, and avoid per-element vector allocations in `Set` binary operations (#1510, #816).
+
 ## [0.62.44] - 2026-12-02
 
 ### Changed

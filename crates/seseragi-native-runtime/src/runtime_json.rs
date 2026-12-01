@@ -236,7 +236,7 @@ fn native_json_object(entries: Vec<(String, V)>) -> V {
     let mut buckets = V::Unit;
     for (index, (name, value)) in entries.into_iter().enumerate() {
         let id = index as u64;
-        let hash = native_mix_hash(native_hash_scalars(name.chars()), seed);
+        let hash = native_mix_hash(native_hash_str(&name), seed);
         let entry = V::MapEntry(Shared::new(NativeMapEntry {
             key: V::string(name),
             value,
@@ -245,18 +245,7 @@ fn native_json_object(entries: Vec<(String, V)>) -> V {
             next: (index + 1 < count).then_some(id + 1),
         }));
         order = native_map_index_set(&order, id, entry);
-        let bucket_key = u64::from(hash);
-        let mut bucket = match native_map_index_get(&buckets, bucket_key) {
-            None => Vec::with_capacity(1),
-            Some(V::Array(ids)) => {
-                let mut cloned = Vec::with_capacity(ids.get().len() + 1);
-                cloned.extend(ids.get().iter().cloned());
-                cloned
-            }
-            _ => panic!("Rust ABI: Map bucket"),
-        };
-        bucket.push(V::Int(id as i64));
-        buckets = native_map_index_set(&buckets, bucket_key, V::Array(Shared::new(bucket)));
+        buckets = native_map_bucket_add(&buckets, hash, id);
     }
     V::adt(
         "std/json::JsonObject",

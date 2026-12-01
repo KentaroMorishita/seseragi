@@ -315,42 +315,180 @@ fn native_map_entry(values: &NativeMap, id: u64) -> &NativeMapEntry {
     };
     entry.get()
 }
-fn native_map_bucket(values: &NativeMap, hash: u32) -> &[V] {
-    match native_map_index_get(&values.buckets, u64::from(hash)) {
-        None => &[],
-        Some(V::Array(ids)) => ids.get(),
-        _ => panic!("Rust ABI: Map bucket"),
-    }
-}
 fn native_map_address(value: &V) -> u64 {
     let V::Int(value) = value else {
         panic!("Rust ABI: Map address")
     };
     u64::try_from(checked_int_value(*value)).expect("nonnegative Map address")
 }
-fn native_map_find(values: &NativeMap, key: &V, hash: u32, eq: &V) -> Option<u64> {
-    for id in native_map_bucket(values, hash) {
-        let id = native_map_address(id);
-        if eq
-            .apply(native_map_entry(values, id).key.clone())
-            .apply(key.clone())
-            .boolean()
-        {
-            return Some(id);
+fn native_map_bucket_add(buckets: &V, hash: u32, id: u64) -> V {
+    let bucket_key = u64::from(hash);
+    let next = match native_map_index_get(buckets, bucket_key) {
+        None => V::Int(id as i64),
+        Some(V::Int(existing)) => V::Array(Shared::new(vec![V::Int(*existing), V::Int(id as i64)])),
+        Some(V::Array(ids)) => {
+            let mut bucket = Vec::with_capacity(ids.get().len() + 1);
+            bucket.extend(ids.get().iter().cloned());
+            bucket.push(V::Int(id as i64));
+            V::Array(Shared::new(bucket))
         }
+        _ => panic!("Rust ABI: Map bucket"),
+    };
+    native_map_index_set(buckets, bucket_key, next)
+}
+fn native_map_bucket_remove(buckets: &V, hash: u32, id: u64) -> V {
+    let bucket_key = u64::from(hash);
+    match native_map_index_get(buckets, bucket_key) {
+        None => buckets.clone(),
+        Some(V::Int(existing)) => {
+            if native_map_address(&V::Int(*existing)) == id {
+                native_map_index_remove(buckets, bucket_key)
+            } else {
+                buckets.clone()
+            }
+        }
+        Some(V::Array(ids)) => {
+            let remaining: Vec<V> = ids
+                .get()
+                .iter()
+                .filter(|value| native_map_address(value) != id)
+                .cloned()
+                .collect();
+            if remaining.is_empty() {
+                native_map_index_remove(buckets, bucket_key)
+            } else if remaining.len() == 1 {
+                native_map_index_set(buckets, bucket_key, remaining[0].clone())
+            } else {
+                native_map_index_set(buckets, bucket_key, V::Array(Shared::new(remaining)))
+            }
+        }
+        _ => panic!("Rust ABI: Map bucket"),
+    }
+}
+fn native_map_primitive_eq(eq_dict: &V, left: &V, right: &V) -> Option<bool> {
+    let V::Dict(dict) = eq_dict else {
+        return None;
+    };
+    let id = dict.id();
+    let ids = PRIMITIVE_DICT_IDS.with(Cell::get);
+    if id == ids.int_eq {
+        let (V::Int(l), V::Int(r)) = (left, right) else {
+            panic!("Rust ABI: Eq<Int> requires Int")
+        };
+        return Some(l == r);
+    }
+    if id == ids.string_eq {
+        let (V::Text(l), V::Text(r)) = (left, right) else {
+            panic!("Rust ABI: Eq<String> requires String")
+        };
+        return Some(l.get() == r.get());
+    }
+    if id == ids.bool_eq {
+        let (V::Bool(l), V::Bool(r)) = (left, right) else {
+            panic!("Rust ABI: Eq<Bool> requires Bool")
+        };
+        return Some(l == r);
+    }
+    if id == ids.char_eq {
+        let (V::Char(l), V::Char(r)) = (left, right) else {
+            panic!("Rust ABI: expected Char")
+        };
+        return Some(l == r);
+    }
+    if id == ids.unit_eq {
+        let (V::Unit, V::Unit) = (left, right) else {
+            panic!("Rust ABI: Eq<Unit> requires Unit")
+        };
+        return Some(true);
     }
     None
 }
-fn native_map_key_hash(values: &NativeMap, key: &V, dictionaries: &[V]) -> (V, u32) {
+fn native_map_find(values: &NativeMap, key: &V, hash: u32, eq_dict: &V) -> Option<u64> {
+    let bucket = native_map_index_get(&values.buckets, u64::from(hash))?;
+    match bucket {
+        V::Int(raw_id) => {
+            let id = native_map_address(&V::Int(*raw_id));
+            let entry_key = &native_map_entry(values, id).key;
+            let equal = match native_map_primitive_eq(eq_dict, entry_key, key) {
+                Some(result) => result,
+                None => eq_dict
+                    .field("eq")
+                    .apply(entry_key.clone())
+                    .apply(key.clone())
+                    .boolean(),
+            };
+            equal.then_some(id)
+        }
+        V::Array(ids) => {
+            let mut eq_fn = None;
+            for raw_id in ids.get() {
+                let id = native_map_address(raw_id);
+                let entry_key = &native_map_entry(values, id).key;
+                let equal = match native_map_primitive_eq(eq_dict, entry_key, key) {
+                    Some(result) => result,
+                    None => {
+                        let eq = eq_fn.get_or_insert_with(|| eq_dict.field("eq"));
+                        eq.apply(entry_key.clone()).apply(key.clone()).boolean()
+                    }
+                };
+                if equal {
+                    return Some(id);
+                }
+            }
+            None
+        }
+        _ => panic!("Rust ABI: Map bucket"),
+    }
+}
+fn native_map_hash(values: &NativeMap, key: &V, dictionaries: &[V]) -> u32 {
     assert_eq!(dictionaries.len(), 2, "Rust ABI: Map requires Eq/Hash");
-    let hash = dictionaries[1].field("hash").apply(key.clone());
-    let V::Int(hash) = hash else {
-        panic!("Rust ABI: Hash result must be Int")
+    let raw_hash = if let V::Dict(dict) = &dictionaries[1] {
+        let id = dict.id();
+        let ids = PRIMITIVE_DICT_IDS.with(Cell::get);
+        if id == ids.int_hash {
+            match key {
+                V::Int(value) => checked_int_value(*value),
+                _ => panic!("Rust ABI: Hash<Int> requires Int"),
+            }
+        } else if id == ids.string_hash {
+            match key {
+                V::Text(value) => native_hash_str(value.get()),
+                _ => panic!("Rust ABI: Hash<String> requires String"),
+            }
+        } else if id == ids.bool_hash {
+            match key {
+                V::Bool(value) => i64::from(*value),
+                _ => panic!("Rust ABI: Hash<Bool> requires Bool"),
+            }
+        } else if id == ids.char_hash {
+            match key {
+                V::Char(value) => native_hash_scalars(std::iter::once(*value)),
+                _ => panic!("Rust ABI: Hash<Char> requires Char"),
+            }
+        } else if id == ids.unit_hash {
+            match key {
+                V::Unit => 0,
+                _ => panic!("Rust ABI: Hash<Unit> requires Unit"),
+            }
+        } else {
+            let hash = dictionaries[1].field("hash").apply(key.clone());
+            let V::Int(hash) = hash else {
+                panic!("Rust ABI: Hash result must be Int")
+            };
+            hash
+        }
+    } else {
+        let hash = dictionaries[1].field("hash").apply(key.clone());
+        let V::Int(hash) = hash else {
+            panic!("Rust ABI: Hash result must be Int")
+        };
+        hash
     };
-    (
-        dictionaries[0].field("eq"),
-        native_mix_hash(hash, values.seed),
-    )
+    native_mix_hash(raw_hash, values.seed)
+}
+fn native_map_contains_key(values: &NativeMap, dictionaries: &[V], key: &V) -> bool {
+    let hash = native_map_hash(values, key, dictionaries);
+    native_map_find(values, key, hash, &dictionaries[0]).is_some()
 }
 fn native_map_append(values: &NativeMap, key: V, value: V, hash: u32) -> V {
     let id = native_map_index_vacant(&values.order);
@@ -371,13 +509,7 @@ fn native_map_append(values: &NativeMap, key: V, value: V, hash: u32) -> V {
             next: None,
         })),
     );
-    let mut bucket = native_map_bucket(values, hash).to_vec();
-    bucket.push(V::Int(id as i64));
-    let buckets = native_map_index_set(
-        &values.buckets,
-        u64::from(hash),
-        V::Array(Shared::new(bucket)),
-    );
+    let buckets = native_map_bucket_add(&values.buckets, hash, id);
     V::Map(Shared::new(NativeMap {
         seed: values.seed,
         buckets,
@@ -408,8 +540,8 @@ fn native_map_upsert(
     key: &V,
     update: impl FnOnce(Option<&V>) -> V,
 ) -> V {
-    let (eq, hash) = native_map_key_hash(values, key, dictionaries);
-    let found = native_map_find(values, key, hash, &eq);
+    let hash = native_map_hash(values, key, dictionaries);
+    let found = native_map_find(values, key, hash, &dictionaries[0]);
     let value = update(found.map(|id| &native_map_entry(values, id).value));
     match found {
         Some(id) => native_map_replace(values, id, value),
@@ -452,7 +584,12 @@ fn native_map_select(values: &NativeMap, mut keep: impl FnMut(&V, &V) -> bool) -
     }
     let mut buckets = V::Unit;
     for (hash, ids) in bucket_entries {
-        buckets = native_map_index_set(&buckets, u64::from(hash), V::Array(Shared::new(ids)));
+        let bucket = if ids.len() == 1 {
+            ids[0].clone()
+        } else {
+            V::Array(Shared::new(ids))
+        };
+        buckets = native_map_index_set(&buckets, u64::from(hash), bucket);
     }
     V::Map(Shared::new(NativeMap {
         seed: values.seed,
@@ -474,7 +611,7 @@ pub fn native_map_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>)
             .try_into()
             .unwrap_or_else(|_| panic!("Rust ABI: Map singleton arity"));
         let empty = NativeMap::empty(native_process_hash_seed());
-        let (_, hash) = native_map_key_hash(&empty, &key, &dictionaries);
+        let hash = native_map_hash(&empty, &key, &dictionaries);
         return native_map_append(&empty, key, value, hash);
     }
     let values = native_map_value(arguments.last().expect("Rust ABI: Map source arity"));
@@ -515,8 +652,8 @@ pub fn native_map_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>)
             }))
         }
         "std/map::get" | "std/map::containsKey" => {
-            let (eq, hash) = native_map_key_hash(values, &arguments[0], &dictionaries);
-            let found = native_map_find(values, &arguments[0], hash, &eq);
+            let hash = native_map_hash(values, &arguments[0], &dictionaries);
+            let found = native_map_find(values, &arguments[0], hash, &dictionaries[0]);
             if name == "std/map::containsKey" {
                 return V::Bool(found.is_some());
             }
@@ -584,8 +721,8 @@ pub fn native_map_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>)
             result
         }
         "std/map::remove" => {
-            let (eq, hash) = native_map_key_hash(values, &arguments[0], &dictionaries);
-            let Some(id) = native_map_find(values, &arguments[0], hash, &eq) else {
+            let hash = native_map_hash(values, &arguments[0], &dictionaries);
+            let Some(id) = native_map_find(values, &arguments[0], hash, &dictionaries[0]) else {
                 return arguments[1].clone();
             };
             let entry = native_map_entry(values, id);
@@ -600,20 +737,7 @@ pub fn native_map_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>)
                 value.previous = entry.previous;
                 order = native_map_index_set(&order, next, V::MapEntry(Shared::new(value)));
             }
-            let bucket: Vec<_> = native_map_bucket(values, entry.hash)
-                .iter()
-                .filter(|value| native_map_address(value) != id)
-                .cloned()
-                .collect();
-            let buckets = if bucket.is_empty() {
-                native_map_index_remove(&values.buckets, u64::from(entry.hash))
-            } else {
-                native_map_index_set(
-                    &values.buckets,
-                    u64::from(entry.hash),
-                    V::Array(Shared::new(bucket)),
-                )
-            };
+            let buckets = native_map_bucket_remove(&values.buckets, entry.hash, id);
             V::Map(Shared::new(NativeMap {
                 seed: values.seed,
                 buckets,
@@ -632,11 +756,12 @@ pub fn native_map_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>)
         }
         "std/map::keys" | "std/map::values" | "std/map::entries" => {
             assert!(dictionaries.is_empty());
-            let mut output = Vec::new();
+            let expected = native_map_index_size(&values.order);
+            let mut output = Vec::with_capacity(expected as usize);
             let mut id = values.first;
             while let Some(current) = id {
                 assert!(
-                    (output.len() as u64) < native_map_index_size(&values.order),
+                    (output.len() as u64) < expected,
                     "Rust ABI: cyclic Map order"
                 );
                 let entry = native_map_entry(values, current);
@@ -1371,6 +1496,95 @@ mod map_tests {
         );
         assert!(events().is_empty());
         drop((d, first, values));
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn inline_single_entry_buckets_and_primitive_dict_fast_paths_work_across_clear_dictionaries() {
+        clear_dictionaries();
+        enable_cycle_collection();
+        // Verify inline V::Int -> V::Array collision promotion -> V::Int demotion -> empty.
+        let d = dictionaries();
+        let m1 = native_map_operation("std/map::singleton", d.clone(), vec![V::Int(1), V::Int(10)]);
+        let h1 = native_map_hash(native_map_value(&m1), &V::Int(1), &d);
+        assert!(matches!(
+            native_map_index_get(&native_map_value(&m1).buckets, u64::from(h1)),
+            Some(V::Int(0))
+        ));
+        let m2 = native_map_operation(
+            "std/map::insert",
+            d.clone(),
+            vec![V::Int(3), V::Int(30), m1.clone()],
+        );
+        assert!(matches!(
+            native_map_index_get(&native_map_value(&m2).buckets, u64::from(h1)),
+            Some(V::Array(ids)) if ids.get().len() == 2
+        ));
+        let m3 = native_map_operation("std/map::remove", d.clone(), vec![V::Int(1), m2.clone()]);
+        assert!(matches!(
+            native_map_index_get(&native_map_value(&m3).buckets, u64::from(h1)),
+            Some(V::Int(1))
+        ));
+        let m4 = native_map_operation("std/map::remove", d.clone(), vec![V::Int(3), m3.clone()]);
+        assert!(native_map_index_get(&native_map_value(&m4).buckets, u64::from(h1)).is_none());
+        drop((d, m1, m2, m3, m4));
+
+        // Verify primitive Eq/Hash fast paths before and after clear_dictionaries().
+        for _ in 0..2 {
+            let int_d = vec![
+                native_operator_dictionary("std/int::Eq"),
+                native_hash_dictionary("std/int::Hash"),
+            ];
+            let str_d = vec![
+                native_operator_dictionary("std/string::Eq"),
+                native_hash_dictionary("std/string::Hash"),
+            ];
+            let im = native_map_operation("std/map::empty", vec![], vec![V::Unit]);
+            let im = native_map_operation(
+                "std/map::insert",
+                int_d.clone(),
+                vec![V::Int(7), V::Int(70), im],
+            );
+            assert_eq!(
+                native_map_operation("std/map::get", int_d.clone(), vec![V::Int(7), im.clone()])
+                    .payload()
+                    .render(),
+                "70"
+            );
+            let sm = native_map_operation("std/map::empty", vec![], vec![V::Unit]);
+            let sm = native_map_operation(
+                "std/map::insert",
+                str_d.clone(),
+                vec![V::text("ascii"), V::Int(1), sm],
+            );
+            let sm = native_map_operation(
+                "std/map::insert",
+                str_d.clone(),
+                vec![V::text("雫🙂"), V::Int(2), sm],
+            );
+            assert_eq!(
+                native_map_operation(
+                    "std/map::get",
+                    str_d.clone(),
+                    vec![V::text("ascii"), sm.clone()]
+                )
+                .payload()
+                .render(),
+                "1"
+            );
+            assert_eq!(
+                native_map_operation(
+                    "std/map::get",
+                    str_d.clone(),
+                    vec![V::text("雫🙂"), sm.clone()]
+                )
+                .payload()
+                .render(),
+                "2"
+            );
+            drop((int_d, str_d, im, sm));
+            clear_dictionaries();
+        }
         assert_eq!(LIVE.with(Cell::get), 0);
     }
 }
