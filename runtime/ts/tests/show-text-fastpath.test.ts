@@ -192,4 +192,42 @@ describe("text lengthBytes, contains, replace, and replaceAll fast paths", () =>
     expect(text.replace("a".repeat(5000), "", bigText)).toBe("END")
     expect(text.replaceAll("a", "", bigText)).toBe("END")
   })
+
+  test("lengthScalars, split, lines, words, and trim handle ASCII, Unicode, and long inputs", () => {
+    expect(text.lengthScalars("")).toBe(0)
+    expect(text.lengthScalars("Aéあ👍")).toBe(4)
+    expect(text.lengthScalars("\ud800a\udc00")).toBe(3)
+
+    expect(text.split(",", "a,👍,b")).toEqual(["a", "👍", "b"])
+    expect(text.split("", "a👍b")).toEqual(["a", "👍", "b"])
+    expect(text.split("aa", "aaaaa")).toEqual(["", "", "a"])
+    const longSep = "a".repeat(80)
+    expect(text.split(longSep, `x${longSep}y${longSep}z`)).toEqual([
+      "x",
+      "y",
+      "z",
+    ])
+
+    expect(text.lines("a👍\r\nb\rc\nd\u0085e\u2028f\u2029g")).toEqual([
+      "a👍",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+      "g",
+    ])
+    expect(text.words(" \t\u0085👍\u3000世界\ufeff \r\n")).toEqual([
+      "👍",
+      "世界\ufeff",
+    ])
+    expect(text.trim(" \u0085\u3000👍\u2003")).toBe("👍")
+    expect(text.trimStart("\u0085\u3000a ")).toBe("a ")
+    expect(text.trimEnd(" a\u3000\u0085")).toBe(" a")
+    expect(text.trim(" \t\r\n\u3000")).toBe("")
+
+    const padded = `${" ".repeat(5000)}ok${" ".repeat(5000)}`
+    expect(text.trim(padded)).toBe("ok")
+    expect(text.words(padded)).toEqual(["ok"])
+  })
 })
