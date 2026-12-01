@@ -43,6 +43,8 @@ mod environment;
 mod equality;
 mod filesystem;
 mod floats;
+mod foreign;
+pub(crate) use foreign::member_symbols as foreign_member_symbols;
 mod hashing;
 mod html;
 mod html_flow;
@@ -215,9 +217,6 @@ fn emit_body(
     options: &crate::RustTargetOptions,
     tests: Option<(&[(String, String)], bool)>,
 ) -> Result<RustArtifact> {
-    if !module.foreign_modules.is_empty() {
-        return Err("Rust backend: foreign modules are unsupported".into());
-    }
     let mut backend = Backend::new(
         module,
         owners,
@@ -1134,6 +1133,8 @@ impl<'a> Backend<'a> {
                 body = Self::closure(&names[i], &body, &names[..i].iter().cloned().collect());
             }
             Ok(body)
+        } else if let Some(error) = self.foreign_member_error(name) {
+            Err(error)
         } else {
             Err(format!("Rust backend: unsupported reference {name}").into())
         }
