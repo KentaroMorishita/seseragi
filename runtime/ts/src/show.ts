@@ -239,28 +239,32 @@ export function renderDebug<Value>(
 }
 
 function defineShow<Value>(
-  document: (value: Value) => RenderDocument
+  document: (value: Value) => RenderDocument,
+  compact?: (value: Value) => string
 ): Show<Value> {
   const boundedDocument = (value: Value): RenderDocument =>
-    withDisplayDepth(() => document(value), depthLimitDocument)
+    callWithDisplayDepth(document, value, depthLimitDocument)
   return Object.freeze({
     document: boundedDocument,
-    show(value: Value): string {
-      return renderDocument(boundedDocument(value))
-    },
+    show:
+      compact === undefined
+        ? (value: Value): string => renderDocument(boundedDocument(value))
+        : (value: Value): string => callWithDisplayDepth(compact, value, "…"),
   })
 }
 
 function defineDebug<Value>(
-  document: (value: Value) => RenderDocument
+  document: (value: Value) => RenderDocument,
+  compact?: (value: Value) => string
 ): Debug<Value> {
   const boundedDocument = (value: Value): RenderDocument =>
-    withDisplayDepth(() => document(value), depthLimitDocument)
+    callWithDisplayDepth(document, value, depthLimitDocument)
   return Object.freeze({
     document: boundedDocument,
-    debug(value: Value): string {
-      return renderDocument(boundedDocument(value))
-    },
+    debug:
+      compact === undefined
+        ? (value: Value): string => renderDocument(boundedDocument(value))
+        : (value: Value): string => callWithDisplayDepth(compact, value, "…"),
   })
 }
 
@@ -294,18 +298,21 @@ export function boundedDebug<Value>(
 }
 
 /** String Show is identity: user-facing output does not add quotes. */
-export const stringShow = /* @__PURE__ */ defineShow((value: string) =>
-  text(value)
+export const stringShow = /* @__PURE__ */ defineShow(
+  (value: string) => text(value),
+  (value: string) => value
 )
 
 /** Int Show uses the canonical signed base-10 spelling without separators. */
-export const intShow = /* @__PURE__ */ defineShow((value: number) =>
-  numberDocument(value.toString(10))
+export const intShow = /* @__PURE__ */ defineShow(
+  (value: number) => numberDocument(value.toString(10)),
+  (value: number) => value.toString(10)
 )
 
 /** Int Debug uses the same canonical spelling as Show. */
-export const intDebug = /* @__PURE__ */ defineDebug((value: number) =>
-  numberDocument(value.toString(10))
+export const intDebug = /* @__PURE__ */ defineDebug(
+  (value: number) => numberDocument(value.toString(10)),
+  (value: number) => value.toString(10)
 )
 
 /** The standard Int parse error keeps its constructor and field order. */
@@ -330,13 +337,15 @@ export const intParseErrorShow = /* @__PURE__ */ defineShow(
 )
 
 /** BigInt Show uses the canonical signed base-10 spelling. */
-export const bigIntShow = /* @__PURE__ */ defineShow((value: SeseragiBigInt) =>
-  numberDocument(value.toString(10))
+export const bigIntShow = /* @__PURE__ */ defineShow(
+  (value: SeseragiBigInt) => numberDocument(value.toString(10)),
+  (value: SeseragiBigInt) => value.toString(10)
 )
 
 /** BigInt Debug deliberately matches its canonical Show spelling. */
 export const bigIntDebug = /* @__PURE__ */ defineDebug(
-  (value: SeseragiBigInt) => numberDocument(value.toString(10))
+  (value: SeseragiBigInt) => numberDocument(value.toString(10)),
+  (value: SeseragiBigInt) => value.toString(10)
 )
 
 function bigIntParseErrorDocument(error: BigIntParseError): RenderDocument {
@@ -434,12 +443,14 @@ export const decimalConversionErrorDebug = /* @__PURE__ */ defineDebug(
  * Float display is the shortest decimal spelling that round-trips to the same
  * binary64 value while retaining an unambiguous Float spelling.
  */
-export const floatShow = /* @__PURE__ */ defineShow((value: number) =>
-  numberDocument(canonicalFloat(value))
+export const floatShow = /* @__PURE__ */ defineShow(
+  (value: number) => numberDocument(canonicalFloat(value)),
+  canonicalFloat
 )
 
-export const floatDebug = /* @__PURE__ */ defineDebug((value: number) =>
-  numberDocument(canonicalFloat(value))
+export const floatDebug = /* @__PURE__ */ defineDebug(
+  (value: number) => numberDocument(canonicalFloat(value)),
+  canonicalFloat
 )
 
 /**
@@ -455,105 +466,188 @@ export const neverDebug = /* @__PURE__ */ defineDebug((value: never) =>
 )
 
 /** Bool uses Seseragi's canonical constructor spelling. */
-export const boolShow = /* @__PURE__ */ defineShow((value: boolean) =>
-  text(value ? "True" : "False")
+export const boolShow = /* @__PURE__ */ defineShow(
+  (value: boolean) => text(value ? "True" : "False"),
+  (value: boolean) => (value ? "True" : "False")
 )
 
-export const boolDebug = /* @__PURE__ */ defineDebug((value: boolean) =>
-  text(value ? "True" : "False")
+export const boolDebug = /* @__PURE__ */ defineDebug(
+  (value: boolean) => text(value ? "True" : "False"),
+  (value: boolean) => (value ? "True" : "False")
 )
 
 /** Unit has one source-level spelling in both user and developer output. */
-export const unitShow = /* @__PURE__ */ defineShow((_value: undefined) =>
-  text("()")
+export const unitShow = /* @__PURE__ */ defineShow(
+  (_value: undefined) => text("()"),
+  () => "()"
 )
 
-export const unitDebug = /* @__PURE__ */ defineDebug((_value: undefined) =>
-  text("()")
+export const unitDebug = /* @__PURE__ */ defineDebug(
+  (_value: undefined) => text("()"),
+  () => "()"
 )
 
 /** Char Show emits the scalar; Char Debug emits a quoted, escaped literal. */
-export const charShow = /* @__PURE__ */ defineShow((value: string) =>
-  text(requireScalar(value))
+export const charShow = /* @__PURE__ */ defineShow(
+  (value: string) => text(requireScalar(value)),
+  requireScalar
 )
 
-export const charDebug = /* @__PURE__ */ defineDebug((value: string) =>
-  text(`'${escapeCharacter(requireScalar(value), "'")}'`)
+export const charDebug = /* @__PURE__ */ defineDebug(
+  (value: string) => text(`'${escapeCharacter(requireScalar(value), "'")}'`),
+  (value: string) => `'${escapeCharacter(requireScalar(value), "'")}'`
 )
 
 /** String Debug is a quoted Seseragi literal with deterministic escapes. */
-export const stringDebug = /* @__PURE__ */ defineDebug((value: string) =>
-  text(`"${escapeText(value, '"')}"`)
+export const stringDebug = /* @__PURE__ */ defineDebug(
+  (value: string) => text(`"${escapeText(value, '"')}"`),
+  (value: string) => `"${escapeText(value, '"')}"`
 )
 
 /** Ordered, recursively composed display dictionaries for standard containers. */
 export function arrayShow<Value>(
   element: ShowEvidence<Value>
 ): Show<ReadonlyArray<Value>> {
-  return defineShow((values) =>
-    delimited(
-      "[",
-      values.map((value) => showDocument(element, value)),
-      "]"
-    )
+  const instance = element as Show<Value>
+  return defineShow(
+    (values) =>
+      delimited(
+        "[",
+        values.map((value) => showDocument(element, value)),
+        "]"
+      ),
+    (values) => {
+      const length = values.length
+      if (length === 0) {
+        return "[]"
+      }
+      let output = `[${instance.show(values[0]!)}`
+      for (let index = 1; index < length; index += 1) {
+        output += `, ${instance.show(values[index]!)}`
+      }
+      return `${output}]`
+    }
   )
 }
 
 export function arrayDebug<Value>(
   element: DebugEvidence<Value>
 ): Debug<ReadonlyArray<Value>> {
-  return defineDebug((values) =>
-    delimited(
-      "[",
-      values.map((value) => debugDocument(element, value)),
-      "]"
-    )
+  const instance = element as Debug<Value>
+  return defineDebug(
+    (values) =>
+      delimited(
+        "[",
+        values.map((value) => debugDocument(element, value)),
+        "]"
+      ),
+    (values) => {
+      const length = values.length
+      if (length === 0) {
+        return "[]"
+      }
+      let output = `[${instance.debug(values[0]!)}`
+      for (let index = 1; index < length; index += 1) {
+        output += `, ${instance.debug(values[index]!)}`
+      }
+      return `${output}]`
+    }
   )
 }
 
 export function listShow<Value>(
   element: ShowEvidence<Value>
 ): Show<List<Value>> {
-  return defineShow((values) =>
-    delimited("`[", listDocuments(values, element, showDocument), "]")
+  const instance = element as Show<Value>
+  return defineShow(
+    (values) =>
+      delimited("`[", listDocuments(values, element, showDocument), "]"),
+    (values) => {
+      if (values.tag !== "Cons") {
+        return "`[]"
+      }
+      let output = `\`[${instance.show(values.head)}`
+      let cursor = values.tail
+      while (cursor.tag === "Cons") {
+        output += `, ${instance.show(cursor.head)}`
+        cursor = cursor.tail
+      }
+      return `${output}]`
+    }
   )
 }
 
 export function listDebug<Value>(
   element: DebugEvidence<Value>
 ): Debug<List<Value>> {
-  return defineDebug((values) =>
-    delimited("`[", listDocuments(values, element, debugDocument), "]")
+  const instance = element as Debug<Value>
+  return defineDebug(
+    (values) =>
+      delimited("`[", listDocuments(values, element, debugDocument), "]"),
+    (values) => {
+      if (values.tag !== "Cons") {
+        return "`[]"
+      }
+      let output = `\`[${instance.debug(values.head)}`
+      let cursor = values.tail
+      while (cursor.tag === "Cons") {
+        output += `, ${instance.debug(cursor.head)}`
+        cursor = cursor.tail
+      }
+      return `${output}]`
+    }
   )
 }
 
 export function nonEmptyListShow<Value>(
   element: ShowEvidence<Value>
 ): Show<NonEmptyList<Value>> {
-  return defineShow((values) =>
-    delimited(
-      "`[",
-      [
-        showDocument(element, values.head),
-        ...listDocuments(values.tail, element, showDocument),
-      ],
-      "]"
-    )
+  const instance = element as Show<Value>
+  return defineShow(
+    (values) =>
+      delimited(
+        "`[",
+        [
+          showDocument(element, values.head),
+          ...listDocuments(values.tail, element, showDocument),
+        ],
+        "]"
+      ),
+    (values) => {
+      let output = `\`[${instance.show(values.head)}`
+      let cursor = values.tail
+      while (cursor.tag === "Cons") {
+        output += `, ${instance.show(cursor.head)}`
+        cursor = cursor.tail
+      }
+      return `${output}]`
+    }
   )
 }
 
 export function nonEmptyListDebug<Value>(
   element: DebugEvidence<Value>
 ): Debug<NonEmptyList<Value>> {
-  return defineDebug((values) =>
-    delimited(
-      "`[",
-      [
-        debugDocument(element, values.head),
-        ...listDocuments(values.tail, element, debugDocument),
-      ],
-      "]"
-    )
+  const instance = element as Debug<Value>
+  return defineDebug(
+    (values) =>
+      delimited(
+        "`[",
+        [
+          debugDocument(element, values.head),
+          ...listDocuments(values.tail, element, debugDocument),
+        ],
+        "]"
+      ),
+    (values) => {
+      let output = `\`[${instance.debug(values.head)}`
+      let cursor = values.tail
+      while (cursor.tag === "Cons") {
+        output += `, ${instance.debug(cursor.head)}`
+        cursor = cursor.tail
+      }
+      return `${output}]`
+    }
   )
 }
 
@@ -1826,6 +1920,22 @@ function showDocument<Value>(
     instance.document?.(value) ??
     textDocument(instance.show(value), groupedText(instance, value))
   )
+}
+
+function callWithDisplayDepth<Value, Result>(
+  render: (value: Value) => Result,
+  value: Value,
+  fallback: Result
+): Result {
+  if (displayDepth >= displayDepthLimit) {
+    return fallback
+  }
+  displayDepth += 1
+  try {
+    return render(value)
+  } finally {
+    displayDepth -= 1
+  }
 }
 
 function withDisplayDepth<Value>(render: () => Value, fallback: Value): Value {

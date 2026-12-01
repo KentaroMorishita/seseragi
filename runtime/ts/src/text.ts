@@ -1,6 +1,6 @@
 import type { Bytes } from "./bytes"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
-import { copySubstring, utf8Width } from "./text-core"
+import { copySubstring } from "./text-core"
 import { literalMatches } from "./text-search"
 import { fullFold, lowerCase, upperCase } from "./unicode-case"
 import { whitespace } from "./unicode-properties"
@@ -35,7 +35,24 @@ export function lengthScalars(text: string): number {
 
 export function lengthBytes(text: string): number {
   let count = 0
-  for (const scalar of text) count += utf8Width(scalar.codePointAt(0)!)
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index)
+    if (unit <= 0x7f) {
+      count += 1
+    } else if (unit <= 0x7ff) {
+      count += 2
+    } else if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length) {
+      const next = text.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        count += 4
+        index++
+      } else {
+        count += 3
+      }
+    } else {
+      count += 3
+    }
+  }
   return count
 }
 
@@ -130,25 +147,41 @@ export function trim(text: string): string {
   return start < 0 ? "" : copySubstring(text, start, end)
 }
 
+const SHORT_NEEDLE_LIMIT = 64
+const DETACH_SOURCE_THRESHOLD = 4096
+
+function detachIfShrunk(source: string, result: string): string {
+  return source.length > DETACH_SOURCE_THRESHOLD &&
+    result.length * 2 < source.length
+    ? copySubstring(result, 0, result.length)
+    : result
+}
+
 export const startsWith = (prefix: string, text: string): boolean =>
   text.startsWith(prefix)
 export const endsWith = (suffix: string, text: string): boolean =>
   text.endsWith(suffix)
-export const contains = (needle: string, text: string): boolean =>
-  !literalMatches(needle, text).next().done
+export function contains(needle: string, text: string): boolean {
+  if (needle.length <= SHORT_NEEDLE_LIMIT) return text.includes(needle)
+  return !literalMatches(needle, text).next().done
+}
 
 export function replace(
   needle: string,
   replacement: string,
   text: string
 ): string {
-  const found = literalMatches(needle, text).next()
-  if (found.done) return text
-  return [
-    copySubstring(text, 0, found.value),
-    replacement,
-    copySubstring(text, found.value + needle.length, text.length),
-  ].join("")
+  if (needle.length === 0) return replacement + text
+  const index =
+    needle.length <= SHORT_NEEDLE_LIMIT
+      ? text.indexOf(needle)
+      : (literalMatches(needle, text).next().value ?? -1)
+  if (index < 0) return text
+  const tailStart = index + needle.length
+  return detachIfShrunk(
+    text,
+    text.slice(0, index) + replacement + text.slice(tailStart)
+  )
 }
 
 export function replaceAll(
@@ -156,6 +189,19 @@ export function replaceAll(
   replacement: string,
   text: string
 ): string {
+  if (needle.length > 0 && needle.length <= SHORT_NEEDLE_LIMIT) {
+    let index = text.indexOf(needle)
+    if (index < 0) return text
+    let output = ""
+    let previous = 0
+    while (index >= 0) {
+      output += text.slice(previous, index) + replacement
+      previous = index + needle.length
+      index = text.indexOf(needle, previous)
+    }
+    output += text.slice(previous)
+    return detachIfShrunk(text, output)
+  }
   const output: string[] = []
   let previous = 0
   for (const index of literalMatches(needle, text)) {
