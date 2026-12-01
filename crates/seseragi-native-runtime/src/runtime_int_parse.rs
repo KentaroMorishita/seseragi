@@ -72,16 +72,20 @@ fn native_format_int(value: i64, radix: i64) -> String {
     }
     let mut magnitude = value.unsigned_abs();
     let radix = radix as u64;
-    let mut digits = Vec::new();
+    let mut buf = [0_u8; 64];
+    let mut pos = buf.len();
     while magnitude != 0 {
-        digits.push(b"0123456789abcdefghijklmnopqrstuvwxyz"[(magnitude % radix) as usize]);
+        pos -= 1;
+        buf[pos] = b"0123456789abcdefghijklmnopqrstuvwxyz"[(magnitude % radix) as usize];
         magnitude /= radix;
     }
     if value < 0 {
-        digits.push(b'-');
+        pos -= 1;
+        buf[pos] = b'-';
     }
-    digits.reverse();
-    String::from_utf8(digits).expect("ASCII Int digits")
+    std::str::from_utf8(&buf[pos..])
+        .expect("ASCII Int digits")
+        .to_owned()
 }
 
 fn native_int_parse_operation(name: &str, arguments: Vec<V>) -> V {
@@ -95,7 +99,7 @@ fn native_int_parse_operation(name: &str, arguments: Vec<V>) -> V {
         }
         ("std/int::minValue", [V::Unit]) => V::Int(-9_007_199_254_740_991),
         ("std/int::maxValue", [V::Unit]) => V::Int(9_007_199_254_740_991),
-        ("std/int::format", [V::Int(value)]) => V::text(&native_format_int(*value, 10)),
+        ("std/int::format", [V::Int(value)]) => V::string(native_format_int(*value, 10)),
         ("std/int::formatRadix", [V::Int(radix), V::Int(value)]) => {
             if !(2..=36).contains(radix) {
                 native_left(native_int_parse_error(
@@ -103,7 +107,7 @@ fn native_int_parse_operation(name: &str, arguments: Vec<V>) -> V {
                     V::Int(*radix),
                 ))
             } else {
-                native_right(V::text(&native_format_int(*value, *radix)))
+                native_right(V::string(native_format_int(*value, *radix)))
             }
         }
         ("std/int::EmptyInt", []) => native_int_parse_error("std/int::EmptyInt", V::Unit),

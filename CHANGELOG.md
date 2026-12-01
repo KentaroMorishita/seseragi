@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.47] - 2026-12-02
+
+### Changed
+
+- On the native target, `std/int::format`, `std/int::formatRadix`, `std/float::format`, `Show<Float>`, `Debug<Float>`, and JSON number formatting now format digits through stack buffers without intermediate `Vec`/`String`/`"0".repeat` allocations, wrap owned strings with `V::string`, and write directly into shared `Show`/`Debug`/`JSON` output buffers via `native_float_format_into` and `native_number_text_into` (#1514, #816).
+
 ## [0.62.46] - 2026-12-02
 
 ### Changed
