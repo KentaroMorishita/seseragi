@@ -19,7 +19,7 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
         }
         "std/text::decodeUtf8Lossy" => {
             assert_eq!(arguments.len(), 1, "Rust ABI: text.decodeUtf8Lossy arity");
-            V::text(&String::from_utf8_lossy(native_bytes(&arguments[0])))
+            V::string(String::from_utf8_lossy(native_bytes(&arguments[0])).into_owned())
         }
         "std/text::isEmpty" => {
             assert_eq!(arguments.len(), 1, "Rust ABI: text.isEmpty arity");
@@ -27,13 +27,28 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
         }
         "std/text::toLower" | "std/text::toUpper" | "std/text::caseFold" => {
             assert_eq!(arguments.len(), 1, "Rust ABI: text casing arity");
-            V::text(&native_text_case(name, native_text(&arguments[0])))
+            let text = native_text(&arguments[0]);
+            if text.is_ascii() {
+                let unchanged = if name == "std/text::toUpper" {
+                    !text.bytes().any(|byte| byte.is_ascii_lowercase())
+                } else {
+                    !text.bytes().any(|byte| byte.is_ascii_uppercase())
+                };
+                if unchanged {
+                    return arguments[0].clone();
+                }
+            }
+            V::string(native_text_case(name, text))
         }
         "std/text::lengthScalars" | "std/text::lengthBytes" => {
             assert_eq!(arguments.len(), 1, "Rust ABI: text length arity");
             let text = native_text(&arguments[0]);
             checked_int(if name == "std/text::lengthScalars" {
-                text.chars().count() as i64
+                if text.is_ascii() {
+                    text.len() as i64
+                } else {
+                    text.chars().count() as i64
+                }
             } else {
                 text.len() as i64
             })
@@ -43,11 +58,16 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
             let V::Array(values) = &arguments[0] else {
                 panic!("Rust ABI: text.concat expected Array<String>")
             };
-            let mut output = String::new();
+            let total_len: usize = values
+                .get()
+                .iter()
+                .map(|value| native_text(value).len())
+                .sum();
+            let mut output = String::with_capacity(total_len);
             for value in values.get() {
                 output.push_str(native_text(value));
             }
-            V::text(&output)
+            V::string(output)
         }
         "std/text::scalarAt" => {
             assert_eq!(arguments.len(), 2, "Rust ABI: text.scalarAt arity");
@@ -94,6 +114,8 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
                         ("length".into(), V::Int(size)),
                     ]))),
                 ))
+            } else if first == 0 && last == text.len() {
+                native_right(arguments[2].clone())
             } else {
                 native_right(V::text(&text[first..last]))
             }
@@ -127,14 +149,22 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
             let V::Array(values) = &arguments[1] else {
                 panic!("Rust ABI: text.join expected Array<String>")
             };
-            let mut output = String::new();
-            for (index, value) in values.get().iter().enumerate() {
+            let items = values.get();
+            let total_len: usize = items
+                .iter()
+                .map(|value| native_text(value).len())
+                .sum::<usize>()
+                + separator
+                    .len()
+                    .saturating_mul(items.len().saturating_sub(1));
+            let mut output = String::with_capacity(total_len);
+            for (index, value) in items.iter().enumerate() {
                 if index != 0 {
                     output.push_str(separator);
                 }
                 output.push_str(native_text(value));
             }
-            V::text(&output)
+            V::string(output)
         }
         "std/text::split" => {
             assert_eq!(arguments.len(), 2, "Rust ABI: text.split arity");
@@ -142,7 +172,7 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
             let text = native_text(&arguments[1]);
             let output = if separator.is_empty() {
                 text.chars()
-                    .map(|scalar| V::text(&scalar.to_string()))
+                    .map(|scalar| V::string(scalar.to_string()))
                     .collect()
             } else {
                 text.split(separator).map(V::text).collect()
@@ -161,16 +191,27 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
         }
         "std/text::trim" => {
             assert_eq!(arguments.len(), 1, "Rust ABI: text.trim arity");
-            V::text(native_text(&arguments[0]).trim_matches(native_text_whitespace))
+            let text = native_text(&arguments[0]);
+            let trimmed = text.trim_matches(native_text_whitespace);
+            if trimmed.len() == text.len() {
+                arguments[0].clone()
+            } else {
+                V::text(trimmed)
+            }
         }
         "std/text::trimStart" | "std/text::trimEnd" => {
             assert_eq!(arguments.len(), 1, "Rust ABI: text trim arity");
             let text = native_text(&arguments[0]);
-            V::text(if name == "std/text::trimStart" {
+            let trimmed = if name == "std/text::trimStart" {
                 text.trim_start_matches(native_text_whitespace)
             } else {
                 text.trim_end_matches(native_text_whitespace)
-            })
+            };
+            if trimmed.len() == text.len() {
+                arguments[0].clone()
+            } else {
+                V::text(trimmed)
+            }
         }
         "std/text::contains" => {
             assert_eq!(arguments.len(), 2, "Rust ABI: text.contains arity");
@@ -192,18 +233,36 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
         }
         "std/text::replace" => {
             assert_eq!(arguments.len(), 3, "Rust ABI: text.replace arity");
-            V::text(&native_text(&arguments[2]).replacen(
-                native_text(&arguments[0]),
-                native_text(&arguments[1]),
-                1,
-            ))
+            let needle = native_text(&arguments[0]);
+            let replacement = native_text(&arguments[1]);
+            let text = native_text(&arguments[2]);
+            if needle.is_empty() {
+                if replacement.is_empty() {
+                    return arguments[2].clone();
+                }
+                let mut output = String::with_capacity(replacement.len() + text.len());
+                output.push_str(replacement);
+                output.push_str(text);
+                return V::string(output);
+            }
+            let Some(index) = text.find(needle) else {
+                return arguments[2].clone();
+            };
+            let mut output = String::with_capacity(text.len() - needle.len() + replacement.len());
+            output.push_str(&text[..index]);
+            output.push_str(replacement);
+            output.push_str(&text[index + needle.len()..]);
+            V::string(output)
         }
         "std/text::replaceAll" => {
             assert_eq!(arguments.len(), 3, "Rust ABI: text.replaceAll arity");
-            V::text(
-                &native_text(&arguments[2])
-                    .replace(native_text(&arguments[0]), native_text(&arguments[1])),
-            )
+            let needle = native_text(&arguments[0]);
+            let replacement = native_text(&arguments[1]);
+            let text = native_text(&arguments[2]);
+            if !needle.is_empty() && !text.contains(needle) {
+                return arguments[2].clone();
+            }
+            V::string(text.replace(needle, replacement))
         }
         _ => panic!("Rust ABI: unsupported text operation"),
     }
@@ -645,6 +704,58 @@ mod text_tests {
                 expected
             );
         }
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn unchanged_text_operations_reuse_managed_text_nodes() {
+        clear_dictionaries();
+        let lower = V::text("hello_world_123");
+        let upper = V::text("HELLO_WORLD_123");
+        let needle = V::text("zzz");
+        let empty = V::text("");
+        let replacement = V::text("x");
+
+        let before = ALLOCATIONS.with(Cell::get);
+        let r1 = native_text_operation("std/text::trim", vec![lower.clone()]);
+        let r2 = native_text_operation("std/text::trimStart", vec![lower.clone()]);
+        let r3 = native_text_operation("std/text::trimEnd", vec![lower.clone()]);
+        let r4 = native_text_operation("std/text::toLower", vec![lower.clone()]);
+        let r5 = native_text_operation("std/text::caseFold", vec![lower.clone()]);
+        let r6 = native_text_operation("std/text::toUpper", vec![upper.clone()]);
+        let r7 = native_text_operation(
+            "std/text::replace",
+            vec![needle.clone(), replacement.clone(), lower.clone()],
+        );
+        let r8 = native_text_operation(
+            "std/text::replace",
+            vec![empty.clone(), empty.clone(), lower.clone()],
+        );
+        let r9 = native_text_operation(
+            "std/text::replaceAll",
+            vec![needle.clone(), replacement.clone(), lower.clone()],
+        );
+        assert_eq!(ALLOCATIONS.with(Cell::get) - before, 0);
+        assert_eq!(native_text(&r1), "hello_world_123");
+        assert_eq!(native_text(&r6), "HELLO_WORLD_123");
+        assert_eq!(native_text(&r9), "hello_world_123");
+
+        drop((
+            lower,
+            upper,
+            needle,
+            empty,
+            replacement,
+            r1,
+            r2,
+            r3,
+            r4,
+            r5,
+            r6,
+            r7,
+            r8,
+            r9,
+        ));
         assert_eq!(LIVE.with(Cell::get), 0);
     }
 }
