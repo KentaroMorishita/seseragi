@@ -8,61 +8,103 @@ fn native_bytes_codec_offset(tag: &'static str, offset: usize) -> V {
     ))
 }
 
+const fn native_build_base64_decode_table(url_safe: bool) -> [u8; 256] {
+    let mut table = [255u8; 256];
+    let mut i = 0u8;
+    while i < 26 {
+        table[(b'A' + i) as usize] = i;
+        table[(b'a' + i) as usize] = i + 26;
+        i += 1;
+    }
+    let mut d = 0u8;
+    while d < 10 {
+        table[(b'0' + d) as usize] = d + 52;
+        d += 1;
+    }
+    if url_safe {
+        table[b'-' as usize] = 62;
+        table[b'_' as usize] = 63;
+    } else {
+        table[b'+' as usize] = 62;
+        table[b'/' as usize] = 63;
+    }
+    table
+}
+
+const fn native_build_hex_decode_table() -> [u8; 256] {
+    let mut table = [255u8; 256];
+    let mut d = 0u8;
+    while d < 10 {
+        table[(b'0' + d) as usize] = d;
+        d += 1;
+    }
+    let mut i = 0u8;
+    while i < 6 {
+        table[(b'A' + i) as usize] = i + 10;
+        table[(b'a' + i) as usize] = i + 10;
+        i += 1;
+    }
+    table
+}
+
+const NATIVE_BASE64_STD_DECODE: [u8; 256] = native_build_base64_decode_table(false);
+const NATIVE_BASE64_URL_DECODE: [u8; 256] = native_build_base64_decode_table(true);
+const NATIVE_HEX_DECODE: [u8; 256] = native_build_hex_decode_table();
+
 fn native_base64_encode(bytes: &[u8], url_safe: bool) -> V {
     let alphabet = if url_safe {
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
     } else {
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     };
-    let mut output = String::new();
-    for chunk in bytes.chunks(3) {
-        let first = chunk[0];
-        let second = chunk.get(1).copied().unwrap_or(0);
-        let third = chunk.get(2).copied().unwrap_or(0);
-        output.push(alphabet[(first >> 2) as usize] as char);
-        output.push(alphabet[(((first & 3) << 4) | (second >> 4)) as usize] as char);
-        if chunk.len() > 1 {
-            output.push(alphabet[(((second & 15) << 2) | (third >> 6)) as usize] as char);
-        } else if !url_safe {
-            output.push('=');
-        }
-        if chunk.len() > 2 {
-            output.push(alphabet[(third & 63) as usize] as char);
-        } else if !url_safe {
-            output.push('=');
-        }
-    }
-    V::text(&output)
-}
-
-fn native_base64_value(code: u8, url_safe: bool) -> Option<u8> {
-    Some(match code {
-        b'A'..=b'Z' => code - b'A',
-        b'a'..=b'z' => code - b'a' + 26,
-        b'0'..=b'9' => code - b'0' + 52,
-        b'-' if url_safe => 62,
-        b'_' if url_safe => 63,
-        b'+' if !url_safe => 62,
-        b'/' if !url_safe => 63,
-        _ => return None,
-    })
-}
-
-fn native_base64_decode(text: &str, url_safe: bool) -> V {
-    let invalid_length = if url_safe {
-        text.len() % 4 == 1
+    let capacity = if url_safe {
+        (bytes.len() / 3) * 4
+            + match bytes.len() % 3 {
+                0 => 0,
+                1 => 2,
+                _ => 3,
+            }
     } else {
-        text.len() % 4 != 0
+        bytes.len().div_ceil(3) * 4
     };
-    if invalid_length {
-        return native_left(V::adt(
-            "std/bytes/base64::InvalidBase64Length",
-            V::Int(i64::try_from(text.len()).expect("Base64 length fits Int")),
-        ));
+    let mut output = Vec::with_capacity(capacity);
+    let mut chunks = bytes.chunks_exact(3);
+    for chunk in &mut chunks {
+        let first = chunk[0];
+        let second = chunk[1];
+        let third = chunk[2];
+        output.push(alphabet[(first >> 2) as usize]);
+        output.push(alphabet[(((first & 3) << 4) | (second >> 4)) as usize]);
+        output.push(alphabet[(((second & 15) << 2) | (third >> 6)) as usize]);
+        output.push(alphabet[(third & 63) as usize]);
     }
-    let mut sextets = Vec::new();
+    match chunks.remainder() {
+        [first] => {
+            output.push(alphabet[(first >> 2) as usize]);
+            output.push(alphabet[((first & 3) << 4) as usize]);
+            if !url_safe {
+                output.push(b'=');
+                output.push(b'=');
+            }
+        }
+        [first, second] => {
+            output.push(alphabet[(first >> 2) as usize]);
+            output.push(alphabet[(((first & 3) << 4) | (second >> 4)) as usize]);
+            output.push(alphabet[((second & 15) << 2) as usize]);
+            if !url_safe {
+                output.push(b'=');
+            }
+        }
+        _ => {}
+    }
+    V::string(String::from_utf8(output).expect("ASCII base64"))
+}
+
+fn native_base64_decode_error(bytes: &[u8], url_safe: bool, table: &[u8; 256]) -> V {
+    let mut digit_count = 0usize;
+    let mut last_digit = 0u8;
     let mut first_padding = None;
-    for (offset, code) in text.bytes().enumerate() {
+    for (offset, &code) in bytes.iter().enumerate() {
         if code == b'=' {
             if url_safe {
                 return native_bytes_codec_offset("std/bytes/base64::InvalidBase64Padding", offset);
@@ -70,17 +112,19 @@ fn native_base64_decode(text: &str, url_safe: bool) -> V {
             first_padding.get_or_insert(offset);
             continue;
         }
-        let Some(value) = native_base64_value(code, url_safe) else {
+        let value = table[code as usize];
+        if value >= 64 {
             return native_bytes_codec_offset("std/bytes/base64::InvalidBase64Digit", offset);
-        };
+        }
         if let Some(offset) = first_padding {
             return native_bytes_codec_offset("std/bytes/base64::InvalidBase64Padding", offset);
         }
-        sextets.push(value);
+        digit_count += 1;
+        last_digit = value;
     }
-    let remainder = sextets.len() % 4;
+    let remainder = digit_count % 4;
     if !url_safe {
-        let padding = text.len() - sextets.len();
+        let padding = bytes.len() - digit_count;
         let expected = match remainder {
             2 => 2,
             3 => 1,
@@ -89,67 +133,141 @@ fn native_base64_decode(text: &str, url_safe: bool) -> V {
         if remainder == 1 || padding > 2 || padding != expected {
             return native_bytes_codec_offset(
                 "std/bytes/base64::InvalidBase64Padding",
-                first_padding.unwrap_or(text.len()),
+                first_padding.unwrap_or(bytes.len()),
             );
         }
     }
-    if (remainder == 2 && sextets.last().unwrap() & 15 != 0)
-        || (remainder == 3 && sextets.last().unwrap() & 3 != 0)
-    {
+    if (remainder == 2 && last_digit & 15 != 0) || (remainder == 3 && last_digit & 3 != 0) {
         return native_bytes_codec_offset(
             "std/bytes/base64::NonCanonicalBase64Bits",
-            sextets.len() - 1,
+            digit_count - 1,
         );
     }
-    let mut output = Vec::new();
-    let mut bits = 0;
-    let mut buffer = 0u32;
-    for sextet in sextets {
-        buffer = (buffer << 6) | u32::from(sextet);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            output.push(((buffer >> bits) & 255) as u8);
-            buffer &= (1 << bits) - 1;
+    unreachable!("native_base64_decode_error called on valid base64")
+}
+
+fn native_base64_decode(text: &str, url_safe: bool) -> V {
+    let bytes = text.as_bytes();
+    let invalid_length = if url_safe {
+        bytes.len() % 4 == 1
+    } else {
+        bytes.len() % 4 != 0
+    };
+    if invalid_length {
+        return native_left(V::adt(
+            "std/bytes/base64::InvalidBase64Length",
+            V::Int(i64::try_from(bytes.len()).expect("Base64 length fits Int")),
+        ));
+    }
+    if bytes.is_empty() {
+        return native_right(V::Bytes(Shared::new(Vec::new())));
+    }
+    let table = if url_safe {
+        &NATIVE_BASE64_URL_DECODE
+    } else {
+        &NATIVE_BASE64_STD_DECODE
+    };
+    let mut output = Vec::with_capacity((bytes.len() / 4) * 3 + 2);
+    let full_end = if bytes.len() >= 4 {
+        if bytes.len() % 4 == 0 {
+            bytes.len() - 4
+        } else {
+            bytes.len() & !3
         }
+    } else {
+        0
+    };
+    for chunk in bytes[..full_end].chunks_exact(4) {
+        let v0 = table[chunk[0] as usize];
+        let v1 = table[chunk[1] as usize];
+        let v2 = table[chunk[2] as usize];
+        let v3 = table[chunk[3] as usize];
+        if (v0 | v1 | v2 | v3) >= 64 {
+            return native_base64_decode_error(bytes, url_safe, table);
+        }
+        output.push((v0 << 2) | (v1 >> 4));
+        output.push((v1 << 4) | (v2 >> 2));
+        output.push((v2 << 6) | v3);
+    }
+    let tail = &bytes[full_end..];
+    match tail {
+        [b0, b1, b2, b3] => {
+            let v0 = table[*b0 as usize];
+            let v1 = table[*b1 as usize];
+            let v2 = table[*b2 as usize];
+            let v3 = table[*b3 as usize];
+            if (v0 | v1 | v2 | v3) < 64 {
+                output.push((v0 << 2) | (v1 >> 4));
+                output.push((v1 << 4) | (v2 >> 2));
+                output.push((v2 << 6) | v3);
+            } else if !url_safe && *b3 == b'=' {
+                if *b2 == b'=' {
+                    if (v0 | v1) >= 64 || (v1 & 15) != 0 {
+                        return native_base64_decode_error(bytes, url_safe, table);
+                    }
+                    output.push((v0 << 2) | (v1 >> 4));
+                } else {
+                    if (v0 | v1 | v2) >= 64 || (v2 & 3) != 0 {
+                        return native_base64_decode_error(bytes, url_safe, table);
+                    }
+                    output.push((v0 << 2) | (v1 >> 4));
+                    output.push((v1 << 4) | (v2 >> 2));
+                }
+            } else {
+                return native_base64_decode_error(bytes, url_safe, table);
+            }
+        }
+        [b0, b1] => {
+            let v0 = table[*b0 as usize];
+            let v1 = table[*b1 as usize];
+            if (v0 | v1) >= 64 || (v1 & 15) != 0 {
+                return native_base64_decode_error(bytes, url_safe, table);
+            }
+            output.push((v0 << 2) | (v1 >> 4));
+        }
+        [b0, b1, b2] => {
+            let v0 = table[*b0 as usize];
+            let v1 = table[*b1 as usize];
+            let v2 = table[*b2 as usize];
+            if (v0 | v1 | v2) >= 64 || (v2 & 3) != 0 {
+                return native_base64_decode_error(bytes, url_safe, table);
+            }
+            output.push((v0 << 2) | (v1 >> 4));
+            output.push((v1 << 4) | (v2 >> 2));
+        }
+        _ => {}
     }
     native_right(V::Bytes(Shared::new(output)))
 }
 
 fn native_hex_encode(bytes: &[u8]) -> V {
     let digits = b"0123456789abcdef";
-    let mut output = String::new();
+    let mut output = Vec::with_capacity(bytes.len() * 2);
     for &byte in bytes {
-        output.push(digits[(byte >> 4) as usize] as char);
-        output.push(digits[(byte & 15) as usize] as char);
+        output.push(digits[(byte >> 4) as usize]);
+        output.push(digits[(byte & 15) as usize]);
     }
-    V::text(&output)
-}
-
-fn native_hex_value(code: u8) -> Option<u8> {
-    match code {
-        b'0'..=b'9' => Some(code - b'0'),
-        b'A'..=b'F' => Some(code - b'A' + 10),
-        b'a'..=b'f' => Some(code - b'a' + 10),
-        _ => None,
-    }
+    V::string(String::from_utf8(output).expect("ASCII hex"))
 }
 
 fn native_hex_decode(text: &str) -> V {
-    if text.len() % 2 != 0 {
+    let bytes = text.as_bytes();
+    if bytes.len() % 2 != 0 {
         return native_left(V::adt(
             "std/bytes/hex::OddHexLength",
-            V::Int(i64::try_from(text.len()).expect("Hex length fits Int")),
+            V::Int(i64::try_from(bytes.len()).expect("Hex length fits Int")),
         ));
     }
-    let mut output = Vec::with_capacity(text.len() / 2);
-    for (index, pair) in text.as_bytes().chunks_exact(2).enumerate() {
-        let Some(high) = native_hex_value(pair[0]) else {
+    let mut output = Vec::with_capacity(bytes.len() / 2);
+    for (index, pair) in bytes.chunks_exact(2).enumerate() {
+        let high = NATIVE_HEX_DECODE[pair[0] as usize];
+        if high >= 16 {
             return native_bytes_codec_offset("std/bytes/hex::InvalidHexDigit", index * 2);
-        };
-        let Some(low) = native_hex_value(pair[1]) else {
+        }
+        let low = NATIVE_HEX_DECODE[pair[1] as usize];
+        if low >= 16 {
             return native_bytes_codec_offset("std/bytes/hex::InvalidHexDigit", index * 2 + 1);
-        };
+        }
         output.push((high << 4) | low);
     }
     native_right(V::Bytes(Shared::new(output)))
