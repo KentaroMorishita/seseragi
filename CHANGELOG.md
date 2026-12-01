@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.44] - 2026-12-02
+
+### Changed
+
+- On the TS target, `std/bytes` Base64 and Hex codecs (`bytes-base64.ts`, `bytes-hex.ts`) now encode directly into pre-sized ASCII `Uint8Array` buffers decoded via a shared `TextDecoder`, decode directly via 128-byte `Int8Array` lookup tables without an upfront `utf8Length` scalar pass or intermediate `sextets` array (falling back to the UTF-8-aware validation path on invalid or non-ASCII inputs to preserve exact error variants and offsets), and avoid redundant `Uint8Array` copies when wrapping freshly decoded buffers (#1507, #1353).
+
 ## [0.62.43] - 2026-12-02
 
 ### Changed

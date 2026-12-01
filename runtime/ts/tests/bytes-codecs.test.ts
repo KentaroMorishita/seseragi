@@ -49,6 +49,8 @@ describe("hex codec", () => {
     expect(decodeHex("é")).toEqual(Left(InvalidHexDigit({ offset: 0 })))
     expect(decodeHex("00é")).toEqual(Left(InvalidHexDigit({ offset: 2 })))
     expect(decodeHex("00xz")).toEqual(Left(InvalidHexDigit({ offset: 2 })))
+    expect(decodeHex("00éé")).toEqual(Left(InvalidHexDigit({ offset: 2 })))
+    expect(decodeHex("0éé")).toEqual(Left(OddHexLength(5)))
   })
 
   test("provides structural Eq for typed failures", () => {
@@ -119,6 +121,14 @@ describe("base64 codec", () => {
     expect(decodeBase64("AAAA====")).toEqual(
       Left(InvalidBase64Padding({ offset: 4 }))
     )
+    expect(decodeBase64("====")).toEqual(
+      Left(InvalidBase64Padding({ offset: 0 }))
+    )
+    expect(decodeBase64("A=A=")).toEqual(
+      Left(InvalidBase64Padding({ offset: 1 }))
+    )
+    expect(decodeBase64("éé==")).toEqual(Left(InvalidBase64Length(6)))
+    expect(decodeBase64("ABé=")).toEqual(Left(InvalidBase64Length(5)))
   })
 
   test("rejects URL padding, the standard alphabet, and invalid length", () => {
