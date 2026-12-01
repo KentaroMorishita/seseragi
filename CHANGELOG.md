@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.36] - 2026-12-01
+
+### Changed
+
+- On the TS target, `Show` and `Debug` dictionaries for primitives (`String`, `Int`, `BigInt`, `Float`, `Bool`, `Unit`, `Char`) and standard sequence containers (`Array`, `List`, `NonEmptyList`) now render compact output directly without allocating intermediate `RenderDocument` trees while preserving `displayDepthLimit` and `multiline`/`auto` document layouts (#1486, #1353).
+- On the TS target, `std/text`'s `lengthBytes`, `contains`, `replace`, and `replaceAll` now avoid per-scalar string allocations and KMP setup for short needles (up to 64 UTF-16 code units) while retaining linear-time KMP matching for longer needles and substring detachment when shrinking large inputs (#1486, #1353).
+
 ## [0.62.35] - 2026-12-01
 
 ### Fixed
