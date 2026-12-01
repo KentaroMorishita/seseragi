@@ -249,4 +249,34 @@ fn declarations(
                 .iter()
                 .map(|d| (&d.name, &d.symbol, d.type_parameters.len(), &d.origin)),
         )
+        .chain(
+            module
+                .foreign_modules
+                .iter()
+                .flat_map(|block| foreign_opaque_types(&block.members)),
+        )
+}
+
+/// Opaque types declared in a `foreign` block. They own their names like any
+/// other declaration, so a module that imports one but never uses a foreign
+/// member still builds natively.
+fn foreign_opaque_types(
+    members: &[seseragi_lowering::CoreForeignMember],
+) -> Vec<(&String, &String, usize, &SourceSpan)> {
+    let mut found = Vec::new();
+    for member in members {
+        match member {
+            seseragi_lowering::CoreForeignMember::OpaqueType {
+                type_parameters,
+                symbol,
+                name,
+                origin,
+            } => found.push((name, symbol, type_parameters.len(), origin)),
+            seseragi_lowering::CoreForeignMember::Namespace { members, .. } => {
+                found.extend(foreign_opaque_types(members))
+            }
+            _ => {}
+        }
+    }
+    found
 }
