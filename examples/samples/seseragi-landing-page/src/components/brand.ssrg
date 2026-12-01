@@ -5,7 +5,12 @@ import * as html from "std/web/html"
 fn logoImage url: html.WebUrl -> html.Html<Task<Unit>> = html.img {
   src: url,
   alt: "Seseragi",
-  style: html.style { display: "block", height: "40px", width: "133px" },
+  style: html.style {
+    display: "block",
+    height: "40px",
+    width: "133px",
+    objectFit: "contain"
+  },
 }
 
 pub fn brandMark -> html.Html<Task<Unit>> =

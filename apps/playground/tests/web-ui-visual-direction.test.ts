@@ -290,10 +290,15 @@ describe("Web sample source", () => {
           source.includes('minHeight: "100vh"'),
         sample.id
       ).toBe(true)
+      // An image says how it fits its box: a photo fills it with cover,
+      // and a logo, which must not be cropped, uses contain.
       if (source.includes("html.img {"))
         expect(
-          source.includes('"object-cover"') ||
-            source.includes('objectFit: "cover"'),
+          ["cover", "contain"].some(
+            (fit) =>
+              source.includes(`"object-${fit}"`) ||
+              source.includes(`objectFit: "${fit}"`)
+          ),
           sample.id
         ).toBe(true)
     }
