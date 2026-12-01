@@ -69,23 +69,16 @@ pub fn native_set_operation(name: &str, dictionaries: Vec<V>, mut arguments: Vec
                 );
                 visited += 1;
                 let entry = native_map_entry(source, current);
-                result = native_map_operation(
-                    "std/map::insert",
-                    dictionaries.clone(),
-                    vec![entry.key.clone(), V::Unit, result],
-                );
+                result =
+                    native_map_upsert(native_map_value(&result), &dictionaries, &entry.key, |_| {
+                        V::Unit
+                    });
                 id = entry.next;
             }
             return native_set_from_map(result);
         }
-        let contains = |key: &V| {
-            native_map_operation(
-                "std/map::containsKey",
-                dictionaries.clone(),
-                vec![key.clone(), right.clone()],
-            )
-            .boolean()
-        };
+        let right_map = native_map_value(&right);
+        let contains = |key: &V| native_map_contains_key(right_map, &dictionaries, key);
         if name == "std/set::isSubsetOf" {
             let source = native_map_value(&values);
             let mut id = source.first;

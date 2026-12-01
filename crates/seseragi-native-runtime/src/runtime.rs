@@ -119,6 +119,48 @@ impl<T: TraceValue + 'static> Shared<T> {
     }
 }
 
+#[derive(Default, Clone, Copy)]
+struct PrimitiveDictIds {
+    int_eq: usize,
+    bool_eq: usize,
+    unit_eq: usize,
+    string_eq: usize,
+    char_eq: usize,
+    int_hash: usize,
+    bool_hash: usize,
+    char_hash: usize,
+    string_hash: usize,
+    unit_hash: usize,
+}
+
+thread_local! {
+    static PRIMITIVE_DICT_IDS: Cell<PrimitiveDictIds> = Cell::new(PrimitiveDictIds::default());
+}
+
+fn register_primitive_dict_id(key: &'static str, value: &V) {
+    let V::Dict(dict) = value else {
+        return;
+    };
+    let id = dict.id();
+    PRIMITIVE_DICT_IDS.with(|cell| {
+        let mut ids = cell.get();
+        match key {
+            "std/int::Eq" => ids.int_eq = id,
+            "std/bool::Eq" => ids.bool_eq = id,
+            "std/unit::Eq" => ids.unit_eq = id,
+            "std/string::Eq" => ids.string_eq = id,
+            "std/char::Eq" => ids.char_eq = id,
+            "std/int::Hash" => ids.int_hash = id,
+            "std/bool::Hash" => ids.bool_hash = id,
+            "std/char::Hash" => ids.char_hash = id,
+            "std/string::Hash" => ids.string_hash = id,
+            "std/unit::Hash" => ids.unit_hash = id,
+            _ => return,
+        }
+        cell.set(ids);
+    });
+}
+
 pub fn cached(key: &'static str, factory: impl FnOnce() -> V) -> V {
     // Initialize teardown state first: TLS destructors run in reverse order.
     DROP_QUEUE.with(|_| {});
@@ -128,10 +170,12 @@ pub fn cached(key: &'static str, factory: impl FnOnce() -> V) -> V {
         return value;
     }
     let value = factory(); // No cache borrow survives nested factory evaluation.
+    register_primitive_dict_id(key, &value);
     DICTIONARIES.with(|cache| cache.borrow_mut().insert(key, value.clone()));
     value
 }
 pub fn clear_dictionaries() {
+    PRIMITIVE_DICT_IDS.with(|cell| cell.set(PrimitiveDictIds::default()));
     let entries = DICTIONARIES.with(|cache| std::mem::take(&mut *cache.borrow_mut()));
     drop(entries);
 }

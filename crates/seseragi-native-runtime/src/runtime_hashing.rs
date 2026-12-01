@@ -8,6 +8,18 @@ fn native_hash_scalars(value: impl Iterator<Item = char>) -> i64 {
     state as i32 as i64
 }
 
+fn native_hash_str(text: &str) -> i64 {
+    if text.is_ascii() {
+        let mut state = 0x811c9dc5_u32;
+        for &byte in text.as_bytes() {
+            state = (state ^ u32::from(byte)).wrapping_mul(0x01000193);
+        }
+        state as i32 as i64
+    } else {
+        native_hash_scalars(text.chars())
+    }
+}
+
 pub fn native_hash_dictionary(identity: &'static str) -> V {
     cached(identity, || {
         let code: fn(&[V], V) -> V = match identity {
@@ -24,7 +36,7 @@ pub fn native_hash_dictionary(identity: &'static str) -> V {
                 _ => panic!("Rust ABI: Hash<Char> requires Char"),
             },
             "std/string::Hash" => |_, value| match value {
-                V::Text(value) => V::Int(native_hash_scalars(value.get().chars())),
+                V::Text(value) => V::Int(native_hash_str(value.get())),
                 _ => panic!("Rust ABI: Hash<String> requires String"),
             },
             "std/unit::Hash" => |_, value| match value {
