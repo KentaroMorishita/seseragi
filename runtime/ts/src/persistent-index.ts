@@ -24,11 +24,18 @@ type Branch<Value> = Readonly<{
   right: NonNullable<Index<Value>>
 }>
 
+const TWO_TO_32 = 0x1_0000_0000
+
 const side = (key: number, bit: number): number =>
-  Math.floor(key / 2 ** bit) % 2
+  bit < 32
+    ? (key >>> bit) & 1
+    : (Math.floor(key / TWO_TO_32) >>> (bit - 32)) & 1
 
 function differingBit(left: number, right: number): number {
-  const high = Math.floor(left / 2 ** 32) ^ Math.floor(right / 2 ** 32)
+  if (left <= 0xffffffff && right <= 0xffffffff) {
+    return 31 - Math.clz32((left ^ right) >>> 0)
+  }
+  const high = Math.floor(left / TWO_TO_32) ^ Math.floor(right / TWO_TO_32)
   return high === 0
     ? 31 - Math.clz32((left >>> 0) ^ (right >>> 0))
     : 63 - Math.clz32(high)

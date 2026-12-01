@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.46] - 2026-12-02
+
+### Changed
+
+- On the TS target, `hash.ts`, `persistent-index.ts`, and `map.ts` now fold safe-integer hashes without `BigInt` allocations, scan strings with `charCodeAt` + surrogate-pair decoding in `hashScalarSequence`, cache folded hash seeds per `Map` state, use 32-bit bitwise shifts in `persistent-index.ts` for 32-bit keys, inline single-entry hash buckets as numbers, fast-path standard primitive `Eq` dictionaries with direct `===`, avoid `Just` allocation in `containsKey`, and avoid redundant `Object.freeze` / object spread on private `Map` state and entry records (#1512, #1353).
+
 ## [0.62.45] - 2026-12-02
 
 ### Changed
