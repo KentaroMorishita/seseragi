@@ -171,19 +171,32 @@ export function decimalToCanonical(value: Decimal): string {
   return decimalFormat(value)
 }
 
+const jsonEncoder = new TextEncoder()
+
+function isAsciiDigit(unit: number): boolean {
+  return unit >= 0x30 && unit <= 0x39
+}
+
+function hexDigitValue(unit: number): number {
+  if (unit >= 0x30 && unit <= 0x39) return unit - 0x30
+  if (unit >= 0x41 && unit <= 0x46) return unit - 0x37
+  if (unit >= 0x61 && unit <= 0x66) return unit - 0x57
+  return -1
+}
+
 class ParseFailure {
   constructor(readonly error: JsonParseError) {}
 }
 
 class Parser {
   private index = 0
-  private readonly encoder = new TextEncoder()
+  private readonly path: Array<string | number> = []
 
   constructor(private readonly source: string) {}
 
   parse(): Json {
     this.skipWhitespace()
-    const result = this.value([])
+    const result = this.value()
     this.skipWhitespace()
     if (this.index !== this.source.length) {
       this.fail("unexpected trailing input")
@@ -191,8 +204,14 @@ class Parser {
     return result
   }
 
+  private materializePath(): ReadonlyArray<JsonPathSegment> {
+    return this.path.map((segment) =>
+      typeof segment === "number" ? JsonIndex(segment) : JsonField(segment)
+    )
+  }
+
   private byteOffset(index = this.index): number {
-    return this.encoder.encode(this.source.slice(0, index)).length
+    return jsonEncoder.encode(this.source.slice(0, index)).length
   }
 
   private fail(message: string, index = this.index): never {
@@ -202,37 +221,39 @@ class Parser {
   }
 
   private skipWhitespace(): void {
-    while (
-      this.source[this.index] === " " ||
-      this.source[this.index] === "\t" ||
-      this.source[this.index] === "\n" ||
-      this.source[this.index] === "\r"
-    ) {
-      this.index += 1
+    const source = this.source
+    const length = source.length
+    let index = this.index
+    while (index < length) {
+      const unit = source.charCodeAt(index)
+      if (unit === 0x20 || unit === 0x09 || unit === 0x0a || unit === 0x0d) {
+        index += 1
+      } else {
+        break
+      }
     }
+    this.index = index
   }
 
-  private value(path: ReadonlyArray<JsonPathSegment>): Json {
-    const character = this.source[this.index]
-    if (character === '"') return JsonString(this.string())
-    if (character === "[") return this.array(path)
-    if (character === "{") return this.object(path)
-    if (character === "t") return this.literal("true", JsonBool(true))
-    if (character === "f") return this.literal("false", JsonBool(false))
-    if (character === "n") return this.literal("null", JsonNull)
-    if (
-      character === "-" ||
-      (character !== undefined && /[0-9]/.test(character))
-    ) {
+  private value(): Json {
+    if (this.index >= this.source.length) {
+      this.fail("expected JSON value")
+    }
+    const unit = this.source.charCodeAt(this.index)
+    if (unit === 0x22) return JsonString(this.string())
+    if (unit === 0x5b) return this.array()
+    if (unit === 0x7b) return this.object()
+    if (unit === 0x74) return this.literal("true", JsonBool(true))
+    if (unit === 0x66) return this.literal("false", JsonBool(false))
+    if (unit === 0x6e) return this.literal("null", JsonNull)
+    if (unit === 0x2d || isAsciiDigit(unit)) {
       return JsonNumber(this.number())
     }
-    this.fail(
-      character === undefined ? "expected JSON value" : "invalid JSON value"
-    )
+    this.fail("invalid JSON value")
   }
 
   private literal(text: string, value: Json): Json {
-    if (this.source.slice(this.index, this.index + text.length) !== text) {
+    if (!this.source.startsWith(text, this.index)) {
       this.fail(`expected ${text}`)
     }
     this.index += text.length
@@ -240,64 +261,108 @@ class Parser {
   }
 
   private number(): Decimal {
+    const source = this.source
+    const length = source.length
     const start = this.index
-    if (this.source[this.index] === "-") this.index += 1
-    if (this.source[this.index] === "0") {
-      this.index += 1
-      if (/[0-9]/.test(this.source[this.index] ?? "")) {
+    let index = start
+    if (index < length && source.charCodeAt(index) === 0x2d) index += 1
+    if (index < length && source.charCodeAt(index) === 0x30) {
+      index += 1
+      if (index < length && isAsciiDigit(source.charCodeAt(index))) {
+        this.index = index
         this.fail("leading zero in JSON number")
       }
-    } else if (/[1-9]/.test(this.source[this.index] ?? "")) {
-      while (/[0-9]/.test(this.source[this.index] ?? "")) this.index += 1
+    } else if (
+      index < length &&
+      source.charCodeAt(index) >= 0x31 &&
+      source.charCodeAt(index) <= 0x39
+    ) {
+      index += 1
+      while (index < length && isAsciiDigit(source.charCodeAt(index))) {
+        index += 1
+      }
     } else {
+      this.index = index
       this.fail("expected digit in JSON number")
     }
-    if (this.source[this.index] === ".") {
-      this.index += 1
-      if (!/[0-9]/.test(this.source[this.index] ?? "")) {
+    if (index < length && source.charCodeAt(index) === 0x2e) {
+      index += 1
+      if (index >= length || !isAsciiDigit(source.charCodeAt(index))) {
+        this.index = index
         this.fail("expected digit after decimal point")
       }
-      while (/[0-9]/.test(this.source[this.index] ?? "")) this.index += 1
-    }
-    if (this.source[this.index] === "e" || this.source[this.index] === "E") {
-      this.index += 1
-      if (this.source[this.index] === "+" || this.source[this.index] === "-") {
-        this.index += 1
+      index += 1
+      while (index < length && isAsciiDigit(source.charCodeAt(index))) {
+        index += 1
       }
-      if (!/[0-9]/.test(this.source[this.index] ?? "")) {
+    }
+    if (
+      index < length &&
+      (source.charCodeAt(index) === 0x65 || source.charCodeAt(index) === 0x45)
+    ) {
+      index += 1
+      if (
+        index < length &&
+        (source.charCodeAt(index) === 0x2b || source.charCodeAt(index) === 0x2d)
+      ) {
+        index += 1
+      }
+      if (index >= length || !isAsciiDigit(source.charCodeAt(index))) {
+        this.index = index
         this.fail("expected exponent digit")
       }
-      while (/[0-9]/.test(this.source[this.index] ?? "")) this.index += 1
+      index += 1
+      while (index < length && isAsciiDigit(source.charCodeAt(index))) {
+        index += 1
+      }
     }
-    return decimalFromCanonical(this.source.slice(start, this.index))
+    this.index = index
+    return decimalFromCanonical(source.slice(start, index))
   }
 
   private string(): string {
-    this.index += 1
-    let result = ""
-    while (this.index < this.source.length) {
-      const character = this.source[this.index] as string
-      if (character === '"') {
-        this.index += 1
-        return result
+    const source = this.source
+    const length = source.length
+    let index = this.index + 1
+    let chunkStart = index
+    let result: string | undefined
+    while (index < length) {
+      const code = source.charCodeAt(index)
+      if (code === 0x22) {
+        const slice = source.slice(chunkStart, index)
+        this.index = index + 1
+        return result === undefined ? slice : result + slice
       }
-      if (character === "\\") {
-        result += this.escape()
+      if (code === 0x5c) {
+        const prefix = source.slice(chunkStart, index)
+        this.index = index
+        const escaped = this.escape()
+        result =
+          result === undefined ? prefix + escaped : result + prefix + escaped
+        index = this.index
+        chunkStart = index
         continue
       }
-      const code = character.charCodeAt(0)
-      if (code <= 0x1f) this.fail("unescaped control character")
+      if (code <= 0x1f) {
+        this.index = index
+        this.fail("unescaped control character")
+      }
       if (code >= 0xd800 && code <= 0xdbff) {
-        const low = this.source.charCodeAt(this.index + 1)
-        if (low < 0xdc00 || low > 0xdfff) this.fail("unpaired high surrogate")
-        result += character + this.source[this.index + 1]
-        this.index += 2
+        const low = source.charCodeAt(index + 1)
+        if (low < 0xdc00 || low > 0xdfff) {
+          this.index = index
+          this.fail("unpaired high surrogate")
+        }
+        index += 2
         continue
       }
-      if (code >= 0xdc00 && code <= 0xdfff) this.fail("unpaired low surrogate")
-      result += character
-      this.index += 1
+      if (code >= 0xdc00 && code <= 0xdfff) {
+        this.index = index
+        this.fail("unpaired low surrogate")
+      }
+      index += 1
     }
+    this.index = index
     this.fail("unterminated JSON string")
   }
 
@@ -324,7 +389,7 @@ class Parser {
       case "u": {
         const first = this.hexCodeUnit(escapeStart)
         if (first >= 0xd800 && first <= 0xdbff) {
-          if (this.source.slice(this.index, this.index + 2) !== "\\u") {
+          if (!this.source.startsWith("\\u", this.index)) {
             this.fail("unpaired escaped high surrogate", escapeStart)
           }
           this.index += 2
@@ -347,66 +412,91 @@ class Parser {
   }
 
   private hexCodeUnit(escapeStart: number): number {
-    const digits = this.source.slice(this.index, this.index + 4)
-    if (!/^[0-9a-fA-F]{4}$/.test(digits)) {
+    const source = this.source
+    if (this.index + 4 > source.length) {
+      this.fail("invalid Unicode escape", escapeStart)
+    }
+    const d0 = hexDigitValue(source.charCodeAt(this.index))
+    const d1 = hexDigitValue(source.charCodeAt(this.index + 1))
+    const d2 = hexDigitValue(source.charCodeAt(this.index + 2))
+    const d3 = hexDigitValue(source.charCodeAt(this.index + 3))
+    if ((d0 | d1 | d2 | d3) < 0) {
       this.fail("invalid Unicode escape", escapeStart)
     }
     this.index += 4
-    return Number.parseInt(digits, 16)
+    return (d0 << 12) | (d1 << 8) | (d2 << 4) | d3
   }
 
-  private array(path: ReadonlyArray<JsonPathSegment>): Json {
+  private array(): Json {
     this.index += 1
     this.skipWhitespace()
     const values: Json[] = []
-    if (this.source[this.index] === "]") {
+    if (this.source.charCodeAt(this.index) === 0x5d) {
       this.index += 1
       return JsonArray(values)
     }
     while (true) {
-      values.push(this.value([...path, JsonIndex(values.length)]))
+      this.path.push(values.length)
+      const element = this.value()
+      this.path.pop()
+      values.push(element)
       this.skipWhitespace()
-      if (this.source[this.index] === "]") {
+      const next = this.source.charCodeAt(this.index)
+      if (next === 0x5d) {
         this.index += 1
         return JsonArray(values)
       }
-      if (this.source[this.index] !== ",") this.fail("expected ',' or ']'")
+      if (next !== 0x2c) this.fail("expected ',' or ']'")
       this.index += 1
       this.skipWhitespace()
-      if (this.source[this.index] === "]") this.fail("trailing array comma")
+      if (this.source.charCodeAt(this.index) === 0x5d) {
+        this.fail("trailing array comma")
+      }
     }
   }
 
-  private object(path: ReadonlyArray<JsonPathSegment>): Json {
+  private object(): Json {
     this.index += 1
     this.skipWhitespace()
     const entries: Array<readonly [string, Json]> = []
     const names = new Set<string>()
-    if (this.source[this.index] === "}") {
+    if (this.source.charCodeAt(this.index) === 0x7d) {
       this.index += 1
       return jsonObjectFromEntries(entries)
     }
     while (true) {
-      if (this.source[this.index] !== '"') this.fail("expected object field")
+      if (this.source.charCodeAt(this.index) !== 0x22) {
+        this.fail("expected object field")
+      }
       const name = this.string()
       if (names.has(name)) {
-        throw new ParseFailure(DuplicateJsonField({ path, field: name }))
+        throw new ParseFailure(
+          DuplicateJsonField({ path: this.materializePath(), field: name })
+        )
       }
       names.add(name)
       this.skipWhitespace()
-      if (this.source[this.index] !== ":") this.fail("expected ':'")
+      if (this.source.charCodeAt(this.index) !== 0x3a) {
+        this.fail("expected ':'")
+      }
       this.index += 1
       this.skipWhitespace()
-      entries.push([name, this.value([...path, JsonField(name)])])
+      this.path.push(name)
+      const fieldValue = this.value()
+      this.path.pop()
+      entries.push([name, fieldValue])
       this.skipWhitespace()
-      if (this.source[this.index] === "}") {
+      const next = this.source.charCodeAt(this.index)
+      if (next === 0x7d) {
         this.index += 1
         return jsonObjectFromEntries(entries)
       }
-      if (this.source[this.index] !== ",") this.fail("expected ',' or '}'")
+      if (next !== 0x2c) this.fail("expected ',' or '}'")
       this.index += 1
       this.skipWhitespace()
-      if (this.source[this.index] === "}") this.fail("trailing object comma")
+      if (this.source.charCodeAt(this.index) === 0x7d) {
+        this.fail("trailing object comma")
+      }
     }
   }
 }
@@ -421,40 +511,57 @@ export function parse(text: string): Either<JsonParseError, Json> {
 }
 
 function escapeString(value: string): string {
-  let result = '"'
-  for (const character of value) {
-    const code = character.codePointAt(0) as number
-    switch (code) {
-      case 0x08:
-        result += "\\b"
-        break
-      case 0x09:
-        result += "\\t"
-        break
-      case 0x0a:
-        result += "\\n"
-        break
-      case 0x0c:
-        result += "\\f"
-        break
-      case 0x0d:
-        result += "\\r"
-        break
-      case 0x22:
-        result += '\\"'
-        break
-      case 0x5c:
-        result += "\\\\"
-        break
-      default:
-        if (code <= 0x1f)
-          result += `\\u${code.toString(16).toUpperCase().padStart(4, "0")}`
-        else if (code >= 0xd800 && code <= 0xdfff)
-          throw new Error("JsonString contains an unpaired surrogate")
-        else result += character
+  const length = value.length
+  let chunkStart = 0
+  let result: string | undefined
+  for (let index = 0; index < length; index++) {
+    const code = value.charCodeAt(index)
+    let replacement: string | undefined
+    if (code === 0x22) {
+      replacement = '\\"'
+    } else if (code === 0x5c) {
+      replacement = "\\\\"
+    } else if (code <= 0x1f) {
+      switch (code) {
+        case 0x08:
+          replacement = "\\b"
+          break
+        case 0x09:
+          replacement = "\\t"
+          break
+        case 0x0a:
+          replacement = "\\n"
+          break
+        case 0x0c:
+          replacement = "\\f"
+          break
+        case 0x0d:
+          replacement = "\\r"
+          break
+        default:
+          replacement = `\\u${code.toString(16).toUpperCase().padStart(4, "0")}`
+      }
+    } else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(index + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        index += 1
+        continue
+      }
+      throw new Error("JsonString contains an unpaired surrogate")
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      throw new Error("JsonString contains an unpaired surrogate")
+    }
+    if (replacement !== undefined) {
+      const prefix = value.slice(chunkStart, index)
+      result =
+        result === undefined
+          ? `"${prefix}${replacement}`
+          : `${result}${prefix}${replacement}`
+      chunkStart = index + 1
     }
   }
-  return `${result}"`
+  if (result === undefined) return `"${value}"`
+  return `${result}${value.slice(chunkStart)}"`
 }
 
 export function stringify(value: Json): string {
@@ -467,16 +574,28 @@ export function stringify(value: Json): string {
       return decimalToCanonical(value.value)
     case "JsonString":
       return escapeString(value.value)
-    case "JsonArray":
-      return `[${value.value.map(stringify).join(",")}]`
-    case "JsonObject":
-      return `{${maps
-        .entries(value.value)
-        .map(
-          ([name, fieldValue]) =>
-            `${escapeString(name)}:${stringify(fieldValue)}`
-        )
-        .join(",")}}`
+    case "JsonArray": {
+      const items = value.value
+      const length = items.length
+      if (length === 0) return "[]"
+      let output = `[${stringify(items[0]!)}`
+      for (let index = 1; index < length; index += 1) {
+        output += `,${stringify(items[index]!)}`
+      }
+      return `${output}]`
+    }
+    case "JsonObject": {
+      const entries = maps.entries(value.value)
+      const length = entries.length
+      if (length === 0) return "{}"
+      const first = entries[0]!
+      let output = `{${escapeString(first[0])}:${stringify(first[1])}`
+      for (let index = 1; index < length; index += 1) {
+        const entry = entries[index]!
+        output += `,${escapeString(entry[0])}:${stringify(entry[1])}`
+      }
+      return `${output}}`
+    }
   }
 }
 
