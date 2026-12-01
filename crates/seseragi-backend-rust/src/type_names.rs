@@ -232,37 +232,51 @@ fn collect(modules: &[&CoreModule], closed_graph: bool) -> Result<Names, RustBac
 
 fn declarations(
     module: &CoreModule,
-) -> impl Iterator<Item = (&String, &String, usize, &SourceSpan)> {
+) -> impl Iterator<Item = (String, &String, usize, &SourceSpan)> {
     module
         .adts
         .iter()
-        .map(|d| (&d.name, &d.symbol, d.type_parameters.len(), &d.origin))
-        .chain(
-            module
-                .structs
-                .iter()
-                .map(|d| (&d.name, &d.symbol, d.type_parameters.len(), &d.origin)),
-        )
-        .chain(
-            module
-                .aliases
-                .iter()
-                .map(|d| (&d.name, &d.symbol, d.type_parameters.len(), &d.origin)),
-        )
+        .map(|d| {
+            (
+                d.name.clone(),
+                &d.symbol,
+                d.type_parameters.len(),
+                &d.origin,
+            )
+        })
+        .chain(module.structs.iter().map(|d| {
+            (
+                d.name.clone(),
+                &d.symbol,
+                d.type_parameters.len(),
+                &d.origin,
+            )
+        }))
+        .chain(module.aliases.iter().map(|d| {
+            (
+                d.name.clone(),
+                &d.symbol,
+                d.type_parameters.len(),
+                &d.origin,
+            )
+        }))
         .chain(
             module
                 .foreign_modules
                 .iter()
-                .flat_map(|block| foreign_opaque_types(&block.members)),
+                .flat_map(|block| foreign_opaque_types(module, &block.members)),
         )
 }
 
 /// Opaque types declared in a `foreign` block. They own their names like any
 /// other declaration, so a module that imports one but never uses a foreign
-/// member still builds natively.
-fn foreign_opaque_types(
-    members: &[seseragi_lowering::CoreForeignMember],
-) -> Vec<(&String, &String, usize, &SourceSpan)> {
+/// member still builds natively. A type inside a foreign namespace keeps its
+/// qualified spelling, such as `first.Handle`, as its symbol does.
+fn foreign_opaque_types<'m>(
+    module: &CoreModule,
+    members: &'m [seseragi_lowering::CoreForeignMember],
+) -> Vec<(String, &'m String, usize, &'m SourceSpan)> {
+    let prefix = format!("{}::", module.module);
     let mut found = Vec::new();
     for member in members {
         match member {
@@ -271,9 +285,14 @@ fn foreign_opaque_types(
                 symbol,
                 name,
                 origin,
-            } => found.push((name, symbol, type_parameters.len(), origin)),
+            } => found.push((
+                symbol.strip_prefix(&prefix).unwrap_or(name).to_owned(),
+                symbol,
+                type_parameters.len(),
+                origin,
+            )),
             seseragi_lowering::CoreForeignMember::Namespace { members, .. } => {
-                found.extend(foreign_opaque_types(members))
+                found.extend(foreign_opaque_types(module, members))
             }
             _ => {}
         }
