@@ -1,6 +1,6 @@
 import type { Bytes } from "./bytes"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
-import { copySubstring, detachString } from "./text-core"
+import { copySubstring } from "./text-core"
 import { literalMatches } from "./text-search"
 import { fullFold, lowerCase, upperCase } from "./unicode-case"
 import { whitespace } from "./unicode-properties"
@@ -179,14 +179,6 @@ export function trim(text: string): string {
 }
 
 const SHORT_NEEDLE_LIMIT = 64
-const DETACH_SOURCE_THRESHOLD = 4096
-
-function detachIfShrunk(source: string, result: string): string {
-  return source.length > DETACH_SOURCE_THRESHOLD &&
-    result.length * 2 < source.length
-    ? detachString(result)
-    : result
-}
 
 export const startsWith = (prefix: string, text: string): boolean =>
   text.startsWith(prefix)
@@ -209,9 +201,10 @@ export function replace(
       : (literalMatches(needle, text).next().value ?? -1)
   if (index < 0) return text
   const tailStart = index + needle.length
-  return detachIfShrunk(
-    text,
-    text.slice(0, index) + replacement + text.slice(tailStart)
+  return (
+    copySubstring(text, 0, index) +
+    replacement +
+    copySubstring(text, tailStart, text.length)
   )
 }
 
@@ -226,12 +219,12 @@ export function replaceAll(
     let output = ""
     let previous = 0
     while (index >= 0) {
-      output += text.slice(previous, index) + replacement
+      output += copySubstring(text, previous, index) + replacement
       previous = index + needle.length
       index = text.indexOf(needle, previous)
     }
-    output += text.slice(previous)
-    return detachIfShrunk(text, output)
+    output += copySubstring(text, previous, text.length)
+    return output
   }
   const output: string[] = []
   let previous = 0

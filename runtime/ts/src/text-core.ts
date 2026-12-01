@@ -1,31 +1,30 @@
 const encoder = new TextEncoder()
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
-const DETACH_SOURCE_THRESHOLD = 4096
+const SHORT_COPY_LIMIT = 256
+const shortCopyBuffer: number[] = []
 
 export function utf8Width(point: number): number {
   return point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4
 }
 
-export function detachString(text: string): string {
-  return text.length === 0 ? "" : decoder.decode(encoder.encode(text))
-}
-
-/** A returned small substring must not keep a large input string alive. */
+/** A returned substring must not keep a larger input string alive, even across chained slices. */
 export function copySubstring(
   text: string,
   start: number,
   end: number
 ): string {
-  if (start === end) return ""
+  const length = end - start
+  if (length <= 0) return ""
   if (start === 0 && end === text.length) return text
-  const slice = text.slice(start, end)
-  if (
-    text.length <= DETACH_SOURCE_THRESHOLD ||
-    (end - start) * 2 >= text.length
-  ) {
-    return slice
+  if (length === 1) return String.fromCharCode(text.charCodeAt(start))
+  if (length <= SHORT_COPY_LIMIT) {
+    shortCopyBuffer.length = length
+    for (let index = 0; index < length; index++) {
+      shortCopyBuffer[index] = text.charCodeAt(start + index)
+    }
+    return String.fromCharCode(...shortCopyBuffer)
   }
-  return detachString(slice)
+  return decoder.decode(encoder.encode(text.slice(start, end)))
 }
 
 export function stringFromPoints(points: readonly number[]): string {
