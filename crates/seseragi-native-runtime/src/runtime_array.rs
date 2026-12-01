@@ -38,7 +38,7 @@ pub fn native_maybe_display_dictionary(element: V, debug: bool) -> V {
                 "std/prelude::Nothing" => V::text("Nothing"),
                 "std/prelude::Just" => {
                     let text = native_payload_text(&capture[0], &capture[1], value.get().1.clone());
-                    V::text(&format!("Just {text}"))
+                    V::string(format!("Just {text}"))
                 }
                 _ => panic!("Rust ABI: expected canonical Maybe constructor"),
             }
@@ -50,30 +50,38 @@ pub fn native_maybe_display_dictionary(element: V, debug: bool) -> V {
     ])
 }
 
+fn write_array_display(capture: &[V], value: &V, output: &mut String) {
+    let V::Array(elements) = value else {
+        panic!("Rust ABI: expected Array")
+    };
+    output.push('[');
+    for (index, element) in elements.get().iter().enumerate() {
+        if index != 0 {
+            output.push_str(", ");
+        }
+        native_display_append(&capture[0], element, output);
+    }
+    output.push(']');
+}
+
+fn native_array_display_fn(capture: &[V], value: V) -> V {
+    if !native_display_within_bound() {
+        return V::text("…");
+    }
+    let capacity = match &value {
+        V::Array(elements) => elements.get().len().saturating_mul(4).saturating_add(2),
+        _ => 2,
+    };
+    let mut output = String::with_capacity(capacity);
+    native_display_into(&mut output, |out| write_array_display(capture, &value, out));
+    V::string(output)
+}
+
 // The selected element method is an explicit managed capture. Traversing an
 // immutable Array holds no Ref, global, or collector borrow across user code.
 pub fn native_array_display_dictionary(element: V, debug: bool) -> V {
     let method = if debug { "debug" } else { "show" };
-    let render = V::fun(vec![element.field(method)], |capture, value| {
-        native_display(|| {
-            let V::Array(elements) = value else {
-                panic!("Rust ABI: expected Array")
-            };
-            let mut output = String::from("[");
-            for (index, value) in elements.get().iter().enumerate() {
-                if index != 0 {
-                    output.push_str(", ");
-                }
-                let rendered = capture[0].apply(value.clone());
-                let V::Text(text) = rendered else {
-                    panic!("Rust ABI: display method must return String")
-                };
-                output.push_str(text.get());
-            }
-            output.push(']');
-            V::text(&output)
-        })
-    });
+    let render = V::fun(vec![element.field(method)], native_array_display_fn);
     V::dict(vec![(method, render)])
 }
 
@@ -325,5 +333,75 @@ mod array_tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn direct_buffer_display_avoids_per_element_managed_text_allocations() {
+        let int_show = native_primitive_display_dictionary("Show<std/prelude::Int>");
+        let int_debug = native_primitive_display_dictionary("Debug<std/prelude::Int>");
+        let string_debug = native_primitive_display_dictionary("Debug<std/prelude::String>");
+        let string_show = native_primitive_display_dictionary("Show<std/prelude::String>");
+        let array_int = native_array_display_dictionary(int_show.clone(), false).field("show");
+        let tuple_mixed =
+            native_tuple_display_dictionary(vec![int_debug.clone(), string_debug.clone()], true)
+                .field("debug");
+        let list_int = native_list_display_dictionary(int_show.clone(), false).field("show");
+        let nested_array = native_array_display_dictionary(
+            native_tuple_display_dictionary(vec![int_debug.clone(), string_debug.clone()], true),
+            true,
+        )
+        .field("debug");
+
+        let array_val = V::Array(Shared::new(vec![V::Int(1), V::Int(2), V::Int(3), V::Int(4)]));
+        let before = ALLOCATIONS.with(Cell::get);
+        let rendered = array_int.apply(array_val);
+        assert_eq!(ALLOCATIONS.with(Cell::get) - before, 1);
+        assert_eq!(rendered.render(), "[1, 2, 3, 4]");
+        drop(rendered);
+
+        let tuple_val = V::Tuple(Shared::new(vec![V::Int(-7), V::text("a\n\"b\"")]));
+        let before = ALLOCATIONS.with(Cell::get);
+        let rendered = tuple_mixed.apply(tuple_val);
+        assert_eq!(ALLOCATIONS.with(Cell::get) - before, 1);
+        assert_eq!(rendered.render(), "(-7, \"a\\n\\\"b\\\"\")");
+        drop(rendered);
+
+        let list_val = V::list_from_values(vec![V::Int(10), V::Int(20), V::Int(30)]);
+        let before = ALLOCATIONS.with(Cell::get);
+        let rendered = list_int.apply(list_val);
+        assert_eq!(ALLOCATIONS.with(Cell::get) - before, 1);
+        assert_eq!(rendered.render(), "`[10, 20, 30]");
+        drop(rendered);
+
+        let nested_val = V::Array(Shared::new(vec![
+            V::Tuple(Shared::new(vec![V::Int(1), V::text("x")])),
+            V::Tuple(Shared::new(vec![V::Int(2), V::text("y")])),
+        ]));
+        let before = ALLOCATIONS.with(Cell::get);
+        let rendered = nested_array.apply(nested_val);
+        assert_eq!(ALLOCATIONS.with(Cell::get) - before, 1);
+        assert_eq!(rendered.render(), "[(1, \"x\"), (2, \"y\")]");
+        drop(rendered);
+
+        let text_val = V::text("plain");
+        let string_show_fn = string_show.field("show");
+        let before = ALLOCATIONS.with(Cell::get);
+        let rendered = string_show_fn.apply(text_val);
+        assert_eq!(ALLOCATIONS.with(Cell::get) - before, 0);
+        assert_eq!(rendered.render(), "plain");
+        drop(rendered);
+
+        drop((
+            int_show,
+            int_debug,
+            string_debug,
+            string_show,
+            string_show_fn,
+            array_int,
+            tuple_mixed,
+            list_int,
+            nested_array,
+        ));
+        assert_eq!(LIVE.with(Cell::get), 0);
     }
 }

@@ -369,6 +369,10 @@ impl V {
         Self::Text(Shared::new(value.to_owned()))
     }
     #[inline]
+    pub fn string(value: String) -> Self {
+        Self::Text(Shared::new(value))
+    }
+    #[inline]
     pub fn fun(captures: impl Into<Captures>, code: fn(&[V], V) -> V) -> Self {
         Self::Fun(Shared::new(Function {
             captures: captures.into(),
@@ -459,6 +463,18 @@ impl V {
     // Inspection output, not the language's Show instance implementation.
     // Use an explicit stack for nested collections and ADTs too.
     pub fn render(&self) -> String {
+        match self {
+            V::Unit => return "()".to_owned(),
+            V::Int(n) => return n.to_string(),
+            V::Byte(n) => return n.to_string(),
+            V::Float(n) => return native_float_format(*n),
+            V::Char(c) => return c.to_string(),
+            V::Bool(v) => return if *v { "True" } else { "False" }.to_owned(),
+            V::Text(v) => return v.get().clone(),
+            V::BigInt(v) => return v.get().decimal().to_owned(),
+            V::Decimal(v) => return native_decimal_format(v.get()),
+            _ => {}
+        }
         enum Task<'a> {
             Value(&'a V),
             Text(String),

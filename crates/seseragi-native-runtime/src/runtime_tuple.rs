@@ -1,35 +1,39 @@
+fn write_tuple_display(capture: &[V], value: &V, output: &mut String) {
+    let V::Tuple(elements) = value else {
+        panic!("Rust ABI: expected tuple")
+    };
+    assert_eq!(
+        elements.get().len(),
+        capture.len(),
+        "Rust ABI: tuple display arity"
+    );
+    output.push('(');
+    for (index, (child, element)) in capture.iter().zip(elements.get()).enumerate() {
+        if index != 0 {
+            output.push_str(", ");
+        }
+        // Apply one selected method completely before the next. No
+        // global, Ref, or collector storage is borrowed by this call.
+        native_display_append(child, element, output);
+    }
+    output.push(')');
+}
+
+fn native_tuple_display_fn(capture: &[V], value: V) -> V {
+    if !native_display_within_bound() {
+        return V::text("…");
+    }
+    let mut output = String::with_capacity(capture.len().saturating_mul(4).saturating_add(2));
+    native_display_into(&mut output, |out| write_tuple_display(capture, &value, out));
+    V::string(output)
+}
+
 // A language tuple dictionary keeps the selected method for every position.
 // Captures are ordinary managed graph edges, including generic/user methods.
 pub fn native_tuple_display_dictionary(elements: Vec<V>, debug: bool) -> V {
     let method = if debug { "debug" } else { "show" };
     let children: Vec<V> = elements.iter().map(|child| child.field(method)).collect();
-    let render = V::fun(children, |capture, value| {
-        native_display(|| {
-            let V::Tuple(elements) = value else {
-                panic!("Rust ABI: expected tuple")
-            };
-            assert_eq!(
-                elements.get().len(),
-                capture.len(),
-                "Rust ABI: tuple display arity"
-            );
-            let mut output = String::from("(");
-            for (index, (child, value)) in capture.iter().zip(elements.get()).enumerate() {
-                if index != 0 {
-                    output.push_str(", ");
-                }
-                // Apply one selected method completely before the next. No
-                // global, Ref, or collector storage is borrowed by this call.
-                let rendered = child.apply(value.clone());
-                let V::Text(text) = rendered else {
-                    panic!("Rust ABI: display method must return String")
-                };
-                output.push_str(text.get());
-            }
-            output.push(')');
-            V::text(&output)
-        })
-    });
+    let render = V::fun(children, native_tuple_display_fn);
     V::dict(vec![(method, render)])
 }
 

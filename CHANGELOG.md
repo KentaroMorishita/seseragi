@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.37] - 2026-12-01
+
+### Changed
+
+- On the native target, standard `Show` and `Debug` dictionaries for primitives (`String`, `Int`, `Byte`, `Float`, `Char`, `Bool`, `Unit`, `BigInt`, `Decimal`) and containers (`Array`, `Tuple`, `List`) now write directly into a shared output `String` buffer and wrap it without extra cloning, avoiding per-element `String` and managed `V::Text` allocations while preserving the 128-level depth bound, evaluation order, defect unwinding, and cycle-collector edges (#1490, #816).
+
 ## [0.62.36] - 2026-12-01
 
 ### Changed
