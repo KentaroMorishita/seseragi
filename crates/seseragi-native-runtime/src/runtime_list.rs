@@ -186,6 +186,57 @@ pub fn native_display(render: impl FnOnce() -> V) -> V {
     render()
 }
 
+pub fn native_display_into(output: &mut String, render: impl FnOnce(&mut String)) {
+    if DISPLAY_DEPTH.with(Cell::get) >= 128 {
+        output.push('…');
+        return;
+    }
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            DISPLAY_DEPTH.with(|depth| depth.set(depth.get() - 1));
+        }
+    }
+    DISPLAY_DEPTH.with(|depth| depth.set(depth.get() + 1));
+    let _restore = Restore;
+    render(output);
+}
+
+pub fn native_display_append(render: &V, value: &V, output: &mut String) {
+    if let V::Fun(function) = render {
+        let code = function.get().code;
+        if std::ptr::fn_addr_eq(code, native_primitive_display_fn as fn(&[V], V) -> V) {
+            native_display_into(output, |out| {
+                write_primitive_display(&function.get().captures, value, out);
+            });
+            return;
+        }
+        if std::ptr::fn_addr_eq(code, native_array_display_fn as fn(&[V], V) -> V) {
+            native_display_into(output, |out| {
+                write_array_display(&function.get().captures, value, out);
+            });
+            return;
+        }
+        if std::ptr::fn_addr_eq(code, native_tuple_display_fn as fn(&[V], V) -> V) {
+            native_display_into(output, |out| {
+                write_tuple_display(&function.get().captures, value, out);
+            });
+            return;
+        }
+        if std::ptr::fn_addr_eq(code, native_list_display_fn as fn(&[V], V) -> V) {
+            native_display_into(output, |out| {
+                write_list_display(&function.get().captures, value, out);
+            });
+            return;
+        }
+    }
+    let rendered = render.apply(value.clone());
+    let V::Text(text) = rendered else {
+        panic!("Rust ABI: display method must return String")
+    };
+    output.push_str(text.get());
+}
+
 // A constructor payload is parenthesized when its display dictionary says
 // the value renders as a constructor application, a negative number, or a
 // Range. User instances carry no "grouped" method, so their text is placed as
@@ -266,27 +317,99 @@ pub fn native_grouped_tags(tags: Vec<&'static str>) -> V {
     })
 }
 
+fn write_list_display(capture: &[V], values: &V, output: &mut String) {
+    output.push_str("`[");
+    let mut cursor = values;
+    let mut first = true;
+    while let Some(cell) = cursor.list_cell() {
+        if !first {
+            output.push_str(", ");
+        }
+        first = false;
+        native_display_append(&capture[0], &cell.head, output);
+        cursor = &cell.tail;
+    }
+    output.push(']');
+}
+
+fn native_list_display_fn(capture: &[V], values: V) -> V {
+    if !native_display_within_bound() {
+        return V::text("…");
+    }
+    let mut output = String::with_capacity(16);
+    native_display_into(&mut output, |out| write_list_display(capture, &values, out));
+    V::string(output)
+}
+
 pub fn native_list_display_dictionary(element: V, debug: bool) -> V {
     let method = if debug { "debug" } else { "show" };
     let child = element.field(method);
-    let render = V::fun(vec![child], |capture, values| {
-        native_display(|| {
-            let mut output = String::from("`[");
-            let mut cursor = &values;
-            let mut first = true;
-            while let Some(cell) = cursor.list_cell() {
-                if !first {
-                    output.push_str(", ");
-                }
-                first = false;
-                output.push_str(&capture[0].apply(cell.head.clone()).render());
-                cursor = &cell.tail;
-            }
-            output.push(']');
-            V::text(&output)
-        })
-    });
+    let render = V::fun(vec![child], native_list_display_fn);
     V::dict(vec![(method, render)])
+}
+
+fn write_primitive_display(capture: &[V], value: &V, output: &mut String) {
+    if capture[1].boolean() {
+        if let V::Float(number) = value {
+            output.push_str(&native_number_text(*number));
+            return;
+        }
+    }
+    if !capture[0].boolean() {
+        match value {
+            V::Int(n) => {
+                let _ = std::fmt::Write::write_fmt(output, format_args!("{n}"));
+            }
+            V::Byte(n) => {
+                let _ = std::fmt::Write::write_fmt(output, format_args!("{n}"));
+            }
+            V::Float(n) => output.push_str(&native_float_format(*n)),
+            V::Char(c) => output.push(*c),
+            V::Bool(v) => output.push_str(if *v { "True" } else { "False" }),
+            V::Unit => output.push_str("()"),
+            V::Text(text) => output.push_str(text.get()),
+            V::BigInt(v) => output.push_str(v.get().decimal()),
+            V::Decimal(v) => output.push_str(&native_decimal_format(v.get())),
+            _ => output.push_str(&value.render()),
+        }
+        return;
+    }
+    let V::Text(text) = value else {
+        panic!("Rust ABI: expected String")
+    };
+    output.push('"');
+    for c in text.get().chars() {
+        match c {
+            '\\' => output.push_str("\\\\"),
+            '"' => output.push_str("\\\""),
+            '\0' => output.push_str("\\0"),
+            '\u{8}' => output.push_str("\\b"),
+            '\t' => output.push_str("\\t"),
+            '\n' => output.push_str("\\n"),
+            '\u{c}' => output.push_str("\\f"),
+            '\r' => output.push_str("\\r"),
+            c if u32::from(c) < 0x20 || (0x7f..=0x9f).contains(&u32::from(c)) => {
+                let _ =
+                    std::fmt::Write::write_fmt(output, format_args!("\\u{{{:X}}}", u32::from(c)));
+            }
+            c => output.push(c),
+        }
+    }
+    output.push('"');
+}
+
+fn native_primitive_display_fn(capture: &[V], value: V) -> V {
+    if !native_display_within_bound() {
+        return V::text("…");
+    }
+    if !capture[0].boolean() && !capture[1].boolean() && matches!(value, V::Text(_)) {
+        return value;
+    }
+    let mut output = String::new();
+    native_display_into(&mut output, |out| {
+        write_primitive_display(capture, &value, out)
+    });
+    V::string(output)
 }
 
 pub fn native_primitive_display_dictionary(identity: &'static str) -> V {
@@ -313,42 +436,7 @@ pub fn native_primitive_display_dictionary(identity: &'static str) -> V {
             method,
             V::fun(
                 vec![V::Bool(debug && string), V::Bool(integer)],
-                |capture, value| {
-                    native_display(|| {
-                        if capture[1].boolean() {
-                            if let V::Float(number) = &value {
-                                return V::text(&native_number_text(*number));
-                            }
-                        }
-                        if !capture[0].boolean() {
-                            return V::text(&value.render());
-                        }
-                        let V::Text(text) = value else {
-                            panic!("Rust ABI: expected String")
-                        };
-                        let mut output = String::from("\"");
-                        for c in text.get().chars() {
-                            match c {
-                                '\\' => output.push_str("\\\\"),
-                                '"' => output.push_str("\\\""),
-                                '\0' => output.push_str("\\0"),
-                                '\u{8}' => output.push_str("\\b"),
-                                '\t' => output.push_str("\\t"),
-                                '\n' => output.push_str("\\n"),
-                                '\u{c}' => output.push_str("\\f"),
-                                '\r' => output.push_str("\\r"),
-                                c if u32::from(c) < 0x20
-                                    || (0x7f..=0x9f).contains(&u32::from(c)) =>
-                                {
-                                    output.push_str(&format!("\\u{{{:X}}}", u32::from(c)));
-                                }
-                                c => output.push(c),
-                            }
-                        }
-                        output.push('"');
-                        V::text(&output)
-                    })
-                },
+                native_primitive_display_fn,
             ),
         )]
         .into_iter()
