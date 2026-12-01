@@ -469,3 +469,18 @@ BindingLookupはwrapperがnamespace pathまたは最終member shapeを検証し�
 置き、lookup対象のhost property keyをmessageに含めます。getterがthrowした場合だけ元host frameを同groupへ続けます。
 host stackに位置がない場合はuri / rangeをnullにし、架空のsource位置を生成しません。object keyとframe順は上の順、
 末尾newline一つ、ANSIなしです。RuntimeDiagnostic自身のserialization failureで元failureを置き換えてはなりません。
+
+## 7.16 native ターゲットの foreign
+
+native ターゲットは TypeScript / JavaScript の module を実行しません。`foreign` block のメンバーは、
+native 用のブリッジがあるときだけ native で使えます。
+
+- program が使うメンバーにブリッジがなければ、build error です。error はそのメンバーの宣言の位置を指します。
+  実行時の失敗にはしません。
+- program が使わないメンバーには、ブリッジは要りません。使わないメンバーだけを持つ `foreign` block があっても、
+  module は native で build できます。
+- native は host module を読み込みません。pure-load の module（7.2）は、TypeScript ターゲットでは初期化のときに
+  評価されますが、その評価は外から観測できない約束なので、読み込まないことで結果は変わりません。
+
+ブリッジを用意する仕組みは、まだありません。そのため今は、使われるすべての `foreign` メンバーが上の build error に
+なります。
