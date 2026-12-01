@@ -14,6 +14,7 @@ const output = resolve(root, "target/web-scene-interaction-browser")
 let browser: Browser | undefined
 let server: ReturnType<typeof Bun.serve> | undefined
 
+// The first test file that needs the CLI waits for cargo to build it.
 beforeAll(async () => {
   const cli = await ensureSeseragiCli()
   await runCommand([cli, "build", fixture, "--out-dir", output])
@@ -44,7 +45,7 @@ beforeAll(async () => {
     },
   })
   browser = await launchTestBrowser()
-}, 30_000)
+}, 120_000)
 
 afterAll(async () => {
   await browser?.close()

@@ -10,6 +10,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 static DEV_SERVER_TEST_LOCK: Mutex<()> = Mutex::new(());
 const RELOAD_ENDPOINT: &str = "/__seseragi_dev/version";
+// A debug CLI takes 8 to 15 seconds to build project-flow-app on CI and
+// answers no request while it builds. A wait for one build also covers a
+// second build that a source write can queue on a slower runner.
+const PROJECT_BUILD_WAIT: Duration = Duration::from_secs(60);
 
 fn repository_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -251,8 +255,9 @@ fn stop(child: &mut Child) {
             .status()
             .unwrap();
         assert!(status.success());
+        // The server exits after the build in progress, if any, finishes.
         wait_for(
-            Duration::from_secs(5),
+            PROJECT_BUILD_WAIT,
             || child.try_wait().unwrap().is_some(),
             "graceful dev shutdown",
         );
@@ -974,7 +979,7 @@ fn serves_rebuilds_recovers_and_shuts_down_a_canonical_web_project() {
     );
 
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || request(port, "/").is_some_and(|response| response.0 == 200),
         "initial web build",
     );
@@ -1020,7 +1025,7 @@ fn serves_rebuilds_recovers_and_shuts_down_a_canonical_web_project() {
     );
     fs::write(&source_path, &changed).unwrap();
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || {
             let Some((_, version)) = request(port, "/__seseragi_dev/version") else {
                 return false;
@@ -1041,7 +1046,7 @@ fn serves_rebuilds_recovers_and_shuts_down_a_canonical_web_project() {
     .unwrap();
     let mut preserved_version = None;
     wait_for_with_diagnostics(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || {
             let log = fs::read_to_string(directory.join("dev.log")).unwrap_or_default();
             if !log.contains("missingDevName") || !log.contains("Build failed") {
@@ -1093,7 +1098,7 @@ fn serves_rebuilds_recovers_and_shuts_down_a_canonical_web_project() {
 
     fs::write(&source_path, &changed).unwrap();
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || {
             request(port, "/__seseragi_dev/version")
                 .is_some_and(|response| response.1 != preserved_version)
@@ -1140,7 +1145,7 @@ fn watches_a_new_path_dependency_even_when_its_first_build_fails() {
     );
 
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || request(port, "/").is_some_and(|response| response.0 == 200),
         "initial web build",
     );
@@ -1184,7 +1189,7 @@ fn watches_a_new_path_dependency_even_when_its_first_build_fails() {
     update_lock(&project);
 
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || {
             let failed = fs::read_to_string(directory.join("dev.log")).is_ok_and(|contents| {
                 contents.contains("missingDependencyName")
@@ -1207,7 +1212,7 @@ fn watches_a_new_path_dependency_even_when_its_first_build_fails() {
     .unwrap();
     let mut recovered_version = None;
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || {
             let Some((_, version)) = request(port, "/__seseragi_dev/version") else {
                 return false;
@@ -1225,7 +1230,7 @@ fn watches_a_new_path_dependency_even_when_its_first_build_fails() {
     let recovered_version = recovered_version.unwrap();
     fs::write(&manifest_path, "[package\n").unwrap();
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || {
             let refresh_failed = fs::read_to_string(directory.join("dev.log"))
                 .is_ok_and(|contents| contents.contains("failed to refresh watched package graph"));
@@ -1241,7 +1246,7 @@ fn watches_a_new_path_dependency_even_when_its_first_build_fails() {
 
     fs::write(&manifest_path, manifest_with_dependency).unwrap();
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || {
             request(port, "/__seseragi_dev/version")
                 .is_some_and(|response| response.1 != recovered_version)
@@ -1314,7 +1319,7 @@ fn recovers_when_the_initial_build_has_compiler_diagnostics() {
 
     let mut initial_fallback = None;
     wait_for(
-        Duration::from_secs(10),
+        PROJECT_BUILD_WAIT,
         || {
             request(port, "/").is_some_and(|(status, body)| {
                 if status == 503 {
@@ -1334,7 +1339,7 @@ fn recovers_when_the_initial_build_has_compiler_diagnostics() {
 
     fs::write(&source_path, source).unwrap();
     wait_for(
-        Duration::from_secs(20),
+        PROJECT_BUILD_WAIT,
         || request(port, "/").is_some_and(|response| response.0 == 200),
         "first successful build after diagnostics",
     );

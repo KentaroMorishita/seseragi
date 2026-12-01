@@ -8,8 +8,14 @@ const targetDirectory = resolve(root, process.env.CARGO_TARGET_DIR ?? "target")
 let cliBuild: Promise<string> | undefined
 
 export function ensureSeseragiCli(): Promise<string> {
-  cliBuild ??= runCommand(["cargo", "build", "-p", "seseragi-cli"]).then(() =>
-    resolve(targetDirectory, "debug/seseragi")
+  // A build that failed, for example because a hook timeout killed cargo,
+  // is not kept: the next test file builds again instead of failing at once.
+  cliBuild ??= runCommand(["cargo", "build", "-p", "seseragi-cli"]).then(
+    () => resolve(targetDirectory, "debug/seseragi"),
+    (error: unknown) => {
+      cliBuild = undefined
+      throw error
+    }
   )
   return cliBuild
 }
