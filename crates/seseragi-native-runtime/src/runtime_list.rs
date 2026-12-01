@@ -389,7 +389,8 @@ fn write_primitive_display(capture: &[V], value: &V, output: &mut String) {
             '\u{c}' => output.push_str("\\f"),
             '\r' => output.push_str("\\r"),
             c if u32::from(c) < 0x20 || (0x7f..=0x9f).contains(&u32::from(c)) => {
-                let _ = std::fmt::Write::write_fmt(output, format_args!("\\u{{{:X}}}", u32::from(c)));
+                let _ =
+                    std::fmt::Write::write_fmt(output, format_args!("\\u{{{:X}}}", u32::from(c)));
             }
             c => output.push(c),
         }
@@ -405,7 +406,9 @@ fn native_primitive_display_fn(capture: &[V], value: V) -> V {
         return value;
     }
     let mut output = String::new();
-    native_display_into(&mut output, |out| write_primitive_display(capture, &value, out));
+    native_display_into(&mut output, |out| {
+        write_primitive_display(capture, &value, out)
+    });
     V::string(output)
 }
 

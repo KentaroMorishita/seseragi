@@ -352,7 +352,12 @@ mod array_tests {
         )
         .field("debug");
 
-        let array_val = V::Array(Shared::new(vec![V::Int(1), V::Int(2), V::Int(3), V::Int(4)]));
+        let array_val = V::Array(Shared::new(vec![
+            V::Int(1),
+            V::Int(2),
+            V::Int(3),
+            V::Int(4),
+        ]));
         let before = ALLOCATIONS.with(Cell::get);
         let rendered = array_int.apply(array_val);
         assert_eq!(ALLOCATIONS.with(Cell::get) - before, 1);
