@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.57] - 2026-12-02
+
+### Changed
+
+- Optimized native runtime `std/web/html` SSR rendering (`crates/seseragi-native-runtime/src/runtime_html.rs`) with direct byte-slice HTML escaping (`native_html_escape_into`), lazy `BTreeSet` allocation only when custom attributes exist, zero-allocation attribute formatting directly into the output buffer, remaining-key early exit skipping redundant `BTreeMap::get` lookups, direct fallback rendering for `button`/`input` default types, and single-buffer `renderDocument` with `V::string` ownership transfer.
+
 ## [0.62.56] - 2026-12-02
 
 ### Changed
