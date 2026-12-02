@@ -63,6 +63,30 @@ export const charOrd: Ord<string> & Eq<string> = /* @__PURE__ */ Object.freeze({
       intOrd.compare(left.codePointAt(0)!)(right.codePointAt(0)!),
 })
 
+/** Unicode scalar lexicographic comparison, deliberately not UTF-16 code-unit order. */
+export function compareStringScalars(left: string, right: string): number {
+  const leftLen = left.length
+  const rightLen = right.length
+  let a = 0
+  let b = 0
+  while (a < leftLen && b < rightLen) {
+    const c1 = left.charCodeAt(a)
+    const c2 = right.charCodeAt(b)
+    if (c1 < 0xd800 && c2 < 0xd800) {
+      if (c1 !== c2) return c1 - c2
+      a += 1
+      b += 1
+    } else {
+      const x = left.codePointAt(a)!
+      const y = right.codePointAt(b)!
+      if (x !== y) return x - y
+      a += x > 0xffff ? 2 : 1
+      b += y > 0xffff ? 2 : 1
+    }
+  }
+  return a < leftLen ? 1 : b < rightLen ? -1 : 0
+}
+
 /** Unicode scalar lexicographic order, deliberately not UTF-16 code-unit order. */
 export const stringOrd: Ord<string> & Eq<string> =
   /* @__PURE__ */ Object.freeze({
@@ -70,16 +94,8 @@ export const stringOrd: Ord<string> & Eq<string> =
     compare:
       (left: string) =>
       (right: string): Ordering => {
-        let a = 0
-        let b = 0
-        while (a < left.length && b < right.length) {
-          const x = left.codePointAt(a)!
-          const y = right.codePointAt(b)!
-          if (x !== y) return x < y ? Less : Greater
-          a += x > 0xffff ? 2 : 1
-          b += y > 0xffff ? 2 : 1
-        }
-        return a < left.length ? Greater : b < right.length ? Less : Equal
+        const diff = compareStringScalars(left, right)
+        return diff < 0 ? Less : diff > 0 ? Greater : Equal
       },
   })
 
