@@ -194,7 +194,22 @@ Cargoのhost build metadataによりhost間のbinaryが異なり得るため、�
 
 ## Release failureからの復旧
 
-一時的なrunner障害で、tag commitと`main`が変わっていない場合は、同じworkflow runの
+GitHubのmacOS arm64ランナーが足りないと、ジョブがランナーに割り当てられないままcancelledになり、
+`publish`や`homebrew-publish`が飛ばされます。`Release retry` workflow（`scripts/release-retry.ts`）は、
+release workflowの実行が終わるたびと30分ごとに、一番新しい実行を調べます。失敗がすべて
+「ランナーに割り当てられなかった」cancelledのジョブなら、`gh run rerun --failed`で失敗したジョブだけを
+やり直します。テストやビルドの失敗はやり直しません。やり直しは同じ実行で4回目の試行までです。
+一番新しい実行だけを見るのは、`main`へ新しいpushがあれば、その実行がその時点の版を公開するためです。
+タグがあってReleaseがない版は、release-promotionが`incomplete-release`としてやり直します。
+
+`homebrew-publish`は、tapにあるformulaより古い版では上書きしません。古い実行を手でやり直しても、
+tapの版は戻りません。
+
+途中の版のReleaseが欠けても、後から作り直しません。次に公開された版がその変更を含みます。
+また、`install.sh`と`seseragi upgrade`は`releases/latest`を見るので、古い版のReleaseを後から作ると、
+それが最新として扱われてしまいます。
+
+それ以外の一時的なrunner障害で、tag commitと`main`が変わっていない場合は、同じworkflow runの
 failed jobだけをretryします。SHA付きartifact名が同じcommitへ固定されるため、成功済みjobの
 artifactと安全に合流できます。
 
