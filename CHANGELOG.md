@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.59] - 2026-12-02
+
+### Changed
+
+- Optimized native runtime `std/decimal` (`crates/seseragi-native-runtime/src/runtime_decimal.rs`, `runtime_decimal_arithmetic.rs`) with `i128`/`u128` fast paths for decimal addition, subtraction, multiplication, and trailing-zero normalization, zero-allocation comparison for equal and `i128`-bounded scales, direct `usize`-scale formatting, exponent-free parsing fast paths, and `V::string` ownership transfer in `native_decimal_display`.
+
 ## [0.62.58] - 2026-12-02
 
 ### Changed
