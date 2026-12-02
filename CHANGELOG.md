@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.52] - 2026-12-02
+
+### Changed
+
+- On the TS target, `std/grapheme` (`runtime/ts/src/grapheme.ts`) now scans UTF-16 code units with `charCodeAt` + surrogate-pair decoding, fast-paths ASCII code points without Unicode table lookups, eliminates per-character `[...].includes(...)` temporary arrays in UAX #29 break checks, and avoids generator and `{ index, byte }` object allocations in `length`, `clusters`, `byteBoundaries`, `at`, and `slice` (#1524, #1353).
+
 ## [0.62.51] - 2026-12-02
 
 ### Changed
