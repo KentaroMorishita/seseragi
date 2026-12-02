@@ -29,12 +29,28 @@ fn native_decimal_coefficient_multiply(left: &str, right: &str) -> String {
     let right_digits = right.trim_start_matches('-');
     if left_digits.len() + right_digits.len() <= 38 {
         if let (Ok(a), Ok(b)) = (left_digits.parse::<u128>(), right_digits.parse::<u128>()) {
-            let product = a * b;
-            return if negative {
-                format!("-{product}")
-            } else {
-                product.to_string()
-            };
+            let mut value = a * b;
+            if value == 0 {
+                return "0".into();
+            }
+            let mut buf = [0u8; 40];
+            let mut pos = buf.len();
+            while value > 0 {
+                pos -= 1;
+                buf[pos] = b'0' + (value % 10) as u8;
+                value /= 10;
+            }
+            if negative {
+                pos -= 1;
+                buf[pos] = b'-';
+            }
+            let slice = std::str::from_utf8(&buf[pos..]).expect("ASCII decimal product");
+            let mut out = String::new();
+            out.try_reserve_exact(slice.len()).unwrap_or_else(|_| {
+                native_defect_at("Decimal coefficient exceeds host limits", None)
+            });
+            out.push_str(slice);
+            return out;
         }
     }
     let left = left_digits.as_bytes();
