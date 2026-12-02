@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.51] - 2026-12-02
+
+### Changed
+
+- On the native target, `std/array` and `std/list` ordering operations (`sort`, `sortBy`, `groupBy`) now fast-path cached primitive `Ord` dictionaries (`Int`, `String`, `Bool`, `Char`, `Unit`) directly without per-comparison curried closures or `Ordering` ADT allocations, sort `Vec<V>` directly for `sort` without duplicating values into `(value, key)` pairs, copy merge tails with `clone_from_slice`, and avoid per-element vector/closure allocations in `groupBy` (#1522, #816).
+
 ## [0.62.50] - 2026-12-02
 
 ### Changed

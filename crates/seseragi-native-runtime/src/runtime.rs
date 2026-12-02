@@ -131,6 +131,11 @@ struct PrimitiveDictIds {
     char_hash: usize,
     string_hash: usize,
     unit_hash: usize,
+    int_ord: usize,
+    bool_ord: usize,
+    unit_ord: usize,
+    string_ord: usize,
+    char_ord: usize,
 }
 
 thread_local! {
@@ -155,6 +160,11 @@ fn register_primitive_dict_id(key: &'static str, value: &V) {
             "std/char::Hash" => ids.char_hash = id,
             "std/string::Hash" => ids.string_hash = id,
             "std/unit::Hash" => ids.unit_hash = id,
+            "std/int::Ord" => ids.int_ord = id,
+            "std/bool::Ord" => ids.bool_ord = id,
+            "std/unit::Ord" => ids.unit_ord = id,
+            "std/string::Ord" => ids.string_ord = id,
+            "std/char::Ord" => ids.char_ord = id,
             _ => return,
         }
         cell.set(ids);
