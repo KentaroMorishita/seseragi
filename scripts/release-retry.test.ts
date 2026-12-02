@@ -6,6 +6,7 @@ import {
   maxReleaseAttempts,
   type ReleaseJob,
   type ReleaseRun,
+  waitForAttempt,
 } from "./release-retry"
 
 const repositoryRoot = path.resolve(import.meta.dir, "..")
@@ -108,6 +109,40 @@ describe("release retry", () => {
     ).toEqual({ action: "skip", reason: "nothing-failed" })
   })
 
+  test("waits for the re-run attempt to finish", async () => {
+    const polls = [
+      run({ attempt: 1 }),
+      run({ attempt: 2, status: "queued", conclusion: null }),
+      run({ attempt: 2, status: "in_progress", conclusion: null }),
+      run({ attempt: 2 }),
+    ]
+    let calls = 0
+    const finished = await waitForAttempt(
+      () => polls[calls++],
+      7,
+      1,
+      async () => {}
+    )
+    expect(finished).toBe(true)
+    expect(calls).toBe(4)
+  })
+
+  test("stops waiting when a newer release run appears", async () => {
+    const polls = [
+      run({ attempt: 2, status: "in_progress", conclusion: null }),
+      run({ id: 8, status: "queued", conclusion: null }),
+    ]
+    let calls = 0
+    expect(
+      await waitForAttempt(
+        () => polls[calls++],
+        7,
+        1,
+        async () => {}
+      )
+    ).toBe(false)
+  })
+
   test("runs after each release and on a schedule", async () => {
     const workflow = await readFile(
       path.join(repositoryRoot, ".github/workflows/release-retry.yml"),
@@ -117,6 +152,7 @@ describe("release retry", () => {
     expect(workflow).toContain("schedule:")
     expect(workflow).toContain("actions: write")
     expect(workflow).toContain("checks: read")
+    expect(workflow).toContain("timeout-minutes: 330")
     expect(workflow).toContain(
       'bun scripts/release-retry.ts --repo "$GITHUB_REPOSITORY"'
     )
