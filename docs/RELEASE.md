@@ -199,6 +199,9 @@ GitHubのmacOS arm64ランナーが足りないと、ジョブがランナーに
 release workflowの実行が終わるたびと30分ごとに、一番新しい実行を調べます。失敗がすべて
 「ランナーに割り当てられなかった」cancelledのジョブなら、`gh run rerun --failed`で失敗したジョブだけを
 やり直します。テストやビルドの失敗はやり直しません。やり直しは同じ実行で4回目の試行までです。
+workflow tokenで始めたやり直しは`workflow_run`をもう一度起こさず、scheduleは何時間も遅れることがあるので、
+やり直したジョブ自身がその実行の終わりを待ち、同じジョブの中でもう一度調べます。scheduleは、
+`workflow_run`が届かなかったときの予備です。
 一番新しい実行だけを見るのは、`main`へ新しいpushがあれば、その実行がその時点の版を公開するためです。
 タグがあってReleaseがない版は、release-promotionが`incomplete-release`としてやり直します。
 

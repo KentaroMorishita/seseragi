@@ -7,8 +7,9 @@ on:
   workflow_run:
     workflows: [Seseragi release]
     types: [completed]
-  # A re-run started with the workflow token does not trigger workflow_run
-  # again, so a schedule checks the result of each re-run.
+  # The job waits for each re-run it starts, because a re-run started with the
+  # workflow token does not trigger workflow_run again. The schedule only
+  # covers a missed event; scheduled runs can start hours late.
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -25,7 +26,8 @@ concurrency:
 jobs:
   retry:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Up to three re-runs, each waiting for a macOS runner and the jobs after it.
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
         with:

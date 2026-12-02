@@ -130,18 +130,41 @@ function latestJobs(repository: string, runId: number): ReleaseJob[] {
   }))
 }
 
-function main(): void {
+const pollInterval = 60_000
+
+// Waits until the re-run attempt finishes. Returns false when a newer run
+// appears, because that run releases the version on main instead.
+export async function waitForAttempt(
+  poll: () => ReleaseRun | undefined,
+  runId: number,
+  attempt: number,
+  sleep: () => Promise<void> = () => Bun.sleep(pollInterval)
+): Promise<boolean> {
+  for (;;) {
+    await sleep()
+    const run = poll()
+    if (run?.id !== runId) return false
+    if (run.attempt > attempt && run.status === "completed") return true
+  }
+}
+
+async function main(): Promise<void> {
   const repositoryIndex = process.argv.indexOf("--repo")
   const repository = process.argv[repositoryIndex + 1]
   if (repositoryIndex < 0 || repository === undefined) {
     throw new Error("usage: release-retry.ts --repo <owner/name>")
   }
-  const run = newestRun(repository)
-  const decision = decideReleaseRetry(
-    run,
-    run === undefined ? [] : latestJobs(repository, run.id)
-  )
-  if (decision.action === "rerun") {
+  // A re-run started with the workflow token does not trigger workflow_run,
+  // and scheduled runs can start hours late, so this job waits for each
+  // re-run and decides again.
+  for (;;) {
+    const run = newestRun(repository)
+    const decision = decideReleaseRetry(
+      run,
+      run === undefined ? [] : latestJobs(repository, run.id)
+    )
+    console.log(JSON.stringify(decision))
+    if (run === undefined || decision.action !== "rerun") return
     // A run queued meanwhile would be the one to finish the release.
     if (newestRun(repository)?.id !== decision.runId) {
       console.log(JSON.stringify({ action: "skip", reason: "newer-run" }))
@@ -155,10 +178,15 @@ function main(): void {
       "--repo",
       repository,
     ])
+    if (
+      !(await waitForAttempt(() => newestRun(repository), run.id, run.attempt))
+    ) {
+      console.log(JSON.stringify({ action: "skip", reason: "newer-run" }))
+      return
+    }
   }
-  console.log(JSON.stringify(decision))
 }
 
 if (import.meta.main) {
-  main()
+  await main()
 }
