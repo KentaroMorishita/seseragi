@@ -13,10 +13,24 @@ fn native_unicode_range(ranges: &[[u32; 3]], scalar: char, fallback: u32) -> u32
         .map_or(fallback, |index| ranges[index][2])
 }
 
+#[inline]
+fn native_unicode_combining_class(scalar: char) -> u32 {
+    let point = u32::from(scalar);
+    if !(0x0300..=0x1e94a).contains(&point) {
+        0
+    } else {
+        native_unicode_range(native_unicode_data::COMBINING_CLASS, scalar, 0)
+    }
+}
+
 fn native_unicode_decompose(scalar: char, compatibility: bool, output: &mut Vec<char>) {
     use native_unicode_data::{CANONICAL_DECOMPOSITION, COMPATIBILITY_DECOMPOSITION};
 
     let point = u32::from(scalar);
+    if point < if compatibility { 0xa0 } else { 0xc0 } {
+        output.push(scalar);
+        return;
+    }
     if (0xac00..0xd7a4).contains(&point) {
         let syllable = point - 0xac00;
         output.push(char::from_u32(0x1100 + syllable / 588).unwrap());
@@ -41,6 +55,9 @@ fn native_unicode_decompose(scalar: char, compatibility: bool, output: &mut Vec<
 
 fn native_unicode_composite(first: char, second: char) -> Option<char> {
     let (first, second) = (u32::from(first), u32::from(second));
+    if second < 0x0300 {
+        return None;
+    }
     if (0x1100..0x1113).contains(&first) && (0x1161..0x1176).contains(&second) {
         return char::from_u32(0xac00 + (first - 0x1100) * 588 + (second - 0x1161) * 28);
     }
@@ -56,51 +73,101 @@ fn native_unicode_composite(first: char, second: char) -> Option<char> {
         .and_then(|index| char::from_u32(native_unicode_data::COMPOSITIONS[index].1))
 }
 
-fn native_unicode_normalize(form: &str, text: &str) -> String {
-    let compatibility = matches!(form, "NFKC" | "NFKD");
-    let mut decomposed = Vec::new();
-    for scalar in text.chars() {
-        native_unicode_decompose(scalar, compatibility, &mut decomposed);
-    }
-    let class = |scalar| native_unicode_range(native_unicode_data::COMBINING_CLASS, scalar, 0);
-    let mut ordered = Vec::with_capacity(decomposed.len());
-    let mut marks: BTreeMap<u32, Vec<char>> = BTreeMap::new();
-    for scalar in decomposed {
-        let ccc = class(scalar);
-        if ccc == 0 {
-            for (_, bucket) in std::mem::take(&mut marks) {
-                ordered.extend(bucket);
+fn native_unicode_order_in_place(points: &mut [char]) {
+    let len = points.len();
+    let mut i = 0;
+    while i < len {
+        if native_unicode_combining_class(points[i]) == 0 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        i += 1;
+        while i < len && native_unicode_combining_class(points[i]) != 0 {
+            i += 1;
+        }
+        let run_len = i - start;
+        if run_len == 1 {
+            continue;
+        }
+        if run_len <= 16 {
+            for j in (start + 1)..i {
+                let scalar = points[j];
+                let ccc = native_unicode_combining_class(scalar);
+                let mut k = j;
+                while k > start && native_unicode_combining_class(points[k - 1]) > ccc {
+                    points[k] = points[k - 1];
+                    k -= 1;
+                }
+                points[k] = scalar;
             }
-            ordered.push(scalar);
         } else {
-            marks.entry(ccc).or_default().push(scalar);
+            let mut buckets: [Vec<char>; 256] = std::array::from_fn(|_| Vec::new());
+            for &scalar in &points[start..i] {
+                buckets[native_unicode_combining_class(scalar) as usize].push(scalar);
+            }
+            let mut write = start;
+            for bucket in &buckets[1..] {
+                for &scalar in bucket {
+                    points[write] = scalar;
+                    write += 1;
+                }
+            }
         }
     }
-    for (_, bucket) in marks {
-        ordered.extend(bucket);
-    }
-    if matches!(form, "NFD" | "NFKD") {
-        return ordered.into_iter().collect();
-    }
-    let mut composed = Vec::with_capacity(ordered.len());
-    let mut starter = None;
-    let mut last_class = 0;
-    for scalar in ordered {
-        let ccc = class(scalar);
+}
+
+fn native_unicode_compose_in_place(points: &mut Vec<char>) {
+    let mut write = 0usize;
+    let mut starter: Option<usize> = None;
+    let mut last_class = 0u32;
+    for read in 0..points.len() {
+        let scalar = points[read];
+        let ccc = native_unicode_combining_class(scalar);
         let combined = starter
             .filter(|_| last_class == 0 || last_class < ccc)
-            .and_then(|index| native_unicode_composite(composed[index], scalar));
+            .and_then(|index| native_unicode_composite(points[index], scalar));
         if let Some(combined) = combined {
-            composed[starter.unwrap()] = combined;
+            points[starter.unwrap()] = combined;
         } else {
             if ccc == 0 {
-                starter = Some(composed.len());
+                starter = Some(write);
             }
-            composed.push(scalar);
+            points[write] = scalar;
+            write += 1;
             last_class = ccc;
         }
     }
-    composed.into_iter().collect()
+    points.truncate(write);
+}
+
+fn native_unicode_normalize(form: &str, text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut prefix = 0usize;
+    while prefix < bytes.len() && bytes[prefix] < 0x80 {
+        prefix += 1;
+    }
+    if prefix == bytes.len() {
+        return text.to_owned();
+    }
+
+    let compatibility = matches!(form, "NFKC" | "NFKD");
+    let mut decomposed = Vec::with_capacity(text.len().min(1024));
+    for &byte in &bytes[..prefix] {
+        decomposed.push(byte as char);
+    }
+    for scalar in text[prefix..].chars() {
+        native_unicode_decompose(scalar, compatibility, &mut decomposed);
+    }
+    native_unicode_order_in_place(&mut decomposed);
+    if matches!(form, "NFC" | "NFKC") {
+        native_unicode_compose_in_place(&mut decomposed);
+    }
+    let mut output = String::with_capacity(text.len().min(4096));
+    for scalar in decomposed {
+        output.push(scalar);
+    }
+    output
 }
 
 pub fn native_unicode_operation(name: &str, arguments: Vec<V>) -> V {
@@ -115,7 +182,7 @@ pub fn native_unicode_operation(name: &str, arguments: Vec<V>) -> V {
             V::text(VERSION)
         }
         "std/text/unicode::normalize" | "std/text/unicode::isNormalized" => {
-            let [form, text] = arguments.as_slice() else {
+            let [form, text_val] = arguments.as_slice() else {
                 panic!("Rust ABI: Unicode normalization arity")
             };
             let form = match form {
@@ -128,10 +195,17 @@ pub fn native_unicode_operation(name: &str, arguments: Vec<V>) -> V {
                 },
                 _ => panic!("Rust ABI: expected NormalizationForm"),
             };
-            let text = native_text(text);
+            let text = native_text(text_val);
+            if text.is_ascii() {
+                return if name == "std/text/unicode::normalize" {
+                    text_val.clone()
+                } else {
+                    V::Bool(true)
+                };
+            }
             let normalized = native_unicode_normalize(form, text);
             if name == "std/text/unicode::normalize" {
-                V::text(&normalized)
+                V::string(normalized)
             } else {
                 V::Bool(normalized == text)
             }
@@ -147,9 +221,9 @@ pub fn native_unicode_operation(name: &str, arguments: Vec<V>) -> V {
             let [V::Char(scalar)] = arguments.as_slice() else {
                 panic!("Rust ABI: Unicode property expects Char")
             };
-            let category = native_unicode_range(GENERAL_CATEGORY, *scalar, 28);
             match name {
                 "std/text/unicode::generalCategory" => {
+                    let category = native_unicode_range(GENERAL_CATEGORY, *scalar, 28);
                     V::adt(CATEGORY_TAGS[category as usize], V::Unit)
                 }
                 "std/text/unicode::simpleCaseFold" => V::Char(
@@ -162,8 +236,12 @@ pub fn native_unicode_operation(name: &str, arguments: Vec<V>) -> V {
                 "std/text/unicode::isWhitespace" => {
                     V::Bool(native_unicode_range(WHITE_SPACE, *scalar, 0) != 0)
                 }
-                "std/text/unicode::isDecimalDigit" => V::Bool(category == 8),
-                "std/text/unicode::isMark" => V::Bool((5..=7).contains(&category)),
+                "std/text/unicode::isDecimalDigit" => {
+                    V::Bool(native_unicode_range(GENERAL_CATEGORY, *scalar, 28) == 8)
+                }
+                "std/text/unicode::isMark" => {
+                    V::Bool((5..=7).contains(&native_unicode_range(GENERAL_CATEGORY, *scalar, 28)))
+                }
                 _ => panic!("Rust ABI: unsupported Unicode operation"),
             }
         }
