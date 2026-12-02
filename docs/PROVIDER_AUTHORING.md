@@ -25,6 +25,8 @@ application source、Contract、typed failureへprovider identity、host object�
 - `examples/spec/artifacts/provider-manifest-schema-1/<provider>/provider.json`
 - TypeScript ABIの新しいlogical typeが必要な場合だけ
   `provider-typescript-abi-schema-1/core/abi.json`
+- native用のRust providerのABIは`provider-rust-abi-schema-1/core/abi.json`と仕様の15.54〜15.62です。
+  Rust providerのcrateとbridgeの実装はまだありません。
 
 Contract identityはpackage / module / service identity、provider identityは
 `<package>#<provider>`です。Contract version、backend ABI major、target、entry export、runtime

@@ -274,6 +274,9 @@ target selectionとprovider selectionを同一のfallback処理へ統合せず�
 entry moduleの評価mode、値表現、operation call protocolはbackend ABIが所有します。manifestの`entry`だけから
 moduleをeager loadしたり、operationをPromiseと推測したりしません。
 
+上の`entry`の形（`module`と`export`）は`backend.family = "typescript"`のものです。`family = "rust"`のproviderは、
+`entry`にcrateのdirectoryと関数名を書きます（15.56）。
+
 ## 15.11 Requirement収集と候補の可視性
 
 resolverはlinked programの公開`main`が持つclosed Effect environmentからservice requirementを収集します。
@@ -303,7 +306,8 @@ transitive dependencyにprovider artifactが含まれていても、rootの直�
 3. Contract majorが一致し、provider minorがrequired minor以上である。
 4. backend familyとRuntime ABI majorがtoolchainの選択backendと一致する。
 5. `requires.runtimeFeatures`をtarget artifactがすべて提供する。
-6. `requires.hostPackages`がforeign host resolverとlockfileで一意に解決済みである。
+6. `requires.hostPackages`がforeign host resolverとlockfileで一意に解決済みである。Rustのproviderでは、
+   vendorしたcrateが15.61の条件を満たす。
 
 minorをadditive-compatibleと扱える条件とABI handshakeの詳細は15章のversion互換性節で確定します。それまでは
 同major・provider minor以上をschema 1の選択前提とし、major違いを黙ってadapter変換しません。
@@ -754,7 +758,7 @@ source / interface / build metadataはimport closureからpackage portabilityを
 
 - artifact schema: JSON fieldの読み方。consumerが対応するschema majorだけを読む。
 - service Contract: operationと意味。same majorかつprovider minorがrequired minor以上。
-- backend ABI: TypeScript / 将来backendのvalue / call shape。major完全一致。
+- backend ABI: TypeScript / Rust（15.57）等のbackendのvalue / call shape。major完全一致。
 - runtime package:実装SemVer、source identity、content digestをlockfileでexact固定。
 - compiler: artifact producer / consumer feature supportを明示handshake。
 
@@ -800,11 +804,12 @@ capability実装をこのsliceで作りませんが、後続runnerが同じcase 
 ## 15.47 Backend差し替え
 
 BunとNodeは同じProvider Contract / application APIを使い、provider manifest entryとTypeScript runtime packageだけを
-差し替えます。将来Wasm / nativeを追加する場合も新backend ABI projectionを定義し、service identity、Effect / Stream意味、
-application importを変更しません。target extensionを使うsourceだけは明示target dependencyを持つため、portable sourceと
-同じだとは表示されません。
+差し替えます。native backendも同じContractとapplication APIを使い、backend ABIだけをRust Provider Runtime ABI v1
+（15.54〜15.62）へ差し替えます。どのbackendを追加する場合も新backend ABI projectionを定義し、service identity、
+Effect / Stream意味、application importを変更しません。target extensionを使うsourceだけは明示target dependencyを
+持つため、portable sourceと同じだとは表示されません。
 
-future backend用ABIを今定義・実装すること、registry migrationやcertification serviceを運用することは対象外です。
+Wasm用のbackend ABIを今定義・実装すること、registry migrationやcertification serviceを運用することは対象外です。
 
 ## 15.48 Compatibility schema 1の拒否条件
 
@@ -872,7 +877,17 @@ SQLiteの実装sliceは`seseragi/sqlite::Sqlite` Contractでmemory / file databa
 boundary、最小Clock provider、HTTP server縦slice、HTTP clientとNode差し替え、filesystem resource、PostgreSQL external
 driver、conformance / authoring guideの順に分割します。前段の共通基盤を後段capabilityへ重複実装しません。
 
-この順序はprotocol engine自作、full streaming / WebSocket、Wasm / native provider、本番registryを現在scopeへ含めません。
+この順序はprotocol engine自作、full streaming / WebSocket、Wasm provider、本番registryを現在scopeへ含めません。
+
+native providerは、TypeScriptの基盤の後に次の順で実装します。
+
+1. 仕様: Rust Provider Runtime ABI v1、Rustのmanifest、nativeのcatalog、lockとreceipt（15.54〜15.62）
+2. nativeの組み込みhostのcatalog化: 振る舞いを変えずに、選択と診断をnativeに通す
+3. `seseragi-provider-abi` crateと、生成したprogramからの呼び出し
+4. 最初の外部のRust provider
+
+2が入るまで、nativeは`[providers]`とprovider artifactを`SES-RUST-0001`で拒否し、Clockだけをcommand lineの明示の
+選択で扱います。3が入るまで、nativeで選べるproviderはcatalogの組み込みproviderだけです。
 
 ## 15.51 設計監査結果
 
@@ -958,3 +973,356 @@ Bun / Node providerは同じContractとTypeScript ABIを実装します。target
 requestを同じlogical snapshotへ変換し、responseをhost writerへ投影します。closeでcancelされたhandlerのlate responseには
 runtime-private markerを付け、providerはapplication status/bodyとしてwriteせずconnection cancellationとして完了します。
 このmarkerはstandard interface、Seseragi source、Provider Contractのlogical valueへ公開しません。
+
+## 15.54 native backendのprovider
+
+native backendも、TypeScript backendと同じProvider Contract、manifest、選択の規則（15.10〜15.15）を使います。
+違うのはbackend ABIだけで、native backendは15.57〜15.61のRust Provider Runtime ABI v1でproviderを呼びます。
+service identity、Contract、Effect・取り消し・後片付けの意味（15.24〜15.41）、application sourceのimportは変えません。
+
+12章の`--target native`は、toolchainのadapter `native-process`へ写像します。providerの`targets`に書くtarget IDは
+`native-process`です。今のnative backendが扱うadapterはこれ一つです。
+
+nativeの候補は、次の両方を満たすproviderだけです。
+
+- `backend.family`が`rust`で、`backend.abiMajor`が`1`である。
+- `targets`が`native-process`を含む。
+
+TypeScriptのproviderを、native用の実装として読み替えません。`family = "typescript"`のproviderは`native-process`を
+`targets`に書けません。`native-process`を選んだbuildで、explicit selectionやtoolchain defaultがTypeScriptのproviderを
+指せば、15.14の`provider.target-mismatch`または`provider.abi-mismatch`です。
+
+本節から15.62までの規則は、native backendがprovider artifactを読む範囲を定めます。Wasmのbackend ABI、
+本番registry、certification serviceは、この範囲に含めません。
+
+## 15.55 nativeのtoolchain catalog
+
+native runtimeに組み込んだhostも、catalogのproviderです。toolchainは、組み込みで実装する各serviceを
+`seseragi/runtime-native#<kebab-name>`の`provider.json`として、`native-process`のtoolchain catalogへ載せます。
+各serviceについて、catalogの組み込みproviderがtoolchain defaultです。
+
+| service | toolchain default |
+| --- | --- |
+| `std/clock::Clock` | `seseragi/runtime-native#clock` |
+| `std/fs::FileSystem` | `seseragi/runtime-native#filesystem` |
+| `std/child-process::ChildProcesses` | `seseragi/runtime-native#child-process` |
+| `std/random::Random` | `seseragi/runtime-native#random` |
+| `std/entropy::Entropy` | `seseragi/runtime-native#entropy` |
+| `std/http::HttpClient` | `seseragi/runtime-native#http-client` |
+| `std/http/server::HttpServer` | `seseragi/runtime-native#http-server` |
+| `std/websocket::WebSocketClient` | `seseragi/runtime-native#websocket-client` |
+| `std/websocket/server::WebSocketServer` | `seseragi/runtime-native#websocket-server` |
+
+組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
+
+`seseragi/runtime-native#clock-sleep`は、`sleep`だけを提供するClockの組み込みproviderです。catalogには載りますが、
+defaultではありません。
+
+catalogへ載せても、組み込みhostの振る舞いは変えません。変わるのは選択の経路だけです。
+
+- 15.11〜15.14の選択と診断が、nativeでもTypeScriptと同じ順で働きます。
+  - explicit selection、toolchain default、一件だけのcompatible候補の順に選びます。
+  - missing、ambiguous、mismatchの診断も同じです。
+- root manifestの`[providers]`で、組み込みhostの代わりに直接dependencyのproviderを選べます。
+
+Console、Stdin、Process、Loggerは、今までどおり12章のtarget registryが扱うserviceです。provider artifactは使いません。
+
+command lineの`--provider <service>=<provider>`は、root manifestの`[providers]`と同じexplicit selectionです。
+両方が同じserviceに別のidentityを指定した場合は、どちらも優先せず、provider resolutionの前にexit code 2で
+拒否します。
+
+## 15.56 Rustのprovider manifest
+
+Rustのproviderも、15.10と同じ`provider.json`を使います。`backend`と`entry`だけがTypeScriptと違います。
+
+```json
+{
+  "schema": 1,
+  "kind": "runtime-provider",
+  "identity": "acme/rustls-http#http-client",
+  "service": "std/http::HttpClient",
+  "contractVersion": { "major": 1, "minor": 0 },
+  "backend": { "family": "rust", "abiMajor": 1 },
+  "targets": ["native-process"],
+  "entry": {
+    "crate": "native/http-client",
+    "export": "provider"
+  },
+  "requires": {
+    "runtimeFeatures": [],
+    "hostPackages": []
+  }
+}
+```
+
+**`entry.crate`**
+
+- provider packageのrootから見た、Rustのcrateのdirectoryです。
+- そのdirectoryは`Cargo.toml`と`Cargo.lock`を持ちます。
+- `/`区切りのrelative pathで、各segmentはkebab-caseです。
+- absolute path、`.`、`..`、package rootの外を指すpathは使えません。
+
+**`entry.export`**
+
+- crateのlibrary rootが公開する関数の、Rustの識別子です。
+- 関数の形は15.58で定めます。
+
+**`entry`のfield**
+
+- `family = "rust"`の`entry`は、`crate`と`export`だけを持ちます。`module`は書けません。
+- 逆に、`family = "typescript"`の`entry`に`crate`は書けません。
+- どちらも、15.9と同じclosed objectとして検査します。
+
+**`requires`**
+
+- `requires.runtimeFeatures`には、native runtimeが提供するversioned feature IDを書きます。
+- `requires.hostPackages`は空でなければなりません。providerのcrateが使う外部のcrateは、15.61のvendorで同梱します。
+
+## 15.57 Rust Provider Runtime ABI v1と値
+
+native backendでProvider Contractを実行する境界のidentityは`seseragi/provider-abi/rust`、ABI majorは`1`です。
+machine-readableなclosed artifactは`examples/spec/artifacts/provider-rust-abi-schema-1/core/abi.json`を正とします。
+TypeScript ABI（15.16）とは別のidentityで、majorが同じ`1`でも取り違えてはなりません。
+
+toolchainは、このABIをRustのcrate `seseragi-provider-abi`として同梱します。crateのmajor versionはABI majorと
+一致します。providerのcrateが依存できるSeseragiのcrateはこれだけです。native runtime、生成したcode、
+compilerの内部crateには依存できません。
+
+値は、runtime内部の表現を使わず、論理型（15.4）に当たる安定した列挙型`Value`で渡します。
+
+| 論理型 | `Value` | 検査・ownership |
+| --- | --- | --- |
+| `unit` | `Unit` | 正確に`Unit` |
+| `never` | なし | 値が現れればboundary defect |
+| `primitive: bool` | `Bool(bool)` | 正確に`Bool` |
+| `primitive: bytes` | `Bytes(Vec<u8>)` | 両方向でownedのcopy |
+| `primitive: float` | `Float(f64)` | NaN、infinity、signed zeroのbitを保持 |
+| `primitive: int` | `Int(i64)` | 2.2のsafe integerの範囲を検査 |
+| `primitive: string` | `String(String)` | 正しいUTF-8のowned値 |
+| `array` | `Array(Vec<Value>)` | 要素を再帰的に検査 |
+| `record` | `Record(BTreeMap<String, Value>)` | 宣言したfieldだけを、ちょうど一回ずつ持つ |
+| `named` | registered codecが決める | canonical type identityで選んだcodecが検査 |
+
+named codecは、上の値に加えて次の二つを使えます。named codec以外の論理型は、この二つを作りも受け取りもしません。
+
+- `Variant { tag: String, value: Box<Value> }`: 公開ADTのconstructorです。
+- `Handle(HandleToken)`: opaque handleです（15.59）。
+
+**closedの規則**
+
+- `Value`はclosedな列挙型です。variantを足すことはABIのbreaking changeで、ABI majorを上げます（15.44）。
+- Rustの`Option`や`null`に当たる「値なし」はありません。
+- recordのfieldの欠け・余り・型違いは、どれも15.18のmissingと同じくboundaryの違反です。
+- `Maybe`のような公開型は、named codecが`Variant`として表します。
+
+**値の共有**
+
+- providerが返した値を、Seseragiの値として参照共有しません。
+- bridgeは、受け取った`Value`をdecodeしてから、Seseragiの値を新しく作ります。
+- providerは、Seseragiのstruct、ADT、Effect、Streamの内部表現を作れません。
+
+## 15.58 Rustのoperation callと結果
+
+`entry.export`は、引数を取らず`seseragi_provider_abi::Provider`を返す`pub fn`です。
+
+**`Provider`の登録**
+
+- `Provider`は、Contractのoperation名ごとに、operationのkindに合うhandlerを一つずつ登録します。
+  - kindは`one-shot`、`resource`、`subscription`です。
+- runtimeは、選ばれた各providerについて、この関数をprocessの中で一回だけ呼びます。
+  - 呼ぶのは、applicationの`main` Effectを始める前です。どのserviceのoperationもまだ始まっていない時点で、
+    選ばれた全providerの登録を済ませます。
+  - 関数とhandlerの登録は、host側の副作用を始めてはなりません（15.25）。host resourceの取得は、
+    operationを実行したときに始めます。
+- 生成したprogramは、`entry.crate`の`entry.export`を名前で参照します。関数がない、または形が違えば、
+  native buildのcompileが失敗し、build errorになります。
+
+**登録とContractの照合**
+
+`Provider`の内容は、登録した時点、つまりapplicationの開始前にContractと照合します。次の場合は、`main` Effectを
+始めずに、起動errorとしてexit code 2で停止します。applicationの副作用は、まだ一つも起きていません。
+
+- programが使うoperationのhandlerがない。
+- Contractにない名前を登録している。
+- 同じ名前を二回登録している。
+- kindが違う。
+
+起動errorのdiagnosticには、provider、service、operationを含めます。
+
+**one-shotの完了**
+
+- one-shotのhandlerは、inputの`Value`と、そのcallの`Call`を受け取ります。
+- 結果は、次のどちらかで正確に一回完了します。
+  - handlerの戻り値として返す。
+  - `Call`から得たcompleterで、任意のthreadから返す。
+- 二回目以降の完了は、15.34のone-shot callbackと同じく、protocol defectとして記録して捨てます。
+
+**結果の形**
+
+結果は次のclosedな列挙型だけです。
+
+```rust
+enum Outcome {
+    Success(Value),
+    Failure(Value),
+}
+```
+
+- `Success`と`Failure`の値は、Contractのsuccessとfailureの論理型でdecodeします。
+- providerは、`Outcome`にdefectを入れられません。
+
+次は、すべて`provider-boundary` defectです。
+
+| 観測 | stage |
+| --- | --- |
+| inputをencodeできない | `input` |
+| handlerが`Err(ProviderError)`を返す | `call` |
+| handlerがpanicする | `call` |
+| completerが結果を返さずにdropされる | `call` |
+| 結果の値をdecodeできない | `result` |
+
+TypeScript ABIの同期throwとPromise rejectionに当たるのが、`ProviderError`とpanicです。どちらも、typed failureへ
+変換しません。
+
+**defectのmetadata**
+
+- 15.19と同じく、provider、service、operation、stage、messageを持ちます。
+- causeには、`ProviderError`が持つerrorのsource chain、またはpanicのpayloadを、文字列だけにせず保持します。
+
+**thread**
+
+- handlerは、runtimeのworker threadで実行してよく、そのthreadをblockしてもかまいません。
+- `Provider`、handler、`Value`、completerは`Send`です。`Provider`とhandlerは`Sync`でもあります。
+- handlerは、runtimeのschedulerやSeseragiの値に触れません。
+- 完了と取り消しは、組み込みhostのoperationと同じく、runtimeのschedulerが待ちます。待っている間も他のFiberは進みます。
+
+## 15.59 Rustの取り消し、resource、subscription
+
+**取り消し**
+
+- `Call`は、取り消しの要求を知らせます。
+- `cooperative`のoperationでは、bridgeは、providerが`Call`へ登録したcancellation hookを、要求の後に高々一回呼びます。
+- terminal stateと取り消しの競合、late completionの扱い、`unavailable`のoperationの監視は、15.27に従います。
+- cancellation後に成功したresourceは、handleを公開せず、Contractのreleaseを完了してから捨てます。
+
+**handle**
+
+- resourceのsuccessは、`HandleToken`を`Handle`として返します。
+- `HandleToken`は、providerの任意の`Send + Sync + 'static`な値を包み、cloneもserializeもできません。
+- bridgeは、受け取ったtokenに、選んだprovider identity、canonical service identity、canonical handle type identityを付けます。
+
+handleを受けるoperationでは、次の順に扱います。
+
+1. bridgeは、15.20と同じくowner、service、handle typeを検査する。
+2. 検査が通れば、tokenへの参照をproviderへ渡す。
+3. providerは、包んだ値の型をtokenから取り出す。型が違えば`ProviderError`を返し、bridgeはdefectにする。
+
+tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。bridgeは、releaseが完了した後か、processの
+終了時にだけtokenをdropします。
+
+**subscription**
+
+- subscriptionのhandlerは、inputの`Value`と`Sink`を受け取り、`Registration`を返します。
+  - `Sink`は、`next`、`complete`、`failure`、`defect`を任意のthreadから送れます。
+  - `Registration`は、`demand(count)`と`unsubscribe`を持ちます。
+- 登録中の同期のevent、terminalの後のevent、demandを超えたevent、unsubscribeの後のeventは、15.34〜15.38と同じ規則で
+  扱います。
+- push sourceの有限のbufferとoverflowの方針は、公開wrapperが登録の前に決めます（15.36、15.37）。
+
+## 15.60 native buildとproviderのcrate
+
+native buildは、生成したcrateとnative runtimeに、選ばれた各providerのcrateをCargoの`path`依存としてつなぎます。
+pathは、resolved packageのrootと`entry.crate`から作ります。build用の一時directoryに置くpathはbuildの中だけで使い、
+lock、build metadata、receiptには書きません。
+
+buildはofflineです。
+
+- Cargoは`--offline`と`--locked`で実行します。
+- 依存のsourceとして使えるのは、次だけです。
+  - toolchainが同梱するcrate
+  - 選ばれたprovider packageのcrate
+  - 15.61でvendorしたcrate
+- registryやgitから取得しません。
+
+providerのcrateの`Cargo.toml`は、`seseragi-provider-abi`へABI majorと同じmajorで依存します。次の場合は、
+Cargoを実行する前に`provider.abi-mismatch`で拒否します。
+
+- 依存がない、またはmajorが違う。
+- 15.57で禁止したSeseragiの内部crateへ依存している。
+
+providerのcrateとvendorしたcrateのbuild scriptとprocedural macroは、native buildの中で実行されます。
+それを許すのは、rootのpackageがprovider packageを直接dependencyとして宣言した場合だけです（15.11）。
+transitive dependencyのproviderのcrateは、buildに入りません。
+
+## 15.61 外部のcrateのvendor
+
+providerのcrateが使う外部のcrateは、provider packageの中にvendorして同梱します。
+
+**同梱の形**
+
+- vendorしたcrateは、`entry.crate`のdirectoryの`vendor/<name>-<version>/`に置きます。
+- 形は`cargo vendor`の出力と同じで、`.cargo-checksum.json`を含みます。
+- providerのcrateの`Cargo.lock`に、使うcrateのexact versionとchecksumを固定します。
+
+**使えるsource**
+
+- `Cargo.lock`に現れるsourceは、crates.ioのregistryだけです。
+- 次は、Cargoを実行する前に拒否します。
+  - gitの依存
+  - package rootの外を指すpath依存
+  - vendorにないcrate
+  - checksumが`.cargo-checksum.json`と一致しないcrate
+
+**複数のproviderの統合**
+
+- toolchainは、選ばれた全providerのvendorを、build用の一つのsource replacementへまとめます。
+- 同じnameとversionのcrateを複数のproviderが同梱する場合、content digestが一致しなければなりません。
+- 一致しない場合と、上の拒否の場合は、15.14の`provider.runtime-feature-mismatch`です。payloadには、
+  provider、crateのnameとversion、両方のdigestを含めます。
+
+**digest**
+
+- providerのcrateとvendorしたcrateは、package contentの一部です。
+- 11.11のcontent digestに含まれます。
+- 1 byteでも変われば、lockはstaleになります（`SES-K0102`）。
+
+## 15.62 nativeのlockとreceipt
+
+**lock**
+
+nativeで選んだproviderも、`seseragi.lock`の`[[providers]]`に、TypeScriptと同じkeyで記録します（11.11、15.15）。
+keyの意味は次のとおりです。
+
+| key | nativeでの値 |
+| --- | --- |
+| `backend` / `backend_abi_major` | `rust` / `1` |
+| `target` | `native-process` |
+| `entry_module` | `<provider package name>/<entry.crate>` |
+| `entry_export` | `entry.export` |
+| `runtime_features` | native runtimeのfeature ID |
+| `host_packages` | vendorした各crate |
+| `package_source`（組み込みprovider） | `toolchain:seseragi/runtime-native@<version>` |
+
+`host_packages`の各entryの値は次です。
+
+- `name`: crateのname
+- `version`: crateのversion
+- `source`: `vendor:crates-io/<name>@<version>`
+- `content_digest`: vendorしたdirectoryのcontent digest
+
+**build metadata**
+
+- build metadataは、TypeScriptと同じprovider build metadataを記録します。
+  - 項目は、target、backend family、ABI major、runtime feature、選んだproviderの一覧です。
+- 選んだserviceごとに、native provider receiptを記録します。
+
+native provider receiptの項目は次です。
+
+- target、backend family、ABI major
+- provider identity
+- 選択の出所（`explicit`、`command-line`、`toolchain-default`、`unique`）
+- service、Contract version、Contract digest
+- providerが提供するoperation
+- requirementのtrace
+
+今のClockのreceiptは、この形へ移します。absolute path、build用の一時directory、候補の探索順は記録しません。

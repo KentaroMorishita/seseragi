@@ -13,6 +13,7 @@ use crate::provider_contract::check_provider_contract_case;
 use crate::provider_design_validation::check_provider_design_validation_case;
 use crate::provider_lifecycle::check_provider_lifecycle_case;
 use crate::provider_manifest::check_provider_manifest_case;
+use crate::provider_rust_abi::check_provider_rust_abi_case;
 use crate::provider_stream::check_provider_stream_case;
 use crate::provider_typescript_abi::check_provider_typescript_abi_case;
 use crate::report::{
@@ -249,6 +250,15 @@ pub(crate) fn run(root: PathBuf, list: bool, json: bool, only: Option<Vec<String
             "providerStream",
             case,
             check_provider_stream_case(case),
+            json,
+            &mut failures,
+        );
+    }
+    for case in &suite.provider_rust_abi_cases {
+        record_failure(
+            "providerRustAbi",
+            case,
+            check_provider_rust_abi_case(case),
             json,
             &mut failures,
         );

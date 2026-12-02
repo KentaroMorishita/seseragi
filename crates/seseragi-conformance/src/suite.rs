@@ -28,6 +28,7 @@ pub(crate) struct Suite {
     pub(crate) provider_lifecycle_cases: Vec<PathBuf>,
     pub(crate) provider_manifest_cases: Vec<PathBuf>,
     pub(crate) provider_stream_cases: Vec<PathBuf>,
+    pub(crate) provider_rust_abi_cases: Vec<PathBuf>,
     pub(crate) provider_typescript_abi_cases: Vec<PathBuf>,
     pub(crate) runtime_abi_cases: Vec<PathBuf>,
     pub(crate) standard_library_cases: Vec<PathBuf>,
@@ -134,6 +135,10 @@ impl Suite {
                 &artifacts.join("provider-stream-schema-1"),
                 "contract.json",
             ),
+            provider_rust_abi_cases: discover_artifact_cases(
+                &artifacts.join("provider-rust-abi-schema-1"),
+                "abi.json",
+            ),
             provider_typescript_abi_cases: discover_artifact_cases(
                 &artifacts.join("provider-typescript-abi-schema-1"),
                 "abi.json",
@@ -216,7 +221,7 @@ mod tests {
 
 impl Suite {
     /// Each check kind, as failures report it, with its cases.
-    fn kinds_mut(&mut self) -> [(&'static str, &mut Vec<PathBuf>); 26] {
+    fn kinds_mut(&mut self) -> [(&'static str, &mut Vec<PathBuf>); 27] {
         [
             ("tokenStream", &mut self.token_cases),
             ("losslessCst", &mut self.cst_cases),
@@ -249,6 +254,7 @@ impl Suite {
             ),
             ("providerLifecycle", &mut self.provider_lifecycle_cases),
             ("providerManifest", &mut self.provider_manifest_cases),
+            ("providerRustAbi", &mut self.provider_rust_abi_cases),
             ("providerStream", &mut self.provider_stream_cases),
             (
                 "providerTypescriptAbi",

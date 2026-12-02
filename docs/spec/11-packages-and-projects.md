@@ -489,7 +489,7 @@ packageはpackages内のidです。同じimport、id、package identityの重複
 dependenciesはimport順、TOML keyは上の順で生成します。
 
 manifest_digestは対象 `seseragi.toml` のraw bytes、content_digestはmanifest、通常source、公開generated interface、
-converter metadata、明示設定したWeb document/public fileをpath順にlength-prefixしてSHA-256したlowercase hexです。lockfile自身、test / benchmark root、build
+converter metadata、明示設定したWeb document/public file、Rustのprovider crateとvendorしたcrate（15.61）をpath順にlength-prefixしてSHA-256したlowercase hexです。lockfile自身、test / benchmark root、build
 artifact、absolute path、mtimeはcontent digestへ含めません。foreign moduleはpackage entryのcontent digestにbinding
 metadataとdeclaration digestを含め、host lockfile全体のraw pathを含めません。digest prefixは必ず `sha256:` です。
 
