@@ -82,13 +82,78 @@ export const FloatNotFinite: DecimalConversionError =
   })
 
 export function parse(text: string): Either<DecimalParseError, Decimal> {
-  const syntax = decimalSyntax(text)
-  if (typeof syntax === "number") {
-    return Left(InvalidDecimal({ offset: utf8Offset(text, syntax) }))
+  const len = text.length
+  let index = 0
+  let negative = false
+  const first = text.charCodeAt(0)
+  if (first === 43 || first === 45) {
+    negative = first === 45
+    index = 1
   }
-  const coefficient = globalThis.BigInt(syntax.integer + syntax.fraction)
-  const signed = syntax.negative ? -coefficient : coefficient
-  const scale = globalThis.BigInt(syntax.fraction.length) - syntax.exponent
+  const integerStart = index
+  if (index >= len) {
+    return Left(InvalidDecimal({ offset: utf8Offset(text, index) }))
+  }
+  const intFirst = text.charCodeAt(index)
+  if (intFirst === 48) {
+    index += 1
+    if (index < len && isDigitCode(text.charCodeAt(index))) {
+      return Left(InvalidDecimal({ offset: utf8Offset(text, index) }))
+    }
+  } else if (intFirst >= 49 && intFirst <= 57) {
+    index += 1
+    while (index < len && isDigitCode(text.charCodeAt(index))) index += 1
+  } else {
+    return Left(InvalidDecimal({ offset: utf8Offset(text, index) }))
+  }
+  const integerEnd = index
+  let fractionStart = index
+  let fractionEnd = index
+  if (index < len && text.charCodeAt(index) === 46) {
+    index += 1
+    fractionStart = index
+    if (index >= len || !isDigitCode(text.charCodeAt(index))) {
+      return Left(InvalidDecimal({ offset: utf8Offset(text, index) }))
+    }
+    index += 1
+    while (index < len && isDigitCode(text.charCodeAt(index))) index += 1
+    fractionEnd = index
+  }
+  let exponent = 0n
+  if (index < len) {
+    const expMark = text.charCodeAt(index)
+    if (expMark === 101 || expMark === 69) {
+      index += 1
+      let exponentNegative = false
+      if (index < len) {
+        const signCode = text.charCodeAt(index)
+        if (signCode === 43 || signCode === 45) {
+          exponentNegative = signCode === 45
+          index += 1
+        }
+      }
+      const exponentStart = index
+      if (index >= len || !isDigitCode(text.charCodeAt(index))) {
+        return Left(InvalidDecimal({ offset: utf8Offset(text, index) }))
+      }
+      index += 1
+      while (index < len && isDigitCode(text.charCodeAt(index))) index += 1
+      exponent = globalThis.BigInt(text.slice(exponentStart, index))
+      if (exponentNegative) exponent = -exponent
+    }
+  }
+  if (index !== len) {
+    return Left(InvalidDecimal({ offset: utf8Offset(text, index) }))
+  }
+  const fractionLen = fractionEnd - fractionStart
+  const digits =
+    fractionLen === 0
+      ? text.slice(integerStart, integerEnd)
+      : text.slice(integerStart, integerEnd) +
+        text.slice(fractionStart, fractionEnd)
+  const coefficient = globalThis.BigInt(digits)
+  const signed = negative ? -coefficient : coefficient
+  const scale = globalThis.BigInt(fractionLen) - exponent
   return Right(makeDecimal(signed, scale))
 }
 
@@ -116,14 +181,15 @@ export function toIntExact(
   value: Decimal
 ): Either<DecimalConversionError, number> {
   if (value.scale > 0n) return Left(DecimalNotIntegral)
+  if (value.coefficient === 0n) return Right(0)
   const magnitudeDigits = absBigInt(value.coefficient).toString().length
   const integerDigits = BigInt(magnitudeDigits) - value.scale
   if (integerDigits > 16n) return Left(DecimalOutsideIntRange)
-  const integer = value.coefficient * powerOfTen(-value.scale)
-  if (
-    integer < globalThis.BigInt(MIN_INT) ||
-    integer > globalThis.BigInt(MAX_INT)
-  ) {
+  const integer =
+    value.scale === 0n
+      ? value.coefficient
+      : value.coefficient * powerOfTen(-value.scale)
+  if (integer < MIN_INT_BIG || integer > MAX_INT_BIG) {
     return Left(DecimalOutsideIntRange)
   }
   return Right(Number(integer))
@@ -136,9 +202,8 @@ export function fromFloat(
   if (!Number.isFinite(value)) return Left(FloatNotFinite)
   if (value === 0) return Right(ZERO)
 
-  const view = new DataView(new ArrayBuffer(8))
-  view.setFloat64(0, value, false)
-  const bits = view.getBigUint64(0, false)
+  FLOAT64_VIEW.setFloat64(0, value, false)
+  const bits = FLOAT64_VIEW.getBigUint64(0, false)
   const negative = bits >> 63n !== 0n
   const exponentBits = Number((bits >> 52n) & 0x7ffn)
   const fraction = bits & 0x000f_ffff_ffff_ffffn
@@ -197,24 +262,50 @@ export function rounding(decimalContext: DecimalContext): RoundingMode {
 }
 
 export function add(left: Decimal, right: Decimal): Decimal {
-  const scale = left.scale > right.scale ? left.scale : right.scale
+  if (left.coefficient === 0n) return right
+  if (right.coefficient === 0n) return left
+  if (left.scale === right.scale) {
+    return makeDecimal(left.coefficient + right.coefficient, left.scale)
+  }
+  if (left.scale > right.scale) {
+    return makeDecimal(
+      left.coefficient +
+        right.coefficient * powerOfTen(left.scale - right.scale),
+      left.scale
+    )
+  }
   return makeDecimal(
-    left.coefficient * powerOfTen(scale - left.scale) +
-      right.coefficient * powerOfTen(scale - right.scale),
-    scale
+    left.coefficient * powerOfTen(right.scale - left.scale) + right.coefficient,
+    right.scale
   )
 }
 
 export function subtract(left: Decimal, right: Decimal): Decimal {
-  const scale = left.scale > right.scale ? left.scale : right.scale
+  if (right.coefficient === 0n) return left
+  if (left.coefficient === 0n) {
+    return Object.freeze({
+      coefficient: -right.coefficient,
+      scale: right.scale,
+    }) as Decimal
+  }
+  if (left.scale === right.scale) {
+    return makeDecimal(left.coefficient - right.coefficient, left.scale)
+  }
+  if (left.scale > right.scale) {
+    return makeDecimal(
+      left.coefficient -
+        right.coefficient * powerOfTen(left.scale - right.scale),
+      left.scale
+    )
+  }
   return makeDecimal(
-    left.coefficient * powerOfTen(scale - left.scale) -
-      right.coefficient * powerOfTen(scale - right.scale),
-    scale
+    left.coefficient * powerOfTen(right.scale - left.scale) - right.coefficient,
+    right.scale
   )
 }
 
 export function multiply(left: Decimal, right: Decimal): Decimal {
+  if (left.coefficient === 0n || right.coefficient === 0n) return ZERO
   return makeDecimal(
     left.coefficient * right.coefficient,
     left.scale + right.scale
@@ -375,13 +466,32 @@ export const decimalConversionErrorEq: Eq<DecimalConversionError> =
         left.tag === right.tag,
   })
 
-const ZERO = makeDecimal(0n, 0n)
+const MIN_INT_BIG = globalThis.BigInt(MIN_INT)
+const MAX_INT_BIG = globalThis.BigInt(MAX_INT)
+const FLOAT64_VIEW = new DataView(new ArrayBuffer(8))
+const POW10_CACHE_MAX = 38n
+const POW10: readonly bigint[] = (() => {
+  const table: bigint[] = [1n]
+  for (let i = 1; i <= 38; i += 1) table.push(table[i - 1]! * 10n)
+  return table
+})()
+
+const ZERO: Decimal = /* @__PURE__ */ Object.freeze({
+  coefficient: 0n,
+  scale: 0n,
+}) as Decimal
 const ONE = makeDecimal(1n, 0n)
 const MAX_FINITE_FLOAT = makeDecimal(((1n << 53n) - 1n) << 971n, 0n)
 
 function makeDecimal(coefficient: bigint, scale: bigint): Decimal {
-  if (coefficient === 0n) {
-    return Object.freeze({ coefficient: 0n, scale: 0n }) as Decimal
+  if (coefficient === 0n) return ZERO
+  while (coefficient % 1_000_000_000n === 0n) {
+    coefficient /= 1_000_000_000n
+    scale -= 9n
+  }
+  while (coefficient % 10_000n === 0n) {
+    coefficient /= 10_000n
+    scale -= 4n
   }
   while (coefficient % 10n === 0n) {
     coefficient /= 10n
@@ -476,6 +586,18 @@ function compareDecimal(left: Decimal, right: Decimal): number {
   if (right.coefficient === 0n) return left.coefficient < 0n ? -1 : 1
   if (left.coefficient < 0n && right.coefficient >= 0n) return -1
   if (left.coefficient >= 0n && right.coefficient < 0n) return 1
+  if (left.scale === right.scale) {
+    return left.coefficient < right.coefficient ? -1 : 1
+  }
+  const scaleDiff = left.scale - right.scale
+  if (scaleDiff > 0n && scaleDiff <= POW10_CACHE_MAX) {
+    const scaledRight = right.coefficient * POW10[Number(scaleDiff)]!
+    return left.coefficient < scaledRight ? -1 : 1
+  }
+  if (scaleDiff < 0n && scaleDiff >= -POW10_CACHE_MAX) {
+    const scaledLeft = left.coefficient * POW10[Number(-scaleDiff)]!
+    return scaledLeft < right.coefficient ? -1 : 1
+  }
   const polarity = left.coefficient < 0n ? -1 : 1
   const leftDigits = absBigInt(left.coefficient).toString()
   const rightDigits = absBigInt(right.coefficient).toString()
@@ -502,6 +624,9 @@ function floorLog10Ratio(numerator: bigint, denominator: bigint): bigint {
 }
 
 function powerOfTen(exponent: bigint): bigint {
+  if (exponent >= 0n && exponent <= POW10_CACHE_MAX) {
+    return POW10[Number(exponent)]!
+  }
   try {
     return 10n ** exponent
   } catch (error) {
@@ -519,7 +644,9 @@ function zeros(count: bigint): string {
 
 function gcd(left: bigint, right: bigint): bigint {
   while (right !== 0n) {
-    ;[left, right] = [right, left % right]
+    const next = left % right
+    left = right
+    right = next
   }
   return left
 }
@@ -542,62 +669,8 @@ function hashBigInt(value: bigint, initial: number): number {
   return state
 }
 
-type DecimalSyntax = Readonly<{
-  readonly negative: boolean
-  readonly integer: string
-  readonly fraction: string
-  readonly exponent: bigint
-}>
-
-function decimalSyntax(text: string): DecimalSyntax | number {
-  let index = 0
-  let negative = false
-  if (text[index] === "+" || text[index] === "-") {
-    negative = text[index] === "-"
-    index += 1
-  }
-  const integerStart = index
-  if (text[index] === "0") {
-    index += 1
-    if (isDigit(text[index])) return index
-  } else if (isNonZeroDigit(text[index])) {
-    while (isDigit(text[index])) index += 1
-  } else {
-    return index
-  }
-  const integer = text.slice(integerStart, index)
-  let fraction = ""
-  if (text[index] === ".") {
-    index += 1
-    const fractionStart = index
-    if (!isDigit(text[index])) return index
-    while (isDigit(text[index])) index += 1
-    fraction = text.slice(fractionStart, index)
-  }
-  let exponent = 0n
-  if (text[index] === "e" || text[index] === "E") {
-    index += 1
-    let exponentNegative = false
-    if (text[index] === "+" || text[index] === "-") {
-      exponentNegative = text[index] === "-"
-      index += 1
-    }
-    const exponentStart = index
-    if (!isDigit(text[index])) return index
-    while (isDigit(text[index])) index += 1
-    exponent = globalThis.BigInt(text.slice(exponentStart, index))
-    if (exponentNegative) exponent = -exponent
-  }
-  if (index !== text.length) return index
-  return { negative, integer, fraction, exponent }
-}
-
-function isDigit(character: string | undefined): boolean {
-  return character !== undefined && character >= "0" && character <= "9"
-}
-
-function isNonZeroDigit(character: string | undefined): boolean {
-  return character !== undefined && character >= "1" && character <= "9"
+function isDigitCode(code: number): boolean {
+  return code >= 48 && code <= 57
 }
 
 function utf8Offset(text: string, index: number): number {

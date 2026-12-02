@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.58] - 2026-12-02
+
+### Changed
+
+- Optimized TS runtime `std/decimal` (`runtime/ts/src/decimal.ts`) with a cached `POW10` table (`0..=38`), same-scale and single-side-scale arithmetic fast paths in `add`/`subtract`, numeric comparison fast paths in `compareDecimal` (avoiding `.toString()` and `.padEnd()` for equal and nearby scales), a reused `FLOAT64_VIEW` in `fromFloat`, `charCodeAt`-based decimal parsing without intermediate syntax objects, chunked trailing-zero normalization reusing `ZERO`, and allocation-free `gcd`.
+
 ## [0.62.57] - 2026-12-02
 
 ### Changed
