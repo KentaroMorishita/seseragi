@@ -512,6 +512,12 @@ TypeScript表現、copy / validation、null / undefined / missing、Promise resu
 Clock、HTTP、filesystem、PostgreSQLのprojection exampleは同じboundaryが値・Bytes・resource・external driverへ
 適用できることを検査し、runtime bridge実装やEffect / Stream protocolを先回りしません。
 
+`provider-rust-abi-schema-1/core/abi.json`は、同じContractをnative backendのRust providerへ投影するRuntime ABI v1です
+（15.54〜15.62）。TypeScript ABIとは別identityで、logical valueの`Value`表現とcopy / 検査、named codecだけが使う
+`Variant` / `Handle`、`Outcome` result、completerの一回完了、`ProviderError`とpanicのbridge defect、取り消し、handleの
+`Drop`とreleaseの区別、subscriptionのsink / registration、offlineのpath依存とvendorしたcrateの規則を固定します。
+`seseragi-provider-abi` crateやnative bridgeの実装を先回りしません。
+
 `provider-lifecycle-schema-1/core/contract.json`は、provider operationを既存Effect / Scope意味論へ接続する
 backend非依存contractです。cold construction、一run一start、success / typed failure / defect / cancellation、cancel race、
 late completion、cancel不能host work、atomic acquire / finalizer登録、idempotent close、LIFOとparent-child cleanupを固定します。

@@ -212,6 +212,11 @@ fn categories(suite: &Suite) -> Vec<Category<'_>> {
             cases: &suite.provider_stream_cases,
         },
         Category {
+            json_key: "providerRustAbi",
+            text_label: "Provider Rust ABI",
+            cases: &suite.provider_rust_abi_cases,
+        },
+        Category {
             json_key: "providerTypescriptAbi",
             text_label: "Provider TypeScript ABI",
             cases: &suite.provider_typescript_abi_cases,

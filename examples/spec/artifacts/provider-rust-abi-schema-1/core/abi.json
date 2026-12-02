@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "kind": "provider-runtime-abi",
+  "identity": "seseragi/provider-abi/rust",
+  "abiMajor": 1,
+  "backend": "rust",
+  "crate": {
+    "name": "seseragi-provider-abi",
+    "version": "major-equals-abi-major",
+    "providerDependencies": "abi-crate-only"
+  },
+  "values": [
+    {
+      "logicalKind": "unit",
+      "rust": "Value::Unit",
+      "ownership": "value",
+      "validation": "exact-unit"
+    },
+    {
+      "logicalKind": "never",
+      "rust": "never",
+      "ownership": "value",
+      "validation": "uninhabited"
+    },
+    {
+      "logicalKind": "bool",
+      "rust": "Value::Bool(bool)",
+      "ownership": "value",
+      "validation": "exact-bool"
+    },
+    {
+      "logicalKind": "bytes",
+      "rust": "Value::Bytes(Vec<u8>)",
+      "ownership": "owned-copy",
+      "validation": "exact-bytes"
+    },
+    {
+      "logicalKind": "float",
+      "rust": "Value::Float(f64)",
+      "ownership": "value",
+      "validation": "bit-preserving-f64"
+    },
+    {
+      "logicalKind": "int",
+      "rust": "Value::Int(i64)",
+      "ownership": "value",
+      "validation": "safe-integer-range"
+    },
+    {
+      "logicalKind": "string",
+      "rust": "Value::String(String)",
+      "ownership": "owned-copy",
+      "validation": "utf8-string"
+    },
+    {
+      "logicalKind": "array",
+      "rust": "Value::Array(Vec<Value>)",
+      "ownership": "owned-copy",
+      "validation": "recursive-elements"
+    },
+    {
+      "logicalKind": "record",
+      "rust": "Value::Record(BTreeMap<String, Value>)",
+      "ownership": "owned-copy",
+      "validation": "closed-declared-fields"
+    },
+    {
+      "logicalKind": "named",
+      "rust": "codec-defined",
+      "ownership": "codec-owned",
+      "validation": "registered-canonical-codec"
+    }
+  ],
+  "codecValues": [
+    {
+      "rust": "Value::Variant { tag: String, value: Box<Value> }",
+      "use": "public-adt-constructor"
+    },
+    {
+      "rust": "Value::Handle(HandleToken)",
+      "use": "opaque-handle"
+    }
+  ],
+  "valueEnum": "closed-variant-addition-is-breaking",
+  "presence": {
+    "absent": "no-absent-value",
+    "missing": "invalid-required-record-field",
+    "extra": "invalid-undeclared-record-field"
+  },
+  "call": {
+    "entry": "pub-fn-returning-provider",
+    "registration": "at-most-once-per-process-at-first-use",
+    "contractCheck": "startup-error-before-application",
+    "input": "single-encoded-value",
+    "completion": "return-or-completer-exactly-once",
+    "duplicateCompletion": "protocol-defect",
+    "droppedCompleter": "bridge-defect",
+    "result": {
+      "type": "Outcome",
+      "success": "Success",
+      "failure": "Failure"
+    },
+    "providerError": "bridge-defect",
+    "panic": "bridge-defect",
+    "thread": "worker-thread-blocking-allowed"
+  },
+  "defect": {
+    "source": "bridge-only",
+    "metadataFields": [
+      "provider",
+      "service",
+      "operation",
+      "stage",
+      "message",
+      "cause"
+    ],
+    "stages": [
+      "input",
+      "call",
+      "result"
+    ],
+    "cause": "preserved-error-source-or-panic-payload",
+    "invalidValue": "provider-boundary-defect"
+  },
+  "cancellation": {
+    "hook": "at-most-once-after-request",
+    "lateCompletion": "observe-and-discard",
+    "lateResource": "release-before-discard"
+  },
+  "handle": {
+    "shape": "value-handle",
+    "token": "opaque-send-sync-static",
+    "owner": "provider-identity",
+    "service": "canonical-service-identity",
+    "handleType": "canonical-type-identity",
+    "transfer": "forbidden-unless-contract-declares",
+    "drop": "after-release-or-process-exit"
+  },
+  "subscription": {
+    "sink": [
+      "next",
+      "complete",
+      "failure",
+      "defect"
+    ],
+    "registration": [
+      "demand",
+      "unsubscribe"
+    ],
+    "protocol": "seseragi/provider-stream"
+  },
+  "build": {
+    "dependency": "cargo-path",
+    "mode": "offline-locked",
+    "sources": [
+      "toolchain",
+      "provider-package",
+      "vendor"
+    ],
+    "vendor": {
+      "layout": "cargo-vendor",
+      "registry": "crates-io-only",
+      "conflict": "provider.runtime-feature-mismatch"
+    }
+  },
+  "examples": [
+    {
+      "capability": "clock",
+      "operation": "std/clock::Clock#now",
+      "input": "Value::Unit",
+      "success": "registered std/time::Instant codec",
+      "failure": "uninhabited"
+    },
+    {
+      "capability": "filesystem",
+      "operation": "std/fs::FileSystem#openRead",
+      "input": "registered std/fs::Path codec",
+      "success": "Value::Handle owned by the selected filesystem provider",
+      "failure": "registered std/fs::FileError codec"
+    },
+    {
+      "capability": "http",
+      "operation": "std/http::HttpClient#exchange",
+      "input": "closed request record with normalized header pairs and owned Bytes body",
+      "success": "subscription events carrying the closed response head and owned Bytes chunks",
+      "failure": "registered std/http::HttpError codec"
+    },
+    {
+      "capability": "postgresql",
+      "operation": "seseragi/postgres::Postgres#query",
+      "input": "closed query record",
+      "success": "array of closed row records decoded by the package wrapper",
+      "failure": "registered seseragi/postgres::Error codec"
+    },
+    {
+      "capability": "sqlite",
+      "operation": "seseragi/sqlite::Sqlite#query",
+      "input": "owner-checked database handle and closed parameterized statement",
+      "success": "array of owned closed row records decoded by the package wrapper",
+      "failure": "registered seseragi/sqlite::Error codec"
+    }
+  ]
+}

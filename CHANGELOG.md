@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.60] - 2026-12-03
+
+### Added
+
+- Specified native providers (spec 15.54–15.62): the Rust Provider Runtime ABI v1 (`seseragi/provider-abi/rust`) with a stable logical `Value` enum, `Outcome` results, one-time completion, bridge defects for `ProviderError` and panics, cancellation, handles, and subscriptions; Rust provider manifests (`backend.family = "rust"`, `entry.crate` / `entry.export`, target `native-process`); the native toolchain catalog with built-in hosts as `seseragi/runtime-native#…` defaults; offline `path` builds with vendored crates; and native lock and receipt fields. Added the closed artifact `provider-rust-abi-schema-1/core/abi.json` and its conformance check.
+
 ## [0.62.59] - 2026-12-02
 
 ### Changed

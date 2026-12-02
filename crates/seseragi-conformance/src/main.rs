@@ -12,6 +12,7 @@ mod provider_contract;
 mod provider_design_validation;
 mod provider_lifecycle;
 mod provider_manifest;
+mod provider_rust_abi;
 mod provider_stream;
 mod provider_typescript_abi;
 mod report;
