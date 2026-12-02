@@ -32,77 +32,205 @@ fn float_decimal_midpoint(value: f64, significand: u64, power: i32) -> bool {
     decimal_odd == mantissa >> zeros
 }
 
-fn native_float_format(value: f64) -> String {
-    if value.is_nan() {
-        return "NaN".into();
-    }
-    if value == f64::INFINITY {
-        return "Infinity".into();
-    }
-    if value == f64::NEG_INFINITY {
-        return "-Infinity".into();
-    }
-    if value == 0.0 {
-        return if value.is_sign_negative() {
-            "-0.0"
-        } else {
-            "0.0"
+struct NativeFloatStackBuf {
+    bytes: [u8; 32],
+    len: usize,
+}
+
+impl NativeFloatStackBuf {
+    fn new() -> Self {
+        Self {
+            bytes: [0; 32],
+            len: 0,
         }
-        .into();
     }
-    let shortest = format!("{:e}", value.abs());
-    let (coefficient, exponent) = shortest.split_once('e').expect("binary64 exponent");
-    let exponent = exponent.parse::<i32>().expect("binary64 exponent");
-    let digits = coefficient.replace('.', "");
-    let mut significand = digits.parse::<u64>().expect("binary64 significand");
-    let power = exponent - digits.len() as i32 + 1;
-    if significand % 2 == 1 && float_decimal_midpoint(value.abs(), significand, power)
-        // At powers of two the round-trip interval is asymmetric. The even
-        // decimal candidate is eligible only if it still denotes this value.
-        && format!("{}e{power}", significand - 1).parse::<f64>()
-            .is_ok_and(|candidate| candidate.to_bits() == value.abs().to_bits())
-    {
-        significand -= 1;
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
     }
-    let digits = significand.to_string();
-    let digits = digits.trim_end_matches('0');
-    let sign = if value.is_sign_negative() { "-" } else { "" };
-    if !(-6..21).contains(&exponent) {
-        let tail = if digits.len() > 1 {
-            format!(".{}", &digits[1..])
-        } else {
-            String::new()
-        };
-        return format!("{sign}{}{tail}e{exponent}", &digits[..1]);
-    }
-    let point = exponent + 1;
-    if point <= 0 {
-        format!("{sign}0.{}{digits}", "0".repeat((-point) as usize))
-    } else if point as usize >= digits.len() {
-        format!(
-            "{sign}{digits}{}.0",
-            "0".repeat(point as usize - digits.len())
-        )
-    } else {
-        format!(
-            "{sign}{}.{}",
-            &digits[..point as usize],
-            &digits[point as usize..]
-        )
+
+    fn as_str(&self) -> &str {
+        std::str::from_utf8(self.as_bytes()).expect("ASCII float buffer")
     }
 }
 
-fn native_number_text(value: f64) -> String {
+impl std::fmt::Write for NativeFloatStackBuf {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        let src = text.as_bytes();
+        let next = self.len + src.len();
+        if next > self.bytes.len() {
+            return Err(std::fmt::Error);
+        }
+        self.bytes[self.len..next].copy_from_slice(src);
+        self.len = next;
+        Ok(())
+    }
+}
+
+fn native_push_i32(value: i32, explicit_plus: bool, out: &mut String) {
+    if value < 0 {
+        out.push('-');
+    } else if explicit_plus {
+        out.push('+');
+    }
+    let mut mag = value.unsigned_abs();
+    let mut buf = [0_u8; 12];
+    let mut pos = buf.len();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (mag % 10) as u8;
+        mag /= 10;
+        if mag == 0 {
+            break;
+        }
+    }
+    out.push_str(std::str::from_utf8(&buf[pos..]).expect("ASCII exponent"));
+}
+
+fn native_float_format_core(
+    value: f64,
+    explicit_zero_frac: bool,
+    explicit_exp_plus: bool,
+    out: &mut String,
+) {
+    if value.is_nan() {
+        out.push_str("NaN");
+        return;
+    }
+    if value == f64::INFINITY {
+        out.push_str("Infinity");
+        return;
+    }
+    if value == f64::NEG_INFINITY {
+        out.push_str("-Infinity");
+        return;
+    }
     if value == 0.0 {
-        return "0".into();
+        if !explicit_zero_frac {
+            out.push('0');
+        } else if value.is_sign_negative() {
+            out.push_str("-0.0");
+        } else {
+            out.push_str("0.0");
+        }
+        return;
     }
-    let text = native_float_format(value);
-    let text = text.strip_suffix(".0").unwrap_or(&text);
-    if let Some((coefficient, exponent)) = text.split_once('e') {
-        format!("{coefficient}e{:+}", exponent.parse::<i32>().unwrap())
+    let abs = value.abs();
+    let mut shortest = NativeFloatStackBuf::new();
+    std::fmt::Write::write_fmt(&mut shortest, format_args!("{abs:e}")).expect("binary64 format");
+    let raw = shortest.as_bytes();
+    let mut significand = 0_u64;
+    let mut digit_count = 0_i32;
+    let mut index = 0_usize;
+    while index < raw.len() && raw[index] != b'e' {
+        let byte = raw[index];
+        if byte != b'.' {
+            significand = significand * 10 + u64::from(byte - b'0');
+            digit_count += 1;
+        }
+        index += 1;
+    }
+    debug_assert!(index < raw.len() && raw[index] == b'e');
+    index += 1;
+    let exp_neg = raw.get(index) == Some(&b'-');
+    if exp_neg || raw.get(index) == Some(&b'+') {
+        index += 1;
+    }
+    let mut exponent = 0_i32;
+    while index < raw.len() {
+        exponent = exponent * 10 + i32::from(raw[index] - b'0');
+        index += 1;
+    }
+    if exp_neg {
+        exponent = -exponent;
+    }
+
+    let power = exponent - digit_count + 1;
+    if significand % 2 == 1 && float_decimal_midpoint(abs, significand, power) {
+        let mut candidate_buf = NativeFloatStackBuf::new();
+        // At powers of two the round-trip interval is asymmetric. The even
+        // decimal candidate is eligible only if it still denotes this value.
+        if std::fmt::Write::write_fmt(
+            &mut candidate_buf,
+            format_args!("{}e{power}", significand - 1),
+        )
+        .is_ok()
+            && candidate_buf
+                .as_str()
+                .parse::<f64>()
+                .is_ok_and(|candidate| candidate.to_bits() == abs.to_bits())
+        {
+            significand -= 1;
+        }
+    }
+
+    let mut digits_buf = [0_u8; 24];
+    let mut start = digits_buf.len();
+    let mut rem = significand;
+    while rem != 0 {
+        start -= 1;
+        digits_buf[start] = b'0' + (rem % 10) as u8;
+        rem /= 10;
+    }
+    let mut end = digits_buf.len();
+    while end > start && digits_buf[end - 1] == b'0' {
+        end -= 1;
+    }
+    let digits = std::str::from_utf8(&digits_buf[start..end]).expect("ASCII significand");
+
+    if value.is_sign_negative() {
+        out.push('-');
+    }
+    if !(-6..21).contains(&exponent) {
+        out.push_str(&digits[..1]);
+        if digits.len() > 1 {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('e');
+        native_push_i32(exponent, explicit_exp_plus, out);
+        return;
+    }
+    let point = exponent + 1;
+    if point <= 0 {
+        out.push_str("0.");
+        for _ in 0..(-point) {
+            out.push('0');
+        }
+        out.push_str(digits);
+    } else if point as usize >= digits.len() {
+        out.push_str(digits);
+        for _ in 0..(point as usize - digits.len()) {
+            out.push('0');
+        }
+        if explicit_zero_frac {
+            out.push_str(".0");
+        }
     } else {
-        text.into()
+        out.push_str(&digits[..point as usize]);
+        out.push('.');
+        out.push_str(&digits[point as usize..]);
     }
+}
+
+fn native_float_format_into(value: f64, out: &mut String) {
+    native_float_format_core(value, true, false, out);
+}
+
+fn native_float_format(value: f64) -> String {
+    let mut out = String::with_capacity(28);
+    native_float_format_into(value, &mut out);
+    out
+}
+
+fn native_number_text_into(value: f64, out: &mut String) {
+    native_float_format_core(value, false, true, out);
+}
+
+fn native_number_text(value: f64) -> String {
+    let mut out = String::with_capacity(28);
+    native_number_text_into(value, &mut out);
+    out
 }
 
 #[cfg(test)]

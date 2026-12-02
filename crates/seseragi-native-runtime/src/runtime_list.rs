@@ -351,7 +351,7 @@ pub fn native_list_display_dictionary(element: V, debug: bool) -> V {
 fn write_primitive_display(capture: &[V], value: &V, output: &mut String) {
     if capture[1].boolean() {
         if let V::Float(number) = value {
-            output.push_str(&native_number_text(*number));
+            native_number_text_into(*number, output);
             return;
         }
     }
@@ -363,7 +363,7 @@ fn write_primitive_display(capture: &[V], value: &V, output: &mut String) {
             V::Byte(n) => {
                 let _ = std::fmt::Write::write_fmt(output, format_args!("{n}"));
             }
-            V::Float(n) => output.push_str(&native_float_format(*n)),
+            V::Float(n) => native_float_format_into(*n, output),
             V::Char(c) => output.push(*c),
             V::Bool(v) => output.push_str(if *v { "True" } else { "False" }),
             V::Unit => output.push_str("()"),

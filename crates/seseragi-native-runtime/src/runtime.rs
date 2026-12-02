@@ -548,7 +548,7 @@ impl V {
                 V::Unit => output.push_str("()"),
                 V::Int(n) => output.push_str(&n.to_string()),
                 V::Byte(n) => output.push_str(&n.to_string()),
-                V::Float(n) => output.push_str(&native_float_format(*n)),
+                V::Float(n) => native_float_format_into(*n, &mut output),
                 V::Char(c) => output.push(*c),
                 V::Bool(v) => output.push_str(if *v { "True" } else { "False" }),
                 V::Text(v) => output.push_str(v.get()),

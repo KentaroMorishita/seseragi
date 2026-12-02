@@ -99,7 +99,7 @@ pub fn native_float_dictionary(identity: &'static str) -> V {
                 (
                     "show",
                     V::fun(vec![], |_, v| {
-                        native_display(|| V::text(&native_float_format(native_float(&v))))
+                        native_display(|| V::string(native_float_format(native_float(&v))))
                     }),
                 ),
                 ("grouped", native_grouped_negative()),
@@ -108,7 +108,7 @@ pub fn native_float_dictionary(identity: &'static str) -> V {
                 (
                     "debug",
                     V::fun(vec![], |_, v| {
-                        native_display(|| V::text(&native_float_format(native_float(&v))))
+                        native_display(|| V::string(native_float_format(native_float(&v))))
                     }),
                 ),
                 ("grouped", native_grouped_negative()),
@@ -159,7 +159,7 @@ pub fn native_float_operation(name: &'static str, args: Vec<V>) -> V {
         ("std/float::positiveInfinity", [V::Unit]) => V::Float(f64::INFINITY),
         ("std/float::negativeInfinity", [V::Unit]) => V::Float(f64::NEG_INFINITY),
         ("std/float::fromInt", [V::Int(value)]) => V::Float(checked_int_value(*value) as f64),
-        ("std/float::format", [value]) => V::text(&native_float_format(native_float(value))),
+        ("std/float::format", [value]) => V::string(native_float_format(native_float(value))),
         ("std/float::isNaN", [value]) => V::Bool(native_float(value).is_nan()),
         ("std/float::isFinite", [value]) => V::Bool(native_float(value).is_finite()),
         ("std/float::isInfinite", [value]) => V::Bool(native_float(value).is_infinite()),
