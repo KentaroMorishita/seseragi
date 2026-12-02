@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.48] - 2026-12-02
+
+### Changed
+
+- On the TS target, `std/regex` (`runtime/ts/src/regex.ts`) now scans input scalars into a flat `Int32Array` (skipping UTF-16/UTF-8 boundary tables for ASCII inputs), uses a reusable `Uint32Array` generation table instead of per-position `Set<string>` and `threadStateKey` allocations for counter-free patterns, reuses internal `stack`/`consuming`/`seeds` buffers, removes redundant `Object.freeze` and empty-array allocations on private execution threads while keeping public return values frozen, and avoids constructing `publicMatch` objects or binary-searching byte boundaries in `split` and `replaceAll` (#1516, #1353).
+
 ## [0.62.47] - 2026-12-02
 
 ### Changed

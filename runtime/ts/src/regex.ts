@@ -1115,104 +1115,159 @@ export function compileWith(
   }
 }
 
-type InputScalar = Readonly<{
-  value: string
-  point: number
-  utf16: number
-  byte: number
-}>
-
 type Input = Readonly<{
   text: string
-  scalars: ReadonlyArray<InputScalar>
-  utf16Boundaries: ReadonlyArray<number>
-  byteBoundaries: ReadonlyArray<number>
+  points: Int32Array
+  length: number
+  isAscii: boolean
+  utf16Boundaries: Int32Array | undefined
+  byteBoundaries: Int32Array | undefined
 }>
 
 type Thread = Readonly<{
   instruction: number
   start: number
-  captures: ReadonlyArray<number>
-  counts: ReadonlyArray<number>
-  iterationStarts: ReadonlyArray<number>
-  iterationCaptures: ReadonlyArray<ReadonlyArray<number> | undefined>
+  captures: readonly number[]
+  counts: readonly number[]
+  iterationStarts: readonly number[]
+  iterationCaptures: readonly (readonly number[] | undefined)[]
 }>
 
 type InternalMatch = Readonly<{
   start: number
   end: number
-  captures: ReadonlyArray<number>
+  captures: readonly number[]
 }>
 
+const EMPTY_NUMBERS: readonly number[] = []
+const EMPTY_SNAPSHOTS: readonly (readonly number[] | undefined)[] = []
+
 function inputScalars(text: string): Input {
-  const scalars: InputScalar[] = []
-  const utf16Boundaries = [0]
-  const byteBoundaries = [0]
-  let utf16 = 0
-  let byte = 0
-  for (const value of text) {
-    const point = value.codePointAt(0)!
-    scalars.push(Object.freeze({ value, point, utf16, byte }))
-    utf16 += value.length
-    byte += utf8Width(point)
-    utf16Boundaries.push(utf16)
-    byteBoundaries.push(byte)
+  const utf16Len = text.length
+  const points = new Int32Array(utf16Len)
+  for (let index = 0; index < utf16Len; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code >= 0x80) {
+      return inputScalarsNonAscii(text, points, index)
+    }
+    points[index] = code
   }
-  return Object.freeze({
+  return {
     text,
-    scalars: Object.freeze(scalars),
-    utf16Boundaries: Object.freeze(utf16Boundaries),
-    byteBoundaries: Object.freeze(byteBoundaries),
-  })
+    points,
+    length: utf16Len,
+    isAscii: true,
+    utf16Boundaries: undefined,
+    byteBoundaries: undefined,
+  }
+}
+
+function inputScalarsNonAscii(
+  text: string,
+  asciiPrefix: Int32Array,
+  firstNonAscii: number
+): Input {
+  const utf16Len = text.length
+  const points = new Int32Array(utf16Len)
+  const utf16Boundaries = new Int32Array(utf16Len + 1)
+  const byteBoundaries = new Int32Array(utf16Len + 1)
+  for (let i = 0; i < firstNonAscii; i += 1) {
+    points[i] = asciiPrefix[i]!
+    utf16Boundaries[i + 1] = i + 1
+    byteBoundaries[i + 1] = i + 1
+  }
+  let scalarCount = firstNonAscii
+  let utf16 = firstNonAscii
+  let byte = firstNonAscii
+  while (utf16 < utf16Len) {
+    let point = text.charCodeAt(utf16)
+    let step = 1
+    if (point >= 0xd800 && point <= 0xdbff && utf16 + 1 < utf16Len) {
+      const low = text.charCodeAt(utf16 + 1)
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        point = 0x10000 + ((point - 0xd800) << 10) + (low - 0xdc00)
+        step = 2
+      }
+    }
+    points[scalarCount] = point
+    utf16 += step
+    byte += utf8Width(point)
+    scalarCount += 1
+    utf16Boundaries[scalarCount] = utf16
+    byteBoundaries[scalarCount] = byte
+  }
+  return {
+    text,
+    points: scalarCount === utf16Len ? points : points.subarray(0, scalarCount),
+    length: scalarCount,
+    isAscii: false,
+    utf16Boundaries:
+      scalarCount === utf16Len
+        ? utf16Boundaries
+        : utf16Boundaries.subarray(0, scalarCount + 1),
+    byteBoundaries:
+      scalarCount === utf16Len
+        ? byteBoundaries
+        : byteBoundaries.subarray(0, scalarCount + 1),
+  }
 }
 
 function newThread(pattern: CompiledPattern, start: number): Thread {
-  return Object.freeze({
+  const capLen = pattern.captureCount * 2
+  const cntLen = pattern.counterCount
+  return {
     instruction: pattern.start,
     start,
-    captures: Object.freeze(new Array(pattern.captureCount * 2).fill(-1)),
-    counts: Object.freeze(new Array(pattern.counterCount).fill(-1)),
-    iterationStarts: Object.freeze(new Array(pattern.counterCount).fill(-1)),
-    iterationCaptures: Object.freeze(
-      new Array<ReadonlyArray<number> | undefined>(pattern.counterCount).fill(
-        undefined
-      )
-    ),
-  })
+    captures: capLen === 0 ? EMPTY_NUMBERS : new Array<number>(capLen).fill(-1),
+    counts: cntLen === 0 ? EMPTY_NUMBERS : new Array<number>(cntLen).fill(-1),
+    iterationStarts:
+      cntLen === 0 ? EMPTY_NUMBERS : new Array<number>(cntLen).fill(-1),
+    iterationCaptures:
+      cntLen === 0
+        ? EMPTY_SNAPSHOTS
+        : new Array<readonly number[] | undefined>(cntLen).fill(undefined),
+  }
 }
 
 function moveThread(thread: Thread, instruction: number): Thread {
-  return Object.freeze({ ...thread, instruction })
+  return {
+    instruction,
+    start: thread.start,
+    captures: thread.captures,
+    counts: thread.counts,
+    iterationStarts: thread.iterationStarts,
+    iterationCaptures: thread.iterationCaptures,
+  }
 }
 
 function replaceAt(
-  values: ReadonlyArray<number>,
+  values: readonly number[],
   index: number,
   value: number
-): ReadonlyArray<number> {
-  const result = [...values]
+): readonly number[] {
+  const result = values.slice()
   result[index] = value
-  return Object.freeze(result)
+  return result
 }
 
 function replaceCaptureSnapshot(
-  values: ReadonlyArray<ReadonlyArray<number> | undefined>,
+  values: readonly (readonly number[] | undefined)[],
   index: number,
-  value: ReadonlyArray<number> | undefined
-): ReadonlyArray<ReadonlyArray<number> | undefined> {
-  const result = [...values]
+  value: readonly number[] | undefined
+): readonly (readonly number[] | undefined)[] {
+  const result = values.slice()
   result[index] = value
-  return Object.freeze(result)
+  return result
 }
 
 function clearCaptureSlots(
-  captures: ReadonlyArray<number>,
+  captures: readonly number[],
   slots: ReadonlyArray<number>
-): ReadonlyArray<number> {
+): readonly number[] {
   if (slots.length === 0) return captures
-  const result = [...captures]
-  for (const slot of slots) result[slot] = -1
-  return Object.freeze(result)
+  const result = captures.slice()
+  for (let i = 0; i < slots.length; i += 1) result[slots[i]!] = -1
+  return result
 }
 
 function threadStateKey(thread: Thread): string {
@@ -1226,23 +1281,21 @@ function assertionMatches(
   options: RegexOptions
 ): boolean {
   if (assertion === "absolute-start") return position === 0
-  if (assertion === "absolute-end") return position === input.scalars.length
+  if (assertion === "absolute-end") return position === input.length
   if (!options.multiline) {
-    return assertion === "start"
-      ? position === 0
-      : position === input.scalars.length
+    return assertion === "start" ? position === 0 : position === input.length
   }
   if (assertion === "start") {
     if (position === 0) return true
-    const previous = input.scalars[position - 1]!.point
-    const current = input.scalars[position]?.point
+    const previous = input.points[position - 1]!
+    const current = position < input.length ? input.points[position] : undefined
     return (
       isLineTerminator(previous) && !(previous === 0x0d && current === 0x0a)
     )
   }
-  if (position === input.scalars.length) return true
-  const current = input.scalars[position]!.point
-  const previous = input.scalars[position - 1]?.point
+  if (position === input.length) return true
+  const current = input.points[position]!
+  const previous = position > 0 ? input.points[position - 1] : undefined
   return isLineTerminator(current) && !(current === 0x0a && previous === 0x0d)
 }
 
@@ -1251,24 +1304,34 @@ function epsilonClosure(
   options: RegexOptions,
   input: Input,
   position: number,
-  seeds: ReadonlyArray<Thread>,
-  previousMatch: InternalMatch | undefined
-): Readonly<{
-  consuming: ReadonlyArray<Thread>
-  match: InternalMatch | undefined
-}> {
-  const stack = [...seeds].reverse()
-  const seen = new globalThis.Set<string>()
-  const consuming: Thread[] = []
+  seeds: readonly Thread[],
+  previousMatch: InternalMatch | undefined,
+  stack: Thread[],
+  consuming: Thread[],
+  seenGen: Uint32Array | undefined,
+  gen: number
+): InternalMatch | undefined {
+  stack.length = 0
+  consuming.length = 0
+  for (let i = seeds.length - 1; i >= 0; i -= 1) {
+    stack.push(seeds[i]!)
+  }
+  const seenSet =
+    seenGen === undefined ? new globalThis.Set<string>() : undefined
   let match = previousMatch
   let cutoff: number | undefined
   while (stack.length > 0) {
     const thread = stack.pop()!
     if (match !== undefined && thread.start > match.start) continue
     if (cutoff !== undefined && thread.start >= cutoff) continue
-    const key = threadStateKey(thread)
-    if (seen.has(key)) continue
-    seen.add(key)
+    if (seenGen !== undefined) {
+      if (seenGen[thread.instruction] === gen) continue
+      seenGen[thread.instruction] = gen
+    } else {
+      const key = threadStateKey(thread)
+      if (seenSet!.has(key)) continue
+      seenSet!.add(key)
+    }
     const instruction = pattern.instructions[thread.instruction]!
     switch (instruction.kind) {
       case "consume":
@@ -1282,13 +1345,14 @@ function epsilonClosure(
         stack.push(moveThread(thread, instruction.first))
         break
       case "save":
-        stack.push(
-          Object.freeze({
-            ...thread,
-            instruction: instruction.next,
-            captures: replaceAt(thread.captures, instruction.slot, position),
-          })
-        )
+        stack.push({
+          instruction: instruction.next,
+          start: thread.start,
+          captures: replaceAt(thread.captures, instruction.slot, position),
+          counts: thread.counts,
+          iterationStarts: thread.iterationStarts,
+          iterationCaptures: thread.iterationCaptures,
+        })
         break
       case "assert":
         if (assertionMatches(instruction.assertion, position, input, options)) {
@@ -1296,61 +1360,60 @@ function epsilonClosure(
         }
         break
       case "counter-reset":
-        stack.push(
-          Object.freeze({
-            ...thread,
-            instruction: instruction.next,
-            counts: replaceAt(thread.counts, instruction.counter, 0),
-            iterationStarts: replaceAt(
-              thread.iterationStarts,
-              instruction.counter,
-              -1
-            ),
-            iterationCaptures: replaceCaptureSnapshot(
-              thread.iterationCaptures,
-              instruction.counter,
-              undefined
-            ),
-          })
-        )
+        stack.push({
+          instruction: instruction.next,
+          start: thread.start,
+          captures: thread.captures,
+          counts: replaceAt(thread.counts, instruction.counter, 0),
+          iterationStarts: replaceAt(
+            thread.iterationStarts,
+            instruction.counter,
+            -1
+          ),
+          iterationCaptures: replaceCaptureSnapshot(
+            thread.iterationCaptures,
+            instruction.counter,
+            undefined
+          ),
+        })
         break
       case "counter-split": {
         const count = thread.counts[instruction.counter]!
-        const body = (): Thread =>
-          Object.freeze({
-            ...thread,
-            instruction: instruction.body,
-            captures: clearCaptureSlots(
-              thread.captures,
-              instruction.captureSlots
-            ),
-            iterationStarts: replaceAt(
-              thread.iterationStarts,
-              instruction.counter,
-              position
-            ),
-            iterationCaptures: replaceCaptureSnapshot(
-              thread.iterationCaptures,
-              instruction.counter,
-              thread.captures
-            ),
-          })
-        const exit = (): Thread =>
-          Object.freeze({
-            ...thread,
-            instruction: instruction.exit,
-            counts: replaceAt(thread.counts, instruction.counter, -1),
-            iterationStarts: replaceAt(
-              thread.iterationStarts,
-              instruction.counter,
-              -1
-            ),
-            iterationCaptures: replaceCaptureSnapshot(
-              thread.iterationCaptures,
-              instruction.counter,
-              undefined
-            ),
-          })
+        const body = (): Thread => ({
+          instruction: instruction.body,
+          start: thread.start,
+          captures: clearCaptureSlots(
+            thread.captures,
+            instruction.captureSlots
+          ),
+          counts: thread.counts,
+          iterationStarts: replaceAt(
+            thread.iterationStarts,
+            instruction.counter,
+            position
+          ),
+          iterationCaptures: replaceCaptureSnapshot(
+            thread.iterationCaptures,
+            instruction.counter,
+            thread.captures
+          ),
+        })
+        const exit = (): Thread => ({
+          instruction: instruction.exit,
+          start: thread.start,
+          captures: thread.captures,
+          counts: replaceAt(thread.counts, instruction.counter, -1),
+          iterationStarts: replaceAt(
+            thread.iterationStarts,
+            instruction.counter,
+            -1
+          ),
+          iterationCaptures: replaceCaptureSnapshot(
+            thread.iterationCaptures,
+            instruction.counter,
+            undefined
+          ),
+        })
         if (count < instruction.minimum) {
           stack.push(body())
         } else if (
@@ -1380,87 +1443,102 @@ function epsilonClosure(
               ? (thread.iterationCaptures[instruction.counter] ??
                 thread.captures)
               : thread.captures
-          stack.push(
-            Object.freeze({
-              ...thread,
-              instruction: split.exit,
-              captures,
-              counts: replaceAt(thread.counts, instruction.counter, -1),
-              iterationStarts: replaceAt(
-                thread.iterationStarts,
-                instruction.counter,
-                -1
-              ),
-              iterationCaptures: replaceCaptureSnapshot(
-                thread.iterationCaptures,
-                instruction.counter,
-                undefined
-              ),
-            })
-          )
+          stack.push({
+            instruction: split.exit,
+            start: thread.start,
+            captures,
+            counts: replaceAt(thread.counts, instruction.counter, -1),
+            iterationStarts: replaceAt(
+              thread.iterationStarts,
+              instruction.counter,
+              -1
+            ),
+            iterationCaptures: replaceCaptureSnapshot(
+              thread.iterationCaptures,
+              instruction.counter,
+              undefined
+            ),
+          })
         } else {
-          stack.push(
-            Object.freeze({
-              ...thread,
-              instruction: instruction.split,
-              counts: replaceAt(thread.counts, instruction.counter, count),
-            })
-          )
+          stack.push({
+            instruction: instruction.split,
+            start: thread.start,
+            captures: thread.captures,
+            counts: replaceAt(thread.counts, instruction.counter, count),
+            iterationStarts: thread.iterationStarts,
+            iterationCaptures: thread.iterationCaptures,
+          })
         }
         break
       }
       case "accept":
-        match = Object.freeze({
+        match = {
           start: thread.start,
           end: position,
           captures: thread.captures,
-        })
+        }
         cutoff = thread.start
         break
     }
   }
-  return Object.freeze({
-    consuming: Object.freeze(consuming),
-    match,
-  })
+  return match
 }
 
 function findInternal(
   regex: Regex,
   input: Input,
-  firstStart: number
+  firstStart: number,
+  seenGen?: Uint32Array
 ): InternalMatch | undefined {
   const pattern = regex[regexBrand]
+  const genTable =
+    pattern.counterCount === 0
+      ? (seenGen ?? new Uint32Array(pattern.instructions.length))
+      : undefined
+  let gen = 0
   let seeds: Thread[] = []
+  let nextSeeds: Thread[] = []
+  const stack: Thread[] = []
+  const consuming: Thread[] = []
   let match: InternalMatch | undefined
-  for (
-    let position = firstStart;
-    position <= input.scalars.length;
-    position += 1
-  ) {
+  for (let position = firstStart; position <= input.length; position += 1) {
     if (match === undefined) seeds.push(newThread(pattern, position))
-    const closure = epsilonClosure(
+    if (genTable !== undefined) {
+      gen += 1
+      if (gen === 0x1_0000_0000) {
+        genTable.fill(0)
+        gen = 1
+      }
+    }
+    match = epsilonClosure(
       pattern,
       regex.options,
       input,
       position,
       seeds,
-      match
+      match,
+      stack,
+      consuming,
+      genTable,
+      gen
     )
-    match = closure.match
-    if (position === input.scalars.length) return match
-    seeds = []
-    const scalar = input.scalars[position]!
-    for (const thread of closure.consuming) {
+    if (position === input.length) return match
+    nextSeeds.length = 0
+    const point = input.points[position]!
+    for (let i = 0; i < consuming.length; i += 1) {
+      const thread = consuming[i]!
       if (match !== undefined && thread.start > match.start) continue
       const instruction = pattern.instructions[thread.instruction]
       if (
         instruction?.kind === "consume" &&
-        matcherMatches(instruction.matcher, scalar.point, regex.options)
+        matcherMatches(instruction.matcher, point, regex.options)
       ) {
-        seeds.push(moveThread(thread, instruction.next))
+        nextSeeds.push(moveThread(thread, instruction.next))
       }
     }
+    const swapped = seeds
+    seeds = nextSeeds
+    nextSeeds = swapped
     if (seeds.length === 0 && match !== undefined) return match
   }
   return match
@@ -1468,15 +1546,15 @@ function findInternal(
 
 function captureValue(input: Input, start: number, end: number): RegexCapture {
   const span = Object.freeze({
-    start: input.byteBoundaries[start]!,
-    end: input.byteBoundaries[end]!,
+    start: input.isAscii ? start : input.byteBoundaries![start]!,
+    end: input.isAscii ? end : input.byteBoundaries![end]!,
   })
   return Object.freeze({
     span,
     text: copySubstring(
       input.text,
-      input.utf16Boundaries[start]!,
-      input.utf16Boundaries[end]!
+      input.isAscii ? start : input.utf16Boundaries![start]!,
+      input.isAscii ? end : input.utf16Boundaries![end]!
     ),
   })
 }
@@ -1515,13 +1593,19 @@ function publicMatch(
 
 function allMatches(regex: Regex, input: Input): ReadonlyArray<RegexMatch> {
   const matches: RegexMatch[] = []
+  const pattern = regex[regexBrand]
+  const seenGen =
+    pattern.counterCount === 0
+      ? new Uint32Array(pattern.instructions.length)
+      : undefined
   let next = 0
-  while (next <= input.scalars.length) {
-    const internal = findInternal(regex, input, next)
+  while (next <= input.length) {
+    if (seenGen !== undefined) seenGen.fill(0)
+    const internal = findInternal(regex, input, next, seenGen)
     if (internal === undefined) break
     matches.push(publicMatch(regex, input, internal))
     if (internal.end > internal.start) next = internal.end
-    else if (internal.end < input.scalars.length) next = internal.end + 1
+    else if (internal.end < input.length) next = internal.end + 1
     else break
   }
   return Object.freeze(matches)
@@ -1544,44 +1628,36 @@ export function findAll(regex: Regex, text: string): ReadonlyArray<RegexMatch> {
   return allMatches(regex, input)
 }
 
+function copyScalarRange(input: Input, start: number, end: number): string {
+  return copySubstring(
+    input.text,
+    input.isAscii ? start : input.utf16Boundaries![start]!,
+    input.isAscii ? end : input.utf16Boundaries![end]!
+  )
+}
+
 export function split(regex: Regex, text: string): ReadonlyArray<string> {
   const input = inputScalars(text)
   const parts: string[] = []
-  let previousByte = 0
-  for (const matched of allMatches(regex, input)) {
-    parts.push(copyByteSubstring(input, previousByte, matched.span.start))
-    previousByte = matched.span.end
+  const pattern = regex[regexBrand]
+  const seenGen =
+    pattern.counterCount === 0
+      ? new Uint32Array(pattern.instructions.length)
+      : undefined
+  let previous = 0
+  let next = 0
+  while (next <= input.length) {
+    if (seenGen !== undefined) seenGen.fill(0)
+    const internal = findInternal(regex, input, next, seenGen)
+    if (internal === undefined) break
+    parts.push(copyScalarRange(input, previous, internal.start))
+    previous = internal.end
+    if (internal.end > internal.start) next = internal.end
+    else if (internal.end < input.length) next = internal.end + 1
+    else break
   }
-  parts.push(
-    copyByteSubstring(input, previousByte, input.byteBoundaries.at(-1)!)
-  )
+  parts.push(copyScalarRange(input, previous, input.length))
   return Object.freeze(parts)
-}
-
-function copyByteSubstring(input: Input, start: number, end: number): string {
-  const startScalar = boundaryIndex(input.byteBoundaries, start)
-  const endScalar = boundaryIndex(input.byteBoundaries, end)
-  return copySubstring(
-    input.text,
-    input.utf16Boundaries[startScalar]!,
-    input.utf16Boundaries[endScalar]!
-  )
-}
-
-function boundaryIndex(
-  boundaries: ReadonlyArray<number>,
-  byte: number
-): number {
-  let low = 0
-  let high = boundaries.length - 1
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2)
-    const value = boundaries[middle]!
-    if (value < byte) low = middle + 1
-    else if (value > byte) high = middle - 1
-    else return middle
-  }
-  throw new Error("regex produced a non-scalar UTF-8 boundary")
 }
 
 export function replaceAll(
@@ -1589,7 +1665,30 @@ export function replaceAll(
   replacement: string,
   text: string
 ): string {
-  return replaceAllWith(regex, (_match) => replacement, text)
+  const input = inputScalars(text)
+  const pattern = regex[regexBrand]
+  const seenGen =
+    pattern.counterCount === 0
+      ? new Uint32Array(pattern.instructions.length)
+      : undefined
+  let chunks: string[] | undefined
+  let previous = 0
+  let next = 0
+  while (next <= input.length) {
+    if (seenGen !== undefined) seenGen.fill(0)
+    const internal = findInternal(regex, input, next, seenGen)
+    if (internal === undefined) break
+    if (chunks === undefined) chunks = []
+    chunks.push(copyScalarRange(input, previous, internal.start))
+    chunks.push(replacement)
+    previous = internal.end
+    if (internal.end > internal.start) next = internal.end
+    else if (internal.end < input.length) next = internal.end + 1
+    else break
+  }
+  if (chunks === undefined) return text
+  chunks.push(copyScalarRange(input, previous, input.length))
+  return chunks.join("")
 }
 
 export function replaceAllWith(
@@ -1598,16 +1697,28 @@ export function replaceAllWith(
   text: string
 ): string {
   const input = inputScalars(text)
-  const chunks: string[] = []
-  let previousByte = 0
-  for (const matched of allMatches(regex, input)) {
-    chunks.push(copyByteSubstring(input, previousByte, matched.span.start))
-    chunks.push(replacement(matched))
-    previousByte = matched.span.end
+  const pattern = regex[regexBrand]
+  const seenGen =
+    pattern.counterCount === 0
+      ? new Uint32Array(pattern.instructions.length)
+      : undefined
+  let chunks: string[] | undefined
+  let previous = 0
+  let next = 0
+  while (next <= input.length) {
+    if (seenGen !== undefined) seenGen.fill(0)
+    const internal = findInternal(regex, input, next, seenGen)
+    if (internal === undefined) break
+    if (chunks === undefined) chunks = []
+    chunks.push(copyScalarRange(input, previous, internal.start))
+    chunks.push(replacement(publicMatch(regex, input, internal)))
+    previous = internal.end
+    if (internal.end > internal.start) next = internal.end
+    else if (internal.end < input.length) next = internal.end + 1
+    else break
   }
-  chunks.push(
-    copyByteSubstring(input, previousByte, input.byteBoundaries.at(-1)!)
-  )
+  if (chunks === undefined) return text
+  chunks.push(copyScalarRange(input, previous, input.length))
   return chunks.join("")
 }
 
