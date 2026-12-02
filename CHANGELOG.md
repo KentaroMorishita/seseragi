@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.49] - 2026-12-02
+
+### Changed
+
+- On the native target, `std/regex` (`runtime_regex_engine.rs`, `runtime_regex.rs`) now specializes epsilon-closure `seen` tracking into a `Vec<u32>` generation table for counter-free patterns, a `Copy`-tuple `HashSet` for single-counter patterns, and a reusable `HashSet` for multi-counter patterns; reuses `stack`/`consuming`/`seeds` buffers across positions and matches; skips UTF-8 boundary array allocation for ASCII inputs; and pre-sizes output buffers with `V::string` (reusing the input `V::Text` when unmatched) in `replaceAll`, `replaceAllWith`, and `escape` (#1518, #816).
+
 ## [0.62.48] - 2026-12-02
 
 ### Changed
