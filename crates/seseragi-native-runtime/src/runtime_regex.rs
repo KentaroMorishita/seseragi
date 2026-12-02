@@ -228,8 +228,37 @@ fn native_regex_compile(options: NativeRegexOptions, pattern: &str) -> V {
     }
 }
 
-fn native_regex_capture(text: &str, boundaries: &[usize], start: usize, end: usize) -> V {
-    let (start, end) = (boundaries[start], boundaries[end]);
+enum NativeRegexBoundaries {
+    Ascii,
+    Offsets(Vec<usize>),
+}
+
+impl NativeRegexBoundaries {
+    fn from_text(text: &str) -> Self {
+        if text.is_ascii() {
+            Self::Ascii
+        } else {
+            let mut boundaries: Vec<_> = text.char_indices().map(|s| s.0).collect();
+            boundaries.push(text.len());
+            Self::Offsets(boundaries)
+        }
+    }
+
+    fn byte(&self, scalar: usize) -> usize {
+        match self {
+            Self::Ascii => scalar,
+            Self::Offsets(offsets) => offsets[scalar],
+        }
+    }
+}
+
+fn native_regex_capture(
+    text: &str,
+    boundaries: &NativeRegexBoundaries,
+    start: usize,
+    end: usize,
+) -> V {
+    let (start, end) = (boundaries.byte(start), boundaries.byte(end));
     native_regex_record(vec![
         (
             "span",
@@ -242,16 +271,10 @@ fn native_regex_capture(text: &str, boundaries: &[usize], start: usize, end: usi
     ])
 }
 
-fn native_regex_boundaries(text: &str) -> Vec<usize> {
-    let mut boundaries: Vec<_> = text.char_indices().map(|s| s.0).collect();
-    boundaries.push(text.len());
-    boundaries
-}
-
 fn native_regex_public_match(
     regex: &NativeRegex,
     text: &str,
-    boundaries: &[usize],
+    boundaries: &NativeRegexBoundaries,
     matched: NativeRegexMatch,
 ) -> V {
     let whole = native_regex_capture(text, boundaries, matched.start, matched.end);
@@ -308,7 +331,8 @@ pub fn native_regex_operation(name: &str, arguments: Vec<V>) -> V {
         ),
         ("std/regex::isMatch" | "std/regex::find", [V::Regex(regex), text]) => {
             let text = native_text(text);
-            let matched = regex.get().find(&text.chars().collect::<Vec<_>>());
+            let chars: Vec<char> = text.chars().collect();
+            let matched = regex.get().find(&chars);
             if name == "std/regex::isMatch" {
                 return V::Bool(matched.is_some());
             }
@@ -318,7 +342,7 @@ pub fn native_regex_operation(name: &str, arguments: Vec<V>) -> V {
                     native_regex_public_match(
                         regex.get(),
                         text,
-                        &native_regex_boundaries(text),
+                        &NativeRegexBoundaries::from_text(text),
                         matched,
                     ),
                 ),
@@ -327,8 +351,9 @@ pub fn native_regex_operation(name: &str, arguments: Vec<V>) -> V {
         }
         ("std/regex::findAll" | "std/regex::split", [V::Regex(regex), text]) => {
             let text = native_text(text);
-            let boundaries = native_regex_boundaries(text);
-            let matches = regex.get().find_all(&text.chars().collect::<Vec<_>>());
+            let boundaries = NativeRegexBoundaries::from_text(text);
+            let chars: Vec<char> = text.chars().collect();
+            let matches = regex.get().find_all(&chars);
             if name == "std/regex::findAll" {
                 return V::Array(Shared::new(
                     matches
@@ -339,27 +364,31 @@ pub fn native_regex_operation(name: &str, arguments: Vec<V>) -> V {
                         .collect(),
                 ));
             }
-            let mut parts = Vec::new();
+            let mut parts = Vec::with_capacity(matches.len() + 1);
             let mut previous = 0;
             for matched in matches {
-                parts.push(V::text(&text[previous..boundaries[matched.start]]));
-                previous = boundaries[matched.end];
+                parts.push(V::text(&text[previous..boundaries.byte(matched.start)]));
+                previous = boundaries.byte(matched.end);
             }
             parts.push(V::text(&text[previous..]));
             V::Array(Shared::new(parts))
         }
         (
             "std/regex::replaceAll" | "std/regex::replaceAllWith",
-            [V::Regex(regex), replacement, text],
+            [V::Regex(regex), replacement, text_val],
         ) => {
-            let text = native_text(text);
-            let boundaries = native_regex_boundaries(text);
-            let matches = regex.get().find_all(&text.chars().collect::<Vec<_>>());
-            let mut output = String::new();
+            let text = native_text(text_val);
+            let boundaries = NativeRegexBoundaries::from_text(text);
+            let chars: Vec<char> = text.chars().collect();
+            let matches = regex.get().find_all(&chars);
+            if matches.is_empty() {
+                return text_val.clone();
+            }
+            let mut output = String::with_capacity(text.len());
             let mut previous = 0;
             for matched in matches {
-                output.push_str(&text[previous..boundaries[matched.start]]);
-                previous = boundaries[matched.end];
+                output.push_str(&text[previous..boundaries.byte(matched.start)]);
+                previous = boundaries.byte(matched.end);
                 if name == "std/regex::replaceAllWith" {
                     let value = replacement.apply(native_regex_public_match(
                         regex.get(),
@@ -373,11 +402,12 @@ pub fn native_regex_operation(name: &str, arguments: Vec<V>) -> V {
                 }
             }
             output.push_str(&text[previous..]);
-            V::text(&output)
+            V::string(output)
         }
         ("std/regex::escape", [text]) => {
-            let mut escaped = String::new();
-            for scalar in native_text(text).chars() {
+            let source = native_text(text);
+            let mut escaped = String::with_capacity(source.len());
+            for scalar in source.chars() {
                 match scalar {
                     '\\' | '.' | '^' | '$' | '|' | '?' | '*' | '+' | '(' | ')' | '[' | ']'
                     | '{' | '}' => {
@@ -391,7 +421,7 @@ pub fn native_regex_operation(name: &str, arguments: Vec<V>) -> V {
                     _ => escaped.push(scalar),
                 }
             }
-            V::text(&escaped)
+            V::string(escaped)
         }
         _ => panic!("Rust ABI: unadmitted Regex operation or arguments"),
     }

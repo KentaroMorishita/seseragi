@@ -191,54 +191,133 @@ impl NativeRegex {
             }
         }
     }
+}
 
+enum NativeRegexSeen {
+    Gen { marks: Vec<u32>, current: u32 },
+    One(std::collections::HashSet<(usize, i64, Option<usize>)>),
+    Many(std::collections::HashSet<(usize, Vec<i64>, Vec<Option<usize>>)>),
+}
+
+impl NativeRegexSeen {
+    fn new(instruction_count: usize, counter_count: usize) -> Self {
+        match counter_count {
+            0 => Self::Gen {
+                marks: vec![0; instruction_count],
+                current: 0,
+            },
+            1 => Self::One(std::collections::HashSet::new()),
+            _ => Self::Many(std::collections::HashSet::new()),
+        }
+    }
+
+    fn reset(&mut self) {
+        match self {
+            Self::Gen { marks, current } => {
+                if *current == u32::MAX {
+                    marks.fill(0);
+                    *current = 1;
+                } else {
+                    *current += 1;
+                }
+            }
+            Self::One(set) => set.clear(),
+            Self::Many(set) => set.clear(),
+        }
+    }
+
+    fn insert(&mut self, thread: &NativeRegexThread) -> bool {
+        match self {
+            Self::Gen { marks, current } => {
+                let slot = &mut marks[thread.instruction];
+                if *slot == *current {
+                    false
+                } else {
+                    *slot = *current;
+                    true
+                }
+            }
+            Self::One(set) => set.insert((
+                thread.instruction,
+                thread.counts[0],
+                thread.iteration_starts[0],
+            )),
+            Self::Many(set) => set.insert((
+                thread.instruction,
+                thread.counts.clone(),
+                thread.iteration_starts.clone(),
+            )),
+        }
+    }
+}
+
+struct NativeRegexScratch {
+    seen: NativeRegexSeen,
+    stack: Vec<NativeRegexThread>,
+    consuming: Vec<NativeRegexThread>,
+    seeds: Vec<NativeRegexThread>,
+    next_seeds: Vec<NativeRegexThread>,
+}
+
+impl NativeRegexScratch {
+    fn new(regex: &NativeRegex) -> Self {
+        Self {
+            seen: NativeRegexSeen::new(regex.instructions.len(), regex.counter_count),
+            stack: Vec::new(),
+            consuming: Vec::new(),
+            seeds: Vec::new(),
+            next_seeds: Vec::new(),
+        }
+    }
+}
+
+impl NativeRegex {
     fn closure(
         &self,
         input: &[char],
         position: usize,
-        seeds: Vec<NativeRegexThread>,
+        scratch: &mut NativeRegexScratch,
         mut matched: Option<NativeRegexMatch>,
-    ) -> (Vec<NativeRegexThread>, Option<NativeRegexMatch>) {
+    ) -> Option<NativeRegexMatch> {
         use NativeRegexInstruction as I;
-        let mut stack: Vec<_> = seeds.into_iter().rev().collect();
-        let mut seen = std::collections::HashSet::new();
-        let mut consuming = vec![];
+        scratch.stack.clear();
+        scratch.consuming.clear();
+        scratch.seen.reset();
+        for thread in scratch.seeds.drain(..).rev() {
+            scratch.stack.push(thread);
+        }
         let mut cutoff = None;
-        while let Some(mut thread) = stack.pop() {
+        while let Some(mut thread) = scratch.stack.pop() {
             if matched.as_ref().is_some_and(|m| thread.start > m.start)
                 || cutoff.is_some_and(|c| thread.start >= c)
             {
                 continue;
             }
-            if !seen.insert((
-                thread.instruction,
-                thread.counts.clone(),
-                thread.iteration_starts.clone(),
-            )) {
+            if !scratch.seen.insert(&thread) {
                 continue;
             }
             match &self.instructions[thread.instruction] {
-                I::Consume(_, _) => consuming.push(thread),
+                I::Consume(_, _) => scratch.consuming.push(thread),
                 I::Jump(next) => {
                     thread.instruction = *next;
-                    stack.push(thread);
+                    scratch.stack.push(thread);
                 }
                 I::Split(first, second) => {
                     let mut rest = thread.clone();
                     rest.instruction = *second;
                     thread.instruction = *first;
-                    stack.push(rest);
-                    stack.push(thread);
+                    scratch.stack.push(rest);
+                    scratch.stack.push(thread);
                 }
                 I::Save(slot, next) => {
                     thread.instruction = *next;
                     thread.captures[*slot] = Some(position);
-                    stack.push(thread);
+                    scratch.stack.push(thread);
                 }
                 I::Assert(assertion, next) => {
                     if self.assertion_matches(*assertion, position, input) {
                         thread.instruction = *next;
-                        stack.push(thread);
+                        scratch.stack.push(thread);
                     }
                 }
                 I::Reset(counter, next) => {
@@ -246,7 +325,7 @@ impl NativeRegex {
                     thread.counts[*counter] = 0;
                     thread.iteration_starts[*counter] = None;
                     thread.iteration_captures[*counter] = None;
-                    stack.push(thread);
+                    scratch.stack.push(thread);
                 }
                 I::CounterSplit {
                     counter,
@@ -261,7 +340,7 @@ impl NativeRegex {
                     if count >= *minimum {
                         let mut exiting = thread.clone();
                         exiting.exit_counter(*counter, *exit);
-                        stack.push(exiting);
+                        scratch.stack.push(exiting);
                     }
                     if enter_body {
                         thread.instruction = *body;
@@ -270,7 +349,7 @@ impl NativeRegex {
                             thread.captures[slot] = None;
                         }
                         thread.iteration_starts[*counter] = Some(position);
-                        stack.push(thread);
+                        scratch.stack.push(thread);
                     }
                 }
                 I::Increment(counter, split) => {
@@ -296,7 +375,7 @@ impl NativeRegex {
                         thread.instruction = *split;
                         thread.counts[*counter] = count;
                     }
-                    stack.push(thread);
+                    scratch.stack.push(thread);
                 }
                 I::Accept => {
                     cutoff = Some(thread.start);
@@ -308,34 +387,56 @@ impl NativeRegex {
                 }
             }
         }
-        (consuming, matched)
+        matched
     }
 
     fn find(&self, input: &[char]) -> Option<NativeRegexMatch> {
-        self.find_from(input, 0)
+        let mut scratch = NativeRegexScratch::new(self);
+        self.find_from_with_scratch(input, 0, &mut scratch)
     }
 
-    fn find_from(&self, input: &[char], first_start: usize) -> Option<NativeRegexMatch> {
-        let mut seeds = vec![];
+    fn find_from_with_scratch(
+        &self,
+        input: &[char],
+        first_start: usize,
+        scratch: &mut NativeRegexScratch,
+    ) -> Option<NativeRegexMatch> {
+        scratch.seeds.clear();
         let mut matched = None;
         for position in first_start..=input.len() {
             if matched.is_none() {
-                seeds.push(NativeRegexThread {
+                scratch.seeds.push(NativeRegexThread {
                     instruction: self.start,
                     start: position,
-                    captures: vec![None; self.capture_count * 2],
-                    counts: vec![-1; self.counter_count],
-                    iteration_starts: vec![None; self.counter_count],
-                    iteration_captures: vec![None; self.counter_count],
+                    captures: if self.capture_count == 0 {
+                        Vec::new()
+                    } else {
+                        vec![None; self.capture_count * 2]
+                    },
+                    counts: if self.counter_count == 0 {
+                        Vec::new()
+                    } else {
+                        vec![-1; self.counter_count]
+                    },
+                    iteration_starts: if self.counter_count == 0 {
+                        Vec::new()
+                    } else {
+                        vec![None; self.counter_count]
+                    },
+                    iteration_captures: if self.counter_count == 0 {
+                        Vec::new()
+                    } else {
+                        vec![None; self.counter_count]
+                    },
                 });
             }
-            let (consuming, found) = self.closure(input, position, seeds, matched);
-            matched = found;
+            matched = self.closure(input, position, scratch, matched);
             if position == input.len() {
                 return matched;
             }
-            seeds = vec![];
-            for mut thread in consuming {
+            scratch.next_seeds.clear();
+            let scalar = input[position];
+            for mut thread in scratch.consuming.drain(..) {
                 if matched.as_ref().is_some_and(|m| thread.start > m.start) {
                     continue;
                 }
@@ -344,12 +445,13 @@ impl NativeRegex {
                 else {
                     unreachable!()
                 };
-                if matcher.matches(input[position], self.options) {
+                if matcher.matches(scalar, self.options) {
                     thread.instruction = *next;
-                    seeds.push(thread);
+                    scratch.next_seeds.push(thread);
                 }
             }
-            if seeds.is_empty() && matched.is_some() {
+            std::mem::swap(&mut scratch.seeds, &mut scratch.next_seeds);
+            if scratch.seeds.is_empty() && matched.is_some() {
                 return matched;
             }
         }
@@ -357,10 +459,11 @@ impl NativeRegex {
     }
 
     fn find_all(&self, input: &[char]) -> Vec<NativeRegexMatch> {
+        let mut scratch = NativeRegexScratch::new(self);
         let mut matches = Vec::new();
         let mut next = 0;
         while next <= input.len() {
-            let Some(matched) = self.find_from(input, next) else {
+            let Some(matched) = self.find_from_with_scratch(input, next, &mut scratch) else {
                 break;
             };
             let (start, end) = (matched.start, matched.end);
