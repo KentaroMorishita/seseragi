@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.55] - 2026-12-02
+
+### Changed
+
+- Optimized native runtime `std/text/unicode` normalization and scalar property queries (`crates/seseragi-native-runtime/src/runtime_unicode.rs`) with a zero-copy pure-ASCII fast path for `normalize` and `isNormalized`, code point range guards for decomposition, combining class (`0x0300..=0x1e94a`), and composition (`second < 0x0300`), in-place canonical ordering and composition, `V::string` ownership transfer, and removal of unused `GENERAL_CATEGORY` binary searches in `simpleCaseFold`, `isAlphabetic`, and `isWhitespace`.
+
 ## [0.62.54] - 2026-12-02
 
 ### Changed
