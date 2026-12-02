@@ -1,108 +1,270 @@
-fn native_grapheme_boundaries(text: &str) -> impl Iterator<Item = usize> + '_ {
+const NATIVE_GRAPHEME_CR: u32 = 1;
+const NATIVE_GRAPHEME_LF: u32 = 2;
+const NATIVE_GRAPHEME_CONTROL: u32 = 3;
+const NATIVE_GRAPHEME_EXTEND: u32 = 4;
+const NATIVE_GRAPHEME_ZWJ: u32 = 5;
+const NATIVE_GRAPHEME_RI: u32 = 6;
+const NATIVE_GRAPHEME_PREPEND: u32 = 7;
+const NATIVE_GRAPHEME_SPACING_MARK: u32 = 8;
+const NATIVE_GRAPHEME_L: u32 = 9;
+const NATIVE_GRAPHEME_V: u32 = 10;
+const NATIVE_GRAPHEME_T: u32 = 11;
+const NATIVE_GRAPHEME_LV: u32 = 12;
+const NATIVE_GRAPHEME_LVT: u32 = 13;
+
+#[inline]
+fn native_grapheme_ascii_class(byte: u8) -> u32 {
+    match byte {
+        b'\r' => NATIVE_GRAPHEME_CR,
+        b'\n' => NATIVE_GRAPHEME_LF,
+        0x00..=0x1f | 0x7f => NATIVE_GRAPHEME_CONTROL,
+        _ => 0,
+    }
+}
+
+#[inline]
+fn native_grapheme_classify(scalar: char) -> (u32, u32, bool) {
     use native_unicode_data::{EXTENDED_PICTOGRAPHIC, GRAPHEME_BREAK, INDIC_CONJUNCT_BREAK};
 
-    // Values follow the pinned Grapheme_Cluster_Break table used by the TS runtime.
-    const CR: u32 = 1;
-    const LF: u32 = 2;
-    const CONTROL: u32 = 3;
-    const EXTEND: u32 = 4;
-    const ZWJ: u32 = 5;
-    const RI: u32 = 6;
-    const PREPEND: u32 = 7;
-    const SPACING_MARK: u32 = 8;
-    const L: u32 = 9;
-    const V: u32 = 10;
-    const T: u32 = 11;
-    const LV: u32 = 12;
-    const LVT: u32 = 13;
+    let point = u32::from(scalar);
+    if point < 0x80 {
+        return (native_grapheme_ascii_class(point as u8), 0, false);
+    }
+    let current = native_unicode_range(GRAPHEME_BREAK, scalar, 0);
+    let conjunct = if (0x0300..=0xe01ef).contains(&point) {
+        native_unicode_range(INDIC_CONJUNCT_BREAK, scalar, 0)
+    } else {
+        0
+    };
+    let pictographic = if (0x00a9..=0x1fffd).contains(&point) {
+        native_unicode_range(EXTENDED_PICTOGRAPHIC, scalar, 0) != 0
+    } else {
+        false
+    };
+    (current, conjunct, pictographic)
+}
 
-    let (mut previous, mut regional_odd, mut emoji, mut indic) = (u32::MAX, false, 0, 0);
-    let interior = text.char_indices().filter_map(move |(byte, scalar)| {
-        let current = native_unicode_range(GRAPHEME_BREAK, scalar, 0);
-        let conjunct = native_unicode_range(INDIC_CONJUNCT_BREAK, scalar, 0);
-        let pictographic = native_unicode_range(EXTENDED_PICTOGRAPHIC, scalar, 0) != 0;
-        let joined = if previous == CR && current == LF {
-            true
-        } else if matches!(previous, CR | LF | CONTROL) || matches!(current, CR | LF | CONTROL) {
-            false
-        } else {
-            matches!(
-                (previous, current),
-                (L, L | V | LV | LVT)
-                    | (LV | V, V | T)
-                    | (LVT | T, T)
-                    | (_, EXTEND | ZWJ | SPACING_MARK)
-                    | (PREPEND, _)
-            ) || (conjunct == 1 && indic == 2)
-                || (pictographic && emoji == 2)
-                || (previous == RI && current == RI && regional_odd)
-        };
+#[inline]
+fn native_grapheme_step(
+    previous: &mut u32,
+    regional_odd: &mut bool,
+    emoji: &mut u8,
+    indic: &mut u8,
+    scalar: char,
+) -> bool {
+    let point = u32::from(scalar);
+    if *previous == 0 && (0x20..0x7f).contains(&point) {
+        *regional_odd = false;
+        *emoji = 0;
+        *indic = 0;
+        return false;
+    }
 
-        regional_odd = current == RI && !regional_odd;
-        emoji = if pictographic || (current == EXTEND && emoji == 1) {
-            1
-        } else if current == ZWJ && emoji == 1 {
-            2
-        } else {
-            0
-        };
-        indic = if conjunct == 1 {
-            1
-        } else if conjunct == 3 && indic != 0 {
-            2
-        } else if conjunct == 2 {
-            indic
-        } else {
-            0
-        };
-        previous = current;
-        (byte != 0 && !joined).then_some(byte)
+    let (current, conjunct, pictographic) = native_grapheme_classify(scalar);
+    let prev = *previous;
+    let joined = if prev == NATIVE_GRAPHEME_CR && current == NATIVE_GRAPHEME_LF {
+        true
+    } else if matches!(
+        prev,
+        NATIVE_GRAPHEME_CR | NATIVE_GRAPHEME_LF | NATIVE_GRAPHEME_CONTROL
+    ) || matches!(
+        current,
+        NATIVE_GRAPHEME_CR | NATIVE_GRAPHEME_LF | NATIVE_GRAPHEME_CONTROL
+    ) {
+        false
+    } else {
+        matches!(
+            (prev, current),
+            (
+                NATIVE_GRAPHEME_L,
+                NATIVE_GRAPHEME_L | NATIVE_GRAPHEME_V | NATIVE_GRAPHEME_LV | NATIVE_GRAPHEME_LVT
+            ) | (
+                NATIVE_GRAPHEME_LV | NATIVE_GRAPHEME_V,
+                NATIVE_GRAPHEME_V | NATIVE_GRAPHEME_T
+            ) | (NATIVE_GRAPHEME_LVT | NATIVE_GRAPHEME_T, NATIVE_GRAPHEME_T)
+                | (
+                    _,
+                    NATIVE_GRAPHEME_EXTEND | NATIVE_GRAPHEME_ZWJ | NATIVE_GRAPHEME_SPACING_MARK
+                )
+                | (NATIVE_GRAPHEME_PREPEND, _)
+        ) || (conjunct == 1 && *indic == 2)
+            || (pictographic && *emoji == 2)
+            || (prev == NATIVE_GRAPHEME_RI && current == NATIVE_GRAPHEME_RI && *regional_odd)
+    };
+
+    *regional_odd = current == NATIVE_GRAPHEME_RI && !*regional_odd;
+    *emoji = if pictographic || (current == NATIVE_GRAPHEME_EXTEND && *emoji == 1) {
+        1
+    } else if current == NATIVE_GRAPHEME_ZWJ && *emoji == 1 {
+        2
+    } else {
+        0
+    };
+    *indic = if conjunct == 1 {
+        1
+    } else if conjunct == 3 && *indic != 0 {
+        2
+    } else if conjunct == 2 {
+        *indic
+    } else {
+        0
+    };
+    *previous = current;
+    joined
+}
+
+fn native_grapheme_for_each_boundary(text: &str, mut visit: impl FnMut(usize) -> bool) {
+    if !visit(0) || text.is_empty() {
+        return;
+    }
+    let bytes = text.as_bytes();
+    if text.is_ascii() {
+        let mut i = 1;
+        while i < bytes.len() {
+            if !(bytes[i] == b'\n' && bytes[i - 1] == b'\r') && !visit(i) {
+                return;
+            }
+            i += 1;
+        }
+        let _ = visit(bytes.len());
+        return;
+    }
+
+    let (mut previous, mut regional_odd, mut emoji, mut indic) = (u32::MAX, false, 0u8, 0u8);
+    for (byte, scalar) in text.char_indices() {
+        let joined = native_grapheme_step(
+            &mut previous,
+            &mut regional_odd,
+            &mut emoji,
+            &mut indic,
+            scalar,
+        );
+        if byte != 0 && !joined && !visit(byte) {
+            return;
+        }
+    }
+    let _ = visit(text.len());
+}
+
+#[cfg(test)]
+fn native_grapheme_boundaries(text: &str) -> std::vec::IntoIter<usize> {
+    let mut boundaries = Vec::with_capacity(if text.is_ascii() {
+        text.len() + 1
+    } else {
+        text.len() / 2 + 2
     });
-    std::iter::once(0)
-        .chain(interior)
-        .chain((!text.is_empty()).then_some(text.len()))
+    native_grapheme_for_each_boundary(text, |byte| {
+        boundaries.push(byte);
+        true
+    });
+    boundaries.into_iter()
+}
+
+fn native_grapheme_length(text: &str) -> usize {
+    if text.is_empty() {
+        return 0;
+    }
+    let bytes = text.as_bytes();
+    if text.is_ascii() {
+        let mut count = bytes.len();
+        let mut i = 1;
+        while i < bytes.len() {
+            if bytes[i] == b'\n' && bytes[i - 1] == b'\r' {
+                count -= 1;
+            }
+            i += 1;
+        }
+        return count;
+    }
+
+    let mut count = 1usize;
+    let (mut previous, mut regional_odd, mut emoji, mut indic) = (u32::MAX, false, 0u8, 0u8);
+    for (byte, scalar) in text.char_indices() {
+        let joined = native_grapheme_step(
+            &mut previous,
+            &mut regional_odd,
+            &mut emoji,
+            &mut indic,
+            scalar,
+        );
+        if byte != 0 && !joined {
+            count += 1;
+        }
+    }
+    count
 }
 
 pub fn native_grapheme_operation(name: &str, arguments: Vec<V>) -> V {
     match name {
-        "std/text/grapheme::length"
-        | "std/text/grapheme::clusters"
-        | "std/text/grapheme::byteBoundaries" => {
+        "std/text/grapheme::length" => {
+            let [text] = arguments.as_slice() else {
+                panic!("Rust ABI: grapheme unary arity")
+            };
+            checked_int(native_grapheme_length(native_text(text)) as i64)
+        }
+        "std/text/grapheme::byteBoundaries" => {
             let [text] = arguments.as_slice() else {
                 panic!("Rust ABI: grapheme unary arity")
             };
             let text = native_text(text);
-            let boundaries = native_grapheme_boundaries(text);
-            match name {
-                "std/text/grapheme::length" => checked_int((boundaries.count() - 1) as i64),
-                "std/text/grapheme::byteBoundaries" => V::Array(Shared::new(
-                    boundaries.map(|byte| checked_int(byte as i64)).collect(),
-                )),
-                _ => {
-                    let mut previous = 0;
-                    V::Array(Shared::new(
-                        boundaries
-                            .skip(1)
-                            .map(|byte| {
-                                let cluster = V::text(&text[previous..byte]);
-                                previous = byte;
-                                cluster
-                            })
-                            .collect(),
-                    ))
-                }
+            let mut result = Vec::with_capacity(if text.is_ascii() {
+                text.len() + 1
+            } else {
+                text.len() / 2 + 2
+            });
+            native_grapheme_for_each_boundary(text, |byte| {
+                result.push(checked_int(byte as i64));
+                true
+            });
+            V::Array(Shared::new(result))
+        }
+        "std/text/grapheme::clusters" => {
+            let [text] = arguments.as_slice() else {
+                panic!("Rust ABI: grapheme unary arity")
+            };
+            let text = native_text(text);
+            if text.is_empty() {
+                return V::Array(Shared::new(Vec::new()));
             }
+            let mut result = Vec::with_capacity(if text.is_ascii() {
+                text.len()
+            } else {
+                text.len() / 2 + 1
+            });
+            let mut previous = 0usize;
+            let mut first = true;
+            native_grapheme_for_each_boundary(text, |byte| {
+                if first {
+                    first = false;
+                } else {
+                    result.push(V::text(&text[previous..byte]));
+                    previous = byte;
+                }
+                true
+            });
+            V::Array(Shared::new(result))
         }
         "std/text/grapheme::at" => {
             let [V::Int(index), text] = arguments.as_slice() else {
                 panic!("Rust ABI: grapheme.at expects Int and String")
             };
             let text = native_text(text);
-            let cluster = usize::try_from(*index).ok().and_then(|index| {
-                let mut boundaries = native_grapheme_boundaries(text);
-                let start = boundaries.nth(index)?;
-                let end = boundaries.next()?;
-                Some(V::text(&text[start..end]))
+            let cluster = usize::try_from(*index).ok().and_then(|target| {
+                let mut current_index = 0usize;
+                let mut start = None;
+                let mut end = None;
+                native_grapheme_for_each_boundary(text, |byte| {
+                    if start.is_some() {
+                        end = Some(byte);
+                        return false;
+                    }
+                    if current_index == target {
+                        start = Some(byte);
+                    }
+                    current_index += 1;
+                    true
+                });
+                Some(V::text(&text[start?..end?]))
             });
             match cluster {
                 Some(cluster) => V::adt("std/prelude::Just", cluster),
@@ -114,17 +276,31 @@ pub fn native_grapheme_operation(name: &str, arguments: Vec<V>) -> V {
                 panic!("Rust ABI: grapheme.slice expects Int bounds and String")
             };
             let text = native_text(text);
-            let (mut size, mut first, mut last) = (0, 0, 0);
-            for (index, byte) in native_grapheme_boundaries(text).enumerate() {
-                size = index as i64;
-                if size == *start {
+            if *start < 0 || start > end {
+                let size = native_grapheme_length(text) as i64;
+                return native_left(V::adt(
+                    "std/text/grapheme::InvalidGraphemeRange",
+                    V::Record(Shared::new(BTreeMap::from([
+                        ("start".into(), V::Int(*start)),
+                        ("end".into(), V::Int(*end)),
+                        ("length".into(), V::Int(size)),
+                    ]))),
+                ));
+            }
+            let (mut index, mut first, mut last) = (0i64, 0usize, 0usize);
+            let mut size = 0i64;
+            native_grapheme_for_each_boundary(text, |byte| {
+                size = index;
+                if index == *start {
                     first = byte;
                 }
-                if size == *end {
+                if index == *end {
                     last = byte;
                 }
-            }
-            if *start < 0 || start > end || *end > size {
+                index += 1;
+                true
+            });
+            if *end > size {
                 native_left(V::adt(
                     "std/text/grapheme::InvalidGraphemeRange",
                     V::Record(Shared::new(BTreeMap::from([

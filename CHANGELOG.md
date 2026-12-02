@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.53] - 2026-12-02
+
+### Changed
+
+- Optimized native runtime `std/text/grapheme` (`crates/seseragi-native-runtime/src/runtime_grapheme.rs`) UAX #29 extended grapheme cluster boundary scanning with a direct byte-level pure-ASCII fast path, inline ASCII scalar classification and printable-ASCII short-circuiting for mixed Unicode text, range guards for `INDIC_CONJUNCT_BREAK` and `EXTENDED_PICTOGRAPHIC`, direct callback traversal, and pre-allocated output buffers.
+
 ## [0.62.52] - 2026-12-02
 
 ### Changed
