@@ -277,6 +277,8 @@ run_release_contract_metadata_check() {
     scripts/linux-native-abi.test.ts \
     scripts/release-promotion.ts \
     scripts/release-promotion.test.ts \
+    scripts/release-retry.ts \
+    scripts/release-retry.test.ts \
     scripts/local-dogfood.ts \
     scripts/local-dogfood.test.ts \
     scripts/local-web-product-e2e.ts \
@@ -292,6 +294,7 @@ run_release_contract_metadata_check() {
     scripts/native-release.test.ts \
     scripts/linux-native-abi.test.ts \
     scripts/release-promotion.test.ts \
+    scripts/release-retry.test.ts \
     scripts/local-dogfood.test.ts \
     scripts/local-web-product-e2e.test.ts \
     scripts/install.test.ts \

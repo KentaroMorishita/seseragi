@@ -1,0 +1,39 @@
+name: Release retry
+
+# GitHub sometimes has no macOS arm64 runner for a release job and cancels it.
+# That skips `publish` or `homebrew-publish`, so this re-runs the failed jobs of
+# the newest release run when no other kind of failure happened.
+on:
+  workflow_run:
+    workflows: [Seseragi release]
+    types: [completed]
+  # A re-run started with the workflow token does not trigger workflow_run
+  # again, so a schedule checks the result of each re-run.
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+concurrency:
+  group: release-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - name: Re-run a release that only missed a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/release-retry.ts --repo "$GITHUB_REPOSITORY"

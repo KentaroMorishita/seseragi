@@ -582,6 +582,14 @@ jobs:
           # The first release creates the branch in an empty tap.
           git checkout -B main
           mkdir -p Formula
+          # A re-run of an older release must not move the tap back.
+          version="${RELEASE_TAG#v}"
+          current="$(sed -n 's/^  version "\(.*\)"$/\1/p' Formula/seseragi.rb 2>/dev/null || true)"
+          if [ -n "$current" ] && [ "$current" != "$version" ] &&
+            [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" = "$current" ]; then
+            echo "The tap already has the newer formula for $current"
+            exit 0
+          fi
           cp ../formula/seseragi.rb Formula/seseragi.rb
           git add Formula/seseragi.rb
           if git diff --cached --quiet; then
