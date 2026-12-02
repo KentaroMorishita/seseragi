@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.54] - 2026-12-02
+
+### Changed
+
+- Optimized TS runtime Unicode normalization (`runtime/ts/src/unicode-normalization.ts`) and property lookups (`runtime/ts/src/unicode-properties.ts`) with a pure-ASCII identity fast path, `charCodeAt` surrogate-pair decoding, `combiningClass` range guard (`0x300..0x1e94a`), in-place canonical ordering (insertion sort for short runs, 256-bucket linear sort for long runs), in-place composition, and a lazy numeric-key `COMPOSITIONS` lookup map eliminating per-pair template string allocations.
+
 ## [0.62.53] - 2026-12-02
 
 ### Changed

@@ -19,7 +19,7 @@ export function rangeValue(
   let low = 0
   let high = ranges.length / 3 - 1
   while (low <= high) {
-    const middle = Math.floor((low + high) / 2)
+    const middle = (low + high) >>> 1
     const offset = middle * 3
     if (point < ranges[offset]!) high = middle - 1
     else if (point > ranges[offset + 1]!) low = middle + 1
@@ -31,7 +31,7 @@ export function rangeValue(
 export const categoryIndex = (point: number): number =>
   rangeValue(GENERAL_CATEGORY, point, 28)
 export const combiningClass = (point: number): number =>
-  rangeValue(COMBINING_CLASS, point)
+  point < 0x300 || point > 0x1e94a ? 0 : rangeValue(COMBINING_CLASS, point)
 export const graphemeBreak = (point: number): number =>
   rangeValue(GRAPHEME_BREAK, point)
 export const indicConjunctBreak = (point: number): number =>
