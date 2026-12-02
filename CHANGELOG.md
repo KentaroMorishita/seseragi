@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.50] - 2026-12-02
+
+### Changed
+
+- On the TS target, `equality.ts`, `sequence.ts`, and `list.ts` now compare BMP non-surrogate string prefixes via `charCodeAt` in `compareStringScalars`, fast-path standard primitive `Ord` dictionaries (`intOrd`, `boolOrd`, `stringOrd`, `charOrd`) in `stableSort` and `stableSortBy` without per-comparison curried closures, sort parallel `(values, keys)` arrays directly in `stableSortBy` without `{ value, key }` wrapper objects or a trailing `.map()`, and avoid throwaway reversed `Cons` lists in `fromIterable`, `reduceRight`, `takeWhile`, `zipWith`, and `unzip` (#1520, #1353).
+
 ## [0.62.49] - 2026-12-02
 
 ### Changed

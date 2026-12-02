@@ -51,11 +51,11 @@ export function fromIterable<C, A>(
   values: C
 ): List<A> {
   let iterator = (dictionary as Iterable<C, A>).iterate(values)
-  let reversed: List<A> = Empty
+  const items: A[] = []
   while (true) {
     const step = iterator.next()
-    if (step.tag === "Nothing") return reverse(reversed)
-    reversed = Cons(step.value[0], reversed)
+    if (step.tag === "Nothing") return fromArray(items)
+    items.push(step.value[0])
     iterator = step.value[1]
   }
 }
@@ -65,11 +65,10 @@ export function reduceRight<A, B>(
   step: (value: A) => (accumulator: B) => B,
   values: List<A>
 ): B {
+  const items = toArray(values)
   let result = initial
-  let cursor = reverse(values)
-  while (cursor.tag === "Cons") {
-    result = step(cursor.head)(result)
-    cursor = cursor.tail
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    result = step(items[index] as A)(result)
   }
   return result
 }
@@ -92,13 +91,13 @@ export function takeWhile<A>(
   predicate: (value: A) => boolean,
   values: List<A>
 ): List<A> {
-  let reversed: List<A> = Empty
+  const items: A[] = []
   let cursor = values
   while (cursor.tag === "Cons" && predicate(cursor.head)) {
-    reversed = Cons(cursor.head, reversed)
+    items.push(cursor.head)
     cursor = cursor.tail
   }
-  return reverse(reversed)
+  return fromArray(items)
 }
 
 export function dropWhile<A>(
@@ -117,13 +116,13 @@ export function zipWith<A, B, C>(
 ): List<C> {
   let a = left
   let b = right
-  let reversed: List<C> = Empty
+  const items: C[] = []
   while (a.tag === "Cons" && b.tag === "Cons") {
-    reversed = Cons(f(a.head)(b.head), reversed)
+    items.push(f(a.head)(b.head))
     a = a.tail
     b = b.tail
   }
-  return reverse(reversed)
+  return fromArray(items)
 }
 
 export function zip<A, B>(
@@ -136,15 +135,15 @@ export function zip<A, B>(
 export function unzip<A, B>(
   values: List<readonly [A, B]>
 ): readonly [List<A>, List<B>] {
-  let left: List<A> = Empty
-  let right: List<B> = Empty
+  const left: A[] = []
+  const right: B[] = []
   let cursor = values
   while (cursor.tag === "Cons") {
-    left = Cons(cursor.head[0], left)
-    right = Cons(cursor.head[1], right)
+    left.push(cursor.head[0])
+    right.push(cursor.head[1])
     cursor = cursor.tail
   }
-  return [reverse(left), reverse(right)]
+  return [fromArray(left), fromArray(right)]
 }
 
 export function sort<A>(
