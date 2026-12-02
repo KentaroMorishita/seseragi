@@ -1,37 +1,150 @@
+enum NativeSequenceOrd {
+    Int,
+    String,
+    Bool,
+    Char,
+    Unit,
+    Custom(V),
+}
+
+impl NativeSequenceOrd {
+    fn from_dictionary(dictionary: &V) -> Self {
+        if let V::Dict(dict) = dictionary {
+            let id = dict.id();
+            let ids = PRIMITIVE_DICT_IDS.with(Cell::get);
+            if id == ids.int_ord {
+                return Self::Int;
+            }
+            if id == ids.string_ord {
+                return Self::String;
+            }
+            if id == ids.bool_ord {
+                return Self::Bool;
+            }
+            if id == ids.char_ord {
+                return Self::Char;
+            }
+            if id == ids.unit_ord {
+                return Self::Unit;
+            }
+        }
+        Self::Custom(dictionary.field("compare"))
+    }
+
+    #[inline]
+    fn le(&self, left: &V, right: &V) -> bool {
+        match self {
+            Self::Int => match (left, right) {
+                (V::Int(l), V::Int(r)) => l <= r,
+                _ => panic!("Rust ABI: expected Int"),
+            },
+            Self::String => match (left, right) {
+                (V::Text(l), V::Text(r)) => l.get().as_str() <= r.get().as_str(),
+                _ => panic!("Rust ABI: expected String"),
+            },
+            Self::Bool => match (left, right) {
+                (V::Bool(l), V::Bool(r)) => l <= r,
+                _ => panic!("Rust ABI: expected Bool"),
+            },
+            Self::Char => match (left, right) {
+                (V::Char(l), V::Char(r)) => l <= r,
+                _ => panic!("Rust ABI: expected Char"),
+            },
+            Self::Unit => match (left, right) {
+                (V::Unit, V::Unit) => true,
+                _ => panic!("Rust ABI: expected Unit"),
+            },
+            Self::Custom(compare) => {
+                let order = compare.apply(left.clone()).apply(right.clone());
+                !order.tagged("std/prelude::Greater")
+            }
+        }
+    }
+}
+
 // Use the same bottom-up stable merge as runtime/ts/src/sequence.ts. In
 // particular, key extraction finishes once in source order before comparison,
 // and Equal takes the left element without asking the dictionary again.
-fn native_sequence_stable_sort(mut source: Vec<(V, V)>, dictionary: &V) -> Vec<V> {
-    let compare = dictionary.field("compare");
-    let mut target = source.clone();
+fn native_sequence_stable_sort_values(mut source: Vec<V>, dictionary: &V) -> Vec<V> {
+    let len = source.len();
+    if len <= 1 {
+        return source;
+    }
+    let ord = NativeSequenceOrd::from_dictionary(dictionary);
+    let mut target = vec![V::Unit; len];
     let mut width = 1usize;
-    while width < source.len() {
-        for start in (0..source.len()).step_by(width.saturating_mul(2)) {
-            let middle = start.saturating_add(width).min(source.len());
-            let end = middle.saturating_add(width).min(source.len());
-            let (mut left, mut right) = (start, middle);
-            for slot in &mut target[start..end] {
-                let take_left = left < middle
-                    && (right >= end || {
-                        let order = compare
-                            .apply(source[left].1.clone())
-                            .apply(source[right].1.clone());
-                        !order.tagged("std/prelude::Greater")
-                    });
-                let index = if take_left {
-                    let index = left;
-                    left += 1;
-                    index
-                } else {
-                    let index = right;
-                    right += 1;
-                    index
-                };
-                *slot = source[index].clone();
+    while width < len {
+        let step = width.saturating_mul(2);
+        let mut start = 0usize;
+        while start < len {
+            let middle = start.saturating_add(width);
+            if middle >= len {
+                target[start..len].clone_from_slice(&source[start..len]);
+                break;
             }
+            let end = middle.saturating_add(width).min(len);
+            let (mut left, mut right, mut out) = (start, middle, start);
+            while left < middle && right < end {
+                if ord.le(&source[left], &source[right]) {
+                    target[out] = source[left].clone();
+                    left += 1;
+                } else {
+                    target[out] = source[right].clone();
+                    right += 1;
+                }
+                out += 1;
+            }
+            if left < middle {
+                target[out..end].clone_from_slice(&source[left..middle]);
+            } else if right < end {
+                target[out..end].clone_from_slice(&source[right..end]);
+            }
+            start = start.saturating_add(step);
         }
         std::mem::swap(&mut source, &mut target);
-        width = width.saturating_mul(2);
+        width = step;
+    }
+    source
+}
+
+fn native_sequence_stable_sort_keyed(mut source: Vec<(V, V)>, dictionary: &V) -> Vec<V> {
+    let len = source.len();
+    if len <= 1 {
+        return source.into_iter().map(|(value, _)| value).collect();
+    }
+    let ord = NativeSequenceOrd::from_dictionary(dictionary);
+    let mut target = vec![(V::Unit, V::Unit); len];
+    let mut width = 1usize;
+    while width < len {
+        let step = width.saturating_mul(2);
+        let mut start = 0usize;
+        while start < len {
+            let middle = start.saturating_add(width);
+            if middle >= len {
+                target[start..len].clone_from_slice(&source[start..len]);
+                break;
+            }
+            let end = middle.saturating_add(width).min(len);
+            let (mut left, mut right, mut out) = (start, middle, start);
+            while left < middle && right < end {
+                if ord.le(&source[left].1, &source[right].1) {
+                    target[out] = source[left].clone();
+                    left += 1;
+                } else {
+                    target[out] = source[right].clone();
+                    right += 1;
+                }
+                out += 1;
+            }
+            if left < middle {
+                target[out..end].clone_from_slice(&source[left..middle]);
+            } else if right < end {
+                target[out..end].clone_from_slice(&source[right..end]);
+            }
+            start = start.saturating_add(step);
+        }
+        std::mem::swap(&mut source, &mut target);
+        width = step;
     }
     source.into_iter().map(|(value, _)| value).collect()
 }
@@ -56,45 +169,41 @@ fn native_sequence_group_by(dictionaries: &[V], key: &V, input: &V, list: bool) 
         } else {
             // Array's TS builder performs get, then insert only on a miss.
             // List uses one upsert instead. Keep those dictionary call stages.
-            let current = native_map_operation(
-                "std/map::get",
-                dictionaries.to_vec(),
-                vec![k.clone(), index.clone()],
-            );
-            if current.tagged("std/prelude::Just") {
-                groups[native_map_address(&current.payload()) as usize].push(value.clone());
+            let map = native_map_value(&index);
+            let hash = native_map_hash(map, &k, dictionaries);
+            if let Some(entry_id) = native_map_find(map, &k, hash, &dictionaries[0]) {
+                let address = native_map_address(&native_map_entry(map, entry_id).value) as usize;
+                groups[address].push(value.clone());
             } else {
                 let address = groups.len();
                 groups.push(vec![value.clone()]);
-                index = native_map_operation(
-                    "std/map::insert",
-                    dictionaries.to_vec(),
-                    vec![k, V::Int(address as i64), index],
-                );
+                index = native_map_upsert(map, dictionaries, &k, |_| V::Int(address as i64));
             }
         }
     }
     // Materialize each group once, in source order. The private index values
     // are replaced without calling Hash/Eq or retaining builder containers.
-    let groups = V::Array(Shared::new(
-        groups
-            .into_iter()
-            .map(|values| native_sequence_collect(values, list))
-            .collect(),
-    ));
-    native_map_operation(
-        "std/map::mapValues",
-        vec![],
-        vec![
-            V::fun(vec![groups], |captures, address| {
-                let V::Array(groups) = &captures[0] else {
-                    panic!("Rust ABI: group builder")
-                };
-                groups.get()[native_map_address(&address) as usize].clone()
-            }),
-            index,
-        ],
-    )
+    let map = native_map_value(&index);
+    let mut order = V::Unit;
+    let mut id = map.first;
+    let mut visited = 0;
+    let expected = native_map_index_size(&map.order);
+    while let Some(current) = id {
+        assert!(visited < expected, "Rust ABI: cyclic Map order");
+        visited += 1;
+        let mut entry = native_map_entry(map, current).clone();
+        let address = native_map_address(&entry.value) as usize;
+        entry.value = native_sequence_collect(std::mem::take(&mut groups[address]), list);
+        id = entry.next;
+        order = native_map_index_set(&order, current, V::MapEntry(Shared::new(entry)));
+    }
+    V::Map(Shared::new(NativeMap {
+        seed: map.seed,
+        buckets: map.buckets.clone(),
+        order,
+        first: map.first,
+        last: map.last,
+    }))
 }
 
 pub fn native_sequence_order_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>) -> V {
@@ -115,17 +224,16 @@ pub fn native_sequence_order_operation(name: &str, dictionaries: Vec<V>, argumen
     let [dictionary] = dictionaries.as_slice() else {
         panic!("Rust ABI: selected Ord")
     };
-    let keyed = native_sequence_iter(input, list)
-        .map(|value| {
-            let key = if operation == "sortBy" {
-                arguments[0].apply(value.clone())
-            } else {
-                value.clone()
-            };
-            (value.clone(), key)
-        })
-        .collect();
-    native_sequence_collect(native_sequence_stable_sort(keyed, dictionary), list)
+    let sorted = if operation == "sortBy" {
+        let keyed = native_sequence_iter(input, list)
+            .map(|value| (value.clone(), arguments[0].apply(value.clone())))
+            .collect();
+        native_sequence_stable_sort_keyed(keyed, dictionary)
+    } else {
+        let values = native_sequence_iter(input, list).cloned().collect();
+        native_sequence_stable_sort_values(values, dictionary)
+    };
+    native_sequence_collect(sorted, list)
 }
 
 #[cfg(test)]
