@@ -1,19 +1,24 @@
-fn native_html_escape(value: &str, attribute: bool) -> String {
-    let mut output = String::new();
-    for ch in value.chars() {
-        output.push_str(match ch {
-            '&' => "&amp;",
-            '<' => "&lt;",
-            '>' => "&gt;",
-            '"' if attribute => "&quot;",
-            '\'' if attribute => "&#39;",
-            _ => {
-                output.push(ch);
-                continue;
-            }
-        });
+fn native_html_escape_into(output: &mut String, value: &str, attribute: bool) {
+    let bytes = value.as_bytes();
+    let mut last = 0usize;
+    for (index, &byte) in bytes.iter().enumerate() {
+        let entity = match byte {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' if attribute => "&quot;",
+            b'\'' if attribute => "&#39;",
+            _ => continue,
+        };
+        if last < index {
+            output.push_str(&value[last..index]);
+        }
+        output.push_str(entity);
+        last = index + 1;
     }
-    output
+    if last < bytes.len() {
+        output.push_str(&value[last..]);
+    }
 }
 
 fn native_html_kebab(value: &str) -> String {
@@ -177,10 +182,19 @@ fn native_svg_element(tag: &str, value: V) -> V {
     )
 }
 
+#[inline]
+fn native_html_write_escaped_attr(output: &mut String, name: &str, value: &str) {
+    output.push(' ');
+    output.push_str(name);
+    output.push_str("=\"");
+    native_html_escape_into(output, value, true);
+    output.push('"');
+}
+
 /// One attribute, checked and written as the TS renderer does.
 fn native_html_attribute(
     output: &mut String,
-    names: &mut std::collections::BTreeSet<String>,
+    names: Option<&mut std::collections::BTreeSet<String>>,
     name: &str,
     value: Option<&V>,
     kind: &str,
@@ -189,49 +203,78 @@ fn native_html_attribute(
     let Some(value) = value.filter(|value| !matches!(value, V::Unit)) else {
         return;
     };
-    names.insert(name.to_ascii_lowercase());
-    let text = match kind {
+    if let Some(names) = names {
+        names.insert(name.to_ascii_lowercase());
+    }
+    match kind {
         "bool" => {
             if matches!(value, V::Bool(true)) {
                 output.push(' ');
                 output.push_str(name);
             }
-            return;
         }
         "string" => match value {
-            V::Text(text) => text.get().clone(),
-            V::Char(ch) => ch.to_string(),
+            V::Text(text) => native_html_write_escaped_attr(output, name, text.get()),
+            V::Char(ch) => {
+                let mut buf = [0u8; 4];
+                native_html_write_escaped_attr(output, name, ch.encode_utf8(&mut buf));
+            }
             _ => panic!("HTML attribute {name} must be a string"),
         },
         "enum" => match value {
-            V::Bool(value) => value.to_string(),
+            V::Bool(value) => {
+                output.push(' ');
+                output.push_str(name);
+                output.push_str(if *value { "=\"true\"" } else { "=\"false\"" });
+            }
             _ => panic!("HTML attribute {name} must be a boolean"),
         },
-        "int" => match value {
-            V::Int(value) => value.to_string(),
-            V::Byte(value) => value.to_string(),
-            V::Float(value) if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0 => {
-                native_number_text(*value)
+        "int" => {
+            output.push(' ');
+            output.push_str(name);
+            output.push_str("=\"");
+            match value {
+                V::Int(value) => {
+                    let _ = std::fmt::Write::write_fmt(output, format_args!("{value}"));
+                }
+                V::Byte(value) => {
+                    let _ = std::fmt::Write::write_fmt(output, format_args!("{value}"));
+                }
+                V::Float(value)
+                    if value.fract() == 0.0 && value.abs() <= 9_007_199_254_740_991.0 =>
+                {
+                    native_number_text_into(*value, output);
+                }
+                _ => panic!("HTML attribute {name} must be an Int"),
             }
-            _ => panic!("HTML attribute {name} must be an Int"),
-        },
-        "number" => match value {
-            V::Int(value) => value.to_string(),
-            V::Byte(value) => value.to_string(),
-            V::Float(value) if value.is_finite() => native_number_text(*value),
-            _ => panic!("SVG attribute {name} must be a finite number"),
-        },
+            output.push('"');
+        }
+        "number" => {
+            output.push(' ');
+            output.push_str(name);
+            output.push_str("=\"");
+            match value {
+                V::Int(value) => {
+                    let _ = std::fmt::Write::write_fmt(output, format_args!("{value}"));
+                }
+                V::Byte(value) => {
+                    let _ = std::fmt::Write::write_fmt(output, format_args!("{value}"));
+                }
+                V::Float(value) if value.is_finite() => native_number_text_into(*value, output),
+                _ => panic!("SVG attribute {name} must be a finite number"),
+            }
+            output.push('"');
+        }
         "style" => match native_html_tree(value, "\0html.style") {
-            Some(css) => native_text(css).to_owned(),
+            Some(css) => native_html_write_escaped_attr(output, name, native_text(css)),
             None => panic!("HTML style must be created with html.style"),
         },
         "url" => match native_html_tree(value, "\0html.url") {
-            Some(url) => native_text(url).to_owned(),
+            Some(url) => native_html_write_escaped_attr(output, name, native_text(url)),
             None => panic!("HTML URL attribute {name} must be created with html.parseWebUrl"),
         },
         _ => unreachable!("Rust ABI: HTML attribute kind"),
-    };
-    output.push_str(&format!(" {name}=\"{}\"", native_html_escape(&text, true)));
+    }
 }
 
 /// Every attribute of an element, in the TS renderer's order.
@@ -241,32 +284,49 @@ fn native_html_attributes(
     tag: &str,
     props: &BTreeMap<String, V>,
 ) {
-    let mut names = std::collections::BTreeSet::new();
-    let mut write = |property: &str, name: &str, kind: &str| {
-        native_html_attribute(output, &mut names, name, props.get(property), kind);
-    };
-    for (property, name, kind) in [
-        ("id", "id", "string"),
-        ("class", "class", "string"),
-        ("title", "title", "string"),
-        ("hidden", "hidden", "bool"),
-        ("style", "style", "style"),
-        ("role", "role", "string"),
-        ("tabIndex", "tabindex", "int"),
-        ("lang", "lang", "string"),
-        ("dir", "dir", "string"),
-        ("draggable", "draggable", "enum"),
-        ("contentEditable", "contenteditable", "enum"),
-        ("inert", "inert", "bool"),
-        ("ariaLabel", "aria-label", "string"),
-        ("ariaBusy", "aria-busy", "enum"),
-        ("ariaExpanded", "aria-expanded", "enum"),
-        ("ariaHidden", "aria-hidden", "enum"),
-        ("ariaSelected", "aria-selected", "enum"),
-    ] {
-        write(property, name, kind);
+    let custom_raw = props.get("attributes");
+    let custom_prop = custom_raw.filter(|v| !matches!(v, V::Unit));
+    let mut remaining = props.len();
+    if custom_raw.is_some() {
+        remaining -= 1;
     }
-    if namespace == "svg" {
+    if remaining > 0 && props.contains_key("children") {
+        remaining -= 1;
+    }
+    if custom_prop.is_none() && remaining == 0 && tag != "button" && tag != "input" {
+        return;
+    }
+    let mut names = custom_prop.map(|_| std::collections::BTreeSet::new());
+    if remaining > 0 {
+        for (property, name, kind) in [
+            ("id", "id", "string"),
+            ("class", "class", "string"),
+            ("title", "title", "string"),
+            ("hidden", "hidden", "bool"),
+            ("style", "style", "style"),
+            ("role", "role", "string"),
+            ("tabIndex", "tabindex", "int"),
+            ("lang", "lang", "string"),
+            ("dir", "dir", "string"),
+            ("draggable", "draggable", "enum"),
+            ("contentEditable", "contenteditable", "enum"),
+            ("inert", "inert", "bool"),
+            ("ariaLabel", "aria-label", "string"),
+            ("ariaBusy", "aria-busy", "enum"),
+            ("ariaExpanded", "aria-expanded", "enum"),
+            ("ariaHidden", "aria-hidden", "enum"),
+            ("ariaSelected", "aria-selected", "enum"),
+        ] {
+            if let Some(value) = props.get(property) {
+                native_html_attribute(output, names.as_mut(), name, Some(value), kind);
+                remaining -= 1;
+                if remaining == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    if remaining > 0 && namespace == "svg" {
         for (property, name) in [
             ("viewBox", "viewBox"),
             ("preserveAspectRatio", "preserveAspectRatio"),
@@ -286,13 +346,27 @@ fn native_html_attributes(
             ("letterSpacing", "letter-spacing"),
             ("pointerEvents", "pointer-events"),
         ] {
-            write(property, name, "string");
+            if let Some(value) = props.get(property) {
+                native_html_attribute(output, names.as_mut(), name, Some(value), "string");
+                remaining -= 1;
+                if remaining == 0 {
+                    break;
+                }
+            }
         }
-        for name in [
-            "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height",
-            "opacity",
-        ] {
-            write(name, name, "number");
+        if remaining > 0 {
+            for name in [
+                "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "width", "height",
+                "opacity",
+            ] {
+                if let Some(value) = props.get(name) {
+                    native_html_attribute(output, names.as_mut(), name, Some(value), "number");
+                    remaining -= 1;
+                    if remaining == 0 {
+                        break;
+                    }
+                }
+            }
         }
     }
     let attributes: &[(&str, &str, &str)] = match tag {
@@ -391,19 +465,36 @@ fn native_html_attributes(
             ("input", "inputType") => Some("text"),
             _ => None,
         };
-        let value = props
-            .get(property)
-            .filter(|value| !matches!(value, V::Unit));
+        if remaining == 0 && fallback.is_none() {
+            continue;
+        }
+        let raw = if remaining > 0 {
+            props.get(property)
+        } else {
+            None
+        };
+        if raw.is_some() {
+            remaining -= 1;
+        }
+        let value = raw.filter(|value| !matches!(value, V::Unit));
         match (value, fallback) {
             (None, Some(fallback)) => {
-                native_html_attribute(output, &mut names, name, Some(&V::text(fallback)), kind)
+                if let Some(names) = names.as_mut() {
+                    names.insert(name.to_ascii_lowercase());
+                }
+                output.push(' ');
+                output.push_str(name);
+                output.push_str("=\"");
+                output.push_str(fallback);
+                output.push('"');
             }
-            (value, _) => native_html_attribute(output, &mut names, name, value, kind),
+            (value, _) => native_html_attribute(output, names.as_mut(), name, value, kind),
         }
     }
-    match props.get("attributes") {
-        None | Some(V::Unit) => {}
+    match custom_prop {
+        None => {}
         Some(V::Array(items)) => {
+            let names = names.as_mut().unwrap();
             for item in items.get() {
                 let Some(attribute) = native_html_tree(item, "\0html.attribute") else {
                     panic!("HTML custom attributes must be created with html.attribute")
@@ -413,10 +504,8 @@ fn native_html_attributes(
                 if !names.insert(name.to_ascii_lowercase()) {
                     panic!("duplicate HTML custom attribute {name}");
                 }
-                output.push_str(&format!(
-                    " {name}=\"{}\"",
-                    native_html_escape(native_text(&attribute.field("value")), true)
-                ));
+                let attr_value = attribute.field("value");
+                native_html_write_escaped_attr(output, name, native_text(&attr_value));
             }
         }
         Some(_) => panic!("HTML custom attributes must be an Array"),
@@ -425,12 +514,15 @@ fn native_html_attributes(
 
 /// Writes a tree depth first, with an explicit stack so a deep tree cannot
 /// exhaust the native stack.
-fn native_html_render(tree: &V) -> String {
+fn native_html_render(tree: &V, doctype: bool) -> String {
     enum Step<'a> {
         Tree(&'a V),
         Close(&'a str),
     }
-    let mut output = String::new();
+    let mut output = String::with_capacity(if doctype { 64 } else { 32 });
+    if doctype {
+        output.push_str("<!doctype html>");
+    }
     let mut steps = vec![Step::Tree(tree)];
     while let Some(step) = steps.pop() {
         let tree = match step {
@@ -447,7 +539,7 @@ fn native_html_render(tree: &V) -> String {
         };
         match node.get().0 {
             "\0html.text" => {
-                output.push_str(&native_html_escape(native_text(&node.get().1), false))
+                native_html_escape_into(&mut output, native_text(&node.get().1), false);
             }
             "\0html.fragment" => {
                 let V::Array(children) = &node.get().1 else {
@@ -623,12 +715,7 @@ pub fn native_html_operation(name: &str, value: V, void: bool) -> V {
             let Some(tree) = native_html_tree(&value, "\0html.node") else {
                 panic!("Rust ABI: expected HTML node")
             };
-            let text = native_html_render(tree);
-            V::text(&if name == "renderDocument" {
-                format!("<!doctype html>{text}")
-            } else {
-                text
-            })
+            V::string(native_html_render(tree, name == "renderDocument"))
         }
         tag => native_html_element(tag, value, void),
     }
