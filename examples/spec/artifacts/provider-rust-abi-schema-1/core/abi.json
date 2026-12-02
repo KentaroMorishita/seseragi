@@ -89,7 +89,7 @@
   },
   "call": {
     "entry": "pub-fn-returning-provider",
-    "registration": "at-most-once-per-process-at-first-use",
+    "registration": "once-per-process-before-application",
     "contractCheck": "startup-error-before-application",
     "input": "single-encoded-value",
     "completion": "return-or-completer-exactly-once",
@@ -188,15 +188,15 @@
     {
       "capability": "postgresql",
       "operation": "seseragi/postgres::Postgres#query",
-      "input": "closed query record",
-      "success": "array of closed row records decoded by the package wrapper",
+      "input": "closed record with an owner-checked pool handle and the registered seseragi/postgres::Query codec",
+      "success": "registered seseragi/postgres::RawQueryResult codec reading a closed result record with owned rows",
       "failure": "registered seseragi/postgres::Error codec"
     },
     {
       "capability": "sqlite",
       "operation": "seseragi/sqlite::Sqlite#query",
-      "input": "owner-checked database handle and closed parameterized statement",
-      "success": "array of owned closed row records decoded by the package wrapper",
+      "input": "closed record with an owner-checked database handle and the registered seseragi/sqlite::Statement codec",
+      "success": "registered seseragi/sqlite::RawQueryResult codec reading a closed result record with owned rows",
       "failure": "registered seseragi/sqlite::Error codec"
     }
   ]

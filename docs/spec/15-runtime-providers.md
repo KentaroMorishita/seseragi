@@ -1129,16 +1129,18 @@ named codecは、上の値に加えて次の二つを使えます。named codec�
 
 - `Provider`は、Contractのoperation名ごとに、operationのkindに合うhandlerを一つずつ登録します。
   - kindは`one-shot`、`resource`、`subscription`です。
-- runtimeは、選ばれた各providerについて、この関数をprocessの中で高々一回だけ呼びます。
-  - 呼ぶのは、そのserviceのoperationを最初に開始するときです。
-  - 関数とhandlerの登録は、host側の副作用を始めてはなりません（15.25）。
+- runtimeは、選ばれた各providerについて、この関数をprocessの中で一回だけ呼びます。
+  - 呼ぶのは、applicationの`main` Effectを始める前です。どのserviceのoperationもまだ始まっていない時点で、
+    選ばれた全providerの登録を済ませます。
+  - 関数とhandlerの登録は、host側の副作用を始めてはなりません（15.25）。host resourceの取得は、
+    operationを実行したときに始めます。
 - 生成したprogramは、`entry.crate`の`entry.export`を名前で参照します。関数がない、または形が違えば、
   native buildのcompileが失敗し、build errorになります。
 
 **登録とContractの照合**
 
-`Provider`の内容は、関数を呼んだ時点でContractと照合します。次の場合は、そのserviceのoperationを始めずに
-application開始前の起動errorとしてexit code 2で停止します。
+`Provider`の内容は、登録した時点、つまりapplicationの開始前にContractと照合します。次の場合は、`main` Effectを
+始めずに、起動errorとしてexit code 2で停止します。applicationの副作用は、まだ一つも起きていません。
 
 - programが使うoperationのhandlerがない。
 - Contractにない名前を登録している。

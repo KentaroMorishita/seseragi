@@ -311,7 +311,7 @@ fn check_presence(presence: &Presence) -> Result<(), String> {
 
 fn check_call(call: &Call) -> Result<(), String> {
     if call.entry != "pub-fn-returning-provider"
-        || call.registration != "at-most-once-per-process-at-first-use"
+        || call.registration != "once-per-process-before-application"
         || call.contract_check != "startup-error-before-application"
         || call.input != "single-encoded-value"
         || call.completion != "return-or-completer-exactly-once"
@@ -502,6 +502,17 @@ mod tests {
             &fixture().replace(
                 "\"duplicateCompletion\": \"protocol-defect\"",
                 "\"duplicateCompletion\": \"last-wins\"",
+            ),
+            "call protocol",
+        );
+    }
+
+    #[test]
+    fn rejects_registration_after_the_application_starts() {
+        rejects(
+            &fixture().replace(
+                "\"registration\": \"once-per-process-before-application\"",
+                "\"registration\": \"at-most-once-per-process-at-first-use\"",
             ),
             "call protocol",
         );
