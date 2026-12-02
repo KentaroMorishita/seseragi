@@ -174,15 +174,15 @@
     {
       "capability": "filesystem",
       "operation": "std/fs::FileSystem#openRead",
-      "input": "registered std/fs::Path codec",
-      "success": "Value::Handle owned by the selected filesystem provider",
+      "input": "closed Value::Record whose path field uses the registered std/path::Path codec",
+      "success": "Value::Handle for std/fs::FileHandle owned by the selected filesystem provider",
       "failure": "registered std/fs::FileError codec"
     },
     {
       "capability": "http",
       "operation": "std/http::HttpClient#exchange",
-      "input": "closed request record with normalized header pairs and owned Bytes body",
-      "success": "subscription events carrying the closed response head and owned Bytes chunks",
+      "input": "registered std/http::ClientStreamRequest codec with normalized header pairs and an owned Bytes body",
+      "success": "subscription events decoded by the registered std/http::HttpEvent codec, carrying owned Bytes chunks",
       "failure": "registered std/http::HttpError codec"
     },
     {
