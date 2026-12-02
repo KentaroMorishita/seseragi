@@ -95,7 +95,7 @@ pub fn is_builtin_service(service: &str) -> bool {
 
 fn profile(target: &str) -> Option<&'static TargetProfile> {
     let canonical = match target {
-        "bun-process" | "node-process" => "process",
+        "bun-process" | "node-process" | "native-process" => "process",
         other => other,
     };
     TARGET_PROFILES

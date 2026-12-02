@@ -886,8 +886,9 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 3. `seseragi-provider-abi` crateと、生成したprogramからの呼び出し
 4. 最初の外部のRust provider
 
-2が入るまで、nativeは`[providers]`とprovider artifactを`SES-RUST-0001`で拒否し、Clockだけをcommand lineの明示の
-選択で扱います。3が入るまで、nativeで選べるproviderはcatalogの組み込みproviderだけです。
+2により、nativeはroot manifestの`[providers]`とcommand lineの選択をcatalogに通し、15.14の診断で拒否します。
+3が入るまで、nativeで選べるproviderはcatalogの組み込みproviderだけで、provider artifactを持つpackageは
+`SES-RUST-0001`で拒否します。nativeの選択をlockへ記録すること、receiptを15.62の形へ移すことは、まだ実装していません。
 
 ## 15.51 設計監査結果
 
@@ -989,8 +990,9 @@ nativeの候補は、次の両方を満たすproviderだけです。
 - `targets`が`native-process`を含む。
 
 TypeScriptのproviderを、native用の実装として読み替えません。`family = "typescript"`のproviderは`native-process`を
-`targets`に書けません。`native-process`を選んだbuildで、explicit selectionやtoolchain defaultがTypeScriptのproviderを
-指せば、15.14の`provider.target-mismatch`または`provider.abi-mismatch`です。
+`targets`に書けません。`native-process`を選んだbuildで、explicit selectionがTypeScriptのproviderを指せば、
+そのproviderはnativeの候補として見えないため、15.14の`provider.selection-unavailable`です。候補として見えるproviderが
+targetやABIで合わなければ、`provider.target-mismatch`または`provider.abi-mismatch`です。
 
 本節から15.62までの規則は、native backendがprovider artifactを読む範囲を定めます。Wasmのbackend ABI、
 本番registry、certification serviceは、この範囲に含めません。
@@ -1012,6 +1014,7 @@ native runtimeに組み込んだhostも、catalogのproviderです。toolchain�
 | `std/http/server::HttpServer` | `seseragi/runtime-native#http-server` |
 | `std/websocket::WebSocketClient` | `seseragi/runtime-native#websocket-client` |
 | `std/websocket/server::WebSocketServer` | `seseragi/runtime-native#websocket-server` |
+| `std/time::TimeZones` | `seseragi/runtime-native#timezones` |
 
 組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
 

@@ -322,7 +322,8 @@ fn native_entropy_rejects_pinned_providers_without_publishing_outputs() {
     );
     assert_eq!(result.status.code(), Some(2), "{result:?}");
     assert!(
-        String::from_utf8_lossy(&result.stderr).contains("unsupported native Entropy provider"),
+        String::from_utf8_lossy(&result.stderr).contains("SES-K0208")
+            && String::from_utf8_lossy(&result.stderr).contains("custom/entropy#entropy"),
         "{result:?}"
     );
     assert!(!output.exists());

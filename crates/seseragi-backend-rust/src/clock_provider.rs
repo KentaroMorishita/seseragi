@@ -37,6 +37,8 @@ pub enum NativeProviderSelectionOrigin {
     #[default]
     ExplicitApi,
     CommandLine,
+    /// The root manifest's `[providers]` selected it (spec 15.13, rule 1).
+    Explicit,
     /// `run` / `build --target native` chose the toolchain default because
     /// nothing selected a Clock provider (spec 15.13, rule 2).
     ToolchainDefault,

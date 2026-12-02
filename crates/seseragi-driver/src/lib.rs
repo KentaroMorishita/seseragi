@@ -38,9 +38,9 @@ pub use local_project::{
     compile_core_local_project, compile_core_local_project_with_profile, compile_local_benchmarks,
     compile_local_project, compile_local_project_with_profile,
     compile_local_project_with_providers, compile_local_project_with_providers_and_profile,
-    compile_local_tests, CompiledLocalBenchmarks, CompiledLocalProject, CompiledLocalTests,
-    CompiledTestModule, CoreLocalProject, ForeignHostDirectory, LocalProjectCompileError,
-    LocalTestCompileError,
+    compile_local_tests, resolve_core_local_project_providers, CompiledLocalBenchmarks,
+    CompiledLocalProject, CompiledLocalTests, CompiledTestModule, CoreLocalProject,
+    ForeignHostDirectory, LocalProjectCompileError, LocalTestCompileError,
 };
 pub use output::CompiledModule;
 pub use output_plan::{
@@ -54,8 +54,8 @@ pub use project_compile::{
     ProjectCompileError, ProjectModuleDiagnostics, ProjectModuleInput,
 };
 pub use provider_plan::{
-    resolve_main_providers, ProjectProviderConfiguration, ProjectProviderDiagnostic,
-    ProviderDiagnosticDetails,
+    resolve_main_providers, resolve_project_main_providers, ProjectProviderConfiguration,
+    ProjectProviderDiagnostic, ProviderDiagnosticDetails,
 };
 pub use provider_requirements::{
     main_provider_requirements, stable_external_service_identity, ProviderRequirementError,

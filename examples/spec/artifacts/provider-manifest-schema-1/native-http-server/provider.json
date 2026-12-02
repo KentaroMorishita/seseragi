@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "kind": "runtime-provider",
+  "identity": "seseragi/runtime-native#http-server",
+  "service": "std/http/server::HttpServer",
+  "contractVersion": {
+    "major": 1,
+    "minor": 0
+  },
+  "backend": {
+    "family": "rust",
+    "abiMajor": 1
+  },
+  "targets": [
+    "native-process"
+  ],
+  "entry": {
+    "crate": "native-runtime",
+    "export": "http_server_provider"
+  },
+  "requires": {
+    "runtimeFeatures": [],
+    "hostPackages": []
+  }
+}

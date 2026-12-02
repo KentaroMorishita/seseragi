@@ -432,7 +432,8 @@ fn native_random_rejects_package_provider_pins_without_publishing_outputs() {
     );
     assert_eq!(result.status.code(), Some(2), "{result:?}");
     assert!(
-        String::from_utf8_lossy(&result.stderr).contains("unsupported native Random provider"),
+        String::from_utf8_lossy(&result.stderr).contains("SES-K0208")
+            && String::from_utf8_lossy(&result.stderr).contains("custom/random#random"),
         "{result:?}"
     );
     assert!(!output.exists());

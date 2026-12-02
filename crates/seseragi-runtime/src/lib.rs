@@ -39,7 +39,8 @@ pub use process::{
 };
 pub use provider_catalog::{
     browser_provider_configuration, browser_provider_selections,
-    bun_process_provider_configuration, BrowserProviderSelection,
+    bun_process_provider_configuration, native_process_provider_configuration,
+    BrowserProviderSelection, NATIVE_PROCESS_TARGET,
 };
 #[cfg(not(target_arch = "wasm32"))]
 mod program_assets;

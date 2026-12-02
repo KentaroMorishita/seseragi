@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "kind": "runtime-provider",
+  "identity": "seseragi/runtime-native#random",
+  "service": "std/random::Random",
+  "contractVersion": {
+    "major": 1,
+    "minor": 0
+  },
+  "backend": {
+    "family": "rust",
+    "abiMajor": 1
+  },
+  "targets": [
+    "native-process"
+  ],
+  "entry": {
+    "crate": "native-runtime",
+    "export": "random_provider"
+  },
+  "requires": {
+    "runtimeFeatures": [],
+    "hostPackages": []
+  }
+}

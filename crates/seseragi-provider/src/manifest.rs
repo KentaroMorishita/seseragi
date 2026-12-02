@@ -51,12 +51,82 @@ impl ProviderManifest {
                 "provider targets must not be empty",
             ));
         }
-        validate_module_specifier(&self.entry.module)?;
-        validate_typescript_export(&self.entry.export_name)?;
+        if self.backend.family == RUST_BACKEND {
+            self.validate_rust_entry()?;
+        } else {
+            if self.entry.crate_path.is_some() {
+                return Err(ProviderManifestError::new(
+                    "provider entry.crate is only for the rust backend",
+                ));
+            }
+            if self.targets.iter().any(|target| target == NATIVE_PROCESS) {
+                return Err(ProviderManifestError::new(
+                    "only a rust backend provider can target native-process",
+                ));
+            }
+            let module =
+                self.entry.module.as_deref().ok_or_else(|| {
+                    ProviderManifestError::new("provider entry.module is required")
+                })?;
+            validate_module_specifier(module)?;
+            validate_typescript_export(&self.entry.export_name)?;
+        }
         validate_runtime_features(&self.requires.runtime_features)?;
         validate_host_packages(&self.requires.host_packages)
     }
+
+    /// Spec 15.56: a Rust provider names a crate directory and a function.
+    fn validate_rust_entry(&self) -> Result<(), ProviderManifestError> {
+        if self.entry.module.is_some() {
+            return Err(ProviderManifestError::new(
+                "a rust backend provider entry has no module; use entry.crate",
+            ));
+        }
+        if self.targets.iter().any(|target| target != NATIVE_PROCESS) {
+            return Err(ProviderManifestError::new(
+                "a rust backend provider can only target native-process",
+            ));
+        }
+        let crate_path = self.entry.crate_path.as_deref().ok_or_else(|| {
+            ProviderManifestError::new("a rust backend provider requires entry.crate")
+        })?;
+        if crate_path.is_empty() {
+            return Err(ProviderManifestError::new(
+                "provider entry.crate must be a package-relative path",
+            ));
+        }
+        for segment in crate_path.split('/') {
+            valid_kebab_identifier(segment, "provider entry.crate")
+                .map_err(ProviderManifestError::new)?;
+        }
+        validate_rust_export(&self.entry.export_name)?;
+        if !self.requires.host_packages.is_empty() {
+            return Err(ProviderManifestError::new(
+                "a rust backend provider vendors its crates instead of requires.hostPackages",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The entry recorded in locks and build metadata: the TypeScript module,
+    /// or `<package name>/<entry.crate>` for a Rust provider (spec 15.62).
+    pub fn entry_module(&self) -> String {
+        match (&self.entry.module, &self.entry.crate_path) {
+            (Some(module), _) => module.clone(),
+            (None, Some(crate_path)) => {
+                let package = self
+                    .identity
+                    .split_once('#')
+                    .map_or(self.identity.as_str(), |(package, _)| package);
+                format!("{package}/{crate_path}")
+            }
+            (None, None) => String::new(),
+        }
+    }
 }
+
+pub const RUST_BACKEND: &str = "rust";
+pub const NATIVE_PROCESS: &str = "native-process";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -74,7 +144,10 @@ pub struct ProviderBackend {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderEntry {
-    pub module: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    #[serde(rename = "crate", default, skip_serializing_if = "Option::is_none")]
+    pub crate_path: Option<String>,
     #[serde(rename = "export")]
     pub export_name: String,
 }
@@ -166,6 +239,22 @@ fn validate_typescript_export(value: &str) -> Result<(), ProviderManifestError> 
     Ok(())
 }
 
+fn validate_rust_export(value: &str) -> Result<(), ProviderManifestError> {
+    let mut chars = value.chars();
+    if !chars
+        .next()
+        .is_some_and(|character| character.is_ascii_lowercase() || character == '_')
+        || !chars.all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_'
+        })
+    {
+        return Err(ProviderManifestError::new(
+            "provider entry.export must be a Rust function name",
+        ));
+    }
+    Ok(())
+}
+
 fn validate_unique_identifiers(
     values: &[String],
     label: &str,
@@ -250,6 +339,9 @@ mod tests {
             "node-child-process",
             "node-filesystem",
             "postgres-pg",
+            "native-clock",
+            "native-clock-sleep",
+            "native-filesystem",
         ] {
             let raw = std::fs::read_to_string(artifacts.join(case).join("provider.json")).unwrap();
             ProviderManifest::from_json(&raw).unwrap();
@@ -268,10 +360,52 @@ mod tests {
         .to_string()
         .contains("unknown field `dynamic`"));
         assert!(
+            ProviderManifest::from_json(&raw.replace("\"bun-process\"", "\"native-process\""))
+                .unwrap_err()
+                .to_string()
+                .contains("only a rust backend")
+        );
+        assert!(
             ProviderManifest::from_json(&raw.replace("^7.0.0", "latest"))
                 .unwrap_err()
                 .to_string()
                 .contains("valid version range")
         );
+    }
+
+    #[test]
+    fn reads_rust_entries_and_rejects_mixed_entries() {
+        let raw = include_str!(
+            "../../../examples/spec/artifacts/provider-manifest-schema-1/native-clock/provider.json"
+        );
+        let manifest = ProviderManifest::from_json(raw).unwrap();
+        assert_eq!(manifest.entry.module, None);
+        assert_eq!(
+            manifest.entry_module(),
+            "seseragi/runtime-native/native-runtime"
+        );
+        for (from, to, message) in [
+            (
+                "\"crate\": \"native-runtime\"",
+                "\"module\": \"seseragi/runtime-native/clock\"",
+                "has no module",
+            ),
+            (
+                "\"native-process\"",
+                "\"bun-process\"",
+                "only target native-process",
+            ),
+            (
+                "\"clock_provider\"",
+                "\"ClockProvider\"",
+                "Rust function name",
+            ),
+            ("\"native-runtime\"", "\"../escape\"", "entry.crate"),
+        ] {
+            let error = ProviderManifest::from_json(&raw.replace(from, to))
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(message), "{error}");
+        }
     }
 }

@@ -44,6 +44,26 @@ pub fn compile_core_local_project_with_profile(
     })
 }
 
+/// Resolves the providers the checked entry's `main` requires against
+/// `configuration`, such as the native toolchain catalog (spec 15.55).
+pub fn resolve_core_local_project_providers(
+    project: &LoadedLocalProject,
+    checked: &CoreLocalProject,
+    mut configuration: ProjectProviderConfiguration,
+) -> Result<crate::ProviderResolution, crate::ProjectProviderDiagnostic> {
+    configuration.entry_module = checked.entry_module.clone();
+    let inputs = local_project_inputs(project, seseragi_project::BuildProfile::Development)
+        .map(|input| (input.module_id.clone(), input))
+        .collect::<BTreeMap<_, _>>();
+    let typed_hir = &checked
+        .compiled
+        .modules
+        .get(&checked.entry_module)
+        .expect("a checked project contains its entry module")
+        .typed_hir;
+    crate::resolve_project_main_providers(typed_hir, &inputs, &configuration)
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ForeignHostDirectory {
     pub package_root: PathBuf,
