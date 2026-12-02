@@ -118,20 +118,26 @@ fn native_grapheme_for_each_boundary(text: &str, mut visit: impl FnMut(usize) ->
         return;
     }
     let bytes = text.as_bytes();
-    if text.is_ascii() {
-        let mut i = 1;
-        while i < bytes.len() {
-            if !(bytes[i] == b'\n' && bytes[i - 1] == b'\r') && !visit(i) {
-                return;
-            }
-            i += 1;
+    let mut i = 0usize;
+    while i < bytes.len() && bytes[i] < 0x80 {
+        if i != 0 && !(bytes[i] == b'\n' && bytes[i - 1] == b'\r') && !visit(i) {
+            return;
         }
+        i += 1;
+    }
+    if i == bytes.len() {
         let _ = visit(bytes.len());
         return;
     }
 
-    let (mut previous, mut regional_odd, mut emoji, mut indic) = (u32::MAX, false, 0u8, 0u8);
-    for (byte, scalar) in text.char_indices() {
+    let mut previous = if i == 0 {
+        u32::MAX
+    } else {
+        native_grapheme_ascii_class(bytes[i - 1])
+    };
+    let (mut regional_odd, mut emoji, mut indic) = (false, 0u8, 0u8);
+    for (offset, scalar) in text[i..].char_indices() {
+        let byte = i + offset;
         let joined = native_grapheme_step(
             &mut previous,
             &mut regional_odd,
@@ -148,11 +154,7 @@ fn native_grapheme_for_each_boundary(text: &str, mut visit: impl FnMut(usize) ->
 
 #[cfg(test)]
 fn native_grapheme_boundaries(text: &str) -> std::vec::IntoIter<usize> {
-    let mut boundaries = Vec::with_capacity(if text.is_ascii() {
-        text.len() + 1
-    } else {
-        text.len() / 2 + 2
-    });
+    let mut boundaries = Vec::with_capacity(text.len().min(64) + 1);
     native_grapheme_for_each_boundary(text, |byte| {
         boundaries.push(byte);
         true
@@ -165,21 +167,29 @@ fn native_grapheme_length(text: &str) -> usize {
         return 0;
     }
     let bytes = text.as_bytes();
-    if text.is_ascii() {
-        let mut count = bytes.len();
-        let mut i = 1;
-        while i < bytes.len() {
-            if bytes[i] == b'\n' && bytes[i - 1] == b'\r' {
-                count -= 1;
-            }
-            i += 1;
+    let mut i = 0usize;
+    let mut count = 0usize;
+    while i < bytes.len() && bytes[i] < 0x80 {
+        if i == 0 || !(bytes[i] == b'\n' && bytes[i - 1] == b'\r') {
+            count += 1;
         }
+        i += 1;
+    }
+    if i == bytes.len() {
         return count;
     }
 
-    let mut count = 1usize;
-    let (mut previous, mut regional_odd, mut emoji, mut indic) = (u32::MAX, false, 0u8, 0u8);
-    for (byte, scalar) in text.char_indices() {
+    let mut previous = if i == 0 {
+        u32::MAX
+    } else {
+        native_grapheme_ascii_class(bytes[i - 1])
+    };
+    if i == 0 {
+        count = 1;
+    }
+    let (mut regional_odd, mut emoji, mut indic) = (false, 0u8, 0u8);
+    for (offset, scalar) in text[i..].char_indices() {
+        let byte = i + offset;
         let joined = native_grapheme_step(
             &mut previous,
             &mut regional_odd,
@@ -207,11 +217,7 @@ pub fn native_grapheme_operation(name: &str, arguments: Vec<V>) -> V {
                 panic!("Rust ABI: grapheme unary arity")
             };
             let text = native_text(text);
-            let mut result = Vec::with_capacity(if text.is_ascii() {
-                text.len() + 1
-            } else {
-                text.len() / 2 + 2
-            });
+            let mut result = Vec::with_capacity(text.len().min(64) + 1);
             native_grapheme_for_each_boundary(text, |byte| {
                 result.push(checked_int(byte as i64));
                 true
@@ -226,11 +232,7 @@ pub fn native_grapheme_operation(name: &str, arguments: Vec<V>) -> V {
             if text.is_empty() {
                 return V::Array(Shared::new(Vec::new()));
             }
-            let mut result = Vec::with_capacity(if text.is_ascii() {
-                text.len()
-            } else {
-                text.len() / 2 + 1
-            });
+            let mut result = Vec::with_capacity(text.len().min(64));
             let mut previous = 0usize;
             let mut first = true;
             native_grapheme_for_each_boundary(text, |byte| {
