@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.56] - 2026-12-02
+
+### Changed
+
+- Optimized TS runtime HTML SSR and DOM rendering (`runtime/ts/src/html.ts`) with single-pass `charCodeAt` HTML text/attribute escaping (returning unmodified strings directly when no escaping is needed), shared tree output buffers replacing per-node `children.map(...).join("")`, hoisted event/SVG attribute metadata arrays, lazy `usedNames` `Set` and `markers` allocation, and `switch (tagName)` dispatch.
+
 ## [0.62.55] - 2026-12-02
 
 ### Changed

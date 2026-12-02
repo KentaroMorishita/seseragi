@@ -729,26 +729,43 @@ export function createSvgElement<Action = never>(
 }
 
 export function renderToString<Action>(value: Html<Action>): string {
+  if (value[HTML_NODE] === "text") return escapeText(value.value)
+  const parts: string[] = []
+  writeHtmlString(value, parts)
+  return parts.join("")
+}
+
+function writeHtmlString<Action>(value: Html<Action>, parts: string[]): void {
   switch (value[HTML_NODE]) {
     case "text":
-      return escapeText(value.value)
-    case "fragment":
-      return value.children.map(renderToString).join("")
+      parts.push(escapeText(value.value))
+      return
+    case "fragment": {
+      const children = value.children
+      for (let i = 0; i < children.length; i += 1) {
+        writeHtmlString(children[i]!, parts)
+      }
+      return
+    }
     case "element": {
-      const attributes = renderAttributes(
-        value.namespace,
-        value.tag,
-        value.props
-      )
-      const opening = `<${value.tag}${attributes}>`
-      if (value.voidElement) return opening
-      return `${opening}${value.children.map(renderToString).join("")}</${value.tag}>`
+      parts.push(`<${value.tag}`)
+      writeAttributes(parts, value.namespace, value.tag, value.props)
+      parts.push(">")
+      if (value.voidElement) return
+      const children = value.children
+      for (let i = 0; i < children.length; i += 1) {
+        writeHtmlString(children[i]!, parts)
+      }
+      parts.push(`</${value.tag}>`)
+      return
     }
   }
 }
 
 export function renderDocument<Action>(value: Html<Action>): string {
-  return `<!doctype html>${renderToString(value)}`
+  const parts: string[] = ["<!doctype html>"]
+  writeHtmlString(value, parts)
+  return parts.join("")
 }
 
 /** Runtime-internal DOM adapter snapshot. SSR output never includes markers. */
@@ -758,34 +775,47 @@ export function renderForDom<Action>(
 ): DomRender<Action> {
   const eventHandlers = new Map<string, DomEventHandler<Action>>()
   const elementRefs = new Set<string>()
+  const parts: string[] = []
+  writeDomNode(value, parts, eventHandlers, elementRefs, eventIdPrefix)
   return Object.freeze({
-    html: renderDomNode(value, eventHandlers, elementRefs, eventIdPrefix),
+    html: parts.join(""),
     eventHandlers,
   })
 }
 
-function renderDomNode<Action>(
+function writeDomNode<Action>(
   value: Html<Action>,
+  parts: string[],
   eventHandlers: Map<string, DomEventHandler<Action>>,
   elementRefs: Set<string>,
   eventIdPrefix: string
-): string {
+): void {
   switch (value[HTML_NODE]) {
     case "text":
-      return escapeText(value.value)
-    case "fragment":
-      return value.children
-        .map((child) =>
-          renderDomNode(child, eventHandlers, elementRefs, eventIdPrefix)
+      parts.push(escapeText(value.value))
+      return
+    case "fragment": {
+      const children = value.children
+      for (let i = 0; i < children.length; i += 1) {
+        writeDomNode(
+          children[i]!,
+          parts,
+          eventHandlers,
+          elementRefs,
+          eventIdPrefix
         )
-        .join("")
+      }
+      return
+    }
     case "element": {
       const markers = registerDomEvents(
         value.props,
         eventHandlers,
         eventIdPrefix
       )
-      const attributes = renderAttributes(
+      parts.push(`<${value.tag}`)
+      writeAttributes(
+        parts,
         value.namespace,
         value.tag,
         value.props,
@@ -793,13 +823,20 @@ function renderDomNode<Action>(
         registerElementRef(value.props, elementRefs),
         registerDomKey(value.props)
       )
-      const opening = `<${value.tag}${attributes}>`
-      if (value.voidElement) return opening
-      return `${opening}${value.children
-        .map((child) =>
-          renderDomNode(child, eventHandlers, elementRefs, eventIdPrefix)
+      parts.push(">")
+      if (value.voidElement) return
+      const children = value.children
+      for (let i = 0; i < children.length; i += 1) {
+        writeDomNode(
+          children[i]!,
+          parts,
+          eventHandlers,
+          elementRefs,
+          eventIdPrefix
         )
-        .join("")}</${value.tag}>`
+      }
+      parts.push(`</${value.tag}>`)
+      return
     }
   }
 }
@@ -831,14 +868,15 @@ function registerDomEvents<Action>(
   props: Readonly<Record<string, unknown>>,
   eventHandlers: Map<string, DomEventHandler<Action>>,
   eventIdPrefix: string
-): Readonly<Record<string, string>> {
-  const markers: Record<string, string> = {}
+): Readonly<Record<string, string>> | undefined {
+  let markers: Record<string, string> | undefined
   const register = (
     kind: DomEventHandler<Action>["kind"],
     handler: DomEventHandler<Action>
   ): void => {
     const id = `${eventIdPrefix}${eventHandlers.size}`
     eventHandlers.set(id, Object.freeze(handler))
+    if (markers === undefined) markers = {}
     markers[kind] = id
   }
   if (Object.hasOwn(props, "onClick")) {
@@ -1009,235 +1047,242 @@ function normalizeChildren<Action>(
   throw new TypeError("unsupported HTML children value")
 }
 
-function renderAttributes(
+const EVENT_MARKER_KINDS = [
+  "click",
+  "focus",
+  "blur",
+  "keydown",
+  "keyup",
+  "mousedown",
+  "mouseup",
+  "pointerdown",
+  "pointermove",
+  "pointerup",
+  "pointercancel",
+  "wheel",
+  "dblclick",
+  "contextmenu",
+  "scroll",
+  "input",
+  "change",
+  "file-change",
+  "submit",
+] as const
+
+const SVG_STRING_ATTRIBUTES = [
+  ["viewBox", "viewBox"],
+  ["preserveAspectRatio", "preserveAspectRatio"],
+  ["transform", "transform"],
+  ["d", "d"],
+  ["points", "points"],
+  ["fill", "fill"],
+  ["stroke", "stroke"],
+  ["strokeWidth", "stroke-width"],
+  ["strokeLinecap", "stroke-linecap"],
+  ["strokeLinejoin", "stroke-linejoin"],
+  ["strokeDasharray", "stroke-dasharray"],
+  ["textAnchor", "text-anchor"],
+  ["dominantBaseline", "dominant-baseline"],
+  ["fontSize", "font-size"],
+  ["fontWeight", "font-weight"],
+  ["letterSpacing", "letter-spacing"],
+  ["pointerEvents", "pointer-events"],
+] as const
+
+const SVG_NUMBER_ATTRIBUTES = [
+  "x",
+  "y",
+  "x1",
+  "y1",
+  "x2",
+  "y2",
+  "cx",
+  "cy",
+  "r",
+  "rx",
+  "ry",
+  "width",
+  "height",
+  "opacity",
+] as const
+
+function writeAttributes(
+  output: string[],
   namespace: "html" | "svg",
   tagName: string,
   props: Readonly<Record<string, unknown>>,
-  eventMarkers: Readonly<Record<string, string>> = {},
+  eventMarkers?: Readonly<Record<string, string>>,
   elementRefMarker?: string,
   keyMarker?: string
-): string {
-  const attributes: string[] = []
-  const usedNames = new Set<string>()
+): void {
+  const usedNames = props.attributes !== undefined ? new Set<string>() : null
   if (elementRefMarker !== undefined) {
-    usedNames.add("data-ssrg-ref")
-    attributes.push(`data-ssrg-ref="${escapeAttribute(elementRefMarker)}"`)
+    if (usedNames !== null) usedNames.add("data-ssrg-ref")
+    output.push(` data-ssrg-ref="${escapeAttribute(elementRefMarker)}"`)
   }
   if (keyMarker !== undefined) {
-    usedNames.add("data-ssrg-key")
-    attributes.push(`data-ssrg-key="${escapeAttribute(keyMarker)}"`)
+    if (usedNames !== null) usedNames.add("data-ssrg-key")
+    output.push(` data-ssrg-key="${escapeAttribute(keyMarker)}"`)
   }
-  stringAttribute(attributes, usedNames, "id", props.id)
-  stringAttribute(attributes, usedNames, "class", props.class)
-  stringAttribute(attributes, usedNames, "title", props.title)
-  booleanAttribute(attributes, usedNames, "hidden", props.hidden)
-  styleAttribute(attributes, usedNames, props.style)
-  stringAttribute(attributes, usedNames, "role", props.role)
-  integerAttribute(attributes, usedNames, "tabindex", props.tabIndex)
-  stringAttribute(attributes, usedNames, "lang", props.lang)
-  stringAttribute(attributes, usedNames, "dir", props.dir)
-  enumeratedBooleanAttribute(attributes, usedNames, "draggable", props.draggable)
+  stringAttribute(output, usedNames, "id", props.id)
+  stringAttribute(output, usedNames, "class", props.class)
+  stringAttribute(output, usedNames, "title", props.title)
+  booleanAttribute(output, usedNames, "hidden", props.hidden)
+  styleAttribute(output, usedNames, props.style)
+  stringAttribute(output, usedNames, "role", props.role)
+  integerAttribute(output, usedNames, "tabindex", props.tabIndex)
+  stringAttribute(output, usedNames, "lang", props.lang)
+  stringAttribute(output, usedNames, "dir", props.dir)
+  enumeratedBooleanAttribute(output, usedNames, "draggable", props.draggable)
   enumeratedBooleanAttribute(
-    attributes,
+    output,
     usedNames,
     "contenteditable",
     props.contentEditable
   )
-  booleanAttribute(attributes, usedNames, "inert", props.inert)
-  stringAttribute(attributes, usedNames, "aria-label", props.ariaLabel)
-  enumeratedBooleanAttribute(attributes, usedNames, "aria-busy", props.ariaBusy)
+  booleanAttribute(output, usedNames, "inert", props.inert)
+  stringAttribute(output, usedNames, "aria-label", props.ariaLabel)
+  enumeratedBooleanAttribute(output, usedNames, "aria-busy", props.ariaBusy)
   enumeratedBooleanAttribute(
-    attributes,
+    output,
     usedNames,
     "aria-expanded",
     props.ariaExpanded
   )
+  enumeratedBooleanAttribute(output, usedNames, "aria-hidden", props.ariaHidden)
   enumeratedBooleanAttribute(
-    attributes,
-    usedNames,
-    "aria-hidden",
-    props.ariaHidden
-  )
-  enumeratedBooleanAttribute(
-    attributes,
+    output,
     usedNames,
     "aria-selected",
     props.ariaSelected
   )
-  for (const kind of [
-    "click",
-    "focus",
-    "blur",
-    "keydown",
-    "keyup",
-    "mousedown",
-    "mouseup",
-    "pointerdown",
-    "pointermove",
-    "pointerup",
-    "pointercancel",
-    "wheel",
-    "dblclick",
-    "contextmenu",
-    "scroll",
-    "input",
-    "change",
-    "file-change",
-    "submit",
-  ] as const) {
-    const id = eventMarkers[kind]
-    if (id !== undefined) {
-      usedNames.add(`data-ssrg-event-${kind}`)
-      attributes.push(`data-ssrg-event-${kind}="${id}"`)
+  if (eventMarkers !== undefined) {
+    for (let i = 0; i < EVENT_MARKER_KINDS.length; i += 1) {
+      const kind = EVENT_MARKER_KINDS[i]!
+      const id = eventMarkers[kind]
+      if (id !== undefined) {
+        if (usedNames !== null) usedNames.add(`data-ssrg-event-${kind}`)
+        output.push(` data-ssrg-event-${kind}="${id}"`)
+      }
     }
   }
 
   if (namespace === "svg") {
-    for (const [property, attribute] of [
-      ["viewBox", "viewBox"],
-      ["preserveAspectRatio", "preserveAspectRatio"],
-      ["transform", "transform"],
-      ["d", "d"],
-      ["points", "points"],
-      ["fill", "fill"],
-      ["stroke", "stroke"],
-      ["strokeWidth", "stroke-width"],
-      ["strokeLinecap", "stroke-linecap"],
-      ["strokeLinejoin", "stroke-linejoin"],
-      ["strokeDasharray", "stroke-dasharray"],
-      ["textAnchor", "text-anchor"],
-      ["dominantBaseline", "dominant-baseline"],
-      ["fontSize", "font-size"],
-      ["fontWeight", "font-weight"],
-      ["letterSpacing", "letter-spacing"],
-      ["pointerEvents", "pointer-events"],
-    ] as const) {
-      stringAttribute(attributes, usedNames, attribute, props[property])
+    for (let i = 0; i < SVG_STRING_ATTRIBUTES.length; i += 1) {
+      const pair = SVG_STRING_ATTRIBUTES[i]!
+      stringAttribute(output, usedNames, pair[1], props[pair[0]])
     }
-    for (const property of [
-      "x",
-      "y",
-      "x1",
-      "y1",
-      "x2",
-      "y2",
-      "cx",
-      "cy",
-      "r",
-      "rx",
-      "ry",
-      "width",
-      "height",
-      "opacity",
-    ] as const) {
-      numberAttribute(attributes, usedNames, property, props[property])
+    for (let i = 0; i < SVG_NUMBER_ATTRIBUTES.length; i += 1) {
+      const property = SVG_NUMBER_ATTRIBUTES[i]!
+      numberAttribute(output, usedNames, property, props[property])
     }
   }
 
-  if (tagName === "button") {
-    booleanAttribute(attributes, usedNames, "disabled", props.disabled)
-    stringAttribute(
-      attributes,
-      usedNames,
-      "type",
-      props.buttonType ?? "button"
-    )
-    stringAttribute(attributes, usedNames, "name", props.name)
-    stringAttribute(attributes, usedNames, "value", props.value)
-    booleanAttribute(attributes, usedNames, "autofocus", props.autoFocus)
+  switch (tagName) {
+    case "button":
+      booleanAttribute(output, usedNames, "disabled", props.disabled)
+      stringAttribute(output, usedNames, "type", props.buttonType ?? "button")
+      stringAttribute(output, usedNames, "name", props.name)
+      stringAttribute(output, usedNames, "value", props.value)
+      booleanAttribute(output, usedNames, "autofocus", props.autoFocus)
+      break
+    case "form":
+      stringAttribute(output, usedNames, "name", props.name)
+      stringAttribute(output, usedNames, "autocomplete", props.autoComplete)
+      break
+    case "input":
+      stringAttribute(output, usedNames, "value", props.value)
+      booleanAttribute(output, usedNames, "checked", props.checked)
+      stringAttribute(output, usedNames, "name", props.name)
+      booleanAttribute(output, usedNames, "disabled", props.disabled)
+      booleanAttribute(output, usedNames, "required", props.required)
+      booleanAttribute(output, usedNames, "readonly", props.readOnly)
+      booleanAttribute(output, usedNames, "multiple", props.multiple)
+      stringAttribute(output, usedNames, "placeholder", props.placeholder)
+      stringAttribute(output, usedNames, "autocomplete", props.autoComplete)
+      booleanAttribute(output, usedNames, "autofocus", props.autoFocus)
+      stringAttribute(output, usedNames, "min", props.min)
+      stringAttribute(output, usedNames, "max", props.max)
+      stringAttribute(output, usedNames, "step", props.step)
+      stringAttribute(output, usedNames, "pattern", props.pattern)
+      stringAttribute(output, usedNames, "type", props.inputType ?? "text")
+      break
+    case "textarea":
+      stringAttribute(output, usedNames, "name", props.name)
+      booleanAttribute(output, usedNames, "disabled", props.disabled)
+      booleanAttribute(output, usedNames, "required", props.required)
+      booleanAttribute(output, usedNames, "readonly", props.readOnly)
+      stringAttribute(output, usedNames, "placeholder", props.placeholder)
+      stringAttribute(output, usedNames, "autocomplete", props.autoComplete)
+      booleanAttribute(output, usedNames, "autofocus", props.autoFocus)
+      integerAttribute(output, usedNames, "rows", props.rows)
+      integerAttribute(output, usedNames, "cols", props.cols)
+      break
+    case "label":
+      stringAttribute(output, usedNames, "for", props.htmlFor)
+      break
+    case "a":
+      webUrlAttribute(output, usedNames, "href", props.href)
+      stringAttribute(output, usedNames, "target", props.target)
+      stringAttribute(output, usedNames, "rel", props.rel)
+      booleanAttribute(output, usedNames, "download", props.download)
+      break
+    case "img":
+      webUrlAttribute(output, usedNames, "src", props.src)
+      stringAttribute(output, usedNames, "alt", props.alt)
+      integerAttribute(output, usedNames, "width", props.width)
+      integerAttribute(output, usedNames, "height", props.height)
+      stringAttribute(output, usedNames, "loading", props.loading)
+      break
+    case "source":
+      webUrlAttribute(output, usedNames, "src", props.src)
+      stringAttribute(output, usedNames, "media", props.media)
+      stringAttribute(output, usedNames, "type", props.mimeType)
+      break
+    case "video":
+      webUrlAttribute(output, usedNames, "src", props.src)
+      integerAttribute(output, usedNames, "width", props.width)
+      integerAttribute(output, usedNames, "height", props.height)
+      break
+    case "audio":
+      webUrlAttribute(output, usedNames, "src", props.src)
+      break
+    case "meta":
+      stringAttribute(output, usedNames, "charset", props.charSet)
+      stringAttribute(output, usedNames, "name", props.name)
+      stringAttribute(output, usedNames, "content", props.content)
+      stringAttribute(output, usedNames, "http-equiv", props.httpEquiv)
+      break
+    case "link":
+      stringAttribute(output, usedNames, "rel", props.rel)
+      webUrlAttribute(output, usedNames, "href", props.href)
+      break
+    case "select":
+      stringAttribute(output, usedNames, "name", props.name)
+      stringAttribute(output, usedNames, "value", props.value)
+      booleanAttribute(output, usedNames, "disabled", props.disabled)
+      booleanAttribute(output, usedNames, "required", props.required)
+      booleanAttribute(output, usedNames, "multiple", props.multiple)
+      booleanAttribute(output, usedNames, "autofocus", props.autoFocus)
+      break
+    case "option":
+      stringAttribute(output, usedNames, "value", props.value)
+      booleanAttribute(output, usedNames, "selected", props.selected)
+      booleanAttribute(output, usedNames, "disabled", props.disabled)
+      break
+    case "th":
+    case "td":
+      integerAttribute(output, usedNames, "colspan", props.colSpan)
+      integerAttribute(output, usedNames, "rowspan", props.rowSpan)
+      break
+    case "details":
+    case "dialog":
+      booleanAttribute(output, usedNames, "open", props.open)
+      break
   }
-  if (tagName === "form") {
-    stringAttribute(attributes, usedNames, "name", props.name)
-    stringAttribute(attributes, usedNames, "autocomplete", props.autoComplete)
+  if (usedNames !== null) {
+    customAttributes(output, usedNames, props.attributes)
   }
-  if (tagName === "input") {
-    stringAttribute(attributes, usedNames, "value", props.value)
-    booleanAttribute(attributes, usedNames, "checked", props.checked)
-    stringAttribute(attributes, usedNames, "name", props.name)
-    booleanAttribute(attributes, usedNames, "disabled", props.disabled)
-    booleanAttribute(attributes, usedNames, "required", props.required)
-    booleanAttribute(attributes, usedNames, "readonly", props.readOnly)
-    booleanAttribute(attributes, usedNames, "multiple", props.multiple)
-    stringAttribute(attributes, usedNames, "placeholder", props.placeholder)
-    stringAttribute(attributes, usedNames, "autocomplete", props.autoComplete)
-    booleanAttribute(attributes, usedNames, "autofocus", props.autoFocus)
-    stringAttribute(attributes, usedNames, "min", props.min)
-    stringAttribute(attributes, usedNames, "max", props.max)
-    stringAttribute(attributes, usedNames, "step", props.step)
-    stringAttribute(attributes, usedNames, "pattern", props.pattern)
-    stringAttribute(attributes, usedNames, "type", props.inputType ?? "text")
-  }
-  if (tagName === "textarea") {
-    stringAttribute(attributes, usedNames, "name", props.name)
-    booleanAttribute(attributes, usedNames, "disabled", props.disabled)
-    booleanAttribute(attributes, usedNames, "required", props.required)
-    booleanAttribute(attributes, usedNames, "readonly", props.readOnly)
-    stringAttribute(attributes, usedNames, "placeholder", props.placeholder)
-    stringAttribute(attributes, usedNames, "autocomplete", props.autoComplete)
-    booleanAttribute(attributes, usedNames, "autofocus", props.autoFocus)
-    integerAttribute(attributes, usedNames, "rows", props.rows)
-    integerAttribute(attributes, usedNames, "cols", props.cols)
-  }
-  if (tagName === "label") {
-    stringAttribute(attributes, usedNames, "for", props.htmlFor)
-  }
-  if (tagName === "a") {
-    webUrlAttribute(attributes, usedNames, "href", props.href)
-    stringAttribute(attributes, usedNames, "target", props.target)
-    stringAttribute(attributes, usedNames, "rel", props.rel)
-    booleanAttribute(attributes, usedNames, "download", props.download)
-  }
-  if (tagName === "img") {
-    webUrlAttribute(attributes, usedNames, "src", props.src)
-    stringAttribute(attributes, usedNames, "alt", props.alt)
-    integerAttribute(attributes, usedNames, "width", props.width)
-    integerAttribute(attributes, usedNames, "height", props.height)
-    stringAttribute(attributes, usedNames, "loading", props.loading)
-  }
-  if (tagName === "source") {
-    webUrlAttribute(attributes, usedNames, "src", props.src)
-    stringAttribute(attributes, usedNames, "media", props.media)
-    stringAttribute(attributes, usedNames, "type", props.mimeType)
-  }
-  if (tagName === "video" || tagName === "audio") {
-    webUrlAttribute(attributes, usedNames, "src", props.src)
-  }
-  if (tagName === "video") {
-    integerAttribute(attributes, usedNames, "width", props.width)
-    integerAttribute(attributes, usedNames, "height", props.height)
-  }
-  if (tagName === "meta") {
-    stringAttribute(attributes, usedNames, "charset", props.charSet)
-    stringAttribute(attributes, usedNames, "name", props.name)
-    stringAttribute(attributes, usedNames, "content", props.content)
-    stringAttribute(attributes, usedNames, "http-equiv", props.httpEquiv)
-  }
-  if (tagName === "link") {
-    stringAttribute(attributes, usedNames, "rel", props.rel)
-    webUrlAttribute(attributes, usedNames, "href", props.href)
-  }
-  if (tagName === "select") {
-    stringAttribute(attributes, usedNames, "name", props.name)
-    stringAttribute(attributes, usedNames, "value", props.value)
-    booleanAttribute(attributes, usedNames, "disabled", props.disabled)
-    booleanAttribute(attributes, usedNames, "required", props.required)
-    booleanAttribute(attributes, usedNames, "multiple", props.multiple)
-    booleanAttribute(attributes, usedNames, "autofocus", props.autoFocus)
-  }
-  if (tagName === "option") {
-    stringAttribute(attributes, usedNames, "value", props.value)
-    booleanAttribute(attributes, usedNames, "selected", props.selected)
-    booleanAttribute(attributes, usedNames, "disabled", props.disabled)
-  }
-  if (tagName === "th" || tagName === "td") {
-    integerAttribute(attributes, usedNames, "colspan", props.colSpan)
-    integerAttribute(attributes, usedNames, "rowspan", props.rowSpan)
-  }
-  if (tagName === "details" || tagName === "dialog") {
-    booleanAttribute(attributes, usedNames, "open", props.open)
-  }
-  customAttributes(attributes, usedNames, props.attributes)
-  return attributes.length === 0 ? "" : ` ${attributes.join(" ")}`
 }
 
 export function messageFromDomEvent<Action>(
@@ -1488,98 +1533,98 @@ export function domEventStopsPropagation(
 
 function styleAttribute(
   output: string[],
-  usedNames: Set<string>,
+  usedNames: Set<string> | null,
   value: unknown
 ): void {
   if (value === undefined) return
-  usedNames.add("style")
+  if (usedNames !== null) usedNames.add("style")
   if (!isStyle(value)) {
     throw new TypeError("HTML style must be created with html.style")
   }
-  output.push(`style="${escapeAttribute(value.cssText)}"`)
+  output.push(` style="${escapeAttribute(value.cssText)}"`)
 }
 
 function stringAttribute(
   output: string[],
-  usedNames: Set<string>,
+  usedNames: Set<string> | null,
   name: string,
   value: unknown
 ): void {
   if (value === undefined) return
-  usedNames.add(name.toLowerCase())
+  if (usedNames !== null) usedNames.add(name.toLowerCase())
   if (typeof value !== "string") {
     throw new TypeError(`HTML attribute ${name} must be a string`)
   }
-  output.push(`${name}="${escapeAttribute(value)}"`)
+  output.push(` ${name}="${escapeAttribute(value)}"`)
 }
 
 function webUrlAttribute(
   output: string[],
-  usedNames: Set<string>,
+  usedNames: Set<string> | null,
   name: string,
   value: unknown
 ): void {
   if (value === undefined) return
-  usedNames.add(name.toLowerCase())
+  if (usedNames !== null) usedNames.add(name.toLowerCase())
   if (!isWebUrl(value)) {
     throw new TypeError(
       `HTML URL attribute ${name} must be created with html.parseWebUrl`
     )
   }
-  output.push(`${name}="${escapeAttribute(value.value)}"`)
+  output.push(` ${name}="${escapeAttribute(value.value)}"`)
 }
 
 function booleanAttribute(
   output: string[],
-  usedNames: Set<string>,
+  usedNames: Set<string> | null,
   name: string,
   value: unknown
 ): void {
   if (value === undefined) return
-  usedNames.add(name.toLowerCase())
-  if (value === true) output.push(name)
+  if (usedNames !== null) usedNames.add(name.toLowerCase())
+  if (value === true) output.push(` ${name}`)
 }
 
 function enumeratedBooleanAttribute(
   output: string[],
-  usedNames: Set<string>,
+  usedNames: Set<string> | null,
   name: string,
   value: unknown
 ): void {
   if (value === undefined) return
-  usedNames.add(name.toLowerCase())
+  if (usedNames !== null) usedNames.add(name.toLowerCase())
   if (typeof value !== "boolean") {
     throw new TypeError(`HTML attribute ${name} must be a boolean`)
   }
-  output.push(`${name}="${String(value)}"`)
+  output.push(` ${name}="${String(value)}"`)
 }
 
 function integerAttribute(
   output: string[],
-  usedNames: Set<string>,
+  usedNames: Set<string> | null,
   name: string,
   value: unknown
 ): void {
   if (value === undefined) return
-  usedNames.add(name.toLowerCase())
+  if (usedNames !== null) usedNames.add(name.toLowerCase())
   if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw new TypeError(`HTML attribute ${name} must be an Int`)
   }
-  output.push(`${name}="${value}"`)
+  output.push(` ${name}="${value}"`)
 }
 
 function numberAttribute(
   output: string[],
-  usedNames: Set<string>,
+  usedNames: Set<string> | null,
   name: string,
   value: unknown
 ): void {
   if (value === undefined) return
-  usedNames.add(name.toLowerCase())
+  if (usedNames !== null) usedNames.add(name.toLowerCase())
   if (typeof value !== "number" || !Number.isFinite(value)) {
     throw new TypeError(`SVG attribute ${name} must be a finite number`)
   }
-  output.push(`${name}="${String(value)}"`)
+  output.push(` ${name}="${String(value)}"`)
 }
 
 function customAttributes(
@@ -1591,7 +1636,8 @@ function customAttributes(
   if (!Array.isArray(value)) {
     throw new TypeError("HTML custom attributes must be an Array")
   }
-  for (const item of value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const item = value[i]
     if (!isAttribute(item)) {
       throw new TypeError(
         "HTML custom attributes must be created with html.attribute"
@@ -1602,19 +1648,48 @@ function customAttributes(
       throw new TypeError(`duplicate HTML custom attribute ${item.name}`)
     }
     usedNames.add(normalized)
-    output.push(`${item.name}="${escapeAttribute(item.value)}"`)
+    output.push(` ${item.name}="${escapeAttribute(item.value)}"`)
   }
 }
 
 function escapeText(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
+  const len = value.length
+  let last = 0
+  let escaped = ""
+  for (let i = 0; i < len; i += 1) {
+    const code = value.charCodeAt(i)
+    let replacement: string
+    if (code === 38) replacement = "&amp;"
+    else if (code === 60) replacement = "&lt;"
+    else if (code === 62) replacement = "&gt;"
+    else continue
+    if (last < i) escaped += value.slice(last, i)
+    escaped += replacement
+    last = i + 1
+  }
+  if (last === 0) return value
+  return last < len ? escaped + value.slice(last) : escaped
 }
 
 function escapeAttribute(value: string): string {
-  return escapeText(value).replaceAll('"', "&quot;").replaceAll("'", "&#39;")
+  const len = value.length
+  let last = 0
+  let escaped = ""
+  for (let i = 0; i < len; i += 1) {
+    const code = value.charCodeAt(i)
+    let replacement: string
+    if (code === 38) replacement = "&amp;"
+    else if (code === 60) replacement = "&lt;"
+    else if (code === 62) replacement = "&gt;"
+    else if (code === 34) replacement = "&quot;"
+    else if (code === 39) replacement = "&#39;"
+    else continue
+    if (last < i) escaped += value.slice(last, i)
+    escaped += replacement
+    last = i + 1
+  }
+  if (last === 0) return value
+  return last < len ? escaped + value.slice(last) : escaped
 }
 
 function expectEventMapper<Event, Action>(
