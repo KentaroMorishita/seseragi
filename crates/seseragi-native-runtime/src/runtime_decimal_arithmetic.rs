@@ -25,8 +25,36 @@ fn native_decimal_coefficient_multiply(left: &str, right: &str) -> String {
         return "0".into();
     }
     let negative = left.starts_with('-') != right.starts_with('-');
-    let left = left.trim_start_matches('-').as_bytes();
-    let right = right.trim_start_matches('-').as_bytes();
+    let left_digits = left.trim_start_matches('-');
+    let right_digits = right.trim_start_matches('-');
+    if left_digits.len() + right_digits.len() <= 38 {
+        if let (Ok(a), Ok(b)) = (left_digits.parse::<u128>(), right_digits.parse::<u128>()) {
+            let mut value = a * b;
+            if value == 0 {
+                return "0".into();
+            }
+            let mut buf = [0u8; 40];
+            let mut pos = buf.len();
+            while value > 0 {
+                pos -= 1;
+                buf[pos] = b'0' + (value % 10) as u8;
+                value /= 10;
+            }
+            if negative {
+                pos -= 1;
+                buf[pos] = b'-';
+            }
+            let slice = std::str::from_utf8(&buf[pos..]).expect("ASCII decimal product");
+            let mut out = String::new();
+            out.try_reserve_exact(slice.len()).unwrap_or_else(|_| {
+                native_defect_at("Decimal coefficient exceeds host limits", None)
+            });
+            out.push_str(slice);
+            return out;
+        }
+    }
+    let left = left_digits.as_bytes();
+    let right = right_digits.as_bytes();
     let mut output = native_decimal_product_buffer(left.len(), right.len());
     // Decimal words avoid a quadratic radix conversion when one operand is
     // much shorter. This is O(n*m) digit operations and O(n+m) storage.
@@ -50,6 +78,63 @@ fn native_decimal_coefficient_multiply(left: &str, right: &str) -> String {
     )
 }
 
+fn native_decimal_add_i128(
+    left: &NativeDecimal,
+    right: &NativeDecimal,
+    subtract: bool,
+) -> Option<NativeDecimal> {
+    if left.scale.len() > 18
+        || right.scale.len() > 18
+        || left.coefficient.len() > 37
+        || right.coefficient.len() > 37
+    {
+        return None;
+    }
+    let left_scale = left.scale.parse::<i128>().ok()?;
+    let right_scale = right.scale.parse::<i128>().ok()?;
+    let diff = left_scale.checked_sub(right_scale)?;
+    let abs_diff = u32::try_from(diff.unsigned_abs()).ok()?;
+    if abs_diff > 38 {
+        return None;
+    }
+    let left_coeff = left.coefficient.parse::<i128>().ok()?;
+    let right_coeff = right.coefficient.parse::<i128>().ok()?;
+    let signed_right = if subtract {
+        right_coeff.checked_neg()?
+    } else {
+        right_coeff
+    };
+    let (mut sum, mut out_scale) = if diff == 0 {
+        (left_coeff.checked_add(signed_right)?, left_scale)
+    } else if diff > 0 {
+        let factor = 10_i128.checked_pow(abs_diff)?;
+        let scaled = signed_right.checked_mul(factor)?;
+        (left_coeff.checked_add(scaled)?, left_scale)
+    } else {
+        let factor = 10_i128.checked_pow(abs_diff)?;
+        let scaled = left_coeff.checked_mul(factor)?;
+        (scaled.checked_add(signed_right)?, right_scale)
+    };
+    if sum == 0 {
+        return Some(NativeDecimal {
+            coefficient: "0".into(),
+            scale: "0".into(),
+        });
+    }
+    while sum % 1_000_000_000 == 0 {
+        sum /= 1_000_000_000;
+        out_scale -= 9;
+    }
+    while sum % 10 == 0 {
+        sum /= 10;
+        out_scale -= 1;
+    }
+    Some(NativeDecimal {
+        coefficient: sum.to_string(),
+        scale: out_scale.to_string(),
+    })
+}
+
 fn native_decimal_add_values(
     left: &NativeDecimal,
     right: &NativeDecimal,
@@ -68,29 +153,42 @@ fn native_decimal_add_values(
             right.scale.clone(),
         );
     }
-    let scale = if native_decimal_signed_compare(&left.scale, &right.scale).is_gt() {
-        &left.scale
-    } else {
-        &right.scale
-    };
-    let mut left_coefficient = left.coefficient.clone();
+    if let Some(fast) = native_decimal_add_i128(left, right, subtract) {
+        return fast;
+    }
+    let cmp = native_decimal_signed_compare(&left.scale, &right.scale);
     let mut right_coefficient = if subtract {
         native_decimal_negate(&right.coefficient)
     } else {
         right.coefficient.clone()
     };
-    native_decimal_zeros(
-        &mut left_coefficient,
-        &native_decimal_add(scale, &native_decimal_negate(&left.scale)),
-    );
-    native_decimal_zeros(
-        &mut right_coefficient,
-        &native_decimal_add(scale, &native_decimal_negate(&right.scale)),
-    );
-    native_decimal_make(
-        &native_decimal_add(&left_coefficient, &right_coefficient),
-        scale.clone(),
-    )
+    match cmp {
+        std::cmp::Ordering::Equal => native_decimal_make(
+            &native_decimal_add(&left.coefficient, &right_coefficient),
+            left.scale.clone(),
+        ),
+        std::cmp::Ordering::Greater => {
+            native_decimal_zeros(
+                &mut right_coefficient,
+                &native_decimal_add(&left.scale, &native_decimal_negate(&right.scale)),
+            );
+            native_decimal_make(
+                &native_decimal_add(&left.coefficient, &right_coefficient),
+                left.scale.clone(),
+            )
+        }
+        std::cmp::Ordering::Less => {
+            let mut left_coefficient = left.coefficient.clone();
+            native_decimal_zeros(
+                &mut left_coefficient,
+                &native_decimal_add(&right.scale, &native_decimal_negate(&left.scale)),
+            );
+            native_decimal_make(
+                &native_decimal_add(&left_coefficient, &right_coefficient),
+                right.scale.clone(),
+            )
+        }
+    }
 }
 
 pub fn native_decimal_arithmetic(operator: &str, left: V, right: V) -> V {

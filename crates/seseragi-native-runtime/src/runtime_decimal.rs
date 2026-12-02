@@ -32,6 +32,19 @@ fn native_decimal_negate(value: &str) -> String {
 // Only scale normalization needs arithmetic. Work is linear in input digits,
 // even when the exponent's value is much larger than any machine integer.
 fn native_decimal_add(left: &str, right: &str) -> String {
+    if left == "0" {
+        return right.to_owned();
+    }
+    if right == "0" {
+        return left.to_owned();
+    }
+    if left.len() <= 37 && right.len() <= 37 {
+        if let (Ok(a), Ok(b)) = (left.parse::<i128>(), right.parse::<i128>()) {
+            if let Some(sum) = a.checked_add(b) {
+                return sum.to_string();
+            }
+        }
+    }
     let a_negative = left.starts_with('-');
     let b_negative = right.starts_with('-');
     let mut a = left.trim_start_matches('-');
@@ -80,9 +93,20 @@ fn native_decimal_make(coefficient: &str, scale: String) -> NativeDecimal {
     }
     let canonical = digits.trim_end_matches('0');
     let trailing = digits.len() - canonical.len();
+    let adjusted_scale = if trailing == 0 {
+        scale
+    } else if scale.len() <= 18 {
+        if let Ok(parsed) = scale.parse::<i128>() {
+            (parsed - trailing as i128).to_string()
+        } else {
+            native_decimal_add(&scale, &native_decimal_negate(&trailing.to_string()))
+        }
+    } else {
+        native_decimal_add(&scale, &native_decimal_negate(&trailing.to_string()))
+    };
     NativeDecimal {
         coefficient: native_decimal_signed(negative, canonical),
-        scale: native_decimal_add(&scale, &native_decimal_negate(&trailing.to_string())),
+        scale: adjusted_scale,
     }
 }
 fn native_decimal_invalid(offset: usize) -> V {
@@ -126,10 +150,10 @@ fn native_decimal_parse(text: &str) -> V {
         }
         fraction = &text[start..index];
     }
-    let mut exponent = "0".to_owned();
+    let mut exponent_parts: Option<(bool, &str)> = None;
     if matches!(bytes.get(index), Some(b'e' | b'E')) {
         index += 1;
-        let negative = bytes.get(index) == Some(&b'-');
+        let exp_negative = bytes.get(index) == Some(&b'-');
         if matches!(bytes.get(index), Some(b'+' | b'-')) {
             index += 1;
         }
@@ -140,20 +164,50 @@ fn native_decimal_parse(text: &str) -> V {
         while bytes.get(index).is_some_and(u8::is_ascii_digit) {
             index += 1;
         }
-        exponent = native_decimal_signed(negative, &text[start..index]);
+        exponent_parts = Some((exp_negative, &text[start..index]));
     }
     if index != bytes.len() {
         return native_decimal_invalid(index);
     }
-    let coefficient = format!("{}{integer}{fraction}", if negative { "-" } else { "" });
-    let scale = native_decimal_add(
-        &fraction.len().to_string(),
-        &native_decimal_negate(&exponent),
-    );
-    native_right(V::Decimal(Shared::new(native_decimal_make(
-        &coefficient,
-        scale,
-    ))))
+    let scale = match exponent_parts {
+        None => fraction.len().to_string(),
+        Some((exp_negative, exp_digits)) => {
+            let trimmed = exp_digits.trim_start_matches('0');
+            if trimmed.is_empty() {
+                fraction.len().to_string()
+            } else if trimmed.len() <= 18 {
+                if let Ok(exp_val) = trimmed.parse::<i128>() {
+                    let signed_exp = if exp_negative { -exp_val } else { exp_val };
+                    (fraction.len() as i128 - signed_exp).to_string()
+                } else {
+                    let exponent = native_decimal_signed(exp_negative, trimmed);
+                    native_decimal_add(
+                        &fraction.len().to_string(),
+                        &native_decimal_negate(&exponent),
+                    )
+                }
+            } else {
+                let exponent = native_decimal_signed(exp_negative, trimmed);
+                native_decimal_add(
+                    &fraction.len().to_string(),
+                    &native_decimal_negate(&exponent),
+                )
+            }
+        }
+    };
+    let value = if !negative && fraction.is_empty() {
+        native_decimal_make(integer, scale)
+    } else {
+        let mut coefficient =
+            String::with_capacity(usize::from(negative) + integer.len() + fraction.len());
+        if negative {
+            coefficient.push('-');
+        }
+        coefficient.push_str(integer);
+        coefficient.push_str(fraction);
+        native_decimal_make(&coefficient, scale)
+    };
+    native_right(V::Decimal(Shared::new(value)))
 }
 fn native_decimal_zeros(output: &mut String, count: &str) {
     const MAX_SAFE: &str = "9007199254740991";
@@ -173,15 +227,40 @@ fn native_decimal_format(value: &NativeDecimal) -> String {
     if value.coefficient == "0" {
         return "0".into();
     }
+    let negative = value.coefficient.starts_with('-');
     let digits = value.coefficient.trim_start_matches('-');
-    let mut output = if value.coefficient.starts_with('-') {
-        "-".to_owned()
-    } else {
-        String::new()
-    };
-    if value.scale.starts_with('-') || value.scale == "0" {
+    let mut output = String::with_capacity(digits.len() + usize::from(negative) + 2);
+    if negative {
+        output.push('-');
+    }
+    if value.scale == "0" {
         output.push_str(digits);
-        native_decimal_zeros(&mut output, value.scale.trim_start_matches('-'));
+    } else if let Some(neg_scale) = value.scale.strip_prefix('-') {
+        output.push_str(digits);
+        native_decimal_zeros(&mut output, neg_scale);
+    } else if value.scale.len() <= 16 {
+        if let Ok(scale_usize) = value.scale.parse::<usize>() {
+            if scale_usize >= digits.len() {
+                output.push_str("0.");
+                let leading = scale_usize - digits.len();
+                output
+                    .try_reserve(leading + digits.len())
+                    .expect("Decimal canonical spelling exceeds host limits");
+                output.extend(std::iter::repeat_n('0', leading));
+                output.push_str(digits);
+            } else {
+                let point = digits.len() - scale_usize;
+                output.push_str(&digits[..point]);
+                output.push('.');
+                output.push_str(&digits[point..]);
+            }
+        } else {
+            let length = digits.len().to_string();
+            output.push_str("0.");
+            let zeros = native_decimal_add(&value.scale, &native_decimal_negate(&length));
+            native_decimal_zeros(&mut output, &zeros);
+            output.push_str(digits);
+        }
     } else {
         let length = digits.len().to_string();
         if (value.scale.len(), value.scale.as_str()) >= (length.len(), length.as_str()) {
@@ -202,7 +281,7 @@ fn native_decimal_display(value: V) -> V {
     let V::Decimal(value) = value else {
         panic!("Rust ABI: expected Decimal for Show")
     };
-    V::text(&native_decimal_format(value.get()))
+    V::string(native_decimal_format(value.get()))
 }
 
 fn native_decimal_show_dictionary() -> V {
@@ -274,11 +353,30 @@ fn native_decimal_compare_values(
     if negative != right.coefficient.starts_with('-') {
         return if negative { Less } else { Greater };
     }
+    if left.scale == right.scale {
+        return native_decimal_signed_compare(&left.coefficient, &right.coefficient);
+    }
     let a = left.coefficient.trim_start_matches('-').as_bytes();
     let b = right.coefficient.trim_start_matches('-').as_bytes();
-    let a_exponent = native_decimal_add(&a.len().to_string(), &native_decimal_negate(&left.scale));
-    let b_exponent = native_decimal_add(&b.len().to_string(), &native_decimal_negate(&right.scale));
-    let mut order = native_decimal_signed_compare(&a_exponent, &b_exponent);
+    let mut order = if left.scale.len() <= 18 && right.scale.len() <= 18 {
+        if let (Ok(left_scale), Ok(right_scale)) =
+            (left.scale.parse::<i128>(), right.scale.parse::<i128>())
+        {
+            (a.len() as i128 - left_scale).cmp(&(b.len() as i128 - right_scale))
+        } else {
+            let a_exponent =
+                native_decimal_add(&a.len().to_string(), &native_decimal_negate(&left.scale));
+            let b_exponent =
+                native_decimal_add(&b.len().to_string(), &native_decimal_negate(&right.scale));
+            native_decimal_signed_compare(&a_exponent, &b_exponent)
+        }
+    } else {
+        let a_exponent =
+            native_decimal_add(&a.len().to_string(), &native_decimal_negate(&left.scale));
+        let b_exponent =
+            native_decimal_add(&b.len().to_string(), &native_decimal_negate(&right.scale));
+        native_decimal_signed_compare(&a_exponent, &b_exponent)
+    };
     if order == Equal {
         for index in 0..a.len().max(b.len()) {
             order = a
