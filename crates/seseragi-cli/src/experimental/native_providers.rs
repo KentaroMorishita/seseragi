@@ -367,14 +367,7 @@ pub(crate) fn add_receipts(
     let defaults = seseragi_runtime::native_process_provider_configuration()?
         .context
         .defaults;
-    let emitted_clock = metadata
-        .providers
-        .iter()
-        .any(|receipt| receipt.service == CLOCK);
     for selection in &resolution.selected {
-        if selection.service == CLOCK && emitted_clock {
-            continue;
-        }
         let traces = selection
             .traces
             .iter()
@@ -383,13 +376,18 @@ pub(crate) fn add_receipts(
                 start: trace.start as usize,
                 end: trace.end as usize,
             });
-        // Fields of one service share its single receipt (spec 15.62).
+        // Fields of one service share its single receipt, and the Clock
+        // receipt the emitter wrote gains the requirement traces (spec 15.62).
         if let Some(receipt) = metadata
             .providers
             .iter_mut()
             .find(|receipt| receipt.service == selection.service)
         {
-            receipt.traces.extend(traces);
+            for trace in traces {
+                if !receipt.traces.contains(&trace) {
+                    receipt.traces.push(trace);
+                }
+            }
             continue;
         }
         let traces = traces.collect();
@@ -515,6 +513,47 @@ mod tests {
             "capabilities": []
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn an_emitted_clock_receipt_gains_the_requirement_traces() {
+        let mut clock = selection("clock", 5);
+        clock.service = CLOCK.to_owned();
+        clock.provider = "seseragi/runtime-native#clock".to_owned();
+        let resolution = resolution(vec![clock]);
+        let mut metadata = metadata();
+        metadata
+            .providers
+            .push(seseragi_backend_rust::NativeProviderReceipt {
+                target: "native-process".into(),
+                backend: "rust".into(),
+                abi_major: 1,
+                provider: "seseragi/runtime-native#clock".into(),
+                selection: NativeProviderSelectionOrigin::ToolchainDefault,
+                service: CLOCK.into(),
+                contract_version: seseragi_driver::ContractVersion { major: 1, minor: 0 },
+                contract_digest: "0".repeat(64),
+                supported_operations: vec!["std/clock::Clock#now".into()],
+                traces: vec![seseragi_backend_rust::SourceSpan {
+                    source: "src/main.ssrg".into(),
+                    start: 40,
+                    end: 41,
+                }],
+            });
+        let explicit = explicit_selections(NativeSelection::ToolchainDefault, None).unwrap();
+        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
+        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
+        let [receipt] = metadata.providers.as_slice() else {
+            panic!("{:?}", metadata.providers)
+        };
+        assert_eq!(
+            receipt
+                .traces
+                .iter()
+                .map(|trace| trace.start)
+                .collect::<Vec<_>>(),
+            [40, 5]
+        );
     }
 
     #[test]
