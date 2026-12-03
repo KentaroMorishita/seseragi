@@ -32,7 +32,7 @@ async function openSample(page: Page, sampleId: string): Promise<void> {
   await expect(page.locator("#status-text")).toHaveText("Analysis ready")
 }
 
-test("renders seseragi-landing-page with default settings without network prompts", async ({
+test("asks before loading the repository images in seseragi-landing-page", async ({
   page,
 }) => {
   await openSample(page, "seseragi-landing-page")
@@ -40,9 +40,14 @@ test("renders seseragi-landing-page with default settings without network prompt
   await expect(page.locator("#status-text")).toHaveText("Interactive", {
     timeout: 60_000,
   })
-  await expect(page.locator("#network-consent-dialog")).toBeHidden()
-  await expect(page.locator("#preview-network-notice")).toBeHidden()
+  const consent = page.locator("#network-consent-dialog")
+  await expect(consent).toBeVisible()
+  await expect(consent).toContainText("Seseragi ランディングページ")
   expect(images).toBe(0)
+  await consent.getByRole("button", { name: "Allow" }).click()
+  await expect(page.locator("#preview-network-notice")).toBeHidden()
+  await expect(consent).toBeHidden()
+  await expect.poll(() => images).toBeGreaterThan(0)
   const frame = page.frameLocator("#html-preview")
   // The official logo comes from the Playground's own /brand/ assets.
   const logo = frame.getByRole("img", { name: "Seseragi" }).first()
