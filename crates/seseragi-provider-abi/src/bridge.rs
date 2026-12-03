@@ -222,10 +222,10 @@ impl PendingCall {
             .collect()
     }
 
-    /// A resource handle that succeeded after cancellation won. The runtime
-    /// releases it before discarding it (spec 15.27).
-    pub fn take_late_handle(&self) -> Option<HandleToken> {
-        self.state.cell.lock().unwrap().late_handle.take()
+    /// Resource handles that succeeded after cancellation won. The runtime
+    /// releases each before discarding it (spec 15.27).
+    pub fn take_late_handles(&self) -> Vec<HandleToken> {
+        std::mem::take(&mut self.state.cell.lock().unwrap().late_handles)
     }
 }
 

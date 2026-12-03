@@ -113,8 +113,9 @@ fn cancellation_wins_once_and_late_results_are_discarded() {
         .take()
         .unwrap()
         .complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(3_u8)))));
-    let late = call.take_late_handle().unwrap();
-    assert_eq!(late.get::<u8>(), Some(&3));
+    let late = call.take_late_handles();
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0].get::<u8>(), Some(&3));
     assert_eq!(call.protocol_violations(), 0);
 }
 
@@ -568,10 +569,7 @@ fn a_late_resource_success_stays_observable_after_the_outcome() {
     });
     pending.wait_settled();
     worker.join().unwrap();
-    assert_eq!(
-        pending.take_late_handle().unwrap().get::<&str>(),
-        Some(&"file")
-    );
+    assert_eq!(pending.take_late_handles()[0].get::<&str>(), Some(&"file"));
 }
 
 #[test]
@@ -695,4 +693,41 @@ fn a_result_retires_the_waiting_hook() {
     let call = call_slot.lock().unwrap().take().unwrap();
     // Only this test's reference remains: the hook and its clone are gone.
     assert_eq!(Arc::strong_count(&call), 1);
+}
+
+#[test]
+fn every_late_handle_is_kept_and_duplicates_are_counted() {
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().resource("twice", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        wait.lock().unwrap().recv().unwrap();
+        Ok(Outcome::Success(Value::Handle(HandleToken::new(1_u8)))).into()
+    });
+    let (pending, runner) = prepare_call(&provider, "twice").unwrap();
+    pending.cancel();
+    let worker = std::thread::spawn(move || runner.run(Value::Unit));
+    while kept.lock().unwrap().is_none() {
+        std::thread::yield_now();
+    }
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(2_u8)))));
+    go.send(()).unwrap();
+    worker.join().unwrap();
+    pending.wait_settled();
+    assert!(matches!(pending.wait(), CallOutcome::Cancelled));
+    assert_eq!(pending.protocol_violations(), 1);
+    let handles = pending.take_late_handles();
+    assert_eq!(
+        handles
+            .iter()
+            .map(|handle| *handle.get::<u8>().unwrap())
+            .collect::<Vec<_>>(),
+        [2, 1]
+    );
 }

@@ -212,9 +212,9 @@ pub(crate) struct CallCell {
     pub(crate) handler_running: bool,
     /// Completions after the first, each a protocol defect (spec 15.34).
     pub(crate) extra_completions: usize,
-    /// A resource handle that succeeded after cancellation, which the
-    /// runtime releases before discarding it (spec 15.27).
-    pub(crate) late_handle: Option<HandleToken>,
+    /// Resource handles that succeeded after cancellation, which the
+    /// runtime releases before discarding them (spec 15.27).
+    pub(crate) late_handles: Vec<HandleToken>,
     /// Defects that arrived after cancellation won, kept as notes.
     pub(crate) late_defects: Vec<LateDefect>,
 }
@@ -227,7 +227,7 @@ impl Default for CallCell {
             hooks_running: 0,
             handler_running: true,
             extra_completions: 0,
-            late_handle: None,
+            late_handles: Vec::new(),
             late_defects: Vec::new(),
         }
     }
@@ -302,6 +302,12 @@ impl CallState {
         let retired = {
             let mut hook = self.hook.lock().unwrap();
             let mut cell = self.cell.lock().unwrap();
+            // A completion when the provider already finished its side is a
+            // duplicate, whether the outcome was a result or cancellation.
+            let duplicate = cell.settled && matches!(next, Slot::Completed(_));
+            if duplicate {
+                cell.extra_completions += 1;
+            }
             if matches!(
                 next,
                 Slot::Completed(_)
@@ -318,17 +324,19 @@ impl CallState {
                 cell.slot = next;
             } else {
                 match (&cell.slot, next) {
+                    // Every handle acquired after cancellation is kept for
+                    // release, a duplicate's too.
                     (
                         Slot::Cancelled,
                         Slot::Completed(Ok(Outcome::Success(Value::Handle(handle)))),
-                    ) => cell.late_handle = Some(handle),
+                    ) => cell.late_handles.push(handle),
                     (Slot::Cancelled, Slot::Completed(Err(error))) => {
                         cell.late_defects.push(LateDefect::Error(error))
                     }
                     (Slot::Cancelled, Slot::Dropped) => cell.late_defects.push(LateDefect::Dropped),
                     (_, Slot::Panicked(cause)) => cell.late_defects.push(LateDefect::Panic(cause)),
                     (Slot::Cancelled, _) => {}
-                    (_, Slot::Completed(_)) => cell.extra_completions += 1,
+                    (_, Slot::Completed(_)) if !duplicate => cell.extra_completions += 1,
                     _ => {}
                 }
             }
