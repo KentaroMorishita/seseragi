@@ -892,6 +892,9 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 `SES-K0102`で拒否します。lockに記録するのはroot manifestの選択とtoolchain defaultで、一回のbuildの`--provider`による
 上書きは含めません。build metadataのreceiptも15.62の形で、選んだserviceごとに記録します。
 
+3のうち、`seseragi-provider-abi` crate（15.57〜15.59の値、結果、取り消し、handle、subscriptionと、bridge側の
+呼び出し）は入っています。生成したprogramがこのcrateを通してproviderを呼ぶことは、まだ実装していません。
+
 ## 15.51 設計監査結果
 
 4層責任、backend非依存Contract、TypeScript ABI、manifest / resolution / diagnostic、Effect / failure / cancellation / cleanup、

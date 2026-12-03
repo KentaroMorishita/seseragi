@@ -1,0 +1,13 @@
+[package]
+name = "seseragi-provider-abi"
+# The crate's major version is the Rust Provider Runtime ABI major (spec 15.57).
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The Rust Provider Runtime ABI v1 that native Seseragi providers implement"
+publish = false
+
+# A provider crate depends on this crate alone among Seseragi crates, so it
+# has no dependencies of its own and builds offline.
+[dependencies]

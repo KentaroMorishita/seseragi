@@ -1,0 +1,760 @@
+use super::*;
+use crate::{Completer, Outcome, Provider, ProviderError, Registration, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+fn outcome(provider: &Provider, operation: &str) -> CallOutcome {
+    start_call(provider, operation, Value::Unit).unwrap().wait()
+}
+
+#[test]
+fn returned_results_become_success_failure_or_defect() {
+    let provider = Provider::new()
+        .one_shot("ok", |_, _| Ok(Outcome::Success(Value::Bool(true))).into())
+        .one_shot("fail", |_, _| {
+            Ok(Outcome::Failure(Value::String("busy".into()))).into()
+        })
+        .one_shot("error", |_, _| {
+            Err(ProviderError::with_source(
+                "host failed",
+                std::io::Error::other("disk"),
+            ))
+            .into()
+        })
+        .one_shot("panic", |_, _| panic!("boom"));
+    assert!(matches!(
+        outcome(&provider, "ok"),
+        CallOutcome::Success(Value::Bool(true))
+    ));
+    assert!(matches!(
+        outcome(&provider, "fail"),
+        CallOutcome::Failure(_)
+    ));
+    let CallOutcome::Defect(defect) = outcome(&provider, "error") else {
+        panic!()
+    };
+    assert_eq!(defect.stage, Stage::Call);
+    assert_eq!(defect.message, "host failed");
+    let cause = defect.cause.unwrap();
+    assert_eq!(cause.source().unwrap().to_string(), "disk");
+    let CallOutcome::Defect(defect) = outcome(&provider, "panic") else {
+        panic!()
+    };
+    assert_eq!(defect.cause.unwrap().to_string(), "boom");
+    assert_eq!(
+        start_call(&provider, "missing", Value::Unit).err(),
+        Some(StartError::NoHandler("missing".into()))
+    );
+}
+
+#[test]
+fn a_completer_finishes_the_call_from_another_thread_exactly_once() {
+    let provider = Provider::new().one_shot("later", |input, call| {
+        let completer = call.completer().unwrap();
+        assert!(call.completer().is_none());
+        std::thread::spawn(move || completer.complete(Ok(Outcome::Success(input))));
+        Completion::Pending
+    });
+    let call = start_call(&provider, "later", Value::Int(7)).unwrap();
+    assert!(matches!(call.wait(), CallOutcome::Success(Value::Int(7))));
+
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("twice", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        Ok(Outcome::Success(Value::Unit)).into()
+    });
+    let call = start_call(&provider, "twice", Value::Unit).unwrap();
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Ok(Outcome::Success(Value::Bool(false))));
+    assert_eq!(call.protocol_violations(), 1);
+    assert!(matches!(call.wait(), CallOutcome::Success(Value::Unit)));
+}
+
+#[test]
+fn a_dropped_completer_or_a_pending_handler_without_one_is_a_defect() {
+    let provider = Provider::new()
+        .one_shot("dropped", |_, call| {
+            drop(call.completer());
+            Completion::Pending
+        })
+        .one_shot("pending", |_, _| Completion::Pending);
+    for operation in ["dropped", "pending"] {
+        let CallOutcome::Defect(defect) = outcome(&provider, operation) else {
+            panic!("{operation}")
+        };
+        assert_eq!(defect.stage, Stage::Call, "{operation}");
+    }
+}
+
+#[test]
+fn cancellation_wins_once_and_late_results_are_discarded() {
+    let hooks = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let (count, slot) = (Arc::clone(&hooks), Arc::clone(&kept));
+    let provider = Provider::new().resource("open", move |_, call| {
+        let count = Arc::clone(&count);
+        call.on_cancel(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        *slot.lock().unwrap() = call.completer();
+        Completion::Pending
+    });
+    let call = start_call(&provider, "open", Value::Unit).unwrap();
+    call.cancel();
+    call.cancel();
+    assert_eq!(hooks.load(Ordering::SeqCst), 1);
+    assert!(matches!(call.try_outcome(), Some(CallOutcome::Cancelled)));
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(3_u8)))));
+    let late = call.take_late_handles();
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0].get::<u8>(), Some(&3));
+    assert_eq!(call.protocol_violations(), 0);
+}
+
+#[test]
+fn cancellation_after_the_result_changes_nothing() {
+    let hooks = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&hooks);
+    let provider = Provider::new().one_shot("now", move |_, call| {
+        let count = Arc::clone(&count);
+        call.on_cancel(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        Ok(Outcome::Success(Value::Unit)).into()
+    });
+    let call = start_call(&provider, "now", Value::Unit).unwrap();
+    call.cancel();
+    assert_eq!(hooks.load(Ordering::SeqCst), 0);
+    assert!(matches!(call.wait(), CallOutcome::Success(Value::Unit)));
+}
+
+#[test]
+fn subscriptions_queue_registration_events_and_end_once() {
+    let demanded = Arc::new(AtomicUsize::new(0));
+    let detached = Arc::new(AtomicUsize::new(0));
+    let (demand, detach) = (Arc::clone(&demanded), Arc::clone(&detached));
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        assert!(sink.next(Value::Int(1)));
+        *slot.lock().unwrap() = Some(sink);
+        let (demand, detach) = (Arc::clone(&demand), Arc::clone(&detach));
+        Ok(Registration::new(
+            move |count| {
+                demand.fetch_add(count as usize, Ordering::SeqCst);
+            },
+            move || {
+                detach.fetch_add(1, Ordering::SeqCst);
+            },
+        ))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit, 1)
+        .unwrap()
+        .unwrap();
+    subscription.demand(2);
+    assert_eq!(demanded.load(Ordering::SeqCst), 2);
+    let sink = kept.lock().unwrap().take().unwrap();
+    assert!(sink.next(Value::Int(2)));
+    assert!(sink.complete());
+    assert!(!sink.next(Value::Int(3)));
+    assert!(!sink.failure(Value::Unit));
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::Int(1)))
+    ));
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::Int(2)))
+    ));
+    assert!(matches!(subscription.next(), Some(Event::Complete)));
+    assert!(subscription.next().is_none());
+    assert_eq!(subscription.late_events(), 2);
+    subscription.unsubscribe().unwrap();
+    subscription.unsubscribe().unwrap();
+    assert_eq!(detached.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_failed_registration_is_a_defect() {
+    let provider = Provider::new()
+        .subscription("refused", |_, sink| {
+            sink.next(Value::Unit);
+            Err(ProviderError::new("host refused"))
+        })
+        .subscription("panicked", |_, _| panic!("no host"));
+    for operation in ["refused", "panicked"] {
+        let defect = start_subscription(&provider, operation, Value::Unit, 1)
+            .unwrap()
+            .err()
+            .unwrap();
+        assert_eq!(defect.stage, Stage::Call, "{operation}");
+    }
+}
+
+#[test]
+fn handles_go_back_only_to_their_owner() {
+    let handle = OwnedHandle::new(
+        HandleToken::new(9_u32),
+        "acme/fs#filesystem",
+        "std/fs::FileSystem",
+        "std/fs::FileHandle",
+    );
+    let Value::Handle(token) = handle
+        .pass_to(
+            "acme/fs#filesystem",
+            "std/fs::FileSystem",
+            "std/fs::FileHandle",
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(token.get::<u32>(), Some(&9));
+    for (provider, service, handle_type) in [
+        (
+            "other#filesystem",
+            "std/fs::FileSystem",
+            "std/fs::FileHandle",
+        ),
+        (
+            "acme/fs#filesystem",
+            "std/http::HttpClient",
+            "std/fs::FileHandle",
+        ),
+        (
+            "acme/fs#filesystem",
+            "std/fs::FileSystem",
+            "std/fs::DirectoryHandle",
+        ),
+    ] {
+        assert_eq!(
+            handle.pass_to(provider, service, handle_type).err(),
+            Some(HandleError::WrongOwner)
+        );
+    }
+}
+
+#[test]
+fn unsubscribing_after_the_producer_ended_keeps_its_terminal() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit, 1)
+        .unwrap()
+        .unwrap();
+    let sink = kept.lock().unwrap().take().unwrap();
+    sink.next(Value::Int(1));
+    sink.complete();
+    subscription.unsubscribe().unwrap();
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::Int(1)))
+    ));
+    assert!(matches!(subscription.next(), Some(Event::Complete)));
+    assert!(subscription.next().is_none());
+
+    // Before the producer ends, unsubscribing discards what was queued.
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit, 1)
+        .unwrap()
+        .unwrap();
+    let sink = kept.lock().unwrap().take().unwrap();
+    sink.next(Value::Int(1));
+    subscription.unsubscribe().unwrap();
+    assert!(subscription.next().is_none());
+    assert!(!sink.complete());
+    assert_eq!(subscription.late_events(), 1);
+}
+
+#[test]
+fn a_sink_kept_by_a_failed_registration_is_closed() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("partial", move |_, sink| {
+        sink.next(Value::Unit);
+        *slot.lock().unwrap() = Some(sink);
+        Err(ProviderError::new("host refused"))
+    });
+    assert!(start_subscription(&provider, "partial", Value::Unit, 1)
+        .unwrap()
+        .is_err());
+    let sink = kept.lock().unwrap().take().unwrap();
+    assert!(!sink.next(Value::Unit));
+    assert!(!sink.complete());
+}
+
+#[test]
+fn a_panic_wins_over_the_completer_its_unwind_drops() {
+    let provider = Provider::new().one_shot("held", |_, call| {
+        let _completer = call.completer().unwrap();
+        panic!("held a completer")
+    });
+    let CallOutcome::Defect(defect) = outcome(&provider, "held") else {
+        panic!()
+    };
+    assert_eq!(defect.message, "the provider panicked");
+    assert_eq!(defect.cause.unwrap().to_string(), "held a completer");
+}
+
+#[test]
+fn a_panic_keeps_its_payload_as_the_cause() {
+    let provider = Provider::new().one_shot("typed", |_, _| std::panic::panic_any(42_u16));
+    let CallOutcome::Defect(defect) = outcome(&provider, "typed") else {
+        panic!()
+    };
+    let cause = defect.cause.unwrap();
+    let cause = cause.downcast_ref::<PanicCause>().unwrap();
+    assert_eq!(
+        cause.take_payload().unwrap().downcast_ref::<u16>(),
+        Some(&42)
+    );
+}
+
+#[test]
+fn a_late_defect_after_cancellation_stays_as_a_note() {
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("slow", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        Completion::Pending
+    });
+    let call = start_call(&provider, "slow", Value::Unit).unwrap();
+    call.cancel();
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Err(ProviderError::new("host failed late")));
+    assert!(matches!(call.try_outcome(), Some(CallOutcome::Cancelled)));
+    let late = call.take_late_defects();
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0].message, "host failed late");
+    assert!(call.take_late_defects().is_empty());
+}
+
+#[test]
+fn a_hook_registered_after_a_result_won_never_runs() {
+    let ran = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<(crate::Call, Completer)>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("late-hook", move |_, call| {
+        let completer = call.completer().unwrap();
+        *slot.lock().unwrap() = Some((call, completer));
+        Completion::Pending
+    });
+    let pending = start_call(&provider, "late-hook", Value::Unit).unwrap();
+    let (call, completer) = kept.lock().unwrap().take().unwrap();
+    completer.complete(Ok(Outcome::Success(Value::Unit)));
+    pending.cancel();
+    let count = Arc::clone(&ran);
+    call.on_cancel(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    assert_eq!(ran.load(Ordering::SeqCst), 0);
+    assert!(matches!(pending.wait(), CallOutcome::Success(Value::Unit)));
+}
+
+#[test]
+fn a_completer_dropped_after_cancellation_is_a_late_note() {
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("abandon", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        Completion::Pending
+    });
+    let call = start_call(&provider, "abandon", Value::Unit).unwrap();
+    call.cancel();
+    drop(kept.lock().unwrap().take());
+    assert!(matches!(call.try_outcome(), Some(CallOutcome::Cancelled)));
+    assert_eq!(call.take_late_defects().len(), 1);
+}
+
+#[test]
+fn dropping_a_live_subscription_detaches_and_closes_the_sink() {
+    let detached = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let (detach, slot) = (Arc::clone(&detached), Arc::clone(&kept));
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        let detach = Arc::clone(&detach);
+        Ok(Registration::new(
+            |_| {},
+            move || {
+                detach.fetch_add(1, Ordering::SeqCst);
+            },
+        ))
+    });
+    let subscription = start_subscription(&provider, "events", Value::Unit, 1)
+        .unwrap()
+        .unwrap();
+    drop(subscription);
+    assert_eq!(detached.load(Ordering::SeqCst), 1);
+    assert!(!kept.lock().unwrap().take().unwrap().next(Value::Unit));
+}
+
+#[test]
+fn demand_stops_once_the_subscription_closes() {
+    let demanded = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let (demand, slot) = (Arc::clone(&demanded), Arc::clone(&kept));
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        let demand = Arc::clone(&demand);
+        Ok(Registration::new(
+            move |count| {
+                demand.fetch_add(count as usize, Ordering::SeqCst);
+            },
+            || {},
+        ))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit, 0)
+        .unwrap()
+        .unwrap();
+    subscription.demand(0);
+    subscription.demand(1);
+    kept.lock().unwrap().take().unwrap().complete();
+    subscription.demand(1);
+    assert_eq!(demanded.load(Ordering::SeqCst), 1);
+
+    let mut open = start_subscription(&provider, "events", Value::Unit, 0)
+        .unwrap()
+        .unwrap();
+    open.unsubscribe().unwrap();
+    open.demand(1);
+    assert_eq!(demanded.load(Ordering::SeqCst), 1);
+    subscription.unsubscribe().unwrap();
+}
+
+#[test]
+fn values_beyond_demand_end_the_subscription_with_a_protocol_defect() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("fast", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let subscription = start_subscription(&provider, "fast", Value::Unit, 1)
+        .unwrap()
+        .unwrap();
+    let sink = kept.lock().unwrap().take().unwrap();
+    assert!(sink.next(Value::Int(1)));
+    assert!(!sink.next(Value::Int(2)));
+    assert_eq!(subscription.protocol_violations(), 1);
+    assert!(matches!(subscription.next(), Some(Event::Defect(_))));
+    assert!(subscription.next().is_none());
+    assert!(!sink.next(Value::Int(3)));
+}
+
+#[test]
+fn a_failure_takes_priority_over_undelivered_values() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let subscription = start_subscription(&provider, "events", Value::Unit, 4)
+        .unwrap()
+        .unwrap();
+    let sink = kept.lock().unwrap().take().unwrap();
+    sink.next(Value::Int(1));
+    sink.failure(Value::String("reset".into()));
+    assert!(matches!(subscription.next(), Some(Event::Failure(_))));
+    assert!(subscription.next().is_none());
+}
+
+#[test]
+fn panicking_demand_and_unsubscribe_callbacks_are_contained() {
+    let provider = Provider::new().subscription("fragile", |_, _| {
+        Ok(Registration::new(
+            |_| panic!("demand failed"),
+            || panic!("detach failed"),
+        ))
+    });
+    let mut subscription = start_subscription(&provider, "fragile", Value::Unit, 0)
+        .unwrap()
+        .unwrap();
+    subscription.demand(1);
+    let Some(Event::Defect(error)) = subscription.next() else {
+        panic!()
+    };
+    assert_eq!(error.message(), "the provider's demand callback panicked");
+    let defect = subscription.unsubscribe().unwrap_err();
+    assert_eq!(defect.message, "the provider panicked");
+    assert_eq!(defect.cause.unwrap().to_string(), "detach failed");
+}
+
+#[test]
+fn a_hook_registered_after_cancellation_still_runs_once() {
+    let ran = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<(crate::Call, Completer)>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("async-hook", move |_, call| {
+        let completer = call.completer().unwrap();
+        *slot.lock().unwrap() = Some((call, completer));
+        Completion::Pending
+    });
+    let pending = start_call(&provider, "async-hook", Value::Unit).unwrap();
+    pending.cancel();
+    let (call, completer) = kept.lock().unwrap().take().unwrap();
+    for _ in 0..2 {
+        let count = Arc::clone(&ran);
+        call.on_cancel(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+    }
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+    drop(completer);
+    assert!(matches!(pending.wait(), CallOutcome::Cancelled));
+}
+
+#[test]
+fn a_blocked_handler_can_be_cancelled_through_its_prepared_call() {
+    let (unblock, blocked) = std::sync::mpsc::channel::<()>();
+    let blocked = Mutex::new(blocked);
+    let provider = Provider::new().one_shot("block", move |_, call| {
+        let unblock = unblock.clone();
+        call.on_cancel(move || {
+            let _ = unblock.send(());
+        });
+        blocked.lock().unwrap().recv().unwrap();
+        Ok(Outcome::Failure(Value::String("aborted".into()))).into()
+    });
+    let (pending, runner) = prepare_call(&provider, "block").unwrap();
+    let worker = std::thread::spawn(move || runner.run(Value::Unit));
+    while !pending.is_settled() {
+        pending.cancel();
+        if matches!(pending.try_outcome(), Some(CallOutcome::Cancelled)) {
+            break;
+        }
+    }
+    pending.wait_settled();
+    worker.join().unwrap();
+    assert!(matches!(pending.wait(), CallOutcome::Cancelled));
+}
+
+#[test]
+fn a_late_resource_success_stays_observable_after_the_outcome() {
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().resource("open", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        Completion::Pending
+    });
+    let pending = start_call(&provider, "open", Value::Unit).unwrap();
+    pending.cancel();
+    assert!(matches!(pending.wait(), CallOutcome::Cancelled));
+    assert!(!pending.is_settled());
+    let completer = kept.lock().unwrap().take().unwrap();
+    let worker = std::thread::spawn(move || {
+        completer.complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(
+            "file",
+        )))))
+    });
+    pending.wait_settled();
+    worker.join().unwrap();
+    assert_eq!(pending.take_late_handles()[0].get::<&str>(), Some(&"file"));
+}
+
+#[test]
+fn the_unused_initial_demand_reaches_a_pull_source() {
+    let demanded: Arc<Mutex<Vec<u64>>> = Arc::default();
+    let record = Arc::clone(&demanded);
+    let provider = Provider::new().subscription("pull", move |_, sink| {
+        sink.next(Value::Int(0));
+        let record = Arc::clone(&record);
+        Ok(Registration::new(
+            move |count| record.lock().unwrap().push(count),
+            || {},
+        ))
+    });
+    let subscription = start_subscription(&provider, "pull", Value::Unit, 3)
+        .unwrap()
+        .unwrap();
+    assert_eq!(*demanded.lock().unwrap(), [2]);
+    subscription.demand(1);
+    assert_eq!(*demanded.lock().unwrap(), [2, 1]);
+}
+
+#[test]
+fn settlement_waits_for_a_running_cancellation_hook() {
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(Some(released));
+    let provider = Provider::new().one_shot("slow-hook", move |_, call| {
+        let completer = Mutex::new(call.completer());
+        let released = released.lock().unwrap().take().unwrap();
+        call.on_cancel(move || {
+            drop(completer.lock().unwrap().take());
+            released.recv().unwrap();
+            panic!("cleanup failed");
+        });
+        Completion::Pending
+    });
+    let pending = Arc::new(start_call(&provider, "slow-hook", Value::Unit).unwrap());
+    let canceller = {
+        let pending = Arc::clone(&pending);
+        std::thread::spawn(move || pending.cancel())
+    };
+    while !matches!(pending.try_outcome(), Some(CallOutcome::Cancelled)) {
+        std::thread::yield_now();
+    }
+    // The completer was dropped, but the hook still runs.
+    assert!(!pending.is_settled());
+    release.send(()).unwrap();
+    pending.wait_settled();
+    canceller.join().unwrap();
+    let late = pending.take_late_defects();
+    assert_eq!(late.len(), 2, "{late:?}");
+}
+
+#[test]
+fn settlement_waits_for_the_handler_to_return() {
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(Some(released));
+    let provider = Provider::new().one_shot("linger", move |_, call| {
+        call.completer()
+            .unwrap()
+            .complete(Ok(Outcome::Success(Value::Unit)));
+        released.lock().unwrap().take().unwrap().recv().unwrap();
+        panic!("after completing");
+    });
+    let (pending, runner) = prepare_call(&provider, "linger").unwrap();
+    let worker = std::thread::spawn(move || runner.run(Value::Unit));
+    assert!(matches!(pending.wait(), CallOutcome::Success(Value::Unit)));
+    assert!(!pending.is_settled());
+    release.send(()).unwrap();
+    pending.wait_settled();
+    worker.join().unwrap();
+    assert!(pending.is_settled());
+    let late = pending.take_late_defects();
+    assert_eq!(late.len(), 1);
+    assert_eq!(
+        late[0].cause.as_ref().unwrap().to_string(),
+        "after completing"
+    );
+}
+
+#[test]
+fn a_runner_dropped_without_running_is_a_defect() {
+    let provider = Provider::new().one_shot("never", |_, _| Completion::Pending);
+    let (pending, runner) = prepare_call(&provider, "never").unwrap();
+    drop(runner);
+    assert!(pending.is_settled());
+    assert!(matches!(pending.wait(), CallOutcome::Defect(_)));
+}
+
+#[test]
+fn replacing_a_hook_that_owns_the_completer_does_not_deadlock() {
+    let provider = Provider::new().one_shot("replace", |_, call| {
+        let completer = call.completer().unwrap();
+        call.on_cancel(move || drop(completer));
+        call.on_cancel(|| {});
+        Completion::Pending
+    });
+    let CallOutcome::Defect(defect) = outcome(&provider, "replace") else {
+        panic!()
+    };
+    assert_eq!(defect.message, DROPPED_COMPLETER);
+}
+
+#[test]
+fn a_result_retires_the_waiting_hook() {
+    let call_slot: Arc<Mutex<Option<Arc<crate::Call>>>> = Arc::default();
+    let slot = Arc::clone(&call_slot);
+    let provider = Provider::new().one_shot("cycle", move |_, call| {
+        let call = Arc::new(call);
+        let completer = call.completer().unwrap();
+        let held = Arc::clone(&call);
+        call.on_cancel(move || {
+            let _ = held.is_cancelled();
+        });
+        *slot.lock().unwrap() = Some(Arc::clone(&call));
+        completer.complete(Ok(Outcome::Success(Value::Unit)));
+        Completion::Pending
+    });
+    let pending = start_call(&provider, "cycle", Value::Unit).unwrap();
+    assert!(matches!(pending.wait(), CallOutcome::Success(Value::Unit)));
+    let call = call_slot.lock().unwrap().take().unwrap();
+    // Only this test's reference remains: the hook and its clone are gone.
+    assert_eq!(Arc::strong_count(&call), 1);
+}
+
+#[test]
+fn every_late_handle_is_kept_and_duplicates_are_counted() {
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().resource("twice", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        wait.lock().unwrap().recv().unwrap();
+        Ok(Outcome::Success(Value::Handle(HandleToken::new(1_u8)))).into()
+    });
+    let (pending, runner) = prepare_call(&provider, "twice").unwrap();
+    pending.cancel();
+    let worker = std::thread::spawn(move || runner.run(Value::Unit));
+    while kept.lock().unwrap().is_none() {
+        std::thread::yield_now();
+    }
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(2_u8)))));
+    go.send(()).unwrap();
+    worker.join().unwrap();
+    pending.wait_settled();
+    assert!(matches!(pending.wait(), CallOutcome::Cancelled));
+    assert_eq!(pending.protocol_violations(), 1);
+    let handles = pending.take_late_handles();
+    assert_eq!(
+        handles
+            .iter()
+            .map(|handle| *handle.get::<u8>().unwrap())
+            .collect::<Vec<_>>(),
+        [2, 1]
+    );
+}
+
+#[test]
+fn settlement_waits_for_a_completer_the_handler_left_behind() {
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Mutex::new(Some(wait));
+    let acquirer: Arc<Mutex<Option<std::thread::JoinHandle<()>>>> = Arc::default();
+    let thread = Arc::clone(&acquirer);
+    let provider = Provider::new().resource("acquire", move |_, call| {
+        let completer = call.completer().unwrap();
+        let wait = wait.lock().unwrap().take().unwrap();
+        *thread.lock().unwrap() = Some(std::thread::spawn(move || {
+            wait.recv().unwrap();
+            completer.complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(7_u8)))));
+        }));
+        panic!("after handing off the completer");
+    });
+    let (pending, runner) = prepare_call(&provider, "acquire").unwrap();
+    pending.cancel();
+    runner.run(Value::Unit);
+    assert!(matches!(pending.wait(), CallOutcome::Cancelled));
+    assert!(!pending.is_settled());
+    go.send(()).unwrap();
+    pending.wait_settled();
+    acquirer.lock().unwrap().take().unwrap().join().unwrap();
+    assert_eq!(pending.take_late_handles().len(), 1);
+    assert_eq!(pending.take_late_defects().len(), 1);
+}

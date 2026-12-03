@@ -11,6 +11,7 @@ on:
       - "rust-toolchain.toml"
       - "crates/seseragi-backend-rust/**"
       - "crates/seseragi-native-runtime/**"
+      - "crates/seseragi-provider-abi/**"
       - "crates/test-support/native_runtime.rs"
       - "crates/test-support/native_cache.rs"
       - "crates/test-support/temporary.rs"
@@ -96,6 +97,7 @@ on:
       - "rust-toolchain.toml"
       - "crates/seseragi-backend-rust/**"
       - "crates/seseragi-native-runtime/**"
+      - "crates/seseragi-provider-abi/**"
       - "crates/test-support/native_runtime.rs"
       - "crates/test-support/native_cache.rs"
       - "crates/test-support/temporary.rs"
@@ -240,6 +242,9 @@ jobs:
       - name: Keep locked provider identities identical across checkout hosts
         if: matrix.shard == 1
         run: cargo test --locked -p seseragi-runtime --test provider_catalog_identity
+      - name: Keep the Rust Provider Runtime ABI crate's call, cancellation, and subscription rules
+        if: matrix.shard == 1
+        run: cargo test --locked -p seseragi-provider-abi
       - name: Verify native text, byte and Array boundaries and portable math values on every host
         if: matrix.shard == 1
         # One Cargo invocation with several libtest filters selects the same union.
