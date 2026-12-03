@@ -132,7 +132,11 @@ impl Call {
 
     /// The completer of this call. Only the first request gets one.
     pub fn completer(&self) -> Option<Completer> {
-        (!self.state.completer_taken.swap(true, Ordering::SeqCst)).then(|| Completer {
+        if self.state.completer_taken.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        self.state.cell.lock().unwrap().completer_live = true;
+        Some(Completer {
             state: Arc::clone(&self.state),
             done: false,
         })
@@ -158,6 +162,10 @@ impl Drop for Completer {
         if !self.done {
             self.state.commit(Slot::Dropped);
         }
+        // After its commit, so supervision sees the completion first.
+        let mut cell = self.state.cell.lock().unwrap();
+        cell.completer_live = false;
+        self.state.ready.notify_all();
     }
 }
 
@@ -202,10 +210,13 @@ impl Default for CallState {
 
 pub(crate) struct CallCell {
     pub(crate) slot: Slot,
-    /// The provider finished its side: it completed, dropped its completer,
-    /// panicked, or returned without a completer. After cancellation the
-    /// runtime supervises the call until then (spec 15.27).
+    /// The provider delivered a completion: a result, a dropped completer,
+    /// a panic, or a return without a completer. A later completion is a
+    /// duplicate.
     pub(crate) settled: bool,
+    /// Whether a taken completer can still complete. Supervision waits for
+    /// it, since a late handle may still arrive through it.
+    pub(crate) completer_live: bool,
     /// Cancellation hooks still running. Supervision waits for them too.
     pub(crate) hooks_running: usize,
     /// Whether the handler has not returned yet. Supervision waits for it.
@@ -224,6 +235,7 @@ impl Default for CallCell {
         Self {
             slot: Slot::Empty,
             settled: false,
+            completer_live: false,
             hooks_running: 0,
             handler_running: true,
             extra_completions: 0,

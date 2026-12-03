@@ -185,11 +185,12 @@ impl PendingCall {
     }
 
     /// Waits until the provider finished its side of the call, which after
-    /// cancellation may be later than the outcome. Then the late handle and
-    /// late defects are final.
+    /// cancellation may be later than the outcome: the handler returned, a
+    /// taken completer completed or was dropped, and no cancellation hook is
+    /// running. Then the late handles and late defects are final.
     pub fn wait_settled(&self) {
         let mut cell = self.state.cell.lock().unwrap();
-        while !cell.settled || cell.hooks_running > 0 || cell.handler_running {
+        while cell.handler_running || cell.completer_live || cell.hooks_running > 0 {
             cell = self.state.ready.wait(cell).unwrap();
         }
     }
@@ -198,7 +199,7 @@ impl PendingCall {
     /// cancellation hook.
     pub fn is_settled(&self) -> bool {
         let cell = self.state.cell.lock().unwrap();
-        cell.settled && cell.hooks_running == 0 && !cell.handler_running
+        !cell.handler_running && !cell.completer_live && cell.hooks_running == 0
     }
 
     /// Completions after the first, each a protocol defect that was

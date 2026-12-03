@@ -731,3 +731,30 @@ fn every_late_handle_is_kept_and_duplicates_are_counted() {
         [2, 1]
     );
 }
+
+#[test]
+fn settlement_waits_for_a_completer_the_handler_left_behind() {
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Mutex::new(Some(wait));
+    let acquirer: Arc<Mutex<Option<std::thread::JoinHandle<()>>>> = Arc::default();
+    let thread = Arc::clone(&acquirer);
+    let provider = Provider::new().resource("acquire", move |_, call| {
+        let completer = call.completer().unwrap();
+        let wait = wait.lock().unwrap().take().unwrap();
+        *thread.lock().unwrap() = Some(std::thread::spawn(move || {
+            wait.recv().unwrap();
+            completer.complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(7_u8)))));
+        }));
+        panic!("after handing off the completer");
+    });
+    let (pending, runner) = prepare_call(&provider, "acquire").unwrap();
+    pending.cancel();
+    runner.run(Value::Unit);
+    assert!(matches!(pending.wait(), CallOutcome::Cancelled));
+    assert!(!pending.is_settled());
+    go.send(()).unwrap();
+    pending.wait_settled();
+    acquirer.lock().unwrap().take().unwrap().join().unwrap();
+    assert_eq!(pending.take_late_handles().len(), 1);
+    assert_eq!(pending.take_late_defects().len(), 1);
+}
