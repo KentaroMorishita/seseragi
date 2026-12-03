@@ -88,18 +88,28 @@ impl Call {
     /// Registers the cancellation hook of a cooperative operation. The
     /// bridge calls it at most once, after the request and only when the call
     /// has not completed yet. A later registration replaces an earlier one;
-    /// one registered after the request runs at once.
+    /// one registered after cancellation won runs at once, and one
+    /// registered after a result won never runs.
     pub fn on_cancel(&self, hook: impl FnOnce() + Send + 'static) {
         let mut slot = self.state.hook.lock().unwrap();
         if self.state.hook_ran.load(Ordering::SeqCst) {
             return;
         }
-        if self.is_cancelled() {
-            self.state.hook_ran.store(true, Ordering::SeqCst);
-            drop(slot);
-            hook();
-        } else {
-            *slot = Some(Box::new(hook));
+        // The hook lock is held, so a cancellation committing now takes the
+        // stored hook after this returns.
+        let terminal = match self.state.slot.lock().unwrap().0 {
+            Slot::Empty => None,
+            Slot::Cancelled => Some(true),
+            _ => Some(false),
+        };
+        match terminal {
+            None => *slot = Some(Box::new(hook)),
+            Some(true) => {
+                self.state.hook_ran.store(true, Ordering::SeqCst);
+                drop(slot);
+                hook();
+            }
+            Some(false) => {}
         }
     }
 
@@ -165,6 +175,7 @@ pub(crate) struct CallState {
 pub(crate) enum LateDefect {
     Error(ProviderError),
     Panic(PanicCause),
+    Dropped,
 }
 
 /// The payload of a provider panic, kept as the defect's cause (spec 15.58).
@@ -243,6 +254,9 @@ impl CallState {
                     .lock()
                     .unwrap()
                     .push(LateDefect::Panic(cause));
+            }
+            (Slot::Cancelled, Slot::Dropped) => {
+                self.late_defects.lock().unwrap().push(LateDefect::Dropped);
             }
             (_, Slot::Completed(_)) => {
                 if !matches!(slot.0, Slot::Cancelled) {

@@ -149,6 +149,7 @@ impl PendingCall {
             .map(|late| match late {
                 LateDefect::Error(error) => Defect::provider_error(error),
                 LateDefect::Panic(cause) => Defect::panic(cause),
+                LateDefect::Dropped => Defect::call(DROPPED_COMPLETER),
             })
             .collect()
     }
@@ -159,6 +160,8 @@ impl PendingCall {
         self.state.late_handle.lock().unwrap().take()
     }
 }
+
+const DROPPED_COMPLETER: &str = "the provider dropped the completer without completing the call";
 
 fn take_outcome(slot: &mut Slot) -> Option<CallOutcome> {
     let outcome = match std::mem::replace(slot, Slot::Taken) {
@@ -176,9 +179,7 @@ fn take_outcome(slot: &mut Slot) -> Option<CallOutcome> {
         Slot::Completed(Ok(Outcome::Success(value))) => CallOutcome::Success(value),
         Slot::Completed(Ok(Outcome::Failure(value))) => CallOutcome::Failure(value),
         Slot::Completed(Err(error)) => CallOutcome::Defect(Defect::provider_error(error)),
-        Slot::Dropped => CallOutcome::Defect(Defect::call(
-            "the provider dropped the completer without completing the call",
-        )),
+        Slot::Dropped => CallOutcome::Defect(Defect::call(DROPPED_COMPLETER)),
         Slot::PendingWithoutCompleter => CallOutcome::Defect(Defect::call(
             "the handler returned Pending without taking the completer",
         )),
@@ -322,6 +323,14 @@ impl OwnedHandle {
         } else {
             Err(HandleError::WrongOwner)
         }
+    }
+}
+
+/// Dropping a subscription unsubscribes it, so an early exit still detaches
+/// from the host and closes the sink.
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        self.unsubscribe();
     }
 }
 

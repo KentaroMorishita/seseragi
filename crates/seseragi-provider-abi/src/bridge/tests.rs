@@ -346,3 +346,63 @@ fn a_late_defect_after_cancellation_stays_as_a_note() {
     assert_eq!(late[0].message, "host failed late");
     assert!(call.take_late_defects().is_empty());
 }
+
+#[test]
+fn a_hook_registered_after_a_result_won_never_runs() {
+    let ran = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<(crate::Call, Completer)>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("late-hook", move |_, call| {
+        let completer = call.completer().unwrap();
+        *slot.lock().unwrap() = Some((call, completer));
+        Completion::Pending
+    });
+    let pending = start_call(&provider, "late-hook", Value::Unit).unwrap();
+    let (call, completer) = kept.lock().unwrap().take().unwrap();
+    completer.complete(Ok(Outcome::Success(Value::Unit)));
+    pending.cancel();
+    let count = Arc::clone(&ran);
+    call.on_cancel(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    assert_eq!(ran.load(Ordering::SeqCst), 0);
+    assert!(matches!(pending.wait(), CallOutcome::Success(Value::Unit)));
+}
+
+#[test]
+fn a_completer_dropped_after_cancellation_is_a_late_note() {
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("abandon", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        Completion::Pending
+    });
+    let call = start_call(&provider, "abandon", Value::Unit).unwrap();
+    call.cancel();
+    drop(kept.lock().unwrap().take());
+    assert!(matches!(call.try_outcome(), Some(CallOutcome::Cancelled)));
+    assert_eq!(call.take_late_defects().len(), 1);
+}
+
+#[test]
+fn dropping_a_live_subscription_detaches_and_closes_the_sink() {
+    let detached = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let (detach, slot) = (Arc::clone(&detached), Arc::clone(&kept));
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        let detach = Arc::clone(&detach);
+        Ok(Registration::new(
+            |_| {},
+            move || {
+                detach.fetch_add(1, Ordering::SeqCst);
+            },
+        ))
+    });
+    let subscription = start_subscription(&provider, "events", Value::Unit)
+        .unwrap()
+        .unwrap();
+    drop(subscription);
+    assert_eq!(detached.load(Ordering::SeqCst), 1);
+    assert!(!kept.lock().unwrap().take().unwrap().next(Value::Unit));
+}
