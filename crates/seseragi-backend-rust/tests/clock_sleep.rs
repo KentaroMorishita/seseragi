@@ -69,7 +69,9 @@ fn delayed_transform_requires_explicit_finite_binding_and_records_contract() {
     let [provider] = artifact.metadata.providers.as_slice() else {
         panic!()
     };
-    assert_eq!(provider.target, "native");
+    assert_eq!(provider.target, "native-process");
+    assert_eq!(provider.backend, "rust");
+    assert_eq!(provider.abi_major, 1);
     assert_eq!(provider.provider, NATIVE_CLOCK_SLEEP_PROVIDER);
     assert_eq!(provider.service, "std/clock::Clock");
     assert_eq!(

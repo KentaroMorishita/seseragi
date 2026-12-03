@@ -254,7 +254,7 @@ fn build_programs_with_provider(
     )];
     let metadata: serde_json::Value =
         serde_json::from_slice(&fs::read(native.join("rust-backend.json")).unwrap()).unwrap();
-    let uses_clock = metadata.get("providers").is_some();
+    let uses_clock = clock_receipt(&metadata).is_some();
     let ts_package = (!project && uses_clock).then(|| standalone_ts_package(source, scratch));
     let ts_input = ts_package.as_deref().unwrap_or(source);
     let frozen = ts_package.as_ref().map(|package| {
@@ -396,16 +396,13 @@ fn compare_clock_fixture(name: &str, provider: &str, defect: bool) {
         serde_json::from_slice(&fs::read(scratch.0.join("native/rust-backend.json")).unwrap())
             .unwrap();
     if provider != CLOCK_PROVIDER {
-        assert!(metadata.get("providers").is_none());
+        assert!(clock_receipt(&metadata).is_none());
     } else {
-        assert_eq!(metadata["providers"].as_array().unwrap().len(), 1);
+        let clock = clock_receipt(&metadata).unwrap();
+        assert_eq!(clock["provider"], "seseragi/runtime-native#clock");
+        assert_eq!(clock["selection"], "command-line");
         assert_eq!(
-            metadata["providers"][0]["provider"],
-            "seseragi/runtime-native#clock"
-        );
-        assert_eq!(metadata["providers"][0]["selection"], "command-line");
-        assert_eq!(
-            metadata["providers"][0]["supportedOperations"],
+            clock["supportedOperations"],
             serde_json::json!(["std/clock::Clock#now", "std/clock::Clock#sleep"])
         );
     }
@@ -740,11 +737,9 @@ fn root_manifest_selects_a_native_catalog_provider() {
     let metadata: serde_json::Value =
         serde_json::from_slice(&fs::read(output.with_extension("rust-backend.json")).unwrap())
             .unwrap();
-    assert_eq!(
-        metadata["providers"][0]["provider"],
-        "seseragi/runtime-native#clock"
-    );
-    assert_eq!(metadata["providers"][0]["selection"], "explicit");
+    let clock = clock_receipt(&metadata).unwrap();
+    assert_eq!(clock["provider"], "seseragi/runtime-native#clock");
+    assert_eq!(clock["selection"], "explicit");
 }
 
 #[test]
@@ -967,13 +962,22 @@ fn run_transform(
     }
 }
 
+/// The Clock receipt of a native build's metadata (spec 15.62).
+fn clock_receipt(metadata: &serde_json::Value) -> Option<&serde_json::Value> {
+    metadata["providers"]
+        .as_array()?
+        .iter()
+        .find(|receipt| receipt["service"] == "std/clock::Clock")
+}
+
 fn provider_receipt(directory: &Path) {
     let metadata: serde_json::Value =
         serde_json::from_slice(&fs::read(directory.join("native/rust-backend.json")).unwrap())
             .unwrap();
-    let providers = metadata["providers"].as_array().unwrap();
-    assert_eq!(providers.len(), 1);
-    assert_eq!(providers[0]["target"], "native");
+    let providers = std::slice::from_ref(clock_receipt(&metadata).unwrap());
+    assert_eq!(providers[0]["target"], "native-process");
+    assert_eq!(providers[0]["backend"], "rust");
+    assert_eq!(providers[0]["abiMajor"], 1);
     assert_eq!(
         providers[0]["provider"],
         "seseragi/runtime-native#clock-sleep"
@@ -997,6 +1001,37 @@ fn provider_receipt(directory: &Path) {
         serde_json::json!(["std/clock::Clock#sleep"])
     );
     assert!(!providers[0]["traces"].as_array().unwrap().is_empty());
+    // Every other selected service has a receipt in the same form.
+    let filesystem = metadata["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|receipt| receipt["service"] == "std/fs::FileSystem")
+        .unwrap();
+    assert_eq!(filesystem["provider"], "seseragi/runtime-native#filesystem");
+    assert_eq!(filesystem["target"], "native-process");
+    assert_eq!(filesystem["backend"], "rust");
+    assert_eq!(filesystem["abiMajor"], 1);
+    assert_eq!(filesystem["selection"], "toolchain-default");
+    assert_eq!(
+        filesystem["contractVersion"],
+        serde_json::json!({"major":1,"minor":1})
+    );
+    assert_eq!(
+        filesystem["contractDigest"],
+        format!(
+            "{:x}",
+            Sha256::digest(include_bytes!(
+                "../../../examples/spec/artifacts/provider-contract-schema-1/filesystem/contract.json"
+            ))
+        )
+    );
+    assert!(filesystem["supportedOperations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|operation| operation == "std/fs::FileSystem#openRead"));
+    assert!(!filesystem["traces"].as_array().unwrap().is_empty());
 }
 
 #[test]
@@ -1205,7 +1240,10 @@ fn manifest_clock_pins_follow_the_native_catalog_and_conflicts_are_rejected() {
             )
             .unwrap();
             if used {
-                assert_eq!(metadata["providers"][0]["selection"], "command-line");
+                assert_eq!(
+                    clock_receipt(&metadata).unwrap()["selection"],
+                    "command-line"
+                );
             } else {
                 assert!(metadata.get("providers").is_none());
             }

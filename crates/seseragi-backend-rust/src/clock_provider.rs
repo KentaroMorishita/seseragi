@@ -7,6 +7,10 @@ use seseragi_provider::{
 };
 use sha2::{Digest, Sha256};
 
+/// The native target adapter and backend of receipts (spec 15.54, 15.62).
+pub const NATIVE_PROCESS_TARGET: &str = "native-process";
+pub const RUST_BACKEND_FAMILY: &str = "rust";
+pub const RUST_ABI_MAJOR: u64 = 1;
 pub const NATIVE_CLOCK_SLEEP_PROVIDER: &str = "seseragi/runtime-native#clock-sleep";
 pub const NATIVE_CLOCK_PROVIDER: &str = "seseragi/runtime-native#clock";
 const CONTRACT: &str =
@@ -39,6 +43,8 @@ pub enum NativeProviderSelectionOrigin {
     CommandLine,
     /// The root manifest's `[providers]` selected it (spec 15.13, rule 1).
     Explicit,
+    /// The only compatible candidate (spec 15.13, rule 3).
+    Unique,
     /// `run` / `build --target native` chose the toolchain default because
     /// nothing selected a Clock provider (spec 15.13, rule 2).
     ToolchainDefault,
@@ -56,8 +62,11 @@ pub struct RustTargetOptions {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeProviderReceipt {
+    /// The target adapter, `native-process` (spec 15.62).
     pub target: String,
+    /// The backend family, `rust`, and its Runtime ABI major.
     pub backend: String,
+    pub abi_major: u64,
     pub provider: String,
     pub selection: NativeProviderSelectionOrigin,
     pub service: String,
@@ -111,12 +120,9 @@ pub(crate) fn receipt(
     ))?;
     let contract = contract()?;
     Ok(NativeProviderReceipt {
-        target: "native".into(),
-        backend: match provider {
-            NativeClockProvider::BuiltinSleep => "rust-native-sleep-v1",
-            NativeClockProvider::BuiltinClock => "rust-native-clock-v1",
-        }
-        .into(),
+        target: NATIVE_PROCESS_TARGET.into(),
+        backend: RUST_BACKEND_FAMILY.into(),
+        abi_major: RUST_ABI_MAJOR,
         provider: match provider {
             NativeClockProvider::BuiltinSleep => NATIVE_CLOCK_SLEEP_PROVIDER,
             NativeClockProvider::BuiltinClock => NATIVE_CLOCK_PROVIDER,

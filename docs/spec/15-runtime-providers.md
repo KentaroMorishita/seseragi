@@ -890,7 +890,7 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 3が入るまで、nativeで選べるproviderはcatalogの組み込みproviderだけで、provider artifactを持つpackageは
 `SES-RUST-0001`で拒否します。nativeの選択は`seseragi lock update`がlockへ記録し、nativeのbuildは食い違うlockを
 `SES-K0102`で拒否します。lockに記録するのはroot manifestの選択とtoolchain defaultで、一回のbuildの`--provider`による
-上書きは含めません。receiptを15.62の形へ移すことは、まだ実装していません。
+上書きは含めません。build metadataのreceiptも15.62の形で、選んだserviceごとに記録します。
 
 ## 15.51 設計監査結果
 

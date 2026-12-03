@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.63] - 2026-12-03
+
+### Changed
+
+- Native build metadata now records a provider receipt for every service `main` selects, in the spec 15.62 form: target `native-process`, backend family `rust` with `abiMajor`, the provider, the selection origin (`explicit`, `command-line`, `toolchain-default`, or `unique`), the service, its Contract version and digest, the provider's operations, and the requirement traces. The Clock receipt moves to the same form (target `native-process` instead of `native`, backend `rust` instead of `rust-native-clock-v1` / `rust-native-sleep-v1`).
+
 ## [0.62.62] - 2026-12-03
 
 ### Changed

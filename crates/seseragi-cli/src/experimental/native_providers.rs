@@ -350,3 +350,65 @@ fn sort(selections: &mut [seseragi_project::LockProviderSelection]) {
         ))
     });
 }
+
+/// Adds a receipt for every service `main` resolved besides Clock, whose
+/// receipt the emitter records (spec 15.62). Receipts are ordered by service.
+pub(crate) fn add_receipts(
+    metadata: &mut seseragi_backend_rust::RustMetadata,
+    resolution: Option<&ProviderResolution>,
+    explicit: &ExplicitSelections,
+) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let Some(resolution) = resolution else {
+        return Ok(());
+    };
+    let defaults = seseragi_runtime::native_process_provider_configuration()?
+        .context
+        .defaults;
+    for selection in &resolution.selected {
+        if selection.service == CLOCK {
+            continue;
+        }
+        let artifact = seseragi_runtime::native_contract_artifact(&selection.service)
+            .ok_or_else(|| format!("native catalog has no Contract for {}", selection.service))?;
+        let contract = seseragi_driver::ProviderContract::from_json(artifact)
+            .map_err(|error| format!("invalid native {} Contract: {error}", selection.service))?;
+        let origin = explicit.origins.get(&selection.service).copied().unwrap_or(
+            if defaults.get(&selection.service) == Some(&selection.provider) {
+                NativeProviderSelectionOrigin::ToolchainDefault
+            } else {
+                NativeProviderSelectionOrigin::Unique
+            },
+        );
+        metadata
+            .providers
+            .push(seseragi_backend_rust::NativeProviderReceipt {
+                target: seseragi_backend_rust::NATIVE_PROCESS_TARGET.into(),
+                backend: seseragi_backend_rust::RUST_BACKEND_FAMILY.into(),
+                abi_major: seseragi_backend_rust::RUST_ABI_MAJOR,
+                provider: selection.provider.clone(),
+                selection: origin,
+                service: selection.service.clone(),
+                contract_version: selection.provider_contract_version,
+                contract_digest: format!("{:x}", Sha256::digest(artifact.as_bytes())),
+                supported_operations: contract
+                    .operations
+                    .iter()
+                    .map(|operation| operation.identity.clone())
+                    .collect(),
+                traces: selection
+                    .traces
+                    .iter()
+                    .map(|trace| seseragi_backend_rust::SourceSpan {
+                        source: trace.source.clone(),
+                        start: trace.start as usize,
+                        end: trace.end as usize,
+                    })
+                    .collect(),
+            });
+    }
+    metadata
+        .providers
+        .sort_by(|left, right| left.service.cmp(&right.service));
+    Ok(())
+}

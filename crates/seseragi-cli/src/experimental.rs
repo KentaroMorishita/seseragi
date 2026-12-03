@@ -153,7 +153,7 @@ fn compile_native(
                 text: source,
             },
         );
-        let artifact =
+        let mut artifact =
             seseragi_backend_rust::emit_rust_module_with_options(&checked.core_ir, entry, &options)
                 .map_err(|error| {
                     target_error(
@@ -173,6 +173,7 @@ fn compile_native(
             &explicit,
             None,
         )?;
+        native_providers::add_receipts(&mut artifact.metadata, resolution.as_ref(), &explicit)?;
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
@@ -324,7 +325,7 @@ fn compile_project(
             )
         })
         .collect();
-    let artifact = seseragi_backend_rust::emit_rust_project_with_options(
+    let mut artifact = seseragi_backend_rust::emit_rust_project_with_options(
         &modules,
         &checked.entry_module,
         entry,
@@ -346,6 +347,7 @@ fn compile_project(
     }
     .map_err(|error| format!("{}: {error}", error.code()))?;
     native_providers::check_lock(&lockfile, resolution.as_ref(), &explicit)?;
+    native_providers::add_receipts(&mut artifact.metadata, resolution.as_ref(), &explicit)?;
     let source_paths = project
         .modules()
         .map(|(_, module)| fs::canonicalize(module.source_path()).map_err(|e| e.to_string()))
