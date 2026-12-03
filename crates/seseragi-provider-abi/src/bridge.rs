@@ -231,8 +231,19 @@ pub fn start_subscription(
 }
 
 impl Subscription {
-    /// Asks the source for `count` more events.
+    /// Asks the source for `count` more events. Demand is a positive count
+    /// (spec 15.36); none reaches the source after the producer ended or the
+    /// consumer unsubscribed.
     pub fn demand(&self, count: u64) {
+        if count == 0 {
+            return;
+        }
+        {
+            let inner = self.state.inner.lock().unwrap();
+            if inner.ended || inner.unsubscribed {
+                return;
+            }
+        }
         self.registration.demand(count);
     }
 

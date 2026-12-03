@@ -406,3 +406,36 @@ fn dropping_a_live_subscription_detaches_and_closes_the_sink() {
     assert_eq!(detached.load(Ordering::SeqCst), 1);
     assert!(!kept.lock().unwrap().take().unwrap().next(Value::Unit));
 }
+
+#[test]
+fn demand_stops_once_the_subscription_closes() {
+    let demanded = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let (demand, slot) = (Arc::clone(&demanded), Arc::clone(&kept));
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        let demand = Arc::clone(&demand);
+        Ok(Registration::new(
+            move |count| {
+                demand.fetch_add(count as usize, Ordering::SeqCst);
+            },
+            || {},
+        ))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit)
+        .unwrap()
+        .unwrap();
+    subscription.demand(0);
+    subscription.demand(1);
+    kept.lock().unwrap().take().unwrap().complete();
+    subscription.demand(1);
+    assert_eq!(demanded.load(Ordering::SeqCst), 1);
+
+    let mut open = start_subscription(&provider, "events", Value::Unit)
+        .unwrap()
+        .unwrap();
+    open.unsubscribe();
+    open.demand(1);
+    assert_eq!(demanded.load(Ordering::SeqCst), 1);
+    subscription.unsubscribe();
+}
