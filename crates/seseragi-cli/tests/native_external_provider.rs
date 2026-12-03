@@ -464,11 +464,18 @@ fn vendored_crates_are_checked_before_cargo_runs() {
         assert!(text.contains(from), "{}", path.display());
         fs::write(&path, text.replace(from, to)).unwrap();
     };
-    let cases: [(&str, &dyn Fn(&Path)); 5] = [
+    let cases: [(&str, &dyn Fn(&Path)); 6] = [
         ("changed-file", &|package| {
             fs::write(
                 provider(package).join("vendor/fixed-step-1.0.0/src/lib.rs"),
                 "pub const STEP: u64 = 1;\n",
+            )
+            .unwrap();
+        }),
+        ("unlisted-file", &|package| {
+            fs::write(
+                provider(package).join("vendor/fixed-step-1.0.0/src/value.rs"),
+                "1\n",
             )
             .unwrap();
         }),

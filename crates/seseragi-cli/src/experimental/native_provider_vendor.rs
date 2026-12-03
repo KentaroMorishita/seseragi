@@ -327,6 +327,13 @@ fn vendored_digest(directory: &Path, locked: &str) -> Result<String, String> {
         .ok_or(".cargo-checksum.json has no files")?;
     let mut digest = Sha256::new();
     digest.update(locked.as_bytes());
+    // Every file the build copies must be covered, or two crates with
+    // different content could share a digest.
+    for path in crate_files(directory)? {
+        if path != ".cargo-checksum.json" && !files.contains_key(&path) {
+            return Err(format!("{path} is not listed in .cargo-checksum.json"));
+        }
+    }
     let sorted = files.iter().collect::<BTreeMap<_, _>>();
     for (path, expected) in sorted {
         let expected = expected.as_str().ok_or("a file checksum is not a string")?;
@@ -343,6 +350,34 @@ fn vendored_digest(directory: &Path, locked: &str) -> Result<String, String> {
         digest.update(expected.as_bytes());
     }
     Ok(format!("sha256:{:x}", digest.finalize()))
+}
+
+/// The crate's files as `/`-separated relative paths. A symlink is
+/// rejected, since the build would copy what it points to.
+fn crate_files(directory: &Path) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    let mut pending = vec![(directory.to_owned(), String::new())];
+    while let Some((path, prefix)) = pending.pop() {
+        let entries = std::fs::read_dir(&path).map_err(|error| format!("{prefix}: {error}"))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let relative = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            let kind = entry.file_type().map_err(|error| error.to_string())?;
+            if kind.is_symlink() {
+                return Err(format!("{relative} is a symlink"));
+            } else if kind.is_dir() {
+                pending.push((entry.path(), relative));
+            } else {
+                files.push(relative);
+            }
+        }
+    }
+    Ok(files)
 }
 
 /// Merges the vendored crates of the selected providers. A crate that two
@@ -492,5 +527,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         assert!(error.contains("does not match"), "{error}");
         let error = vendored_digest(&vendored.directory, &"1".repeat(64)).unwrap_err();
         assert!(error.contains("package checksum"), "{error}");
+        let vendored = crate_at(&scratch.path().join("b"), "acme/b#clock", "pub fn f() {}\n");
+        std::fs::write(vendored.directory.join("src/value.rs"), "123\n").unwrap();
+        let error = vendored_digest(&vendored.directory, &"0".repeat(64)).unwrap_err();
+        assert!(error.contains("src/value.rs is not listed"), "{error}");
     }
 }
