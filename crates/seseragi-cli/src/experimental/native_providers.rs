@@ -351,8 +351,10 @@ fn sort(selections: &mut [seseragi_project::LockProviderSelection]) {
     });
 }
 
-/// Adds a receipt for every service `main` resolved besides Clock, whose
-/// receipt the emitter records (spec 15.62). Receipts are ordered by service.
+/// Adds a receipt for every service `main` resolved (spec 15.62). The
+/// emitter records the Clock receipt when the program runs a Clock
+/// operation; a Clock that `main` only requires gets one here. Receipts are
+/// ordered by service.
 pub(crate) fn add_receipts(
     metadata: &mut seseragi_backend_rust::RustMetadata,
     resolution: Option<&ProviderResolution>,
@@ -365,8 +367,12 @@ pub(crate) fn add_receipts(
     let defaults = seseragi_runtime::native_process_provider_configuration()?
         .context
         .defaults;
+    let emitted_clock = metadata
+        .providers
+        .iter()
+        .any(|receipt| receipt.service == CLOCK);
     for selection in &resolution.selected {
-        if selection.service == CLOCK {
+        if selection.service == CLOCK && emitted_clock {
             continue;
         }
         let traces = selection
@@ -409,11 +415,18 @@ pub(crate) fn add_receipts(
                 service: selection.service.clone(),
                 contract_version: selection.provider_contract_version,
                 contract_digest: format!("{:x}", Sha256::digest(artifact.as_bytes())),
-                supported_operations: contract
-                    .operations
-                    .iter()
-                    .map(|operation| operation.identity.clone())
-                    .collect(),
+                // The sleep-only Clock provides `sleep` alone.
+                supported_operations: if selection.provider
+                    == seseragi_backend_rust::NATIVE_CLOCK_SLEEP_PROVIDER
+                {
+                    vec![format!("{CLOCK}#sleep")]
+                } else {
+                    contract
+                        .operations
+                        .iter()
+                        .map(|operation| operation.identity.clone())
+                        .collect()
+                },
                 traces,
             });
     }
@@ -454,6 +467,54 @@ mod tests {
                 end: start + 1,
             }],
         }
+    }
+
+    #[test]
+    fn a_required_clock_without_operations_still_has_a_receipt() {
+        let mut clock = selection("clock", 5);
+        clock.service = CLOCK.to_owned();
+        clock.provider = "seseragi/runtime-native#clock".to_owned();
+        clock.provider_contract_version = seseragi_driver::ContractVersion { major: 1, minor: 0 };
+        let resolution = resolution(vec![clock]);
+        let mut metadata = metadata();
+        let explicit = explicit_selections(NativeSelection::ToolchainDefault, None).unwrap();
+        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
+        let [receipt] = metadata.providers.as_slice() else {
+            panic!("{:?}", metadata.providers)
+        };
+        assert_eq!(receipt.service, CLOCK);
+        assert_eq!(
+            receipt.supported_operations,
+            ["std/clock::Clock#now", "std/clock::Clock#sleep"]
+        );
+    }
+
+    fn resolution(selected: Vec<seseragi_driver::ProviderSelectionMetadata>) -> ProviderResolution {
+        ProviderResolution {
+            selected: selected.clone(),
+            lock: seseragi_driver::ProviderLockMetadata {
+                schema: 1,
+                providers: selected.clone(),
+            },
+            build: seseragi_driver::ProviderBuildMetadata {
+                schema: 1,
+                target: "native-process".to_owned(),
+                backend_family: "rust".to_owned(),
+                backend_abi_major: 1,
+                runtime_features: Vec::new(),
+                providers: selected,
+            },
+        }
+    }
+
+    fn metadata() -> seseragi_backend_rust::RustMetadata {
+        serde_json::from_value(serde_json::json!({
+            "schema": 1, "backend": "rust", "stability": "experimental", "abi": "",
+            "module": "", "entry": "main", "edition": "2021", "directCalls": 0,
+            "selfTailCalls": 0, "closedDictionarySites": 0, "entryKind": "effect",
+            "capabilities": []
+        }))
+        .unwrap()
     }
 
     #[test]
