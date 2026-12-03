@@ -8,9 +8,9 @@
     "checked": true
   },
   "designIntent": {
-    "firstView": "深い緑のインライン SVG 背景に公式ロゴと大きな「Code that keeps flowing.」、Playground・Tour・GitHub への主要リンク、Playground と同じ配色のコードカードを並べ、言語の雰囲気と最初の一歩を伝える。",
+    "firstView": "緑の光跡を写した写真を背景に、公式ロゴと大きな「Code that keeps flowing.」、Playground・Tour・GitHub への主要リンク、Playground と同じ配色のコードカードを並べ、言語の雰囲気と最初の一歩を伝える。",
     "layoutRhythm": "ファーストビューから余白の広い 3 つの設計方針、タブで切り替える高密度なコード解説、全幅の川と森の宣言、視線をまとめる締めくくりへ疎密を切り替え、1 ページを一つの流れとして繋ぐ。",
-    "visualIdentity": "深い森と静かな川を描くインライン SVG、ミントとティールの強調色、Playground が配信する公式ロゴ（暗い背景用のロックアップ）で全体を統一し、外部の画像やネットワークの許可に頼らず既定状態のまま意図どおりに描画する。",
+    "visualIdentity": "緑の光跡と森を流れる川の写真をリポジトリ内の画像として使い、ミントとティールの強調色、Playground が配信する公式ロゴ（暗い背景用のロックアップ）で全体を統一する。",
     "interaction": "Readable・Composable・Alive のタブをキーボードやクリックで切り替えると、強調色・見出し・説明文・トークン色分け済みのコードパネルが Signal 経由で同期して切り替わり、主要リンクは新しいタブで開く。",
     "codeStructure": "入口（main）、合成（app）、URL 変換（url）、各セクション部品、タブ状態とトークン描画（chapter）、共通スタイル（ui/styles）の 14 モジュールへ責務を分け、Explorer の構成からページ全体を読み取れるようにする。"
   },

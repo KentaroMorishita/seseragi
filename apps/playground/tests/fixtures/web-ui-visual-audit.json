@@ -93,10 +93,14 @@
     },
     {
       "id": "seseragi-landing-page",
-      "identity": "deep green editorial landing page with self-contained SVG forest, river, brand emblem, and interactive code",
+      "identity": "deep green editorial landing page with repository-owned light-trail and forest-river photography, official brand mark, and interactive code",
       "photoId": null,
+      "repoAssets": [
+        "assets/samples/seseragi-landing-page/hero.jpg",
+        "assets/samples/seseragi-landing-page/river.jpg"
+      ],
       "photoGroup": "seseragi-landing-page",
-      "layoutMarkers": ["svg.svg {", "minHeight: \"100vh\""],
+      "layoutMarkers": ["objectFit: \"cover\"", "minHeight: \"100vh\""],
       "states": ["initial", "composable", "alive"],
       "artifacts": []
     }
