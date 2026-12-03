@@ -90,26 +90,15 @@ pub fn resolve_main_providers(
     plan_entry_providers(typed_hir, input, configuration)
 }
 
-/// Resolves the providers `main` requires in a checked project whose target
-/// does not run the TypeScript planner, such as native (spec 15.54).
-/// `inputs` holds every module of the project, so a standard module the
-/// target lacks is reported wherever it is imported.
-pub fn resolve_project_main_providers(
+/// Resolves the providers `main` requires without the standard module
+/// target check, for a backend whose emitter rejects the standard functions
+/// it cannot run with their own source diagnostics, such as native, where a
+/// browser module imported only for its types still compiles (spec 15.54).
+pub fn resolve_main_service_providers(
     typed_hir: &seseragi_semantics::TypedModule,
-    inputs: &BTreeMap<String, ProjectModuleInput>,
+    input: &ProjectModuleInput,
     configuration: &ProjectProviderConfiguration,
 ) -> Result<ProviderResolution, ProjectProviderDiagnostic> {
-    validate_standard_module_targets(inputs, configuration)?;
-    let Some(input) = inputs.get(&configuration.entry_module) else {
-        return Err(invalid_configuration(
-            configuration,
-            format!(
-                "provider resolution entry module `{}` has no source input",
-                configuration.entry_module
-            ),
-            None,
-        ));
-    };
     plan_entry_providers(typed_hir, input, configuration)
 }
 

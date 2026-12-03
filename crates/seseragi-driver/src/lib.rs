@@ -54,7 +54,7 @@ pub use project_compile::{
     ProjectCompileError, ProjectModuleDiagnostics, ProjectModuleInput,
 };
 pub use provider_plan::{
-    resolve_main_providers, resolve_project_main_providers, ProjectProviderConfiguration,
+    resolve_main_providers, resolve_main_service_providers, ProjectProviderConfiguration,
     ProjectProviderDiagnostic, ProviderDiagnosticDetails,
 };
 pub use provider_requirements::{

@@ -140,9 +140,9 @@ pub(crate) fn target_options(
     })
 }
 
-/// Resolves the providers of `main` when it has readable requirements. An
-/// entry module without an effectful `main`, as an experimental `--entry`
-/// function may have, requires none.
+/// Resolves the providers of `main` when the build's entry is an effectful
+/// `main`. Another experimental `--entry` function is not resolved: its
+/// `--provider` flags go to the emitter as they are.
 pub(crate) fn resolve(
     has_requirements: bool,
     resolve: impl FnOnce() -> Result<ProviderResolution, ProjectProviderDiagnostic>,

@@ -623,6 +623,24 @@ fn manifest_package(scratch: &Scratch, name: &str, providers: &str) -> PathBuf {
 }
 
 #[test]
+fn explicit_entry_other_than_main_keeps_its_command_line_clock() {
+    let scratch = Scratch::new();
+    let source = scratch.0.join("main.ssrg");
+    fs::write(&source, "import * as clock from \"std/clock\"\npub effect fn main -> Unit = succeed ()\npub effect fn probe -> Unit with Clock = do { clock.now (); succeed () }\n").unwrap();
+    let output = scratch.0.join("probe").join("program.rs");
+    fs::create_dir(output.parent().unwrap()).unwrap();
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "emit-rust"])
+            .arg(&source)
+            .args(["--entry", "probe", "--provider", CLOCK_PROVIDER, "--output"])
+            .arg(&output),
+        &scratch.0,
+    ));
+    assert!(output.is_file());
+}
+
+#[test]
 fn root_manifest_selects_a_native_catalog_provider() {
     let scratch = Scratch::new();
     let package = manifest_package(

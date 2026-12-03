@@ -135,10 +135,14 @@ fn compile_native(
             &source,
             "main.rs",
         );
-        let has_requirements =
-            seseragi_driver::main_provider_requirements(&checked.typed_hir).is_ok();
+        let has_requirements = entry == "main"
+            && seseragi_driver::main_provider_requirements(&checked.typed_hir).is_ok();
         let resolution = native_providers::resolve(has_requirements, || {
-            seseragi_driver::resolve_main_providers(&checked.typed_hir, &input, &configuration)
+            seseragi_driver::resolve_main_service_providers(
+                &checked.typed_hir,
+                &input,
+                &configuration,
+            )
         });
         let mut options =
             native_providers::target_options(&explicit, resolution.as_ref().map(Result::as_ref))?;
@@ -286,7 +290,8 @@ fn compile_project(
         .get(&checked.entry_module)
         .ok_or("project compiler did not check its entry module")?
         .typed_hir;
-    let has_requirements = seseragi_driver::main_provider_requirements(entry_hir).is_ok();
+    let has_requirements =
+        entry == "main" && seseragi_driver::main_provider_requirements(entry_hir).is_ok();
     let resolution = native_providers::resolve(has_requirements, || {
         seseragi_driver::resolve_core_local_project_providers(&project, &checked, configuration)
     });
