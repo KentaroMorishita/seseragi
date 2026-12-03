@@ -369,6 +369,24 @@ pub(crate) fn add_receipts(
         if selection.service == CLOCK {
             continue;
         }
+        let traces = selection
+            .traces
+            .iter()
+            .map(|trace| seseragi_backend_rust::SourceSpan {
+                source: trace.source.clone(),
+                start: trace.start as usize,
+                end: trace.end as usize,
+            });
+        // Fields of one service share its single receipt (spec 15.62).
+        if let Some(receipt) = metadata
+            .providers
+            .iter_mut()
+            .find(|receipt| receipt.service == selection.service)
+        {
+            receipt.traces.extend(traces);
+            continue;
+        }
+        let traces = traces.collect();
         let artifact = seseragi_runtime::native_contract_artifact(&selection.service)
             .ok_or_else(|| format!("native catalog has no Contract for {}", selection.service))?;
         let contract = seseragi_driver::ProviderContract::from_json(artifact)
@@ -396,19 +414,91 @@ pub(crate) fn add_receipts(
                     .iter()
                     .map(|operation| operation.identity.clone())
                     .collect(),
-                traces: selection
-                    .traces
-                    .iter()
-                    .map(|trace| seseragi_backend_rust::SourceSpan {
-                        source: trace.source.clone(),
-                        start: trace.start as usize,
-                        end: trace.end as usize,
-                    })
-                    .collect(),
+                traces,
             });
     }
     metadata
         .providers
         .sort_by(|left, right| left.service.cmp(&right.service));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn selection(field: &str, start: u32) -> seseragi_driver::ProviderSelectionMetadata {
+        let version = seseragi_driver::ContractVersion { major: 1, minor: 1 };
+        seseragi_driver::ProviderSelectionMetadata {
+            field: field.to_owned(),
+            service: "std/fs::FileSystem".to_owned(),
+            required_contract_version: version,
+            provider_contract_version: version,
+            provider: "seseragi/runtime-native#filesystem".to_owned(),
+            package_version: "0.0.0".to_owned(),
+            package_source: "toolchain:seseragi/runtime-native@0.0.0".to_owned(),
+            package_digest: "sha256:0".to_owned(),
+            artifact_digest: "sha256:0".to_owned(),
+            backend_family: "rust".to_owned(),
+            backend_abi_major: 1,
+            target: "native-process".to_owned(),
+            entry_module: "seseragi/runtime-native/native-runtime".to_owned(),
+            entry_export: "filesystem_provider".to_owned(),
+            runtime_features: Vec::new(),
+            host_packages: Vec::new(),
+            traces: vec![seseragi_driver::RequirementTrace {
+                package: "acme/app".to_owned(),
+                module: "acme/app::main".to_owned(),
+                source: "src/main.ssrg".to_owned(),
+                start,
+                end: start + 1,
+            }],
+        }
+    }
+
+    #[test]
+    fn fields_of_one_service_share_one_receipt() {
+        let selected = vec![selection("left", 10), selection("right", 20)];
+        let resolution = ProviderResolution {
+            selected: selected.clone(),
+            lock: seseragi_driver::ProviderLockMetadata {
+                schema: 1,
+                providers: selected.clone(),
+            },
+            build: seseragi_driver::ProviderBuildMetadata {
+                schema: 1,
+                target: "native-process".to_owned(),
+                backend_family: "rust".to_owned(),
+                backend_abi_major: 1,
+                runtime_features: Vec::new(),
+                providers: selected,
+            },
+        };
+        let mut metadata: seseragi_backend_rust::RustMetadata =
+            serde_json::from_value(serde_json::json!({
+                "schema": 1, "backend": "rust", "stability": "experimental", "abi": "",
+                "module": "", "entry": "main", "edition": "2021", "directCalls": 0,
+                "selfTailCalls": 0, "closedDictionarySites": 0, "entryKind": "effect",
+                "capabilities": []
+            }))
+            .unwrap();
+        let explicit = explicit_selections(NativeSelection::ToolchainDefault, None).unwrap();
+        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
+        let [receipt] = metadata.providers.as_slice() else {
+            panic!("{:?}", metadata.providers)
+        };
+        assert_eq!(receipt.service, "std/fs::FileSystem");
+        assert_eq!(
+            receipt.selection,
+            NativeProviderSelectionOrigin::ToolchainDefault
+        );
+        assert_eq!(
+            receipt
+                .traces
+                .iter()
+                .map(|trace| trace.start)
+                .collect::<Vec<_>>(),
+            [10, 20]
+        );
+    }
 }
