@@ -90,6 +90,18 @@ pub fn resolve_main_providers(
     plan_entry_providers(typed_hir, input, configuration)
 }
 
+/// Resolves the providers `main` requires without the standard module
+/// target check, for a backend whose emitter rejects the standard functions
+/// it cannot run with their own source diagnostics, such as native, where a
+/// browser module imported only for its types still compiles (spec 15.54).
+pub fn resolve_main_service_providers(
+    typed_hir: &seseragi_semantics::TypedModule,
+    input: &ProjectModuleInput,
+    configuration: &ProjectProviderConfiguration,
+) -> Result<ProviderResolution, ProjectProviderDiagnostic> {
+    plan_entry_providers(typed_hir, input, configuration)
+}
+
 fn plan_entry_providers(
     typed_hir: &seseragi_semantics::TypedModule,
     input: &ProjectModuleInput,

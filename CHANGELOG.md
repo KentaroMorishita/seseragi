@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.61] - 2026-12-03
+
+### Changed
+
+- Native builds now select providers through a native toolchain catalog (spec 15.55): the built-in hosts are `seseragi/runtime-native#…` providers (`backend.family = "rust"`, target `native-process`) and the toolchain defaults, and the root manifest's `[providers]` and `--provider service=identity` go through the same selection rules and `SES-K0201`–`SES-K0208` diagnostics as the TypeScript targets. A selection naming no native catalog provider, such as a TypeScript provider, is `provider.selection-unavailable`; a `--provider` that disagrees with the manifest is rejected. Provider manifests accept the Rust `entry` (`crate`, `export`). The built-in hosts behave as before.
+
 ## [0.62.60] - 2026-12-03
 
 ### Added

@@ -387,6 +387,32 @@ pub(crate) fn compatible_targets(contract: &seseragi_runtime::MainContract) -> V
         .collect()
 }
 
+/// Renders a provider resolution diagnostic (spec 15.14) as one error.
+pub(crate) fn render_provider_diagnostic(
+    diagnostic: &seseragi_driver::ProjectProviderDiagnostic,
+) -> String {
+    let origin = diagnostic.trace.as_ref().map_or_else(String::new, |trace| {
+        format!("\n  at {}:{}..{}", trace.source, trace.start, trace.end)
+    });
+    let compatible = if diagnostic.details.compatible_targets.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n  compatible targets: {}",
+            diagnostic.details.compatible_targets.join(", ")
+        )
+    };
+    let target = diagnostic
+        .details
+        .target
+        .as_ref()
+        .map_or_else(String::new, |target| format!("\n  target: {target}"));
+    format!(
+        "{} {}: {}{}{}{}",
+        diagnostic.code, diagnostic.label, diagnostic.message, origin, target, compatible
+    )
+}
+
 pub(crate) fn render_compile_result<T>(
     project: &seseragi_project::LoadedLocalProject,
     result: Result<T, seseragi_driver::LocalProjectCompileError>,
@@ -427,31 +453,7 @@ pub(crate) fn render_compile_result<T>(
                 return Ok(None);
             }
             if let ProjectCompileError::Provider { diagnostic } = error.error() {
-                let origin = diagnostic.trace.as_ref().map_or_else(String::new, |trace| {
-                    format!("\n  at {}:{}..{}", trace.source, trace.start, trace.end)
-                });
-                let compatible = if diagnostic.details.compatible_targets.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "\n  compatible targets: {}",
-                        diagnostic.details.compatible_targets.join(", ")
-                    )
-                };
-                let target = diagnostic
-                    .details
-                    .target
-                    .as_ref()
-                    .map_or_else(String::new, |target| format!("\n  target: {target}"));
-                return Err(format!(
-                    "{} {}: {}{}{}{}",
-                    diagnostic.code,
-                    diagnostic.label,
-                    diagnostic.message,
-                    origin,
-                    target,
-                    compatible
-                ));
+                return Err(render_provider_diagnostic(diagnostic));
             }
             Err(format!(
                 "project compiler rejected package: {:?}",

@@ -526,7 +526,7 @@ fn selection(
         backend_family: candidate.manifest.backend.family.clone(),
         backend_abi_major: candidate.manifest.backend.abi_major,
         target: context.target.clone(),
-        entry_module: candidate.manifest.entry.module.clone(),
+        entry_module: candidate.manifest.entry_module(),
         entry_export: candidate.manifest.entry.export_name.clone(),
         runtime_features,
         host_packages,

@@ -661,8 +661,10 @@ finalizerのsleepを含むcleanupを完了してから結果を公開する。`f
 `delayed-file-transform` path packageは、待機後のfile変換と取消時の旧output保持を受入にする。
 
 nativeの選択はtarget receiptへoperation範囲とContract digestを記録する。TS用lockのBun Clockを
-nativeへ読み替えない。Clockを使うpackageにtarget共通manifestのClock pinやprovider artifactが
-ある場合は出力前に拒否する。Clock未使用の既存native entryは未使用pinの影響を受けない。
+nativeへ読み替えない。providerの選択は、nativeのtoolchain catalog（仕様15.55）に対して、TSと同じ
+`[providers]`、toolchain default、診断の規則で行う。`--provider`とroot manifestの`[providers]`が同じservice
+に別のidentityを指す場合、dependency packageの`[providers]`、provider artifactは出力前に拒否する。
+manifestがTypeScriptのproviderを指す場合は`provider.selection-unavailable`になる。
 Clock now、他のDuration API、WASMのClock row、一般provider ABIとnative provider lockは未対応。
 
 外部process shutdownのcooperative処理、強制OS abort、race / parallel API、Queue / Stream等は

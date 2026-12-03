@@ -109,6 +109,43 @@ const BROWSER_ENTROPY_MANIFEST: &str = include_str!(
     "../../../examples/spec/artifacts/provider-manifest-schema-1/browser-entropy/provider.json"
 );
 
+const NATIVE_CLOCK_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-clock/provider.json"
+);
+const NATIVE_CLOCK_SLEEP_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-clock-sleep/provider.json"
+);
+const NATIVE_FILESYSTEM_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-filesystem/provider.json"
+);
+const NATIVE_CHILD_PROCESS_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-child-process/provider.json"
+);
+const NATIVE_RANDOM_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-random/provider.json"
+);
+const NATIVE_ENTROPY_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-entropy/provider.json"
+);
+const NATIVE_TIMEZONES_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-timezones/provider.json"
+);
+const NATIVE_HTTP_CLIENT_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-http-client/provider.json"
+);
+const NATIVE_HTTP_SERVER_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-http-server/provider.json"
+);
+const NATIVE_WEBSOCKET_CLIENT_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-websocket-client/provider.json"
+);
+const NATIVE_WEBSOCKET_SERVER_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/native-websocket-server/provider.json"
+);
+
+/// The native target adapter (spec 15.54).
+pub const NATIVE_PROCESS_TARGET: &str = "native-process";
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserProviderSelection {
@@ -182,6 +219,62 @@ pub fn bun_process_provider_configuration() -> Result<ProjectProviderConfigurati
     )
 }
 
+/// Returns the toolchain catalog of the native runtime's built-in hosts
+/// (spec 15.55). Each is the toolchain default for its service, except the
+/// sleep-only Clock, which a build selects explicitly.
+pub fn native_process_provider_configuration() -> Result<ProjectProviderConfiguration, String> {
+    let mut configuration = provider_configuration_for(
+        CatalogBackend {
+            target: NATIVE_PROCESS_TARGET,
+            runtime_package: "native",
+            family: "rust",
+            runtime_features: &[],
+        },
+        [
+            ("clock", CLOCK_CONTRACT, NATIVE_CLOCK_MANIFEST),
+            ("clock-sleep", CLOCK_CONTRACT, NATIVE_CLOCK_SLEEP_MANIFEST),
+            (
+                "filesystem",
+                FILESYSTEM_CONTRACT,
+                NATIVE_FILESYSTEM_MANIFEST,
+            ),
+            (
+                "child-process",
+                CHILD_PROCESS_CONTRACT,
+                NATIVE_CHILD_PROCESS_MANIFEST,
+            ),
+            ("random", RANDOM_CONTRACT, NATIVE_RANDOM_MANIFEST),
+            ("entropy", ENTROPY_CONTRACT, NATIVE_ENTROPY_MANIFEST),
+            ("timezones", TIMEZONES_CONTRACT, NATIVE_TIMEZONES_MANIFEST),
+            (
+                "http-client",
+                HTTP_CLIENT_CONTRACT,
+                NATIVE_HTTP_CLIENT_MANIFEST,
+            ),
+            (
+                "http-server",
+                HTTP_SERVER_CONTRACT,
+                NATIVE_HTTP_SERVER_MANIFEST,
+            ),
+            (
+                "websocket-client",
+                WEBSOCKET_CLIENT_CONTRACT,
+                NATIVE_WEBSOCKET_CLIENT_MANIFEST,
+            ),
+            (
+                "websocket-server",
+                WEBSOCKET_SERVER_CONTRACT,
+                NATIVE_WEBSOCKET_SERVER_MANIFEST,
+            ),
+        ],
+    )?;
+    configuration.context.defaults.insert(
+        "std/clock::Clock".to_owned(),
+        "seseragi/runtime-native#clock".to_owned(),
+    );
+    Ok(configuration)
+}
+
 /// Returns the toolchain-owned provider catalog shared by Web builds and the
 /// Playground browser execution boundary.
 pub fn browser_provider_configuration() -> Result<ProjectProviderConfiguration, String> {
@@ -218,6 +311,34 @@ fn provider_configuration<const N: usize>(
     runtime_package: &str,
     artifacts: [(&str, &str, &str); N],
 ) -> Result<ProjectProviderConfiguration, String> {
+    provider_configuration_for(
+        CatalogBackend {
+            target,
+            runtime_package,
+            family: "typescript",
+            runtime_features: &["foreign.task-load"],
+        },
+        artifacts,
+    )
+}
+
+struct CatalogBackend<'a> {
+    target: &'a str,
+    runtime_package: &'a str,
+    family: &'a str,
+    runtime_features: &'a [&'a str],
+}
+
+fn provider_configuration_for<const N: usize>(
+    backend: CatalogBackend<'_>,
+    artifacts: [(&str, &str, &str); N],
+) -> Result<ProjectProviderConfiguration, String> {
+    let CatalogBackend {
+        target,
+        runtime_package,
+        family,
+        runtime_features,
+    } = backend;
     let package_digest = provider_package_digest(&artifacts);
     let mut contracts = Vec::with_capacity(N);
     let mut candidates = Vec::with_capacity(N);
@@ -263,7 +384,13 @@ fn provider_configuration<const N: usize>(
             host_packages,
         });
         defaults.insert(service, provider);
-        contracts.push(contract);
+        // Two providers of one service share its Contract artifact.
+        if !contracts
+            .iter()
+            .any(|known: &ProviderContract| known.identity == contract.identity)
+        {
+            contracts.push(contract);
+        }
     }
     Ok(ProjectProviderConfiguration {
         entry_module: String::new(),
@@ -271,9 +398,12 @@ fn provider_configuration<const N: usize>(
         candidates,
         context: ProviderResolutionContext {
             target: target.to_owned(),
-            backend_family: "typescript".to_owned(),
+            backend_family: family.to_owned(),
             backend_abi_major: 1,
-            runtime_features: BTreeSet::from(["foreign.task-load".to_owned()]),
+            runtime_features: runtime_features
+                .iter()
+                .map(|feature| (*feature).to_owned())
+                .collect::<BTreeSet<_>>(),
             explicit: BTreeMap::new(),
             defaults,
         },
@@ -300,6 +430,46 @@ fn sha256(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_catalog_lists_the_built_in_hosts_as_rust_defaults() {
+        let configuration = native_process_provider_configuration().unwrap();
+        assert_eq!(configuration.context.target, "native-process");
+        assert_eq!(configuration.context.backend_family, "rust");
+        assert!(configuration.context.runtime_features.is_empty());
+        assert_eq!(configuration.candidates.len(), 11);
+        assert_eq!(configuration.context.defaults.len(), 10);
+        for (service, provider) in [
+            ("std/clock::Clock", "clock"),
+            ("std/fs::FileSystem", "filesystem"),
+            ("std/child-process::ChildProcesses", "child-process"),
+            ("std/random::Random", "random"),
+            ("std/entropy::Entropy", "entropy"),
+            ("std/time::TimeZones", "timezones"),
+            ("std/http::HttpClient", "http-client"),
+            ("std/http/server::HttpServer", "http-server"),
+            ("std/websocket::WebSocketClient", "websocket-client"),
+            ("std/websocket/server::WebSocketServer", "websocket-server"),
+        ] {
+            assert_eq!(
+                configuration
+                    .context
+                    .defaults
+                    .get(service)
+                    .map(String::as_str),
+                Some(format!("seseragi/runtime-native#{provider}").as_str()),
+                "{service}"
+            );
+        }
+        for candidate in &configuration.candidates {
+            assert_eq!(candidate.manifest.backend.family, "rust");
+            assert_eq!(candidate.manifest.targets, ["native-process"]);
+            assert!(candidate
+                .package
+                .source_identity
+                .starts_with("toolchain:seseragi/runtime-native@"));
+        }
+    }
 
     #[test]
     fn bun_process_catalog_includes_clock_http_server_and_filesystem_defaults() {

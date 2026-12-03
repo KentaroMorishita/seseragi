@@ -32,6 +32,10 @@ mod tests {
             "node-child-process",
             "node-filesystem",
             "postgres-pg",
+            "native-clock",
+            "native-clock-sleep",
+            "native-filesystem",
+            "native-timezones",
         ] {
             check_provider_manifest_case(&artifacts.join(case)).unwrap();
         }

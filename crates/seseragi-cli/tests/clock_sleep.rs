@@ -564,7 +564,19 @@ fn clock_now_provider_preflight_preserves_outputs_without_an_admitted_selection(
         let result = bounded(&mut command, &scratch.0);
         assert_eq!(result.status.code(), Some(2), "{result:?}");
         assert!(result.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&result.stderr).contains("SES-RUST-0001"));
+        // A TypeScript provider is not in the native catalog (SES-K0208);
+        // the sleep-only Clock cannot run `now` (SES-RUST-0001).
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            stderr.contains(
+                if provider.is_some_and(|value| value.contains("runtime-bun")) {
+                    "SES-K0208"
+                } else {
+                    "SES-RUST-0001"
+                }
+            ),
+            "{stderr}"
+        );
         assert!(!output.parent().unwrap().exists());
     }
 }
@@ -605,6 +617,127 @@ fn now_only_package_rejects_manifest_clock_pins_before_publishing_outputs() {
     for (name, bytes) in frozen {
         assert_eq!(fs::read(package.join(name)).unwrap(), bytes, "{name}");
     }
+}
+
+fn manifest_package(scratch: &Scratch, name: &str, providers: &str) -> PathBuf {
+    let package = scratch.0.join(name);
+    fs::create_dir_all(package.join("src")).unwrap();
+    fs::write(package.join("src/main.ssrg"), "import * as clock from \"std/clock\"\npub effect fn main -> Unit with Clock = do { clock.now (); succeed () }\n").unwrap();
+    fs::write(
+        package.join("seseragi.toml"),
+        format!(
+            "[package]\nname = \"acceptance/{name}\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n[run]\nentry = \"main\"\ntarget = \"process\"\n[providers]\n{providers}"
+        ),
+    )
+    .unwrap();
+    lock(&package, &scratch.0);
+    package
+}
+
+#[test]
+fn explicit_entry_other_than_main_keeps_its_command_line_clock() {
+    let scratch = Scratch::new();
+    let source = scratch.0.join("main.ssrg");
+    fs::write(&source, "import * as clock from \"std/clock\"\npub effect fn main -> Unit = succeed ()\npub effect fn probe -> Unit with Clock = do { clock.now (); succeed () }\n").unwrap();
+    let output = scratch.0.join("probe").join("program.rs");
+    fs::create_dir(output.parent().unwrap()).unwrap();
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "emit-rust"])
+            .arg(&source)
+            .args(["--entry", "probe", "--provider", CLOCK_PROVIDER, "--output"])
+            .arg(&output),
+        &scratch.0,
+    ));
+    assert!(output.is_file());
+}
+
+#[test]
+fn explicit_clock_reaches_a_helper_that_main_does_not_require() {
+    let scratch = Scratch::new();
+    let source = scratch.0.join("main.ssrg");
+    fs::write(&source, "import * as clock from \"std/clock\"\npub effect fn main -> Unit = succeed ()\neffect fn helper -> Unit with Clock = do { clock.now (); succeed () }\n").unwrap();
+    let output = scratch.0.join("helper").join("program.rs");
+    fs::create_dir(output.parent().unwrap()).unwrap();
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "emit-rust"])
+            .arg(&source)
+            .args(["--entry", "main", "--provider", CLOCK_PROVIDER, "--output"])
+            .arg(&output),
+        &scratch.0,
+    ));
+    assert!(output.is_file());
+}
+
+#[test]
+fn root_manifest_selects_a_native_catalog_provider() {
+    let scratch = Scratch::new();
+    let package = manifest_package(
+        &scratch,
+        "native-manifest-clock",
+        "\"std/clock::Clock\" = \"seseragi/runtime-native#clock\"\n\"std/fs::FileSystem\" = \"seseragi/runtime-native#filesystem\"\n",
+    );
+    let output = scratch.0.join("selected").join("program.rs");
+    fs::create_dir(output.parent().unwrap()).unwrap();
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "emit-rust"])
+            .arg(&package)
+            .args(["--entry", "main", "--output"])
+            .arg(&output),
+        &scratch.0,
+    ));
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(output.with_extension("rust-backend.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        metadata["providers"][0]["provider"],
+        "seseragi/runtime-native#clock"
+    );
+    assert_eq!(metadata["providers"][0]["selection"], "explicit");
+}
+
+#[test]
+fn root_manifest_typescript_provider_is_not_a_native_candidate() {
+    let scratch = Scratch::new();
+    let package = manifest_package(
+        &scratch,
+        "native-manifest-bun-clock",
+        "\"std/clock::Clock\" = \"seseragi/runtime-bun#clock\"\n",
+    );
+    let output = scratch.0.join("rejected").join("program.rs");
+    let result = bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "emit-rust"])
+            .arg(&package)
+            .args(["--entry", "main", "--provider", CLOCK_PROVIDER, "--output"])
+            .arg(&output),
+        &scratch.0,
+    );
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        error.contains("conflicts with the manifest provider selection"),
+        "{error}"
+    );
+
+    let destination = scratch.0.join("native-build");
+    let result = bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["build", "--target", "native"])
+            .arg(&package)
+            .arg("--out-dir")
+            .arg(&destination),
+        &scratch.0,
+    );
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        error.contains("SES-K0208") && error.contains("seseragi/runtime-bun#clock"),
+        "{error}"
+    );
+    assert!(!destination.exists());
 }
 
 fn run_transform(
@@ -967,7 +1100,7 @@ fn provider_preflight_never_publishes_implicit_or_javascript_clock_selection() {
 }
 
 #[test]
-fn unused_clock_pin_keeps_existing_non_clock_entry_while_used_clock_pin_is_rejected() {
+fn manifest_clock_pins_follow_the_native_catalog_and_conflicts_are_rejected() {
     let scratch = Scratch::new();
     for (case, body, accepted, identity) in [
         (
@@ -983,10 +1116,12 @@ fn unused_clock_pin_keeps_existing_non_clock_entry_while_used_clock_pin_is_rejec
             true,
             "seseragi/runtime-native#clock-sleep",
         ),
+        // The command line and the manifest agree, so the native catalog
+        // selection is admitted (spec 15.55).
         (
             "used-native-pin",
             ORIGINAL,
-            false,
+            true,
             "seseragi/runtime-native#clock-sleep",
         ),
     ] {
@@ -1008,7 +1143,8 @@ fn unused_clock_pin_keeps_existing_non_clock_entry_while_used_clock_pin_is_rejec
             .arg(&package)
             .args(["--entry", "main", "--output"])
             .arg(&output);
-        if !accepted {
+        let used = body == ORIGINAL;
+        if used {
             command.args(["--provider", PROVIDER]);
         }
         let result = bounded(&mut command, &scratch.0);
@@ -1019,7 +1155,11 @@ fn unused_clock_pin_keeps_existing_non_clock_entry_while_used_clock_pin_is_rejec
                 &fs::read(output.with_extension("rust-backend.json")).unwrap(),
             )
             .unwrap();
-            assert!(metadata.get("providers").is_none());
+            if used {
+                assert_eq!(metadata["providers"][0]["selection"], "command-line");
+            } else {
+                assert!(metadata.get("providers").is_none());
+            }
         } else {
             assert!(result.stdout.is_empty());
             assert!(!output.parent().unwrap().exists());
@@ -1107,7 +1247,8 @@ fn unused_clock_pin_keeps_existing_non_clock_entry_while_used_clock_pin_is_rejec
         assert!(
             error.contains("SES-RUST-0001")
                 && error.contains("seseragi.toml:")
-                && error.contains("provider artifacts and dependency provider selections"),
+                && (error.contains("provider artifacts")
+                    || error.contains("dependency package cannot select")),
             "{case}: {error}"
         );
         for (path, bytes) in frozen {

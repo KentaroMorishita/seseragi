@@ -233,8 +233,8 @@ fn file_transform_runs_from_source_and_path_package_with_typed_failures() {
             }
         }
     }
-    // The native host implementation cannot execute a JavaScript provider.
-    // Reject a package selection instead of silently using another provider.
+    // The native catalog has no such provider. Reject the selection instead
+    // of silently using another provider.
     let manifest = package.join("seseragi.toml");
     let text = fs::read_to_string(&manifest).unwrap()
         + "\n[providers]\n\"std/fs::FileSystem\"=\"custom/storage#filesystem\"\n";
@@ -264,9 +264,9 @@ fn file_transform_runs_from_source_and_path_package_with_typed_failures() {
             .output()
             .unwrap();
         assert_eq!(result.status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&result.stderr).contains("SES-RUST-0001"));
-        assert!(String::from_utf8_lossy(&result.stderr)
-            .contains("native filesystem provider selection"));
+        // The selection names no provider of the native catalog (spec 15.55).
+        assert!(String::from_utf8_lossy(&result.stderr).contains("SES-K0208"));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("custom/storage#filesystem"));
         assert!(!out.exists());
     }
 }

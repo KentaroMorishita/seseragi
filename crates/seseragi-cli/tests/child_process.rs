@@ -440,10 +440,11 @@ fn native_child_provider_pins_are_rejected_before_building() {
         directory,
     );
     assert!(!refused.status.success());
+    // A TypeScript provider is not a candidate of the native catalog
+    // (spec 15.54), so the explicit selection is unavailable there.
+    let stderr = String::from_utf8_lossy(&refused.stderr);
     assert!(
-        String::from_utf8_lossy(&refused.stderr).contains(
-            "unsupported native ChildProcesses provider selection/artifact configuration"
-        ),
+        stderr.contains("SES-K0208") && stderr.contains("seseragi/runtime-bun#child-process"),
         "{refused:?}"
     );
     assert!(!output.exists());
