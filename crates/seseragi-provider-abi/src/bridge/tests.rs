@@ -240,3 +240,60 @@ fn handles_go_back_only_to_their_owner() {
         );
     }
 }
+
+#[test]
+fn unsubscribing_after_the_producer_ended_keeps_its_terminal() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit)
+        .unwrap()
+        .unwrap();
+    let sink = kept.lock().unwrap().take().unwrap();
+    sink.next(Value::Int(1));
+    sink.failure(Value::String("closed".into()));
+    subscription.unsubscribe();
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::Int(1)))
+    ));
+    assert!(matches!(subscription.next(), Some(Event::Failure(_))));
+    assert!(subscription.next().is_none());
+
+    // Before the producer ends, unsubscribing discards what was queued.
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit)
+        .unwrap()
+        .unwrap();
+    let sink = kept.lock().unwrap().take().unwrap();
+    sink.next(Value::Int(1));
+    subscription.unsubscribe();
+    assert!(subscription.next().is_none());
+    assert!(!sink.complete());
+    assert_eq!(subscription.late_events(), 1);
+}
+
+#[test]
+fn a_sink_kept_by_a_failed_registration_is_closed() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("partial", move |_, sink| {
+        sink.next(Value::Unit);
+        *slot.lock().unwrap() = Some(sink);
+        Err(ProviderError::new("host refused"))
+    });
+    assert!(start_subscription(&provider, "partial", Value::Unit)
+        .unwrap()
+        .is_err());
+    let sink = kept.lock().unwrap().take().unwrap();
+    assert!(!sink.next(Value::Unit));
+    assert!(!sink.complete());
+}

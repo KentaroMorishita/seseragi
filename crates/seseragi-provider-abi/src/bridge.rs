@@ -199,20 +199,25 @@ pub fn start_subscription(
     let sink = Sink {
         state: Arc::clone(&state),
     };
-    Ok(
-        match catch_unwind(AssertUnwindSafe(|| handler(input, sink))) {
-            Ok(Ok(registration)) => Ok(Subscription {
+    let defect = match catch_unwind(AssertUnwindSafe(|| handler(input, sink))) {
+        Ok(Ok(registration)) => {
+            return Ok(Ok(Subscription {
                 state,
                 registration,
-            }),
-            Ok(Err(error)) => Err(Defect::provider_error(error)),
-            Err(payload) => Err(Defect {
-                stage: Stage::Call,
-                message: "the provider panicked".to_owned(),
-                cause: Some(panic_text(payload).into()),
-            }),
+            }))
+        }
+        Ok(Err(error)) => Defect::provider_error(error),
+        Err(payload) => Defect {
+            stage: Stage::Call,
+            message: "the provider panicked".to_owned(),
+            cause: Some(panic_text(payload).into()),
         },
-    )
+    };
+    // A sink the handler kept stays closed: its later events are late.
+    let mut inner = state.inner.lock().unwrap();
+    inner.unsubscribed = true;
+    inner.queue.clear();
+    Ok(Err(defect))
 }
 
 impl Subscription {
@@ -241,8 +246,9 @@ impl Subscription {
         }
     }
 
-    /// Detaches from the host once and discards queued events. Later events
-    /// are late.
+    /// Detaches from the host once. Before the producer ended, it discards
+    /// queued events and later events are late. After the producer ended,
+    /// the committed terminal and the values before it stay (spec 15.38).
     pub fn unsubscribe(&mut self) {
         {
             let mut inner = self.state.inner.lock().unwrap();
@@ -250,7 +256,9 @@ impl Subscription {
                 return;
             }
             inner.unsubscribed = true;
-            inner.queue.clear();
+            if !inner.ended {
+                inner.queue.clear();
+            }
             self.state.ready.notify_all();
         }
         self.registration.unsubscribe();
