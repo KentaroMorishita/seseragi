@@ -138,6 +138,16 @@ fn provider_crates_are_checked_before_cargo_runs() {
             "seseragi-provider-abi = \"1\"\nitoa = \"1\"",
             "SES-K0206",
         ),
+        (
+            "abi-by-path",
+            "seseragi-provider-abi = { version = \"1\", path = \"../abi\" }",
+            "SES-K0205",
+        ),
+        (
+            "target-dependency",
+            "seseragi-provider-abi = \"1\"\n\n[target.'cfg(any(unix, windows))'.dependencies]\nitoa = \"1\"",
+            "SES-K0206",
+        ),
     ] {
         let scratch = tempfile::tempdir().unwrap();
         let package = fixture(scratch.path());
@@ -171,5 +181,78 @@ fn a_rust_provider_of_another_service_is_not_called_yet() {
     assert!(
         stderr.contains("SES-RUST-0001") && stderr.contains("std/random::Random"),
         "{stderr}"
+    );
+}
+
+#[test]
+fn a_provider_package_named_by_two_dependency_keys_is_one_candidate() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let manifest = package.join("seseragi.toml");
+    let text = fs::read_to_string(&manifest).unwrap().replace(
+        "clock = { package = \"acceptance/fixed-clock\", path = \"vendor/fixed-clock\" }",
+        "clock = { package = \"acceptance/fixed-clock\", path = \"vendor/fixed-clock\" }\nalias = { package = \"acceptance/fixed-clock\", path = \"vendor/fixed-clock\" }",
+    );
+    fs::write(&manifest, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+}
+
+#[test]
+fn an_experimental_entry_checks_the_external_provider_too() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let artifact = package.join("vendor/fixed-clock/providers/clock.json");
+    let text = fs::read_to_string(&artifact)
+        .unwrap()
+        .replace("\"abiMajor\": 1", "\"abiMajor\": 2");
+    fs::write(&artifact, text).unwrap();
+    let main = package.join("src/main.ssrg");
+    let source = fs::read_to_string(&main).unwrap()
+        + "\npub effect fn probe -> Unit with Clock = do { clock.now (); succeed () }\n";
+    fs::write(&main, source).unwrap();
+    lock(&package);
+    let output = package.join("probe").join("program.rs");
+    fs::create_dir(output.parent().unwrap()).unwrap();
+    let result = bounded(
+        cli()
+            .args(["experimental", "emit-rust"])
+            .arg(&package)
+            .args([
+                "--entry",
+                "probe",
+                "--provider",
+                "std/clock::Clock=acceptance/fixed-clock#clock",
+                "--output",
+            ])
+            .arg(&output),
+        &package,
+    );
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("SES-K0205"), "{stderr}");
+    assert!(!output.exists());
+}
+
+#[test]
+fn the_program_supervises_a_provider_until_its_handler_returns() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let library = package.join(PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            let nanoseconds = NEXT.fetch_add(STEP, Ordering::SeqCst);\n            Completion::Done(Ok(Outcome::Success(Value::record([\n                (\"seconds\", Value::Int((nanoseconds / 1_000_000_000) as i64)),\n                (\"nanoseconds\", Value::Int((nanoseconds % 1_000_000_000) as i64)),\n            ]))))",
+        "            let nanoseconds = NEXT.fetch_add(STEP, Ordering::SeqCst);\n            let completer = call.completer().unwrap();\n            completer.complete(Ok(Outcome::Success(Value::record([\n                (\"seconds\", Value::Int((nanoseconds / 1_000_000_000) as i64)),\n                (\"nanoseconds\", Value::Int((nanoseconds % 1_000_000_000) as i64)),\n            ]))));\n            std::thread::sleep(std::time::Duration::from_millis(100));\n            eprintln!(\"cleanup after now\");\n            Completion::Pending",
+    ).replace(".one_shot(\"now\", |_, _| {", ".one_shot(\"now\", |_, call| {");
+    assert!(text.contains("cleanup after now"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "1500000000\n");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stderr)
+            .matches("cleanup after now")
+            .count(),
+        2
     );
 }

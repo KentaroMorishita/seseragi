@@ -64,6 +64,9 @@ impl ExplicitSelections {
     /// provider crate.
     fn clock_provider(&self, identity: &str) -> Result<NativeClockProvider, String> {
         if let Some(external) = self.external(identity) {
+            // Resolution checks this for `main`; an experimental `--entry`
+            // that skips resolution needs the same check (spec 15.12).
+            compatible(&external.candidate)?;
             return Ok(NativeClockProvider::External(
                 seseragi_backend_rust::NativeExternalProvider {
                     identity: identity.to_owned(),
@@ -162,6 +165,63 @@ pub(crate) fn configuration(
     Ok(configuration)
 }
 
+/// The compatibility filter of spec 15.12 for an external candidate on the
+/// native target, in its diagnostic order.
+fn compatible(candidate: &seseragi_driver::ProviderCandidate) -> Result<(), String> {
+    let manifest = &candidate.manifest;
+    let reject = |code: &str, label: &str, reason: String| {
+        Err(format!(
+            "SES-{code} {label}: {} for {}: {reason}\n  target: native-process",
+            manifest.identity, manifest.service
+        ))
+    };
+    if !manifest
+        .targets
+        .iter()
+        .any(|target| target == seseragi_runtime::NATIVE_PROCESS_TARGET)
+    {
+        return reject(
+            "K0203",
+            "provider.target-mismatch",
+            "it does not target native-process".into(),
+        );
+    }
+    let required = candidate.contract.version;
+    if manifest.contract_version.major != required.major
+        || manifest.contract_version.minor < required.minor
+    {
+        return reject(
+            "K0204",
+            "provider.contract-mismatch",
+            format!(
+                "it implements Contract {}.{}, but {}.{} is required",
+                manifest.contract_version.major,
+                manifest.contract_version.minor,
+                required.major,
+                required.minor
+            ),
+        );
+    }
+    if manifest.backend.family != "rust" || manifest.backend.abi_major != 1 {
+        return reject(
+            "K0205",
+            "provider.abi-mismatch",
+            format!(
+                "it uses backend {} ABI {}, but native uses rust ABI 1",
+                manifest.backend.family, manifest.backend.abi_major
+            ),
+        );
+    }
+    if let Some(feature) = manifest.requires.runtime_features.first() {
+        return reject(
+            "K0206",
+            "provider.runtime-feature-mismatch",
+            format!("the native runtime has no feature {feature}"),
+        );
+    }
+    Ok(())
+}
+
 fn in_catalog(
     configuration: &seseragi_driver::ProjectProviderConfiguration,
     service: &str,
@@ -198,7 +258,10 @@ pub(crate) fn target_options(
         .providers
         .get(CLOCK)
         .map(String::as_str)
-        .filter(|identity| explicit.clock_provider(identity).is_ok());
+        .filter(|identity| {
+            explicit.external(identity).is_some()
+                || NativeClockProvider::from_identity(identity).is_ok()
+        });
     let origin = explicit.origins.get(CLOCK).copied();
     let (provider, origin) = match (resolved.or(explicit_clock), origin) {
         (Some(provider), Some(origin)) if explicit_clock == Some(provider) => {

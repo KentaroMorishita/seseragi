@@ -31,12 +31,16 @@ pub(crate) fn load(
     lock: &[seseragi_project::LockPackage],
 ) -> Result<Vec<ExternalProvider>, String> {
     let packages = project.packages();
+    // A package that two dependency keys name is one candidate.
     let direct = packages
         .graph()
         .dependencies_for(packages.root())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(_, identity)| identity)
+        .collect::<std::collections::BTreeSet<_>>();
     let mut providers = Vec::new();
-    for (_, identity) in direct {
+    for identity in direct {
         let Some(package) = packages.package(&identity) else {
             continue;
         };
@@ -137,6 +141,17 @@ fn check_crate(directory: &Path, identity: &str) -> Result<(String, String), Str
     let abi = dependencies
         .get("seseragi-provider-abi")
         .ok_or_else(|| abi_mismatch("does not depend on seseragi-provider-abi"))?;
+    // Only a version requirement, which resolves to the toolchain's copy; a
+    // path, git, or other registry would build a second, different crate.
+    if abi.as_table().is_some_and(|table| {
+        table
+            .keys()
+            .any(|key| !["version", "default-features", "features"].contains(&key.as_str()))
+    }) {
+        return Err(abi_mismatch(
+            "must depend on seseragi-provider-abi by version only",
+        ));
+    }
     let requirement = abi
         .as_str()
         .or_else(|| abi.get("version").and_then(toml::Value::as_str))
@@ -148,29 +163,40 @@ fn check_crate(directory: &Path, identity: &str) -> Result<(String, String), Str
             "requires seseragi-provider-abi {requirement}, but the toolchain provides ABI major 1"
         )));
     }
-    for table in ["dependencies", "build-dependencies"] {
-        let names = manifest
-            .get(table)
-            .and_then(toml::Value::as_table)
-            .map(|dependencies| {
-                dependencies
-                    .keys()
-                    .filter(|name| *name != "seseragi-provider-abi")
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        if let Some(name) = names.first() {
-            if name.starts_with("seseragi") {
-                return Err(abi_mismatch(&format!(
-                    "depends on the internal crate {name}; a provider crate depends only on seseragi-provider-abi"
-                )));
+    // Every other dependency table counts too, including target-specific
+    // ones; only the top-level `[dependencies]` names the ABI crate.
+    let mut tables = vec![(dependencies.clone(), true)];
+    if let Some(table) = manifest
+        .get("build-dependencies")
+        .and_then(toml::Value::as_table)
+    {
+        tables.push((table.clone(), false));
+    }
+    if let Some(targets) = manifest.get("target").and_then(toml::Value::as_table) {
+        for target in targets.values() {
+            for name in ["dependencies", "build-dependencies"] {
+                if let Some(table) = target.get(name).and_then(toml::Value::as_table) {
+                    tables.push((table.clone(), false));
+                }
             }
-            return Err(format!(
-                "{}: SES-K0206 provider.runtime-feature-mismatch: {identity} depends on {name}; this toolchain does not build vendored provider dependencies yet\n  target: native-process",
-                manifest_path.display()
-            ));
         }
+    }
+    for (table, admits_abi) in tables {
+        let Some(name) = table
+            .keys()
+            .find(|name| !(admits_abi && *name == "seseragi-provider-abi"))
+        else {
+            continue;
+        };
+        if name.starts_with("seseragi") {
+            return Err(abi_mismatch(&format!(
+                "depends on {name} outside its [dependencies] entry on seseragi-provider-abi"
+            )));
+        }
+        return Err(format!(
+            "{}: SES-K0206 provider.runtime-feature-mismatch: {identity} depends on {name}; this toolchain does not build vendored provider dependencies yet\n  target: native-process",
+            manifest_path.display()
+        ));
     }
     Ok((package, library))
 }

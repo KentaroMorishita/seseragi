@@ -78,7 +78,7 @@ mod __ssrg_external_clock {
 
     struct Task {
         operation: &'static str,
-        pending: PendingCall,
+        pending: std::sync::Arc<PendingCall>,
         outcome: Option<CallOutcome>,
         cancelled: bool,
     }
@@ -88,19 +88,19 @@ mod __ssrg_external_clock {
             if self.outcome.is_none() {
                 self.outcome = self.pending.try_outcome();
             }
-            let outcome = self.outcome.as_ref()?;
-            // After cancellation the program supervises the provider until it
-            // settles (spec 15.27); late defects are notes.
-            if self.cancelled || matches!(outcome, CallOutcome::Cancelled) {
-                if !self.pending.is_settled() {
-                    return None;
-                }
-                for late in self.pending.take_late_defects() {
-                    eprintln!(
-                        "native provider: late defect from {IDENTITY} std/clock::Clock#{}: {}",
-                        self.operation, late.message
-                    );
-                }
+            self.outcome.as_ref()?;
+            // The program supervises the provider until it settles, after a
+            // result as after cancellation (spec 15.27): its handler returned,
+            // its completer finished, and no cancellation hook runs. Late
+            // defects are notes.
+            if !self.pending.is_settled() {
+                return None;
+            }
+            for late in self.pending.take_late_defects() {
+                eprintln!(
+                    "native provider: late defect from {IDENTITY} std/clock::Clock#{}: {}",
+                    self.operation, late.message
+                );
             }
             Some(match self.outcome.take()? {
                 CallOutcome::Cancelled => Err(NativeExit::Cancelled),
@@ -126,8 +126,17 @@ mod __ssrg_external_clock {
         }
 
         fn cancel(&mut self) {
+            // A cancellation hook is provider code that may block, so it runs
+            // off the scheduler's thread; the waker reports its progress.
             self.cancelled = true;
-            self.pending.cancel();
+            let pending = std::sync::Arc::clone(&self.pending);
+            if std::thread::Builder::new()
+                .name("seseragi-provider-cancel".into())
+                .spawn(move || pending.cancel())
+                .is_err()
+            {
+                self.pending.cancel();
+            }
         }
     }
 
@@ -148,7 +157,7 @@ mod __ssrg_external_clock {
             .map_err(|error| defect(operation, "call", error))?;
         Ok(Box::new(Task {
             operation,
-            pending,
+            pending: std::sync::Arc::new(pending),
             outcome: None,
             cancelled: false,
         }))
