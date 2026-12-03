@@ -310,3 +310,39 @@ fn a_panic_wins_over_the_completer_its_unwind_drops() {
     assert_eq!(defect.message, "the provider panicked");
     assert_eq!(defect.cause.unwrap().to_string(), "held a completer");
 }
+
+#[test]
+fn a_panic_keeps_its_payload_as_the_cause() {
+    let provider = Provider::new().one_shot("typed", |_, _| std::panic::panic_any(42_u16));
+    let CallOutcome::Defect(defect) = outcome(&provider, "typed") else {
+        panic!()
+    };
+    let cause = defect.cause.unwrap();
+    let cause = cause.downcast_ref::<PanicCause>().unwrap();
+    assert_eq!(
+        cause.take_payload().unwrap().downcast_ref::<u16>(),
+        Some(&42)
+    );
+}
+
+#[test]
+fn a_late_defect_after_cancellation_stays_as_a_note() {
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("slow", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        Completion::Pending
+    });
+    let call = start_call(&provider, "slow", Value::Unit).unwrap();
+    call.cancel();
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Err(ProviderError::new("host failed late")));
+    assert!(matches!(call.try_outcome(), Some(CallOutcome::Cancelled)));
+    let late = call.take_late_defects();
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0].message, "host failed late");
+    assert!(call.take_late_defects().is_empty());
+}

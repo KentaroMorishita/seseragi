@@ -139,7 +139,7 @@ pub(crate) enum Slot {
     Completed(Result<Outcome, ProviderError>),
     Dropped,
     PendingWithoutCompleter,
-    Panicked(String),
+    Panicked(PanicCause),
     Cancelled,
     /// The bridge took the outcome; later completions are protocol defects.
     Taken,
@@ -158,7 +158,57 @@ pub(crate) struct CallState {
     /// A resource handle that succeeded after cancellation, which the bridge
     /// releases before discarding it (spec 15.27).
     pub(crate) late_handle: Mutex<Option<HandleToken>>,
+    /// Defects that arrived after cancellation won.
+    pub(crate) late_defects: Mutex<Vec<LateDefect>>,
 }
+
+pub(crate) enum LateDefect {
+    Error(ProviderError),
+    Panic(PanicCause),
+}
+
+/// The payload of a provider panic, kept as the defect's cause (spec 15.58).
+/// Its message is the payload's text when it is a string.
+pub struct PanicCause {
+    message: String,
+    payload: Mutex<Option<Box<dyn std::any::Any + Send>>>,
+}
+
+impl PanicCause {
+    pub(crate) fn new(payload: Box<dyn std::any::Any + Send>) -> Self {
+        let message = payload
+            .downcast_ref::<&str>()
+            .map(|text| (*text).to_owned())
+            .or_else(|| payload.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic with a non-text payload".to_owned());
+        Self {
+            message,
+            payload: Mutex::new(Some(payload)),
+        }
+    }
+
+    /// Takes the original payload, as `std::panic::catch_unwind` gave it.
+    pub fn take_payload(&self) -> Option<Box<dyn std::any::Any + Send>> {
+        self.payload.lock().unwrap().take()
+    }
+}
+
+impl std::fmt::Debug for PanicCause {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PanicCause")
+            .field("message", &self.message)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Display for PanicCause {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for PanicCause {}
 
 pub(crate) struct SlotCell(pub(crate) Slot);
 
@@ -180,6 +230,20 @@ impl CallState {
             (Slot::Cancelled, Slot::Completed(Ok(Outcome::Success(Value::Handle(handle))))) => {
                 *self.late_handle.lock().unwrap() = Some(handle);
             }
+            // A late defect does not change the cancellation, but stays as a
+            // diagnostic note (spec 15.27).
+            (Slot::Cancelled, Slot::Completed(Err(error))) => {
+                self.late_defects
+                    .lock()
+                    .unwrap()
+                    .push(LateDefect::Error(error));
+            }
+            (Slot::Cancelled, Slot::Panicked(cause)) => {
+                self.late_defects
+                    .lock()
+                    .unwrap()
+                    .push(LateDefect::Panic(cause));
+            }
             (_, Slot::Completed(_)) => {
                 if !matches!(slot.0, Slot::Cancelled) {
                     self.extra_completions.fetch_add(1, Ordering::SeqCst);
@@ -191,11 +255,14 @@ impl CallState {
 
     /// Commits a panic the bridge caught from the handler. It wins over a
     /// completer the same unwind dropped, so the panic stays the cause.
-    pub(crate) fn commit_panic(&self, message: String) {
+    pub(crate) fn commit_panic(&self, cause: PanicCause) {
         let mut slot = self.slot.lock().unwrap();
         if matches!(slot.0, Slot::Empty | Slot::Dropped) {
-            slot.0 = Slot::Panicked(message);
+            slot.0 = Slot::Panicked(cause);
             self.ready.notify_all();
+        } else {
+            drop(slot);
+            self.commit(Slot::Panicked(cause));
         }
     }
 

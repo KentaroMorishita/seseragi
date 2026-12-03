@@ -6,7 +6,8 @@
 //! Contract's logical types is the runtime's part, so a result-stage defect
 //! comes from there.
 
-use crate::call::{CallState, Slot};
+pub use crate::call::PanicCause;
+use crate::call::{CallState, LateDefect, Slot};
 use crate::provider::Handler;
 use crate::subscription::{Event, SinkState};
 use crate::{
@@ -41,6 +42,14 @@ impl Defect {
             stage: Stage::Call,
             message: message.into(),
             cause: None,
+        }
+    }
+
+    fn panic(cause: PanicCause) -> Self {
+        Self {
+            stage: Stage::Call,
+            message: "the provider panicked".to_owned(),
+            cause: Some(Box::new(cause)),
         }
     }
 
@@ -97,7 +106,7 @@ pub fn start_call(
                 state.commit(Slot::PendingWithoutCompleter);
             }
         }
-        Err(payload) => state.commit_panic(panic_text(payload)),
+        Err(payload) => state.commit_panic(PanicCause::new(payload)),
     }
     Ok(PendingCall { state })
 }
@@ -132,6 +141,18 @@ impl PendingCall {
         self.state.extra_completions.load(Ordering::SeqCst)
     }
 
+    /// Defects that arrived after cancellation won. They do not change the
+    /// outcome; the runtime keeps them as diagnostic notes (spec 15.27).
+    pub fn take_late_defects(&self) -> Vec<Defect> {
+        std::mem::take(&mut *self.state.late_defects.lock().unwrap())
+            .into_iter()
+            .map(|late| match late {
+                LateDefect::Error(error) => Defect::provider_error(error),
+                LateDefect::Panic(cause) => Defect::panic(cause),
+            })
+            .collect()
+    }
+
     /// A resource handle that succeeded after cancellation won. The runtime
     /// releases it before discarding it (spec 15.27).
     pub fn take_late_handle(&self) -> Option<HandleToken> {
@@ -161,21 +182,9 @@ fn take_outcome(slot: &mut Slot) -> Option<CallOutcome> {
         Slot::PendingWithoutCompleter => CallOutcome::Defect(Defect::call(
             "the handler returned Pending without taking the completer",
         )),
-        Slot::Panicked(message) => CallOutcome::Defect(Defect {
-            stage: Stage::Call,
-            message: "the provider panicked".to_owned(),
-            cause: Some(message.into()),
-        }),
+        Slot::Panicked(cause) => CallOutcome::Defect(Defect::panic(cause)),
     };
     Some(outcome)
-}
-
-fn panic_text(payload: Box<dyn std::any::Any + Send>) -> String {
-    payload
-        .downcast_ref::<&str>()
-        .map(|text| (*text).to_owned())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "a panic without a message".to_owned())
 }
 
 /// A registered subscription.
@@ -210,7 +219,7 @@ pub fn start_subscription(
         Err(payload) => Defect {
             stage: Stage::Call,
             message: "the provider panicked".to_owned(),
-            cause: Some(panic_text(payload).into()),
+            cause: Some(Box::new(PanicCause::new(payload))),
         },
     };
     // A sink the handler kept stays closed: its later events are late.
