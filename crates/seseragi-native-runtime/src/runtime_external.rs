@@ -288,4 +288,20 @@ mod external_tests {
             Ok(V::Int(42))
         ));
     }
+
+    #[test]
+    fn a_task_cancelled_at_once_needs_no_wake() {
+        // Fork a task that never wakes the scheduler and interrupt it at
+        // once: its cancel makes it ready, and nothing else is runnable.
+        let plan = V::bind(
+            native_operation(
+                "std/effect::fork",
+                vec![native_external_effect(start, vec![])],
+            ),
+            V::fun(vec![], |_, fiber| {
+                native_operation("std/effect::interrupt", vec![fiber])
+            }),
+        );
+        assert!(matches!(NativeContext::default().root(plan), Ok(V::Unit)));
+    }
 }

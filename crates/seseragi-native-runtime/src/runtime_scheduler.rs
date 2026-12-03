@@ -688,7 +688,14 @@ impl NativeScheduler {
         }
         if let Some(external) = &mut task.external {
             // The task returns its outcome once the work it started settled.
+            // Cancellation can settle it at once, without a wake, so it is
+            // polled before the scheduler may park.
             external.cancel();
+            if let Some(outcome) = external.poll() {
+                task.external = None;
+                task.machine.resume(outcome);
+                self.ready.push_back(id);
+            }
         }
         if let Some(http) = &task.http {
             http.cancel();
