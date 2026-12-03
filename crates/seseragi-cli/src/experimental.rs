@@ -165,9 +165,14 @@ fn compile_native(
                             .map(|file| file.text.as_str()),
                     )
                 })?;
-        resolution
+        let resolution = resolution
             .transpose()
             .map_err(|diagnostic| native_providers::render(&diagnostic))?;
+        native_providers::admit(
+            &native_providers::used_services(resolution.as_ref(), &artifact.metadata.capabilities),
+            &explicit,
+            None,
+        )?;
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
@@ -326,12 +331,14 @@ fn compile_project(
         &options,
     )
     .map_err(|error| project_target_error(error, &project))?;
-    if let Some(resolution) = resolution
+    let resolution = resolution
         .transpose()
-        .map_err(|diagnostic| native_providers::render(&diagnostic))?
-    {
-        native_providers::admit_project_selection(&resolution, &project)?;
-    }
+        .map_err(|diagnostic| native_providers::render(&diagnostic))?;
+    native_providers::admit(
+        &native_providers::used_services(resolution.as_ref(), &artifact.metadata.capabilities),
+        &explicit,
+        Some(&project),
+    )?;
     let source_paths = project
         .modules()
         .map(|(_, module)| fs::canonicalize(module.source_path()).map_err(|e| e.to_string()))

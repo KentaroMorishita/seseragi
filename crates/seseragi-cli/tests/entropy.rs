@@ -327,6 +327,23 @@ fn native_entropy_rejects_pinned_providers_without_publishing_outputs() {
         "{result:?}"
     );
     assert!(!output.exists());
+    // Another entry function still compiles every function, so the pin is
+    // rejected even though `main` is not the entry.
+    let output = directory.join("other").join("program.rs");
+    let result = bounded(
+        cli()
+            .args(["experimental", "emit-rust"])
+            .arg(directory)
+            .args(["--entry", "generator", "--output"])
+            .arg(&output),
+        directory,
+    );
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("SES-K0208"),
+        "{result:?}"
+    );
+    assert!(!output.exists());
 }
 
 #[test]

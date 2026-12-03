@@ -564,7 +564,19 @@ fn clock_now_provider_preflight_preserves_outputs_without_an_admitted_selection(
         let result = bounded(&mut command, &scratch.0);
         assert_eq!(result.status.code(), Some(2), "{result:?}");
         assert!(result.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&result.stderr).contains("SES-RUST-0001"));
+        // A TypeScript provider is not in the native catalog (SES-K0208);
+        // the sleep-only Clock cannot run `now` (SES-RUST-0001).
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            stderr.contains(
+                if provider.is_some_and(|value| value.contains("runtime-bun")) {
+                    "SES-K0208"
+                } else {
+                    "SES-RUST-0001"
+                }
+            ),
+            "{stderr}"
+        );
         assert!(!output.parent().unwrap().exists());
     }
 }
@@ -634,6 +646,24 @@ fn explicit_entry_other_than_main_keeps_its_command_line_clock() {
             .args(["experimental", "emit-rust"])
             .arg(&source)
             .args(["--entry", "probe", "--provider", CLOCK_PROVIDER, "--output"])
+            .arg(&output),
+        &scratch.0,
+    ));
+    assert!(output.is_file());
+}
+
+#[test]
+fn explicit_clock_reaches_a_helper_that_main_does_not_require() {
+    let scratch = Scratch::new();
+    let source = scratch.0.join("main.ssrg");
+    fs::write(&source, "import * as clock from \"std/clock\"\npub effect fn main -> Unit = succeed ()\neffect fn helper -> Unit with Clock = do { clock.now (); succeed () }\n").unwrap();
+    let output = scratch.0.join("helper").join("program.rs");
+    fs::create_dir(output.parent().unwrap()).unwrap();
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "emit-rust"])
+            .arg(&source)
+            .args(["--entry", "main", "--provider", CLOCK_PROVIDER, "--output"])
             .arg(&output),
         &scratch.0,
     ));
