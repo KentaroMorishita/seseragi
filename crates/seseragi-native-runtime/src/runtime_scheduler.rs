@@ -487,7 +487,15 @@ impl NativeScheduler {
             }
             NativeTurn::External(start, captures) => {
                 match NativeExternalRun::start(start, &captures) {
-                    Ok(external) => task.external = Some(external),
+                    // A task can be ready as it starts, without a wake, so
+                    // it is polled once before the scheduler may park.
+                    Ok(mut external) => match external.poll() {
+                        Some(outcome) => {
+                            task.machine.resume(outcome);
+                            self.ready.push_back(id);
+                        }
+                        None => task.external = Some(external),
+                    },
                     Err(exit) => {
                         task.machine.resume(Err(exit));
                         self.ready.push_back(id);

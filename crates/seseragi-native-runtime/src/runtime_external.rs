@@ -278,4 +278,14 @@ mod external_tests {
             Err(NativeExit::Defect(_))
         ));
     }
+
+    #[test]
+    fn a_task_ready_at_start_needs_no_wake() {
+        // `start` returns a ready task and never wakes the scheduler.
+        let plan = native_external_effect(start, vec![V::Int(41)]);
+        assert!(matches!(
+            NativeContext::default().root(plan),
+            Ok(V::Int(42))
+        ));
+    }
 }
