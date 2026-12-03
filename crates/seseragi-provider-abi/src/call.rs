@@ -96,21 +96,27 @@ impl Call {
         if matches!(*state, HookState::Ran) {
             return;
         }
-        // The hook lock is held, so a cancellation committing now takes the
-        // stored hook once this returns.
-        let terminal = match self.state.cell.lock().unwrap().slot {
-            Slot::Empty => None,
-            Slot::Cancelled => Some(true),
-            _ => Some(false),
-        };
-        match terminal {
-            None => *state = HookState::Waiting(Box::new(hook)),
-            Some(true) => {
-                *state = HookState::Ran;
-                drop(state);
-                self.state.run_hook(Box::new(hook));
+        // Locks are taken hook first, then cell, everywhere. A running hook
+        // is counted before the locks are released, so supervision waits for
+        // it (see `PendingCall::wait_settled`).
+        let run = {
+            let mut cell = self.state.cell.lock().unwrap();
+            match cell.slot {
+                Slot::Empty => {
+                    *state = HookState::Waiting(Box::new(hook));
+                    return;
+                }
+                Slot::Cancelled => {
+                    cell.hooks_running += 1;
+                    true
+                }
+                _ => false,
             }
-            Some(false) => {}
+        };
+        if run {
+            *state = HookState::Ran;
+            drop(state);
+            self.state.run_hook(Box::new(hook));
         }
     }
 
@@ -188,6 +194,8 @@ pub(crate) struct CallCell {
     /// panicked, or returned without a completer. After cancellation the
     /// runtime supervises the call until then (spec 15.27).
     pub(crate) settled: bool,
+    /// Cancellation hooks still running. Supervision waits for them too.
+    pub(crate) hooks_running: usize,
     /// Completions after the first, each a protocol defect (spec 15.34).
     pub(crate) extra_completions: usize,
     /// A resource handle that succeeded after cancellation, which the
@@ -202,6 +210,7 @@ impl Default for CallCell {
         Self {
             slot: Slot::Empty,
             settled: false,
+            hooks_running: 0,
             extra_completions: 0,
             late_handle: None,
             late_defects: Vec::new(),
@@ -307,19 +316,18 @@ impl CallState {
     /// With no hook yet, one registered later runs at once.
     pub(crate) fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
-        {
+        let hook = {
+            let mut state = self.hook.lock().unwrap();
             let mut cell = self.cell.lock().unwrap();
             if !matches!(cell.slot, Slot::Empty) {
                 return;
             }
             cell.slot = Slot::Cancelled;
             self.ready.notify_all();
-        }
-        let hook = {
-            let mut state = self.hook.lock().unwrap();
             match std::mem::replace(&mut *state, HookState::None) {
                 HookState::Waiting(hook) => {
                     *state = HookState::Ran;
+                    cell.hooks_running += 1;
                     Some(hook)
                 }
                 other => {
@@ -333,13 +341,16 @@ impl CallState {
         }
     }
 
-    /// Runs a cancellation hook; its panic becomes a late defect note.
+    /// Runs a counted cancellation hook; its panic becomes a late defect
+    /// note, recorded before the hook stops counting as running.
     fn run_hook(&self, hook: Box<dyn FnOnce() + Send>) {
-        if let Err(payload) = catch_unwind(AssertUnwindSafe(hook)) {
-            let mut cell = self.cell.lock().unwrap();
+        let result = catch_unwind(AssertUnwindSafe(hook));
+        let mut cell = self.cell.lock().unwrap();
+        if let Err(payload) = result {
             cell.late_defects
                 .push(LateDefect::Panic(PanicCause::new(payload)));
-            self.ready.notify_all();
         }
+        cell.hooks_running -= 1;
+        self.ready.notify_all();
     }
 }

@@ -422,7 +422,7 @@ fn demand_stops_once_the_subscription_closes() {
             || {},
         ))
     });
-    let mut subscription = start_subscription(&provider, "events", Value::Unit, 1)
+    let mut subscription = start_subscription(&provider, "events", Value::Unit, 0)
         .unwrap()
         .unwrap();
     subscription.demand(0);
@@ -431,7 +431,7 @@ fn demand_stops_once_the_subscription_closes() {
     subscription.demand(1);
     assert_eq!(demanded.load(Ordering::SeqCst), 1);
 
-    let mut open = start_subscription(&provider, "events", Value::Unit, 1)
+    let mut open = start_subscription(&provider, "events", Value::Unit, 0)
         .unwrap()
         .unwrap();
     open.unsubscribe().unwrap();
@@ -572,4 +572,55 @@ fn a_late_resource_success_stays_observable_after_the_outcome() {
         pending.take_late_handle().unwrap().get::<&str>(),
         Some(&"file")
     );
+}
+
+#[test]
+fn the_unused_initial_demand_reaches_a_pull_source() {
+    let demanded: Arc<Mutex<Vec<u64>>> = Arc::default();
+    let record = Arc::clone(&demanded);
+    let provider = Provider::new().subscription("pull", move |_, sink| {
+        sink.next(Value::Int(0));
+        let record = Arc::clone(&record);
+        Ok(Registration::new(
+            move |count| record.lock().unwrap().push(count),
+            || {},
+        ))
+    });
+    let subscription = start_subscription(&provider, "pull", Value::Unit, 3)
+        .unwrap()
+        .unwrap();
+    assert_eq!(*demanded.lock().unwrap(), [2]);
+    subscription.demand(1);
+    assert_eq!(*demanded.lock().unwrap(), [2, 1]);
+}
+
+#[test]
+fn settlement_waits_for_a_running_cancellation_hook() {
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(Some(released));
+    let provider = Provider::new().one_shot("slow-hook", move |_, call| {
+        let completer = Mutex::new(call.completer());
+        let released = released.lock().unwrap().take().unwrap();
+        call.on_cancel(move || {
+            drop(completer.lock().unwrap().take());
+            released.recv().unwrap();
+            panic!("cleanup failed");
+        });
+        Completion::Pending
+    });
+    let pending = Arc::new(start_call(&provider, "slow-hook", Value::Unit).unwrap());
+    let canceller = {
+        let pending = Arc::clone(&pending);
+        std::thread::spawn(move || pending.cancel())
+    };
+    while !matches!(pending.try_outcome(), Some(CallOutcome::Cancelled)) {
+        std::thread::yield_now();
+    }
+    // The completer was dropped, but the hook still runs.
+    assert!(!pending.is_settled());
+    release.send(()).unwrap();
+    pending.wait_settled();
+    canceller.join().unwrap();
+    let late = pending.take_late_defects();
+    assert_eq!(late.len(), 2, "{late:?}");
 }

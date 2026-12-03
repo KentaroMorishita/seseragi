@@ -174,14 +174,16 @@ impl PendingCall {
     /// late defects are final.
     pub fn wait_settled(&self) {
         let mut cell = self.state.cell.lock().unwrap();
-        while !cell.settled {
+        while !cell.settled || cell.hooks_running > 0 {
             cell = self.state.ready.wait(cell).unwrap();
         }
     }
 
-    /// Whether the provider finished its side of the call.
+    /// Whether the provider finished its side of the call, including any
+    /// cancellation hook.
     pub fn is_settled(&self) -> bool {
-        self.state.cell.lock().unwrap().settled
+        let cell = self.state.cell.lock().unwrap();
+        cell.settled && cell.hooks_running == 0
     }
 
     /// Completions after the first, each a protocol defect that was
@@ -265,10 +267,20 @@ pub fn start_subscription(
     };
     let defect = match catch_unwind(AssertUnwindSafe(|| handler(input, sink))) {
         Ok(Ok(registration)) => {
-            return Ok(Ok(Subscription {
+            let subscription = Subscription {
                 state,
                 registration,
-            }))
+            };
+            // The initial demand the host did not use while registering goes
+            // to the source, as a later `demand` would.
+            let remaining = {
+                let inner = subscription.state.inner.lock().unwrap();
+                (!inner.ended && !inner.unsubscribed).then_some(inner.demand)
+            };
+            if let Some(remaining) = remaining.filter(|count| *count > 0) {
+                subscription.forward_demand(remaining);
+            }
+            return Ok(Ok(subscription));
         }
         Ok(Err(error)) => Defect::provider_error(error),
         Err(payload) => Defect::panic(PanicCause::new(payload)),
@@ -296,6 +308,12 @@ impl Subscription {
             }
             inner.demand = inner.demand.saturating_add(count);
         }
+        self.forward_demand(count);
+    }
+
+    /// Calls the provider's demand callback; its panic ends the
+    /// subscription with a defect.
+    fn forward_demand(&self, count: u64) {
         let demand = &self.registration.demand;
         if let Err(payload) = catch_unwind(AssertUnwindSafe(|| demand(count))) {
             let mut inner = self.state.inner.lock().unwrap();
