@@ -96,6 +96,7 @@ include!("runtime_child_process_platform.rs");
 include!("runtime_child_process_tests.rs");
 include!("runtime_random.rs");
 include!("runtime_entropy.rs");
+include!("runtime_external.rs");
 include!("runtime_filesystem.rs");
 include!("runtime_filesystem_chunks.rs");
 include!("runtime_filesystem_paths.rs");

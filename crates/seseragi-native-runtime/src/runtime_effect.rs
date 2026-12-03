@@ -42,6 +42,9 @@ enum Instruction {
     WebSocket(NativeWebSocketOperation),
     SignalTransaction,
     SignalSubscribe,
+    // An operation that progresses outside the scheduler; see
+    // runtime_external.rs. The captures go to its start function.
+    External(NativeExternalStart),
 }
 #[derive(Clone)]
 pub struct EffectPlan {
@@ -256,6 +259,7 @@ enum NativeTurn {
     WebSocket(NativeWebSocketOperation, Vec<V>),
     CloseScope(NativeOutcome, bool),
     Complete(NativeOutcome),
+    External(NativeExternalStart, Vec<V>),
 }
 impl NativeMachine {
     fn new(mut context: NativeContext, plan: V) -> Self {
@@ -301,6 +305,7 @@ impl NativeMachine {
                                 | Instruction::Stdin(_)
                                 | Instruction::ProcessSignalPull
                                 | Instruction::ChildProcess(_)
+                                | Instruction::External(_)
                         )
                     {
                         stack.push(NativeFrame::Source(source));
@@ -365,6 +370,13 @@ impl NativeMachine {
                                 NativeState::Return(Err(exit))
                             } else {
                                 return NativeTurn::WebSocket(operation, c);
+                            }
+                        }
+                        Instruction::External(start) => {
+                            if let Err(exit) = context.checkpoint() {
+                                NativeState::Return(Err(exit))
+                            } else {
+                                return NativeTurn::External(start, c);
                             }
                         }
                         Instruction::HttpSend => {
