@@ -69,10 +69,13 @@ const WINDOWS_MAIN_STACK: &str = r#"    if std::env::var("CARGO_CFG_TARGET_OS").
 
 /// A provider crate a native program links (spec 15.60): its Cargo package
 /// name and its directory.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ProviderCrate {
     pub(crate) package: String,
     pub(crate) directory: PathBuf,
+    /// The crates.io crates it ships in `vendor/` and its `Cargo.lock`
+    /// (spec 15.61).
+    pub(crate) vendor: super::native_provider_vendor::ProviderVendor,
 }
 
 pub(crate) fn build(
@@ -94,10 +97,24 @@ pub(crate) fn build(
     )
 }
 
+/// The providers' vendored crates merged for one build (spec 15.61).
+struct BuildVendor {
+    directory: PathBuf,
+    /// The `Cargo.lock` the build starts from.
+    seed: String,
+    /// The merged content, which selects the Cargo target: Cargo treats
+    /// vendored sources as read-only and would keep an older build of them.
+    identity: String,
+    providers: Vec<super::native_provider_vendor::ProviderVendor>,
+}
+
 struct Project {
     directory: PathBuf,
     target: PathBuf,
     config: Config,
+    /// The merged vendor that replaces crates.io, when a linked provider
+    /// vendors crates.
+    vendor: Option<BuildVendor>,
     _lock: File,
 }
 
@@ -147,6 +164,72 @@ impl Project {
                 path_dependency(&abi),
             )])),
         )]));
+        self.merge_vendor(providers)
+    }
+
+    /// Copies the providers' vendored crates into one directory source that
+    /// replaces crates.io for the build (spec 15.61). The copy is rebuilt on
+    /// every build, under the project lock.
+    fn merge_vendor(&mut self, providers: &[ProviderCrate]) -> Result<(), String> {
+        let merged = super::native_provider_vendor::merge(
+            providers
+                .iter()
+                .flat_map(|provider| &provider.vendor.crates),
+        )?;
+        let vendor = self.directory.join("provider-vendor");
+        match fs::symlink_metadata(&vendor) {
+            Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {
+                fs::remove_dir_all(&vendor).map_err(|error| error.to_string())?;
+            }
+            Ok(_) => {
+                return Err(format!(
+                    "native build directory must not be a file or symlink: {}",
+                    vendor.display()
+                ))
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+        if merged.is_empty() {
+            self.vendor = None;
+            return Ok(());
+        }
+        ensure_directory(&vendor)?;
+        let mut identity = Sha256::new();
+        for vendored in &merged {
+            copy_tree(
+                &vendored.directory,
+                &vendor.join(format!("{}-{}", vendored.name, vendored.version)),
+            )?;
+            identity.update(format!(
+                "{} {} {}\n",
+                vendored.name, vendored.version, vendored.digest
+            ));
+        }
+        let abi_version = seseragi_backend_rust::provider_abi_source::MANIFEST
+            .parse::<toml::Table>()
+            .ok()
+            .and_then(|manifest| {
+                manifest["package"]
+                    .get("version")
+                    .and_then(toml::Value::as_str)
+                    .map(str::to_owned)
+            })
+            .ok_or("the bundled provider ABI manifest has no version")?;
+        let seed = super::native_provider_vendor::seed_lock(
+            providers.iter().map(|provider| &provider.vendor),
+            &abi_version,
+        );
+        identity.update(seed.as_bytes());
+        self.vendor = Some(BuildVendor {
+            directory: vendor,
+            seed,
+            identity: format!("{:x}", identity.finalize()),
+            providers: providers
+                .iter()
+                .map(|provider| provider.vendor.clone())
+                .collect(),
+        });
         Ok(())
     }
 
@@ -183,6 +266,7 @@ impl Project {
             directory,
             target,
             config,
+            vendor: None,
             _lock: lock,
         })
     }
@@ -216,6 +300,11 @@ impl Project {
             self.config.build_script().as_bytes(),
         )?;
         regular_file(&self.directory.join("Cargo.lock"))?;
+        if let Some(vendor) = &self.vendor {
+            // The build starts from the providers' locks, never from an
+            // earlier build's, so Cargo keeps their resolutions.
+            write_if_changed(&self.directory.join("Cargo.lock"), vendor.seed.as_bytes())?;
+        }
         let target = self.target_for(profile, runtime)?;
         let invocation = linker_invocation(&linker.rustflags, linker.linker.as_deref());
         // The program also links the shared runtime, so object paths are made
@@ -249,7 +338,17 @@ impl Project {
                 cargo_profile(profile),
                 "--target-dir",
             ])
-            .arg(&target)
+            .arg(&target);
+        if let Some(vendor) = &self.vendor {
+            let directory = toml::Value::String(vendor.directory.to_string_lossy().into_owned());
+            command.args([
+                "--config".to_owned(),
+                "source.crates-io.replace-with=\"seseragi-provider-vendor\"".to_owned(),
+                "--config".to_owned(),
+                format!("source.seseragi-provider-vendor.directory={directory}"),
+            ]);
+        }
+        command
             // Arguments after `--` reach only the program crate.
             .arg("--")
             .arg("--extern")
@@ -263,6 +362,11 @@ impl Project {
             })
             .and_then(|message| message["executable"].as_str().map(PathBuf::from))
             .ok_or("Cargo did not report a native executable")?;
+        if let Some(vendor) = &self.vendor {
+            let resolved = fs::read_to_string(self.directory.join("Cargo.lock"))
+                .map_err(|error| error.to_string())?;
+            super::native_provider_vendor::verify(&resolved, &vendor.providers)?;
+        }
         let staged = tempfile::NamedTempFile::new_in(
             executable
                 .parent()
@@ -418,6 +522,7 @@ impl Project {
                 self.config.manifest()?,
                 self.config.build_script(),
                 native_toolchain::build_settings(),
+                self.vendor.as_ref().map(|vendor| &vendor.identity),
             )
         );
         Ok(self
@@ -766,6 +871,28 @@ fn ensure_directory(path: &Path) -> Result<(), String> {
         }
         Err(error) => Err(error.to_string()),
     }
+}
+
+/// Copies a vendored crate, refusing symlinks, which Cargo's directory
+/// source would follow out of the vendor.
+fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|error| error.to_string())?;
+    for entry in fs::read_dir(from).map_err(|error| format!("{}: {error}", from.display()))? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let kind = entry.file_type().map_err(|error| error.to_string())?;
+        let target = to.join(entry.file_name());
+        if kind.is_symlink() {
+            return Err(format!(
+                "vendored crate file must not be a symlink: {}",
+                entry.path().display()
+            ));
+        } else if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
 }
 
 fn regular_file(path: &Path) -> Result<(), String> {
