@@ -189,6 +189,16 @@ impl CallState {
         }
     }
 
+    /// Commits a panic the bridge caught from the handler. It wins over a
+    /// completer the same unwind dropped, so the panic stays the cause.
+    pub(crate) fn commit_panic(&self, message: String) {
+        let mut slot = self.slot.lock().unwrap();
+        if matches!(slot.0, Slot::Empty | Slot::Dropped) {
+            slot.0 = Slot::Panicked(message);
+            self.ready.notify_all();
+        }
+    }
+
     /// Requests cancellation and, when it wins, calls the hook once.
     pub(crate) fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);

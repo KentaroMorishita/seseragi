@@ -297,3 +297,16 @@ fn a_sink_kept_by_a_failed_registration_is_closed() {
     assert!(!sink.next(Value::Unit));
     assert!(!sink.complete());
 }
+
+#[test]
+fn a_panic_wins_over_the_completer_its_unwind_drops() {
+    let provider = Provider::new().one_shot("held", |_, call| {
+        let _completer = call.completer().unwrap();
+        panic!("held a completer")
+    });
+    let CallOutcome::Defect(defect) = outcome(&provider, "held") else {
+        panic!()
+    };
+    assert_eq!(defect.message, "the provider panicked");
+    assert_eq!(defect.cause.unwrap().to_string(), "held a completer");
+}

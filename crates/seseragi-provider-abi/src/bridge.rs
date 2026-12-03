@@ -97,7 +97,7 @@ pub fn start_call(
                 state.commit(Slot::PendingWithoutCompleter);
             }
         }
-        Err(payload) => state.commit(Slot::Panicked(panic_text(payload))),
+        Err(payload) => state.commit_panic(panic_text(payload)),
     }
     Ok(PendingCall { state })
 }
