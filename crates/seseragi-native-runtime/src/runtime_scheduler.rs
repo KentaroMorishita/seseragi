@@ -207,6 +207,7 @@ struct NativeTask {
     stdin: Option<NativeStdinTask>,
     child: Option<NativeChildTask>,
     http: Option<NativeHttpTask>,
+    external: Option<NativeExternalRun>,
     // The exchange whose next event this task waits for.
     http_next: Option<i64>,
     // The request body chunk this task waits to hand to its exchange.
@@ -247,6 +248,7 @@ fn native_hostless_turn(machine: &mut NativeMachine, turn: NativeTurn) -> Native
         NativeTurn::ChildProcess(..) => "program ABI: child processes are unavailable in WASM",
         NativeTurn::FileSystem(..)
         | NativeTurn::Http(..)
+        | NativeTurn::External(..)
         | NativeTurn::HttpNext(..)
         | NativeTurn::HttpWrite(..)
         | NativeTurn::HttpServerWait(..)
@@ -296,6 +298,7 @@ impl NativeScheduler {
                 stdin: None,
                 child: None,
                 http: None,
+                external: None,
                 http_next: None,
                 http_write: None,
                 http_server: None,
@@ -379,6 +382,7 @@ impl NativeScheduler {
         self.poll_process_signals();
         self.poll_files();
         self.poll_http();
+        self.poll_external();
         self.poll_http_next();
         self.poll_http_write();
         self.poll_http_server();
@@ -417,6 +421,7 @@ impl NativeScheduler {
                 | NativeTurn::Operation(..)
                 | NativeTurn::FileSystem(..)
                 | NativeTurn::Http(..)
+                | NativeTurn::External(..)
                 | NativeTurn::HttpNext(..)
                 | NativeTurn::HttpWrite(..)
                 | NativeTurn::HttpServerWait(..)
@@ -478,6 +483,15 @@ impl NativeScheduler {
                     task.http_server = None;
                     task.machine.resume(outcome);
                     self.ready.push_back(id);
+                }
+            }
+            NativeTurn::External(start, captures) => {
+                match NativeExternalRun::start(start, &captures) {
+                    Ok(external) => task.external = Some(external),
+                    Err(exit) => {
+                        task.machine.resume(Err(exit));
+                        self.ready.push_back(id);
+                    }
                 }
             }
             NativeTurn::Http(captures) => match NativeHttpTask::start(captures) {
@@ -583,6 +597,7 @@ impl NativeScheduler {
             || task.waiting.is_some()
             || task.file.is_some()
             || task.http.is_some()
+            || task.external.is_some()
             || task.http_next.is_some()
             || task.http_write.is_some()
             || task.http_server.is_some()
@@ -662,6 +677,10 @@ impl NativeScheduler {
         }
         if let Some(child) = &mut task.child {
             child.cancelled = true;
+        }
+        if let Some(external) = &mut task.external {
+            // The task returns its outcome once the work it started settled.
+            external.cancel();
         }
         if let Some(http) = &task.http {
             http.cancel();
@@ -842,6 +861,18 @@ impl NativeScheduler {
             }
             NativeHttpServerWait::Claimed(server) => {
                 native_http_server_claimed(*server).then_some(Ok(V::Unit))
+            }
+        }
+    }
+    fn poll_external(&mut self) {
+        for (id, task) in &mut self.tasks {
+            let Some(external) = &mut task.external else {
+                continue;
+            };
+            if let Some(outcome) = external.poll() {
+                task.external = None;
+                task.machine.resume(outcome);
+                self.ready.push_back(*id);
             }
         }
     }

@@ -893,7 +893,9 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 上書きは含めません。build metadataのreceiptも15.62の形で、選んだserviceごとに記録します。
 
 3のうち、`seseragi-provider-abi` crate（15.57〜15.59の値、結果、取り消し、handle、subscriptionと、bridge側の
-呼び出し）は入っています。生成したprogramがこのcrateを通してproviderを呼ぶことは、まだ実装していません。
+呼び出し）と、native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、
+その操作が落ち着くまで待つ）は入っています。生成したprogramがこのcrateを通してproviderを呼ぶことは、まだ実装して
+いません。
 
 ## 15.51 設計監査結果
 

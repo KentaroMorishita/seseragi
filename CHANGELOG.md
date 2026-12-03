@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.65] - 2026-12-03
+
+### Added
+
+- The native runtime can wait for an operation that progresses outside its scheduler, such as a call to a native provider (spec 15.58): `native_external_effect` builds a cold effect from a start function, and the scheduler keeps other Fibers running while it polls the started `NativeExternalTask`, wakes on `NativeWaker::wake` from any thread, passes cancellation to the task once, and resumes only when the task reports its settled outcome. A start that fails or panics ends the effect with a defect.
+
 ## [0.62.64] - 2026-12-03
 
 ### Added
