@@ -624,3 +624,47 @@ fn settlement_waits_for_a_running_cancellation_hook() {
     let late = pending.take_late_defects();
     assert_eq!(late.len(), 2, "{late:?}");
 }
+
+#[test]
+fn settlement_waits_for_the_handler_to_return() {
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(Some(released));
+    let provider = Provider::new().one_shot("linger", move |_, call| {
+        call.completer()
+            .unwrap()
+            .complete(Ok(Outcome::Success(Value::Unit)));
+        released.lock().unwrap().take().unwrap().recv().unwrap();
+        panic!("after completing");
+    });
+    let (pending, runner) = prepare_call(&provider, "linger").unwrap();
+    let worker = std::thread::spawn(move || runner.run(Value::Unit));
+    assert!(matches!(pending.wait(), CallOutcome::Success(Value::Unit)));
+    assert!(!pending.is_settled());
+    release.send(()).unwrap();
+    pending.wait_settled();
+    worker.join().unwrap();
+    assert!(pending.is_settled());
+}
+
+#[test]
+fn a_runner_dropped_without_running_is_a_defect() {
+    let provider = Provider::new().one_shot("never", |_, _| Completion::Pending);
+    let (pending, runner) = prepare_call(&provider, "never").unwrap();
+    drop(runner);
+    assert!(pending.is_settled());
+    assert!(matches!(pending.wait(), CallOutcome::Defect(_)));
+}
+
+#[test]
+fn replacing_a_hook_that_owns_the_completer_does_not_deadlock() {
+    let provider = Provider::new().one_shot("replace", |_, call| {
+        let completer = call.completer().unwrap();
+        call.on_cancel(move || drop(completer));
+        call.on_cancel(|| {});
+        Completion::Pending
+    });
+    let CallOutcome::Defect(defect) = outcome(&provider, "replace") else {
+        panic!()
+    };
+    assert_eq!(defect.message, DROPPED_COMPLETER);
+}

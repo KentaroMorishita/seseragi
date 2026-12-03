@@ -92,31 +92,41 @@ impl Call {
     /// one registered after cancellation won runs at once, and one registered
     /// after a result won never runs.
     pub fn on_cancel(&self, hook: impl FnOnce() + Send + 'static) {
+        // Locks are taken hook first, then cell, everywhere. A running hook
+        // is counted before the locks are released, so supervision waits for
+        // it (see `PendingCall::wait_settled`). A replaced hook is dropped
+        // only after both locks are released, since dropping a completer it
+        // owns commits to the cell.
         let mut state = self.state.hook.lock().unwrap();
         if matches!(*state, HookState::Ran) {
             return;
         }
-        // Locks are taken hook first, then cell, everywhere. A running hook
-        // is counted before the locks are released, so supervision waits for
-        // it (see `PendingCall::wait_settled`).
         let run = {
             let mut cell = self.state.cell.lock().unwrap();
             match cell.slot {
-                Slot::Empty => {
-                    *state = HookState::Waiting(Box::new(hook));
-                    return;
-                }
+                Slot::Empty => None,
                 Slot::Cancelled => {
                     cell.hooks_running += 1;
-                    true
+                    Some(true)
                 }
-                _ => false,
+                _ => Some(false),
             }
         };
-        if run {
-            *state = HookState::Ran;
-            drop(state);
-            self.state.run_hook(Box::new(hook));
+        match run {
+            None => {
+                let replaced = std::mem::replace(&mut *state, HookState::Waiting(Box::new(hook)));
+                drop(state);
+                drop(replaced);
+            }
+            Some(true) => {
+                *state = HookState::Ran;
+                drop(state);
+                self.state.run_hook(Box::new(hook));
+            }
+            Some(false) => {
+                drop(state);
+                drop(hook);
+            }
         }
     }
 
@@ -156,6 +166,8 @@ pub(crate) enum Slot {
     Completed(Result<Outcome, ProviderError>),
     Dropped,
     PendingWithoutCompleter,
+    /// The runtime dropped the runner without running the handler.
+    NotRun,
     Panicked(PanicCause),
     Cancelled,
     /// The bridge took the outcome; later completions are protocol defects.
@@ -196,6 +208,8 @@ pub(crate) struct CallCell {
     pub(crate) settled: bool,
     /// Cancellation hooks still running. Supervision waits for them too.
     pub(crate) hooks_running: usize,
+    /// Whether the handler has not returned yet. Supervision waits for it.
+    pub(crate) handler_running: bool,
     /// Completions after the first, each a protocol defect (spec 15.34).
     pub(crate) extra_completions: usize,
     /// A resource handle that succeeded after cancellation, which the
@@ -211,6 +225,7 @@ impl Default for CallCell {
             slot: Slot::Empty,
             settled: false,
             hooks_running: 0,
+            handler_running: true,
             extra_completions: 0,
             late_handle: None,
             late_defects: Vec::new(),
@@ -273,7 +288,11 @@ impl CallState {
         let mut cell = self.cell.lock().unwrap();
         if matches!(
             next,
-            Slot::Completed(_) | Slot::Dropped | Slot::Panicked(_) | Slot::PendingWithoutCompleter
+            Slot::Completed(_)
+                | Slot::Dropped
+                | Slot::Panicked(_)
+                | Slot::PendingWithoutCompleter
+                | Slot::NotRun
         ) {
             cell.settled = true;
         }

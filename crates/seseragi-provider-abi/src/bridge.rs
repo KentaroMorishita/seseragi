@@ -88,9 +88,22 @@ pub struct PendingCall {
 }
 
 /// Runs a prepared call's handler, on whichever thread the runtime chooses.
+/// Dropping it without running the handler is a defect of the call.
 pub struct CallRunner {
     state: Arc<CallState>,
     handler: Arc<CallHandler>,
+    ran: bool,
+}
+
+impl Drop for CallRunner {
+    fn drop(&mut self) {
+        if !self.ran {
+            self.state.commit(Slot::NotRun);
+        }
+        let mut cell = self.state.cell.lock().unwrap();
+        cell.handler_running = false;
+        self.state.ready.notify_all();
+    }
 }
 
 /// Prepares a one-shot or resource operation without running provider code,
@@ -110,6 +123,7 @@ pub fn prepare_call(
         CallRunner {
             state,
             handler: Arc::clone(handler),
+            ran: false,
         },
     ))
 }
@@ -128,7 +142,8 @@ pub fn start_call(
 impl CallRunner {
     /// Runs the handler. A panic, a [`ProviderError`], a dropped completer,
     /// or a pending handler without a completer each becomes a defect.
-    pub fn run(self, input: Value) {
+    pub fn run(mut self, input: Value) {
+        self.ran = true;
         let call = Call {
             state: Arc::clone(&self.state),
         };
@@ -174,7 +189,7 @@ impl PendingCall {
     /// late defects are final.
     pub fn wait_settled(&self) {
         let mut cell = self.state.cell.lock().unwrap();
-        while !cell.settled || cell.hooks_running > 0 {
+        while !cell.settled || cell.hooks_running > 0 || cell.handler_running {
             cell = self.state.ready.wait(cell).unwrap();
         }
     }
@@ -183,7 +198,7 @@ impl PendingCall {
     /// cancellation hook.
     pub fn is_settled(&self) -> bool {
         let cell = self.state.cell.lock().unwrap();
-        cell.settled && cell.hooks_running == 0
+        cell.settled && cell.hooks_running == 0 && !cell.handler_running
     }
 
     /// Completions after the first, each a protocol defect that was
@@ -234,6 +249,9 @@ fn take_outcome(slot: &mut Slot) -> Option<CallOutcome> {
         Slot::Dropped => CallOutcome::Defect(Defect::call(DROPPED_COMPLETER)),
         Slot::PendingWithoutCompleter => CallOutcome::Defect(Defect::call(
             "the handler returned Pending without taking the completer",
+        )),
+        Slot::NotRun => CallOutcome::Defect(Defect::call(
+            "the runtime dropped the call before running its handler",
         )),
         Slot::Panicked(cause) => CallOutcome::Defect(Defect::panic(cause)),
     };
