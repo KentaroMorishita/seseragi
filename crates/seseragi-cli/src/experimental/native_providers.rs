@@ -263,3 +263,90 @@ pub(crate) fn admit(
     }
     Ok(())
 }
+
+/// The native selections `seseragi.lock` records (spec 15.62): those of the
+/// root manifest and the toolchain defaults. A `--provider` override of one
+/// build is not part of the package's locked selection.
+pub(crate) fn lock_selections(
+    resolution: &ProviderResolution,
+    explicit: &ExplicitSelections,
+) -> Vec<seseragi_project::LockProviderSelection> {
+    let mut selections = resolution
+        .lock
+        .project_lock_selections()
+        .into_iter()
+        .filter(|selection| !overridden(explicit, &selection.service))
+        .collect::<Vec<_>>();
+    sort(&mut selections);
+    selections
+}
+
+/// Rejects a build whose native selection differs from the lock, as the
+/// TypeScript targets do (spec 11.11).
+pub(crate) fn check_lock(
+    lockfile: &seseragi_project::Lockfile,
+    resolution: Option<&ProviderResolution>,
+    explicit: &ExplicitSelections,
+) -> Result<(), String> {
+    let Some(resolution) = resolution else {
+        return Ok(());
+    };
+    let mut expected = lockfile
+        .providers
+        .iter()
+        .filter(|selection| {
+            selection.target == seseragi_runtime::NATIVE_PROCESS_TARGET
+                && !overridden(explicit, &selection.service)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    sort(&mut expected);
+    if expected != lock_selections(resolution, explicit) {
+        return Err("SES-K0102: seseragi.lock is stale: native provider selection metadata changed; run `seseragi lock update` explicitly".to_owned());
+    }
+    Ok(())
+}
+
+/// The native lock selections of the package at `path`, for
+/// `seseragi lock update`. A package whose `main` cannot resolve on native
+/// records none.
+pub(crate) fn package_lock_selections(
+    path: &Path,
+) -> Option<Vec<seseragi_project::LockProviderSelection>> {
+    let project = seseragi_project::load_local_project(path).ok()?;
+    let checked = seseragi_driver::compile_core_local_project(&project).ok()?;
+    let entry = &checked
+        .compiled
+        .modules
+        .get(&checked.entry_module)?
+        .typed_hir;
+    seseragi_driver::main_provider_requirements(entry).ok()?;
+    let root = project.packages().package(project.packages().root())?;
+    let manifest_path = root.root().join("seseragi.toml");
+    let explicit = explicit_selections(
+        NativeSelection::ToolchainDefault,
+        Some((&root.manifest().providers, manifest_path.as_path())),
+    )
+    .ok()?;
+    let resolution = seseragi_driver::resolve_core_local_project_providers(
+        &project,
+        &checked,
+        configuration(&explicit).ok()?,
+    )
+    .ok()?;
+    Some(lock_selections(&resolution, &explicit))
+}
+
+fn overridden(explicit: &ExplicitSelections, service: &str) -> bool {
+    explicit.origins.get(service) == Some(&NativeProviderSelectionOrigin::CommandLine)
+}
+
+fn sort(selections: &mut [seseragi_project::LockProviderSelection]) {
+    selections.sort_by(|left, right| {
+        (&left.service, &left.field, &left.provider).cmp(&(
+            &right.service,
+            &right.field,
+            &right.provider,
+        ))
+    });
+}

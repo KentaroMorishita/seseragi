@@ -671,6 +671,55 @@ fn explicit_clock_reaches_a_helper_that_main_does_not_require() {
 }
 
 #[test]
+fn native_selection_is_locked_and_a_stale_native_lock_is_rejected() {
+    let scratch = Scratch::new();
+    let package = manifest_package(&scratch, "native-lock", "");
+    let lockfile = seseragi_project::read_and_validate_lockfile(&package).unwrap();
+    let native = lockfile
+        .providers
+        .iter()
+        .filter(|provider| provider.target == "native-process")
+        .collect::<Vec<_>>();
+    assert_eq!(native.len(), 1, "{:?}", lockfile.providers);
+    assert_eq!(native[0].provider, "seseragi/runtime-native#clock");
+    assert_eq!(native[0].backend, "rust");
+    assert_eq!(
+        native[0].entry_module,
+        "seseragi/runtime-native/native-runtime"
+    );
+    assert!(lockfile
+        .providers
+        .iter()
+        .any(|provider| provider.target == "bun-process"));
+
+    let path = package.join("seseragi.lock");
+    let text = fs::read_to_string(&path).unwrap();
+    let stale = text
+        .split("\n[[providers]]\n")
+        .filter(|block| !block.contains("target = \"native-process\""))
+        .collect::<Vec<_>>()
+        .join("\n[[providers]]\n");
+    assert_ne!(stale, text);
+    fs::write(&path, stale).unwrap();
+    let destination = scratch.0.join("stale-native");
+    let result = bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["build", "--target", "native"])
+            .arg(&package)
+            .arg("--out-dir")
+            .arg(&destination),
+        &scratch.0,
+    );
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    let error = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        error.contains("SES-K0102") && error.contains("native provider selection"),
+        "{error}"
+    );
+    assert!(!destination.exists());
+}
+
+#[test]
 fn root_manifest_selects_a_native_catalog_provider() {
     let scratch = Scratch::new();
     let package = manifest_package(

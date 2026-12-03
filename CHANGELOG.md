@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.62] - 2026-12-03
+
+### Changed
+
+- `seseragi lock update` now records a package's native provider selection (target `native-process`, backend `rust`) in `seseragi.lock`, and native builds reject a lock whose native selection differs with `SES-K0102`, as the TypeScript targets do (spec 15.62). The lock holds the root manifest's selections and the toolchain defaults; a build's `--provider` override is not part of it.
+
 ## [0.62.61] - 2026-12-03
 
 ### Changed

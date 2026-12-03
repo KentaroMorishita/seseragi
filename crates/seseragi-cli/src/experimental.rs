@@ -339,6 +339,13 @@ fn compile_project(
         &explicit,
         Some(&project),
     )?;
+    let lockfile = if command == seseragi_project::ProjectCommand::Dev {
+        seseragi_project::read_and_validate_development_lockfile(path)
+    } else {
+        seseragi_project::read_and_validate_lockfile(path)
+    }
+    .map_err(|error| format!("{}: {error}", error.code()))?;
+    native_providers::check_lock(&lockfile, resolution.as_ref(), &explicit)?;
     let source_paths = project
         .modules()
         .map(|(_, module)| fs::canonicalize(module.source_path()).map_err(|e| e.to_string()))

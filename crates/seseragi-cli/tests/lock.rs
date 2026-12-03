@@ -113,11 +113,19 @@ fn locks_provider_selection_in_the_canonical_project_lock() {
     let path = project.path().join("seseragi.lock");
     let lock = fs::read_to_string(&path).unwrap();
     let parsed = seseragi_project::parse_lockfile(&lock).unwrap();
-    assert_eq!(parsed.providers.len(), 2);
+    // bun-process, browser, and the native-process selection (spec 15.62).
+    assert_eq!(parsed.providers.len(), 3);
     assert!(parsed
         .providers
         .iter()
         .all(|provider| provider.service == "std/http::HttpClient"));
+    let native = parsed
+        .providers
+        .iter()
+        .find(|provider| provider.target == "native-process")
+        .unwrap();
+    assert_eq!(native.provider, "seseragi/runtime-native#http-client");
+    assert_eq!(native.backend, "rust");
     let process_provider = parsed
         .providers
         .iter()

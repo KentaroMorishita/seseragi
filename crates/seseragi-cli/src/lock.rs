@@ -38,6 +38,11 @@ pub(crate) fn resolved_lockfile(path: &Path) -> Result<seseragi_project::Lockfil
             Err(_) => {}
         }
     }
+    // The native target is not a project target of `run.target`, but a
+    // package built for it locks its selection too (spec 15.62).
+    lockfile.providers.extend(
+        crate::experimental::native_providers::package_lock_selections(path).unwrap_or_default(),
+    );
     Ok(lockfile)
 }
 
