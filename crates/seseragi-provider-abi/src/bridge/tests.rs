@@ -1,0 +1,242 @@
+use super::*;
+use crate::{Completer, Outcome, Provider, ProviderError, Registration, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+fn outcome(provider: &Provider, operation: &str) -> CallOutcome {
+    start_call(provider, operation, Value::Unit).unwrap().wait()
+}
+
+#[test]
+fn returned_results_become_success_failure_or_defect() {
+    let provider = Provider::new()
+        .one_shot("ok", |_, _| Ok(Outcome::Success(Value::Bool(true))).into())
+        .one_shot("fail", |_, _| {
+            Ok(Outcome::Failure(Value::String("busy".into()))).into()
+        })
+        .one_shot("error", |_, _| {
+            Err(ProviderError::with_source(
+                "host failed",
+                std::io::Error::other("disk"),
+            ))
+            .into()
+        })
+        .one_shot("panic", |_, _| panic!("boom"));
+    assert!(matches!(
+        outcome(&provider, "ok"),
+        CallOutcome::Success(Value::Bool(true))
+    ));
+    assert!(matches!(
+        outcome(&provider, "fail"),
+        CallOutcome::Failure(_)
+    ));
+    let CallOutcome::Defect(defect) = outcome(&provider, "error") else {
+        panic!()
+    };
+    assert_eq!(defect.stage, Stage::Call);
+    assert_eq!(defect.message, "host failed");
+    let cause = defect.cause.unwrap();
+    assert_eq!(cause.source().unwrap().to_string(), "disk");
+    let CallOutcome::Defect(defect) = outcome(&provider, "panic") else {
+        panic!()
+    };
+    assert_eq!(defect.cause.unwrap().to_string(), "boom");
+    assert_eq!(
+        start_call(&provider, "missing", Value::Unit).err(),
+        Some(StartError::NoHandler("missing".into()))
+    );
+}
+
+#[test]
+fn a_completer_finishes_the_call_from_another_thread_exactly_once() {
+    let provider = Provider::new().one_shot("later", |input, call| {
+        let completer = call.completer().unwrap();
+        assert!(call.completer().is_none());
+        std::thread::spawn(move || completer.complete(Ok(Outcome::Success(input))));
+        Completion::Pending
+    });
+    let call = start_call(&provider, "later", Value::Int(7)).unwrap();
+    assert!(matches!(call.wait(), CallOutcome::Success(Value::Int(7))));
+
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().one_shot("twice", move |_, call| {
+        *slot.lock().unwrap() = call.completer();
+        Ok(Outcome::Success(Value::Unit)).into()
+    });
+    let call = start_call(&provider, "twice", Value::Unit).unwrap();
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Ok(Outcome::Success(Value::Bool(false))));
+    assert_eq!(call.protocol_violations(), 1);
+    assert!(matches!(call.wait(), CallOutcome::Success(Value::Unit)));
+}
+
+#[test]
+fn a_dropped_completer_or_a_pending_handler_without_one_is_a_defect() {
+    let provider = Provider::new()
+        .one_shot("dropped", |_, call| {
+            drop(call.completer());
+            Completion::Pending
+        })
+        .one_shot("pending", |_, _| Completion::Pending);
+    for operation in ["dropped", "pending"] {
+        let CallOutcome::Defect(defect) = outcome(&provider, operation) else {
+            panic!("{operation}")
+        };
+        assert_eq!(defect.stage, Stage::Call, "{operation}");
+    }
+}
+
+#[test]
+fn cancellation_wins_once_and_late_results_are_discarded() {
+    let hooks = Arc::new(AtomicUsize::new(0));
+    let kept: Arc<Mutex<Option<Completer>>> = Arc::default();
+    let (count, slot) = (Arc::clone(&hooks), Arc::clone(&kept));
+    let provider = Provider::new().resource("open", move |_, call| {
+        let count = Arc::clone(&count);
+        call.on_cancel(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        *slot.lock().unwrap() = call.completer();
+        Completion::Pending
+    });
+    let call = start_call(&provider, "open", Value::Unit).unwrap();
+    call.cancel();
+    call.cancel();
+    assert_eq!(hooks.load(Ordering::SeqCst), 1);
+    assert!(matches!(call.try_outcome(), Some(CallOutcome::Cancelled)));
+    kept.lock()
+        .unwrap()
+        .take()
+        .unwrap()
+        .complete(Ok(Outcome::Success(Value::Handle(HandleToken::new(3_u8)))));
+    let late = call.take_late_handle().unwrap();
+    assert_eq!(late.get::<u8>(), Some(&3));
+    assert_eq!(call.protocol_violations(), 0);
+}
+
+#[test]
+fn cancellation_after_the_result_changes_nothing() {
+    let hooks = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&hooks);
+    let provider = Provider::new().one_shot("now", move |_, call| {
+        let count = Arc::clone(&count);
+        call.on_cancel(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        Ok(Outcome::Success(Value::Unit)).into()
+    });
+    let call = start_call(&provider, "now", Value::Unit).unwrap();
+    call.cancel();
+    assert_eq!(hooks.load(Ordering::SeqCst), 0);
+    assert!(matches!(call.wait(), CallOutcome::Success(Value::Unit)));
+}
+
+#[test]
+fn subscriptions_queue_registration_events_and_end_once() {
+    let demanded = Arc::new(AtomicUsize::new(0));
+    let detached = Arc::new(AtomicUsize::new(0));
+    let (demand, detach) = (Arc::clone(&demanded), Arc::clone(&detached));
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        assert!(sink.next(Value::Int(1)));
+        *slot.lock().unwrap() = Some(sink);
+        let (demand, detach) = (Arc::clone(&demand), Arc::clone(&detach));
+        Ok(Registration::new(
+            move |count| {
+                demand.fetch_add(count as usize, Ordering::SeqCst);
+            },
+            move || {
+                detach.fetch_add(1, Ordering::SeqCst);
+            },
+        ))
+    });
+    let mut subscription = start_subscription(&provider, "events", Value::Unit)
+        .unwrap()
+        .unwrap();
+    subscription.demand(2);
+    assert_eq!(demanded.load(Ordering::SeqCst), 2);
+    let sink = kept.lock().unwrap().take().unwrap();
+    assert!(sink.next(Value::Int(2)));
+    assert!(sink.complete());
+    assert!(!sink.next(Value::Int(3)));
+    assert!(!sink.failure(Value::Unit));
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::Int(1)))
+    ));
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::Int(2)))
+    ));
+    assert!(matches!(subscription.next(), Some(Event::Complete)));
+    assert!(subscription.next().is_none());
+    assert_eq!(subscription.late_events(), 2);
+    subscription.unsubscribe();
+    subscription.unsubscribe();
+    assert_eq!(detached.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_failed_registration_is_a_defect() {
+    let provider = Provider::new()
+        .subscription("refused", |_, sink| {
+            sink.next(Value::Unit);
+            Err(ProviderError::new("host refused"))
+        })
+        .subscription("panicked", |_, _| panic!("no host"));
+    for operation in ["refused", "panicked"] {
+        let defect = start_subscription(&provider, operation, Value::Unit)
+            .unwrap()
+            .err()
+            .unwrap();
+        assert_eq!(defect.stage, Stage::Call, "{operation}");
+    }
+}
+
+#[test]
+fn handles_go_back_only_to_their_owner() {
+    let handle = OwnedHandle::new(
+        HandleToken::new(9_u32),
+        "acme/fs#filesystem",
+        "std/fs::FileSystem",
+        "std/fs::FileHandle",
+    );
+    let Value::Handle(token) = handle
+        .pass_to(
+            "acme/fs#filesystem",
+            "std/fs::FileSystem",
+            "std/fs::FileHandle",
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(token.get::<u32>(), Some(&9));
+    for (provider, service, handle_type) in [
+        (
+            "other#filesystem",
+            "std/fs::FileSystem",
+            "std/fs::FileHandle",
+        ),
+        (
+            "acme/fs#filesystem",
+            "std/http::HttpClient",
+            "std/fs::FileHandle",
+        ),
+        (
+            "acme/fs#filesystem",
+            "std/fs::FileSystem",
+            "std/fs::DirectoryHandle",
+        ),
+    ] {
+        assert_eq!(
+            handle.pass_to(provider, service, handle_type).err(),
+            Some(HandleError::WrongOwner)
+        );
+    }
+}
