@@ -1032,6 +1032,16 @@ fn provider_receipt(directory: &Path) {
         .iter()
         .any(|operation| operation == "std/fs::FileSystem#openRead"));
     assert!(!filesystem["traces"].as_array().unwrap().is_empty());
+    // Receipts record package-relative sources, never absolute paths.
+    for receipt in metadata["providers"].as_array().unwrap() {
+        for trace in receipt["traces"].as_array().unwrap() {
+            let source = trace["source"].as_str().unwrap();
+            assert!(
+                !source.starts_with('/') && !source.contains(':'),
+                "{source}"
+            );
+        }
+    }
 }
 
 #[test]

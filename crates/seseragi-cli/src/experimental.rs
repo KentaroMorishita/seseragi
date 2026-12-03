@@ -173,7 +173,15 @@ fn compile_native(
             &explicit,
             None,
         )?;
-        native_providers::add_receipts(&mut artifact.metadata, resolution.as_ref(), &explicit)?;
+        native_providers::add_receipts(
+            &mut artifact.metadata,
+            resolution.as_ref(),
+            &explicit,
+            &std::collections::BTreeMap::from([(
+                path.to_owned(),
+                seseragi_project::standalone_runtime_source_path(path),
+            )]),
+        )?;
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
@@ -347,7 +355,27 @@ fn compile_project(
     }
     .map_err(|error| format!("{}: {error}", error.code()))?;
     native_providers::check_lock(&lockfile, resolution.as_ref(), &explicit)?;
-    native_providers::add_receipts(&mut artifact.metadata, resolution.as_ref(), &explicit)?;
+    let relative_sources = project
+        .modules()
+        .map(|(identity, module)| {
+            (
+                module.source_path().to_string_lossy().into_owned(),
+                module.runtime_source_path(
+                    project
+                        .packages()
+                        .package(identity.package())
+                        .expect("checked source package")
+                        .root(),
+                ),
+            )
+        })
+        .collect();
+    native_providers::add_receipts(
+        &mut artifact.metadata,
+        resolution.as_ref(),
+        &explicit,
+        &relative_sources,
+    )?;
     let source_paths = project
         .modules()
         .map(|(_, module)| fs::canonicalize(module.source_path()).map_err(|e| e.to_string()))

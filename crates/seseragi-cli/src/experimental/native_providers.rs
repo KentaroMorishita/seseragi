@@ -355,12 +355,27 @@ fn sort(selections: &mut [seseragi_project::LockProviderSelection]) {
 /// emitter records the Clock receipt when the program runs a Clock
 /// operation; a Clock that `main` only requires gets one here. Receipts are
 /// ordered by service.
+///
+/// `sources` maps each module's source name to its package-relative runtime
+/// path, so no receipt records an absolute path (spec 15.62).
 pub(crate) fn add_receipts(
     metadata: &mut seseragi_backend_rust::RustMetadata,
     resolution: Option<&ProviderResolution>,
     explicit: &ExplicitSelections,
+    sources: &BTreeMap<String, String>,
 ) -> Result<(), String> {
     use sha2::{Digest, Sha256};
+    let relative = |source: &str| {
+        sources
+            .get(source)
+            .cloned()
+            .unwrap_or_else(|| seseragi_project::runtime_source_path(source))
+    };
+    for receipt in &mut metadata.providers {
+        for trace in &mut receipt.traces {
+            trace.source = relative(&trace.source);
+        }
+    }
     let Some(resolution) = resolution else {
         return Ok(());
     };
@@ -372,7 +387,7 @@ pub(crate) fn add_receipts(
             .traces
             .iter()
             .map(|trace| seseragi_backend_rust::SourceSpan {
-                source: trace.source.clone(),
+                source: relative(&trace.source),
                 start: trace.start as usize,
                 end: trace.end as usize,
             });
@@ -460,7 +475,7 @@ mod tests {
             traces: vec![seseragi_driver::RequirementTrace {
                 package: "acme/app".to_owned(),
                 module: "acme/app::main".to_owned(),
-                source: "src/main.ssrg".to_owned(),
+                source: "/checkout/app/src/main.ssrg".to_owned(),
                 start,
                 end: start + 1,
             }],
@@ -476,7 +491,13 @@ mod tests {
         let resolution = resolution(vec![clock]);
         let mut metadata = metadata();
         let explicit = explicit_selections(NativeSelection::ToolchainDefault, None).unwrap();
-        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
+        add_receipts(
+            &mut metadata,
+            Some(&resolution),
+            &explicit,
+            &BTreeMap::new(),
+        )
+        .unwrap();
         let [receipt] = metadata.providers.as_slice() else {
             panic!("{:?}", metadata.providers)
         };
@@ -541,8 +562,20 @@ mod tests {
                 }],
             });
         let explicit = explicit_selections(NativeSelection::ToolchainDefault, None).unwrap();
-        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
-        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
+        add_receipts(
+            &mut metadata,
+            Some(&resolution),
+            &explicit,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        add_receipts(
+            &mut metadata,
+            Some(&resolution),
+            &explicit,
+            &BTreeMap::new(),
+        )
+        .unwrap();
         let [receipt] = metadata.providers.as_slice() else {
             panic!("{:?}", metadata.providers)
         };
@@ -583,11 +616,24 @@ mod tests {
             }))
             .unwrap();
         let explicit = explicit_selections(NativeSelection::ToolchainDefault, None).unwrap();
-        add_receipts(&mut metadata, Some(&resolution), &explicit).unwrap();
+        add_receipts(
+            &mut metadata,
+            Some(&resolution),
+            &explicit,
+            &BTreeMap::from([(
+                "/checkout/app/src/main.ssrg".to_owned(),
+                "src/main.ssrg".to_owned(),
+            )]),
+        )
+        .unwrap();
         let [receipt] = metadata.providers.as_slice() else {
             panic!("{:?}", metadata.providers)
         };
         assert_eq!(receipt.service, "std/fs::FileSystem");
+        assert!(receipt
+            .traces
+            .iter()
+            .all(|trace| trace.source == "src/main.ssrg"));
         assert_eq!(
             receipt.selection,
             NativeProviderSelectionOrigin::ToolchainDefault
