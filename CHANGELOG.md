@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.68] - 2026-12-04
+
+### Added
+
+- Native programs can call a Rust provider of the root package's direct dependency for `std/entropy::Entropy` and `std/random::Random` too (spec 15.57, 15.58): a provider selected in `[providers]` is linked, registered before `main`, checked against the Contract (a missing operation the program uses exits with code 2), and called through the ABI bridge for every operation. `EntropyError` and `RandomRangeError` cross the boundary as a `Variant` per constructor; `choose` and `shuffle` call `chooseIndex` and `shuffleIndices` with the number of values, and an index outside the values or a sequence that is not a permutation is a provider-boundary defect, as is a byte string of the wrong length or a `unitFloat` outside `[0, 1)`. One provider crate can implement several services and is linked once.
+
 ## [0.62.67] - 2026-12-04
 
 ### Added

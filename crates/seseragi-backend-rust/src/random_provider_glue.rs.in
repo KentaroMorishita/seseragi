@@ -1,0 +1,181 @@
+// External std/random::Random provider. `RandomRangeError` crosses the
+// boundary as a `Variant` (spec 15.57); `choose` and `shuffle` call
+// `chooseIndex` and `shuffleIndices` with the number of values.
+mod __ssrg_external_random {
+    use super::__ssrg_provider_bridge::External;
+    use seseragi_native_runtime::{
+        native_text, native_use_external_random, NativeExit, NativeExternalTask, NativeOutcome,
+        NativeWaker, Shared, V,
+    };
+    use seseragi_provider_abi::{OperationKind, Value};
+    use std::collections::BTreeMap;
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/random::Random");
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("algorithmId", OperationKind::OneShot),
+                ("nextBool", OperationKind::OneShot),
+                ("nextInt", OperationKind::OneShot),
+                ("intBetween", OperationKind::OneShot),
+                ("unitFloat", OperationKind::OneShot),
+                ("chance", OperationKind::OneShot),
+                ("randomBytes", OperationKind::OneShot),
+                ("chooseIndex", OperationKind::OneShot),
+                ("shuffleIndices", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_random(call);
+    }
+
+    fn invalid(operation: &str, expected: &str) -> NativeExit {
+        EXTERNAL.defect(operation, "result", format!("expected {expected}"))
+    }
+
+    /// The `RandomRangeError` codec; the operations without a typed failure
+    /// reject any.
+    fn failure(operation: &'static str, value: Value) -> NativeOutcome {
+        if !matches!(operation, "intBetween" | "chance") {
+            return Err(EXTERNAL.defect(
+                operation,
+                "result",
+                format!("std/random::Random#{operation} declares no typed failure"),
+            ));
+        }
+        let Value::Variant { tag, value } = value else {
+            return Err(invalid(operation, "a RandomRangeError"));
+        };
+        match (tag.as_str(), *value) {
+            ("InvalidProbability", Value::Float(probability)) => Err(NativeExit::failure(V::adt(
+                "std/random::InvalidProbability",
+                V::Float(probability),
+            ))),
+            ("EmptyRandomIntRange", Value::Record(fields)) => match (
+                fields.len(),
+                fields.get("lower"),
+                fields.get("upperExclusive"),
+            ) {
+                (2, Some(Value::Int(lower)), Some(Value::Int(upper))) => {
+                    Err(NativeExit::failure(V::adt(
+                        "std/random::EmptyRandomIntRange",
+                        V::Record(Shared::new(BTreeMap::from([
+                            ("lower".into(), V::Int(*lower)),
+                            ("upperExclusive".into(), V::Int(*upper)),
+                        ]))),
+                    )))
+                }
+                _ => Err(invalid(operation, "a RandomRangeError")),
+            },
+            _ => Err(invalid(operation, "a RandomRangeError")),
+        }
+    }
+
+    fn start(
+        operation: &'static str,
+        input: Value,
+        waker: NativeWaker,
+        success: impl FnOnce(Value) -> NativeOutcome + 'static,
+    ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        EXTERNAL.start(
+            operation,
+            input,
+            Box::new(move |result| match result {
+                Ok(value) => success(value),
+                Err(value) => failure(operation, value),
+            }),
+            waker,
+        )
+    }
+
+    fn count(operation: &str, length: usize) -> Result<Value, NativeExit> {
+        Value::int(length as i64).map_err(|error| EXTERNAL.defect(operation, "input", error))
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let Some((name, arguments)) = captures.split_first() else {
+            return Err(EXTERNAL.defect("call", "input", "expected an operation"));
+        };
+        match (native_text(name), arguments) {
+            ("std/random::algorithmId", [V::Unit]) => start("algorithmId", Value::Unit, waker, |value| match value {
+                Value::String(text) => Ok(V::text(&text)),
+                _ => Err(invalid("algorithmId", "a String")),
+            }),
+            ("std/random::nextBool", [V::Unit]) => start("nextBool", Value::Unit, waker, |value| match value {
+                Value::Bool(value) => Ok(V::Bool(value)),
+                _ => Err(invalid("nextBool", "a Bool")),
+            }),
+            ("std/random::nextInt", [V::Unit]) => start("nextInt", Value::Unit, waker, |value| match value {
+                Value::Int(value) => Ok(V::Int(value)),
+                _ => Err(invalid("nextInt", "an Int")),
+            }),
+            ("std/random::unitFloat", [V::Unit]) => start("unitFloat", Value::Unit, waker, |value| match value {
+                Value::Float(value) if (0.0..1.0).contains(&value) => Ok(V::Float(value)),
+                _ => Err(invalid("unitFloat", "a Float in [0, 1)")),
+            }),
+            ("std/random::intBetween", [V::Int(lower), V::Int(upper)]) => {
+                let (lower, upper) = (*lower, *upper);
+                start(
+                    "intBetween",
+                    Value::record([("lower", Value::Int(lower)), ("upperExclusive", Value::Int(upper))]),
+                    waker,
+                    move |value| match value {
+                        Value::Int(value) if lower <= value && value < upper => Ok(V::Int(value)),
+                        _ => Err(invalid("intBetween", "an Int in the range")),
+                    },
+                )
+            }
+            ("std/random::chance", [V::Float(probability)]) => start("chance", Value::Float(*probability), waker, |value| match value {
+                Value::Bool(value) => Ok(V::Bool(value)),
+                _ => Err(invalid("chance", "a Bool")),
+            }),
+            ("std/random::randomBytes", [V::Int(size)]) => {
+                let size = *size;
+                start("randomBytes", Value::Int(size), waker, move |value| match value {
+                    Value::Bytes(bytes) if bytes.len() as i64 == size => Ok(V::Bytes(Shared::new(bytes))),
+                    _ => Err(invalid("randomBytes", &format!("{size} bytes"))),
+                })
+            }
+            ("std/random::choose", [V::Array(values)]) => {
+                let values = values.get().clone();
+                let length = count("chooseIndex", values.len())?;
+                start("chooseIndex", length, waker, move |value| match value {
+                    Value::Int(index) if (0..values.len() as i64).contains(&index) => {
+                        Ok(values[index as usize].clone())
+                    }
+                    _ => Err(invalid("chooseIndex", "an index of the values")),
+                })
+            }
+            ("std/random::shuffle", [V::Array(values)]) => {
+                let values = values.get().clone();
+                let length = count("shuffleIndices", values.len())?;
+                start("shuffleIndices", length, waker, move |value| {
+                    let Value::Array(indices) = value else {
+                        return Err(invalid("shuffleIndices", "a permutation of the indices"));
+                    };
+                    let mut seen = vec![false; values.len()];
+                    let mut shuffled = Vec::with_capacity(values.len());
+                    for index in &indices {
+                        match index {
+                            Value::Int(index)
+                                if (0..values.len() as i64).contains(index)
+                                    && !seen[*index as usize] =>
+                            {
+                                seen[*index as usize] = true;
+                                shuffled.push(values[*index as usize].clone());
+                            }
+                            _ => return Err(invalid("shuffleIndices", "a permutation of the indices")),
+                        }
+                    }
+                    if shuffled.len() != values.len() {
+                        return Err(invalid("shuffleIndices", "a permutation of the indices"));
+                    }
+                    Ok(V::Array(Shared::new(shuffled)))
+                })
+            }
+            (name, _) => Err(EXTERNAL.defect("call", "input", format!("unsupported operation {name}"))),
+        }
+    }
+}

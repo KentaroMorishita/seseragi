@@ -46,34 +46,58 @@ impl ExplicitSelections {
             .find(|external| external.candidate.manifest.identity == identity)
     }
 
-    /// The provider crate a program with these target options links.
+    /// The provider crates a program with these target options links, each
+    /// once even when it implements several services.
     pub(crate) fn linked(
         &self,
         options: &RustTargetOptions,
     ) -> Vec<super::native_cargo::ProviderCrate> {
-        match &options.clock_provider {
-            Some(NativeClockProvider::External(external)) => self
-                .external(&external.identity)
-                .map(|provider| vec![provider.linked.clone()])
-                .unwrap_or_default(),
-            _ => Vec::new(),
+        let clock = match &options.clock_provider {
+            Some(NativeClockProvider::External(external)) => Some(&external.identity),
+            _ => None,
+        };
+        let mut linked: Vec<super::native_cargo::ProviderCrate> = Vec::new();
+        for identity in clock.into_iter().chain(
+            options
+                .external_providers
+                .values()
+                .map(|external| &external.identity),
+        ) {
+            if let Some(provider) = self.external(identity) {
+                if !linked
+                    .iter()
+                    .any(|crate_| crate_.directory == provider.linked.directory)
+                {
+                    linked.push(provider.linked.clone());
+                }
+            }
         }
+        linked
+    }
+
+    /// The program's binding of an external provider; it passes the same
+    /// compatibility filter as resolution, which an experimental `--entry`
+    /// skips (spec 15.12).
+    fn external_binding(
+        &self,
+        identity: &str,
+    ) -> Result<Option<seseragi_backend_rust::NativeExternalProvider>, String> {
+        let Some(external) = self.external(identity) else {
+            return Ok(None);
+        };
+        compatible(&external.candidate, external.required)?;
+        Ok(Some(seseragi_backend_rust::NativeExternalProvider {
+            identity: identity.to_owned(),
+            crate_name: external.library.clone(),
+            export: external.candidate.manifest.entry.export_name.clone(),
+        }))
     }
 
     /// The Clock provider for an identity: a built-in host or an external
     /// provider crate.
     fn clock_provider(&self, identity: &str) -> Result<NativeClockProvider, String> {
-        if let Some(external) = self.external(identity) {
-            // Resolution checks this for `main`; an experimental `--entry`
-            // that skips resolution needs the same check (spec 15.12).
-            compatible(&external.candidate, external.required)?;
-            return Ok(NativeClockProvider::External(
-                seseragi_backend_rust::NativeExternalProvider {
-                    identity: identity.to_owned(),
-                    crate_name: external.library.clone(),
-                    export: external.candidate.manifest.entry.export_name.clone(),
-                },
-            ));
+        if let Some(external) = self.external_binding(identity)? {
+            return Ok(NativeClockProvider::External(external));
         }
         NativeClockProvider::from_identity(identity).map_err(|error| error.to_string())
     }
@@ -285,9 +309,34 @@ pub(crate) fn target_options(
     let clock_provider = provider
         .map(|identity| explicit.clock_provider(identity))
         .transpose()?;
+    // Entropy and Random use their built-in hosts unless resolution or an
+    // explicit selection names a dependency's Rust provider.
+    let mut external_providers = BTreeMap::new();
+    for service in [
+        seseragi_backend_rust::ENTROPY_SERVICE,
+        seseragi_backend_rust::RANDOM_SERVICE,
+    ] {
+        let resolved = match resolution {
+            Some(Ok(resolution)) => resolution
+                .selected
+                .iter()
+                .find(|selection| selection.service == service)
+                .map(|selection| selection.provider.as_str()),
+            Some(Err(_)) | None => None,
+        };
+        let Some(identity) =
+            resolved.or_else(|| explicit.providers.get(service).map(String::as_str))
+        else {
+            continue;
+        };
+        if let Some(external) = explicit.external_binding(identity)? {
+            external_providers.insert(service.to_owned(), external);
+        }
+    }
     Ok(RustTargetOptions {
         clock_provider,
         clock_selection_origin: origin,
+        external_providers,
         ..RustTargetOptions::default()
     })
 }

@@ -1,0 +1,62 @@
+import * as entropy from "std/entropy"
+import { Entropy } from "std/entropy"
+import * as random from "std/random"
+import { Random, RandomRangeError } from "std/random"
+import * as bytes from "std/bytes"
+import * as effects from "std/effect"
+import * as nonEmpty from "std/non-empty-list"
+
+effect fn say text: String -> Unit with Console fails String =
+  println text |> effects.mapError show
+
+effect fn entropyFailure error: String -> String with Entropy =
+  effects.succeed ("Left " + error)
+
+effect fn secure amount: Int -> String with Entropy = {
+  let attempt: Effect<{entropy: Entropy}, String, String> = do {
+    size <- entropy.entropySize amount |> effects.fromEither |> effects.mapError show
+    value <- entropy.secureBytes size |> effects.mapError show
+    effects.succeed (show (bytes.toInts value))
+  }
+  effects.recover entropyFailure attempt
+}
+
+effect fn rangeFailure error: RandomRangeError -> String with Random =
+  effects.succeed ("Left " + show error)
+
+effect fn result<A> action: Effect<{random: Random}, RandomRangeError, A> -> String with Random where Show<A> = {
+  let success: Effect<{random: Random}, RandomRangeError, String> =
+    action |> map (\value: A -> "Right " + show value)
+  effects.recover rangeFailure success
+}
+
+pub effect fn main -> Unit with Console, Entropy, Random fails String = do {
+  first <- secure 3
+  say first
+  unavailable <- secure 13
+  say unavailable
+  id <- random.algorithmId ()
+  say id
+  flag <- random.nextBool ()
+  say (show flag)
+  number <- random.nextInt ()
+  say (show number)
+  fraction <- random.unitFloat ()
+  say (show fraction)
+  inside <- result (random.intBetween (-7) 13)
+  say inside
+  empty <- result (random.intBetween 3 3)
+  say empty
+  likely <- result (random.chance 0.75)
+  say likely
+  invalid <- result (random.chance 1.5)
+  say invalid
+  size <- random.randomSize 4 |> effects.fromEither |> effects.mapError show
+  noise <- random.randomBytes size
+  say (show (bytes.toInts noise))
+  let letters = append (nonEmpty.singleton "a") (append (nonEmpty.singleton "b") (nonEmpty.singleton "c"))
+  chosen <- random.choose letters
+  say chosen
+  shuffled <- random.shuffle [1, 2, 3, 4]
+  say (show shuffled)
+}

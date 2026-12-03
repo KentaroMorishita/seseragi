@@ -150,6 +150,21 @@ impl Backend<'_> {
         if name != "std/random::randomSize" {
             self.capabilities.insert("random".into());
             self.capabilities.insert("effect-sync".into());
+            // The Contract operation an external provider runs for it.
+            if let Some(operation) = match name {
+                "std/random::algorithmId" => Some("algorithmId"),
+                "std/random::nextBool" => Some("nextBool"),
+                "std/random::nextInt" => Some("nextInt"),
+                "std/random::unitFloat" => Some("unitFloat"),
+                "std/random::intBetween" => Some("intBetween"),
+                "std/random::chance" => Some("chance"),
+                "std/random::randomBytes" => Some("randomBytes"),
+                "std/random::choose" => Some("chooseIndex"),
+                "std/random::shuffle" => Some("shuffleIndices"),
+                _ => None,
+            } {
+                self.random_operations.insert(operation);
+            }
         }
         let names: Vec<_> = (0..arity)
             .map(|i| format!("\0random_argument_{i}"))

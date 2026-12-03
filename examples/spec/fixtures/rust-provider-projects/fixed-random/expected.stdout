@@ -1,0 +1,13 @@
+[7, 7, 7]
+Left EntropyUnavailable
+fixed-random-v1
+True
+42
+0.25
+Right 12
+Left EmptyRandomIntRange { lower: 3, upperExclusive: 3 }
+Right True
+Left InvalidProbability 1.5
+[1, 1, 1, 1]
+c
+[4, 3, 2, 1]

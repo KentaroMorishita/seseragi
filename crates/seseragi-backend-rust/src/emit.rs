@@ -337,7 +337,8 @@ fn emit_body(
             "configure_native_process_shutdown({}, {}); ",
             process.forward_signals, process.shutdown_grace_ms
         );
-        // An external Clock provider registers before `main` (spec 15.58).
+        // External providers register before `main` (spec 15.58).
+        let mut glue = Vec::new();
         if let Some(crate::NativeClockProvider::External(external)) =
             &backend.options.clock_provider
         {
@@ -347,8 +348,34 @@ fn emit_body(
                 .map(|(_, operation)| operation)
                 .collect::<Vec<_>>();
             if !used.is_empty() {
-                output.push_str(&crate::clock_provider::external_glue(external, &used));
+                glue.push(crate::clock_provider::external_glue(external, &used));
                 process_startup.push_str("__ssrg_external_clock::register(); ");
+            }
+        }
+        for (service, capability) in [
+            (crate::ENTROPY_SERVICE, "entropy"),
+            (crate::RANDOM_SERVICE, "random"),
+        ] {
+            if let Some(external) = backend.options.external_providers.get(service) {
+                if backend.capabilities.contains(capability) {
+                    glue.push(crate::clock_provider::external_service_glue(
+                        service,
+                        external,
+                        &backend
+                            .random_operations
+                            .iter()
+                            .copied()
+                            .collect::<Vec<_>>(),
+                    ));
+                    process_startup
+                        .push_str(&format!("__ssrg_external_{capability}::register(); "));
+                }
+            }
+        }
+        if !glue.is_empty() {
+            output.push_str(crate::clock_provider::BRIDGE_GLUE);
+            for glue in glue {
+                output.push_str(&glue);
             }
         }
         if entry.is_effect {
@@ -478,6 +505,9 @@ struct Backend<'a> {
     effect_tail_calls: BTreeSet<usize>,
     closed_dictionary_sites: usize,
     capabilities: BTreeSet<String>,
+    /// The `std/random::Random` Contract operations the program calls, for
+    /// an external provider's registration check.
+    random_operations: BTreeSet<&'static str>,
     options: &'a crate::RustTargetOptions,
     clock_origins: Vec<seseragi_lowering::SourceSpan>,
     diagnostics: Option<Vec<RustBackendError>>,
@@ -529,6 +559,7 @@ impl<'a> Backend<'a> {
             effect_tail_calls: BTreeSet::new(),
             closed_dictionary_sites: 0,
             capabilities: BTreeSet::new(),
+            random_operations: BTreeSet::new(),
         }
     }
 
