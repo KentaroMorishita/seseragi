@@ -165,7 +165,7 @@ impl Drop for Completer {
         // After its commit, so supervision sees the completion first.
         let mut cell = self.state.cell.lock().unwrap();
         cell.completer_live = false;
-        self.state.ready.notify_all();
+        self.state.wake();
     }
 }
 
@@ -194,7 +194,11 @@ pub(crate) struct CallState {
     pub(crate) completer_taken: AtomicBool,
     pub(crate) cell: Mutex<CallCell>,
     pub(crate) ready: Condvar,
+    /// Called after every change the runtime may observe.
+    pub(crate) waker: Mutex<Option<Waker>>,
 }
+
+pub(crate) type Waker = Arc<dyn Fn() + Send + Sync>;
 
 impl Default for CallState {
     fn default() -> Self {
@@ -204,6 +208,7 @@ impl Default for CallState {
             completer_taken: AtomicBool::new(false),
             cell: Mutex::new(CallCell::default()),
             ready: Condvar::new(),
+            waker: Mutex::new(None),
         }
     }
 }
@@ -295,6 +300,15 @@ impl std::fmt::Display for PanicCause {
 impl std::error::Error for PanicCause {}
 
 impl CallState {
+    /// Wakes waiting threads and the runtime's waker.
+    pub(crate) fn wake(&self) {
+        self.ready.notify_all();
+        let waker = self.waker.lock().unwrap().clone();
+        if let Some(waker) = waker {
+            waker();
+        }
+    }
+
     /// The first commit decides the terminal state; later ones are late.
     pub(crate) fn commit(&self, next: Slot) {
         self.commit_with(next, false);
@@ -352,7 +366,7 @@ impl CallState {
                     _ => {}
                 }
             }
-            self.ready.notify_all();
+            self.wake();
             let result_won = wins && !matches!(cell.slot, Slot::Cancelled);
             if result_won && matches!(*hook, HookState::Waiting(_)) {
                 Some(std::mem::replace(&mut *hook, HookState::Ran))
@@ -374,7 +388,7 @@ impl CallState {
                 return;
             }
             cell.slot = Slot::Cancelled;
-            self.ready.notify_all();
+            self.wake();
             match std::mem::replace(&mut *state, HookState::None) {
                 HookState::Waiting(hook) => {
                     *state = HookState::Ran;
@@ -402,6 +416,6 @@ impl CallState {
                 .push(LateDefect::Panic(PanicCause::new(payload)));
         }
         cell.hooks_running -= 1;
-        self.ready.notify_all();
+        self.wake();
     }
 }

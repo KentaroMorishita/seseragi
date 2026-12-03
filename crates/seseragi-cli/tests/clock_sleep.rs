@@ -1329,6 +1329,13 @@ fn manifest_clock_pins_follow_the_native_catalog_and_conflicts_are_rejected() {
             })
             .collect::<Vec<_>>();
         let output = scratch.0.join(format!("{case}-output")).join("program.rs");
+        // A TypeScript provider artifact is not a native candidate (spec
+        // 15.54), so the native build ignores it; a dependency's
+        // `[providers]` stays rejected (spec 15.13).
+        let accepted = case != "dependency-pin";
+        if accepted {
+            fs::create_dir(output.parent().unwrap()).unwrap();
+        }
         let result = bounded(
             Command::new(env!("CARGO_BIN_EXE_seseragi"))
                 .args(["experimental", "emit-rust"])
@@ -1337,17 +1344,20 @@ fn manifest_clock_pins_follow_the_native_catalog_and_conflicts_are_rejected() {
                 .arg(&output),
             &scratch.0,
         );
-        assert!(!result.status.success(), "{case}: {result:?}");
-        assert!(result.stdout.is_empty());
-        assert!(!output.parent().unwrap().exists());
-        let error = String::from_utf8_lossy(&result.stderr);
-        assert!(
-            error.contains("SES-RUST-0001")
-                && error.contains("seseragi.toml:")
-                && (error.contains("provider artifacts")
-                    || error.contains("dependency package cannot select")),
-            "{case}: {error}"
-        );
+        assert_eq!(result.status.success(), accepted, "{case}: {result:?}");
+        if accepted {
+            assert!(output.is_file(), "{case}");
+        } else {
+            assert!(result.stdout.is_empty());
+            assert!(!output.parent().unwrap().exists());
+            let error = String::from_utf8_lossy(&result.stderr);
+            assert!(
+                error.contains("SES-RUST-0001")
+                    && error.contains("seseragi.toml:")
+                    && error.contains("dependency package cannot select"),
+                "{case}: {error}"
+            );
+        }
         for (path, bytes) in frozen {
             assert_eq!(
                 fs::read(path).unwrap(),

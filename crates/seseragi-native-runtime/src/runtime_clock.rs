@@ -32,7 +32,61 @@ fn native_duration_nanoseconds(value: &V) -> Result<u64, String> {
         .filter(|n| *n <= i64::MAX as u64)
         .ok_or_else(|| "native Clock: Duration outside supported range".into())
 }
+// An external Clock provider's start functions for `now` and `sleep`, which a
+// program registers before `main` (spec 15.58). Without one, the built-in
+// host runs.
+static NATIVE_EXTERNAL_CLOCK: std::sync::OnceLock<(NativeExternalStart, NativeExternalStart)> =
+    std::sync::OnceLock::new();
+
+/// Routes `std/clock::now` and `std/clock::sleep` to an external provider.
+/// A program calls it once, before `main` runs.
+pub fn native_use_external_clock(now: NativeExternalStart, sleep: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_CLOCK.set((now, sleep));
+}
+
+/// The Rust named codec of `std/time::Duration` and `std/time::Instant`
+/// (spec 15.57): whole seconds and the nanoseconds within the second.
+pub fn native_clock_duration_parts(value: &V) -> Result<(u64, u32), String> {
+    let nanoseconds = native_duration_nanoseconds(value)?;
+    Ok((
+        nanoseconds / 1_000_000_000,
+        (nanoseconds % 1_000_000_000) as u32,
+    ))
+}
+
+/// A Duration from the codec's parts; the total must stay within
+/// 2^63 - 1 nanoseconds.
+pub fn native_clock_duration_from_parts(seconds: u64, nanoseconds: u32) -> Result<V, String> {
+    if nanoseconds >= 1_000_000_000 {
+        return Err("native Clock: Duration nanoseconds must be below one second".into());
+    }
+    seconds
+        .checked_mul(1_000_000_000)
+        .and_then(|total| total.checked_add(nanoseconds as u64))
+        .filter(|total| *total <= i64::MAX as u64)
+        .map(native_duration)
+        .ok_or_else(|| "native Clock: Duration outside supported range".into())
+}
+
+/// An Instant from the codec's parts: time since the runtime's monotonic
+/// origin.
+pub fn native_clock_instant_from_parts(seconds: u64, nanoseconds: u32) -> Result<V, String> {
+    if nanoseconds >= 1_000_000_000 {
+        return Err("native Clock: Instant nanoseconds must be below one second".into());
+    }
+    Ok(native_clock_instant(
+        seconds as u128 * 1_000_000_000 + nanoseconds as u128,
+    ))
+}
+
 pub fn native_clock_operation(name: &str, arguments: Vec<V>) -> V {
+    if let Some((now, sleep)) = NATIVE_EXTERNAL_CLOCK.get() {
+        match (name, arguments.as_slice()) {
+            ("std/clock::now", [V::Unit]) => return native_external_effect(*now, vec![]),
+            ("std/clock::sleep", [_]) => return native_external_effect(*sleep, arguments),
+            _ => {}
+        }
+    }
     match (name, arguments.as_slice()) {
         ("std/time::zeroDuration", [V::Unit]) => native_duration(0),
         (
@@ -231,6 +285,22 @@ impl NativeScheduler {
 #[cfg(test)]
 mod clock_tests {
     use super::*;
+
+    #[test]
+    fn rust_codec_parts_round_trip_durations_and_instants() {
+        for nanos in [0_u64, 1, 999_999_999, 1_000_000_000, i64::MAX as u64] {
+            let duration = native_duration(nanos);
+            let (seconds, within) = native_clock_duration_parts(&duration).unwrap();
+            assert_eq!(seconds * 1_000_000_000 + within as u64, nanos);
+            let back = native_clock_duration_from_parts(seconds, within).unwrap();
+            assert_eq!(native_duration_nanoseconds(&back).unwrap(), nanos);
+        }
+        assert!(native_clock_duration_from_parts(0, 1_000_000_000).is_err());
+        assert!(native_clock_duration_from_parts(i64::MAX as u64, 0).is_err());
+        let instant = native_clock_instant_from_parts(5, 7).unwrap();
+        assert_eq!(instant_nanos(instant), 5_000_000_007);
+        assert!(native_clock_instant_from_parts(0, 1_000_000_000).is_err());
+    }
     #[test]
     fn duration_conversion_keeps_exact_range_and_typed_failures() {
         for value in [0, 1, 9_223_372_036_854] {

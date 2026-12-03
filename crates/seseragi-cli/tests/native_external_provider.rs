@@ -1,0 +1,300 @@
+//! A native program calls a direct dependency's Rust provider through the
+//! Rust Provider Runtime ABI (spec 15.56–15.62).
+#[path = "../../test-support/native_cache.rs"]
+mod native_cache;
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+#[allow(dead_code)]
+#[path = "support/generic_impl_process.rs"]
+mod process;
+use process::{bounded, successful};
+
+const FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/fixed-clock";
+const PROVIDER: &str = "vendor/fixed-clock/native/clock";
+
+fn cli() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_seseragi"));
+    native_cache::configure(&mut command);
+    command
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn fixture(root: &Path) -> PathBuf {
+    let package = root.join("app");
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(FIXTURE),
+        &package,
+    );
+    package
+}
+
+fn lock(package: &Path) {
+    successful(bounded(
+        cli().args(["lock", "update"]).arg(package),
+        package,
+    ));
+}
+
+fn build(package: &Path) -> std::process::Output {
+    bounded(
+        cli()
+            .args(["build", "--target", "native"])
+            .arg(package)
+            .arg("--out-dir")
+            .arg(package.join("out")),
+        package,
+    )
+}
+
+fn program(package: &Path) -> PathBuf {
+    package.join("out").join(if cfg!(windows) {
+        "program.exe"
+    } else {
+        "program"
+    })
+}
+
+#[test]
+fn a_dependency_clock_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    lock(&package);
+    let lock_text = fs::read_to_string(package.join("seseragi.lock")).unwrap();
+    assert!(lock_text.contains("provider = \"acceptance/fixed-clock#clock\""));
+    assert!(lock_text.contains("entry_module = \"acceptance/fixed-clock/native/clock\""));
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
+    let clock = metadata["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|receipt| receipt["service"] == "std/clock::Clock")
+        .unwrap();
+    assert_eq!(clock["provider"], "acceptance/fixed-clock#clock");
+    assert_eq!(clock["selection"], "explicit");
+}
+
+#[test]
+fn a_registration_that_misses_a_used_operation_stops_before_main() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let library = package.join(PROVIDER).join("src/lib.rs");
+    let source = fs::read_to_string(&library).unwrap();
+    let without_sleep = source
+        .split("        .one_shot(\"sleep\"")
+        .next()
+        .unwrap()
+        .to_owned()
+        + "}\n";
+    fs::write(&library, without_sleep).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    assert!(run.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("acceptance/fixed-clock#clock") && stderr.contains("sleep has no handler"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn provider_crates_are_checked_before_cargo_runs() {
+    for (case, replace, code) in [
+        ("abi-major", "seseragi-provider-abi = \"2\"", "SES-K0205"),
+        (
+            "internal-crate",
+            "seseragi-provider-abi = \"1\"\nseseragi-native-runtime = \"0\"",
+            "SES-K0205",
+        ),
+        (
+            "other-dependency",
+            "seseragi-provider-abi = \"1\"\nitoa = \"1\"",
+            "SES-K0206",
+        ),
+        (
+            "abi-by-path",
+            "seseragi-provider-abi = { version = \"1\", path = \"../abi\" }",
+            "SES-K0205",
+        ),
+        (
+            "target-dependency",
+            "seseragi-provider-abi = \"1\"\n\n[target.'cfg(any(unix, windows))'.dependencies]\nitoa = \"1\"",
+            "SES-K0206",
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = fixture(scratch.path());
+        let manifest = package.join(PROVIDER).join("Cargo.toml");
+        let text = fs::read_to_string(&manifest)
+            .unwrap()
+            .replace("seseragi-provider-abi = \"1\"", replace);
+        fs::write(&manifest, text).unwrap();
+        lock(&package);
+        let built = build(&package);
+        assert_eq!(built.status.code(), Some(2), "{case}: {built:?}");
+        let stderr = String::from_utf8_lossy(&built.stderr);
+        assert!(stderr.contains(code), "{case}: {stderr}");
+        assert!(!package.join("out").exists(), "{case}");
+    }
+}
+
+#[test]
+fn a_rust_provider_of_another_service_is_not_called_yet() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let artifact = package.join("vendor/fixed-clock/providers/clock.json");
+    let text = fs::read_to_string(&artifact)
+        .unwrap()
+        .replace("\"std/clock::Clock\"", "\"std/random::Random\"");
+    fs::write(&artifact, text).unwrap();
+    lock(&package);
+    let built = build(&package);
+    assert_eq!(built.status.code(), Some(2), "{built:?}");
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert!(
+        stderr.contains("SES-RUST-0001") && stderr.contains("std/random::Random"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_provider_package_named_by_two_dependency_keys_is_one_candidate() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let manifest = package.join("seseragi.toml");
+    let text = fs::read_to_string(&manifest).unwrap().replace(
+        "clock = { package = \"acceptance/fixed-clock\", path = \"vendor/fixed-clock\" }",
+        "clock = { package = \"acceptance/fixed-clock\", path = \"vendor/fixed-clock\" }\nalias = { package = \"acceptance/fixed-clock\", path = \"vendor/fixed-clock\" }",
+    );
+    fs::write(&manifest, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+}
+
+#[test]
+fn an_experimental_entry_checks_the_external_provider_too() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let artifact = package.join("vendor/fixed-clock/providers/clock.json");
+    let text = fs::read_to_string(&artifact)
+        .unwrap()
+        .replace("\"abiMajor\": 1", "\"abiMajor\": 2");
+    fs::write(&artifact, text).unwrap();
+    let main = package.join("src/main.ssrg");
+    let source = fs::read_to_string(&main).unwrap()
+        + "\npub effect fn probe -> Unit with Clock = do { clock.now (); succeed () }\n";
+    fs::write(&main, source).unwrap();
+    lock(&package);
+    let output = package.join("probe").join("program.rs");
+    fs::create_dir(output.parent().unwrap()).unwrap();
+    let result = bounded(
+        cli()
+            .args(["experimental", "emit-rust"])
+            .arg(&package)
+            .args([
+                "--entry",
+                "probe",
+                "--provider",
+                "std/clock::Clock=acceptance/fixed-clock#clock",
+                "--output",
+            ])
+            .arg(&output),
+        &package,
+    );
+    assert_eq!(result.status.code(), Some(2), "{result:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("SES-K0205"), "{stderr}");
+    assert!(!output.exists());
+}
+
+#[test]
+fn the_program_supervises_a_provider_until_its_handler_returns() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let library = package.join(PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            let nanoseconds = NEXT.fetch_add(STEP, Ordering::SeqCst);\n            Completion::Done(Ok(Outcome::Success(Value::record([\n                (\"seconds\", Value::Int((nanoseconds / 1_000_000_000) as i64)),\n                (\"nanoseconds\", Value::Int((nanoseconds % 1_000_000_000) as i64)),\n            ]))))",
+        "            let nanoseconds = NEXT.fetch_add(STEP, Ordering::SeqCst);\n            let completer = call.completer().unwrap();\n            completer.complete(Ok(Outcome::Success(Value::record([\n                (\"seconds\", Value::Int((nanoseconds / 1_000_000_000) as i64)),\n                (\"nanoseconds\", Value::Int((nanoseconds % 1_000_000_000) as i64)),\n            ]))));\n            std::thread::sleep(std::time::Duration::from_millis(100));\n            eprintln!(\"cleanup after now\");\n            Completion::Pending",
+    ).replace(".one_shot(\"now\", |_, _| {", ".one_shot(\"now\", |_, call| {");
+    assert!(text.contains("cleanup after now"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "1500000000\n");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stderr)
+            .matches("cleanup after now")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn a_provider_crate_change_makes_the_lock_stale() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    lock(&package);
+    let locked = fs::read_to_string(package.join("seseragi.lock")).unwrap();
+    // Cargo's output in the crate directory is not package content.
+    let target = package.join(PROVIDER).join("target");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join("leftover"), "build output").unwrap();
+    lock(&package);
+    assert_eq!(
+        fs::read_to_string(package.join("seseragi.lock")).unwrap(),
+        locked
+    );
+    let library = package.join(PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap() + "\n// changed after locking\n";
+    fs::write(&library, text).unwrap();
+    let result = build(&package);
+    assert!(!result.status.success(), "{result:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("SES-K0102"), "{stderr}");
+}
+
+#[test]
+fn a_provider_of_a_newer_contract_minor_is_compatible() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let artifact = package.join("vendor/fixed-clock/providers/clock.json");
+    let text = fs::read_to_string(&artifact)
+        .unwrap()
+        .replace("\"minor\": 0", "\"minor\": 1");
+    fs::write(&artifact, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}

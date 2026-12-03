@@ -26,8 +26,8 @@ application source、Contract、typed failureへprovider identity、host object�
 - TypeScript ABIの新しいlogical typeが必要な場合だけ
   `provider-typescript-abi-schema-1/core/abi.json`
 - native用のRust providerのABIは`provider-rust-abi-schema-1/core/abi.json`と仕様の15.54〜15.62です。
-  providerのcrateは`crates/seseragi-provider-abi`（ABI v1）に依存します。生成したprogramからの呼び出しは
-  まだありません。
+  providerのcrateは`crates/seseragi-provider-abi`（ABI v1）に依存します。今のnative buildが呼べるのは
+  `std/clock::Clock`のRust providerで、例は`examples/spec/fixtures/rust-provider-projects/fixed-clock`です。
 
 Contract identityはpackage / module / service identity、provider identityは
 `<package>#<provider>`です。Contract version、backend ABI major、target、entry export、runtime

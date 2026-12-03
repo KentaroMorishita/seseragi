@@ -26,6 +26,57 @@ pub(crate) struct ExplicitSelections {
     origins: BTreeMap<String, NativeProviderSelectionOrigin>,
     toolchain_default: bool,
     manifest: Option<std::path::PathBuf>,
+    /// Rust providers of the root's direct dependencies, which are candidates
+    /// beside the toolchain catalog (spec 15.11).
+    externals: Vec<super::native_provider_crates::ExternalProvider>,
+}
+
+impl ExplicitSelections {
+    pub(crate) fn with_externals(
+        mut self,
+        externals: Vec<super::native_provider_crates::ExternalProvider>,
+    ) -> Self {
+        self.externals = externals;
+        self
+    }
+
+    fn external(&self, identity: &str) -> Option<&super::native_provider_crates::ExternalProvider> {
+        self.externals
+            .iter()
+            .find(|external| external.candidate.manifest.identity == identity)
+    }
+
+    /// The provider crate a program with these target options links.
+    pub(crate) fn linked(
+        &self,
+        options: &RustTargetOptions,
+    ) -> Vec<super::native_cargo::ProviderCrate> {
+        match &options.clock_provider {
+            Some(NativeClockProvider::External(external)) => self
+                .external(&external.identity)
+                .map(|provider| vec![provider.linked.clone()])
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The Clock provider for an identity: a built-in host or an external
+    /// provider crate.
+    fn clock_provider(&self, identity: &str) -> Result<NativeClockProvider, String> {
+        if let Some(external) = self.external(identity) {
+            // Resolution checks this for `main`; an experimental `--entry`
+            // that skips resolution needs the same check (spec 15.12).
+            compatible(&external.candidate, external.required)?;
+            return Ok(NativeClockProvider::External(
+                seseragi_backend_rust::NativeExternalProvider {
+                    identity: identity.to_owned(),
+                    crate_name: external.library.clone(),
+                    export: external.candidate.manifest.entry.export_name.clone(),
+                },
+            ));
+        }
+        NativeClockProvider::from_identity(identity).map_err(|error| error.to_string())
+    }
 }
 
 /// Parses one `--provider service=identity` flag.
@@ -85,6 +136,7 @@ pub(crate) fn explicit_selections(
         origins,
         toolchain_default,
         manifest: manifest.map(|(_, path)| path.to_path_buf()),
+        externals: Vec::new(),
     })
 }
 
@@ -96,6 +148,12 @@ pub(crate) fn configuration(
 ) -> Result<seseragi_driver::ProjectProviderConfiguration, String> {
     let mut configuration = seseragi_runtime::native_process_provider_configuration()?;
     configuration.context.explicit = explicit.providers.clone();
+    configuration.candidates.extend(
+        explicit
+            .externals
+            .iter()
+            .map(|external| external.candidate.clone()),
+    );
     for (service, origin) in &explicit.origins {
         if *origin == NativeProviderSelectionOrigin::CommandLine {
             let provider = &explicit.providers[service];
@@ -105,6 +163,65 @@ pub(crate) fn configuration(
         }
     }
     Ok(configuration)
+}
+
+/// The compatibility filter of spec 15.12 for an external candidate on the
+/// native target, in its diagnostic order.
+fn compatible(
+    candidate: &seseragi_driver::ProviderCandidate,
+    required: seseragi_driver::ContractVersion,
+) -> Result<(), String> {
+    let manifest = &candidate.manifest;
+    let reject = |code: &str, label: &str, reason: String| {
+        Err(format!(
+            "SES-{code} {label}: {} for {}: {reason}\n  target: native-process",
+            manifest.identity, manifest.service
+        ))
+    };
+    if !manifest
+        .targets
+        .iter()
+        .any(|target| target == seseragi_runtime::NATIVE_PROCESS_TARGET)
+    {
+        return reject(
+            "K0203",
+            "provider.target-mismatch",
+            "it does not target native-process".into(),
+        );
+    }
+    if manifest.contract_version.major != required.major
+        || manifest.contract_version.minor < required.minor
+    {
+        return reject(
+            "K0204",
+            "provider.contract-mismatch",
+            format!(
+                "it implements Contract {}.{}, but {}.{} is required",
+                manifest.contract_version.major,
+                manifest.contract_version.minor,
+                required.major,
+                required.minor
+            ),
+        );
+    }
+    if manifest.backend.family != "rust" || manifest.backend.abi_major != 1 {
+        return reject(
+            "K0205",
+            "provider.abi-mismatch",
+            format!(
+                "it uses backend {} ABI {}, but native uses rust ABI 1",
+                manifest.backend.family, manifest.backend.abi_major
+            ),
+        );
+    }
+    if let Some(feature) = manifest.requires.runtime_features.first() {
+        return reject(
+            "K0206",
+            "provider.runtime-feature-mismatch",
+            format!("the native runtime has no feature {feature}"),
+        );
+    }
+    Ok(())
 }
 
 fn in_catalog(
@@ -143,7 +260,10 @@ pub(crate) fn target_options(
         .providers
         .get(CLOCK)
         .map(String::as_str)
-        .filter(|identity| NativeClockProvider::from_identity(identity).is_ok());
+        .filter(|identity| {
+            explicit.external(identity).is_some()
+                || NativeClockProvider::from_identity(identity).is_ok()
+        });
     let origin = explicit.origins.get(CLOCK).copied();
     let (provider, origin) = match (resolved.or(explicit_clock), origin) {
         (Some(provider), Some(origin)) if explicit_clock == Some(provider) => {
@@ -163,7 +283,7 @@ pub(crate) fn target_options(
         (None, _) => (None, NativeProviderSelectionOrigin::default()),
     };
     let clock_provider = provider
-        .map(|identity| NativeClockProvider::from_identity(identity).map_err(|e| e.to_string()))
+        .map(|identity| explicit.clock_provider(identity))
         .transpose()?;
     Ok(RustTargetOptions {
         clock_provider,
@@ -217,9 +337,9 @@ pub(crate) fn used_services(
 }
 
 /// Rejects, for the services the program uses, what the native backend
-/// cannot run: a manifest selection outside the native catalog, a
-/// dependency's `[providers]` (spec 15.13), and provider artifacts, which
-/// need the Rust provider ABI (spec 15.58).
+/// cannot run: a manifest selection that is neither in the native catalog
+/// nor a direct dependency's Rust provider, and a dependency's
+/// `[providers]` (spec 15.13).
 pub(crate) fn admit(
     used: &std::collections::BTreeSet<String>,
     explicit: &ExplicitSelections,
@@ -228,7 +348,7 @@ pub(crate) fn admit(
     if used.is_empty() {
         return Ok(());
     }
-    let configuration = seseragi_runtime::native_process_provider_configuration()?;
+    let configuration = configuration(explicit)?;
     for service in used {
         if let (Some(provider), Some(NativeProviderSelectionOrigin::Explicit)) = (
             explicit.providers.get(service),
@@ -248,9 +368,6 @@ pub(crate) fn admit(
     };
     for (identity, package) in project.packages().packages() {
         let manifest_path = package.root().join("seseragi.toml");
-        if !package.manifest().provider_artifacts.is_empty() {
-            return Err(format!("{}: SES-RUST-0001: the native target does not run provider artifacts yet; it uses the built-in providers of its toolchain catalog", manifest_path.display()));
-        }
         if identity == project.packages().root() {
             continue;
         }
@@ -312,6 +429,7 @@ pub(crate) fn check_lock(
 /// records none.
 pub(crate) fn package_lock_selections(
     path: &Path,
+    lock: &[seseragi_project::LockPackage],
 ) -> Option<Vec<seseragi_project::LockProviderSelection>> {
     let project = seseragi_project::load_local_project(path).ok()?;
     let checked = seseragi_driver::compile_core_local_project(&project).ok()?;
@@ -327,7 +445,8 @@ pub(crate) fn package_lock_selections(
         NativeSelection::ToolchainDefault,
         Some((&root.manifest().providers, manifest_path.as_path())),
     )
-    .ok()?;
+    .ok()?
+    .with_externals(super::native_provider_crates::load(&project, lock).ok()?);
     let resolution = seseragi_driver::resolve_core_local_project_providers(
         &project,
         &checked,

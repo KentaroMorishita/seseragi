@@ -102,7 +102,8 @@ impl Drop for CallRunner {
         }
         let mut cell = self.state.cell.lock().unwrap();
         cell.handler_running = false;
-        self.state.ready.notify_all();
+        drop(cell);
+        self.state.wake();
     }
 }
 
@@ -160,6 +161,15 @@ impl CallRunner {
 }
 
 impl PendingCall {
+    /// Calls `waker` from whichever thread changes the call: a result, a
+    /// settlement, or a late note. A runtime wakes its scheduler with it and
+    /// then polls; `waker` must not block or touch the call.
+    pub fn set_waker(&self, waker: impl Fn() + Send + Sync + 'static) {
+        *self.state.waker.lock().unwrap() = Some(std::sync::Arc::new(waker));
+        // A change before the waker was set is not missed.
+        self.state.wake();
+    }
+
     /// Requests cancellation. It changes the outcome only when no result was
     /// committed yet; then the provider's hook runs once.
     pub fn cancel(&self) {

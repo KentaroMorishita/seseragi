@@ -6,11 +6,12 @@ pub mod native_runtime;
 mod program_wasm;
 mod program_wasm_effect;
 mod project;
+pub mod provider_abi_source;
 mod type_names;
 pub use clock_provider::{
-    NativeClockProvider, NativeProviderReceipt, NativeProviderSelectionOrigin, RustTargetOptions,
-    NATIVE_CLOCK_PROVIDER, NATIVE_CLOCK_SLEEP_PROVIDER, NATIVE_PROCESS_TARGET, RUST_ABI_MAJOR,
-    RUST_BACKEND_FAMILY,
+    NativeClockProvider, NativeExternalProvider, NativeProviderReceipt,
+    NativeProviderSelectionOrigin, RustTargetOptions, NATIVE_CLOCK_PROVIDER,
+    NATIVE_CLOCK_SLEEP_PROVIDER, NATIVE_PROCESS_TARGET, RUST_ABI_MAJOR, RUST_BACKEND_FAMILY,
 };
 pub use program_wasm::{
     emit_program_wasm, emit_program_wasm_with_options, emit_program_wasm_with_sources,

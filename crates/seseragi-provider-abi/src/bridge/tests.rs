@@ -758,3 +758,29 @@ fn settlement_waits_for_a_completer_the_handler_left_behind() {
     assert_eq!(pending.take_late_handles().len(), 1);
     assert_eq!(pending.take_late_defects().len(), 1);
 }
+
+#[test]
+fn the_waker_hears_a_completion_from_another_thread() {
+    let woken = Arc::new(AtomicUsize::new(0));
+    let provider = Provider::new().one_shot("later", |input, call| {
+        let completer = call.completer().unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            completer.complete(Ok(Outcome::Success(input)));
+        });
+        Completion::Pending
+    });
+    let (pending, runner) = prepare_call(&provider, "later").unwrap();
+    let count = Arc::clone(&woken);
+    pending.set_waker(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    let before = woken.load(Ordering::SeqCst);
+    runner.run(Value::Int(3));
+    pending.wait_settled();
+    assert!(woken.load(Ordering::SeqCst) > before);
+    assert!(matches!(
+        pending.wait(),
+        CallOutcome::Success(Value::Int(3))
+    ));
+}
