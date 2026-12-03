@@ -207,9 +207,10 @@ impl PendingCall {
         self.state.cell.lock().unwrap().extra_completions
     }
 
-    /// Defects that arrived after cancellation won, including a panic of the
-    /// cancellation hook. They do not change the outcome; the runtime keeps
-    /// them as diagnostic notes (spec 15.27).
+    /// Defects that arrived after the outcome was committed: those after
+    /// cancellation won, a panic of the cancellation hook, and a handler
+    /// panic after its result. They do not change the outcome; the runtime
+    /// keeps them as diagnostic notes (spec 15.27).
     pub fn take_late_defects(&self) -> Vec<Defect> {
         std::mem::take(&mut self.state.cell.lock().unwrap().late_defects)
             .into_iter()

@@ -644,6 +644,12 @@ fn settlement_waits_for_the_handler_to_return() {
     pending.wait_settled();
     worker.join().unwrap();
     assert!(pending.is_settled());
+    let late = pending.take_late_defects();
+    assert_eq!(late.len(), 1);
+    assert_eq!(
+        late[0].cause.as_ref().unwrap().to_string(),
+        "after completing"
+    );
 }
 
 #[test]
@@ -667,4 +673,26 @@ fn replacing_a_hook_that_owns_the_completer_does_not_deadlock() {
         panic!()
     };
     assert_eq!(defect.message, DROPPED_COMPLETER);
+}
+
+#[test]
+fn a_result_retires_the_waiting_hook() {
+    let call_slot: Arc<Mutex<Option<Arc<crate::Call>>>> = Arc::default();
+    let slot = Arc::clone(&call_slot);
+    let provider = Provider::new().one_shot("cycle", move |_, call| {
+        let call = Arc::new(call);
+        let completer = call.completer().unwrap();
+        let held = Arc::clone(&call);
+        call.on_cancel(move || {
+            let _ = held.is_cancelled();
+        });
+        *slot.lock().unwrap() = Some(Arc::clone(&call));
+        completer.complete(Ok(Outcome::Success(Value::Unit)));
+        Completion::Pending
+    });
+    let pending = start_call(&provider, "cycle", Value::Unit).unwrap();
+    assert!(matches!(pending.wait(), CallOutcome::Success(Value::Unit)));
+    let call = call_slot.lock().unwrap().take().unwrap();
+    // Only this test's reference remains: the hook and its clone are gone.
+    assert_eq!(Arc::strong_count(&call), 1);
 }

@@ -285,50 +285,62 @@ impl std::error::Error for PanicCause {}
 impl CallState {
     /// The first commit decides the terminal state; later ones are late.
     pub(crate) fn commit(&self, next: Slot) {
-        let mut cell = self.cell.lock().unwrap();
-        if matches!(
-            next,
-            Slot::Completed(_)
-                | Slot::Dropped
-                | Slot::Panicked(_)
-                | Slot::PendingWithoutCompleter
-                | Slot::NotRun
-        ) {
-            cell.settled = true;
-        }
-        match (&cell.slot, next) {
-            (Slot::Empty, next) => cell.slot = next,
-            (Slot::Cancelled, Slot::Completed(Ok(Outcome::Success(Value::Handle(handle))))) => {
-                cell.late_handle = Some(handle);
-            }
-            // A late defect does not change the cancellation, but stays as a
-            // diagnostic note (spec 15.27).
-            (Slot::Cancelled, Slot::Completed(Err(error))) => {
-                cell.late_defects.push(LateDefect::Error(error))
-            }
-            (Slot::Cancelled, Slot::Panicked(cause)) => {
-                cell.late_defects.push(LateDefect::Panic(cause))
-            }
-            (Slot::Cancelled, Slot::Dropped) => cell.late_defects.push(LateDefect::Dropped),
-            (Slot::Cancelled, _) => {}
-            (_, Slot::Completed(_)) => cell.extra_completions += 1,
-            _ => {}
-        }
-        self.ready.notify_all();
+        self.commit_with(next, false);
     }
 
     /// Commits a panic the bridge caught from the handler. It wins over a
     /// completer the same unwind dropped, so the panic stays the cause.
     pub(crate) fn commit_panic(&self, cause: PanicCause) {
-        let mut cell = self.cell.lock().unwrap();
-        if matches!(cell.slot, Slot::Empty | Slot::Dropped) {
-            cell.slot = Slot::Panicked(cause);
-            cell.settled = true;
+        self.commit_with(Slot::Panicked(cause), true);
+    }
+
+    /// The first commit decides the terminal state. A later defect does not
+    /// change it but stays as a diagnostic note (spec 15.27). When a result
+    /// wins, a waiting cancellation hook can never run, so it is retired and
+    /// dropped outside the locks: it may own the call or its completer.
+    fn commit_with(&self, next: Slot, panic_overrides_drop: bool) {
+        let retired = {
+            let mut hook = self.hook.lock().unwrap();
+            let mut cell = self.cell.lock().unwrap();
+            if matches!(
+                next,
+                Slot::Completed(_)
+                    | Slot::Dropped
+                    | Slot::Panicked(_)
+                    | Slot::PendingWithoutCompleter
+                    | Slot::NotRun
+            ) {
+                cell.settled = true;
+            }
+            let wins = matches!(cell.slot, Slot::Empty)
+                || (panic_overrides_drop && matches!(cell.slot, Slot::Dropped));
+            if wins {
+                cell.slot = next;
+            } else {
+                match (&cell.slot, next) {
+                    (
+                        Slot::Cancelled,
+                        Slot::Completed(Ok(Outcome::Success(Value::Handle(handle)))),
+                    ) => cell.late_handle = Some(handle),
+                    (Slot::Cancelled, Slot::Completed(Err(error))) => {
+                        cell.late_defects.push(LateDefect::Error(error))
+                    }
+                    (Slot::Cancelled, Slot::Dropped) => cell.late_defects.push(LateDefect::Dropped),
+                    (_, Slot::Panicked(cause)) => cell.late_defects.push(LateDefect::Panic(cause)),
+                    (Slot::Cancelled, _) => {}
+                    (_, Slot::Completed(_)) => cell.extra_completions += 1,
+                    _ => {}
+                }
+            }
             self.ready.notify_all();
-        } else {
-            drop(cell);
-            self.commit(Slot::Panicked(cause));
-        }
+            let result_won = wins && !matches!(cell.slot, Slot::Cancelled);
+            if result_won && matches!(*hook, HookState::Waiting(_)) {
+                Some(std::mem::replace(&mut *hook, HookState::Ran))
+            } else {
+                None
+            }
+        };
+        drop(retired);
     }
 
     /// Requests cancellation and, when it wins, calls a waiting hook once.
