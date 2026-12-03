@@ -8,6 +8,7 @@
 
 pub use crate::call::PanicCause;
 use crate::call::{CallState, LateDefect, Slot};
+use crate::provider::CallHandler;
 use crate::provider::Handler;
 use crate::subscription::{Event, SinkState};
 use crate::{
@@ -79,36 +80,68 @@ pub enum StartError {
     NoHandler(String),
 }
 
-/// A started one-shot or resource call.
+/// A one-shot or resource call. The runtime holds it to cancel the call and
+/// to observe its outcome, and keeps it after cancellation until the
+/// provider settles (spec 15.27).
 pub struct PendingCall {
     state: Arc<CallState>,
 }
 
-/// Starts a one-shot or resource operation, running its handler on this
-/// thread. A panic, a [`ProviderError`], a dropped completer, or a pending
-/// handler without a completer each becomes a defect.
+/// Runs a prepared call's handler, on whichever thread the runtime chooses.
+pub struct CallRunner {
+    state: Arc<CallState>,
+    handler: Arc<CallHandler>,
+}
+
+/// Prepares a one-shot or resource operation without running provider code,
+/// so the runtime can cancel the call while a worker blocks in the handler.
+pub fn prepare_call(
+    provider: &Provider,
+    operation: &str,
+) -> Result<(PendingCall, CallRunner), StartError> {
+    let Some(Handler::Call(_, handler)) = provider.operations.get(operation) else {
+        return Err(StartError::NoHandler(operation.to_owned()));
+    };
+    let state = Arc::new(CallState::default());
+    Ok((
+        PendingCall {
+            state: Arc::clone(&state),
+        },
+        CallRunner {
+            state,
+            handler: Arc::clone(handler),
+        },
+    ))
+}
+
+/// Prepares a call and runs its handler on this thread.
 pub fn start_call(
     provider: &Provider,
     operation: &str,
     input: Value,
 ) -> Result<PendingCall, StartError> {
-    let Some(Handler::Call(_, handler)) = provider.operations.get(operation) else {
-        return Err(StartError::NoHandler(operation.to_owned()));
-    };
-    let state = Arc::new(CallState::default());
-    let call = Call {
-        state: Arc::clone(&state),
-    };
-    match catch_unwind(AssertUnwindSafe(|| handler(input, call))) {
-        Ok(Completion::Done(result)) => state.commit(Slot::Completed(result)),
-        Ok(Completion::Pending) => {
-            if !state.completer_taken.load(Ordering::SeqCst) {
-                state.commit(Slot::PendingWithoutCompleter);
+    let (pending, runner) = prepare_call(provider, operation)?;
+    runner.run(input);
+    Ok(pending)
+}
+
+impl CallRunner {
+    /// Runs the handler. A panic, a [`ProviderError`], a dropped completer,
+    /// or a pending handler without a completer each becomes a defect.
+    pub fn run(self, input: Value) {
+        let call = Call {
+            state: Arc::clone(&self.state),
+        };
+        match catch_unwind(AssertUnwindSafe(|| (self.handler)(input, call))) {
+            Ok(Completion::Done(result)) => self.state.commit(Slot::Completed(result)),
+            Ok(Completion::Pending) => {
+                if !self.state.completer_taken.load(Ordering::SeqCst) {
+                    self.state.commit(Slot::PendingWithoutCompleter);
+                }
             }
+            Err(payload) => self.state.commit_panic(PanicCause::new(payload)),
         }
-        Err(payload) => state.commit_panic(PanicCause::new(payload)),
     }
-    Ok(PendingCall { state })
 }
 
 impl PendingCall {
@@ -118,33 +151,50 @@ impl PendingCall {
         self.state.cancel();
     }
 
-    /// The outcome once it is committed.
+    /// The outcome once it is committed. It is returned once; the
+    /// cancellation outcome stays and is returned each time.
     pub fn try_outcome(&self) -> Option<CallOutcome> {
-        let mut slot = self.state.slot.lock().unwrap();
-        take_outcome(&mut slot.0)
+        let mut cell = self.state.cell.lock().unwrap();
+        take_outcome(&mut cell.slot)
     }
 
     /// Waits for the outcome.
-    pub fn wait(self) -> CallOutcome {
-        let mut slot = self.state.slot.lock().unwrap();
+    pub fn wait(&self) -> CallOutcome {
+        let mut cell = self.state.cell.lock().unwrap();
         loop {
-            if let Some(outcome) = take_outcome(&mut slot.0) {
+            if let Some(outcome) = take_outcome(&mut cell.slot) {
                 return outcome;
             }
-            slot = self.state.ready.wait(slot).unwrap();
+            cell = self.state.ready.wait(cell).unwrap();
         }
+    }
+
+    /// Waits until the provider finished its side of the call, which after
+    /// cancellation may be later than the outcome. Then the late handle and
+    /// late defects are final.
+    pub fn wait_settled(&self) {
+        let mut cell = self.state.cell.lock().unwrap();
+        while !cell.settled {
+            cell = self.state.ready.wait(cell).unwrap();
+        }
+    }
+
+    /// Whether the provider finished its side of the call.
+    pub fn is_settled(&self) -> bool {
+        self.state.cell.lock().unwrap().settled
     }
 
     /// Completions after the first, each a protocol defect that was
     /// recorded and discarded.
     pub fn protocol_violations(&self) -> usize {
-        self.state.extra_completions.load(Ordering::SeqCst)
+        self.state.cell.lock().unwrap().extra_completions
     }
 
-    /// Defects that arrived after cancellation won. They do not change the
-    /// outcome; the runtime keeps them as diagnostic notes (spec 15.27).
+    /// Defects that arrived after cancellation won, including a panic of the
+    /// cancellation hook. They do not change the outcome; the runtime keeps
+    /// them as diagnostic notes (spec 15.27).
     pub fn take_late_defects(&self) -> Vec<Defect> {
-        std::mem::take(&mut *self.state.late_defects.lock().unwrap())
+        std::mem::take(&mut self.state.cell.lock().unwrap().late_defects)
             .into_iter()
             .map(|late| match late {
                 LateDefect::Error(error) => Defect::provider_error(error),
@@ -157,7 +207,7 @@ impl PendingCall {
     /// A resource handle that succeeded after cancellation won. The runtime
     /// releases it before discarding it (spec 15.27).
     pub fn take_late_handle(&self) -> Option<HandleToken> {
-        self.state.late_handle.lock().unwrap().take()
+        self.state.cell.lock().unwrap().late_handle.take()
     }
 }
 
@@ -194,18 +244,22 @@ pub struct Subscription {
     registration: Registration,
 }
 
-/// Starts a subscription. Events the host sends while the handler registers
-/// stay queued and reach the consumer only after the registration succeeds;
-/// if it fails, they are discarded.
+/// Starts a subscription with `initial_demand` values the consumer accepts
+/// before its first [`Subscription::demand`]. The bridge prepares that
+/// capacity before the handler registers, so events the host sends while it
+/// registers stay queued and reach the consumer only after the registration
+/// succeeds; if it fails, they are discarded and the sink is closed.
 pub fn start_subscription(
     provider: &Provider,
     operation: &str,
     input: Value,
+    initial_demand: u64,
 ) -> Result<Result<Subscription, Defect>, StartError> {
     let Some(Handler::Subscribe(handler)) = provider.operations.get(operation) else {
         return Err(StartError::NoHandler(operation.to_owned()));
     };
     let state = Arc::new(SinkState::default());
+    state.inner.lock().unwrap().demand = initial_demand;
     let sink = Sink {
         state: Arc::clone(&state),
     };
@@ -217,11 +271,7 @@ pub fn start_subscription(
             }))
         }
         Ok(Err(error)) => Defect::provider_error(error),
-        Err(payload) => Defect {
-            stage: Stage::Call,
-            message: "the provider panicked".to_owned(),
-            cause: Some(Box::new(PanicCause::new(payload))),
-        },
+        Err(payload) => Defect::panic(PanicCause::new(payload)),
     };
     // A sink the handler kept stays closed: its later events are late.
     let mut inner = state.inner.lock().unwrap();
@@ -233,18 +283,30 @@ pub fn start_subscription(
 impl Subscription {
     /// Asks the source for `count` more events. Demand is a positive count
     /// (spec 15.36); none reaches the source after the producer ended or the
-    /// consumer unsubscribed.
+    /// consumer unsubscribed. A panic of the provider's demand callback ends
+    /// the subscription with a defect.
     pub fn demand(&self, count: u64) {
         if count == 0 {
             return;
         }
         {
-            let inner = self.state.inner.lock().unwrap();
+            let mut inner = self.state.inner.lock().unwrap();
             if inner.ended || inner.unsubscribed {
                 return;
             }
+            inner.demand = inner.demand.saturating_add(count);
         }
-        self.registration.demand(count);
+        let demand = &self.registration.demand;
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| demand(count))) {
+            let mut inner = self.state.inner.lock().unwrap();
+            if !inner.ended && !inner.unsubscribed {
+                inner.end_with(Event::Defect(ProviderError::with_source(
+                    "the provider's demand callback panicked",
+                    PanicCause::new(payload),
+                )));
+                self.state.ready.notify_all();
+            }
+        }
     }
 
     /// The next event, without waiting.
@@ -269,25 +331,45 @@ impl Subscription {
 
     /// Detaches from the host once. Before the producer ended, it discards
     /// queued events and later events are late. After the producer ended,
-    /// the committed terminal and the values before it stay (spec 15.38).
-    pub fn unsubscribe(&mut self) {
+    /// the committed terminal and the values before it stay (spec 15.38). A
+    /// panic of the provider's unsubscribe callback is a cleanup defect.
+    pub fn unsubscribe(&mut self) -> Result<(), Defect> {
         {
             let mut inner = self.state.inner.lock().unwrap();
             if inner.unsubscribed {
-                return;
+                return Ok(());
             }
             inner.unsubscribed = true;
+            inner.demand = 0;
             if !inner.ended {
                 inner.queue.clear();
             }
             self.state.ready.notify_all();
         }
-        self.registration.unsubscribe();
+        let Some(unsubscribe) = self.registration.unsubscribe.take() else {
+            return Ok(());
+        };
+        catch_unwind(AssertUnwindSafe(unsubscribe))
+            .map_err(|payload| Defect::panic(PanicCause::new(payload)))
     }
 
     /// Events that arrived after the end or after unsubscribing.
     pub fn late_events(&self) -> usize {
         self.state.inner.lock().unwrap().late
+    }
+
+    /// Values the provider sent beyond demand, each a protocol defect.
+    pub fn protocol_violations(&self) -> usize {
+        self.state.inner.lock().unwrap().protocol_violations
+    }
+}
+
+/// Dropping a subscription unsubscribes it, so an early exit still detaches
+/// from the host and closes the sink. A cleanup defect is then dropped;
+/// call [`Subscription::unsubscribe`] first to observe it.
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        let _ = self.unsubscribe();
     }
 }
 
@@ -334,14 +416,6 @@ impl OwnedHandle {
         } else {
             Err(HandleError::WrongOwner)
         }
-    }
-}
-
-/// Dropping a subscription unsubscribes it, so an early exit still detaches
-/// from the host and closes the sink.
-impl Drop for Subscription {
-    fn drop(&mut self) {
-        self.unsubscribe();
     }
 }
 

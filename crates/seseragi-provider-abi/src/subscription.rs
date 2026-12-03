@@ -4,32 +4,52 @@ use std::sync::{Arc, Condvar, Mutex};
 
 /// Delivers the events of one subscription from any thread (spec 15.59).
 ///
-/// It ends with exactly one of [`Sink::complete`], [`Sink::failure`], or
-/// [`Sink::defect`]. An event after the end, or after the consumer
-/// unsubscribed, is late: the bridge observes and discards it.
+/// It sends at most as many values as the consumer demanded, then ends with
+/// exactly one of [`Sink::complete`], [`Sink::failure`], or [`Sink::defect`].
+/// A value beyond the demand is a protocol defect that ends the
+/// subscription. An event after the end, or after the consumer unsubscribed,
+/// is late: the bridge observes and discards it.
 #[derive(Clone)]
 pub struct Sink {
     pub(crate) state: Arc<SinkState>,
 }
 
 impl Sink {
-    /// Sends one value. Returns `false` when the event was late.
+    /// Sends one value. Returns `false` when it was late or beyond demand.
     pub fn next(&self, value: Value) -> bool {
-        self.state.push(Event::Next(value), false)
+        let mut inner = self.state.inner.lock().unwrap();
+        if inner.ended || inner.unsubscribed {
+            inner.late += 1;
+            return false;
+        }
+        if inner.demand == 0 {
+            inner.protocol_violations += 1;
+            inner.end_with(Event::Defect(ProviderError::new(
+                "the provider sent a value beyond the consumer's demand",
+            )));
+            self.state.ready.notify_all();
+            return false;
+        }
+        inner.demand -= 1;
+        inner.queue.push_back(Event::Next(value));
+        self.state.ready.notify_all();
+        true
     }
 
+    /// Ends normally; the values sent before stay and are delivered first.
     pub fn complete(&self) -> bool {
-        self.state.push(Event::Complete, true)
+        self.state.end(Event::Complete)
     }
 
-    /// Ends with a typed failure the Contract declares.
+    /// Ends with a typed failure the Contract declares. Values not yet
+    /// delivered are discarded (spec 15.36).
     pub fn failure(&self, failure: Value) -> bool {
-        self.state.push(Event::Failure(failure), true)
+        self.state.end(Event::Failure(failure))
     }
 
-    /// Ends with a defect.
+    /// Ends with a defect. Values not yet delivered are discarded.
     pub fn defect(&self, error: ProviderError) -> bool {
-        self.state.push(Event::Defect(error), true)
+        self.state.end(Event::Defect(error))
     }
 }
 
@@ -44,8 +64,8 @@ pub enum Event {
 
 /// What a subscription handler returns after registering with the host.
 pub struct Registration {
-    demand: Box<dyn Fn(u64) + Send + Sync>,
-    unsubscribe: Option<Box<dyn FnOnce() + Send>>,
+    pub(crate) demand: Box<dyn Fn(u64) + Send + Sync>,
+    pub(crate) unsubscribe: Option<Box<dyn FnOnce() + Send>>,
 }
 
 impl Registration {
@@ -60,16 +80,6 @@ impl Registration {
             unsubscribe: Some(Box::new(unsubscribe)),
         }
     }
-
-    pub(crate) fn demand(&self, count: u64) {
-        (self.demand)(count);
-    }
-
-    pub(crate) fn unsubscribe(&mut self) {
-        if let Some(unsubscribe) = self.unsubscribe.take() {
-            unsubscribe();
-        }
-    }
 }
 
 #[derive(Default)]
@@ -81,20 +91,35 @@ pub(crate) struct SinkState {
 #[derive(Default)]
 pub(crate) struct SinkInner {
     pub(crate) queue: VecDeque<Event>,
+    /// Values the consumer demanded and the provider has not sent yet.
+    pub(crate) demand: u64,
     pub(crate) ended: bool,
     pub(crate) unsubscribed: bool,
     pub(crate) late: usize,
+    pub(crate) protocol_violations: usize,
+}
+
+impl SinkInner {
+    /// Ends with `terminal`. A failure or defect takes priority over values
+    /// not yet delivered; a normal completion drains them first.
+    pub(crate) fn end_with(&mut self, terminal: Event) {
+        if !matches!(terminal, Event::Complete) {
+            self.queue.clear();
+        }
+        self.queue.push_back(terminal);
+        self.ended = true;
+        self.demand = 0;
+    }
 }
 
 impl SinkState {
-    fn push(&self, event: Event, terminal: bool) -> bool {
+    fn end(&self, terminal: Event) -> bool {
         let mut inner = self.inner.lock().unwrap();
         if inner.ended || inner.unsubscribed {
             inner.late += 1;
             return false;
         }
-        inner.queue.push_back(event);
-        inner.ended = terminal;
+        inner.end_with(terminal);
         self.ready.notify_all();
         true
     }

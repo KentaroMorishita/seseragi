@@ -4,7 +4,7 @@
 
 ### Added
 
-- Added the `seseragi-provider-abi` crate (version 1.0.0, the Rust Provider Runtime ABI v1 of spec 15.57–15.59): the closed `Value` enum with safe-integer `Int` and bit-preserving `Float`, `Outcome`, `ProviderError`, `Provider` registration with a Contract check, `Call` with a once-only cancellation hook and `Completer`, opaque `HandleToken`, and `Sink` / `Registration` for subscriptions, plus a `bridge` module that starts calls and subscriptions and turns panics, `ProviderError`, dropped completers, and duplicate completions into defects. Generated native programs do not call providers through it yet.
+- Added the `seseragi-provider-abi` crate (version 1.0.0, the Rust Provider Runtime ABI v1 of spec 15.57–15.59): the closed `Value` enum with safe-integer `Int` and bit-preserving `Float`, `Outcome`, `ProviderError`, `Provider` registration with a Contract check, `Call` with a once-only cancellation hook and `Completer`, opaque `HandleToken`, and `Sink` / `Registration` for subscriptions, plus a `bridge` module that prepares a call so the runtime can cancel it while a worker blocks in the handler, keeps a call observable until the provider settles (late resource handles and late defects), turns panics (with their payloads), `ProviderError`, dropped completers, and duplicate completions into defects, and runs subscriptions within the consumer's demand, with a failure or defect taking priority over undelivered values. Generated native programs do not call providers through it yet.
 
 ## [0.62.63] - 2026-12-03
 

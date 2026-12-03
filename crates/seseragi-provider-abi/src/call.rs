@@ -1,5 +1,6 @@
 use crate::{HandleToken, Value};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 /// The result of an operation (spec 15.58). There is no defect variant: a
@@ -86,28 +87,28 @@ impl Call {
     }
 
     /// Registers the cancellation hook of a cooperative operation. The
-    /// bridge calls it at most once, after the request and only when the call
-    /// has not completed yet. A later registration replaces an earlier one;
-    /// one registered after cancellation won runs at once, and one
-    /// registered after a result won never runs.
+    /// bridge calls it at most once, and only when cancellation won over the
+    /// result. A later registration replaces an earlier one that has not run;
+    /// one registered after cancellation won runs at once, and one registered
+    /// after a result won never runs.
     pub fn on_cancel(&self, hook: impl FnOnce() + Send + 'static) {
-        let mut slot = self.state.hook.lock().unwrap();
-        if self.state.hook_ran.load(Ordering::SeqCst) {
+        let mut state = self.state.hook.lock().unwrap();
+        if matches!(*state, HookState::Ran) {
             return;
         }
         // The hook lock is held, so a cancellation committing now takes the
-        // stored hook after this returns.
-        let terminal = match self.state.slot.lock().unwrap().0 {
+        // stored hook once this returns.
+        let terminal = match self.state.cell.lock().unwrap().slot {
             Slot::Empty => None,
             Slot::Cancelled => Some(true),
             _ => Some(false),
         };
         match terminal {
-            None => *slot = Some(Box::new(hook)),
+            None => *state = HookState::Waiting(Box::new(hook)),
             Some(true) => {
-                self.state.hook_ran.store(true, Ordering::SeqCst);
-                drop(slot);
-                hook();
+                *state = HookState::Ran;
+                drop(state);
+                self.state.run_hook(Box::new(hook));
             }
             Some(false) => {}
         }
@@ -155,21 +156,57 @@ pub(crate) enum Slot {
     Taken,
 }
 
-#[derive(Default)]
+enum HookState {
+    None,
+    Waiting(Box<dyn FnOnce() + Send>),
+    Ran,
+}
+
 pub(crate) struct CallState {
     pub(crate) cancelled: AtomicBool,
-    hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    hook_ran: AtomicBool,
+    hook: Mutex<HookState>,
     pub(crate) completer_taken: AtomicBool,
-    pub(crate) slot: Mutex<SlotCell>,
+    pub(crate) cell: Mutex<CallCell>,
     pub(crate) ready: Condvar,
+}
+
+impl Default for CallState {
+    fn default() -> Self {
+        Self {
+            cancelled: AtomicBool::new(false),
+            hook: Mutex::new(HookState::None),
+            completer_taken: AtomicBool::new(false),
+            cell: Mutex::new(CallCell::default()),
+            ready: Condvar::new(),
+        }
+    }
+}
+
+pub(crate) struct CallCell {
+    pub(crate) slot: Slot,
+    /// The provider finished its side: it completed, dropped its completer,
+    /// panicked, or returned without a completer. After cancellation the
+    /// runtime supervises the call until then (spec 15.27).
+    pub(crate) settled: bool,
     /// Completions after the first, each a protocol defect (spec 15.34).
-    pub(crate) extra_completions: AtomicUsize,
-    /// A resource handle that succeeded after cancellation, which the bridge
-    /// releases before discarding it (spec 15.27).
-    pub(crate) late_handle: Mutex<Option<HandleToken>>,
-    /// Defects that arrived after cancellation won.
-    pub(crate) late_defects: Mutex<Vec<LateDefect>>,
+    pub(crate) extra_completions: usize,
+    /// A resource handle that succeeded after cancellation, which the
+    /// runtime releases before discarding it (spec 15.27).
+    pub(crate) late_handle: Option<HandleToken>,
+    /// Defects that arrived after cancellation won, kept as notes.
+    pub(crate) late_defects: Vec<LateDefect>,
+}
+
+impl Default for CallCell {
+    fn default() -> Self {
+        Self {
+            slot: Slot::Empty,
+            settled: false,
+            extra_completions: 0,
+            late_handle: None,
+            late_defects: Vec::new(),
+        }
+    }
 }
 
 pub(crate) enum LateDefect {
@@ -221,88 +258,88 @@ impl std::fmt::Display for PanicCause {
 
 impl std::error::Error for PanicCause {}
 
-pub(crate) struct SlotCell(pub(crate) Slot);
-
-impl Default for SlotCell {
-    fn default() -> Self {
-        Self(Slot::Empty)
-    }
-}
-
 impl CallState {
     /// The first commit decides the terminal state; later ones are late.
     pub(crate) fn commit(&self, next: Slot) {
-        let mut slot = self.slot.lock().unwrap();
-        match (&slot.0, next) {
-            (Slot::Empty, next) => {
-                slot.0 = next;
-                self.ready.notify_all();
-            }
+        let mut cell = self.cell.lock().unwrap();
+        if matches!(
+            next,
+            Slot::Completed(_) | Slot::Dropped | Slot::Panicked(_) | Slot::PendingWithoutCompleter
+        ) {
+            cell.settled = true;
+        }
+        match (&cell.slot, next) {
+            (Slot::Empty, next) => cell.slot = next,
             (Slot::Cancelled, Slot::Completed(Ok(Outcome::Success(Value::Handle(handle))))) => {
-                *self.late_handle.lock().unwrap() = Some(handle);
+                cell.late_handle = Some(handle);
             }
             // A late defect does not change the cancellation, but stays as a
             // diagnostic note (spec 15.27).
             (Slot::Cancelled, Slot::Completed(Err(error))) => {
-                self.late_defects
-                    .lock()
-                    .unwrap()
-                    .push(LateDefect::Error(error));
+                cell.late_defects.push(LateDefect::Error(error))
             }
             (Slot::Cancelled, Slot::Panicked(cause)) => {
-                self.late_defects
-                    .lock()
-                    .unwrap()
-                    .push(LateDefect::Panic(cause));
+                cell.late_defects.push(LateDefect::Panic(cause))
             }
-            (Slot::Cancelled, Slot::Dropped) => {
-                self.late_defects.lock().unwrap().push(LateDefect::Dropped);
-            }
-            (_, Slot::Completed(_)) => {
-                if !matches!(slot.0, Slot::Cancelled) {
-                    self.extra_completions.fetch_add(1, Ordering::SeqCst);
-                }
-            }
+            (Slot::Cancelled, Slot::Dropped) => cell.late_defects.push(LateDefect::Dropped),
+            (Slot::Cancelled, _) => {}
+            (_, Slot::Completed(_)) => cell.extra_completions += 1,
             _ => {}
         }
+        self.ready.notify_all();
     }
 
     /// Commits a panic the bridge caught from the handler. It wins over a
     /// completer the same unwind dropped, so the panic stays the cause.
     pub(crate) fn commit_panic(&self, cause: PanicCause) {
-        let mut slot = self.slot.lock().unwrap();
-        if matches!(slot.0, Slot::Empty | Slot::Dropped) {
-            slot.0 = Slot::Panicked(cause);
+        let mut cell = self.cell.lock().unwrap();
+        if matches!(cell.slot, Slot::Empty | Slot::Dropped) {
+            cell.slot = Slot::Panicked(cause);
+            cell.settled = true;
             self.ready.notify_all();
         } else {
-            drop(slot);
+            drop(cell);
             self.commit(Slot::Panicked(cause));
         }
     }
 
-    /// Requests cancellation and, when it wins, calls the hook once.
+    /// Requests cancellation and, when it wins, calls a waiting hook once.
+    /// With no hook yet, one registered later runs at once.
     pub(crate) fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
-        let won = {
-            let mut slot = self.slot.lock().unwrap();
-            if matches!(slot.0, Slot::Empty) {
-                slot.0 = Slot::Cancelled;
-                self.ready.notify_all();
-                true
-            } else {
-                false
+        {
+            let mut cell = self.cell.lock().unwrap();
+            if !matches!(cell.slot, Slot::Empty) {
+                return;
+            }
+            cell.slot = Slot::Cancelled;
+            self.ready.notify_all();
+        }
+        let hook = {
+            let mut state = self.hook.lock().unwrap();
+            match std::mem::replace(&mut *state, HookState::None) {
+                HookState::Waiting(hook) => {
+                    *state = HookState::Ran;
+                    Some(hook)
+                }
+                other => {
+                    *state = other;
+                    None
+                }
             }
         };
-        if won {
-            let hook = {
-                let mut hook = self.hook.lock().unwrap();
-                (!self.hook_ran.swap(true, Ordering::SeqCst))
-                    .then(|| hook.take())
-                    .flatten()
-            };
-            if let Some(hook) = hook {
-                hook();
-            }
+        if let Some(hook) = hook {
+            self.run_hook(hook);
+        }
+    }
+
+    /// Runs a cancellation hook; its panic becomes a late defect note.
+    fn run_hook(&self, hook: Box<dyn FnOnce() + Send>) {
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(hook)) {
+            let mut cell = self.cell.lock().unwrap();
+            cell.late_defects
+                .push(LateDefect::Panic(PanicCause::new(payload)));
+            self.ready.notify_all();
         }
     }
 }
