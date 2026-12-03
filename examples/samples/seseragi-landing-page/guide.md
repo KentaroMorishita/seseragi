@@ -25,4 +25,6 @@ components/footer.ssrg       フッター
 ui/styles.ssrg               共通の配色と名前付きスタイル
 ```
 
+ヒーローと「Not just another language」の背景写真は、リポジトリ内の `assets/samples/seseragi-landing-page/hero.jpg` と `assets/samples/seseragi-landing-page/river.jpg` を使います。
+
 `components/chapter/model.ssrg` は選択中タブの `Chapter` 状態だけを `MutableSignal` で持ち、外には `Signal<Html<Task<Unit>>>` だけを返します。`components/chapter/code-panel.ssrg` は Seseragi コードをトークン種別ごとの ADT で表し、Playground のダークテーマと同じ配色で色分け描画します。
