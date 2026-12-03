@@ -121,7 +121,6 @@ pub fn hero heroImageUrl: html.WebUrl -> playgroundUrl: html.WebUrl
       heroImage heroImageUrl,
       heroOverlay (),
       header playgroundUrl tourUrl repositoryUrl,
-      header playgroundUrl tourUrl repositoryUrl,
       html.div {
         style: html.style {
           alignItems: "center",
