@@ -1,0 +1,16 @@
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+import * as time from "std/time"
+
+fn describe value: Either<time.DurationError, time.Duration> -> String =
+  match value {
+    Left error -> show error
+    Right duration -> show (time.toNanoseconds duration)
+  }
+
+pub effect fn main -> Unit with Clock, Console fails ConsoleError = do {
+  first <- clock.now ()
+  clock.sleep (time.zeroDuration ())
+  second <- clock.now ()
+  println (describe (time.durationBetween first second))
+}

@@ -333,10 +333,24 @@ fn emit_body(
     if let Some(entry) = entry {
         backend.owner = &owners[&entry.symbol];
         let process = &backend.options.process;
-        let process_startup = format!(
+        let mut process_startup = format!(
             "configure_native_process_shutdown({}, {}); ",
             process.forward_signals, process.shutdown_grace_ms
         );
+        // An external Clock provider registers before `main` (spec 15.58).
+        if let Some(crate::NativeClockProvider::External(external)) =
+            &backend.options.clock_provider
+        {
+            let used = [("clock-now", "now"), ("clock-sleep", "sleep")]
+                .into_iter()
+                .filter(|(capability, _)| backend.capabilities.contains(*capability))
+                .map(|(_, operation)| operation)
+                .collect::<Vec<_>>();
+            if !used.is_empty() {
+                output.push_str(&crate::clock_provider::external_glue(external, &used));
+                process_startup.push_str("__ssrg_external_clock::register(); ");
+            }
+        }
         if entry.is_effect {
             output.push_str(&backend.entry_failure_show(entry).map_err(|error| {
                 crate::project::at(&error.message, &entry.origin, backend.owner)

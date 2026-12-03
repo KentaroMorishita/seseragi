@@ -1,0 +1,14 @@
+[package]
+name = "acceptance/fixed-clock-app"
+version = "0.0.0"
+language = ">=0.1.0 <0.2.0"
+
+[run]
+entry = "main"
+target = "process"
+
+[dependencies]
+clock = { package = "acceptance/fixed-clock", path = "vendor/fixed-clock" }
+
+[providers]
+"std/clock::Clock" = "acceptance/fixed-clock#clock"

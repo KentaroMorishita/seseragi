@@ -1,6 +1,7 @@
 use seseragi_driver::{compile_core_module, CompileInput};
 use std::{fs, path::PathBuf};
 pub(crate) mod native_cargo;
+pub(crate) mod native_provider_crates;
 pub(crate) mod native_providers;
 pub(crate) mod native_toolchain;
 pub(crate) mod output;
@@ -45,7 +46,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32, String> {
     }
     let entry = entry.ok_or_else(|| usage().to_owned())?;
     let destination = destination.ok_or_else(|| usage().to_owned())?;
-    let (artifact, source_paths) = compile_native(
+    let (artifact, source_paths, providers) = compile_native(
         path,
         entry,
         NativeSelection::CommandLine(&providers),
@@ -55,6 +56,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32, String> {
     publish_artifact(
         &artifact,
         &source_paths,
+        &providers,
         &destination,
         native.then_some((
             std::path::Path::new(path),
@@ -79,7 +81,7 @@ pub(crate) fn build_native(
     let package = crate::local_project::containing_package(path);
     let path = package.as_deref().unwrap_or(path);
     let path = path.to_str().ok_or("native source path must be UTF-8")?;
-    let (artifact, source_paths) = compile_native(
+    let (artifact, source_paths, providers) = compile_native(
         path,
         "main",
         NativeSelection::ToolchainDefault,
@@ -89,6 +91,7 @@ pub(crate) fn build_native(
     publish_artifact(
         &artifact,
         &source_paths,
+        &providers,
         destination,
         Some((std::path::Path::new(path), "main", profile)),
     )
@@ -102,7 +105,7 @@ fn compile_native(
     provider: NativeSelection<'_>,
     command: seseragi_project::ProjectCommand,
     profile: seseragi_project::BuildProfile,
-) -> Result<(seseragi_backend_rust::RustArtifact, Vec<PathBuf>), String> {
+) -> Result<NativeCompiled, String> {
     if std::path::Path::new(path).is_dir() {
         compile_project(path, entry, provider, command, profile)
     } else {
@@ -185,13 +188,23 @@ fn compile_native(
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
+            Vec::new(),
         ))
     }
 }
 
+/// A compiled native program: its artifact, its source files, and the
+/// provider crates it links.
+type NativeCompiled = (
+    seseragi_backend_rust::RustArtifact,
+    Vec<PathBuf>,
+    Vec<native_cargo::ProviderCrate>,
+);
+
 fn publish_artifact(
     artifact: &seseragi_backend_rust::RustArtifact,
     source_paths: &[PathBuf],
+    providers: &[native_cargo::ProviderCrate],
     destination: &std::path::Path,
     native: Option<(&std::path::Path, &str, seseragi_project::BuildProfile)>,
 ) -> Result<(), String> {
@@ -211,7 +224,14 @@ fn publish_artifact(
         .map_err(|e| e.to_string())?;
         if let Some(executable) = &staged.executable {
             let (path, entry, profile) = native.expect("native output has a build input");
-            native_cargo::build(path, entry, profile, &artifact.source, executable)?;
+            native_cargo::build(
+                path,
+                entry,
+                profile,
+                &artifact.source,
+                executable,
+                providers,
+            )?;
         }
         Ok(())
     })?;
@@ -272,7 +292,7 @@ fn compile_project(
     provider: NativeSelection<'_>,
     command: seseragi_project::ProjectCommand,
     profile: seseragi_project::BuildProfile,
-) -> Result<(seseragi_backend_rust::RustArtifact, Vec<PathBuf>), String> {
+) -> Result<NativeCompiled, String> {
     let (project, checked) = load_checked_project_entry_with_profile(
         path,
         None,
@@ -293,10 +313,17 @@ fn compile_project(
         .package(project.packages().root())
         .expect("checked root package");
     let manifest_path = root.root().join("seseragi.toml");
+    let lockfile = if command == seseragi_project::ProjectCommand::Dev {
+        seseragi_project::read_and_validate_development_lockfile(path)
+    } else {
+        seseragi_project::read_and_validate_lockfile(path)
+    }
+    .map_err(|error| format!("{}: {error}", error.code()))?;
     let explicit = native_providers::explicit_selections(
         provider,
         Some((&root.manifest().providers, manifest_path.as_path())),
-    )?;
+    )?
+    .with_externals(native_provider_crates::load(&project, &lockfile.packages)?);
     let configuration = native_providers::configuration(&explicit)?;
     let entry_hir = &checked
         .compiled
@@ -348,12 +375,6 @@ fn compile_project(
         &explicit,
         Some(&project),
     )?;
-    let lockfile = if command == seseragi_project::ProjectCommand::Dev {
-        seseragi_project::read_and_validate_development_lockfile(path)
-    } else {
-        seseragi_project::read_and_validate_lockfile(path)
-    }
-    .map_err(|error| format!("{}: {error}", error.code()))?;
     native_providers::check_lock(&lockfile, resolution.as_ref(), &explicit)?;
     let relative_sources = project
         .modules()
@@ -380,7 +401,8 @@ fn compile_project(
         .modules()
         .map(|(_, module)| fs::canonicalize(module.source_path()).map_err(|e| e.to_string()))
         .collect::<Result<_, _>>()?;
-    Ok((artifact, source_paths))
+    let linked = explicit.linked(&options);
+    Ok((artifact, source_paths, linked))
 }
 
 fn project_target_error(

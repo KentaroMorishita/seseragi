@@ -18,10 +18,23 @@ const CONTRACT: &str =
 pub(crate) const SLEEP: &str = "std/clock::Clock#sleep";
 const NOW: &str = "std/clock::Clock#now";
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NativeClockProvider {
     BuiltinSleep,
     BuiltinClock,
+    /// A provider crate of a direct dependency, called through the Rust
+    /// Provider Runtime ABI (spec 15.58).
+    External(NativeExternalProvider),
+}
+
+/// An external Rust provider a native program links and registers.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeExternalProvider {
+    pub identity: String,
+    /// The library name the program uses for the provider crate.
+    pub crate_name: String,
+    /// The crate's public function that returns its `Provider`.
+    pub export: String,
 }
 impl NativeClockProvider {
     pub fn from_identity(identity: &str) -> Result<Self, RustBackendError> {
@@ -115,7 +128,7 @@ pub(crate) fn receipt(
     options: &RustTargetOptions,
     traces: Vec<SourceSpan>,
 ) -> Result<NativeProviderReceipt, RustBackendError> {
-    let provider = options.clock_provider.ok_or_else(|| RustBackendError::from(
+    let provider = options.clock_provider.as_ref().ok_or_else(|| RustBackendError::from(
         format!("Rust backend: Clock requires explicit provider selection; use --provider std/clock::Clock={NATIVE_CLOCK_PROVIDER}")
     ))?;
     let contract = contract()?;
@@ -124,18 +137,38 @@ pub(crate) fn receipt(
         backend: RUST_BACKEND_FAMILY.into(),
         abi_major: RUST_ABI_MAJOR,
         provider: match provider {
-            NativeClockProvider::BuiltinSleep => NATIVE_CLOCK_SLEEP_PROVIDER,
-            NativeClockProvider::BuiltinClock => NATIVE_CLOCK_PROVIDER,
-        }
-        .into(),
+            NativeClockProvider::BuiltinSleep => NATIVE_CLOCK_SLEEP_PROVIDER.into(),
+            NativeClockProvider::BuiltinClock => NATIVE_CLOCK_PROVIDER.into(),
+            NativeClockProvider::External(external) => external.identity.clone(),
+        },
         selection: options.clock_selection_origin,
         service: contract.identity,
         contract_version: contract.version,
         contract_digest: format!("{:x}", Sha256::digest(CONTRACT.as_bytes())),
         supported_operations: match provider {
             NativeClockProvider::BuiltinSleep => vec![SLEEP.into()],
-            NativeClockProvider::BuiltinClock => vec![NOW.into(), SLEEP.into()],
+            NativeClockProvider::BuiltinClock | NativeClockProvider::External(_) => {
+                vec![NOW.into(), SLEEP.into()]
+            }
         },
         traces,
     })
+}
+
+/// The program code that registers an external Clock provider before
+/// `main` and calls it through the ABI bridge (spec 15.58). `used` names the
+/// operations the program uses. Durations and Instants cross the boundary as
+/// their Rust named codec, a record of `seconds` and `nanoseconds` (spec
+/// 15.57).
+pub(crate) fn external_glue(external: &NativeExternalProvider, used: &[&str]) -> String {
+    let used = used
+        .iter()
+        .map(|operation| format!("{operation:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    include_str!("clock_provider_glue.rs.in")
+        .replace("__SSRG_IDENTITY__", &format!("{:?}", external.identity))
+        .replace("__SSRG_CRATE__", &external.crate_name)
+        .replace("__SSRG_EXPORT__", &external.export)
+        .replace("__SSRG_USED__", &used)
 }

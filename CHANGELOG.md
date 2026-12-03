@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.66] - 2026-12-04
+
+### Added
+
+- Native programs can call a Rust provider of the root package's direct dependency (spec 15.56–15.62), for `std/clock::Clock` so far: its `provider.json` is a native candidate, `seseragi lock update` records it, the build checks that its crate depends only on `seseragi-provider-abi` 1.x and links it with the toolchain's copy of that crate, and the program registers the provider before `main`, checks it against the Contract (a mismatch exits with code 2), and calls `now` and `sleep` through the ABI bridge on a worker while other Fibers keep running. `Duration` and `Instant` cross the boundary as a record of `seconds` and `nanoseconds`. The bridge's `PendingCall::set_waker` wakes the runtime when a call progresses.
+
+### Changed
+
+- A TypeScript provider artifact in a package is no longer a native build error; it is not a native candidate (spec 15.54).
+
 ## [0.62.65] - 2026-12-03
 
 ### Added

@@ -1,0 +1,1 @@
+pub let name: String = "fixed-clock"

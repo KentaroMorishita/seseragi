@@ -127,6 +127,7 @@ fn run_native_tests(
         seseragi_project::BuildProfile::Development,
         &artifact.source,
         &executable,
+        &[],
     )?;
     let mut command = std::process::Command::new(executable);
     command.current_dir(root).args([

@@ -67,14 +67,24 @@ const WINDOWS_MAIN_STACK: &str = r#"    if std::env::var("CARGO_CFG_TARGET_OS").
     }
 "#;
 
+/// A provider crate a native program links (spec 15.60): its Cargo package
+/// name and its directory.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct ProviderCrate {
+    pub(crate) package: String,
+    pub(crate) directory: PathBuf,
+}
+
 pub(crate) fn build(
     input: &Path,
     entry: &str,
     profile: BuildProfile,
     source: &str,
     executable: &Path,
+    providers: &[ProviderCrate],
 ) -> Result<(), String> {
-    let project = Project::open(input, entry)?;
+    let mut project = Project::open(input, entry)?;
+    project.link_providers(providers)?;
     project.build(
         profile,
         source,
@@ -92,6 +102,54 @@ struct Project {
 }
 
 impl Project {
+    /// Links the provider crates as path dependencies, with the toolchain's
+    /// ABI crate for them and the program. A provider's dependency on
+    /// `seseragi-provider-abi` resolves to that copy, offline.
+    fn link_providers(&mut self, providers: &[ProviderCrate]) -> Result<(), String> {
+        if providers.is_empty() {
+            return Ok(());
+        }
+        let abi = self.directory.join("provider-abi");
+        ensure_directory(&abi)?;
+        ensure_directory(&abi.join("src"))?;
+        write_if_changed(
+            &abi.join("Cargo.toml"),
+            seseragi_backend_rust::provider_abi_source::MANIFEST.as_bytes(),
+        )?;
+        for (path, source) in seseragi_backend_rust::provider_abi_source::FILES {
+            write_if_changed(&abi.join(path), source.as_bytes())?;
+        }
+        let path_dependency = |directory: &Path| {
+            toml::Value::Table(toml::Table::from_iter([(
+                "path".into(),
+                toml::Value::String(directory.to_string_lossy().into_owned()),
+            )]))
+        };
+        for provider in providers {
+            if self.config.dependencies.contains_key(&provider.package) {
+                return Err(format!(
+                    "tool.native.dependencies already names the provider crate {}",
+                    provider.package
+                ));
+            }
+            self.config.dependencies.insert(
+                provider.package.clone(),
+                path_dependency(&provider.directory),
+            );
+        }
+        self.config
+            .dependencies
+            .insert("seseragi-provider-abi".into(), path_dependency(&abi));
+        self.config.patch = Some(toml::Table::from_iter([(
+            "crates-io".into(),
+            toml::Value::Table(toml::Table::from_iter([(
+                "seseragi-provider-abi".into(),
+                path_dependency(&abi),
+            )])),
+        )]));
+        Ok(())
+    }
+
     fn open(input: &Path, entry: &str) -> Result<Self, String> {
         let input = fs::canonicalize(input).map_err(|error| error.to_string())?;
         let root = crate::local_project::containing_package(&input).unwrap_or_else(|| {
@@ -583,6 +641,8 @@ struct Config {
     dependencies: toml::Table,
     libraries: Vec<String>,
     search_paths: Vec<String>,
+    /// `[patch]` for the provider ABI crate; see `link_providers`.
+    patch: Option<toml::Table>,
 }
 
 impl Config {
@@ -650,19 +710,21 @@ impl Config {
                 .into_iter()
                 .map(|path| root.join(path).to_string_lossy().into_owned())
                 .collect(),
+            patch: None,
         })
     }
 
     fn manifest(&self) -> Result<String, String> {
         // The runtime is passed to rustc directly; see `runtime_library`.
         let mut source = PROGRAM_MANIFEST.to_owned();
-        source.push_str(
-            &toml::to_string(&toml::Table::from_iter([(
-                "dependencies".into(),
-                toml::Value::Table(self.dependencies.clone()),
-            )]))
-            .map_err(|error| error.to_string())?,
-        );
+        let mut tables = toml::Table::from_iter([(
+            "dependencies".into(),
+            toml::Value::Table(self.dependencies.clone()),
+        )]);
+        if let Some(patch) = &self.patch {
+            tables.insert("patch".into(), toml::Value::Table(patch.clone()));
+        }
+        source.push_str(&toml::to_string(&tables).map_err(|error| error.to_string())?);
         Ok(source)
     }
 

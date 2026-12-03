@@ -892,10 +892,16 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 `SES-K0102`で拒否します。lockに記録するのはroot manifestの選択とtoolchain defaultで、一回のbuildの`--provider`による
 上書きは含めません。build metadataのreceiptも15.62の形で、選んだserviceごとに記録します。
 
-3のうち、`seseragi-provider-abi` crate（15.57〜15.59の値、結果、取り消し、handle、subscriptionと、bridge側の
-呼び出し）と、native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、
-その操作が落ち着くまで待つ）は入っています。生成したprogramがこのcrateを通してproviderを呼ぶことは、まだ実装して
-いません。
+3のうち、次は入っています。
+
+- `seseragi-provider-abi` crate（15.57〜15.59の値、結果、取り消し、handle、subscriptionと、bridge側の呼び出し）
+- native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、その操作が
+  落ち着くまで待つ）
+- root packageの直接dependencyのRust providerを、`std/clock::Clock`について候補にし、そのcrateをbuildへつなぎ、
+  `main`の前に登録してContractと照合し、`now`と`sleep`をbridge経由で呼ぶこと
+
+ほかのserviceのRust provider、vendorしたcrate（15.61）、subscriptionとresourceの呼び出しは、まだ実装していません。
+
 
 ## 15.51 設計監査結果
 
@@ -1125,6 +1131,17 @@ named codecは、上の値に加えて次の二つを使えます。named codec�
 - recordのfieldの欠け・余り・型違いは、どれも15.18のmissingと同じくboundaryの違反です。
 - `Maybe`のような公開型は、named codecが`Variant`として表します。
 
+**named codecのRust表現**
+
+`std/time::Duration`と`std/time::Instant`のnamed codecは、`seconds`と`nanoseconds`の二つのfieldを持つ`Record`です。
+
+- `seconds`: 0以上のsafe integerの`Int`。
+- `nanoseconds`: 秒未満のnanosecondで、0〜999,999,999の`Int`。
+- `Duration`の合計は2^63 − 1 nanosecond以下です。
+- `Instant`はruntimeのmonotonicな原点からの時間です。
+
+fieldの欠けや余り、範囲外の値は、boundaryの違反です。
+
 **値の共有**
 
 - providerが返した値を、Seseragiの値として参照共有しません。
@@ -1254,7 +1271,8 @@ buildはofflineです。
   - 15.61でvendorしたcrate
 - registryやgitから取得しません。
 
-providerのcrateの`Cargo.toml`は、`seseragi-provider-abi`へABI majorと同じmajorで依存します。次の場合は、
+providerのcrateの`Cargo.toml`は、`seseragi-provider-abi`へABI majorと同じmajorで依存します。この依存は、buildの中で
+toolchainが同梱する`seseragi-provider-abi`へ解決します。次の場合は、
 Cargoを実行する前に`provider.abi-mismatch`で拒否します。
 
 - 依存がない、またはmajorが違う。

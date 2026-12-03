@@ -108,7 +108,13 @@ impl Backend<'_> {
             // generated output or host wait is allowed to exist.
             crate::clock_provider::receipt(self.options, vec![origin.clone()])?;
             if name == "std/clock::now"
-                && self.options.clock_provider != Some(crate::NativeClockProvider::BuiltinClock)
+                && !matches!(
+                    self.options.clock_provider,
+                    Some(
+                        crate::NativeClockProvider::BuiltinClock
+                            | crate::NativeClockProvider::External(_)
+                    )
+                )
             {
                 return Err(format!(
                     "Rust backend: Clock now requires --provider std/clock::Clock={}",
