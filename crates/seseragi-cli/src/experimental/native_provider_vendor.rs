@@ -21,6 +21,15 @@ pub(crate) struct VendoredCrate {
     pub(crate) provider: String,
 }
 
+/// What a provider vendors: its crates and its `Cargo.lock`, which the
+/// build follows (spec 15.61).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct ProviderVendor {
+    pub(crate) crates: Vec<VendoredCrate>,
+    /// The `Cargo.lock` packages other than the ABI crate.
+    pub(crate) lock: Vec<toml::Table>,
+}
+
 /// Why a provider's crates cannot be built (spec 15.14
 /// `provider.runtime-feature-mismatch`).
 fn mismatch(path: &Path, identity: &str, reason: &str) -> String {
@@ -74,10 +83,10 @@ pub(crate) fn check(
     package: &str,
     identity: &str,
     dependencies: &BTreeSet<String>,
-) -> Result<Vec<VendoredCrate>, String> {
+) -> Result<ProviderVendor, String> {
     let lock_path = directory.join("Cargo.lock");
     if dependencies.is_empty() {
-        return Ok(Vec::new());
+        return Ok(ProviderVendor::default());
     }
     let raw = std::fs::read_to_string(&lock_path).map_err(|_| {
         mismatch(
@@ -99,6 +108,7 @@ pub(crate) fn check(
         .cloned()
         .unwrap_or_default();
     let mut vendored = Vec::new();
+    let mut locked = Vec::new();
     let mut locked_names = BTreeSet::new();
     for entry in &packages {
         let field = |key: &str| entry.get(key).and_then(toml::Value::as_str);
@@ -111,6 +121,9 @@ pub(crate) fn check(
         };
         if name == ABI_CRATE {
             continue;
+        }
+        if let Some(table) = entry.as_table() {
+            locked.push(table.clone());
         }
         let Some(source) = field("source") else {
             if name == package {
@@ -163,7 +176,139 @@ pub(crate) fn check(
             &format!("depends on {missing}, which its Cargo.lock does not pin"),
         ));
     }
-    Ok(vendored)
+    Ok(ProviderVendor {
+        crates: vendored,
+        lock: locked,
+    })
+}
+
+/// The `Cargo.lock` the build starts from: the selected providers' locked
+/// packages, so Cargo keeps their resolutions instead of choosing afresh
+/// among the vendored versions.
+pub(crate) fn seed_lock<'a>(
+    vendors: impl IntoIterator<Item = &'a ProviderVendor>,
+    abi_version: &str,
+) -> String {
+    // The ABI crate is a path package in the build. Without its entry the
+    // providers' entries name a missing package and Cargo drops them.
+    let abi = toml::Table::from_iter([
+        ("name".to_owned(), toml::Value::String(ABI_CRATE.to_owned())),
+        (
+            "version".to_owned(),
+            toml::Value::String(abi_version.to_owned()),
+        ),
+    ]);
+    let mut seen = BTreeSet::new();
+    let mut packages = vec![toml::Value::Table(abi)];
+    for vendor in vendors {
+        for package in &vendor.lock {
+            let field = |key: &str| package.get(key).and_then(toml::Value::as_str);
+            if seen.insert((field("name"), field("version"), field("source"))) {
+                packages.push(toml::Value::Table(package.clone()));
+            }
+        }
+    }
+    let lock = toml::Table::from_iter([
+        ("version".to_owned(), toml::Value::Integer(4)),
+        ("package".to_owned(), toml::Value::Array(packages)),
+    ]);
+    toml::to_string(&lock).expect("a Cargo.lock table serializes")
+}
+
+/// Each package's dependencies as (name, version), without the ABI crate.
+type Edges = BTreeMap<(String, String), BTreeSet<(String, String)>>;
+
+fn edges(packages: &[toml::Table]) -> Edges {
+    let field = |package: &toml::Table, key: &str| {
+        package
+            .get(key)
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut versions = BTreeMap::<String, Vec<String>>::new();
+    for package in packages {
+        versions
+            .entry(field(package, "name"))
+            .or_default()
+            .push(field(package, "version"));
+    }
+    let mut edges = Edges::new();
+    for package in packages {
+        let name = field(package, "name");
+        if name == ABI_CRATE {
+            continue;
+        }
+        let dependencies = package
+            .get("dependencies")
+            .and_then(toml::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(toml::Value::as_str)
+            .filter_map(|dependency| {
+                // `name`, `name version`, or `name version (source)`.
+                let mut parts = dependency.split_whitespace();
+                let name = parts.next()?.to_owned();
+                if name == ABI_CRATE {
+                    return None;
+                }
+                let version = parts.next().map(str::to_owned).or_else(|| {
+                    versions
+                        .get(&name)
+                        .filter(|versions| versions.len() == 1)
+                        .map(|versions| versions[0].clone())
+                })?;
+                Some((name, version))
+            })
+            .collect::<BTreeSet<_>>();
+        edges
+            .entry((name, field(package, "version")))
+            .or_default()
+            .extend(dependencies);
+    }
+    edges
+}
+
+/// Checks that the build resolved every package a provider locked to the
+/// dependencies its `Cargo.lock` names. A package may lose dependencies the
+/// build does not use, such as the provider's dev-dependencies, but gains
+/// none.
+pub(crate) fn verify<'a>(
+    build_lock: &str,
+    vendors: impl IntoIterator<Item = &'a ProviderVendor>,
+) -> Result<(), String> {
+    let build = build_lock
+        .parse::<toml::Table>()
+        .map_err(|error| format!("native build Cargo.lock is invalid: {error}"))?;
+    let build = build
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_table)
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut expected = Edges::new();
+    for vendor in vendors {
+        for (package, dependencies) in edges(&vendor.lock) {
+            expected.entry(package).or_default().extend(dependencies);
+        }
+    }
+    for (package, dependencies) in edges(&build) {
+        let Some(locked) = expected.get(&package) else {
+            continue;
+        };
+        if let Some((name, version)) = dependencies
+            .iter()
+            .find(|dependency| !locked.contains(*dependency))
+        {
+            return Err(format!(
+                "SES-K0206 provider.runtime-feature-mismatch: the build resolves {} {} to {name} {version}, which no provider's Cargo.lock names for it\n  target: native-process",
+                package.0, package.1
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Verifies a vendored crate against its `.cargo-checksum.json` and the
@@ -268,6 +413,68 @@ mod tests {
         assert!(error.contains("SES-K0206"), "{error}");
         assert!(
             error.contains(&first.digest) && error.contains(&other.digest),
+            "{error}"
+        );
+    }
+
+    fn lock(text: &str) -> Vec<toml::Table> {
+        text.parse::<toml::Table>().unwrap()["package"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|package| package.as_table().unwrap().clone())
+            .collect()
+    }
+
+    #[test]
+    fn the_build_must_keep_the_locked_resolution() {
+        let provider = ProviderVendor {
+            crates: Vec::new(),
+            lock: lock(
+                r#"
+[[package]]
+name = "prov"
+version = "0.1.0"
+dependencies = ["helper", "seseragi-provider-abi", "step 1.0.0", "proptest"]
+
+[[package]]
+name = "helper"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = ["step 2.0.0"]
+
+[[package]]
+name = "step"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "step"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#,
+            ),
+        };
+        let seed = seed_lock([&provider], "1.0.0");
+        assert!(seed.starts_with("version = 4"), "{seed}");
+        assert_eq!(lock(&seed)[1..], provider.lock[..]);
+        let build = |prov: &str| {
+            format!(
+                "version = 4\n\n[[package]]\nname = \"seseragi-program\"\nversion = \"0.0.0\"\ndependencies = [\"prov\", \"seseragi-provider-abi\"]\n\n[[package]]\nname = \"seseragi-provider-abi\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"prov\"\nversion = \"0.1.0\"\ndependencies = [{prov}]\n\n[[package]]\nname = \"helper\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\"step 2.0.0\"]\n\n[[package]]\nname = \"step\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"step\"\nversion = \"2.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
+            )
+        };
+        verify(
+            &build("\"helper\", \"seseragi-provider-abi\", \"step 1.0.0\""),
+            [&provider],
+        )
+        .unwrap();
+        let error = verify(
+            &build("\"helper\", \"seseragi-provider-abi\", \"step 2.0.0\""),
+            [&provider],
+        )
+        .unwrap_err();
+        assert!(
+            error.contains("SES-K0206") && error.contains("prov 0.1.0 to step 2.0.0"),
             "{error}"
         );
     }

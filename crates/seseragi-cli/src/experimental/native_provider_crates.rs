@@ -108,7 +108,7 @@ pub(crate) fn load(
                 linked: ProviderCrate {
                     package: checked.package,
                     directory,
-                    vendored: checked.vendored,
+                    vendor: checked.vendor,
                 },
                 library: checked.library,
             });
@@ -121,7 +121,7 @@ pub(crate) fn load(
 struct CheckedCrate {
     package: String,
     library: String,
-    vendored: Vec<super::native_provider_vendor::VendoredCrate>,
+    vendor: super::native_provider_vendor::ProviderVendor,
 }
 
 /// Checks a provider crate before Cargo runs (spec 15.60, 15.61): it
@@ -225,10 +225,10 @@ fn check_crate(directory: &Path, identity: &str) -> Result<CheckedCrate, String>
             registry.insert(crate_name);
         }
     }
-    let vendored = super::native_provider_vendor::check(directory, &package, identity, &registry)?;
+    let vendor = super::native_provider_vendor::check(directory, &package, identity, &registry)?;
     Ok(CheckedCrate {
         package,
         library,
-        vendored,
+        vendor,
     })
 }

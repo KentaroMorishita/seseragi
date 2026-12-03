@@ -1290,8 +1290,10 @@ providerのcrateが使う外部のcrateは、provider packageの中にvendorし�
 **同梱の形**
 
 - vendorしたcrateは、`entry.crate`のdirectoryの`vendor/<name>-<version>/`に置きます。
-- 形は`cargo vendor`の出力と同じで、`.cargo-checksum.json`を含みます。
+- 形は`cargo vendor --versioned-dirs`の出力と同じで、`.cargo-checksum.json`を含みます。
 - providerのcrateの`Cargo.lock`に、使うcrateのexact versionとchecksumを固定します。
+- buildはその`Cargo.lock`の解決に従います。buildの解決が`Cargo.lock`にない依存の辺を含めば、15.14の
+  `provider.runtime-feature-mismatch`です。
 
 **使えるsource**
 

@@ -314,19 +314,42 @@ const STEP_LOCK: &str = "a5f0d8b1c4e7f2a3b6c9d0e1f4a7b2c5d8e3f6a9b0c1d4e7f2a5b8c
 /// Makes the fixture's provider take its step from `fixed-step`, a crate it
 /// vendors the way `cargo vendor` does.
 fn vendor_step(package: &Path) {
-    use sha2::{Digest, Sha256};
     let provider = package.join(PROVIDER);
-    let vendored = provider.join("vendor/fixed-step-1.0.0");
-    fs::create_dir_all(vendored.join("src")).unwrap();
-    let files = [
-        (
-            "Cargo.toml",
-            "[package]\nname = \"fixed-step\"\nversion = \"1.0.0\"\nedition = \"2021\"\n",
+    vendor_crate(
+        &provider,
+        ("fixed-step", "1.0.0", STEP_LOCK),
+        "",
+        "pub const STEP: u64 = 1_500_000_000;\n",
+    );
+    fs::write(
+        provider.join("Cargo.lock"),
+        format!(
+            "version = 4\n\n[[package]]\nname = \"acceptance-fixed-clock\"\nversion = \"0.1.0\"\ndependencies = [\"fixed-step\", \"seseragi-provider-abi\"]\n\n[[package]]\nname = \"fixed-step\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{STEP_LOCK}\"\n\n[[package]]\nname = \"seseragi-provider-abi\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{}\"\n",
+            "0".repeat(64)
         ),
-        ("src/lib.rs", "pub const STEP: u64 = 1_500_000_000;\n"),
-    ];
+    )
+    .unwrap();
+    depend_on_step(&provider, "fixed-step = \"1\"");
+}
+
+const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+/// Writes `vendor/<name>-<version>/` as `cargo vendor --versioned-dirs`
+/// does, with `package` as its locked checksum.
+fn vendor_crate(
+    provider: &Path,
+    (name, version, package): (&str, &str, &str),
+    dependencies: &str,
+    library: &str,
+) {
+    use sha2::{Digest, Sha256};
+    let vendored = provider.join(format!("vendor/{name}-{version}"));
+    fs::create_dir_all(vendored.join("src")).unwrap();
+    let manifest = format!(
+        "[package]\nname = \"{name}\"\nversion = \"{version}\"\nedition = \"2021\"\n{dependencies}"
+    );
     let mut checksums = serde_json::Map::new();
-    for (path, text) in files {
+    for (path, text) in [("Cargo.toml", manifest.as_str()), ("src/lib.rs", library)] {
         fs::write(vendored.join(path), text).unwrap();
         checksums.insert(
             path.into(),
@@ -335,21 +358,17 @@ fn vendor_step(package: &Path) {
     }
     fs::write(
         vendored.join(".cargo-checksum.json"),
-        serde_json::json!({ "files": checksums, "package": STEP_LOCK }).to_string(),
+        serde_json::json!({ "files": checksums, "package": package }).to_string(),
     )
     .unwrap();
-    fs::write(
-        provider.join("Cargo.lock"),
-        format!(
-            "version = 4\n\n[[package]]\nname = \"acceptance-fixed-clock\"\nversion = \"0.1.0\"\ndependencies = [\"fixed-step\", \"seseragi-provider-abi\"]\n\n[[package]]\nname = \"fixed-step\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{STEP_LOCK}\"\n\n[[package]]\nname = \"seseragi-provider-abi\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{}\"\n",
-            "0".repeat(64)
-        ),
-    )
-    .unwrap();
+}
+
+/// Makes the provider take its step from `fixed_step`.
+fn depend_on_step(provider: &Path, dependencies: &str) {
     let manifest = provider.join("Cargo.toml");
     let text = fs::read_to_string(&manifest).unwrap().replace(
         "seseragi-provider-abi = \"1\"",
-        "seseragi-provider-abi = \"1\"\nfixed-step = \"1\"",
+        &format!("seseragi-provider-abi = \"1\"\n{dependencies}"),
     );
     fs::write(&manifest, text).unwrap();
     let library = provider.join("src/lib.rs");
@@ -358,6 +377,69 @@ fn vendor_step(package: &Path) {
         .replace("const STEP: u64 = 1_500_000_000;", "use fixed_step::STEP;");
     assert!(text.contains("use fixed_step::STEP;"));
     fs::write(&library, text).unwrap();
+}
+
+fn run(package: &Path) -> String {
+    let run = successful(bounded(&mut Command::new(program(package)), package));
+    String::from_utf8_lossy(&run.stdout).into_owned()
+}
+
+#[test]
+fn a_changed_vendored_crate_is_rebuilt() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    vendor_step(&package);
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(run(&package), "1500000000\n");
+    vendor_crate(
+        &package.join(PROVIDER),
+        ("fixed-step", "1.0.0", STEP_LOCK),
+        "",
+        "pub const STEP: u64 = 500_000_000;\n",
+    );
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(run(&package), "500000000\n");
+}
+
+#[test]
+fn the_build_keeps_the_resolution_the_provider_locked() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let provider = package.join(PROVIDER);
+    let [one, two, helper] = ["1", "2", "3"].map(|digit| digit.repeat(64));
+    // Both versions admit `*`; Cargo alone would pick 2.0.0 for the provider.
+    vendor_crate(
+        &provider,
+        ("fixed-step", "1.0.0", &one),
+        "",
+        "pub const STEP: u64 = 1_500_000_000;\n",
+    );
+    vendor_crate(
+        &provider,
+        ("fixed-step", "2.0.0", &two),
+        "",
+        "pub const STEP: u64 = 1;\n",
+    );
+    vendor_crate(
+        &provider,
+        ("step-helper", "1.0.0", &helper),
+        "\n[dependencies]\nfixed-step = \"2\"\n",
+        "pub fn step() -> u64 { fixed_step::STEP }\n",
+    );
+    fs::write(
+        provider.join("Cargo.lock"),
+        format!(
+            "version = 4\n\n[[package]]\nname = \"acceptance-fixed-clock\"\nversion = \"0.1.0\"\ndependencies = [\"fixed-step 1.0.0\", \"seseragi-provider-abi\", \"step-helper\"]\n\n[[package]]\nname = \"fixed-step\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{one}\"\n\n[[package]]\nname = \"fixed-step\"\nversion = \"2.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{two}\"\n\n[[package]]\nname = \"seseragi-provider-abi\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{}\"\n\n[[package]]\nname = \"step-helper\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{helper}\"\ndependencies = [\"fixed-step 2.0.0\"]\n",
+            "0".repeat(64)
+        ),
+    )
+    .unwrap();
+    depend_on_step(&provider, "fixed-step = \"*\"\nstep-helper = \"1\"");
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(run(&package), "1500000000\n");
 }
 
 #[test]

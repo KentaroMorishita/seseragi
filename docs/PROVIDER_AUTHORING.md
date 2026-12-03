@@ -28,7 +28,7 @@ application source、Contract、typed failureへprovider identity、host object�
 - native用のRust providerのABIは`provider-rust-abi-schema-1/core/abi.json`と仕様の15.54〜15.62です。
   providerのcrateは`crates/seseragi-provider-abi`（ABI v1）に依存します。今のnative buildが呼べるのは
   `std/clock::Clock`のRust providerで、例は`examples/spec/fixtures/rust-provider-projects/fixed-clock`です。
-  crates.ioのcrateを使う場合は、crateのdirectoryで`cargo vendor`を実行して`vendor/`と`Cargo.lock`を同梱します
+  crates.ioのcrateを使う場合は、crateのdirectoryで`cargo vendor --versioned-dirs`を実行して`vendor/`と`Cargo.lock`を同梱します
   （15.61）。gitとpathの依存は使えません。
 
 Contract identityはpackage / module / service identity、provider identityは

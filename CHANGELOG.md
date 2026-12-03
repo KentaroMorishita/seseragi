@@ -4,7 +4,7 @@
 
 ### Added
 
-- A native program's Rust provider crate can use crates.io crates it vendors (spec 15.61): the crate ships `vendor/<name>-<version>/` as `cargo vendor` writes it and a `Cargo.lock` that pins them. Before Cargo runs, the build rejects with `SES-K0206` a git or path dependency, a `Cargo.lock` source other than crates.io, a crate missing from `vendor/`, and a file or package checksum that does not match; it then merges the selected providers' vendored crates into one source replacement for the offline build, and rejects the same crate name and version vendored with different content by two providers, naming both digests.
+- A native program's Rust provider crate can use crates.io crates it vendors (spec 15.61): the crate ships `vendor/<name>-<version>/` as `cargo vendor` writes it and a `Cargo.lock` that pins them. Before Cargo runs, the build rejects with `SES-K0206` a git or path dependency, a `Cargo.lock` source other than crates.io, a crate missing from `vendor/`, and a file or package checksum that does not match; it then merges the selected providers' vendored crates into one source replacement for the offline build, starts the build from the providers' `Cargo.lock` so Cargo keeps their resolutions (a build that resolves a provider's package to a dependency its lock does not name stops with `SES-K0206`), keys the Cargo target by the vendored content so a changed vendor is rebuilt, and rejects the same crate name and version vendored with different content by two providers, naming both digests.
 
 ## [0.62.66] - 2026-12-04
 
