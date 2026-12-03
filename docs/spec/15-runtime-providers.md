@@ -899,8 +899,9 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
   落ち着くまで待つ）
 - root packageの直接dependencyのRust providerを、`std/clock::Clock`について候補にし、そのcrateをbuildへつなぎ、
   `main`の前に登録してContractと照合し、`now`と`sleep`をbridge経由で呼ぶこと
+- providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
-ほかのserviceのRust provider、vendorしたcrate（15.61）、subscriptionとresourceの呼び出しは、まだ実装していません。
+ほかのserviceのRust provider、subscriptionとresourceの呼び出しは、まだ実装していません。
 
 
 ## 15.51 設計監査結果
@@ -1289,8 +1290,10 @@ providerのcrateが使う外部のcrateは、provider packageの中にvendorし�
 **同梱の形**
 
 - vendorしたcrateは、`entry.crate`のdirectoryの`vendor/<name>-<version>/`に置きます。
-- 形は`cargo vendor`の出力と同じで、`.cargo-checksum.json`を含みます。
+- 形は`cargo vendor --versioned-dirs`の出力と同じで、`.cargo-checksum.json`を含みます。
 - providerのcrateの`Cargo.lock`に、使うcrateのexact versionとchecksumを固定します。
+- buildはその`Cargo.lock`の解決に従います。buildの解決が`Cargo.lock`にない依存の辺を含めば、15.14の
+  `provider.runtime-feature-mismatch`です。
 
 **使えるsource**
 
@@ -1304,6 +1307,7 @@ providerのcrateが使う外部のcrateは、provider packageの中にvendorし�
 **複数のproviderの統合**
 
 - toolchainは、選ばれた全providerのvendorを、build用の一つのsource replacementへまとめます。
+  このbuildでは、root manifestの`[tool.native]`が書いたcrates.ioの依存も、同じsource replacementから解決します。
 - 同じnameとversionのcrateを複数のproviderが同梱する場合、content digestが一致しなければなりません。
 - 一致しない場合と、上の拒否の場合は、15.14の`provider.runtime-feature-mismatch`です。payloadには、
   provider、crateのnameとversion、両方のdigestを含めます。

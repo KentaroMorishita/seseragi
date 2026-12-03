@@ -144,6 +144,16 @@ fn provider_crates_are_checked_before_cargo_runs() {
             "SES-K0205",
         ),
         (
+            "git-dependency",
+            "seseragi-provider-abi = \"1\"\nitoa = { git = \"https://example.invalid/itoa\" }",
+            "SES-K0206",
+        ),
+        (
+            "path-dependency",
+            "seseragi-provider-abi = \"1\"\nitoa = { path = \"../itoa\" }",
+            "SES-K0206",
+        ),
+        (
             "target-dependency",
             "seseragi-provider-abi = \"1\"\n\n[target.'cfg(any(unix, windows))'.dependencies]\nitoa = \"1\"",
             "SES-K0206",
@@ -297,4 +307,209 @@ fn a_provider_of_a_newer_contract_minor_is_compatible() {
         String::from_utf8_lossy(&run.stdout),
         fs::read_to_string(package.join("expected.stdout")).unwrap()
     );
+}
+
+const STEP_LOCK: &str = "a5f0d8b1c4e7f2a3b6c9d0e1f4a7b2c5d8e3f6a9b0c1d4e7f2a5b8c3d6e9f0a1";
+
+/// Makes the fixture's provider take its step from `fixed-step`, a crate it
+/// vendors the way `cargo vendor` does.
+fn vendor_step(package: &Path) {
+    let provider = package.join(PROVIDER);
+    vendor_crate(
+        &provider,
+        ("fixed-step", "1.0.0", STEP_LOCK),
+        "",
+        "pub const STEP: u64 = 1_500_000_000;\n",
+    );
+    fs::write(
+        provider.join("Cargo.lock"),
+        format!(
+            "version = 4\n\n[[package]]\nname = \"acceptance-fixed-clock\"\nversion = \"0.1.0\"\ndependencies = [\"fixed-step\", \"seseragi-provider-abi\"]\n\n[[package]]\nname = \"fixed-step\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{STEP_LOCK}\"\n\n[[package]]\nname = \"seseragi-provider-abi\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{}\"\n",
+            "0".repeat(64)
+        ),
+    )
+    .unwrap();
+    depend_on_step(&provider, "fixed-step = \"1\"");
+}
+
+const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+/// Writes `vendor/<name>-<version>/` as `cargo vendor --versioned-dirs`
+/// does, with `package` as its locked checksum.
+fn vendor_crate(
+    provider: &Path,
+    (name, version, package): (&str, &str, &str),
+    dependencies: &str,
+    library: &str,
+) {
+    use sha2::{Digest, Sha256};
+    let vendored = provider.join(format!("vendor/{name}-{version}"));
+    fs::create_dir_all(vendored.join("src")).unwrap();
+    let manifest = format!(
+        "[package]\nname = \"{name}\"\nversion = \"{version}\"\nedition = \"2021\"\n{dependencies}"
+    );
+    let mut checksums = serde_json::Map::new();
+    for (path, text) in [("Cargo.toml", manifest.as_str()), ("src/lib.rs", library)] {
+        fs::write(vendored.join(path), text).unwrap();
+        checksums.insert(
+            path.into(),
+            format!("{:x}", Sha256::digest(text.as_bytes())).into(),
+        );
+    }
+    fs::write(
+        vendored.join(".cargo-checksum.json"),
+        serde_json::json!({ "files": checksums, "package": package }).to_string(),
+    )
+    .unwrap();
+}
+
+/// Makes the provider take its step from `fixed_step`.
+fn depend_on_step(provider: &Path, dependencies: &str) {
+    let manifest = provider.join("Cargo.toml");
+    let text = fs::read_to_string(&manifest).unwrap().replace(
+        "seseragi-provider-abi = \"1\"",
+        &format!("seseragi-provider-abi = \"1\"\n{dependencies}"),
+    );
+    fs::write(&manifest, text).unwrap();
+    let library = provider.join("src/lib.rs");
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace("const STEP: u64 = 1_500_000_000;", "use fixed_step::STEP;");
+    assert!(text.contains("use fixed_step::STEP;"));
+    fs::write(&library, text).unwrap();
+}
+
+fn run(package: &Path) -> String {
+    let run = successful(bounded(&mut Command::new(program(package)), package));
+    String::from_utf8_lossy(&run.stdout).into_owned()
+}
+
+#[test]
+fn a_changed_vendored_crate_is_rebuilt() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    vendor_step(&package);
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(run(&package), "1500000000\n");
+    vendor_crate(
+        &package.join(PROVIDER),
+        ("fixed-step", "1.0.0", STEP_LOCK),
+        "",
+        "pub const STEP: u64 = 500_000_000;\n",
+    );
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(run(&package), "500000000\n");
+}
+
+#[test]
+fn the_build_keeps_the_resolution_the_provider_locked() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let provider = package.join(PROVIDER);
+    let [one, two, helper] = ["1", "2", "3"].map(|digit| digit.repeat(64));
+    // Both versions admit `*`; Cargo alone would pick 2.0.0 for the provider.
+    vendor_crate(
+        &provider,
+        ("fixed-step", "1.0.0", &one),
+        "",
+        "pub const STEP: u64 = 1_500_000_000;\n",
+    );
+    vendor_crate(
+        &provider,
+        ("fixed-step", "2.0.0", &two),
+        "",
+        "pub const STEP: u64 = 1;\n",
+    );
+    vendor_crate(
+        &provider,
+        ("step-helper", "1.0.0", &helper),
+        "\n[dependencies]\nfixed-step = \"2\"\n",
+        "pub fn step() -> u64 { fixed_step::STEP }\n",
+    );
+    fs::write(
+        provider.join("Cargo.lock"),
+        format!(
+            "version = 4\n\n[[package]]\nname = \"acceptance-fixed-clock\"\nversion = \"0.1.0\"\ndependencies = [\"fixed-step 1.0.0\", \"seseragi-provider-abi\", \"step-helper\"]\n\n[[package]]\nname = \"fixed-step\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{one}\"\n\n[[package]]\nname = \"fixed-step\"\nversion = \"2.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{two}\"\n\n[[package]]\nname = \"seseragi-provider-abi\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{}\"\n\n[[package]]\nname = \"step-helper\"\nversion = \"1.0.0\"\nsource = \"{CRATES_IO}\"\nchecksum = \"{helper}\"\ndependencies = [\"fixed-step 2.0.0\"]\n",
+            "0".repeat(64)
+        ),
+    )
+    .unwrap();
+    depend_on_step(&provider, "fixed-step = \"*\"\nstep-helper = \"1\"");
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(run(&package), "1500000000\n");
+}
+
+#[test]
+fn a_provider_builds_with_the_crates_it_vendors() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    vendor_step(&package);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+#[test]
+fn vendored_crates_are_checked_before_cargo_runs() {
+    let provider = |package: &Path| package.join(PROVIDER);
+    let edit = |path: PathBuf, from: &str, to: &str| {
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{}", path.display());
+        fs::write(&path, text.replace(from, to)).unwrap();
+    };
+    let cases: [(&str, &dyn Fn(&Path)); 6] = [
+        ("changed-file", &|package| {
+            fs::write(
+                provider(package).join("vendor/fixed-step-1.0.0/src/lib.rs"),
+                "pub const STEP: u64 = 1;\n",
+            )
+            .unwrap();
+        }),
+        ("unlisted-file", &|package| {
+            fs::write(
+                provider(package).join("vendor/fixed-step-1.0.0/src/value.rs"),
+                "1\n",
+            )
+            .unwrap();
+        }),
+        ("missing-crate", &|package| {
+            fs::remove_dir_all(provider(package).join("vendor/fixed-step-1.0.0")).unwrap();
+        }),
+        ("git-source", &|package| {
+            edit(
+                provider(package).join("Cargo.lock"),
+                &format!("source = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{STEP_LOCK}\""),
+                "source = \"git+https://example.invalid/fixed-step#0\"",
+            );
+        }),
+        ("unpinned", &|package| {
+            edit(
+                provider(package).join("Cargo.toml"),
+                "fixed-step = \"1\"",
+                "fixed-step = \"1\"\nitoa = \"1\"",
+            );
+        }),
+        ("no-lock", &|package| {
+            fs::remove_file(provider(package).join("Cargo.lock")).unwrap();
+        }),
+    ];
+    for (case, change) in cases {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = fixture(scratch.path());
+        vendor_step(&package);
+        change(&package);
+        lock(&package);
+        let built = build(&package);
+        assert_eq!(built.status.code(), Some(2), "{case}: {built:?}");
+        let stderr = String::from_utf8_lossy(&built.stderr);
+        assert!(stderr.contains("SES-K0206"), "{case}: {stderr}");
+        assert!(!package.join("out").exists(), "{case}");
+    }
 }
