@@ -2,6 +2,7 @@ use seseragi_driver::{compile_core_module, CompileInput};
 use std::{fs, path::PathBuf};
 pub(crate) mod native_cargo;
 pub(crate) mod native_provider_crates;
+pub(crate) mod native_provider_vendor;
 pub(crate) mod native_providers;
 pub(crate) mod native_toolchain;
 pub(crate) mod output;

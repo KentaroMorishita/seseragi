@@ -78,7 +78,7 @@ pub(crate) fn load(
             contract.version = manifest.contract_version;
             let crate_path = manifest.entry.crate_path.clone().unwrap_or_default();
             let directory = package.root().join(&crate_path);
-            let (cargo_package, library) = check_crate(&directory, &manifest.identity)?;
+            let checked = check_crate(&directory, &manifest.identity)?;
             let locked = lock
                 .iter()
                 .find(|locked| {
@@ -106,20 +106,28 @@ pub(crate) fn load(
                 },
                 required,
                 linked: ProviderCrate {
-                    package: cargo_package,
+                    package: checked.package,
                     directory,
+                    vendored: checked.vendored,
                 },
-                library,
+                library: checked.library,
             });
         }
     }
     Ok(providers)
 }
 
-/// Checks a provider crate before Cargo runs (spec 15.60): it depends on
-/// `seseragi-provider-abi` with the ABI major and on no other Seseragi
-/// crate. Returns its Cargo package name and library name.
-fn check_crate(directory: &Path, identity: &str) -> Result<(String, String), String> {
+/// A provider crate that passed the checks before Cargo runs.
+struct CheckedCrate {
+    package: String,
+    library: String,
+    vendored: Vec<super::native_provider_vendor::VendoredCrate>,
+}
+
+/// Checks a provider crate before Cargo runs (spec 15.60, 15.61): it
+/// depends on `seseragi-provider-abi` with the ABI major, on no other
+/// Seseragi crate, and otherwise only on crates.io crates it vendors.
+fn check_crate(directory: &Path, identity: &str) -> Result<CheckedCrate, String> {
     let manifest_path: PathBuf = directory.join("Cargo.toml");
     let manifest = std::fs::read_to_string(&manifest_path)
         .map_err(|error| format!("{}: {error}", manifest_path.display()))?
@@ -190,22 +198,37 @@ fn check_crate(directory: &Path, identity: &str) -> Result<(String, String), Str
             }
         }
     }
+    let mut registry = std::collections::BTreeSet::new();
     for (table, admits_abi) in tables {
-        let Some(name) = table
-            .keys()
-            .find(|name| !(admits_abi && *name == "seseragi-provider-abi"))
-        else {
-            continue;
-        };
-        if name.starts_with("seseragi") {
-            return Err(abi_mismatch(&format!(
-                "depends on {name} outside its [dependencies] entry on seseragi-provider-abi"
-            )));
+        for (name, entry) in &table {
+            if admits_abi && name == "seseragi-provider-abi" {
+                continue;
+            }
+            if name.starts_with("seseragi") {
+                return Err(abi_mismatch(&format!(
+                    "depends on {name} outside its [dependencies] entry on seseragi-provider-abi"
+                )));
+            }
+            // Any other crate comes from crates.io through vendor/ (spec 15.61).
+            let crate_name =
+                super::native_provider_vendor::registry_dependency(name, entry).map_err(|reason| {
+                    format!(
+                        "{}: SES-K0206 provider.runtime-feature-mismatch: {identity} {reason}; provider crates use only vendored crates.io dependencies\n  target: native-process",
+                        manifest_path.display()
+                    )
+                })?;
+            if crate_name.starts_with("seseragi") {
+                return Err(abi_mismatch(&format!(
+                    "depends on {crate_name} outside its [dependencies] entry on seseragi-provider-abi"
+                )));
+            }
+            registry.insert(crate_name);
         }
-        return Err(format!(
-            "{}: SES-K0206 provider.runtime-feature-mismatch: {identity} depends on {name}; this toolchain does not build vendored provider dependencies yet\n  target: native-process",
-            manifest_path.display()
-        ));
     }
-    Ok((package, library))
+    let vendored = super::native_provider_vendor::check(directory, &package, identity, &registry)?;
+    Ok(CheckedCrate {
+        package,
+        library,
+        vendored,
+    })
 }
