@@ -58,6 +58,7 @@ function extensionHarness(
     overrideInLanguage: boolean
   }> = []
   const information: string[] = []
+  const outputChannels: Array<{ name: string; options?: { log?: boolean } }> = []
   const commands = new Map<string, () => unknown>()
   const status = { text: "", tooltip: "", command: "", show() {} }
   const output = {
@@ -69,6 +70,14 @@ function extensionHarness(
       this.showCalls += 1
     },
     dispose() {},
+    onDidChangeLogLevel() {
+      return { dispose() {} }
+    },
+    trace() {},
+    debug() {},
+    info() {},
+    warn() {},
+    error() {},
   }
   const vscode = {
     StatusBarAlignment: { Left: 1 },
@@ -107,7 +116,8 @@ function extensionHarness(
       },
     },
     window: {
-      createOutputChannel() {
+      createOutputChannel(name: string, options?: { log?: boolean }) {
+        outputChannels.push({ name, options })
         return output
       },
       createStatusBarItem() {
@@ -267,6 +277,7 @@ function extensionHarness(
     lines,
     MockLanguageClient,
     output,
+    outputChannels,
     status,
     vscode,
   }
@@ -443,6 +454,10 @@ describe("official VS Code extension contract", () => {
     await harness.controller.activate(harness.context)
 
     expect(harness.errors).toEqual([])
+    expect(harness.outputChannels).toContainEqual({
+      name: "Seseragi Language Server",
+      options: { log: true },
+    })
     expect(harness.MockLanguageClient.instances).toHaveLength(1)
     const instance = harness.MockLanguageClient.instances[0]
     expect(instance.serverOptions).toEqual({

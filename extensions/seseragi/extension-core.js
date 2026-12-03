@@ -443,7 +443,9 @@ function createExtensionController({
     active = true
     serverAllowed = false
     context = activationContext
-    output = vscode.window.createOutputChannel("Seseragi Language Server")
+    output = vscode.window.createOutputChannel("Seseragi Language Server", {
+      log: true,
+    })
     status = vscode.window.createStatusBarItem(
       vscode.StatusBarAlignment.Left,
       100
