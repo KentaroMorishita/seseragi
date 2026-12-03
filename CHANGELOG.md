@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.68] - 2026-12-04
+
+### Fixed
+
+- The official VS Code extension now requires VS Code 1.91 or later and uses `vscode-languageclient` 12 with patched `minimatch` dependencies, removing the extension's known `minimatch` advisory.
+
 ## [0.62.67] - 2026-12-04
 
 ### Added
