@@ -219,6 +219,27 @@ pub fn bun_process_provider_configuration() -> Result<ProjectProviderConfigurati
     )
 }
 
+/// The Contract artifact of a service in the native catalog, as published,
+/// so a receipt can record its digest (spec 15.62).
+pub fn native_contract_artifact(service: &str) -> Option<&'static str> {
+    [
+        CLOCK_CONTRACT,
+        FILESYSTEM_CONTRACT,
+        CHILD_PROCESS_CONTRACT,
+        RANDOM_CONTRACT,
+        ENTROPY_CONTRACT,
+        TIMEZONES_CONTRACT,
+        HTTP_CLIENT_CONTRACT,
+        HTTP_SERVER_CONTRACT,
+        WEBSOCKET_CLIENT_CONTRACT,
+        WEBSOCKET_SERVER_CONTRACT,
+    ]
+    .into_iter()
+    .find(|artifact| {
+        ProviderContract::from_json(artifact).is_ok_and(|contract| contract.identity == service)
+    })
+}
+
 /// Returns the toolchain catalog of the native runtime's built-in hosts
 /// (spec 15.55). Each is the toolchain default for its service, except the
 /// sleep-only Clock, which a build selects explicitly.

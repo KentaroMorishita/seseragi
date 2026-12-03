@@ -9,7 +9,8 @@ mod project;
 mod type_names;
 pub use clock_provider::{
     NativeClockProvider, NativeProviderReceipt, NativeProviderSelectionOrigin, RustTargetOptions,
-    NATIVE_CLOCK_PROVIDER, NATIVE_CLOCK_SLEEP_PROVIDER,
+    NATIVE_CLOCK_PROVIDER, NATIVE_CLOCK_SLEEP_PROVIDER, NATIVE_PROCESS_TARGET, RUST_ABI_MAJOR,
+    RUST_BACKEND_FAMILY,
 };
 pub use program_wasm::{
     emit_program_wasm, emit_program_wasm_with_options, emit_program_wasm_with_sources,
@@ -18,7 +19,8 @@ pub use program_wasm::{
     PROGRAM_WASM_EFFECT_ABI, PROGRAM_WASM_HOST_EFFECT_ABI,
 };
 use serde::{Deserialize, Serialize};
-use seseragi_lowering::{CoreModule, SourceSpan};
+use seseragi_lowering::CoreModule;
+pub use seseragi_lowering::SourceSpan;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RustSourceFile {
