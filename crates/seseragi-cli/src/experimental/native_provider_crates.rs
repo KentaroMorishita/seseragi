@@ -17,6 +17,8 @@ const SUPPORTED_SERVICES: &[&str] = &["std/clock::Clock"];
 #[derive(Clone, Debug)]
 pub(crate) struct ExternalProvider {
     pub(crate) candidate: ProviderCandidate,
+    /// The Contract version the toolchain requires for the service.
+    pub(crate) required: seseragi_driver::ContractVersion,
     pub(crate) linked: ProviderCrate,
     /// The library name the program refers to the crate by.
     pub(crate) library: String,
@@ -63,11 +65,17 @@ pub(crate) fn load(
                     manifest.service
                 ));
             }
-            let contract = seseragi_runtime::native_contract_artifact(&manifest.service)
+            let mut contract = seseragi_runtime::native_contract_artifact(&manifest.service)
                 .ok_or_else(|| format!("native catalog has no Contract for {}", manifest.service))
                 .and_then(|artifact| {
                     ProviderContract::from_json(artifact).map_err(|error| error.to_string())
                 })?;
+            // The candidate carries the Contract version it declares, so the
+            // compatibility filter (spec 15.12) admits a newer minor and
+            // rejects another major as a candidate instead of invalidating
+            // the whole catalog.
+            let required = contract.version;
+            contract.version = manifest.contract_version;
             let crate_path = manifest.entry.crate_path.clone().unwrap_or_default();
             let directory = package.root().join(&crate_path);
             let (cargo_package, library) = check_crate(&directory, &manifest.identity)?;
@@ -96,6 +104,7 @@ pub(crate) fn load(
                     artifact_digest: format!("sha256:{:x}", Sha256::digest(raw.as_bytes())),
                     host_packages: Vec::new(),
                 },
+                required,
                 linked: ProviderCrate {
                     package: cargo_package,
                     directory,

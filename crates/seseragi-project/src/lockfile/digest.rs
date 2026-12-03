@@ -15,13 +15,31 @@ pub(super) fn package_digests(root: &Path, config: &Manifest) -> Result<PackageD
     let manifest = fs::read(&manifest_path)
         .map_err(|source| LockError::io("read manifest", &manifest_path, source))?;
     let mut files = vec![("seseragi.toml".to_owned(), manifest.clone())];
-    collect_root(root, &root.join(layout.source.as_str()), true, &mut files)?;
+    collect_root(
+        root,
+        &root.join(layout.source.as_str()),
+        true,
+        &[],
+        &mut files,
+    )?;
     collect_root(
         root,
         &root.join(layout.generated.as_str()),
         false,
+        &[],
         &mut files,
     )?;
+    for directory in provider_crates(root, config)? {
+        // Cargo's own output is a build artifact, not content.
+        let excluded = [directory.join("target")];
+        let mut crate_files = Vec::new();
+        collect_root(root, &directory, false, &excluded, &mut crate_files)?;
+        for (relative, bytes) in crate_files {
+            if !files.iter().any(|(path, _)| path == &relative) {
+                files.push((relative, bytes));
+            }
+        }
+    }
     if let Some(web) = &config.web {
         let assets = crate::load_web_assets(root, web)
             .map_err(|error| LockError::PackageGraph(error.to_string()))?;
@@ -48,6 +66,7 @@ fn collect_root(
     package_root: &Path,
     directory: &Path,
     source_only: bool,
+    excluded: &[std::path::PathBuf],
     files: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), LockError> {
     if !directory.exists() {
@@ -70,7 +89,9 @@ fn collect_root(
                 )));
             }
             if metadata.is_dir() {
-                pending.push(path);
+                if !excluded.contains(&path) {
+                    pending.push(path);
+                }
             } else if metadata.is_file()
                 && (!source_only
                     || path.extension().and_then(|value| value.to_str()) == Some("ssrg"))
@@ -83,6 +104,47 @@ fn collect_root(
         }
     }
     Ok(())
+}
+
+/// The crate directories of the package's Rust provider artifacts
+/// (spec 15.61): the crate and its vendored crates are package content.
+fn provider_crates(root: &Path, config: &Manifest) -> Result<Vec<std::path::PathBuf>, LockError> {
+    let mut directories = Vec::new();
+    for artifact in &config.provider_artifacts {
+        let path = root.join(artifact.as_str());
+        let Ok(raw) = fs::read_to_string(&path) else {
+            // Provider loading reports a missing or unreadable artifact.
+            continue;
+        };
+        let Ok(document) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            continue;
+        };
+        let Some(crate_path) = document
+            .get("entry")
+            .and_then(|entry| entry.get("crate"))
+            .and_then(serde_json::Value::as_str)
+        else {
+            continue;
+        };
+        if crate_path.is_empty()
+            || crate_path.starts_with('/')
+            || crate_path.contains('\\')
+            || crate_path.contains(':')
+            || crate_path
+                .split('/')
+                .any(|segment| segment.is_empty() || matches!(segment, "." | ".."))
+        {
+            return Err(LockError::PackageGraph(format!(
+                "provider artifact `{}` names crate `{crate_path}` outside the package",
+                artifact.as_str()
+            )));
+        }
+        let directory = root.join(crate_path);
+        if !directories.contains(&directory) {
+            directories.push(directory);
+        }
+    }
+    Ok(directories)
 }
 
 pub(super) fn relative_source(root: &Path, package: &Path) -> Result<String, LockError> {

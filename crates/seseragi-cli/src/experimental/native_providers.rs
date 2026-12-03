@@ -66,7 +66,7 @@ impl ExplicitSelections {
         if let Some(external) = self.external(identity) {
             // Resolution checks this for `main`; an experimental `--entry`
             // that skips resolution needs the same check (spec 15.12).
-            compatible(&external.candidate)?;
+            compatible(&external.candidate, external.required)?;
             return Ok(NativeClockProvider::External(
                 seseragi_backend_rust::NativeExternalProvider {
                     identity: identity.to_owned(),
@@ -167,7 +167,10 @@ pub(crate) fn configuration(
 
 /// The compatibility filter of spec 15.12 for an external candidate on the
 /// native target, in its diagnostic order.
-fn compatible(candidate: &seseragi_driver::ProviderCandidate) -> Result<(), String> {
+fn compatible(
+    candidate: &seseragi_driver::ProviderCandidate,
+    required: seseragi_driver::ContractVersion,
+) -> Result<(), String> {
     let manifest = &candidate.manifest;
     let reject = |code: &str, label: &str, reason: String| {
         Err(format!(
@@ -186,7 +189,6 @@ fn compatible(candidate: &seseragi_driver::ProviderCandidate) -> Result<(), Stri
             "it does not target native-process".into(),
         );
     }
-    let required = candidate.contract.version;
     if manifest.contract_version.major != required.major
         || manifest.contract_version.minor < required.minor
     {

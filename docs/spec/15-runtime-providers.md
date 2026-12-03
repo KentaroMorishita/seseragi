@@ -1311,7 +1311,7 @@ providerのcrateが使う外部のcrateは、provider packageの中にvendorし�
 **digest**
 
 - providerのcrateとvendorしたcrateは、package contentの一部です。
-- 11.11のcontent digestに含まれます。
+- 11.11のcontent digestに含まれます。範囲は`entry.crate`のdirectory全体で、Cargoの出力の`target/`だけを除きます。
 - 1 byteでも変われば、lockはstaleになります（`SES-K0102`）。
 
 ## 15.62 nativeのlockとreceipt

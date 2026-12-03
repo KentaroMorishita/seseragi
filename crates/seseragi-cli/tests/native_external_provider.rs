@@ -256,3 +256,45 @@ fn the_program_supervises_a_provider_until_its_handler_returns() {
         2
     );
 }
+
+#[test]
+fn a_provider_crate_change_makes_the_lock_stale() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    lock(&package);
+    let locked = fs::read_to_string(package.join("seseragi.lock")).unwrap();
+    // Cargo's output in the crate directory is not package content.
+    let target = package.join(PROVIDER).join("target");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join("leftover"), "build output").unwrap();
+    lock(&package);
+    assert_eq!(
+        fs::read_to_string(package.join("seseragi.lock")).unwrap(),
+        locked
+    );
+    let library = package.join(PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap() + "\n// changed after locking\n";
+    fs::write(&library, text).unwrap();
+    let result = build(&package);
+    assert!(!result.status.success(), "{result:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("SES-K0102"), "{stderr}");
+}
+
+#[test]
+fn a_provider_of_a_newer_contract_minor_is_compatible() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    let artifact = package.join("vendor/fixed-clock/providers/clock.json");
+    let text = fs::read_to_string(&artifact)
+        .unwrap()
+        .replace("\"minor\": 0", "\"minor\": 1");
+    fs::write(&artifact, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}

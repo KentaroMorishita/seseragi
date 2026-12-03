@@ -9,6 +9,7 @@
 ### Changed
 
 - A TypeScript provider artifact in a package is no longer a native build error; it is not a native candidate (spec 15.54).
+- A package's content digest in `seseragi.lock` now covers the crate directory of each Rust provider artifact (`entry.crate`, without Cargo's `target/`), so a change to a provider's Rust source makes the lock stale (`SES-K0102`, spec 15.61).
 
 ## [0.62.65] - 2026-12-03
 
