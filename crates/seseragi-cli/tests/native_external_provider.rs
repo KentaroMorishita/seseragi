@@ -186,14 +186,14 @@ fn a_rust_provider_of_another_service_is_not_called_yet() {
     let artifact = package.join("vendor/fixed-clock/providers/clock.json");
     let text = fs::read_to_string(&artifact)
         .unwrap()
-        .replace("\"std/clock::Clock\"", "\"std/fs::FileSystem\"");
+        .replace("\"std/clock::Clock\"", "\"std/http::HttpClient\"");
     fs::write(&artifact, text).unwrap();
     lock(&package);
     let built = build(&package);
     assert_eq!(built.status.code(), Some(2), "{built:?}");
     let stderr = String::from_utf8_lossy(&built.stderr);
     assert!(
-        stderr.contains("SES-RUST-0001") && stderr.contains("std/fs::FileSystem"),
+        stderr.contains("SES-RUST-0001") && stderr.contains("std/http::HttpClient"),
         "{stderr}"
     );
 }
@@ -714,6 +714,113 @@ fn run_streaming_through_an_external_provider_is_rejected_at_build() {
     let stderr = String::from_utf8_lossy(&built.stderr);
     assert!(
         stderr.contains("SES-RUST-0001") && stderr.contains("runStreaming"),
+        "{stderr}"
+    );
+}
+
+const FS_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-filesystem";
+const FS_PROVIDER: &str = "vendor/memory-fs/native/fs";
+
+#[test]
+fn a_filesystem_provider_runs_std_fs_through_its_resources() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    // Every handle a read or a write opened is closed, after a failure too.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(stderr.matches("memory-fs: closed").count(), 5, "{stderr}");
+}
+
+#[test]
+fn a_read_failure_and_a_cancellation_still_close_the_handle() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    let library = package.join(FS_PROVIDER).join("src/lib.rs");
+    // The second read of a file fails, and a read of `slow.txt` takes long.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+            "            if file.path == \"data/slow.txt\" {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            if *offset > 0 && file.path == \"data/hello.txt\" {\n                return fail(\"read\", \"EIO\");\n            }\n            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+        )
+        .replace(
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),",
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),\n        (\"data/slow.txt\".to_owned(), b\"slow\".to_vec()),",
+        );
+    assert!(text.contains("EIO") && text.contains("slow.txt"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails String = do {
+  hello <- paths.parse "data/hello.txt" |> effects.fromEither |> effects.mapError show
+  failed <- effects.attempt (fs.readBytes hello |> effects.mapError show)
+  println (match failed { Left error -> error; Right _ -> "read" }) |> effects.mapError show
+  slow <- paths.parse "data/slow.txt" |> effects.fromEither |> effects.mapError show
+  late <- effects.timeout (millis 20) (fs.readBytes slow |> effects.mapError show)
+  println (match late { Just _ -> "read"; Nothing -> "timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        stdout.contains("kind: OtherFileSystemError \"EIO\""),
+        "{stdout}"
+    );
+    assert!(stdout.ends_with("timed out\n"), "{stdout}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-fs: closed data/hello.txt"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("memory-fs: closed data/slow.txt"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_std_fs_function_an_external_provider_cannot_run_is_rejected_at_build() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    let main = package.join("src/main.ssrg");
+    let source = fs::read_to_string(&main).unwrap()
+        + "\nfn listed directory: paths.Path -> streams.Stream<{fileSystem: FileSystem}, fs.FileSystemError, fs.DirectoryEntry> = fs.list directory\n";
+    fs::write(
+        &main,
+        source.replace(
+            "import * as effects from \"std/effect\"",
+            "import * as effects from \"std/effect\"\nimport * as streams from \"std/stream\"",
+        ),
+    )
+    .unwrap();
+    lock(&package);
+    let built = build(&package);
+    assert_eq!(built.status.code(), Some(2), "{built:?}");
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert!(
+        stderr.contains("SES-RUST-0001") && stderr.contains("std/fs::list"),
         "{stderr}"
     );
 }

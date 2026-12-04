@@ -129,6 +129,14 @@ pub fn prepare_call(
     ))
 }
 
+/// The reference to a handle that the runtime passes back to the provider
+/// that returned it, in the input of a later operation (spec 15.59, step 2).
+/// It is the same token, not a copy: the runtime keeps the owned token and
+/// drops it only after the Contract's release completes.
+pub fn lend(token: &HandleToken) -> HandleToken {
+    token.share()
+}
+
 /// Prepares a call and runs its handler on this thread.
 pub fn start_call(
     provider: &Provider,

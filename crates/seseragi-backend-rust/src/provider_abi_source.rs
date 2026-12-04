@@ -2,10 +2,13 @@
 //! external Rust provider (spec 15.57). The toolchain ships its source, so
 //! the build stays offline.
 
+/// The crate's version; its major is the ABI major (spec 15.57).
+pub const VERSION: &str = "1.1.0";
+
 /// The crate's manifest in a native build.
 pub const MANIFEST: &str = r#"[package]
 name = "seseragi-provider-abi"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 
 [lib]
@@ -47,6 +50,18 @@ pub const FILES: &[(&str, &str)] = &[
 #[cfg(test)]
 mod tests {
     #[test]
+    fn ships_the_crate_at_its_version() {
+        let manifest = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../seseragi-provider-abi/Cargo.toml"),
+        )
+        .unwrap();
+        let line = format!("version = \"{}\"", super::VERSION);
+        assert!(manifest.contains(&line), "{manifest}");
+        assert!(super::MANIFEST.contains(&line), "{}", super::MANIFEST);
+    }
+
+    #[test]
     fn ships_every_source_file_of_the_crate() {
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../seseragi-provider-abi");
@@ -65,8 +80,5 @@ mod tests {
             .collect::<Vec<_>>();
         shipped.sort();
         assert_eq!(shipped, on_disk);
-        assert!(super::MANIFEST.contains("version = \"1.0.0\""));
-        let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
-        assert!(manifest.contains("version = \"1.0.0\""));
     }
 }

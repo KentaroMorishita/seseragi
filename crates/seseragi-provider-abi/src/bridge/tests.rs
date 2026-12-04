@@ -784,3 +784,32 @@ fn the_waker_hears_a_completion_from_another_thread() {
         CallOutcome::Success(Value::Int(3))
     ));
 }
+
+#[test]
+fn a_lent_handle_reaches_the_provider_as_the_same_token() {
+    struct File(u32);
+    let provider = Provider::new()
+        .resource("open", |_, _| {
+            Completion::Done(Ok(Outcome::Success(Value::Handle(HandleToken::new(File(
+                7,
+            ))))))
+        })
+        .one_shot("read", |input, _| match input {
+            Value::Handle(token) => match token.get::<File>() {
+                Some(File(id)) => Completion::Done(Ok(Outcome::Success(Value::Int(*id as i64)))),
+                None => Completion::Done(Err(ProviderError::new("not a file"))),
+            },
+            _ => Completion::Done(Err(ProviderError::new("expected a handle"))),
+        });
+    let CallOutcome::Success(Value::Handle(token)) = outcome(&provider, "open") else {
+        panic!("expected a handle")
+    };
+    let (pending, runner) = prepare_call(&provider, "read").unwrap();
+    let lent = lend(&token);
+    assert!(lent.same(&token));
+    runner.run(Value::Handle(lent));
+    assert!(matches!(
+        pending.wait(),
+        CallOutcome::Success(Value::Int(7))
+    ));
+}

@@ -405,6 +405,37 @@ impl Backend<'_> {
             }
             .into(),
         );
+        // The Contract operations an external provider runs for it. A
+        // function an external provider cannot run yet is kept by its
+        // name, so the emitter can reject it.
+        let operations: &[&'static str] = match name {
+            "std/fs::exists" => &["exists"],
+            "std/fs::metadata" => &["metadata"],
+            "std/fs::symlinkMetadata" => &["symlinkMetadata"],
+            "std/fs::canonicalize" => &["canonicalize"],
+            "std/fs::readBytes" | "std/fs::readTextUtf8" => &["openRead", "read", "close"],
+            "std/fs::writeBytes" | "std/fs::writeTextUtf8" => {
+                &["openWrite", "write", "flush", "close"]
+            }
+            "std/fs::list" => &["std/fs::list"],
+            "std/fs::readChunks" => &["std/fs::readChunks"],
+            "std/fs::writeChunks" => &["std/fs::writeChunks"],
+            "std/fs::withTemporaryDirectory" => &["std/fs::withTemporaryDirectory"],
+            "std/fs::withTemporaryFile" => &["std/fs::withTemporaryFile"],
+            "std/fs::createDirectory" => &["std/fs::createDirectory"],
+            "std/fs::createDirectories" => &["std/fs::createDirectories"],
+            "std/fs::removeFile" => &["std/fs::removeFile"],
+            "std/fs::removeDirectory" => &["std/fs::removeDirectory"],
+            "std/fs::move" => &["std/fs::move"],
+            "std/fs::writeAtomic" => &["std/fs::writeAtomic"],
+            _ => &[],
+        };
+        if !operations.is_empty() {
+            self.provider_operations
+                .entry(crate::FILESYSTEM_SERVICE)
+                .or_default()
+                .extend(operations.iter().copied());
+        }
         let names: Vec<_> = (0..parameters.len())
             .map(|i| format!("\0filesystem_argument_{i}"))
             .collect();
