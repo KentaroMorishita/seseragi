@@ -5,6 +5,7 @@ closing events [text "雪", bytes [0, 255, 7], close 4100 "done" True]
 echoes [text "1"] [text "", bytes []]
 echoes events [close 1000 "" True]
 overflow failed "WebSocket receive buffer exceeded 1 messages"
+overflow send failed "WebSocket is closed"
 refused connect failed "connection refused"
 invalid connect failed "WebSocket URL is invalid"
 done

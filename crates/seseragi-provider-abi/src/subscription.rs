@@ -67,7 +67,7 @@ pub enum Event {
 /// What a subscription handler returns after registering with the host.
 pub struct Registration {
     pub(crate) demand: Box<dyn Fn(u64) + Send + Sync>,
-    pub(crate) unsubscribe: Option<Box<dyn FnOnce() + Send>>,
+    pub(crate) unsubscribe: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Registration {
@@ -79,7 +79,7 @@ impl Registration {
     ) -> Self {
         Self {
             demand: Box::new(demand),
-            unsubscribe: Some(Box::new(unsubscribe)),
+            unsubscribe: Mutex::new(Some(Box::new(unsubscribe))),
         }
     }
 }

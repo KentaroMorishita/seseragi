@@ -931,13 +931,15 @@ fn a_websocket_client_provider_runs_through_the_abi() {
         String::from_utf8_lossy(&run.stdout),
         fs::read_to_string(package.join("expected.stdout")).unwrap()
     );
-    // Every connection closes once: two explicitly, one when its scope
-    // ends, and one when `main`'s scope ends.
+    // Every connection closes once: two explicitly, one when its receive
+    // buffer overflows, and one when its scope ends.
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert_eq!(stderr.matches("echo-ws: closed").count(), 4, "{stderr}");
     assert_eq!(
-        stderr.matches("echo-ws: closed 1000").count(),
-        3,
+        stderr
+            .matches("echo-ws: closed 1008 \"receive buffer overflow\"")
+            .count(),
+        1,
         "{stderr}"
     );
 }

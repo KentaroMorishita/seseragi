@@ -403,7 +403,9 @@ impl Subscription {
     /// queued events and later events are late. After the producer ended,
     /// the committed terminal and the values before it stay (spec 15.38). A
     /// panic of the provider's unsubscribe callback is a cleanup defect.
-    pub fn unsubscribe(&mut self) -> Result<(), Defect> {
+    /// It takes `&self`, so a runtime can share the subscription with the
+    /// thread that calls the provider.
+    pub fn unsubscribe(&self) -> Result<(), Defect> {
         {
             let mut inner = self.state.inner.lock().unwrap();
             if inner.unsubscribed {
@@ -416,7 +418,7 @@ impl Subscription {
             }
             self.state.ready.notify_all();
         }
-        let Some(unsubscribe) = self.registration.unsubscribe.take() else {
+        let Some(unsubscribe) = self.registration.unsubscribe.lock().unwrap().take() else {
             return Ok(());
         };
         catch_unwind(AssertUnwindSafe(unsubscribe))

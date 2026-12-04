@@ -87,13 +87,16 @@ effect fn echoes -> Unit with Console, { webSocketClient: websocket.WebSocketCli
   collect "echoes" connection
 }
 
-// Three messages arrive while nothing reads them; a buffer of one overflows.
+// Three messages arrive while nothing reads them; a buffer of one overflows,
+// and the overflow closes the connection.
 effect fn overflow -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
   connection <- connectTo "ws://echo.test/overflow" [] 1
   websocket.sendText "a" connection
   websocket.sendText "b" connection
   websocket.sendText "c" connection
   collect "overflow" connection
+  late <- effects.attempt (websocket.sendText "d" connection)
+  say ("overflow send " + outcome late)
 }
 
 // The connection closes with 1000 when its scope ends.
