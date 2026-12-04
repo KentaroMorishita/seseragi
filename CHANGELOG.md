@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.71] - 2026-12-04
+
+### Added
+
+- An external Rust `std/fs::FileSystem` provider now also runs `createDirectory`, `createDirectories`, `removeFile`, `removeDirectory`, `move`, and `writeAtomic` in native programs, each as its one Contract operation with the normalized path. A failure carries the same `FileSystemError` as the TypeScript `std/fs`: `move` reports the source as `path` and the destination as `otherPath`. `list`, `readChunks`, `writeChunks`, `withTemporaryDirectory`, and `withTemporaryFile` with an external provider still stop at build with `SES-RUST-0001`.
+
 ## [0.62.70] - 2026-12-04
 
 ### Added

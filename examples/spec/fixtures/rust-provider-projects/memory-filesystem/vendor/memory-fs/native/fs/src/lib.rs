@@ -58,6 +58,11 @@ pub fn filesystem_provider() -> Provider {
     let closing = Arc::clone(&files);
     let checking = Arc::clone(&files);
     let describing = Arc::clone(&files);
+    let directories: Arc<Mutex<std::collections::BTreeSet<String>>> =
+        Arc::new(Mutex::new(std::collections::BTreeSet::from(["data".to_owned()])));
+    let (made, nested) = (Arc::clone(&directories), Arc::clone(&directories));
+    let (removing, emptied, emptying) = (Arc::clone(&files), Arc::clone(&directories), Arc::clone(&files));
+    let (moving, atomic) = (Arc::clone(&files), Arc::clone(&files));
     Provider::new()
         .resource("openRead", move |input, _| match text(input.field("path")) {
             Some(path) if reading.lock().unwrap().contains_key(&path) => done(Value::Handle(
@@ -143,5 +148,67 @@ pub fn filesystem_provider() -> Provider {
         .one_shot("canonicalize", |input, _| match input {
             Value::String(path) => done(Value::String(format!("/memory/{path}"))),
             _ => defect("expected a path"),
+        })
+        .one_shot("createDirectory", move |input, _| match input {
+            Value::String(path) => match made.lock().unwrap().insert(path) {
+                true => done(Value::Unit),
+                false => fail("createDirectory", "EEXIST"),
+            },
+            _ => defect("expected a path"),
+        })
+        .one_shot("createDirectories", move |input, _| match input {
+            Value::String(path) => {
+                let mut directories = nested.lock().unwrap();
+                let mut prefix = String::new();
+                for part in path.split('/') {
+                    if !prefix.is_empty() {
+                        prefix.push('/');
+                    }
+                    prefix.push_str(part);
+                    directories.insert(prefix.clone());
+                }
+                done(Value::Unit)
+            }
+            _ => defect("expected a path"),
+        })
+        .one_shot("removeFile", move |input, _| match input {
+            Value::String(path) => match removing.lock().unwrap().remove(&path) {
+                Some(_) => done(Value::Unit),
+                None => fail("removeFile", "ENOENT"),
+            },
+            _ => defect("expected a path"),
+        })
+        .one_shot("removeDirectory", move |input, _| match input {
+            Value::String(path) => {
+                let prefix = format!("{path}/");
+                if emptying.lock().unwrap().keys().any(|file| file.starts_with(&prefix)) {
+                    return fail("removeDirectory", "ENOTEMPTY");
+                }
+                match emptied.lock().unwrap().remove(&path) {
+                    true => done(Value::Unit),
+                    false => fail("removeDirectory", "ENOENT"),
+                }
+            }
+            _ => defect("expected a path"),
+        })
+        .one_shot("move", move |input, _| {
+            let (Some(destination), Some(source)) = (text(input.field("destination")), text(input.field("source"))) else {
+                return defect("expected a destination and a source");
+            };
+            let mut files = moving.lock().unwrap();
+            match files.remove(&source) {
+                Some(content) => {
+                    files.insert(destination, content);
+                    done(Value::Unit)
+                }
+                None => fail("move", "ENOENT"),
+            }
+        })
+        .one_shot("writeAtomic", move |input, _| {
+            let (Some(Value::Bytes(content)), Some(path)) = (input.field("content"), text(input.field("path"))) else {
+                return defect("expected content and a path");
+            };
+            atomic.lock().unwrap().insert(path, content.clone());
+            done(Value::Unit)
         })
 }

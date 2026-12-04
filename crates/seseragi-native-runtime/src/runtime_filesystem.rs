@@ -510,7 +510,7 @@ static NATIVE_EXTERNAL_FILESYSTEM: std::sync::OnceLock<NativeExternalStart> =
 /// The `std/fs` functions an external provider runs (spec 15.58); the
 /// emitter rejects a program that uses another one with an external
 /// provider.
-const NATIVE_EXTERNAL_FILESYSTEM_FUNCTIONS: [&str; 8] = [
+const NATIVE_EXTERNAL_FILESYSTEM_FUNCTIONS: [&str; 14] = [
     "std/fs::exists",
     "std/fs::metadata",
     "std/fs::symlinkMetadata",
@@ -519,6 +519,12 @@ const NATIVE_EXTERNAL_FILESYSTEM_FUNCTIONS: [&str; 8] = [
     "std/fs::readTextUtf8",
     "std/fs::writeBytes",
     "std/fs::writeTextUtf8",
+    "std/fs::createDirectory",
+    "std/fs::createDirectories",
+    "std/fs::removeFile",
+    "std/fs::removeDirectory",
+    "std/fs::move",
+    "std/fs::writeAtomic",
 ];
 
 /// Routes the `std/fs` functions above to an external provider. A program
@@ -530,9 +536,14 @@ pub fn native_use_external_filesystem(start: NativeExternalStart) {
 
 /// The `FileSystemError` of a provider's `FileError` code, as the built-in
 /// host builds it from an OS error. `operation` is the public operation,
-/// such as `std/fs::ReadFile`.
-pub fn native_filesystem_provider_error(operation: &'static str, path: V, code: &str) -> V {
-    native_file_error_from_code(operation, path, None, code)
+/// such as `std/fs::ReadFile`; `other` is `move`'s destination.
+pub fn native_filesystem_provider_error(
+    operation: &'static str,
+    path: V,
+    other: Option<V>,
+    code: &str,
+) -> V {
+    native_file_error_from_code(operation, path, other, code)
 }
 
 /// The `FileMetadata` of a provider's `ProviderFileMetadata` (spec 15.57).

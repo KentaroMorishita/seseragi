@@ -264,6 +264,19 @@ mod __ssrg_external_filesystem {
         }
     }
 
+    fn unit_result(operation: &'static str, result: Result<Value, Done>) -> Done {
+        match result {
+            Ok(Value::Unit) => Done::Unit,
+            Ok(_) => invalid(operation, "Unit"),
+            Err(done) => done,
+        }
+    }
+
+    /// A one-shot operation on a path that succeeds with `Unit`.
+    fn unit(operation: &'static str, path: String) -> Box<dyn FnOnce(&Flight) -> Done + Send> {
+        Box::new(move |flight| unit_result(operation, step(operation, Value::String(path), flight)))
+    }
+
     fn bytes(value: &V) -> Vec<u8> {
         match value {
             V::Bytes(bytes) => bytes.get().clone(),
@@ -276,7 +289,9 @@ mod __ssrg_external_filesystem {
             return Err(EXTERNAL.defect("call", "input", "expected a function"));
         };
         let name = native_text(name).to_owned();
-        // The public operation of the function's FileSystemError.
+        // The public operation of the function's FileSystemError, its path,
+        // and `move`'s destination.
+        let mut other = None;
         let (operation, path): (&'static str, V) = match (name.as_str(), arguments) {
             ("std/fs::exists" | "std/fs::metadata" | "std/fs::symlinkMetadata", [path]) => {
                 ("std/fs::ReadMetadata", path.clone())
@@ -285,6 +300,17 @@ mod __ssrg_external_filesystem {
             ("std/fs::readBytes" | "std/fs::readTextUtf8", [path]) => ("std/fs::ReadFile", path.clone()),
             ("std/fs::writeBytes" | "std/fs::writeTextUtf8", [_, _, path]) => {
                 ("std/fs::WriteFile", path.clone())
+            }
+            ("std/fs::writeAtomic", [_, path]) => ("std/fs::WriteFile", path.clone()),
+            ("std/fs::createDirectory" | "std/fs::createDirectories", [path]) => {
+                ("std/fs::CreateDirectory", path.clone())
+            }
+            ("std/fs::removeFile" | "std/fs::removeDirectory", [path]) => {
+                ("std/fs::RemovePath", path.clone())
+            }
+            ("std/fs::move", [destination, source]) => {
+                other = Some(destination.clone());
+                ("std/fs::MovePath", source.clone())
             }
             (name, _) => return Err(EXTERNAL.defect("call", "input", format!("unsupported function {name}"))),
         };
@@ -320,6 +346,30 @@ mod __ssrg_external_filesystem {
                 let path = native_filesystem_provider_path(path);
                 Box::new(move |flight| write_all(path, mode, content, flight))
             }
+            ("std/fs::createDirectory", [path]) => unit("createDirectory", native_filesystem_provider_path(path)),
+            ("std/fs::createDirectories", [path]) => unit("createDirectories", native_filesystem_provider_path(path)),
+            ("std/fs::removeFile", [path]) => unit("removeFile", native_filesystem_provider_path(path)),
+            ("std/fs::removeDirectory", [path]) => unit("removeDirectory", native_filesystem_provider_path(path)),
+            ("std/fs::move", [destination, source]) => {
+                let input = (native_filesystem_provider_path(destination), native_filesystem_provider_path(source));
+                Box::new(move |flight| {
+                    let input = Value::record([
+                        ("destination", Value::String(input.0)),
+                        ("source", Value::String(input.1)),
+                    ]);
+                    unit_result("move", step("move", input, flight))
+                })
+            }
+            ("std/fs::writeAtomic", [content, path]) => {
+                let (content, path) = (bytes(content), native_filesystem_provider_path(path));
+                Box::new(move |flight| {
+                    let input = Value::record([
+                        ("content", Value::Bytes(content)),
+                        ("path", Value::String(path)),
+                    ]);
+                    unit_result("writeAtomic", step("writeAtomic", input, flight))
+                })
+            }
             _ => unreachable!(),
         };
         spawn_worker(
@@ -342,7 +392,7 @@ mod __ssrg_external_filesystem {
                         .map_err(|message| EXTERNAL.defect("metadata", "result", message))
                     }
                     Done::Failure(code) => {
-                        let error = native_filesystem_provider_error(operation, path, &code);
+                        let error = native_filesystem_provider_error(operation, path, other, &code);
                         Err(NativeExit::failure(if text {
                             V::adt("std/fs::FileAccessFailure", error)
                         } else {

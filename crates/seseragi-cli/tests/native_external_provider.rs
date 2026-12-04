@@ -734,7 +734,7 @@ fn a_filesystem_provider_runs_std_fs_through_its_resources() {
     );
     // Every handle a read or a write opened is closed, after a failure too.
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert_eq!(stderr.matches("memory-fs: closed").count(), 5, "{stderr}");
+    assert_eq!(stderr.matches("memory-fs: closed").count(), 6, "{stderr}");
 }
 
 #[test]
