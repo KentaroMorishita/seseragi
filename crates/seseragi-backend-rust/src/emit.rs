@@ -369,12 +369,8 @@ fn emit_body(
                         .get(service)
                         .map(|operations| operations.iter().copied().collect::<Vec<_>>())
                         .unwrap_or_default();
-                    // `runStreaming`, and a std/fs function kept by its name.
-                    if let Some(function) = used
-                        .iter()
-                        .find(|operation| **operation == "runStreaming" || operation.contains("::"))
-                    {
-                        return Err(format!("SES-RUST-0001: native programs do not call `{function}` through an external {service} provider yet; {} is selected", external.identity).into());
+                    if used.contains(&"runStreaming") {
+                        return Err(format!("SES-RUST-0001: native programs do not call `runStreaming` through an external {service} provider yet; {} is selected", external.identity).into());
                     }
                     glue.push(crate::clock_provider::external_service_glue(
                         service, external, &used,
