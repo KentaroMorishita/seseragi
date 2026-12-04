@@ -405,9 +405,7 @@ impl Backend<'_> {
             }
             .into(),
         );
-        // The Contract operations an external provider runs for it. A
-        // function an external provider cannot run yet is kept by its
-        // name, so the emitter can reject it.
+        // The Contract operations an external provider runs for it.
         let operations: &[&'static str] = match name {
             "std/fs::exists" => &["exists"],
             "std/fs::metadata" => &["metadata"],
@@ -417,11 +415,12 @@ impl Backend<'_> {
             "std/fs::writeBytes" | "std/fs::writeTextUtf8" => {
                 &["openWrite", "write", "flush", "close"]
             }
-            "std/fs::list" => &["std/fs::list"],
+            "std/fs::list" => &["openDirectory", "readDirectory", "closeDirectory"],
             "std/fs::readChunks" => &["openRead", "read", "close"],
             "std/fs::writeChunks" => &["openWrite", "write", "flush", "close"],
-            "std/fs::withTemporaryDirectory" => &["std/fs::withTemporaryDirectory"],
-            "std/fs::withTemporaryFile" => &["std/fs::withTemporaryFile"],
+            "std/fs::withTemporaryDirectory" | "std/fs::withTemporaryFile" => {
+                &["createTemporary", "temporaryPath", "cleanupTemporary"]
+            }
             "std/fs::createDirectory" => &["createDirectory"],
             "std/fs::createDirectories" => &["createDirectories"],
             "std/fs::removeFile" => &["removeFile"],

@@ -17,7 +17,25 @@ enum NativePathHandle {
     Directory(std::sync::Arc<std::sync::Mutex<Option<std::fs::ReadDir>>>),
     Temporary(NativeTemporaryHandle),
 }
-pub struct NativePathResource(NativePathHandle);
+/// A directory or temporary resource: the host's handle, or the number of
+/// an external provider's handle, which the generated glue keeps.
+pub struct NativePathResource(NativePathHandle, std::cell::Cell<Option<u64>>);
+
+/// The number of the external provider's handle a path resource holds.
+pub fn native_path_external_handle(resource: &V) -> Option<u64> {
+    let V::PathResource(resource) = resource else {
+        panic!("Rust ABI: expected filesystem resource")
+    };
+    resource.get().1.get()
+}
+
+/// Binds or clears the external provider's handle of a path resource.
+pub fn native_path_set_external_handle(resource: &V, handle: Option<u64>) {
+    let V::PathResource(resource) = resource else {
+        panic!("Rust ABI: expected filesystem resource")
+    };
+    resource.get().1.set(handle);
+}
 impl TraceValue for NativePathResource {
     fn edges(&self, _: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         Ok(())
@@ -123,6 +141,25 @@ impl NativePathOperation {
     }
 }
 fn native_path_effect(operation: NativePathOperation, arguments: Vec<V>) -> V {
+    // An external provider runs the directory and temporary steps of `list`
+    // and `withTemporary*` (spec 15.58); their resource, stream, and cleanup
+    // composition stays the same.
+    if let Some(start) = NATIVE_EXTERNAL_FILESYSTEM.get() {
+        let name = match operation {
+            NativePathOperation::OpenDirectory => Some("openDirectory"),
+            NativePathOperation::ReadDirectory => Some("readDirectory"),
+            NativePathOperation::CloseDirectory => Some("closeDirectory"),
+            NativePathOperation::CreateTemporary(true) => Some("createTemporaryFile"),
+            NativePathOperation::CreateTemporary(false) => Some("createTemporaryDirectory"),
+            NativePathOperation::CleanupTemporary => Some("cleanupTemporary"),
+            _ => None,
+        };
+        if let Some(name) = name {
+            let mut captures = vec![V::text("path-session"), V::text(name)];
+            captures.extend(arguments);
+            return native_external_effect(*start, captures);
+        }
+    }
     let effect = V::effect(
         Instruction::FileSystem(NativeFileOperation::Path(operation)),
         arguments.clone(),
@@ -540,6 +577,7 @@ fn native_directory_list(path: V) -> V {
         let allocate = V::leaf(vec![], |_, _| {
             Ok(V::PathResource(Shared::new(NativePathResource(
                 NativePathHandle::Directory(Default::default()),
+                Default::default(),
             ))))
         });
         let acquire = V::effect(
@@ -632,6 +670,7 @@ fn native_with_temporary(prefix: V, use_path: V, file: bool) -> V {
             context.temporaries.borrow_mut().push(handle.clone());
             Ok(V::PathResource(Shared::new(NativePathResource(
                 NativePathHandle::Temporary(handle),
+                Default::default(),
             ))))
         });
         let acquire = V::effect(

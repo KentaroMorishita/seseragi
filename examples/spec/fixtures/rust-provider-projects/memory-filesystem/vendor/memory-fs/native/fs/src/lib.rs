@@ -14,6 +14,15 @@ struct Open {
     written: Mutex<Option<Vec<u8>>>,
 }
 
+/// An open directory: the entries left to read.
+struct Listing {
+    path: String,
+    entries: Mutex<std::collections::VecDeque<(String, String)>>,
+}
+
+/// A temporary file or directory's path.
+struct Temporary(String);
+
 fn done(value: Value) -> Completion {
     Completion::Done(Ok(Outcome::Success(value)))
 }
@@ -63,6 +72,8 @@ pub fn filesystem_provider() -> Provider {
     let (made, nested) = (Arc::clone(&directories), Arc::clone(&directories));
     let (removing, emptied, emptying) = (Arc::clone(&files), Arc::clone(&directories), Arc::clone(&files));
     let (moving, atomic) = (Arc::clone(&files), Arc::clone(&files));
+    let (listing, listed) = (Arc::clone(&files), Arc::clone(&directories));
+    let (temporary, cleaning, cleaned) = (Arc::clone(&directories), Arc::clone(&files), Arc::clone(&directories));
     Provider::new()
         .resource("openRead", move |input, _| match text(input.field("path")) {
             Some(path) if reading.lock().unwrap().contains_key(&path) => done(Value::Handle(
@@ -203,6 +214,84 @@ pub fn filesystem_provider() -> Provider {
                 }
                 None => fail("move", "ENOENT"),
             }
+        })
+        .resource("openDirectory", move |input, _| {
+            let Some(path) = text(input.field("path")) else {
+                return defect("expected a path");
+            };
+            if !listed.lock().unwrap().contains(&path) {
+                return fail("openDirectory", "ENOENT");
+            }
+            let prefix = format!("{path}/");
+            let entries = listing
+                .lock()
+                .unwrap()
+                .keys()
+                .filter(|file| file.starts_with(&prefix) && !file[prefix.len()..].contains('/'))
+                .map(|file| (file[prefix.len()..].to_owned(), file.clone()))
+                .collect::<std::collections::VecDeque<_>>();
+            done(Value::Handle(HandleToken::new(Listing { path, entries: Mutex::new(entries) })))
+        })
+        .one_shot("readDirectory", |input, _| {
+            let Value::Handle(token) = &input else {
+                return defect("expected a handle");
+            };
+            let Some(listing) = token.get::<Listing>() else {
+                return defect("expected a directory handle");
+            };
+            done(match listing.entries.lock().unwrap().pop_front() {
+                None => Value::variant("done", Value::Unit),
+                Some((name, path)) => Value::variant(
+                    "entry",
+                    Value::record([
+                        ("name", Value::String(name)),
+                        ("path", Value::String(path)),
+                        ("fileType", Value::variant("Just", Value::String("regular-file".into()))),
+                    ]),
+                ),
+            })
+        })
+        .one_shot("closeDirectory", |input, _| {
+            let Value::Handle(token) = &input else {
+                return defect("expected a handle");
+            };
+            match token.get::<Listing>() {
+                Some(listing) => {
+                    eprintln!("memory-fs: closed directory {}", listing.path);
+                    done(Value::Unit)
+                }
+                None => defect("expected a directory handle"),
+            }
+        })
+        .resource("createTemporary", move |input, _| {
+            let (Some(prefix), Some(kind)) = (text(input.field("prefix")), text(input.field("kind"))) else {
+                return defect("expected a prefix and a kind");
+            };
+            let path = format!("tmp/{prefix}-{kind}");
+            if kind == "directory" {
+                temporary.lock().unwrap().insert(path.clone());
+            }
+            done(Value::Handle(HandleToken::new(Temporary(path))))
+        })
+        .one_shot("temporaryPath", |input, _| match &input {
+            Value::Handle(token) => match token.get::<Temporary>() {
+                Some(Temporary(path)) => done(Value::String(path.clone())),
+                None => defect("expected a temporary handle"),
+            },
+            _ => defect("expected a handle"),
+        })
+        .one_shot("cleanupTemporary", move |input, _| match &input {
+            Value::Handle(token) => match token.get::<Temporary>() {
+                Some(Temporary(path)) => {
+                    let prefix = format!("{path}/");
+                    cleaning.lock().unwrap().retain(|file, _| file != path && !file.starts_with(&prefix));
+                    cleaned.lock().unwrap().remove(path);
+                    eprintln!("memory-fs: cleaned {path}");
+                    done(Value::Unit)
+                }
+                None => defect("expected a temporary handle"),
+            },
+            _ => defect("expected a handle"),
         })
         .one_shot("writeAtomic", move |input, _| {
             let (Some(Value::Bytes(content)), Some(path)) = (input.field("content"), text(input.field("path"))) else {

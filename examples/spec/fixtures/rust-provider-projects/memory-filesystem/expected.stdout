@@ -21,3 +21,8 @@ Right [hel, lo , fro, m m, emo, ry]
 Left FileSystemError { operation: ReadFile, path: "data/missing.txt", otherPath: Nothing, kind: FileNotFound }
 Right ()
 Right abcdef
+Right [hello.txt, latin1.bin]
+Left FileSystemError { operation: OpenDirectory, path: "data/missing.txt", otherPath: Nothing, kind: FileNotFound }
+Right tmp/note-file scratch
+Right tmp/work-directory
+Right True

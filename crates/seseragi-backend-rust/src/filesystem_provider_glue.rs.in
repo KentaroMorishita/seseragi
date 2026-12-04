@@ -6,7 +6,8 @@ mod __ssrg_external_filesystem {
     use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
     use seseragi_native_runtime::{
         native_file_external_handle, native_file_set_external_handle,
-        native_filesystem_provider_error, native_filesystem_provider_metadata,
+        native_filesystem_directory_step, native_filesystem_provider_error, native_path,
+        native_path_external_handle, native_path_set_external_handle, native_filesystem_provider_metadata,
         native_filesystem_provider_path, native_filesystem_text, native_filesystem_write_mode,
         native_path_from_provider, native_path_to_provider, native_text,
         native_use_external_filesystem, NativeExit, NativeExternalTask, NativeOutcome, NativeWaker,
@@ -62,6 +63,10 @@ mod __ssrg_external_filesystem {
     enum Done {
         /// A handle for a file resource.
         Opened(HandleToken),
+        /// A directory entry, or `None` when the directory is done.
+        Entry(Option<(String, String, Option<String>)>),
+        /// A temporary resource's handle and the result of its path.
+        Temporary(HandleToken, Box<Done>),
         Bool(bool),
         Bytes(Vec<u8>),
         Unit,
@@ -383,11 +388,7 @@ mod __ssrg_external_filesystem {
             move |done| -> NativeOutcome {
                 match done {
                     Done::Opened(token) => {
-                        let mut handles = HANDLES.lock().unwrap();
-                        handles.0 += 1;
-                        let id = handles.0;
-                        handles.1.insert(id, token);
-                        native_file_set_external_handle(&file, Some(id));
+                        native_file_set_external_handle(&file, Some(bind(token)));
                         Ok(V::Unit)
                     }
                     Done::Bytes(chunk) => Ok(V::Bytes(Shared::new(chunk))),
@@ -404,6 +405,159 @@ mod __ssrg_external_filesystem {
         )
     }
 
+    /// The `ProviderDirectoryRead` codec: `done`, or an `entry` with its
+    /// name, path, and file type.
+    fn directory_read(value: Value) -> Done {
+        match value {
+            Value::Variant { tag, value } if tag == "done" && *value == Value::Unit => Done::Entry(None),
+            Value::Variant { tag, value } if tag == "entry" => {
+                let Value::Record(fields) = value.as_ref() else {
+                    return invalid("readDirectory", "a directory entry record");
+                };
+                let (Some(Value::String(name)), Some(Value::String(path)), 3) =
+                    (fields.get("name"), fields.get("path"), fields.len())
+                else {
+                    return invalid("readDirectory", "a directory entry record");
+                };
+                match just("readDirectory", fields.get("fileType")) {
+                    Ok(file_type) => Done::Entry(Some((name.clone(), path.clone(), file_type))),
+                    Err(done) => done,
+                }
+            }
+            _ => invalid("readDirectory", "a ProviderDirectoryRead"),
+        }
+    }
+
+    /// Takes a resource's handle out of the table for its release, which
+    /// runs once.
+    fn release_token(id: Option<u64>) -> Option<HandleToken> {
+        id.and_then(|id| HANDLES.lock().unwrap().1.remove(&id))
+    }
+
+    fn released(operation: &'static str, token: Option<HandleToken>, flight: &Flight) -> Done {
+        match token {
+            None => Done::Unit,
+            Some(token) => match EXTERNAL.call_blocking(operation, Value::Handle(lend(&token)), flight, true) {
+                Blocking::Success(Value::Unit) => Done::Unit,
+                Blocking::Success(_) => invalid(operation, "Unit"),
+                Blocking::Failure(value) => failure(operation, value),
+                Blocking::Cancelled(_) => Done::Cancelled,
+                Blocking::Defect(message) => Done::Defect(message),
+            },
+        }
+    }
+
+    fn bind(token: HandleToken) -> u64 {
+        let mut handles = HANDLES.lock().unwrap();
+        handles.0 += 1;
+        let id = handles.0;
+        handles.1.insert(id, token);
+        id
+    }
+
+    /// One directory or temporary step of `list` or `withTemporary*` on its
+    /// path resource.
+    fn path_session(arguments: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let [action, resource, argument] = arguments else {
+            return Err(EXTERNAL.defect("session", "input", "expected a directory or temporary step"));
+        };
+        let action = native_text(action).to_owned();
+        // The public operation and path of the step's FileSystemError.
+        let (operation, path): (&'static str, V) = match action.as_str() {
+            "createTemporaryFile" | "createTemporaryDirectory" => ("std/fs::CreateTemporary", native_path(".")),
+            "cleanupTemporary" => ("std/fs::RemovePath", argument.clone()),
+            _ => ("std/fs::OpenDirectory", argument.clone()),
+        };
+        let work: Box<dyn FnOnce(&Flight) -> Done + Send> = match action.as_str() {
+            "openDirectory" => {
+                let input = Value::record([("path", Value::String(native_filesystem_provider_path(argument)))]);
+                Box::new(move |flight| match step("openDirectory", input, flight).and_then(|value| handle("openDirectory", value)) {
+                    Ok(token) => Done::Opened(token),
+                    Err(done) => done,
+                })
+            }
+            "readDirectory" => {
+                let id = native_path_external_handle(resource)
+                    .ok_or_else(|| EXTERNAL.defect("readDirectory", "input", "the directory is not open"))?;
+                let token = HANDLES
+                    .lock()
+                    .unwrap()
+                    .1
+                    .get(&id)
+                    .map(lend)
+                    .ok_or_else(|| EXTERNAL.defect("readDirectory", "input", "the directory is not open"))?;
+                Box::new(move |flight| match step("readDirectory", Value::Handle(token), flight) {
+                    Ok(value) => directory_read(value),
+                    Err(done) => done,
+                })
+            }
+            "closeDirectory" | "cleanupTemporary" => {
+                let token = release_token(native_path_external_handle(resource));
+                native_path_set_external_handle(resource, None);
+                let operation = if action == "closeDirectory" { "closeDirectory" } else { "cleanupTemporary" };
+                Box::new(move |flight| released(operation, token, flight))
+            }
+            "createTemporaryFile" | "createTemporaryDirectory" => {
+                let kind = if action == "createTemporaryFile" { "file" } else { "directory" };
+                let input = Value::record([
+                    ("prefix", Value::String(native_text(argument).to_owned())),
+                    ("kind", Value::String(kind.into())),
+                ]);
+                Box::new(move |flight| {
+                    let token = match step("createTemporary", input, flight).and_then(|value| match value {
+                        Value::Handle(token) => Ok(token),
+                        _ => Err(invalid("createTemporary", "a TemporaryHandle")),
+                    }) {
+                        Ok(token) => token,
+                        Err(done) => return done,
+                    };
+                    // The handle is bound even if its path fails, so the
+                    // resource's release cleans it up.
+                    let path = match step("temporaryPath", Value::Handle(lend(&token)), flight) {
+                        Ok(Value::String(path)) => Done::Path(path),
+                        Ok(_) => invalid("temporaryPath", "a Path"),
+                        Err(done) => done,
+                    };
+                    Done::Temporary(token, Box::new(path))
+                })
+            }
+            other => return Err(EXTERNAL.defect("session", "input", format!("unknown step {other}"))),
+        };
+        let resource = resource.clone();
+        let finish = move |done: Done| -> NativeOutcome {
+            match done {
+                Done::Unit => Ok(V::Unit),
+                Done::Path(text) => native_path_from_provider(&text)
+                    .map_err(|message| EXTERNAL.defect("temporaryPath", "result", message)),
+                Done::Entry(entry) => native_filesystem_directory_step(entry)
+                    .map_err(|message| EXTERNAL.defect("readDirectory", "result", message)),
+                Done::Failure(code) => Err(NativeExit::failure(native_filesystem_provider_error(
+                    operation, path, None, &code,
+                ))),
+                Done::Cancelled => Err(NativeExit::Cancelled),
+                Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                _ => Err(EXTERNAL.defect("session", "result", "unexpected result")),
+            }
+        };
+        spawn_worker(
+            work,
+            move |done| -> NativeOutcome {
+                match done {
+                    Done::Opened(token) => {
+                        native_path_set_external_handle(&resource, Some(bind(token)));
+                        Ok(V::Unit)
+                    }
+                    Done::Temporary(token, path) => {
+                        native_path_set_external_handle(&resource, Some(bind(token)));
+                        finish(*path)
+                    }
+                    done => finish(done),
+                }
+            },
+            waker,
+        )
+    }
+
     fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
         let Some((name, arguments)) = captures.split_first() else {
             return Err(EXTERNAL.defect("call", "input", "expected a function"));
@@ -411,6 +565,9 @@ mod __ssrg_external_filesystem {
         let name = native_text(name).to_owned();
         if name == "session" {
             return session(arguments, waker);
+        }
+        if name == "path-session" {
+            return path_session(arguments, waker);
         }
         // The public operation of the function's FileSystemError, its path,
         // and `move`'s destination.
@@ -524,7 +681,9 @@ mod __ssrg_external_filesystem {
                     }
                     Done::Cancelled => Err(NativeExit::Cancelled),
                     Done::Defect(message) => Err(NativeExit::defects(vec![message])),
-                    Done::Opened(_) => Err(EXTERNAL.defect("call", "result", "unexpected handle")),
+                    Done::Opened(_) | Done::Entry(_) | Done::Temporary(..) => {
+                        Err(EXTERNAL.defect("call", "result", "unexpected result"))
+                    }
                 }
             },
             waker,

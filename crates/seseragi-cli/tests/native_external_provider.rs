@@ -734,7 +734,14 @@ fn a_filesystem_provider_runs_std_fs_through_its_resources() {
     );
     // Every handle a read or a write opened is closed, after a failure too.
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert_eq!(stderr.matches("memory-fs: closed").count(), 9, "{stderr}");
+    // Every handle a read, a write, or a listing opened is closed, after a
+    // failure too, and both temporaries are cleaned up.
+    assert_eq!(stderr.matches("memory-fs: closed").count(), 12, "{stderr}");
+    assert_eq!(
+        stderr.matches("memory-fs: cleaned tmp/").count(),
+        2,
+        "{stderr}"
+    );
 }
 
 #[test]
@@ -806,25 +813,6 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
     assert_eq!(
         stderr.matches("memory-fs: closed data/slow.txt").count(),
         2,
-        "{stderr}"
-    );
-}
-
-#[test]
-fn a_std_fs_function_an_external_provider_cannot_run_is_rejected_at_build() {
-    let scratch = tempfile::tempdir().unwrap();
-    let package = fixture_at(scratch.path(), FS_FIXTURE);
-    let main = package.join("src/main.ssrg");
-    let source = fs::read_to_string(&main).unwrap()
-        + "\nfn listed directory: paths.Path -> streams.Stream<{fileSystem: FileSystem}, fs.FileSystemError, fs.DirectoryEntry> = fs.list directory\n";
-    // The fixture already imports std/stream as `streams`.
-    fs::write(&main, source).unwrap();
-    lock(&package);
-    let built = build(&package);
-    assert_eq!(built.status.code(), Some(2), "{built:?}");
-    let stderr = String::from_utf8_lossy(&built.stderr);
-    assert!(
-        stderr.contains("SES-RUST-0001") && stderr.contains("std/fs::list"),
         "{stderr}"
     );
 }

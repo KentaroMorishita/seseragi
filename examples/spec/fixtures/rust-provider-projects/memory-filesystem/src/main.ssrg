@@ -78,4 +78,20 @@ pub effect fn main -> Unit with Console, fileSystem: FileSystem fails String = d
   say wrote
   streamedText <- reported (fs.readTextUtf8 streamed |> effects.mapError show)
   say streamedText
+  listed <- reported (streams.runCollect (fs.list data) |> map (\entries: Array<fs.DirectoryEntry> -> map (\entry: fs.DirectoryEntry -> entry.name) entries) |> effects.mapError show)
+  say listed
+  absentList <- reported (streams.runCollect (fs.list missing) |> map (\entries: Array<fs.DirectoryEntry> -> map (\entry: fs.DirectoryEntry -> entry.name) entries) |> effects.mapError show)
+  say absentList
+  scratch <- reported (fs.withTemporaryFile "note" useTemporary |> effects.mapError show)
+  say scratch
+  folder <- reported (fs.withTemporaryDirectory "work" (\directory: paths.Path -> effects.succeed (paths.render directory)) |> effects.mapError show)
+  say folder
+  leftover <- reported (fs.exists out |> effects.mapError show)
+  say leftover
+}
+
+effect fn useTemporary file: paths.Path -> String with fileSystem: FileSystem fails fs.FileSystemError = do {
+  fs.writeTextUtf8 fs.Replace "scratch" file
+  content <- fs.readBytes file
+  effects.succeed (paths.render file + " " + text.decodeUtf8Lossy content)
 }

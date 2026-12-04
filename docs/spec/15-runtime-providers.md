@@ -911,10 +911,11 @@ handleを、後のoperationの入力でproviderへ貸し出し（15.59）、失�
 後に成功したresourceも`close`します。providerの`FileError`の`code`は、組み込みのhostと同じ規則で`FileSystemError`の
 `kind`になります。今は`exists`、`metadata`、`symlinkMetadata`、`canonicalize`、`readBytes`、`readTextUtf8`、
 `writeBytes`、`writeTextUtf8`、`createDirectory`、`createDirectories`、`removeFile`、`removeDirectory`、`move`、
-`writeAtomic`、`readChunks`、`writeChunks`を実行し、`list`、`withTemporaryDirectory`、`withTemporaryFile`を使う
-programは`SES-RUST-0001`でbuildを止めます。`readChunks`と`writeChunks`のresourceの取得と解放、Streamのpull、後片付けは
-組み込みのhostと同じ組み立てで、fileを開く、読む、書く、flushする、閉じるの各段だけをproviderの`openRead`、
-`openWrite`、`read`、`write`、`flush`、`close`で行います。
+`writeAtomic`、`readChunks`、`writeChunks`、`list`、`withTemporaryDirectory`、`withTemporaryFile`、つまり`std/fs`の
+すべての関数を実行します。`readChunks`、`writeChunks`、`list`、`withTemporary*`のresourceの取得と解放、Streamのpull、
+後片付けは組み込みのhostと同じ組み立てで、各段だけをproviderで行います。fileは`openRead`、`openWrite`、`read`、
+`write`、`flush`、`close`、directoryは`openDirectory`、`readDirectory`、`closeDirectory`、一時file / directoryは
+`createTemporary`、`temporaryPath`、`cleanupTemporary`です。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。
@@ -1175,7 +1176,10 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 
 `std/fs::ProviderFileMetadata`は、`fileType`（`regular-file`、`directory`、`symbolic-link`、`other`のどれかの
 `String`）、`sizeBytes`（0以上の`Int`）、`modifiedNanoseconds`と`createdNanoseconds`の`Record`です。時刻は、Unix epoch
-からのnanosecondを10進の`String`にした`Just`、または`Unit`の`Nothing`という`Variant`です。`FileHandle`は`Handle`です。
+からのnanosecondを10進の`String`にした`Just`、または`Unit`の`Nothing`という`Variant`です。`FileHandle`、`DirectoryHandle`、
+`TemporaryHandle`は`Handle`です。`std/fs::ProviderDirectoryRead`は、終わりを表す`Unit`の`done`、または`entry`という
+`Variant`です。`entry`の`value`は、`name`（`String`）、`path`（`Path`）、`fileType`（`ProviderFileMetadata`と同じfile typeの
+`String`の`Just`、またはfile typeが分からないときの`Nothing`）の`Record`です。
 
 `std/path::Path`は、portableなpathのtextを`String`で渡します。受け取る側は`std/path::parse`と同じ規則で検査し、
 通らなければboundaryの違反です。

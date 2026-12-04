@@ -588,6 +588,34 @@ pub fn native_filesystem_provider_metadata(
     ]))))
 }
 
+/// One step of `list` from a provider's `ProviderDirectoryRead` (spec
+/// 15.57): `None` when the directory is done, or an entry's name, path
+/// text, and file type (`regular-file`, `directory`, `symbolic-link`,
+/// `other`, or unknown).
+pub fn native_filesystem_directory_step(
+    entry: Option<(String, String, Option<String>)>,
+) -> Result<V, String> {
+    let Some((name, path, file_type)) = entry else {
+        return Ok(stream_done());
+    };
+    let file_type = match file_type.as_deref() {
+        None => None,
+        Some("regular-file") => Some("std/fs::RegularFile"),
+        Some("directory") => Some("std/fs::Directory"),
+        Some("symbolic-link") => Some("std/fs::SymbolicLink"),
+        Some("other") => Some("std/fs::OtherFileType"),
+        Some(other) => return Err(format!("unknown file type {other}")),
+    };
+    Ok(stream_item(V::Record(Shared::new(BTreeMap::from([
+        ("name".into(), V::text(&name)),
+        ("path".into(), native_path_from_provider(&path)?),
+        (
+            "fileType".into(),
+            native_maybe(file_type.map(|file_type| V::adt(file_type, V::Unit))),
+        ),
+    ])))))
+}
+
 /// `readTextUtf8`'s decoding of the bytes read.
 pub fn native_filesystem_text(bytes: Vec<u8>) -> NativeOutcome {
     native_decode_text(bytes)
