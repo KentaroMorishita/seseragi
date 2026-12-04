@@ -1506,8 +1506,16 @@ pub fn native_websocket_operation(name: &str, arguments: Vec<V>) -> V {
                 }),
             ],
         ),
+        // The receiver is a resource of the Stream's scope, so a pull that is
+        // cancelled or fails still detaches it and a later Stream can open.
         "std/websocket::messages" => V::fun(vec![a[0].clone()], |c, _| {
-            V::leaf(c.to_vec(), |c, _| native_ws_subscribe(&c[0]))
+            V::effect(
+                Instruction::AcquireRelease,
+                vec![
+                    V::leaf(c.to_vec(), |c, _| native_ws_subscribe(&c[0])),
+                    V::fun(vec![], |_, cursor| stream_close(&cursor)),
+                ],
+            )
         }),
         "std/websocket::sendText" => V::effect(
             Instruction::WebSocket(NativeWebSocketOperation::Send),

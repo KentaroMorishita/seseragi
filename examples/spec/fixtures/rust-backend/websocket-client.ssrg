@@ -114,6 +114,18 @@ effect fn echoes base: String -> Unit with Console, { webSocketClient: websocket
   collect "echoes" connection
 }
 
+// A pull cancelled while it waits detaches its Stream, so the next Stream
+// receives.
+effect fn cancelled base: String -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo (base + "/echo") [] 8
+  quiet <- effects.timeout (millis 50) (websocket.messages connection |> streams.take 1 |> streams.runCollect)
+  say ("cancelled first " + (match quiet { Just _ -> "received"; Nothing -> "timed out" }))
+  websocket.sendText "again" connection
+  again <- websocket.messages connection |> streams.take 1 |> streams.runCollect
+  say ("cancelled then " + show (map eventText again))
+  websocket.closeConnection 1000 "" connection
+}
+
 // After the server closed, sends fail and a close does nothing.
 effect fn remoteClose base: String -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
   connection <- connectTo (base + "/empty-close") [] 8
@@ -153,6 +165,8 @@ pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.Web
   attempted "closing" closingResult
   echoesResult <- effects.attempt (echoes base)
   attempted "echoes" echoesResult
+  cancelledResult <- effects.attempt (cancelled base)
+  attempted "cancelled" cancelledResult
   remoteResult <- effects.attempt (remoteClose base)
   attempted "/empty-close" remoteResult
   session "/script" (base + "/script") []
