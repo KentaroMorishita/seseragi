@@ -897,11 +897,15 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - `seseragi-provider-abi` crate（15.57〜15.59の値、結果、取り消し、handle、subscriptionと、bridge側の呼び出し）
 - native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、その操作が
   落ち着くまで待つ）
-- root packageの直接dependencyのRust providerを、`std/clock::Clock`について候補にし、そのcrateをbuildへつなぎ、
-  `main`の前に登録してContractと照合し、`now`と`sleep`をbridge経由で呼ぶこと
+- root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`
+  について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
+  呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
 ほかのserviceのRust provider、subscriptionとresourceの呼び出しは、まだ実装していません。
+
+`std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
+選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。
 
 
 ## 15.51 設計監査結果
@@ -1142,6 +1146,15 @@ named codecは、上の値に加えて次の二つを使えます。named codec�
 - `Instant`はruntimeのmonotonicな原点からの時間です。
 
 fieldの欠けや余り、範囲外の値は、boundaryの違反です。
+
+失敗の公開ADTは、constructorごとの`Variant`です。`tag`はconstructorの名前で、payloadのないconstructorの`value`は`Unit`です。
+
+| named type | `Variant`の`tag`と`value` |
+| --- | --- |
+| `std/entropy::EntropyError` | `EntropyUnavailable`、`EntropyReadFailure`。どちらも`value`は`Unit` |
+| `std/random::RandomRangeError` | `InvalidProbability`の`value`は`Float`。`EmptyRandomIntRange`の`value`は`lower`と`upperExclusive`の二つの`Int`を持つ`Record` |
+
+ほかの`tag`や、`value`の形の違いは、boundaryの違反です。
 
 **値の共有**
 

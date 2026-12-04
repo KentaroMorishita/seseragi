@@ -2,9 +2,9 @@
 
 ## [0.62.68] - 2026-12-04
 
-### Fixed
+### Added
 
-- The official VS Code extension now requires VS Code 1.91 or later and uses `vscode-languageclient` 12 with patched `minimatch` dependencies, removing the extension's known `minimatch` advisory.
+- Native programs can call a Rust provider of the root package's direct dependency for `std/entropy::Entropy` and `std/random::Random` too (spec 15.57, 15.58): a provider selected in `[providers]` is linked, registered before `main`, checked against the Contract (a missing operation the program uses exits with code 2), and called through the ABI bridge for every operation. `EntropyError` and `RandomRangeError` cross the boundary as a `Variant` per constructor; `choose` and `shuffle` call `chooseIndex` and `shuffleIndices` with the number of values, and an index outside the values or a sequence that is not a permutation is a provider-boundary defect, as is a byte string of the wrong length, a `unitFloat` outside `[0, 1)`, or an `Int` outside the safe-integer range. One provider crate can implement several services and is linked once.
 
 ## [0.62.67] - 2026-12-04
 

@@ -11,7 +11,11 @@ use std::path::{Path, PathBuf};
 
 /// The services an external Rust provider can implement so far: the program
 /// calls them through generated glue (spec 15.58).
-const SUPPORTED_SERVICES: &[&str] = &["std/clock::Clock"];
+const SUPPORTED_SERVICES: &[&str] = &[
+    "std/clock::Clock",
+    "std/entropy::Entropy",
+    "std/random::Random",
+];
 
 /// A direct dependency's Rust provider.
 #[derive(Clone, Debug)]
