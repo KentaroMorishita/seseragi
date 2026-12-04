@@ -1078,3 +1078,50 @@ pub effect fn main -> Unit with { webSocketClient: websocket.WebSocketClient } f
     // still closes.
     assert!(stderr.contains("echo-ws: closed 1000"), "{stderr}");
 }
+
+#[test]
+fn an_overflow_cleanup_defect_is_not_lost_behind_the_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // The provider's unsubscribe callback panics.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "                move || {\n                    let mut state = detached.state.lock().unwrap();",
+        "                move || {\n                    panic!(\"unsubscribe exploded\");\n                    #[allow(unreachable_code)]\n                    let mut state = detached.state.lock().unwrap();",
+    );
+    assert!(text.contains("unsubscribe exploded"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 1 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+pub effect fn main -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  connection <- websocket.connect { url: "ws://echo.test/flood", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  websocket.sendText "a" connection |> effects.mapError websocket.errorMessage
+  websocket.sendText "b" connection |> effects.mapError websocket.errorMessage
+  result <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  println (match result { Right _ -> "received"; Left error -> "caught " + websocket.errorMessage error }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("caught"),
+        "{run:?}"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("unsubscribe exploded"), "{stderr}");
+    // The overflowed connection is still closed.
+    assert!(stderr.contains("echo-ws: closed 1008"), "{stderr}");
+}
