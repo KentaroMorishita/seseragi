@@ -1170,7 +1170,7 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 | --- | --- |
 | `executable` | `Executable` |
 | `arguments` | `String`の`Array` |
-| `hasDirectory`、`directory` | `inDirectory`を指定したかの`Bool`と、その`Path`。指定がなければ`directory`は空の`String` |
+| `hasDirectory`、`directory` | directoryがあるかの`Bool`と、その`Path`。`inDirectory`の指定がなければapplication root（11章）で、それもなければ`hasDirectory`は`false`、`directory`は空の`String` |
 | `clearEnvironment` | `Bool` |
 | `environment` | `name`、`value`、`unset`の`Record`の`Array`。nameの順。`unsetEnvironment`は`unset`が`true`で`value`が空 |
 | `terminationGraceMilliseconds`、`outputBufferChunks` | `Int` |

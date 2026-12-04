@@ -212,9 +212,11 @@ mod __ssrg_external_child_processes {
             "ChildInputFailed" => ("std/child-process::ChildInputFailed", text(value)?),
             "ChildOutputLimitExceeded" => {
                 let fields = fields(value, &["channel", "limitBytes"])?;
+                // `captureLimit` admits only positive limits.
                 let limit = fields["limitBytes"]
                     .as_int()
-                    .ok_or("expected a safe-integer limitBytes")?;
+                    .filter(|limit| *limit > 0)
+                    .ok_or("expected a positive safe-integer limitBytes")?;
                 (
                     "std/child-process::ChildOutputLimitExceeded",
                     record(vec![

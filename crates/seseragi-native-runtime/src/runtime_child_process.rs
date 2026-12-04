@@ -46,7 +46,8 @@ pub struct NativeProviderCommand {
     /// portable path text.
     pub executable: (&'static str, String),
     pub arguments: Vec<String>,
-    /// The portable path text of `inDirectory`, if set.
+    /// The portable path text of `inDirectory`, or else the application
+    /// root (`SESERAGI_APPLICATION_ROOT`) when set.
     pub directory: Option<String>,
     pub clear_environment: bool,
     /// Each name with its value, or `None` for `unsetEnvironment`, by name.
@@ -72,8 +73,12 @@ pub fn native_child_command_for_provider(command: &V) -> NativeProviderCommand {
             .iter()
             .map(|argument| native_text(argument).to_owned())
             .collect(),
+        // Without `inDirectory` the child runs in the application root, as
+        // with the built-in host and the TypeScript provider adapter.
         directory: match &fields["directory"] {
-            V::Unit => None,
+            V::Unit => std::env::var("SESERAGI_APPLICATION_ROOT")
+                .ok()
+                .filter(|directory| !directory.is_empty()),
             path => Some(native_path_to_provider(path)),
         },
         clear_environment: fields["clear"].boolean(),

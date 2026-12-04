@@ -663,6 +663,37 @@ fn an_invalid_path_from_a_child_processes_provider_is_a_defect() {
 }
 
 #[test]
+fn a_child_processes_provider_gets_the_application_root_and_positive_limits() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    let library = package.join(CHILD_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "(\"limitBytes\", Value::Int(limit.parse().unwrap_or(0))),",
+        "(\"limitBytes\", Value::Int(0)),",
+    );
+    assert!(text.contains("Value::Int(0)),"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(
+        Command::new(program(&package)).env("SESERAGI_APPLICATION_ROOT", "/srv/app"),
+        &package,
+    );
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        stdout.contains("SearchPath:plain [] dir=/srv/app "),
+        "{stdout}"
+    );
+    assert!(stdout.contains("dir=work/dir "), "{stdout}");
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("runCaptured (result): expected a positive safe-integer limitBytes"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn run_streaming_through_an_external_provider_is_rejected_at_build() {
     let scratch = tempfile::tempdir().unwrap();
     let package = fixture_at(scratch.path(), CHILD_FIXTURE);
