@@ -1,0 +1,27 @@
+import * as time from "std/time"
+import { TimeZones } from "std/time"
+import * as effects from "std/effect"
+
+effect fn say line: String -> Unit with Console fails String =
+  println line |> effects.mapError show
+
+effect fn describe id: String -> String with TimeZones = {
+  let loaded: Effect<{timeZones: TimeZones}, String, String> =
+    time.loadTimeZone id
+      |> map (\zone: time.TimeZone -> time.timeZoneId zone + " " + time.timeZoneVersion zone)
+      |> effects.mapError show
+  effects.recover failed loaded
+}
+
+effect fn failed error: String -> String with TimeZones = effects.succeed ("Left " + error)
+
+pub effect fn main -> Unit with Console, TimeZones fails String = do {
+  version <- time.databaseVersion ()
+  say version
+  tokyo <- describe "Asia/Tokyo"
+  say tokyo
+  mars <- describe "Mars/Base"
+  say mars
+  old <- describe "Old/Zone"
+  say old
+}

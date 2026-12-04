@@ -149,6 +149,15 @@ impl Backend<'_> {
         }
         if matches!(name, "std/time::databaseVersion" | "std/time::loadTimeZone") {
             self.capabilities.insert("effect-sync".into());
+            // The Contract operation an external provider runs for it.
+            self.provider_operations
+                .entry(crate::TIMEZONES_SERVICE)
+                .or_default()
+                .insert(if name == "std/time::loadTimeZone" {
+                    "loadTimeZone"
+                } else {
+                    "databaseVersion"
+                });
         }
         Ok(())
     }

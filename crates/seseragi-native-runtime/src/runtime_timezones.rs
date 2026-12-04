@@ -281,7 +281,39 @@ fn native_time_resolve_local(local: &V, zone: &V) -> V {
     }
 }
 
+static NATIVE_EXTERNAL_TIMEZONES: std::sync::OnceLock<NativeExternalStart> =
+    std::sync::OnceLock::new();
+
+/// Routes `std/time::databaseVersion` and `std/time::loadTimeZone` to an
+/// external provider (spec 15.58). A program calls it once, before `main`
+/// runs. The task receives the function name, then its argument.
+pub fn native_use_external_timezones(start: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_TIMEZONES.set(start);
+}
+
+/// The `TimeZone` of a provider's `id` and `version` (spec 15.57). As in the
+/// TypeScript runtime, the zone's rules come from the toolchain's bundled
+/// data by its ID, so an ID that data does not have is a boundary defect.
+pub fn native_time_zone_from_provider(id: &str, version: &str) -> Result<V, String> {
+    if version.is_empty() {
+        return Err("a TimeZone needs a tzdb version".into());
+    }
+    let index = native_time_zone_index(id)
+        .ok_or_else(|| format!("the bundled time zone data has no {id}"))?;
+    Ok(native_time_value(
+        "std/time::TimeZone",
+        vec![V::text(native_time_zone_rules(index).id), V::text(version)],
+    ))
+}
+
 pub fn native_timezone_operation(name: &str, arguments: Vec<V>) -> V {
+    if let (Some(start), "std/time::databaseVersion" | "std/time::loadTimeZone") =
+        (NATIVE_EXTERNAL_TIMEZONES.get(), name)
+    {
+        let mut captures = vec![V::text(name)];
+        captures.extend(arguments);
+        return native_external_effect(*start, captures);
+    }
     match (name, arguments.as_slice()) {
         ("std/time::databaseVersion", [V::Unit]) => V::leaf(vec![], |_, _| {
             Ok(V::text(

@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.74] - 2026-12-04
+
+### Added
+
+- Native programs can call `std/time::databaseVersion` and `std/time::loadTimeZone` through a Rust `std/time::TimeZones` provider of the root package's direct dependency (spec 15.57, 15.58). A `TimeZone` crosses as a record of its `id` and tzdb `version`; as in the TypeScript runtime its rules come from the toolchain's bundled data by ID, so an ID that data does not have is a provider-boundary defect. `TimeZoneError` crosses as a `Variant` per constructor.
+
 ## [0.62.73] - 2026-12-04
 
 ### Added

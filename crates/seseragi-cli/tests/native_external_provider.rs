@@ -879,3 +879,40 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
     );
     assert!(!stderr.contains("defect"), "{stderr}");
 }
+
+const TZ_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/fixed-timezones";
+const TZ_PROVIDER: &str = "vendor/fixed-tz/native/tz";
+
+#[test]
+fn a_timezones_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), TZ_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(
+        run(&package),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+#[test]
+fn a_time_zone_the_bundled_data_does_not_have_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), TZ_FIXTURE);
+    let library = package.join(TZ_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "                (\"id\", Value::String(id)),",
+        "                (\"id\", Value::String(\"Nowhere/Land\".into())),",
+    );
+    assert!(text.contains("Nowhere/Land"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("std/time::TimeZones#loadTimeZone (result): the bundled time zone data has no Nowhere/Land"),
+        "{stderr}"
+    );
+}
