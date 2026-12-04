@@ -362,6 +362,11 @@ fn emit_body(
             ),
             (crate::FILESYSTEM_SERVICE, "filesystem-async", "filesystem"),
             (crate::TIMEZONES_SERVICE, "time-zones", "timezones"),
+            (
+                crate::WEBSOCKET_CLIENT_SERVICE,
+                "websocket-client",
+                "websocket",
+            ),
         ] {
             if let Some(external) = backend.options.external_providers.get(service) {
                 if backend.capabilities.contains(capability) {

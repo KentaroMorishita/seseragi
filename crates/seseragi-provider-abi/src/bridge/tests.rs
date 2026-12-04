@@ -156,7 +156,7 @@ fn subscriptions_queue_registration_events_and_end_once() {
             },
         ))
     });
-    let mut subscription = start_subscription(&provider, "events", Value::Unit, 1)
+    let subscription = start_subscription(&provider, "events", Value::Unit, 1)
         .unwrap()
         .unwrap();
     subscription.demand(2);
@@ -250,7 +250,7 @@ fn unsubscribing_after_the_producer_ended_keeps_its_terminal() {
         *slot.lock().unwrap() = Some(sink);
         Ok(Registration::new(|_| {}, || {}))
     });
-    let mut subscription = start_subscription(&provider, "events", Value::Unit, 1)
+    let subscription = start_subscription(&provider, "events", Value::Unit, 1)
         .unwrap()
         .unwrap();
     let sink = kept.lock().unwrap().take().unwrap();
@@ -271,7 +271,7 @@ fn unsubscribing_after_the_producer_ended_keeps_its_terminal() {
         *slot.lock().unwrap() = Some(sink);
         Ok(Registration::new(|_| {}, || {}))
     });
-    let mut subscription = start_subscription(&provider, "events", Value::Unit, 1)
+    let subscription = start_subscription(&provider, "events", Value::Unit, 1)
         .unwrap()
         .unwrap();
     let sink = kept.lock().unwrap().take().unwrap();
@@ -423,7 +423,7 @@ fn demand_stops_once_the_subscription_closes() {
             || {},
         ))
     });
-    let mut subscription = start_subscription(&provider, "events", Value::Unit, 0)
+    let subscription = start_subscription(&provider, "events", Value::Unit, 0)
         .unwrap()
         .unwrap();
     subscription.demand(0);
@@ -432,7 +432,7 @@ fn demand_stops_once_the_subscription_closes() {
     subscription.demand(1);
     assert_eq!(demanded.load(Ordering::SeqCst), 1);
 
-    let mut open = start_subscription(&provider, "events", Value::Unit, 0)
+    let open = start_subscription(&provider, "events", Value::Unit, 0)
         .unwrap()
         .unwrap();
     open.unsubscribe().unwrap();
@@ -487,7 +487,7 @@ fn panicking_demand_and_unsubscribe_callbacks_are_contained() {
             || panic!("detach failed"),
         ))
     });
-    let mut subscription = start_subscription(&provider, "fragile", Value::Unit, 0)
+    let subscription = start_subscription(&provider, "fragile", Value::Unit, 0)
         .unwrap()
         .unwrap();
     subscription.demand(1);
@@ -812,4 +812,70 @@ fn a_lent_handle_reaches_the_provider_as_the_same_token() {
         pending.wait(),
         CallOutcome::Success(Value::Int(7))
     ));
+}
+
+#[test]
+fn the_waker_runs_for_queued_events_new_events_and_the_end() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        assert!(sink.next(Value::Int(1)));
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let subscription = start_subscription(&provider, "events", Value::Unit, 2)
+        .unwrap()
+        .unwrap();
+    let woken = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&woken);
+    subscription.set_waker(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    // The value sent while registering is already queued.
+    assert_eq!(woken.load(Ordering::SeqCst), 1);
+    let sink = kept.lock().unwrap().take().unwrap();
+    let sender = std::thread::spawn(move || {
+        assert!(sink.next(Value::Int(2)));
+        assert!(sink.complete());
+    });
+    sender.join().unwrap();
+    assert_eq!(woken.load(Ordering::SeqCst), 3);
+    assert!(matches!(
+        subscription.try_next(),
+        Some(Event::Next(Value::Int(1)))
+    ));
+    assert!(matches!(
+        subscription.try_next(),
+        Some(Event::Next(Value::Int(2)))
+    ));
+    assert!(matches!(subscription.try_next(), Some(Event::Complete)));
+    assert!(subscription.try_next().is_none());
+}
+
+#[test]
+fn a_subscription_can_be_shared_with_the_thread_that_calls_the_provider() {
+    fn shared<T: Send + Sync>() {}
+    shared::<Subscription>();
+    let detached = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&detached);
+    let provider = Provider::new().subscription("events", move |_, _| {
+        let count = Arc::clone(&count);
+        Ok(Registration::new(
+            |_| {},
+            move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            },
+        ))
+    });
+    let subscription = Arc::new(
+        start_subscription(&provider, "events", Value::Unit, 1)
+            .unwrap()
+            .unwrap(),
+    );
+    let other = Arc::clone(&subscription);
+    std::thread::spawn(move || other.unsubscribe().unwrap())
+        .join()
+        .unwrap();
+    subscription.unsubscribe().unwrap();
+    assert_eq!(detached.load(Ordering::SeqCst), 1);
 }

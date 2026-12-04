@@ -18,6 +18,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/child-process::ChildProcesses",
     "std/fs::FileSystem",
     "std/time::TimeZones",
+    "std/websocket::WebSocketClient",
 ];
 
 /// A direct dependency's Rust provider.

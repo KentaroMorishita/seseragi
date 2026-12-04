@@ -424,6 +424,17 @@ impl Backend<'_> {
                 "stream".into(),
                 "websocket-client".into(),
             ]);
+            // The Contract operations an external provider runs for it.
+            let operations: &[&'static str] = match name {
+                "std/websocket::connect" => &["connect", "protocol", "closeConnection"],
+                "std/websocket::messages" => &["receive"],
+                "std/websocket::closeConnection" => &["closeConnection"],
+                _ => &["send"],
+            };
+            self.provider_operations
+                .entry(crate::WEBSOCKET_CLIENT_SERVICE)
+                .or_default()
+                .extend(operations.iter().copied());
         }
         if name.starts_with("std/websocket/server::") {
             self.capabilities.extend([

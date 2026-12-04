@@ -916,3 +916,281 @@ fn a_time_zone_the_bundled_data_does_not_have_is_a_defect() {
         "{stderr}"
     );
 }
+
+const WS_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/echo-websocket";
+const WS_PROVIDER: &str = "vendor/echo-ws/native/ws";
+
+#[test]
+fn a_websocket_client_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    // Every connection closes once: two explicitly, one when its receive
+    // buffer overflows, and one when its scope ends.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(stderr.matches("echo-ws: closed").count(), 4, "{stderr}");
+    assert_eq!(
+        stderr
+            .matches("echo-ws: closed 1008 \"receive buffer overflow\"")
+            .count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_cancelled_pull_and_a_late_connection_keep_the_websocket_resources() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // Connecting to `/slow` takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"echo-ws: connected {url}\");",
+        "            if url.ends_with(\"/slow\") {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            eprintln!(\"echo-ws: connected {url}\");",
+    );
+    assert!(text.contains("/slow"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import * as bytes from "std/bytes"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+fn same value: String -> String = value
+fn bytesLabel _value: bytes.Bytes -> String = "bytes"
+fn closeLabel _close: websocket.WebSocketClose -> String = "close"
+fn texts event: websocket.WebSocketEvent -> String =
+  websocket.foldEvent same bytesLabel closeLabel event
+
+pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  slow <- effects.timeout (millis 20) (websocket.connect { url: "ws://echo.test/slow", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage)
+  println (match slow { Just _ -> "connected"; Nothing -> "connect timed out" }) |> effects.mapError show
+  connection <- websocket.connect { url: "ws://echo.test/quiet", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  quiet <- effects.timeout (millis 20) (websocket.messages connection |> streams.take 1 |> streams.runCollect |> effects.mapError websocket.errorMessage)
+  println (match quiet { Just _ -> "received"; Nothing -> "receive timed out" }) |> effects.mapError show
+  websocket.sendText "after" connection |> effects.mapError websocket.errorMessage
+  events <- websocket.messages connection |> streams.take 1 |> streams.runCollect |> effects.mapError websocket.errorMessage
+  println (show (map texts events)) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "connect timed out\nreceive timed out\n[after]\n"
+    );
+    // The connection that opened after the timeout is closed, and so is the
+    // other one when `main`'s scope ends.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("echo-ws: connected ws://echo.test/slow"),
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("echo-ws: closed 1000").count(),
+        2,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_event_outside_the_contract_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "(\"wasClean\", Value::Bool(true)),",
+        "(\"wasClean\", Value::Int(1)),",
+    );
+    assert!(text.contains("Value::Int(1)"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("std/websocket::WebSocketClient#receive (result): invalid WebSocketEvent"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_second_messages_stream_on_a_connection_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+effect fn nested connection: websocket.WebSocketConnection -> _event: websocket.WebSocketEvent -> Unit fails websocket.WebSocketError = do {
+  _ <- websocket.messages connection |> streams.take 1 |> streams.runCollect
+  effects.succeed ()
+}
+
+pub effect fn main -> Unit with { webSocketClient: websocket.WebSocketClient } fails String = do {
+  connection <- websocket.connect { url: "ws://echo.test/twice", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  websocket.sendText "x" connection |> effects.mapError websocket.errorMessage
+  websocket.messages connection |> streams.take 1 |> streams.runForEach (nested connection) |> effects.mapError websocket.errorMessage
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("WebSocket connection already has an active receiver"),
+        "{stderr}"
+    );
+    // The provider never saw the second registration, and the connection
+    // still closes.
+    assert!(stderr.contains("echo-ws: closed 1000"), "{stderr}");
+}
+
+#[test]
+fn an_overflow_cleanup_defect_is_not_lost_behind_the_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // The provider's unsubscribe callback panics.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "                move || {\n                    let mut state = detached.state.lock().unwrap();",
+        "                move || {\n                    panic!(\"unsubscribe exploded\");\n                    #[allow(unreachable_code)]\n                    let mut state = detached.state.lock().unwrap();",
+    );
+    assert!(text.contains("unsubscribe exploded"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 1 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+pub effect fn main -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  connection <- websocket.connect { url: "ws://echo.test/flood", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  websocket.sendText "a" connection |> effects.mapError websocket.errorMessage
+  websocket.sendText "b" connection |> effects.mapError websocket.errorMessage
+  result <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  println (match result { Right _ -> "received"; Left error -> "caught " + websocket.errorMessage error }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("caught"),
+        "{run:?}"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("unsubscribe exploded"), "{stderr}");
+    // The overflowed connection is still closed.
+    assert!(stderr.contains("echo-ws: closed 1008"), "{stderr}");
+}
+
+#[test]
+fn a_late_connection_whose_close_fails_is_a_cleanup_defect() {
+    late_close_defect("panic!(\"close exploded\");", "close exploded");
+}
+
+#[test]
+fn a_typed_failure_from_a_cleanup_close_is_a_cleanup_defect() {
+    late_close_defect(
+        "return fail(\"WebSocketClosed\", \"refused\");",
+        "closeConnection (result): std/websocket::WebSocketClient#closeConnection declares no typed failure",
+    );
+}
+
+/// Connecting takes long and closing fails with `injected`, so the
+/// connection that opens after a timeout fails to close.
+fn late_close_defect(injected: &str, expected: &str) {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // Connecting takes long, and closing panics.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            eprintln!(\"echo-ws: connected {url}\");",
+            "            std::thread::sleep(std::time::Duration::from_millis(300));\n            eprintln!(\"echo-ws: connected {url}\");",
+        )
+        .replace(
+            ".one_shot(\"closeConnection\", |input, _| {",
+            &format!(".one_shot(\"closeConnection\", |input, _| {{\n            if input.field(\"code\").is_some() {{\n                {injected}\n            }}"),
+        );
+    assert!(text.contains(injected));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  slow <- effects.timeout (millis 20) (websocket.connect { url: "ws://echo.test/slow", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage)
+  println (match slow { Just _ -> "connected"; Nothing -> "connect timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("timed out"),
+        "{run:?}"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains(expected), "{stderr}");
+}

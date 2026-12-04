@@ -360,8 +360,22 @@ impl Subscription {
                     "the provider's demand callback panicked",
                     PanicCause::new(payload),
                 )));
-                self.state.ready.notify_all();
+                drop(inner);
+                self.state.notify();
             }
+        }
+    }
+
+    /// Runs `waker` from the provider's thread after each event arrives and
+    /// when the subscription ends, so a consumer that polls with
+    /// [`Subscription::try_next`] does not block. An event already queued
+    /// runs it once at once.
+    pub fn set_waker(&self, waker: impl Fn() + Send + Sync + 'static) {
+        let waker: crate::subscription::Waker = Arc::new(waker);
+        *self.state.waker.lock().unwrap() = Some(Arc::clone(&waker));
+        let queued = !self.state.inner.lock().unwrap().queue.is_empty();
+        if queued {
+            waker();
         }
     }
 
@@ -389,7 +403,9 @@ impl Subscription {
     /// queued events and later events are late. After the producer ended,
     /// the committed terminal and the values before it stay (spec 15.38). A
     /// panic of the provider's unsubscribe callback is a cleanup defect.
-    pub fn unsubscribe(&mut self) -> Result<(), Defect> {
+    /// It takes `&self`, so a runtime can share the subscription with the
+    /// thread that calls the provider.
+    pub fn unsubscribe(&self) -> Result<(), Defect> {
         {
             let mut inner = self.state.inner.lock().unwrap();
             if inner.unsubscribed {
@@ -402,7 +418,7 @@ impl Subscription {
             }
             self.state.ready.notify_all();
         }
-        let Some(unsubscribe) = self.registration.unsubscribe.take() else {
+        let Some(unsubscribe) = self.registration.unsubscribe.lock().unwrap().take() else {
             return Ok(());
         };
         catch_unwind(AssertUnwindSafe(unsubscribe))
