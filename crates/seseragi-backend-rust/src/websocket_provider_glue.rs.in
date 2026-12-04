@@ -1,0 +1,452 @@
+// External std/websocket::WebSocketClient provider. `connect` acquires a
+// connection handle and reads its subprotocol, as the TypeScript client does;
+// a `messages` Stream is a `receive` subscription, and the scope's release
+// and `closeConnection` call `closeConnection` once (spec 15.57-15.59).
+mod __ssrg_external_websocket {
+    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
+    use seseragi_native_runtime::{
+        native_text, native_use_external_websocket, native_websocket_close_is_valid,
+        native_websocket_connect_options, native_websocket_error,
+        native_websocket_external_connection, native_websocket_external_cursor,
+        native_websocket_external_id, native_websocket_overflow, native_websocket_step,
+        NativeExit, NativeExternalTask, NativeOutcome, NativeWaker, NativeWebSocketEvent, V,
+    };
+    use seseragi_provider_abi::bridge::{lend, Subscription, SubscriptionEvent};
+    use seseragi_provider_abi::{HandleToken, OperationKind, Value};
+    use std::collections::{BTreeMap, VecDeque};
+    use std::sync::Mutex;
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/websocket::WebSocketClient");
+
+    /// A connection: its handle, its receive buffer, and whether
+    /// `closeConnection` released it. The handle stays after the release, as
+    /// the TypeScript client keeps it: a `messages` Stream opened later still
+    /// ends with the provider's answer to the close.
+    struct Connection {
+        handle: HandleToken,
+        capacity: u64,
+        closed: bool,
+    }
+
+    /// The connections by the number their connection value holds.
+    static CONNECTIONS: Mutex<(i64, BTreeMap<i64, Connection>)> =
+        Mutex::new((0, BTreeMap::new()));
+
+    /// A `messages` Stream: its subscription, the events taken from it and
+    /// not delivered yet, and how it ended.
+    struct Receiver {
+        subscription: Subscription,
+        capacity: u64,
+        queue: VecDeque<SubscriptionEvent>,
+        end: Option<End>,
+    }
+
+    /// How a Stream ended; a later pull gets the same outcome.
+    enum End {
+        Done,
+        Failure(String, String),
+        Overflow(u64),
+        Defect(String),
+    }
+
+    impl End {
+        fn outcome(&self) -> NativeOutcome {
+            match self {
+                End::Done => Ok(native_websocket_step(None)),
+                End::Failure(tag, message) => Err(NativeExit::failure(
+                    native_websocket_error(tag, message).expect("a checked WebSocketError"),
+                )),
+                End::Overflow(capacity) => {
+                    Err(NativeExit::failure(native_websocket_overflow(*capacity as usize)))
+                }
+                End::Defect(message) => Err(NativeExit::defects(vec![message.clone()])),
+            }
+        }
+    }
+
+    /// The Streams by the number their cursor holds.
+    static RECEIVERS: Mutex<(i64, BTreeMap<i64, Receiver>)> = Mutex::new((0, BTreeMap::new()));
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("connect", OperationKind::Resource),
+                ("receive", OperationKind::Subscription),
+                ("send", OperationKind::OneShot),
+                ("closeConnection", OperationKind::OneShot),
+                ("protocol", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_websocket(call);
+    }
+
+    /// A worker's result, which crosses back to the scheduler's thread.
+    enum Done {
+        Connected(HandleToken, String),
+        Unit,
+        Failure(&'static str, Value),
+        Cancelled,
+        Defect(String),
+    }
+
+    /// The `WebSocketError` codec: a `Variant` per constructor with the
+    /// message.
+    fn error(value: &Value) -> Option<(String, String)> {
+        let Value::Variant { tag, value } = value else {
+            return None;
+        };
+        let Value::String(message) = value.as_ref() else {
+            return None;
+        };
+        native_websocket_error(tag, message)?;
+        Some((tag.clone(), message.clone()))
+    }
+
+    fn failure(operation: &str, value: &Value) -> NativeExit {
+        match error(value) {
+            Some((tag, message)) => NativeExit::failure(
+                native_websocket_error(&tag, &message).expect("a checked WebSocketError"),
+            ),
+            None => EXTERNAL.defect(operation, "result", "invalid WebSocketError"),
+        }
+    }
+
+    /// The `WebSocketEvent` codec: `TextMessage` with a `String`,
+    /// `BytesMessage` with `Bytes`, or `RemoteClosed` with its code, reason,
+    /// and whether it was clean.
+    fn event(value: Value) -> Option<NativeWebSocketEvent> {
+        let Value::Variant { tag, value } = value else {
+            return None;
+        };
+        match (tag.as_str(), *value) {
+            ("TextMessage", Value::String(text)) => Some(NativeWebSocketEvent::Text(text)),
+            ("BytesMessage", Value::Bytes(bytes)) => Some(NativeWebSocketEvent::Bytes(bytes)),
+            ("RemoteClosed", Value::Record(fields)) if fields.len() == 3 => {
+                match (fields.get("code"), fields.get("reason"), fields.get("wasClean")) {
+                    (Some(Value::Int(code)), Some(Value::String(reason)), Some(Value::Bool(clean))) => {
+                        Some(NativeWebSocketEvent::Closed(*code, reason.clone(), *clean))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn close_input(handle: &HandleToken, code: i64, reason: &str) -> Value {
+        Value::record([
+            ("connection", Value::Handle(lend(handle))),
+            ("code", Value::Int(code)),
+            ("reason", Value::String(reason.into())),
+        ])
+    }
+
+    /// Closes a connection the program never received; its own failure is
+    /// not the caller's outcome.
+    fn release(handle: HandleToken, flight: &Flight) {
+        if let Blocking::Defect(message) =
+            EXTERNAL.call_blocking("closeConnection", close_input(&handle, 1000, ""), flight, true)
+        {
+            eprintln!("native provider: {message}");
+        }
+    }
+
+    fn connect(input: Value, flight: &Flight) -> Done {
+        let handle = match EXTERNAL.call_blocking("connect", input, flight, false) {
+            Blocking::Success(Value::Handle(handle)) => handle,
+            Blocking::Success(_) => {
+                return Done::Defect(EXTERNAL.message("connect", "result", "expected a ConnectionHandle"))
+            }
+            Blocking::Failure(value) => return Done::Failure("connect", value),
+            Blocking::Cancelled(late) => {
+                // A connection that opened after cancellation is closed.
+                for handle in late {
+                    release(handle, flight);
+                }
+                return Done::Cancelled;
+            }
+            Blocking::Defect(message) => return Done::Defect(message),
+        };
+        let protocol = EXTERNAL.call_blocking("protocol", Value::Handle(lend(&handle)), flight, false);
+        let done = match protocol {
+            Blocking::Success(Value::String(protocol)) => return Done::Connected(handle, protocol),
+            Blocking::Success(_) => Done::Defect(EXTERNAL.message("protocol", "result", "expected a String")),
+            Blocking::Failure(_) => Done::Defect(EXTERNAL.message(
+                "protocol",
+                "result",
+                "std/websocket::WebSocketClient#protocol declares no typed failure",
+            )),
+            Blocking::Cancelled(_) => Done::Cancelled,
+            Blocking::Defect(message) => Done::Defect(message),
+        };
+        release(handle, flight);
+        done
+    }
+
+    fn decode(done: Done, capacity: u64) -> NativeOutcome {
+        match done {
+            Done::Connected(handle, protocol) => {
+                let mut connections = CONNECTIONS.lock().unwrap();
+                connections.0 += 1;
+                let id = connections.0;
+                connections.1.insert(
+                    id,
+                    Connection {
+                        handle,
+                        capacity,
+                        closed: false,
+                    },
+                );
+                Ok(native_websocket_external_connection(id, &protocol))
+            }
+            Done::Unit => Ok(V::Unit),
+            Done::Failure(operation, value) => Err(failure(operation, &value)),
+            Done::Cancelled => Err(NativeExit::Cancelled),
+            Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+        }
+    }
+
+    /// A task whose outcome is known when it starts.
+    struct Ready(Option<NativeOutcome>);
+
+    impl NativeExternalTask for Ready {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            self.0.take()
+        }
+
+        fn cancel(&mut self) {}
+    }
+
+    fn ready(outcome: NativeOutcome) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        Ok(Box::new(Ready(Some(outcome))))
+    }
+
+    fn closed() -> NativeOutcome {
+        Err(NativeExit::failure(
+            native_websocket_error("WebSocketClosed", "WebSocket is closed").expect("a WebSocketError"),
+        ))
+    }
+
+    /// One pull of a `messages` Stream. The subscription has demand for the
+    /// receive buffer and one more, and each delivered value adds one: the
+    /// buffer holds that many values while no pull waits, and a waiting pull
+    /// takes one more, as on the built-in host. A pull that finds more
+    /// values than the buffer fails the Stream with
+    /// `WebSocketBufferOverflow`.
+    struct Pull {
+        subscription: i64,
+        first: bool,
+        waker: Option<NativeWaker>,
+        cancelled: bool,
+    }
+
+    impl NativeExternalTask for Pull {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            if self.cancelled {
+                return Some(Err(NativeExit::Cancelled));
+            }
+            let mut receivers = RECEIVERS.lock().unwrap();
+            let Some(receiver) = receivers.1.get_mut(&self.subscription) else {
+                return Some(Ok(native_websocket_step(None)));
+            };
+            if let Some(end) = &receiver.end {
+                return Some(end.outcome());
+            }
+            if let Some(waker) = self.waker.take() {
+                receiver.subscription.set_waker(move || waker.wake());
+            }
+            while let Some(event) = receiver.subscription.try_next() {
+                receiver.queue.push_back(event);
+            }
+            if std::mem::take(&mut self.first) {
+                let values = receiver
+                    .queue
+                    .iter()
+                    .filter(|event| matches!(event, SubscriptionEvent::Next(_)))
+                    .count() as u64;
+                if values > receiver.capacity {
+                    return Some(end(receiver, End::Overflow(receiver.capacity)));
+                }
+            }
+            match receiver.queue.pop_front()? {
+                SubscriptionEvent::Next(value) => match event(value) {
+                    Some(event) => {
+                        receiver.subscription.demand(1);
+                        Some(Ok(native_websocket_step(Some(event))))
+                    }
+                    None => {
+                        let message = EXTERNAL.message("receive", "result", "invalid WebSocketEvent");
+                        Some(end(receiver, End::Defect(message)))
+                    }
+                },
+                SubscriptionEvent::Complete => {
+                    receiver.end = Some(End::Done);
+                    Some(Ok(native_websocket_step(None)))
+                }
+                SubscriptionEvent::Failure(value) => {
+                    let ended = match error(&value) {
+                        Some((tag, message)) => End::Failure(tag, message),
+                        None => End::Defect(EXTERNAL.message("receive", "result", "invalid WebSocketError")),
+                    };
+                    let outcome = ended.outcome();
+                    receiver.end = Some(ended);
+                    Some(outcome)
+                }
+                SubscriptionEvent::Defect(error) => {
+                    let ended = End::Defect(EXTERNAL.message("receive", "result", error.message()));
+                    let outcome = ended.outcome();
+                    receiver.end = Some(ended);
+                    Some(outcome)
+                }
+            }
+        }
+
+        fn cancel(&mut self) {
+            self.cancelled = true;
+        }
+    }
+
+    /// Ends a Stream that the runtime ended: it detaches from the provider
+    /// and drops what it held.
+    fn end(receiver: &mut Receiver, ended: End) -> NativeOutcome {
+        receiver.queue.clear();
+        if let Err(defect) = receiver.subscription.unsubscribe() {
+            eprintln!("native provider: {}", EXTERNAL.defect_message("receive", defect));
+        }
+        let outcome = ended.outcome();
+        receiver.end = Some(ended);
+        outcome
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let Some((name, arguments)) = captures.split_first() else {
+            return Err(EXTERNAL.defect("call", "input", "expected a function"));
+        };
+        match (native_text(name), arguments) {
+            ("connect", [options]) => {
+                let (url, protocols, capacity) = native_websocket_connect_options(options)?;
+                let input = Value::record([
+                    ("url", Value::String(url)),
+                    ("protocols", Value::Array(protocols.into_iter().map(Value::String).collect())),
+                    ("receiveBuffer", Value::Int(capacity)),
+                ]);
+                spawn_worker(
+                    move |flight| connect(input, flight),
+                    move |done| decode(done, capacity as u64),
+                    waker,
+                )
+            }
+            ("send", [connection, V::Int(opcode), payload]) => {
+                let id = native_websocket_external_id(connection);
+                let handle = {
+                    let connections = CONNECTIONS.lock().unwrap();
+                    match connections.1.get(&id) {
+                        Some(connection) if !connection.closed => lend(&connection.handle),
+                        _ => return ready(closed()),
+                    }
+                };
+                let message = match (opcode, payload) {
+                    (1, text) => Value::variant("TextMessage", Value::String(native_text(text).to_owned())),
+                    (_, V::Bytes(bytes)) => Value::variant("BytesMessage", Value::Bytes(bytes.get().clone())),
+                    _ => return Err(EXTERNAL.defect("send", "input", "expected Bytes")),
+                };
+                let input = Value::record([("connection", Value::Handle(handle)), ("message", message)]);
+                spawn_worker(
+                    move |flight| match EXTERNAL.call_blocking("send", input, flight, false) {
+                        Blocking::Success(Value::Unit) => Done::Unit,
+                        Blocking::Success(_) => Done::Defect(EXTERNAL.message("send", "result", "expected Unit")),
+                        Blocking::Failure(value) => Done::Failure("send", value),
+                        Blocking::Cancelled(_) => Done::Cancelled,
+                        Blocking::Defect(message) => Done::Defect(message),
+                    },
+                    |done| decode(done, 0),
+                    waker,
+                )
+            }
+            ("closeConnection", [connection, V::Int(code), reason]) => {
+                let (code, reason) = (*code, native_text(reason).to_owned());
+                if !native_websocket_close_is_valid(code, &reason) {
+                    return Err(NativeExit::defects(vec![
+                        "WebSocket close code or reason is invalid".into(),
+                    ]));
+                }
+                let id = native_websocket_external_id(connection);
+                // The first close releases the handle; a later one is done.
+                let handle = match CONNECTIONS.lock().unwrap().1.get_mut(&id) {
+                    Some(connection) if !connection.closed => {
+                        connection.closed = true;
+                        lend(&connection.handle)
+                    }
+                    _ => return ready(Ok(V::Unit)),
+                };
+                spawn_worker(
+                    move |flight| {
+                        let input = close_input(&handle, code, &reason);
+                        match EXTERNAL.call_blocking("closeConnection", input, flight, true) {
+                            Blocking::Success(Value::Unit) => Done::Unit,
+                            Blocking::Success(_) => {
+                                Done::Defect(EXTERNAL.message("closeConnection", "result", "expected Unit"))
+                            }
+                            Blocking::Failure(_) => Done::Defect(EXTERNAL.message(
+                                "closeConnection",
+                                "result",
+                                "std/websocket::WebSocketClient#closeConnection declares no typed failure",
+                            )),
+                            Blocking::Cancelled(_) => Done::Cancelled,
+                            Blocking::Defect(message) => Done::Defect(message),
+                        }
+                    },
+                    |done| decode(done, 0),
+                    waker,
+                )
+            }
+            ("subscribe", [connection]) => {
+                let id = native_websocket_external_id(connection);
+                let (handle, capacity) = {
+                    let connections = CONNECTIONS.lock().unwrap();
+                    let Some(connection) = connections.1.get(&id) else {
+                        return Err(EXTERNAL.defect("receive", "input", "an unknown connection"));
+                    };
+                    (lend(&connection.handle), connection.capacity)
+                };
+                let subscription = EXTERNAL
+                    .subscribe("receive", Value::Handle(handle), capacity + 1)
+                    .map_err(|message| NativeExit::defects(vec![message]))?;
+                let mut receivers = RECEIVERS.lock().unwrap();
+                receivers.0 += 1;
+                let number = receivers.0;
+                receivers.1.insert(
+                    number,
+                    Receiver {
+                        subscription,
+                        capacity,
+                        queue: VecDeque::new(),
+                        end: None,
+                    },
+                );
+                ready(Ok(native_websocket_external_cursor(connection.clone(), number)))
+            }
+            ("receive", [_, V::Int(subscription)]) => Ok(Box::new(Pull {
+                subscription: *subscription,
+                first: true,
+                waker: Some(waker),
+                cancelled: false,
+            })),
+            ("unsubscribe", [_, V::Int(subscription)]) => {
+                let receiver = RECEIVERS.lock().unwrap().1.remove(subscription);
+                match receiver {
+                    Some(mut receiver) => match receiver.subscription.unsubscribe() {
+                        Ok(()) => ready(Ok(V::Unit)),
+                        Err(defect) => ready(Err(NativeExit::defects(vec![
+                            EXTERNAL.defect_message("receive", defect),
+                        ]))),
+                    },
+                    None => ready(Ok(V::Unit)),
+                }
+            }
+            (name, _) => Err(EXTERNAL.defect("call", "input", format!("unsupported function {name}"))),
+        }
+    }
+}

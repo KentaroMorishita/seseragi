@@ -1,0 +1,10 @@
+[package]
+name = "acceptance/echo-ws"
+version = "0.0.0"
+language = ">=0.1.0 <0.2.0"
+
+[exports]
+"." = "ws"
+
+[provider]
+artifacts = ["providers/websocket-client.json"]

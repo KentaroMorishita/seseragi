@@ -1288,14 +1288,210 @@ fn native_ws_subscribe(connection: &V) -> NativeOutcome {
 }
 
 fn native_ws_close_effect(connection: V, code: i64, reason: &str) -> V {
+    if native_ws_external(&connection).is_some() {
+        return native_ws_external_call(
+            "closeConnection",
+            &[connection, V::Int(code), V::text(reason)],
+        );
+    }
     V::effect(
         Instruction::WebSocket(NativeWebSocketOperation::Close),
         vec![V::Int(code), V::text(reason), connection],
     )
 }
 
+// An external std/websocket::WebSocketClient provider (spec 15.58). Its
+// connections carry their own tag, so the functions that take a connection
+// route by the connection, and a server's connections stay on the built-in
+// host.
+const NATIVE_WS_EXTERNAL_CONNECTION: &str = "std/websocket::ExternalWebSocketConnection";
+
+static NATIVE_EXTERNAL_WEBSOCKET: std::sync::OnceLock<NativeExternalStart> =
+    std::sync::OnceLock::new();
+
+/// Runs `connect` through an external provider's start function. It gets
+/// a name and its arguments: `connect` and the options; for a connection
+/// the start opened, the name, the connection, and `send`'s opcode (1 for
+/// text, 2 for bytes) and payload, `closeConnection`'s code and reason,
+/// `subscribe`'s nothing, or `receive`'s and `unsubscribe`'s subscription
+/// number.
+pub fn native_use_external_websocket(start: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_WEBSOCKET.set(start);
+}
+
+fn native_ws_external(connection: &V) -> Option<NativeExternalStart> {
+    if connection.tagged(NATIVE_WS_EXTERNAL_CONNECTION) {
+        NATIVE_EXTERNAL_WEBSOCKET.get().copied()
+    } else {
+        None
+    }
+}
+
+/// A connection an external provider opened: the provider glue's number for
+/// its handle and the subprotocol the provider selected.
+pub fn native_websocket_external_connection(id: i64, protocol: &str) -> V {
+    V::adt(
+        NATIVE_WS_EXTERNAL_CONNECTION,
+        native_http_record(vec![("id", V::Int(id)), ("protocol", V::text(protocol))]),
+    )
+}
+
+/// The provider glue's number of an external connection.
+pub fn native_websocket_external_id(connection: &V) -> i64 {
+    native_http_int(&native_http_inner(connection, NATIVE_WS_EXTERNAL_CONNECTION).field("id"))
+}
+
+/// The connect options as the provider receives them: the URL, the
+/// subprotocols, and the receive buffer. Options the built-in host rejects
+/// before connecting are a defect here too.
+pub fn native_websocket_connect_options(
+    options: &V,
+) -> Result<(String, Vec<String>, i64), NativeExit> {
+    let url = native_text(&options.field("url")).to_owned();
+    let protocols: Vec<String> = native_sse_list(&options.field("protocols"))
+        .iter()
+        .map(|protocol| native_text(protocol).to_owned())
+        .collect();
+    let capacity = native_http_int(native_http_inner(
+        &options.field("receiveBuffer"),
+        "std/stream::BufferCapacity",
+    ));
+    let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
+    if protocols.iter().any(|protocol| !native_ws_token(protocol))
+        || unique.len() != protocols.len()
+        || capacity <= 0
+    {
+        return Err(NativeExit::defects(vec![
+            "WebSocket connect options are invalid".into(),
+        ]));
+    }
+    Ok((url, protocols, capacity))
+}
+
+/// Whether `closeConnection` accepts the code and reason; the built-in host
+/// makes others a defect.
+pub fn native_websocket_close_is_valid(code: i64, reason: &str) -> bool {
+    (code == 1000 || (3000..=4999).contains(&code)) && reason.len() <= 123
+}
+
+/// An event of an external subscription.
+pub enum NativeWebSocketEvent {
+    Text(String),
+    Bytes(Vec<u8>),
+    /// The remote close: its code, reason, and whether it was clean.
+    Closed(i64, String, bool),
+}
+
+/// The Stream step of an event, or the end of the Stream.
+pub fn native_websocket_step(event: Option<NativeWebSocketEvent>) -> V {
+    match event {
+        None => stream_done(),
+        Some(NativeWebSocketEvent::Text(text)) => {
+            stream_item(native_ws_event_value(NativeWsEvent::Text(text)))
+        }
+        Some(NativeWebSocketEvent::Bytes(bytes)) => {
+            stream_item(native_ws_event_value(NativeWsEvent::Bytes(bytes)))
+        }
+        Some(NativeWebSocketEvent::Closed(code, reason, clean)) => stream_item(
+            native_ws_event_value(NativeWsEvent::Closed(code, reason, clean)),
+        ),
+    }
+}
+
+/// The `WebSocketError` with a constructor's name, if the public type has
+/// it.
+pub fn native_websocket_error(tag: &str, message: &str) -> Option<V> {
+    let tag = match tag {
+        "InvalidWebSocketUrl" => "std/websocket::InvalidWebSocketUrl",
+        "WebSocketConnectionFailed" => "std/websocket::WebSocketConnectionFailed",
+        "WebSocketProtocolMismatch" => "std/websocket::WebSocketProtocolMismatch",
+        "WebSocketSendFailed" => "std/websocket::WebSocketSendFailed",
+        "WebSocketBufferOverflow" => "std/websocket::WebSocketBufferOverflow",
+        "WebSocketClosed" => "std/websocket::WebSocketClosed",
+        _ => return None,
+    };
+    Some(native_ws_failure_value(&NativeWsFailure(
+        tag,
+        message.into(),
+    )))
+}
+
+/// The failure of a receive buffer that one more event overflowed.
+pub fn native_websocket_overflow(capacity: usize) -> V {
+    native_ws_failure_value(&native_ws_overflow(capacity))
+}
+
+/// The Stream cursor of the subscription the provider glue keeps under
+/// `subscription`.
+pub fn native_websocket_external_cursor(connection: V, subscription: i64) -> V {
+    let captures = vec![connection, V::Int(subscription)];
+    stream_cursor(
+        V::fun(captures.clone(), |c, _| {
+            native_ws_external_call("receive", c)
+        }),
+        V::fun(captures, |c, _| native_ws_external_call("unsubscribe", c)),
+    )
+}
+
+fn native_ws_external_call(name: &str, captures: &[V]) -> V {
+    let start = native_ws_external(&captures[0])
+        .expect("Rust ABI: an external WebSocket connection without its provider");
+    let mut arguments = vec![V::text(name)];
+    arguments.extend(captures.iter().cloned());
+    native_external_effect(start, arguments)
+}
+
 pub fn native_websocket_operation(name: &str, arguments: Vec<V>) -> V {
     let a = &arguments;
+    if name == "std/websocket::connect" {
+        if let Some(start) = NATIVE_EXTERNAL_WEBSOCKET.get() {
+            return V::effect(
+                Instruction::AcquireRelease,
+                vec![
+                    native_external_effect(*start, vec![V::text("connect"), a[0].clone()]),
+                    V::fun(vec![], |_, connection| {
+                        native_ws_close_effect(connection, 1000, "")
+                    }),
+                ],
+            );
+        }
+    }
+    // The functions that take an external provider's connection.
+    match name {
+        // The subscription is a resource of the Stream's scope, so a pull
+        // that is cancelled or fails still unsubscribes.
+        "std/websocket::messages" if native_ws_external(&a[0]).is_some() => {
+            return V::fun(vec![a[0].clone()], |c, _| {
+                V::effect(
+                    Instruction::AcquireRelease,
+                    vec![
+                        native_ws_external_call("subscribe", &c[..1]),
+                        V::fun(vec![], |_, cursor| stream_close(&cursor)),
+                    ],
+                )
+            });
+        }
+        "std/websocket::sendText" | "std/websocket::sendBytes"
+            if native_ws_external(&a[1]).is_some() =>
+        {
+            let opcode = if name == "std/websocket::sendText" {
+                1
+            } else {
+                2
+            };
+            return native_ws_external_call("send", &[a[1].clone(), V::Int(opcode), a[0].clone()]);
+        }
+        "std/websocket::closeConnection" if native_ws_external(&a[2]).is_some() => {
+            return native_ws_external_call(
+                "closeConnection",
+                &[a[2].clone(), a[0].clone(), a[1].clone()],
+            );
+        }
+        "std/websocket::selectedProtocol" if native_ws_external(&a[0]).is_some() => {
+            return native_http_inner(&a[0], NATIVE_WS_EXTERNAL_CONNECTION).field("protocol");
+        }
+        _ => {}
+    }
     match name {
         // The connection closes with 1000 when its scope ends.
         "std/websocket::connect" => V::effect(

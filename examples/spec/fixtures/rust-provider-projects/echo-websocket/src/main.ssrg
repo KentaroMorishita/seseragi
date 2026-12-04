@@ -1,0 +1,123 @@
+// std/websocket through a dependency's Rust WebSocketClient provider, whose
+// server is an in-memory echo: messages both ways, the subprotocol, the
+// closing handshake, a failed connect, the receive buffer, and the close of a
+// connection when its scope ends.
+import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as bytes from "std/bytes"
+import * as text from "std/text"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+fn escape value: String -> String = "\"" + value + "\""
+
+fn closeText close: websocket.WebSocketClose -> String =
+  "close " + show (websocket.closeCode close) + " " + escape (websocket.closeReason close) + " " + show (websocket.closeWasClean close)
+
+fn bytesText value: bytes.Bytes -> String = "bytes " + show (bytes.toInts value)
+
+fn textText value: String -> String = "text " + escape value
+
+fn eventText event: websocket.WebSocketEvent -> String =
+  websocket.foldEvent textText bytesText closeText event
+
+fn capacityOf size: Int -> streams.BufferCapacity = match streams.bufferCapacity size {
+  Right value -> value
+  Left _ -> capacityOf 8
+}
+
+fn payload -> bytes.Bytes = match bytes.fromInts [0, 255, 7] {
+  Right value -> value
+  Left _ -> text.encodeUtf8 ""
+}
+
+fn failure error: websocket.WebSocketError -> String = "failed " + escape (websocket.errorMessage error)
+
+fn outcome result: Either<websocket.WebSocketError, Unit> -> String = match result {
+  Right _ -> "ok"
+  Left error -> failure error
+}
+
+effect fn collect label: String -> connection: websocket.WebSocketConnection -> Unit with Console = do {
+  result <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  match result {
+    Right events -> say (label + " events " + show (map eventText events))
+    Left error -> say (label + " " + failure error)
+  }
+}
+
+effect fn connectTo url: String -> protocols: Array<String> -> size: Int -> websocket.WebSocketConnection with { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError =
+  websocket.connect { url, protocols, receiveBuffer: capacityOf size }
+
+effect fn session label: String -> url: String -> Unit with Console, { webSocketClient: websocket.WebSocketClient } = do {
+  result <- effects.attempt (connectTo url [] 8)
+  match result {
+    Right connection -> say (label + " protocol " + escape (websocket.selectedProtocol connection))
+    Left error -> say (label + " connect " + failure error)
+  }
+}
+
+// After `closeConnection`, sends fail, a second close does nothing, and a
+// Stream ends with the server's answer to the close.
+effect fn closing -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo "ws://echo.test/closing" ["a.v1", "b.v2"] 8
+  say ("closing protocol " + escape (websocket.selectedProtocol connection))
+  websocket.sendText "雪" connection
+  websocket.sendBytes (payload ()) connection
+  websocket.closeConnection 4100 "done" connection
+  late <- effects.attempt (websocket.sendText "late" connection)
+  say ("closing send after close " + outcome late)
+  again <- effects.attempt (websocket.closeConnection 4200 "again" connection)
+  say ("closing close again " + outcome again)
+  collect "closing" connection
+}
+
+// Each `messages` Stream takes what arrives while it runs.
+effect fn echoes -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo "ws://echo.test/echoes" [] 8
+  websocket.sendText "1" connection
+  first <- websocket.messages connection |> streams.take 1 |> streams.runCollect
+  websocket.sendText "" connection
+  websocket.sendBytes (text.encodeUtf8 "") connection
+  second <- websocket.messages connection |> streams.take 2 |> streams.runCollect
+  say ("echoes " + show (map eventText first) + " " + show (map eventText second))
+  websocket.closeConnection 1000 "" connection
+  collect "echoes" connection
+}
+
+// Three messages arrive while nothing reads them; a buffer of one overflows.
+effect fn overflow -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo "ws://echo.test/overflow" [] 1
+  websocket.sendText "a" connection
+  websocket.sendText "b" connection
+  websocket.sendText "c" connection
+  collect "overflow" connection
+}
+
+// The connection closes with 1000 when its scope ends.
+effect fn scoped -> Unit with { webSocketClient: websocket.WebSocketClient } fails websocket.WebSocketError = do {
+  connection <- connectTo "ws://echo.test/scoped" [] 8
+  websocket.sendText "scoped" connection
+}
+
+effect fn attempted label: String -> result: Either<websocket.WebSocketError, Unit> -> Unit with Console =
+  match result {
+    Right _ -> effects.succeed ()
+    Left error -> say (label + " " + failure error)
+  }
+
+pub effect fn main -> Unit with Console, { webSocketClient: websocket.WebSocketClient } = do {
+  closingResult <- effects.attempt (closing ())
+  attempted "closing" closingResult
+  echoesResult <- effects.attempt (echoes ())
+  attempted "echoes" echoesResult
+  overflowResult <- effects.attempt (overflow ())
+  attempted "overflow" overflowResult
+  session "refused" "ws://other.test/"
+  session "invalid" "not a url"
+  scopedResult <- effects.attempt (effects.scoped (scoped ()))
+  attempted "scoped" scopedResult
+  say "done"
+}

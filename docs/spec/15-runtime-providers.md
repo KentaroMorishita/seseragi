@@ -898,13 +898,25 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、その操作が
   落ち着くまで待つ）
 - root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
-  `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）、`std/fs::FileSystem`、`std/time::TimeZones`
-  について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
+  `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）、`std/fs::FileSystem`、`std/time::TimeZones`、
+  `std/websocket::WebSocketClient`について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
-ほかのserviceのRust provider、subscriptionとresourceの呼び出しは、まだ実装していません。外部のChildProcesses
-providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
+ほかのserviceのRust providerと、入力を流し込むsubscriptionの呼び出しは、まだ実装していません。外部の
+ChildProcesses providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
+
+外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
+`protocol`で選ばれたsubprotocolを読みます。`sendText`と`sendBytes`は`send`、`closeConnection`とscopeの終わりの
+解放は`closeConnection`で、どちらも最初の一回だけがproviderへ届きます。close後の`sendText`と`sendBytes`は
+`WebSocketClosed`で失敗します。handleはclose後も残し、後から開いた`messages`のStreamも、providerが返す相手の
+closeで終わります。
+
+`messages`のStreamは、`receive`のsubscriptionです。subscriptionはStreamのscopeのresourceで、pullが取り消された
+ときや失敗したときもunsubscribeします。bridgeは、最初にreceive bufferより一つ多いdemandを渡し、値を一つ渡すたびに
+一つ足します。pullが待っていない間はbufferの数まで溜まり、待っているpullはもう一つ受け取ります。pullの始めに
+bufferより多い値が溜まっていれば、組み込みのhostと同じく`WebSocketBufferOverflow`でStreamが失敗します。取り消しの
+後に開いたconnectionは`closeConnection`で閉じます。サーバー側で受け入れたconnectionは、組み込みのhostのままです。
 
 外部のFileSystem providerでは、`std/fs`の関数を、TypeScriptの`std/fs`と同じくContractのoperationの組み合わせで
 実行します。たとえば`readBytes`は、`openRead`、空のbytesまでの`read`の繰り返し、`close`です。runtimeは、得た
@@ -1174,6 +1186,8 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 | `std/child-process::ChildProcessError` | 10章のconstructorと同じ`tag`。recordのpayloadは同じfield名の`Record`、`ChildInputAfterClose`の`value`は`Unit` |
 
 | `std/time::TimeZoneError` | `UnknownTimeZone`と`TimeZoneDatabaseUnavailable`の`value`は`String`。`TimeZoneDatabaseVersionMismatch`の`value`は`required`と`actual`の二つの`String`を持つ`Record` |
+| `std/websocket::WebSocketError` | 10章のconstructorと同じ`tag`。`value`はmessageの`String` |
+| `std/websocket::WebSocketEvent` | `TextMessage`の`value`は`String`、`BytesMessage`の`value`は`Bytes`、`RemoteClosed`の`value`は`code`（`Int`）、`reason`（`String`）、`wasClean`（`Bool`）の`Record`。`send`の`message`も同じcodecで、`TextMessage`か`BytesMessage`です |
 | `std/fs::FileError` | `FileAccessFailed`の`value`は、`operation`（ContractのFileSystemのoperation名）、`code`（`ENOENT`などのcode）、`message`の三つの`String`を持つ`Record` |
 
 `std/fs::ProviderFileMetadata`は、`fileType`（`regular-file`、`directory`、`symbolic-link`、`other`のどれかの
@@ -1182,6 +1196,9 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 `TemporaryHandle`は`Handle`です。`std/fs::ProviderDirectoryRead`は、終わりを表す`Unit`の`done`、または`entry`という
 `Variant`です。`entry`の`value`は、`name`（`String`）、`path`（`Path`）、`fileType`（`ProviderFileMetadata`と同じfile typeの
 `String`の`Just`、またはfile typeが分からないときの`Nothing`）の`Record`です。
+
+`std/websocket::ConnectRequest`は、`url`（`String`）、`protocols`（`String`の`Array`）、`receiveBuffer`（正の`Int`）の
+`Record`です。`ConnectionHandle`は`Handle`です。
 
 `std/time::TimeZone`は、`id`とtzdbの`version`の二つの`String`を持つ`Record`です。TypeScriptと同じく、zoneの規則は
 toolchainが同梱するdataから`id`で引くので、そのdataにない`id`はboundaryの違反です。

@@ -813,3 +813,41 @@ fn a_lent_handle_reaches_the_provider_as_the_same_token() {
         CallOutcome::Success(Value::Int(7))
     ));
 }
+
+#[test]
+fn the_waker_runs_for_queued_events_new_events_and_the_end() {
+    let kept: Arc<Mutex<Option<crate::Sink>>> = Arc::default();
+    let slot = Arc::clone(&kept);
+    let provider = Provider::new().subscription("events", move |_, sink| {
+        assert!(sink.next(Value::Int(1)));
+        *slot.lock().unwrap() = Some(sink);
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let subscription = start_subscription(&provider, "events", Value::Unit, 2)
+        .unwrap()
+        .unwrap();
+    let woken = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&woken);
+    subscription.set_waker(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    // The value sent while registering is already queued.
+    assert_eq!(woken.load(Ordering::SeqCst), 1);
+    let sink = kept.lock().unwrap().take().unwrap();
+    let sender = std::thread::spawn(move || {
+        assert!(sink.next(Value::Int(2)));
+        assert!(sink.complete());
+    });
+    sender.join().unwrap();
+    assert_eq!(woken.load(Ordering::SeqCst), 3);
+    assert!(matches!(
+        subscription.try_next(),
+        Some(Event::Next(Value::Int(1)))
+    ));
+    assert!(matches!(
+        subscription.try_next(),
+        Some(Event::Next(Value::Int(2)))
+    ));
+    assert!(matches!(subscription.try_next(), Some(Event::Complete)));
+    assert!(subscription.try_next().is_none());
+}

@@ -360,8 +360,22 @@ impl Subscription {
                     "the provider's demand callback panicked",
                     PanicCause::new(payload),
                 )));
-                self.state.ready.notify_all();
+                drop(inner);
+                self.state.notify();
             }
+        }
+    }
+
+    /// Runs `waker` from the provider's thread after each event arrives and
+    /// when the subscription ends, so a consumer that polls with
+    /// [`Subscription::try_next`] does not block. An event already queued
+    /// runs it once at once.
+    pub fn set_waker(&self, waker: impl Fn() + Send + Sync + 'static) {
+        let waker: crate::subscription::Waker = Arc::new(waker);
+        *self.state.waker.lock().unwrap() = Some(Arc::clone(&waker));
+        let queued = !self.state.inner.lock().unwrap().queue.is_empty();
+        if queued {
+            waker();
         }
     }
 
