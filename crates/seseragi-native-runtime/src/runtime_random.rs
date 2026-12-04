@@ -116,17 +116,7 @@ fn native_random_run(captures: &[V], context: &mut NativeContext) -> NativeOutco
             }))
         }
         ("std/random::randomBytes", [size]) => {
-            assert!(
-                size.tagged("std/random::RandomSize"),
-                "Rust ABI: expected RandomSize"
-            );
-            let V::Int(size) = size.payload() else {
-                panic!("Rust ABI: invalid RandomSize")
-            };
-            assert!(
-                (1..=1_048_576).contains(&size),
-                "Random byte size is outside the standard range"
-            );
+            let size = native_random_size(size);
             let mut random = context.random.borrow_mut();
             let mut bytes = vec![0; size as usize];
             for chunk in bytes.chunks_mut(8) {
@@ -152,6 +142,33 @@ fn native_random_run(captures: &[V], context: &mut NativeContext) -> NativeOutco
     }
 }
 
+static NATIVE_EXTERNAL_RANDOM: std::sync::OnceLock<NativeExternalStart> =
+    std::sync::OnceLock::new();
+
+/// Routes the `std/random` operations to an external provider (spec 15.58).
+/// A program calls it once, before `main` runs. The task receives the
+/// operation name, then its arguments: `randomBytes` passes the byte count
+/// as an `Int`, and `choose` passes its values as an array.
+pub fn native_use_external_random(start: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_RANDOM.set(start);
+}
+
+/// The byte count of a `RandomSize`.
+fn native_random_size(size: &V) -> i64 {
+    assert!(
+        size.tagged("std/random::RandomSize"),
+        "Rust ABI: expected RandomSize"
+    );
+    let V::Int(size) = size.payload() else {
+        panic!("Rust ABI: invalid RandomSize")
+    };
+    assert!(
+        (1..=1_048_576).contains(&size),
+        "Random byte size is outside the standard range"
+    );
+    size
+}
+
 pub fn native_random_operation(name: &str, mut arguments: Vec<V>) -> V {
     if name == "std/random::randomSize" {
         let [V::Int(size)] = arguments.as_slice() else {
@@ -165,6 +182,18 @@ pub fn native_random_operation(name: &str, mut arguments: Vec<V>) -> V {
         } else {
             native_right(V::adt("std/random::RandomSize", V::Int(size)))
         };
+    }
+    if let Some(start) = NATIVE_EXTERNAL_RANDOM.get() {
+        let arguments = match (name, arguments.as_slice()) {
+            ("std/random::randomBytes", [size]) => vec![V::Int(native_random_size(size))],
+            ("std/random::choose", [values]) => {
+                vec![V::Array(Shared::new(native_non_empty_values(values)))]
+            }
+            _ => arguments,
+        };
+        let mut captures = vec![V::text(name)];
+        captures.extend(arguments);
+        return native_external_effect(*start, captures);
     }
     arguments.insert(0, V::text(name));
     V::leaf(arguments, native_random_run)

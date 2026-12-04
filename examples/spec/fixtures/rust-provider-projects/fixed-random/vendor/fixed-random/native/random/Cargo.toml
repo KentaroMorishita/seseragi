@@ -1,0 +1,8 @@
+[package]
+name = "acceptance-fixed-random"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+seseragi-provider-abi = "1"

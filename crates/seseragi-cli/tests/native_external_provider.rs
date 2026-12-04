@@ -37,11 +37,15 @@ fn copy(from: &Path, to: &Path) {
 }
 
 fn fixture(root: &Path) -> PathBuf {
+    fixture_at(root, FIXTURE)
+}
+
+fn fixture_at(root: &Path, fixture: &str) -> PathBuf {
     let package = root.join("app");
     copy(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
-            .join(FIXTURE),
+            .join(fixture),
         &package,
     );
     package
@@ -182,14 +186,14 @@ fn a_rust_provider_of_another_service_is_not_called_yet() {
     let artifact = package.join("vendor/fixed-clock/providers/clock.json");
     let text = fs::read_to_string(&artifact)
         .unwrap()
-        .replace("\"std/clock::Clock\"", "\"std/random::Random\"");
+        .replace("\"std/clock::Clock\"", "\"std/fs::FileSystem\"");
     fs::write(&artifact, text).unwrap();
     lock(&package);
     let built = build(&package);
     assert_eq!(built.status.code(), Some(2), "{built:?}");
     let stderr = String::from_utf8_lossy(&built.stderr);
     assert!(
-        stderr.contains("SES-RUST-0001") && stderr.contains("std/random::Random"),
+        stderr.contains("SES-RUST-0001") && stderr.contains("std/fs::FileSystem"),
         "{stderr}"
     );
 }
@@ -512,4 +516,97 @@ fn vendored_crates_are_checked_before_cargo_runs() {
         assert!(stderr.contains("SES-K0206"), "{case}: {stderr}");
         assert!(!package.join("out").exists(), "{case}");
     }
+}
+
+const RANDOM_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/fixed-random";
+const RANDOM_PROVIDER: &str = "vendor/fixed-random/native/random";
+
+#[test]
+fn entropy_and_random_providers_run_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), RANDOM_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(
+        run(&package),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
+    for (service, provider) in [
+        ("std/entropy::Entropy", "acceptance/fixed-random#entropy"),
+        ("std/random::Random", "acceptance/fixed-random#random"),
+    ] {
+        let receipt = metadata["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|receipt| receipt["service"] == service)
+            .unwrap();
+        assert_eq!(receipt["provider"], provider);
+        assert_eq!(receipt["selection"], "explicit");
+    }
+}
+
+#[test]
+fn a_random_answer_outside_the_contract_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), RANDOM_FIXTURE);
+    let library = package.join(RANDOM_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "done(Value::Int(length as i64 - 1))",
+        "done(Value::Int(length as i64))",
+    );
+    assert!(text.contains("done(Value::Int(length as i64))"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("acceptance/fixed-random#random std/random::Random#chooseIndex (result)"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_random_int_outside_the_safe_range_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), RANDOM_FIXTURE);
+    let library = package.join(RANDOM_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace("done(Value::Int(42))", "done(Value::Int(i64::MAX))");
+    assert!(text.contains("i64::MAX"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("std/random::Random#nextInt (result): expected a safe-integer Int"),
+        "{stderr}"
+    );
+    assert!(!String::from_utf8_lossy(&run.stdout).contains("9223372036854775807"));
+}
+
+#[test]
+fn a_random_provider_without_a_used_operation_stops_before_main() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), RANDOM_FIXTURE);
+    let library = package.join(RANDOM_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        ".one_shot(\"nextBool\", |_, _| done(Value::Bool(true)))",
+        "",
+    );
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    assert!(run.stdout.is_empty(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("nextBool"), "{stderr}");
 }

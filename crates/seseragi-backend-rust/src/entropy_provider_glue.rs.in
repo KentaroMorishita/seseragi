@@ -1,0 +1,63 @@
+// External std/entropy::Entropy provider. `EntropyError` crosses the
+// boundary as a `Variant` without a payload (spec 15.57).
+mod __ssrg_external_entropy {
+    use super::__ssrg_provider_bridge::External;
+    use seseragi_native_runtime::{
+        native_use_external_entropy, NativeExit, NativeExternalTask, NativeOutcome, NativeWaker,
+        Shared, V,
+    };
+    use seseragi_provider_abi::{OperationKind, Value};
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/entropy::Entropy");
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[("secureBytes", OperationKind::OneShot)],
+            &["secureBytes"],
+        );
+        native_use_external_entropy(secure_bytes);
+    }
+
+    fn failure(value: Value) -> NativeOutcome {
+        match value {
+            Value::Variant { tag, value } if *value == Value::Unit => match tag.as_str() {
+                "EntropyUnavailable" => Err(NativeExit::failure(V::adt(
+                    "std/entropy::EntropyUnavailable",
+                    V::Unit,
+                ))),
+                "EntropyReadFailure" => Err(NativeExit::failure(V::adt(
+                    "std/entropy::EntropyReadFailure",
+                    V::Unit,
+                ))),
+                _ => Err(EXTERNAL.defect("secureBytes", "result", "invalid EntropyError")),
+            },
+            _ => Err(EXTERNAL.defect("secureBytes", "result", "invalid EntropyError")),
+        }
+    }
+
+    fn secure_bytes(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let [V::Int(size)] = captures else {
+            return Err(EXTERNAL.defect("secureBytes", "input", "expected a byte count"));
+        };
+        let size = *size;
+        EXTERNAL.start(
+            "secureBytes",
+            Value::Int(size),
+            Box::new(move |result| -> NativeOutcome {
+                match result {
+                    Ok(Value::Bytes(bytes)) if bytes.len() as i64 == size => {
+                        Ok(V::Bytes(Shared::new(bytes)))
+                    }
+                    Ok(_) => Err(EXTERNAL.defect(
+                        "secureBytes",
+                        "result",
+                        format!("expected {size} bytes"),
+                    )),
+                    Err(value) => failure(value),
+                }
+            }),
+            waker,
+        )
+    }
+}

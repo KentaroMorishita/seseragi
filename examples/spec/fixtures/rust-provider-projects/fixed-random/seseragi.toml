@@ -1,0 +1,15 @@
+[package]
+name = "acceptance/fixed-random-app"
+version = "0.0.0"
+language = ">=0.1.0 <0.2.0"
+
+[run]
+entry = "main"
+target = "process"
+
+[dependencies]
+random = { package = "acceptance/fixed-random", path = "vendor/fixed-random" }
+
+[providers]
+"std/entropy::Entropy" = "acceptance/fixed-random#entropy"
+"std/random::Random" = "acceptance/fixed-random#random"

@@ -15,6 +15,8 @@ pub const NATIVE_CLOCK_SLEEP_PROVIDER: &str = "seseragi/runtime-native#clock-sle
 pub const NATIVE_CLOCK_PROVIDER: &str = "seseragi/runtime-native#clock";
 const CONTRACT: &str =
     include_str!("../../../examples/spec/artifacts/provider-contract-schema-1/clock/contract.json");
+pub const ENTROPY_SERVICE: &str = "std/entropy::Entropy";
+pub const RANDOM_SERVICE: &str = "std/random::Random";
 pub(crate) const SLEEP: &str = "std/clock::Clock#sleep";
 const NOW: &str = "std/clock::Clock#now";
 
@@ -68,6 +70,10 @@ pub struct RustTargetOptions {
     pub process: crate::NativeProcessOptions,
     pub clock_provider: Option<NativeClockProvider>,
     pub clock_selection_origin: NativeProviderSelectionOrigin,
+    /// External providers of `std/entropy::Entropy` and
+    /// `std/random::Random`, keyed by service; the others use the built-in
+    /// hosts.
+    pub external_providers: std::collections::BTreeMap<String, NativeExternalProvider>,
     /// Original files keyed by Core module identity, including dependencies.
     pub sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
 }
@@ -161,12 +167,39 @@ pub(crate) fn receipt(
 /// their Rust named codec, a record of `seconds` and `nanoseconds` (spec
 /// 15.57).
 pub(crate) fn external_glue(external: &NativeExternalProvider, used: &[&str]) -> String {
+    fill(include_str!("clock_provider_glue.rs.in"), external, used)
+}
+
+/// The calls through the ABI bridge that every external provider's glue
+/// uses; emitted once.
+pub(crate) const BRIDGE_GLUE: &str = include_str!("provider_bridge_glue.rs.in");
+
+/// The glue of an external `std/entropy::Entropy` or `std/random::Random`
+/// provider. `random_operations` names the Random operations the program
+/// uses.
+pub(crate) fn external_service_glue(
+    service: &str,
+    external: &NativeExternalProvider,
+    random_operations: &[&str],
+) -> String {
+    if service == ENTROPY_SERVICE {
+        fill(include_str!("entropy_provider_glue.rs.in"), external, &[])
+    } else {
+        fill(
+            include_str!("random_provider_glue.rs.in"),
+            external,
+            random_operations,
+        )
+    }
+}
+
+fn fill(template: &str, external: &NativeExternalProvider, used: &[&str]) -> String {
     let used = used
         .iter()
         .map(|operation| format!("{operation:?}"))
         .collect::<Vec<_>>()
         .join(", ");
-    include_str!("clock_provider_glue.rs.in")
+    template
         .replace("__SSRG_IDENTITY__", &format!("{:?}", external.identity))
         .replace("__SSRG_CRATE__", &external.crate_name)
         .replace("__SSRG_EXPORT__", &external.export)
