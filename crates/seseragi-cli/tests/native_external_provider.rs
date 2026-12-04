@@ -571,6 +571,28 @@ fn a_random_answer_outside_the_contract_is_a_defect() {
 }
 
 #[test]
+fn a_random_int_outside_the_safe_range_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), RANDOM_FIXTURE);
+    let library = package.join(RANDOM_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace("done(Value::Int(42))", "done(Value::Int(i64::MAX))");
+    assert!(text.contains("i64::MAX"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("std/random::Random#nextInt (result): expected a safe-integer Int"),
+        "{stderr}"
+    );
+    assert!(!String::from_utf8_lossy(&run.stdout).contains("9223372036854775807"));
+}
+
+#[test]
 fn a_random_provider_without_a_used_operation_stops_before_main() {
     let scratch = tempfile::tempdir().unwrap();
     let package = fixture_at(scratch.path(), RANDOM_FIXTURE);

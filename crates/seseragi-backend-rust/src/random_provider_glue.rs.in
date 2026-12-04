@@ -55,15 +55,15 @@ mod __ssrg_external_random {
             ))),
             ("EmptyRandomIntRange", Value::Record(fields)) => match (
                 fields.len(),
-                fields.get("lower"),
-                fields.get("upperExclusive"),
+                fields.get("lower").and_then(Value::as_int),
+                fields.get("upperExclusive").and_then(Value::as_int),
             ) {
-                (2, Some(Value::Int(lower)), Some(Value::Int(upper))) => {
+                (2, Some(lower), Some(upper)) => {
                     Err(NativeExit::failure(V::adt(
                         "std/random::EmptyRandomIntRange",
                         V::Record(Shared::new(BTreeMap::from([
-                            ("lower".into(), V::Int(*lower)),
-                            ("upperExclusive".into(), V::Int(*upper)),
+                            ("lower".into(), V::Int(lower)),
+                            ("upperExclusive".into(), V::Int(upper)),
                         ]))),
                     )))
                 }
@@ -107,9 +107,11 @@ mod __ssrg_external_random {
                 Value::Bool(value) => Ok(V::Bool(value)),
                 _ => Err(invalid("nextBool", "a Bool")),
             }),
-            ("std/random::nextInt", [V::Unit]) => start("nextInt", Value::Unit, waker, |value| match value {
-                Value::Int(value) => Ok(V::Int(value)),
-                _ => Err(invalid("nextInt", "an Int")),
+            // `Value::Int` is constructible outside the safe-integer range,
+            // so every Int from the provider is checked (spec 15.57).
+            ("std/random::nextInt", [V::Unit]) => start("nextInt", Value::Unit, waker, |value| match value.as_int() {
+                Some(value) => Ok(V::Int(value)),
+                None => Err(invalid("nextInt", "a safe-integer Int")),
             }),
             ("std/random::unitFloat", [V::Unit]) => start("unitFloat", Value::Unit, waker, |value| match value {
                 Value::Float(value) if (0.0..1.0).contains(&value) => Ok(V::Float(value)),
@@ -121,8 +123,8 @@ mod __ssrg_external_random {
                     "intBetween",
                     Value::record([("lower", Value::Int(lower)), ("upperExclusive", Value::Int(upper))]),
                     waker,
-                    move |value| match value {
-                        Value::Int(value) if lower <= value && value < upper => Ok(V::Int(value)),
+                    move |value| match value.as_int() {
+                        Some(value) if lower <= value && value < upper => Ok(V::Int(value)),
                         _ => Err(invalid("intBetween", "an Int in the range")),
                     },
                 )
