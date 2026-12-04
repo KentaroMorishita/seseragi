@@ -4,6 +4,8 @@ closing close again ok
 closing events [close 4100 "done" True]
 echoes [text "1"] [text "", bytes []] [text of 131072 bytes]
 echoes events [close 1000 "" True]
+cancelled first timed out
+cancelled then [text "again"]
 /empty-close events [close 1005 "" True]
 /empty-close send failed "WebSocket is not open"
 /empty-close close ok
