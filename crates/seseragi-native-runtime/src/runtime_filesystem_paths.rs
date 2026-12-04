@@ -29,6 +29,19 @@ pub fn native_path_external_handle(resource: &V) -> Option<u64> {
     resource.get().1.get()
 }
 
+/// Records the path of an external provider's temporary on its resource.
+pub fn native_path_set_external_temporary_path(resource: &V, path: &str) {
+    let V::PathResource(resource) = resource else {
+        panic!("Rust ABI: expected filesystem resource")
+    };
+    if let NativePathHandle::Temporary(handle) = &resource.get().0 {
+        handle
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .external_path = Some(path.to_owned());
+    }
+}
+
 /// Binds or clears the external provider's handle of a path resource.
 pub fn native_path_set_external_handle(resource: &V, handle: Option<u64>) {
     let V::PathResource(resource) = resource else {
@@ -46,6 +59,9 @@ type NativeTemporaryHandle = std::sync::Arc<std::sync::Mutex<NativeTemporaryStat
 struct NativeTemporaryState {
     resource: Option<NativeTemporary>,
     cleanup: Option<Result<(), std::io::Error>>,
+    /// The path of an external provider's temporary, for its cleanup's
+    /// failure; the host never removes it.
+    external_path: Option<String>,
 }
 #[derive(Clone)]
 struct NativeTemporary {
@@ -684,17 +700,15 @@ fn native_with_temporary(prefix: V, use_path: V, file: bool) -> V {
                     let NativePathHandle::Temporary(handle) = &handle.get().0 else {
                         unreachable!()
                     };
-                    let path = handle
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .resource
-                        .as_ref()
-                        .map_or_else(
-                            || native_path("."),
-                            |resource| {
-                                native_path(&resource.path.to_string_lossy().replace('\\', "/"))
-                            },
-                        );
+                    let state = handle.lock().unwrap_or_else(|error| error.into_inner());
+                    let path = match (&state.resource, &state.external_path) {
+                        (Some(resource), _) => {
+                            native_path(&resource.path.to_string_lossy().replace('\\', "/"))
+                        }
+                        (None, Some(path)) => native_path(path),
+                        (None, None) => native_path("."),
+                    };
+                    drop(state);
                     V::effect(
                         Instruction::Recover,
                         vec![

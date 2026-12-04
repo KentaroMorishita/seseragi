@@ -7,7 +7,8 @@ mod __ssrg_external_filesystem {
     use seseragi_native_runtime::{
         native_file_external_handle, native_file_set_external_handle,
         native_filesystem_directory_step, native_filesystem_provider_error, native_path,
-        native_path_external_handle, native_path_set_external_handle, native_filesystem_provider_metadata,
+        native_path_external_handle, native_path_set_external_handle,
+        native_path_set_external_temporary_path, native_filesystem_provider_metadata,
         native_filesystem_provider_path, native_filesystem_text, native_filesystem_write_mode,
         native_path_from_provider, native_path_to_provider, native_text,
         native_use_external_filesystem, NativeExit, NativeExternalTask, NativeOutcome, NativeWaker,
@@ -122,7 +123,7 @@ mod __ssrg_external_filesystem {
             Blocking::Cancelled(late) => {
                 // A resource that succeeded after cancellation is released.
                 for handle in late {
-                    release(handle, flight);
+                    release(handle, release_operation(operation), flight);
                 }
                 Err(Done::Cancelled)
             }
@@ -131,9 +132,20 @@ mod __ssrg_external_filesystem {
     }
 
     /// Releases a file handle; its own failure is not the caller's outcome.
-    fn release(handle: HandleToken, flight: &Flight) {
+    /// The Contract's release of the resource an operation acquires.
+    fn release_operation(acquire: &str) -> &'static str {
+        match acquire {
+            "openDirectory" => "closeDirectory",
+            "createTemporary" => "cleanupTemporary",
+            _ => "close",
+        }
+    }
+
+    /// Releases a handle with its resource's release; its own failure is not
+    /// the caller's outcome.
+    fn release(handle: HandleToken, operation: &'static str, flight: &Flight) {
         if let Blocking::Defect(message) =
-            EXTERNAL.call_blocking("close", Value::Handle(lend(&handle)), flight, true)
+            EXTERNAL.call_blocking(operation, Value::Handle(lend(&handle)), flight, true)
         {
             eprintln!("native provider: {message}");
         }
@@ -151,7 +163,7 @@ mod __ssrg_external_filesystem {
                 Blocking::Defect(message) => Done::Defect(message),
             },
             Err(done) => {
-                release(handle, flight);
+                release(handle, "close", flight);
                 done
             }
         }
@@ -549,6 +561,11 @@ mod __ssrg_external_filesystem {
                     }
                     Done::Temporary(token, path) => {
                         native_path_set_external_handle(&resource, Some(bind(token)));
+                        // The cleanup's failure names the temporary path, as
+                        // with the built-in host.
+                        if let Done::Path(text) = path.as_ref() {
+                            native_path_set_external_temporary_path(&resource, text);
+                        }
                         finish(*path)
                     }
                     done => finish(done),

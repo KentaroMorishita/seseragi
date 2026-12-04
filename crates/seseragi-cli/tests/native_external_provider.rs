@@ -816,3 +816,66 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
         "{stderr}"
     );
 }
+
+#[test]
+fn late_directory_handles_and_temporary_cleanup_failures_keep_their_resources() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    let library = package.join(FS_PROVIDER).join("src/lib.rs");
+    // Opening `data` takes long, and cleaning up a temporary fails.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            if !listed.lock().unwrap().contains(&path) {",
+            "            if path == \"data\" {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            if !listed.lock().unwrap().contains(&path) {",
+        )
+        .replace(
+            "                    eprintln!(\"memory-fs: cleaned {path}\");\n                    done(Value::Unit)",
+            "                    eprintln!(\"memory-fs: cleaned {path}\");\n                    fail(\"cleanupTemporary\", \"EACCES\")",
+        );
+    assert!(text.contains("from_millis(300)") && text.contains("\"EACCES\""));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as time from "std/time"
+import * as streams from "std/stream"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails String = do {
+  data <- paths.parse "data" |> effects.fromEither |> effects.mapError show
+  listed <- effects.timeout (millis 20) (streams.runCollect (fs.list data) |> effects.mapError show)
+  println (match listed { Just _ -> "listed"; Nothing -> "list timed out" }) |> effects.mapError show
+  cleaned <- effects.attempt (fs.withTemporaryFile "note" (\file: paths.Path -> effects.succeed (paths.render file)) |> effects.mapError show)
+  println (match cleaned { Left error -> error; Right path -> path }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(stdout.starts_with("list timed out\n"), "{stdout}");
+    // The cleanup failure names the temporary, not `.`.
+    assert!(
+        stdout.contains("operation: RemovePath, path: \"tmp/note-file\""),
+        "{stdout}"
+    );
+    // The directory that opened after the timeout was released with
+    // closeDirectory, not close.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-fs: closed directory data"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("defect"), "{stderr}");
+}

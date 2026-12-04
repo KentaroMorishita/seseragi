@@ -4,7 +4,7 @@
 
 ### Added
 
-- An external Rust `std/fs::FileSystem` provider now also runs `list`, `withTemporaryDirectory`, and `withTemporaryFile` in native programs, so it runs every `std/fs` function. As for `readChunks`, the resource, stream, and cleanup composition stays the built-in host's, and only the directory steps (`openDirectory`, `readDirectory`, `closeDirectory`) and the temporary steps (`createTemporary`, `temporaryPath`, `cleanupTemporary`) go to the provider. `ProviderDirectoryRead` crosses as a `done` or `entry` `Variant` (spec 15.57). A temporary's handle is bound to its resource before its path is read, so `cleanupTemporary` runs even when `temporaryPath` fails.
+- An external Rust `std/fs::FileSystem` provider now also runs `list`, `withTemporaryDirectory`, and `withTemporaryFile` in native programs, so it runs every `std/fs` function. As for `readChunks`, the resource, stream, and cleanup composition stays the built-in host's, and only the directory steps (`openDirectory`, `readDirectory`, `closeDirectory`) and the temporary steps (`createTemporary`, `temporaryPath`, `cleanupTemporary`) go to the provider. `ProviderDirectoryRead` crosses as a `done` or `entry` `Variant` (spec 15.57). A temporary's handle is bound to its resource before its path is read, so `cleanupTemporary` runs even when `temporaryPath` fails, and a cleanup failure names the temporary's path as with the built-in host. A directory or temporary that the provider opens after its acquisition was cancelled is released with `closeDirectory` or `cleanupTemporary`.
 
 ## [0.62.72] - 2026-12-04
 
