@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.69] - 2026-12-04
+
+### Added
+
+- Native programs can call `runCaptured` and `runInherited` of a Rust `std/child-process::ChildProcesses` provider of the root package's direct dependency (spec 15.57, 15.58). The command crosses as the `CommandRequest` record (executable, arguments, directory, environment, termination grace, output buffer), `Path` as its portable text checked like `std/path::parse` on return, and `ChildExitStatus`, `ChildProcessError`, `Executable`, `ChildOutputChannel` and `ProcessSignal` as a `Variant` per constructor. A value outside these codecs is a provider-boundary defect. A program that selects an external ChildProcesses provider and uses `runStreaming` stops at build with `SES-RUST-0001`, since subscriptions do not cross the native ABI yet.
+
 ## [0.62.68] - 2026-12-04
 
 ### Added

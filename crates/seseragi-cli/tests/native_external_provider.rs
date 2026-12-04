@@ -610,3 +610,79 @@ fn a_random_provider_without_a_used_operation_stops_before_main() {
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(stderr.contains("nextBool"), "{stderr}");
 }
+
+const CHILD_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/fixed-child-process";
+const CHILD_PROVIDER: &str = "vendor/fixed-child/native/child";
+
+#[test]
+fn a_child_processes_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(
+        run(&package),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
+    let receipt = metadata["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|receipt| receipt["service"] == "std/child-process::ChildProcesses")
+        .unwrap();
+    assert_eq!(
+        receipt["provider"],
+        "acceptance/fixed-child#child-processes"
+    );
+}
+
+#[test]
+fn an_invalid_path_from_a_child_processes_provider_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    let library = package.join(CHILD_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "(\"executable\", executable(command)),",
+        "(\"executable\", Value::variant(\"ExecutablePath\", Value::String(\"bad\\\\path\".into()))),",
+    );
+    assert!(text.contains("bad\\\\path"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains(
+            "std/child-process::ChildProcesses#runCaptured (result): invalid portable path"
+        ),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn run_streaming_through_an_external_provider_is_rejected_at_build() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    let main = package.join("src/main.ssrg");
+    let source = fs::read_to_string(&main).unwrap()
+        + "\nfn noInput -> streams.Stream<{}, Never, children.ChildInput> = streams.fromArray []\nfn streamed command: children.Command -> streams.Stream<{childProcesses: ChildProcesses}, Either<Never, children.ChildProcessError>, children.ChildEvent> = children.runStreaming (noInput ()) command\n";
+    fs::write(
+        &main,
+        source.replace(
+            "import * as time from \"std/time\"",
+            "import * as time from \"std/time\"\nimport * as streams from \"std/stream\"",
+        ),
+    )
+    .unwrap();
+    lock(&package);
+    let built = build(&package);
+    assert_eq!(built.status.code(), Some(2), "{built:?}");
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert!(
+        stderr.contains("SES-RUST-0001") && stderr.contains("runStreaming"),
+        "{stderr}"
+    );
+}

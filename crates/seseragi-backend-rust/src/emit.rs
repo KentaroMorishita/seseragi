@@ -352,23 +352,29 @@ fn emit_body(
                 process_startup.push_str("__ssrg_external_clock::register(); ");
             }
         }
-        for (service, capability) in [
-            (crate::ENTROPY_SERVICE, "entropy"),
-            (crate::RANDOM_SERVICE, "random"),
+        for (service, capability, module) in [
+            (crate::ENTROPY_SERVICE, "entropy", "entropy"),
+            (crate::RANDOM_SERVICE, "random", "random"),
+            (
+                crate::CHILD_PROCESSES_SERVICE,
+                "child-process",
+                "child_processes",
+            ),
         ] {
             if let Some(external) = backend.options.external_providers.get(service) {
                 if backend.capabilities.contains(capability) {
+                    let used = backend
+                        .provider_operations
+                        .get(service)
+                        .map(|operations| operations.iter().copied().collect::<Vec<_>>())
+                        .unwrap_or_default();
+                    if used.contains(&"runStreaming") {
+                        return Err(format!("SES-RUST-0001: native programs do not call `runStreaming` of an external {service} provider yet; {} is selected", external.identity).into());
+                    }
                     glue.push(crate::clock_provider::external_service_glue(
-                        service,
-                        external,
-                        &backend
-                            .random_operations
-                            .iter()
-                            .copied()
-                            .collect::<Vec<_>>(),
+                        service, external, &used,
                     ));
-                    process_startup
-                        .push_str(&format!("__ssrg_external_{capability}::register(); "));
+                    process_startup.push_str(&format!("__ssrg_external_{module}::register(); "));
                 }
             }
         }
@@ -505,9 +511,9 @@ struct Backend<'a> {
     effect_tail_calls: BTreeSet<usize>,
     closed_dictionary_sites: usize,
     capabilities: BTreeSet<String>,
-    /// The `std/random::Random` Contract operations the program calls, for
-    /// an external provider's registration check.
-    random_operations: BTreeSet<&'static str>,
+    /// The Contract operations the program calls, by service, for an
+    /// external provider's registration check.
+    provider_operations: BTreeMap<&'static str, BTreeSet<&'static str>>,
     options: &'a crate::RustTargetOptions,
     clock_origins: Vec<seseragi_lowering::SourceSpan>,
     diagnostics: Option<Vec<RustBackendError>>,
@@ -559,7 +565,7 @@ impl<'a> Backend<'a> {
             effect_tail_calls: BTreeSet::new(),
             closed_dictionary_sites: 0,
             capabilities: BTreeSet::new(),
-            random_operations: BTreeSet::new(),
+            provider_operations: BTreeMap::new(),
         }
     }
 

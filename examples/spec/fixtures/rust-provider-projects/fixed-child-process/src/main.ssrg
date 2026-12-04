@@ -1,0 +1,53 @@
+import * as children from "std/child-process"
+import { ChildProcesses } from "std/child-process"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as text from "std/text"
+import * as time from "std/time"
+
+effect fn say line: String -> Unit with Console fails String =
+  println line |> effects.mapError show
+
+effect fn named executable: String -> children.Command with childProcesses: ChildProcesses fails String =
+  children.command (children.SearchPath executable) |> effects.fromEither |> effects.mapError show
+
+effect fn captured command: children.Command -> String with childProcesses: ChildProcesses = {
+  let attempt: Effect<{childProcesses: ChildProcesses}, String, String> = do {
+    limit <- children.captureLimit 64 |> effects.fromEither |> effects.mapError show
+    result <- children.runCaptured limit (text.encodeUtf8 "hello") command |> effects.mapError show
+    effects.succeed (show result.status + " " + text.decodeUtf8Lossy result.stdout)
+  }
+  effects.recover failed attempt
+}
+
+effect fn failed error: String -> String with childProcesses: ChildProcesses =
+  effects.succeed ("Left " + error)
+
+pub effect fn main -> Unit with Console, childProcesses: ChildProcesses fails String = do {
+  base <- named "tool"
+  withArguments <- children.addArguments ["a", "b c"] base |> effects.fromEither |> effects.mapError show
+  withEnvironment <- children.setEnvironment "MODE" "fast" withArguments |> effects.fromEither |> effects.mapError show
+  withoutHome <- children.unsetEnvironment "HOME" withEnvironment |> effects.fromEither |> effects.mapError show
+  directory <- paths.parse "work/dir" |> effects.fromEither |> effects.mapError show
+  let configured = children.terminationGrace (time.zeroDuration ()) (children.inDirectory directory (children.clearEnvironment withoutHome))
+  first <- captured configured
+  say first
+  plain <- named "plain"
+  second <- captured plain
+  say second
+  executable <- paths.parse "/opt/missing" |> effects.fromEither |> effects.mapError show
+  missingPath <- children.command (children.ExecutablePath executable) |> effects.fromEither |> effects.mapError show
+  missingName <- named "missing"
+  third <- captured missingName
+  say third
+  noisy <- named "noisy"
+  fourth <- captured noisy
+  say fourth
+  exited <- children.runInherited plain |> effects.mapError show
+  say (show exited)
+  stop <- named "stop"
+  signaled <- children.runInherited stop |> effects.mapError show
+  say (show signaled)
+  pathResult <- captured missingPath
+  say pathResult
+}

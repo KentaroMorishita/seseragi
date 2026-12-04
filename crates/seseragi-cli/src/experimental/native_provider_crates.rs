@@ -15,6 +15,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/clock::Clock",
     "std/entropy::Entropy",
     "std/random::Random",
+    "std/child-process::ChildProcesses",
 ];
 
 /// A direct dependency's Rust provider.

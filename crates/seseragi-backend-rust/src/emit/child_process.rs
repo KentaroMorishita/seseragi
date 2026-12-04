@@ -211,6 +211,18 @@ impl Backend<'_> {
         }
         self.capabilities
             .extend(["child-process".into(), "effect-sync".into()]);
+        // The Contract operation an external provider runs for it.
+        if let Some(operation) = match name {
+            "std/child-process::runCaptured" => Some("runCaptured"),
+            "std/child-process::runInherited" => Some("runInherited"),
+            "std/child-process::runStreaming" => Some("runStreaming"),
+            _ => None,
+        } {
+            self.provider_operations
+                .entry(crate::CHILD_PROCESSES_SERVICE)
+                .or_default()
+                .insert(operation);
+        }
         let names: Vec<_> = (0..arity)
             .map(|i| format!("\0child_argument_{i}"))
             .collect();

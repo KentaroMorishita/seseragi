@@ -9,6 +9,18 @@ pub fn native_text(value: &V) -> &str {
 pub fn native_path(text: &str) -> V {
     V::adt("std/path::Path", V::text(text))
 }
+/// The `Path` a provider returns as text (spec 15.57): the same validation
+/// as `std/path::parse`.
+pub fn native_path_from_provider(text: &str) -> Result<V, String> {
+    match native_path_validation(text) {
+        Some(error) => Err(format!("invalid portable path: {}", error.render())),
+        None => Ok(native_path(text)),
+    }
+}
+/// The text a provider receives for a `Path`.
+pub fn native_path_to_provider(value: &V) -> String {
+    native_path_text(value).to_owned()
+}
 fn native_path_text(value: &V) -> &str {
     let V::Adt(path) = value else {
         panic!("Rust ABI: expected Path")
