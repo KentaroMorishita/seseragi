@@ -910,7 +910,9 @@ providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbui
 handleを、後のoperationの入力でproviderへ貸し出し（15.59）、失敗や取り消しの後も`close`まで済ませます。取り消しの
 後に成功したresourceも`close`します。providerの`FileError`の`code`は、組み込みのhostと同じ規則で`FileSystemError`の
 `kind`になります。今は`exists`、`metadata`、`symlinkMetadata`、`canonicalize`、`readBytes`、`readTextUtf8`、
-`writeBytes`、`writeTextUtf8`を実行し、ほかの`std/fs`の関数を使うprogramは`SES-RUST-0001`でbuildを止めます。
+`writeBytes`、`writeTextUtf8`、`createDirectory`、`createDirectories`、`removeFile`、`removeDirectory`、`move`、
+`writeAtomic`を実行し、`list`、`readChunks`、`writeChunks`、`withTemporaryDirectory`、`withTemporaryFile`を使う
+programは`SES-RUST-0001`でbuildを止めます。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。

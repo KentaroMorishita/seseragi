@@ -8,3 +8,12 @@ Right first!
 Right True
 Right FileMetadata { fileType: RegularFile, sizeBytes: 17, modified: Just, created: Nothing }
 Right /memory/data/./hello.txt
+Right ()
+Left FileSystemError { operation: CreateDirectory, path: "data", otherPath: Nothing, kind: FileAlreadyExists }
+Right ()
+Right ()
+Left FileSystemError { operation: MovePath, path: "out/saved.txt", otherPath: Just "out/moved.txt", kind: FileNotFound }
+Right atomic
+Left FileSystemError { operation: RemovePath, path: "data", otherPath: Nothing, kind: DirectoryNotEmpty }
+Right ()
+Left FileSystemError { operation: RemovePath, path: "out/moved.txt", otherPath: Nothing, kind: FileNotFound }

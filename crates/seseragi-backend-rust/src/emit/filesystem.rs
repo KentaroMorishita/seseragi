@@ -422,12 +422,12 @@ impl Backend<'_> {
             "std/fs::writeChunks" => &["std/fs::writeChunks"],
             "std/fs::withTemporaryDirectory" => &["std/fs::withTemporaryDirectory"],
             "std/fs::withTemporaryFile" => &["std/fs::withTemporaryFile"],
-            "std/fs::createDirectory" => &["std/fs::createDirectory"],
-            "std/fs::createDirectories" => &["std/fs::createDirectories"],
-            "std/fs::removeFile" => &["std/fs::removeFile"],
-            "std/fs::removeDirectory" => &["std/fs::removeDirectory"],
-            "std/fs::move" => &["std/fs::move"],
-            "std/fs::writeAtomic" => &["std/fs::writeAtomic"],
+            "std/fs::createDirectory" => &["createDirectory"],
+            "std/fs::createDirectories" => &["createDirectories"],
+            "std/fs::removeFile" => &["removeFile"],
+            "std/fs::removeDirectory" => &["removeDirectory"],
+            "std/fs::move" => &["move"],
+            "std/fs::writeAtomic" => &["writeAtomic"],
             _ => &[],
         };
         if !operations.is_empty() {

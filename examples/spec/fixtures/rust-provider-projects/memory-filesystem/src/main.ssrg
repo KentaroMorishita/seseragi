@@ -44,4 +44,26 @@ pub effect fn main -> Unit with Console, fileSystem: FileSystem fails String = d
   say info
   canonical <- reported (fs.canonicalize hello |> map paths.render |> effects.mapError show)
   say canonical
+  nested <- path "out/a/b"
+  madeAll <- reported (fs.createDirectories nested |> effects.mapError show)
+  say madeAll
+  data <- path "data"
+  madeAgain <- reported (fs.createDirectory data |> effects.mapError show)
+  say madeAgain
+  saved <- path "out/saved.txt"
+  atomic <- reported (fs.writeAtomic (text.encodeUtf8 "atomic") saved |> effects.mapError show)
+  say atomic
+  moved <- path "out/moved.txt"
+  movedOnce <- reported (fs.move moved saved |> effects.mapError show)
+  say movedOnce
+  movedTwice <- reported (fs.move moved saved |> effects.mapError show)
+  say movedTwice
+  movedText <- reported (fs.readTextUtf8 moved |> effects.mapError show)
+  say movedText
+  notEmpty <- reported (fs.removeDirectory data |> effects.mapError show)
+  say notEmpty
+  removed <- reported (fs.removeFile moved |> effects.mapError show)
+  say removed
+  removedAgain <- reported (fs.removeFile moved |> effects.mapError show)
+  say removedAgain
 }
