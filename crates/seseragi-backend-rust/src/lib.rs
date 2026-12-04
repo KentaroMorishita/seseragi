@@ -12,7 +12,7 @@ pub use clock_provider::{
     NativeClockProvider, NativeExternalProvider, NativeProviderReceipt,
     NativeProviderSelectionOrigin, RustTargetOptions, CHILD_PROCESSES_SERVICE, ENTROPY_SERVICE,
     FILESYSTEM_SERVICE, NATIVE_CLOCK_PROVIDER, NATIVE_CLOCK_SLEEP_PROVIDER, NATIVE_PROCESS_TARGET,
-    RANDOM_SERVICE, RUST_ABI_MAJOR, RUST_BACKEND_FAMILY,
+    RANDOM_SERVICE, RUST_ABI_MAJOR, RUST_BACKEND_FAMILY, TIMEZONES_SERVICE,
 };
 pub use program_wasm::{
     emit_program_wasm, emit_program_wasm_with_options, emit_program_wasm_with_sources,

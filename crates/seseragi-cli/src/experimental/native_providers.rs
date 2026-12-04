@@ -309,7 +309,7 @@ pub(crate) fn target_options(
     let clock_provider = provider
         .map(|identity| explicit.clock_provider(identity))
         .transpose()?;
-    // Entropy, Random, ChildProcesses, and FileSystem use their built-in hosts unless resolution or an
+    // Entropy, Random, ChildProcesses, FileSystem, and TimeZones use their built-in hosts unless resolution or an
     // explicit selection names a dependency's Rust provider.
     let mut external_providers = BTreeMap::new();
     for service in [
@@ -317,6 +317,7 @@ pub(crate) fn target_options(
         seseragi_backend_rust::RANDOM_SERVICE,
         seseragi_backend_rust::CHILD_PROCESSES_SERVICE,
         seseragi_backend_rust::FILESYSTEM_SERVICE,
+        seseragi_backend_rust::TIMEZONES_SERVICE,
     ] {
         let resolved = match resolution {
             Some(Ok(resolution)) => resolution

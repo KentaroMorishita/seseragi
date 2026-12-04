@@ -17,6 +17,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/random::Random",
     "std/child-process::ChildProcesses",
     "std/fs::FileSystem",
+    "std/time::TimeZones",
 ];
 
 /// A direct dependency's Rust provider.

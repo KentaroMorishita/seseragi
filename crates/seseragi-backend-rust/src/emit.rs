@@ -361,6 +361,7 @@ fn emit_body(
                 "child_processes",
             ),
             (crate::FILESYSTEM_SERVICE, "filesystem-async", "filesystem"),
+            (crate::TIMEZONES_SERVICE, "time-zones", "timezones"),
         ] {
             if let Some(external) = backend.options.external_providers.get(service) {
                 if backend.capabilities.contains(capability) {
