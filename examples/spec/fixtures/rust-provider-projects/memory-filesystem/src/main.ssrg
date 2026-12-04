@@ -1,0 +1,47 @@
+import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as text from "std/text"
+import * as bytes from "std/bytes"
+
+effect fn say line: String -> Unit with Console fails String =
+  println line |> effects.mapError show
+
+effect fn path text: String -> paths.Path with fileSystem: FileSystem fails String =
+  paths.parse text |> effects.fromEither |> effects.mapError show
+
+effect fn reported<A> action: Effect<{fileSystem: FileSystem}, String, A> -> String with fileSystem: FileSystem where Show<A> = {
+  let shown: Effect<{fileSystem: FileSystem}, String, String> = action |> map (\value: A -> "Right " + show value)
+  effects.recover failed shown
+}
+
+effect fn failed error: String -> String with fileSystem: FileSystem =
+  effects.succeed ("Left " + error)
+
+pub effect fn main -> Unit with Console, fileSystem: FileSystem fails String = do {
+  hello <- path "data/./hello.txt"
+  text <- reported (fs.readTextUtf8 hello |> effects.mapError show)
+  say text
+  missing <- path "data/missing.txt"
+  absent <- reported (fs.readBytes missing |> map bytes.length |> effects.mapError show)
+  say absent
+  latin <- path "data/latin1.bin"
+  invalid <- reported (fs.readTextUtf8 latin |> effects.mapError show)
+  say invalid
+  out <- path "out/note.txt"
+  written <- reported (fs.writeTextUtf8 fs.Replace "first" out |> effects.mapError show)
+  say written
+  appended <- reported (fs.writeBytes fs.Append (text.encodeUtf8 "!") out |> effects.mapError show)
+  say appended
+  again <- reported (fs.writeTextUtf8 fs.CreateNew "second" out |> effects.mapError show)
+  say again
+  note <- reported (fs.readTextUtf8 out |> effects.mapError show)
+  say note
+  found <- reported (fs.exists out |> effects.mapError show)
+  say found
+  info <- reported (fs.metadata hello |> effects.mapError show)
+  say info
+  canonical <- reported (fs.canonicalize hello |> map paths.render |> effects.mapError show)
+  say canonical
+}

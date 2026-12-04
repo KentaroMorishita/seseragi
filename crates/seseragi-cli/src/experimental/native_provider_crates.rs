@@ -16,6 +16,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/entropy::Entropy",
     "std/random::Random",
     "std/child-process::ChildProcesses",
+    "std/fs::FileSystem",
 ];
 
 /// A direct dependency's Rust provider.
@@ -178,8 +179,10 @@ fn check_crate(directory: &Path, identity: &str) -> Result<CheckedCrate, String>
         .as_str()
         .or_else(|| abi.get("version").and_then(toml::Value::as_str))
         .ok_or_else(|| abi_mismatch("needs a version requirement on seseragi-provider-abi"))?;
+    let bundled = semver::Version::parse(seseragi_backend_rust::provider_abi_source::VERSION)
+        .expect("the bundled provider ABI version is valid");
     let admitted = semver::VersionReq::parse(requirement)
-        .is_ok_and(|requirement| requirement.matches(&semver::Version::new(1, 0, 0)));
+        .is_ok_and(|requirement| requirement.matches(&bundled));
     if !admitted {
         return Err(abi_mismatch(&format!(
             "requires seseragi-provider-abi {requirement}, but the toolchain provides ABI major 1"

@@ -1,0 +1,10 @@
+Right hello from memory
+Left FileSystemError { operation: ReadFile, path: "data/missing.txt", otherPath: Nothing, kind: FileNotFound }
+Left FileUtf8Failure (InvalidUtf8 { offset: 0 })
+Right ()
+Right ()
+Left FileSystemError { operation: WriteFile, path: "out/note.txt", otherPath: Nothing, kind: FileAlreadyExists }
+Right first!
+Right True
+Right FileMetadata { fileType: RegularFile, sizeBytes: 17, modified: Just, created: Nothing }
+Right /memory/data/./hello.txt

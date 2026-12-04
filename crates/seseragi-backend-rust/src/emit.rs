@@ -360,6 +360,7 @@ fn emit_body(
                 "child-process",
                 "child_processes",
             ),
+            (crate::FILESYSTEM_SERVICE, "filesystem-async", "filesystem"),
         ] {
             if let Some(external) = backend.options.external_providers.get(service) {
                 if backend.capabilities.contains(capability) {
@@ -368,8 +369,12 @@ fn emit_body(
                         .get(service)
                         .map(|operations| operations.iter().copied().collect::<Vec<_>>())
                         .unwrap_or_default();
-                    if used.contains(&"runStreaming") {
-                        return Err(format!("SES-RUST-0001: native programs do not call `runStreaming` of an external {service} provider yet; {} is selected", external.identity).into());
+                    // `runStreaming`, and a std/fs function kept by its name.
+                    if let Some(function) = used
+                        .iter()
+                        .find(|operation| **operation == "runStreaming" || operation.contains("::"))
+                    {
+                        return Err(format!("SES-RUST-0001: native programs do not call `{function}` through an external {service} provider yet; {} is selected", external.identity).into());
                     }
                     glue.push(crate::clock_provider::external_service_glue(
                         service, external, &used,

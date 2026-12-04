@@ -28,8 +28,9 @@ application source、Contract、typed failureへprovider identity、host object�
 - native用のRust providerのABIは`provider-rust-abi-schema-1/core/abi.json`と仕様の15.54〜15.62です。
   providerのcrateは`crates/seseragi-provider-abi`（ABI v1）に依存します。今のnative buildが呼べるのは
   `std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、`std/child-process::ChildProcesses`
-  （`runStreaming`以外）のRust providerです。例は`examples/spec/fixtures/rust-provider-projects/`の
-  `fixed-clock`、`fixed-random`、`fixed-child-process`です。
+  （`runStreaming`以外）、`std/fs::FileSystem`（読み書きと`exists`、`metadata`、`canonicalize`）のRust providerです。
+  例は`examples/spec/fixtures/rust-provider-projects/`の`fixed-clock`、`fixed-random`、`fixed-child-process`、
+  `memory-filesystem`です。
   crates.ioのcrateを使う場合は、crateのdirectoryで`cargo vendor --versioned-dirs`を実行して`vendor/`と`Cargo.lock`を同梱します
   （15.61）。gitとpathの依存は使えません。
 

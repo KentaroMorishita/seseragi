@@ -898,12 +898,19 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、その操作が
   落ち着くまで待つ）
 - root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
-  `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
+  `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）、`std/fs::FileSystem`について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
 ほかのserviceのRust provider、subscriptionとresourceの呼び出しは、まだ実装していません。外部のChildProcesses
 providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
+
+外部のFileSystem providerでは、`std/fs`の関数を、TypeScriptの`std/fs`と同じくContractのoperationの組み合わせで
+実行します。たとえば`readBytes`は、`openRead`、空のbytesまでの`read`の繰り返し、`close`です。runtimeは、得た
+handleを、後のoperationの入力でproviderへ貸し出し（15.59）、失敗や取り消しの後も`close`まで済ませます。取り消しの
+後に成功したresourceも`close`します。providerの`FileError`の`code`は、組み込みのhostと同じ規則で`FileSystemError`の
+`kind`になります。今は`exists`、`metadata`、`symlinkMetadata`、`canonicalize`、`readBytes`、`readTextUtf8`、
+`writeBytes`、`writeTextUtf8`を実行し、ほかの`std/fs`の関数を使うprogramは`SES-RUST-0001`でbuildを止めます。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。
@@ -1159,6 +1166,12 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 | `std/child-process::ChildOutputChannel` | `ChildStdout`、`ChildStderr`。`value`は`Unit` |
 | `std/child-process::ChildExitStatus` | `ChildExited`の`value`は0以上の`Int`。`ChildSignaled`の`value`は`ProcessSignal`。`ChildHostTerminated`の`value`は`String` |
 | `std/child-process::ChildProcessError` | 10章のconstructorと同じ`tag`。recordのpayloadは同じfield名の`Record`、`ChildInputAfterClose`の`value`は`Unit` |
+
+| `std/fs::FileError` | `FileAccessFailed`の`value`は、`operation`（ContractのFileSystemのoperation名）、`code`（`ENOENT`などのcode）、`message`の三つの`String`を持つ`Record` |
+
+`std/fs::ProviderFileMetadata`は、`fileType`（`regular-file`、`directory`、`symbolic-link`、`other`のどれかの
+`String`）、`sizeBytes`（0以上の`Int`）、`modifiedNanoseconds`と`createdNanoseconds`の`Record`です。時刻は、Unix epoch
+からのnanosecondを10進の`String`にした`Just`、または`Unit`の`Nothing`という`Variant`です。`FileHandle`は`Handle`です。
 
 `std/path::Path`は、portableなpathのtextを`String`で渡します。受け取る側は`std/path::parse`と同じ規則で検査し、
 通らなければboundaryの違反です。

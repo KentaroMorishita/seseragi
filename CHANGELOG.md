@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.70] - 2026-12-04
+
+### Added
+
+- Native programs can run `std/fs` through a Rust `std/fs::FileSystem` provider of the root package's direct dependency (spec 15.57-15.59): `exists`, `metadata`, `symlinkMetadata`, `canonicalize`, `readBytes`, `readTextUtf8`, `writeBytes`, and `writeTextUtf8` run, as in the TypeScript `std/fs`, as the Contract's operations in turn on a worker thread (`openRead`, `read` until empty bytes, `close`; `openWrite`, `write`, `flush`, `close`). The runtime lends each handle back to the provider for later operations, releases it after a failure or a cancellation too, and releases a resource that succeeded after cancellation. A provider's `FileError` code becomes the `FileSystemError` kind by the built-in host's rules. A program that uses another `std/fs` function with an external FileSystem provider stops at build with `SES-RUST-0001`.
+- `seseragi-provider-abi` 1.1.0: the bridge gains `lend`, the reference to a handle the runtime passes back to the provider that returned it (spec 15.59). Provider crates keep depending on `seseragi-provider-abi = "1"`.
+
 ## [0.62.69] - 2026-12-04
 
 ### Added

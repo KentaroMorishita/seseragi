@@ -18,6 +18,7 @@ const CONTRACT: &str =
 pub const ENTROPY_SERVICE: &str = "std/entropy::Entropy";
 pub const RANDOM_SERVICE: &str = "std/random::Random";
 pub const CHILD_PROCESSES_SERVICE: &str = "std/child-process::ChildProcesses";
+pub const FILESYSTEM_SERVICE: &str = "std/fs::FileSystem";
 pub(crate) const SLEEP: &str = "std/clock::Clock#sleep";
 const NOW: &str = "std/clock::Clock#now";
 
@@ -72,8 +73,8 @@ pub struct RustTargetOptions {
     pub clock_provider: Option<NativeClockProvider>,
     pub clock_selection_origin: NativeProviderSelectionOrigin,
     /// External providers of `std/entropy::Entropy`, `std/random::Random`,
-    /// and `std/child-process::ChildProcesses`, keyed by service; the others
-    /// use the built-in hosts.
+    /// `std/child-process::ChildProcesses`, and `std/fs::FileSystem`, keyed
+    /// by service; the others use the built-in hosts.
     pub external_providers: std::collections::BTreeMap<String, NativeExternalProvider>,
     /// Original files keyed by Core module identity, including dependencies.
     pub sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
@@ -186,6 +187,11 @@ pub(crate) fn external_service_glue(
         ENTROPY_SERVICE => fill(include_str!("entropy_provider_glue.rs.in"), external, &[]),
         CHILD_PROCESSES_SERVICE => fill(
             include_str!("child_process_provider_glue.rs.in"),
+            external,
+            used,
+        ),
+        FILESYSTEM_SERVICE => fill(
+            include_str!("filesystem_provider_glue.rs.in"),
             external,
             used,
         ),
