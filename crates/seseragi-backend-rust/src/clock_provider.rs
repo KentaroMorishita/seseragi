@@ -17,6 +17,7 @@ const CONTRACT: &str =
     include_str!("../../../examples/spec/artifacts/provider-contract-schema-1/clock/contract.json");
 pub const ENTROPY_SERVICE: &str = "std/entropy::Entropy";
 pub const RANDOM_SERVICE: &str = "std/random::Random";
+pub const CHILD_PROCESSES_SERVICE: &str = "std/child-process::ChildProcesses";
 pub(crate) const SLEEP: &str = "std/clock::Clock#sleep";
 const NOW: &str = "std/clock::Clock#now";
 
@@ -70,9 +71,9 @@ pub struct RustTargetOptions {
     pub process: crate::NativeProcessOptions,
     pub clock_provider: Option<NativeClockProvider>,
     pub clock_selection_origin: NativeProviderSelectionOrigin,
-    /// External providers of `std/entropy::Entropy` and
-    /// `std/random::Random`, keyed by service; the others use the built-in
-    /// hosts.
+    /// External providers of `std/entropy::Entropy`, `std/random::Random`,
+    /// and `std/child-process::ChildProcesses`, keyed by service; the others
+    /// use the built-in hosts.
     pub external_providers: std::collections::BTreeMap<String, NativeExternalProvider>,
     /// Original files keyed by Core module identity, including dependencies.
     pub sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
@@ -174,22 +175,21 @@ pub(crate) fn external_glue(external: &NativeExternalProvider, used: &[&str]) ->
 /// uses; emitted once.
 pub(crate) const BRIDGE_GLUE: &str = include_str!("provider_bridge_glue.rs.in");
 
-/// The glue of an external `std/entropy::Entropy` or `std/random::Random`
-/// provider. `random_operations` names the Random operations the program
-/// uses.
+/// The glue of an external Entropy, Random, or ChildProcesses provider.
+/// `used` names the operations of the service the program uses.
 pub(crate) fn external_service_glue(
     service: &str,
     external: &NativeExternalProvider,
-    random_operations: &[&str],
+    used: &[&str],
 ) -> String {
-    if service == ENTROPY_SERVICE {
-        fill(include_str!("entropy_provider_glue.rs.in"), external, &[])
-    } else {
-        fill(
-            include_str!("random_provider_glue.rs.in"),
+    match service {
+        ENTROPY_SERVICE => fill(include_str!("entropy_provider_glue.rs.in"), external, &[]),
+        CHILD_PROCESSES_SERVICE => fill(
+            include_str!("child_process_provider_glue.rs.in"),
             external,
-            random_operations,
-        )
+            used,
+        ),
+        _ => fill(include_str!("random_provider_glue.rs.in"), external, used),
     }
 }
 

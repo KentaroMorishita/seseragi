@@ -1,0 +1,288 @@
+// External std/child-process::ChildProcesses provider for `runCaptured` and
+// `runInherited`. The command crosses as the `CommandRequest` record and the
+// results and failures as `Variant`s per constructor (spec 15.57).
+mod __ssrg_external_child_processes {
+    use super::__ssrg_provider_bridge::External;
+    use seseragi_native_runtime::{
+        native_child_command_for_provider, native_path_from_provider, native_text,
+        native_use_external_child_processes, NativeExit, NativeExternalTask, NativeOutcome,
+        NativeWaker, Shared, V,
+    };
+    use seseragi_provider_abi::{OperationKind, Value};
+    use std::collections::BTreeMap;
+
+    static EXTERNAL: External =
+        External::new(__SSRG_IDENTITY__, "std/child-process::ChildProcesses");
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("runCaptured", OperationKind::OneShot),
+                ("runInherited", OperationKind::OneShot),
+                ("runStreaming", OperationKind::Subscription),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_child_processes(call);
+    }
+
+    fn safe(value: i64) -> Result<Value, String> {
+        Value::int(value).map_err(|error| error.to_string())
+    }
+
+    fn command(value: &V) -> Result<Value, String> {
+        let command = native_child_command_for_provider(value);
+        let (tag, executable) = command.executable;
+        Ok(Value::record([
+            ("executable", Value::variant(tag, Value::String(executable))),
+            (
+                "arguments",
+                Value::Array(command.arguments.into_iter().map(Value::String).collect()),
+            ),
+            ("hasDirectory", Value::Bool(command.directory.is_some())),
+            ("directory", Value::String(command.directory.unwrap_or_default())),
+            ("clearEnvironment", Value::Bool(command.clear_environment)),
+            (
+                "environment",
+                Value::Array(
+                    command
+                        .environment
+                        .into_iter()
+                        .map(|(name, value)| {
+                            Value::record([
+                                ("name", Value::String(name)),
+                                ("unset", Value::Bool(value.is_none())),
+                                ("value", Value::String(value.unwrap_or_default())),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "terminationGraceMilliseconds",
+                safe(command.termination_grace_milliseconds)?,
+            ),
+            ("outputBufferChunks", safe(command.output_buffer_chunks)?),
+        ]))
+    }
+
+    /// The fields of a record that has exactly these names.
+    fn fields<'a>(value: &'a Value, names: &[&str]) -> Result<&'a BTreeMap<String, Value>, String> {
+        match value {
+            Value::Record(fields)
+                if fields.len() == names.len()
+                    && names.iter().all(|name| fields.contains_key(*name)) =>
+            {
+                Ok(fields)
+            }
+            _ => Err(format!("expected a record of {}", names.join(", "))),
+        }
+    }
+
+    fn text(value: &Value) -> Result<V, String> {
+        match value {
+            Value::String(text) => Ok(V::text(text)),
+            _ => Err("expected a String".into()),
+        }
+    }
+
+    fn unit_variant<'a>(value: &'a Value) -> Result<&'a str, String> {
+        match value {
+            Value::Variant { tag, value } if **value == Value::Unit => Ok(tag),
+            _ => Err("expected a constructor without a payload".into()),
+        }
+    }
+
+    fn signal(value: &Value) -> Result<V, String> {
+        let tag = match unit_variant(value)? {
+            "Interrupt" => "std/process::Interrupt",
+            "Terminate" => "std/process::Terminate",
+            "Hangup" => "std/process::Hangup",
+            "Quit" => "std/process::Quit",
+            "User1" => "std/process::User1",
+            "User2" => "std/process::User2",
+            other => return Err(format!("unknown ProcessSignal {other}")),
+        };
+        Ok(V::adt(tag, V::Unit))
+    }
+
+    fn channel(value: &Value) -> Result<V, String> {
+        let tag = match unit_variant(value)? {
+            "ChildStdout" => "std/child-process::ChildStdout",
+            "ChildStderr" => "std/child-process::ChildStderr",
+            other => return Err(format!("unknown ChildOutputChannel {other}")),
+        };
+        Ok(V::adt(tag, V::Unit))
+    }
+
+    fn status(value: &Value) -> Result<V, String> {
+        let Value::Variant { tag, value } = value else {
+            return Err("expected a ChildExitStatus".into());
+        };
+        match (tag.as_str(), value.as_ref()) {
+            ("ChildExited", code) => match code.as_int() {
+                Some(code) if code >= 0 => {
+                    Ok(V::adt("std/child-process::ChildExited", V::Int(code)))
+                }
+                _ => Err("expected a non-negative exit code".into()),
+            },
+            ("ChildSignaled", value) => Ok(V::adt("std/child-process::ChildSignaled", signal(value)?)),
+            ("ChildHostTerminated", value) => {
+                Ok(V::adt("std/child-process::ChildHostTerminated", text(value)?))
+            }
+            (other, _) => Err(format!("unknown ChildExitStatus {other}")),
+        }
+    }
+
+    fn bytes(value: &Value) -> Result<V, String> {
+        match value {
+            Value::Bytes(bytes) => Ok(V::Bytes(Shared::new(bytes.clone()))),
+            _ => Err("expected Bytes".into()),
+        }
+    }
+
+    fn captured(value: &Value) -> Result<V, String> {
+        let fields = fields(value, &["status", "stdout", "stderr"])?;
+        Ok(V::Record(Shared::new(BTreeMap::from([
+            ("status".into(), status(&fields["status"])?),
+            ("stdout".into(), bytes(&fields["stdout"])?),
+            ("stderr".into(), bytes(&fields["stderr"])?),
+        ]))))
+    }
+
+    fn executable(value: &Value) -> Result<V, String> {
+        match value {
+            Value::Variant { tag, value } => match (tag.as_str(), value.as_ref()) {
+                ("SearchPath", Value::String(name)) => {
+                    Ok(V::adt("std/child-process::SearchPath", V::text(name)))
+                }
+                ("ExecutablePath", Value::String(path)) => Ok(V::adt(
+                    "std/child-process::ExecutablePath",
+                    native_path_from_provider(path)?,
+                )),
+                _ => Err("expected an Executable".into()),
+            },
+            _ => Err("expected an Executable".into()),
+        }
+    }
+
+    fn record(entries: Vec<(&str, V)>) -> V {
+        V::Record(Shared::new(
+            entries
+                .into_iter()
+                .map(|(name, value)| (name.to_owned(), value))
+                .collect(),
+        ))
+    }
+
+    /// The `ChildProcessError` codec.
+    fn error(value: &Value) -> Result<V, String> {
+        let Value::Variant { tag, value } = value else {
+            return Err("expected a ChildProcessError".into());
+        };
+        let value = value.as_ref();
+        let (tag, payload) = match tag.as_str() {
+            "ChildSpawnFailed" => {
+                let fields = fields(value, &["executable", "detail"])?;
+                (
+                    "std/child-process::ChildSpawnFailed",
+                    record(vec![
+                        ("executable", executable(&fields["executable"])?),
+                        ("detail", text(&fields["detail"])?),
+                    ]),
+                )
+            }
+            "ChildInputAfterClose" if *value == Value::Unit => {
+                ("std/child-process::ChildInputAfterClose", V::Unit)
+            }
+            "ChildOutputReadFailed" => {
+                let fields = fields(value, &["channel", "detail"])?;
+                (
+                    "std/child-process::ChildOutputReadFailed",
+                    record(vec![
+                        ("channel", channel(&fields["channel"])?),
+                        ("detail", text(&fields["detail"])?),
+                    ]),
+                )
+            }
+            "UnsupportedChildSignal" => {
+                ("std/child-process::UnsupportedChildSignal", signal(value)?)
+            }
+            "ChildInputFailed" => ("std/child-process::ChildInputFailed", text(value)?),
+            "ChildOutputLimitExceeded" => {
+                let fields = fields(value, &["channel", "limitBytes"])?;
+                // `captureLimit` admits only positive limits.
+                let limit = fields["limitBytes"]
+                    .as_int()
+                    .filter(|limit| *limit > 0)
+                    .ok_or("expected a positive safe-integer limitBytes")?;
+                (
+                    "std/child-process::ChildOutputLimitExceeded",
+                    record(vec![
+                        ("channel", channel(&fields["channel"])?),
+                        ("limitBytes", V::Int(limit)),
+                    ]),
+                )
+            }
+            "ChildWaitFailed" => ("std/child-process::ChildWaitFailed", text(value)?),
+            "ChildTerminationFailed" => {
+                ("std/child-process::ChildTerminationFailed", text(value)?)
+            }
+            other => return Err(format!("unknown ChildProcessError {other}")),
+        };
+        Ok(V::adt(tag, payload))
+    }
+
+    fn start(
+        operation: &'static str,
+        input: Value,
+        waker: NativeWaker,
+        success: fn(&Value) -> Result<V, String>,
+    ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        EXTERNAL.start(
+            operation,
+            input,
+            Box::new(move |result| -> NativeOutcome {
+                match result {
+                    Ok(value) => {
+                        success(&value).map_err(|message| EXTERNAL.defect(operation, "result", message))
+                    }
+                    Err(value) => match error(&value) {
+                        Ok(failure) => Err(NativeExit::failure(failure)),
+                        Err(message) => Err(EXTERNAL.defect(operation, "result", message)),
+                    },
+                }
+            }),
+            waker,
+        )
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let Some((name, arguments)) = captures.split_first() else {
+            return Err(EXTERNAL.defect("call", "input", "expected an operation"));
+        };
+        match (native_text(name), arguments) {
+            ("std/child-process::runCaptured", [request, V::Bytes(input), V::Int(limit)]) => {
+                let input = Value::record([
+                    (
+                        "command",
+                        command(request).map_err(|message| EXTERNAL.defect("runCaptured", "input", message))?,
+                    ),
+                    ("input", Value::Bytes(input.get().clone())),
+                    (
+                        "limitBytes",
+                        safe(*limit).map_err(|message| EXTERNAL.defect("runCaptured", "input", message))?,
+                    ),
+                ]);
+                start("runCaptured", input, waker, captured)
+            }
+            ("std/child-process::runInherited", [request]) => {
+                let input = command(request)
+                    .map_err(|message| EXTERNAL.defect("runInherited", "input", message))?;
+                start("runInherited", input, waker, status)
+            }
+            (name, _) => Err(EXTERNAL.defect("call", "input", format!("unsupported operation {name}"))),
+        }
+    }
+}

@@ -897,12 +897,13 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - `seseragi-provider-abi` crate（15.57〜15.59の値、結果、取り消し、handle、subscriptionと、bridge側の呼び出し）
 - native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、その操作が
   落ち着くまで待つ）
-- root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`
-  について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
+- root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
+  `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
-ほかのserviceのRust provider、subscriptionとresourceの呼び出しは、まだ実装していません。
+ほかのserviceのRust provider、subscriptionとresourceの呼び出しは、まだ実装していません。外部のChildProcesses
+providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。
@@ -1153,6 +1154,26 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 | --- | --- |
 | `std/entropy::EntropyError` | `EntropyUnavailable`、`EntropyReadFailure`。どちらも`value`は`Unit` |
 | `std/random::RandomRangeError` | `InvalidProbability`の`value`は`Float`。`EmptyRandomIntRange`の`value`は`lower`と`upperExclusive`の二つの`Int`を持つ`Record` |
+| `std/process::ProcessSignal` | `Interrupt`、`Terminate`、`Hangup`、`Quit`、`User1`、`User2`。`value`は`Unit` |
+| `std/child-process::Executable` | `SearchPath`の`value`は実行fileの名前の`String`。`ExecutablePath`の`value`は`Path` |
+| `std/child-process::ChildOutputChannel` | `ChildStdout`、`ChildStderr`。`value`は`Unit` |
+| `std/child-process::ChildExitStatus` | `ChildExited`の`value`は0以上の`Int`。`ChildSignaled`の`value`は`ProcessSignal`。`ChildHostTerminated`の`value`は`String` |
+| `std/child-process::ChildProcessError` | 10章のconstructorと同じ`tag`。recordのpayloadは同じfield名の`Record`、`ChildInputAfterClose`の`value`は`Unit` |
+
+`std/path::Path`は、portableなpathのtextを`String`で渡します。受け取る側は`std/path::parse`と同じ規則で検査し、
+通らなければboundaryの違反です。
+
+`std/child-process::CommandRequest`は次のfieldを持つ`Record`です。`CapturedProcess`は`status`
+（`ChildExitStatus`）、`stdout`と`stderr`（`Bytes`）の`Record`です。
+
+| field | 値 |
+| --- | --- |
+| `executable` | `Executable` |
+| `arguments` | `String`の`Array` |
+| `hasDirectory`、`directory` | directoryがあるかの`Bool`と、その`Path`。`inDirectory`の指定がなければapplication root（11章）で、それもなければ`hasDirectory`は`false`、`directory`は空の`String` |
+| `clearEnvironment` | `Bool` |
+| `environment` | `name`、`value`、`unset`の`Record`の`Array`。nameの順。`unsetEnvironment`は`unset`が`true`で`value`が空 |
+| `terminationGraceMilliseconds`、`outputBufferChunks` | `Int` |
 
 ほかの`tag`や、`value`の形の違いは、boundaryの違反です。
 

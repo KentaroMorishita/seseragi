@@ -28,7 +28,102 @@ fn native_child_environment(name: &V, value: V, command: &V) -> V {
         V::Record(Shared::new(environment)),
     ))
 }
+static NATIVE_EXTERNAL_CHILD_PROCESSES: std::sync::OnceLock<NativeExternalStart> =
+    std::sync::OnceLock::new();
+
+/// Routes `runCaptured` and `runInherited` to an external provider (spec
+/// 15.58). A program calls it once, before `main` runs. The task receives
+/// the operation name and the command; `runCaptured` adds its input bytes
+/// and capture limit as an `Int`.
+pub fn native_use_external_child_processes(start: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_CHILD_PROCESSES.set(start);
+}
+
+/// A `Command` as an external provider receives it (spec 15.57).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NativeProviderCommand {
+    /// `SearchPath` with the executable name, or `ExecutablePath` with the
+    /// portable path text.
+    pub executable: (&'static str, String),
+    pub arguments: Vec<String>,
+    /// The portable path text of `inDirectory`, or else the application
+    /// root (`SESERAGI_APPLICATION_ROOT`) when set.
+    pub directory: Option<String>,
+    pub clear_environment: bool,
+    /// Each name with its value, or `None` for `unsetEnvironment`, by name.
+    pub environment: Vec<(String, Option<String>)>,
+    pub termination_grace_milliseconds: i64,
+    pub output_buffer_chunks: i64,
+}
+
+pub fn native_child_command_for_provider(command: &V) -> NativeProviderCommand {
+    let fields = native_child_command(command);
+    let executable = &fields["executable"];
+    let executable = if executable.tagged("std/child-process::SearchPath") {
+        ("SearchPath", native_text(&executable.payload()).to_owned())
+    } else {
+        (
+            "ExecutablePath",
+            native_path_to_provider(&executable.payload()),
+        )
+    };
+    NativeProviderCommand {
+        executable,
+        arguments: native_child_array(&fields["arguments"])
+            .iter()
+            .map(|argument| native_text(argument).to_owned())
+            .collect(),
+        // Without `inDirectory` the child runs in the application root, as
+        // with the built-in host and the TypeScript provider adapter.
+        directory: match &fields["directory"] {
+            V::Unit => std::env::var("SESERAGI_APPLICATION_ROOT")
+                .ok()
+                .filter(|directory| !directory.is_empty()),
+            path => Some(native_path_to_provider(path)),
+        },
+        clear_environment: fields["clear"].boolean(),
+        environment: fields["environment"]
+            .record_fields()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.clone(),
+                    match value {
+                        V::Unit => None,
+                        value => Some(native_text(value).to_owned()),
+                    },
+                )
+            })
+            .collect(),
+        termination_grace_milliseconds: native_child_int(&fields["grace"]),
+        output_buffer_chunks: native_child_int(&fields["buffer"]),
+    }
+}
+
 pub fn native_child_process_operation(name: &str, args: Vec<V>) -> V {
+    if let Some(start) = NATIVE_EXTERNAL_CHILD_PROCESSES.get() {
+        match (name, args.as_slice()) {
+            ("std/child-process::runCaptured", [limit, input, command]) => {
+                assert!(
+                    limit.tagged("std/child-process::CaptureLimit"),
+                    "Rust ABI: CaptureLimit owner"
+                );
+                return native_external_effect(
+                    *start,
+                    vec![
+                        V::text(name),
+                        command.clone(),
+                        input.clone(),
+                        limit.payload(),
+                    ],
+                );
+            }
+            ("std/child-process::runInherited", [command]) => {
+                return native_external_effect(*start, vec![V::text(name), command.clone()]);
+            }
+            _ => {}
+        }
+    }
     match (name, args.as_slice()) {
         ("std/child-process::command", [executable]) => {
             if executable.tagged("std/child-process::SearchPath") {
