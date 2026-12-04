@@ -1128,6 +1128,20 @@ pub effect fn main -> Unit with Console, { webSocketClient: websocket.WebSocketC
 
 #[test]
 fn a_late_connection_whose_close_fails_is_a_cleanup_defect() {
+    late_close_defect("panic!(\"close exploded\");", "close exploded");
+}
+
+#[test]
+fn a_typed_failure_from_a_cleanup_close_is_a_cleanup_defect() {
+    late_close_defect(
+        "return fail(\"WebSocketClosed\", \"refused\");",
+        "closeConnection (result): std/websocket::WebSocketClient#closeConnection declares no typed failure",
+    );
+}
+
+/// Connecting takes long and closing fails with `injected`, so the
+/// connection that opens after a timeout fails to close.
+fn late_close_defect(injected: &str, expected: &str) {
     let scratch = tempfile::tempdir().unwrap();
     let package = fixture_at(scratch.path(), WS_FIXTURE);
     let library = package.join(WS_PROVIDER).join("src/lib.rs");
@@ -1140,9 +1154,9 @@ fn a_late_connection_whose_close_fails_is_a_cleanup_defect() {
         )
         .replace(
             ".one_shot(\"closeConnection\", |input, _| {",
-            ".one_shot(\"closeConnection\", |input, _| {\n            if input.field(\"code\").is_some() {\n                panic!(\"close exploded\");\n            }",
+            &format!(".one_shot(\"closeConnection\", |input, _| {{\n            if input.field(\"code\").is_some() {{\n                {injected}\n            }}"),
         );
-    assert!(text.contains("close exploded"));
+    assert!(text.contains(injected));
     fs::write(&library, text).unwrap();
     fs::write(
         package.join("src/main.ssrg"),
@@ -1178,5 +1192,5 @@ pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.Web
         "{run:?}"
     );
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert!(stderr.contains("close exploded"), "{stderr}");
+    assert!(stderr.contains(expected), "{stderr}");
 }

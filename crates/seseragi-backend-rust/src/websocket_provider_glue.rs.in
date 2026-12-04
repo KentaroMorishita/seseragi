@@ -209,9 +209,22 @@ mod __ssrg_external_websocket {
     /// cleanup defect, which takes priority over how the acquisition ended
     /// (spec 15.27, 15.29).
     fn release(handle: HandleToken, flight: &Flight) -> Option<String> {
-        match EXTERNAL.call_blocking("closeConnection", close_input(&handle, 1000, ""), flight, true) {
-            Blocking::Defect(message) => Some(message),
-            _ => None,
+        close(&handle, 1000, "", flight).err()
+    }
+
+    /// Calls `closeConnection`, which runs to the end once started. Anything
+    /// but `Unit` is a defect: the Contract declares no typed failure.
+    fn close(handle: &HandleToken, code: i64, reason: &str, flight: &Flight) -> Result<(), String> {
+        match EXTERNAL.call_blocking("closeConnection", close_input(handle, code, reason), flight, true) {
+            Blocking::Success(Value::Unit) => Ok(()),
+            Blocking::Success(_) => Err(EXTERNAL.message("closeConnection", "result", "expected Unit")),
+            Blocking::Failure(_) => Err(EXTERNAL.message(
+                "closeConnection",
+                "result",
+                "std/websocket::WebSocketClient#closeConnection declares no typed failure",
+            )),
+            Blocking::Cancelled(_) => Err(EXTERNAL.message("closeConnection", "call", "the close was cancelled")),
+            Blocking::Defect(message) => Err(message),
         }
     }
 
@@ -320,7 +333,7 @@ mod __ssrg_external_websocket {
         /// worker finished.
         fn end(&mut self, receiver: &mut Receiver, ended: End) -> Option<NativeOutcome> {
             receiver.queue.clear();
-            let close = matches!(ended, End::Overflow(_))
+            let overflowed = matches!(ended, End::Overflow(_))
                 .then(|| {
                     let mut connections = CONNECTIONS.lock().unwrap();
                     let connection = connections.1.get_mut(&receiver.connection)?;
@@ -338,11 +351,8 @@ mod __ssrg_external_websocket {
                 (Arc::clone(&receiver.subscription), Arc::clone(&finished), self.waker.clone());
             let work = move || {
                 let mut defects = stop(&subscription, demand);
-                if let Some(handle) = close {
-                    let input = close_input(&handle, 1008, "receive buffer overflow");
-                    if let Blocking::Defect(message) =
-                        EXTERNAL.call_blocking("closeConnection", input, &Flight::default(), true)
-                    {
+                if let Some(handle) = overflowed {
+                    if let Err(message) = close(&handle, 1008, "receive buffer overflow", &Flight::default()) {
                         defects.push(message);
                     }
                 }
@@ -523,19 +533,9 @@ mod __ssrg_external_websocket {
                 };
                 spawn_worker(
                     move |flight| {
-                        let input = close_input(&handle, code, &reason);
-                        match EXTERNAL.call_blocking("closeConnection", input, flight, true) {
-                            Blocking::Success(Value::Unit) => Done::Unit,
-                            Blocking::Success(_) => {
-                                Done::Defect(EXTERNAL.message("closeConnection", "result", "expected Unit"))
-                            }
-                            Blocking::Failure(_) => Done::Defect(EXTERNAL.message(
-                                "closeConnection",
-                                "result",
-                                "std/websocket::WebSocketClient#closeConnection declares no typed failure",
-                            )),
-                            Blocking::Cancelled(_) => Done::Cancelled,
-                            Blocking::Defect(message) => Done::Defect(message),
+                        match close(&handle, code, &reason, flight) {
+                            Ok(()) => Done::Unit,
+                            Err(message) => Done::Defect(message),
                         }
                     },
                     |done| decode(done, 0),
@@ -597,10 +597,12 @@ mod __ssrg_external_websocket {
                 let Some(Receiver { subscription, demand, connection, .. }) = receiver else {
                     return ready(Ok(V::Unit));
                 };
-                stop_receiving(connection);
+                // The connection takes another receiver only once this one
+                // stopped.
                 spawn_worker(
                     move |_| stop(&subscription, demand),
-                    |defects| {
+                    move |defects| {
+                        stop_receiving(connection);
                         if defects.is_empty() {
                             Ok(V::Unit)
                         } else {
