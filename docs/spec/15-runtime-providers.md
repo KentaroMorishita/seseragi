@@ -917,7 +917,8 @@ closeで終わります。
 一つ足します。pullが待っていない間はbufferの数まで溜まり、待っているpullはもう一つ受け取ります。pullの始めに
 bufferより多い値が溜まっていれば、組み込みのhostと同じく`WebSocketBufferOverflow`でStreamが失敗し、connectionを
 1008で閉じます。失敗やdefectが届いたら、まだ渡していない値は捨てます。subscriptionの登録、demand、unsubscribe、
-closeはschedulerのthreadの外で呼ぶので、providerが待っても他のFiberは進みます。取り消しの
+closeはschedulerのthreadの外で呼ぶので、providerが待っても他のFiberは進みます。一つのconnectionで同時に開ける`messages`は
+一つで、二つ目は組み込みのhostと同じdefectになり、providerへは届きません。取り消しの
 後に開いたconnectionは`closeConnection`で閉じます。サーバー側で受け入れたconnectionは、組み込みのhostのままです。
 
 外部のFileSystem providerでは、`std/fs`の関数を、TypeScriptの`std/fs`と同じくContractのoperationの組み合わせで

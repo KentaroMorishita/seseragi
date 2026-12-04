@@ -1036,3 +1036,45 @@ fn an_event_outside_the_contract_is_a_defect() {
         "{stderr}"
     );
 }
+
+#[test]
+fn a_second_messages_stream_on_a_connection_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+effect fn nested connection: websocket.WebSocketConnection -> _event: websocket.WebSocketEvent -> Unit fails websocket.WebSocketError = do {
+  _ <- websocket.messages connection |> streams.take 1 |> streams.runCollect
+  effects.succeed ()
+}
+
+pub effect fn main -> Unit with { webSocketClient: websocket.WebSocketClient } fails String = do {
+  connection <- websocket.connect { url: "ws://echo.test/twice", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  websocket.sendText "x" connection |> effects.mapError websocket.errorMessage
+  websocket.messages connection |> streams.take 1 |> streams.runForEach (nested connection) |> effects.mapError websocket.errorMessage
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("WebSocket connection already has an active receiver"),
+        "{stderr}"
+    );
+    // The provider never saw the second registration, and the connection
+    // still closes.
+    assert!(stderr.contains("echo-ws: closed 1000"), "{stderr}");
+}

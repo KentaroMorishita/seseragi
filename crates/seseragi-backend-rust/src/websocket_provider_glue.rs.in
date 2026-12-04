@@ -29,6 +29,8 @@ mod __ssrg_external_websocket {
         handle: HandleToken,
         capacity: u64,
         closed: bool,
+        /// A `messages` Stream is open; spec 10 allows one at a time.
+        receiving: bool,
     }
 
     /// The connections by the number their connection value holds.
@@ -66,6 +68,13 @@ mod __ssrg_external_websocket {
             })
             .map_err(|error| EXTERNAL.message("receive", "call", error))?;
         Ok((subscription, sender))
+    }
+
+    /// Lets the connection open another `messages` Stream.
+    fn stop_receiving(id: i64) {
+        if let Some(connection) = CONNECTIONS.lock().unwrap().1.get_mut(&id) {
+            connection.receiving = false;
+        }
     }
 
     /// Detaches a subscription off the scheduler's thread; its own failure is
@@ -233,6 +242,7 @@ mod __ssrg_external_websocket {
                         handle,
                         capacity,
                         closed: false,
+                        receiving: false,
                     },
                 );
                 Ok(native_websocket_external_connection(id, &protocol))
@@ -341,6 +351,12 @@ mod __ssrg_external_websocket {
     impl NativeExternalTask for Pull {
         fn poll(&mut self) -> Option<NativeOutcome> {
             if self.cancelled {
+                // A cancelled pull still waits for the cleanup it started.
+                if let Some(ending) = &self.ending {
+                    if !ending.load(std::sync::atomic::Ordering::Acquire) {
+                        return None;
+                    }
+                }
                 return Some(Err(NativeExit::Cancelled));
             }
             let mut receivers = RECEIVERS.lock().unwrap();
@@ -497,18 +513,26 @@ mod __ssrg_external_websocket {
             ("subscribe", [connection]) => {
                 let id = native_websocket_external_id(connection);
                 let (handle, capacity) = {
-                    let connections = CONNECTIONS.lock().unwrap();
-                    let Some(connection) = connections.1.get(&id) else {
+                    let mut connections = CONNECTIONS.lock().unwrap();
+                    let Some(connection) = connections.1.get_mut(&id) else {
                         return Err(EXTERNAL.defect("receive", "input", "an unknown connection"));
                     };
+                    if connection.receiving {
+                        return Err(NativeExit::defects(vec![
+                            "WebSocket connection already has an active receiver".into(),
+                        ]));
+                    }
+                    connection.receiving = true;
                     (lend(&connection.handle), connection.capacity)
                 };
                 let connection = connection.clone();
                 spawn_worker(
                     move |_| subscribe(handle, capacity),
                     move |subscribed| {
-                        let (subscription, demand) =
-                            subscribed.map_err(|message| NativeExit::defects(vec![message]))?;
+                        let (subscription, demand) = subscribed.map_err(|message| {
+                            stop_receiving(id);
+                            NativeExit::defects(vec![message])
+                        })?;
                         let mut receivers = RECEIVERS.lock().unwrap();
                         receivers.0 += 1;
                         let number = receivers.0;
@@ -538,10 +562,11 @@ mod __ssrg_external_websocket {
             })),
             ("unsubscribe", [_, V::Int(subscription)]) => {
                 let receiver = RECEIVERS.lock().unwrap().1.remove(subscription);
-                let Some(Receiver { subscription, demand, .. }) = receiver else {
+                let Some(Receiver { subscription, demand, connection, .. }) = receiver else {
                     return ready(Ok(V::Unit));
                 };
                 drop(demand);
+                stop_receiving(connection);
                 spawn_worker(
                     move |_| detach(&subscription),
                     |defect| match defect {

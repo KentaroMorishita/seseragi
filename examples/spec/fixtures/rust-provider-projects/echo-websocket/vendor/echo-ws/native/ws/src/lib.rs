@@ -164,7 +164,13 @@ pub fn websocket_client_provider() -> Provider {
                 return Err(ProviderError::new("expected a ConnectionHandle"));
             };
             {
+                // One receiver at a time, as spec 10 allows.
                 let mut state = connection.state.lock().unwrap();
+                if state.sink.is_some() {
+                    return Err(ProviderError::new(
+                        "WebSocket connection already has an active receiver",
+                    ));
+                }
                 state.sink = Some(sink);
                 state.demand = 0;
             }
