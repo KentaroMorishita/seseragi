@@ -1125,3 +1125,58 @@ pub effect fn main -> Unit with Console, { webSocketClient: websocket.WebSocketC
     // The overflowed connection is still closed.
     assert!(stderr.contains("echo-ws: closed 1008"), "{stderr}");
 }
+
+#[test]
+fn a_late_connection_whose_close_fails_is_a_cleanup_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // Connecting takes long, and closing panics.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            eprintln!(\"echo-ws: connected {url}\");",
+            "            std::thread::sleep(std::time::Duration::from_millis(300));\n            eprintln!(\"echo-ws: connected {url}\");",
+        )
+        .replace(
+            ".one_shot(\"closeConnection\", |input, _| {",
+            ".one_shot(\"closeConnection\", |input, _| {\n            if input.field(\"code\").is_some() {\n                panic!(\"close exploded\");\n            }",
+        );
+    assert!(text.contains("close exploded"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  slow <- effects.timeout (millis 20) (websocket.connect { url: "ws://echo.test/slow", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage)
+  println (match slow { Just _ -> "connected"; Nothing -> "connect timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("timed out"),
+        "{run:?}"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("close exploded"), "{stderr}");
+}

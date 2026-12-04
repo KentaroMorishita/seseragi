@@ -147,6 +147,8 @@ mod __ssrg_external_websocket {
         Failure(&'static str, Value),
         Cancelled,
         Defect(String),
+        /// A cleanup defect first, then the defect it replaced, if any.
+        Cleanup(Vec<String>),
     }
 
     /// The `WebSocketError` codec: a `Variant` per constructor with the
@@ -203,11 +205,13 @@ mod __ssrg_external_websocket {
 
     /// Closes a connection the program never received; its own failure is
     /// not the caller's outcome.
-    fn release(handle: HandleToken, flight: &Flight) {
-        if let Blocking::Defect(message) =
-            EXTERNAL.call_blocking("closeConnection", close_input(&handle, 1000, ""), flight, true)
-        {
-            eprintln!("native provider: {message}");
+    /// Closes a connection the program never received. Its defect is a
+    /// cleanup defect, which takes priority over how the acquisition ended
+    /// (spec 15.27, 15.29).
+    fn release(handle: HandleToken, flight: &Flight) -> Option<String> {
+        match EXTERNAL.call_blocking("closeConnection", close_input(&handle, 1000, ""), flight, true) {
+            Blocking::Defect(message) => Some(message),
+            _ => None,
         }
     }
 
@@ -220,10 +224,9 @@ mod __ssrg_external_websocket {
             Blocking::Failure(value) => return Done::Failure("connect", value),
             Blocking::Cancelled(late) => {
                 // A connection that opened after cancellation is closed.
-                for handle in late {
-                    release(handle, flight);
-                }
-                return Done::Cancelled;
+                let defects: Vec<String> =
+                    late.into_iter().filter_map(|handle| release(handle, flight)).collect();
+                return if defects.is_empty() { Done::Cancelled } else { Done::Cleanup(defects) };
             }
             Blocking::Defect(message) => return Done::Defect(message),
         };
@@ -239,8 +242,13 @@ mod __ssrg_external_websocket {
             Blocking::Cancelled(_) => Done::Cancelled,
             Blocking::Defect(message) => Done::Defect(message),
         };
-        release(handle, flight);
-        done
+        match release(handle, flight) {
+            Some(message) => Done::Cleanup(match done {
+                Done::Defect(original) => vec![message, original],
+                _ => vec![message],
+            }),
+            None => done,
+        }
     }
 
     fn decode(done: Done, capacity: u64) -> NativeOutcome {
@@ -264,6 +272,7 @@ mod __ssrg_external_websocket {
             Done::Failure(operation, value) => Err(failure(operation, &value)),
             Done::Cancelled => Err(NativeExit::Cancelled),
             Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+            Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
         }
     }
 
