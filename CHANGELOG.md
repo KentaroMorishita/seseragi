@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.76] - 2026-12-04
+
+### Fixed
+
+- A native `std/websocket` `messages` Stream now detaches its receiver when a pull is cancelled or fails, not only when the Stream ends normally, so a later `messages` Stream on the same connection receives instead of failing with "already has an active receiver". The receiver is a resource of the Stream's scope, as the TypeScript client closes its subscription.
+- An external Rust `std/fs::FileSystem` provider's release defect after a failure or a cancellation is now the outcome as a cleanup defect, in place of the failure or the cancellation (spec 15.27, 15.29); it was only printed.
+
 ## [0.62.75] - 2026-12-04
 
 ### Added

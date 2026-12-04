@@ -82,6 +82,9 @@ mod __ssrg_external_filesystem {
         Failure(String),
         Cancelled,
         Defect(String),
+        /// A cleanup defect, which takes priority over how the work ended,
+        /// then the defect it replaced, if any (spec 15.27, 15.29).
+        Cleanup(Vec<String>),
     }
 
     const OPERATIONS: [&str; 22] = [
@@ -121,17 +124,18 @@ mod __ssrg_external_filesystem {
             Blocking::Success(value) => Ok(value),
             Blocking::Failure(value) => Err(failure(operation, value)),
             Blocking::Cancelled(late) => {
-                // A resource that succeeded after cancellation is released.
-                for handle in late {
-                    release(handle, release_operation(operation), flight);
-                }
-                Err(Done::Cancelled)
+                // A resource that succeeded after cancellation is released;
+                // a defect of that release is a cleanup defect.
+                let defects: Vec<String> = late
+                    .into_iter()
+                    .filter_map(|handle| release(handle, release_operation(operation), flight))
+                    .collect();
+                Err(if defects.is_empty() { Done::Cancelled } else { Done::Cleanup(defects) })
             }
             Blocking::Defect(message) => Err(Done::Defect(message)),
         }
     }
 
-    /// Releases a file handle; its own failure is not the caller's outcome.
     /// The Contract's release of the resource an operation acquires.
     fn release_operation(acquire: &str) -> &'static str {
         match acquire {
@@ -141,13 +145,12 @@ mod __ssrg_external_filesystem {
         }
     }
 
-    /// Releases a handle with its resource's release; its own failure is not
-    /// the caller's outcome.
-    fn release(handle: HandleToken, operation: &'static str, flight: &Flight) {
-        if let Blocking::Defect(message) =
-            EXTERNAL.call_blocking(operation, Value::Handle(lend(&handle)), flight, true)
-        {
-            eprintln!("native provider: {message}");
+    /// Releases a handle with its resource's release and returns its
+    /// defect, a cleanup defect.
+    fn release(handle: HandleToken, operation: &'static str, flight: &Flight) -> Option<String> {
+        match EXTERNAL.call_blocking(operation, Value::Handle(lend(&handle)), flight, true) {
+            Blocking::Defect(message) => Some(message),
+            _ => None,
         }
     }
 
@@ -162,10 +165,23 @@ mod __ssrg_external_filesystem {
                 Blocking::Cancelled(_) => Done::Cancelled,
                 Blocking::Defect(message) => Done::Defect(message),
             },
-            Err(done) => {
-                release(handle, "close", flight);
-                done
+            Err(done) => match release(handle, "close", flight) {
+                Some(message) => cleanup(message, done),
+                None => done,
+            },
+        }
+    }
+
+    /// A cleanup defect in place of how the work ended; a defect it replaces
+    /// stays as a note.
+    fn cleanup(message: String, done: Done) -> Done {
+        match done {
+            Done::Defect(original) => Done::Cleanup(vec![message, original]),
+            Done::Cleanup(mut defects) => {
+                defects.insert(0, message);
+                Done::Cleanup(defects)
             }
+            _ => Done::Cleanup(vec![message]),
         }
     }
 
@@ -410,6 +426,7 @@ mod __ssrg_external_filesystem {
                     ))),
                     Done::Cancelled => Err(NativeExit::Cancelled),
                     Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                    Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
                     _ => Err(EXTERNAL.defect("session", "result", "unexpected result")),
                 }
             },
@@ -548,6 +565,7 @@ mod __ssrg_external_filesystem {
                 ))),
                 Done::Cancelled => Err(NativeExit::Cancelled),
                 Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
                 _ => Err(EXTERNAL.defect("session", "result", "unexpected result")),
             }
         };
@@ -698,6 +716,7 @@ mod __ssrg_external_filesystem {
                     }
                     Done::Cancelled => Err(NativeExit::Cancelled),
                     Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                    Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
                     Done::Opened(_) | Done::Entry(_) | Done::Temporary(..) => {
                         Err(EXTERNAL.defect("call", "result", "unexpected result"))
                     }

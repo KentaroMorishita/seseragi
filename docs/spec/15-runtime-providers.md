@@ -924,7 +924,7 @@ closeはschedulerのthreadの外で呼ぶので、providerが待っても他のF
 外部のFileSystem providerでは、`std/fs`の関数を、TypeScriptの`std/fs`と同じくContractのoperationの組み合わせで
 実行します。たとえば`readBytes`は、`openRead`、空のbytesまでの`read`の繰り返し、`close`です。runtimeは、得た
 handleを、後のoperationの入力でproviderへ貸し出し（15.59）、失敗や取り消しの後も`close`まで済ませます。取り消しの
-後に成功したresourceも`close`します。providerの`FileError`の`code`は、組み込みのhostと同じ規則で`FileSystemError`の
+後に成功したresourceも`close`します。そうした解放のdefectは、失敗や取り消しより優先する後始末のdefectです（15.27、15.29）。providerの`FileError`の`code`は、組み込みのhostと同じ規則で`FileSystemError`の
 `kind`になります。今は`exists`、`metadata`、`symlinkMetadata`、`canonicalize`、`readBytes`、`readTextUtf8`、
 `writeBytes`、`writeTextUtf8`、`createDirectory`、`createDirectories`、`removeFile`、`removeDirectory`、`move`、
 `writeAtomic`、`readChunks`、`writeChunks`、`list`、`withTemporaryDirectory`、`withTemporaryFile`、つまり`std/fs`の

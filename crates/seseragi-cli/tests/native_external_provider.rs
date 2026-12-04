@@ -1194,3 +1194,61 @@ pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.Web
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(stderr.contains(expected), "{stderr}");
 }
+
+#[test]
+fn a_release_defect_after_a_cancelled_read_is_a_cleanup_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    let library = package.join(FS_PROVIDER).join("src/lib.rs");
+    // Reading `slow.txt` takes long, and closing it panics.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            eprintln!(\"memory-fs: closed {}\", file.path);",
+            "            if file.path == \"data/slow.txt\" {\n                panic!(\"close exploded\");\n            }\n            eprintln!(\"memory-fs: closed {}\", file.path);",
+        )
+        .replace(
+            "            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+            "            if file.path == \"data/slow.txt\" {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+        )
+        .replace(
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),",
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),\n        (\"data/slow.txt\".to_owned(), b\"slow\".to_vec()),",
+        );
+    assert!(
+        text.contains("close exploded") && text.contains("data/slow.txt\".to_owned(), b\"slow\"")
+    );
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails String = do {
+  slow <- paths.parse "data/slow.txt" |> effects.fromEither |> effects.mapError show
+  late <- effects.timeout (millis 20) (fs.readBytes slow |> effects.mapError show)
+  println (match late { Just _ -> "read"; Nothing -> "timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("timed out"),
+        "{run:?}"
+    );
+    assert!(stderr.contains("close exploded"), "{stderr}");
+}
