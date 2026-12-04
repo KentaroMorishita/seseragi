@@ -4,6 +4,7 @@ import * as effects from "std/effect"
 import * as paths from "std/path"
 import * as text from "std/text"
 import * as bytes from "std/bytes"
+import * as streams from "std/stream"
 
 effect fn say line: String -> Unit with Console fails String =
   println line |> effects.mapError show
@@ -66,4 +67,15 @@ pub effect fn main -> Unit with Console, fileSystem: FileSystem fails String = d
   say removed
   removedAgain <- reported (fs.removeFile moved |> effects.mapError show)
   say removedAgain
+  capacity <- streams.bufferCapacity 3 |> effects.fromEither |> effects.mapError show
+  chunks <- reported (streams.runCollect (fs.readChunks capacity hello) |> map (\parts: Array<bytes.Bytes> -> map text.decodeUtf8Lossy parts) |> effects.mapError show)
+  say chunks
+  missingChunks <- reported (streams.runCollect (fs.readChunks capacity missing) |> map (\parts: Array<bytes.Bytes> -> map bytes.length parts) |> effects.mapError show)
+  say missingChunks
+  streamed <- path "out/streamed.txt"
+  let source: streams.Stream<{}, Never, bytes.Bytes> = streams.fromArray [text.encodeUtf8 "a", text.encodeUtf8 "bc", text.encodeUtf8 "def"]
+  wrote <- reported (fs.writeChunks fs.Replace source streamed |> effects.mapError show)
+  say wrote
+  streamedText <- reported (fs.readTextUtf8 streamed |> effects.mapError show)
+  say streamedText
 }

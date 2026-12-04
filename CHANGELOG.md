@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.72] - 2026-12-04
+
+### Added
+
+- An external Rust `std/fs::FileSystem` provider now also runs `readChunks` and `writeChunks` in native programs. The resource acquisition and release, the stream pulls, and the cleanup stay those of the built-in host; only the file steps go to the provider (`openRead` / `openWrite`, `read` with the buffer capacity as its limit, `write`, `flush`, `close`), and the provider's handle is bound to the stream's file resource until its close, after a failure or a cancellation too. `list`, `withTemporaryDirectory`, and `withTemporaryFile` with an external provider still stop at build with `SES-RUST-0001`.
+
 ## [0.62.71] - 2026-12-04
 
 ### Added

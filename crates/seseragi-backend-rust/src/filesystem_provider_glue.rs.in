@@ -5,6 +5,7 @@
 mod __ssrg_external_filesystem {
     use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
     use seseragi_native_runtime::{
+        native_file_external_handle, native_file_set_external_handle,
         native_filesystem_provider_error, native_filesystem_provider_metadata,
         native_filesystem_provider_path, native_filesystem_text, native_filesystem_write_mode,
         native_path_from_provider, native_path_to_provider, native_text,
@@ -18,6 +19,12 @@ mod __ssrg_external_filesystem {
 
     /// The bytes one `read` asks for, as the TypeScript filesystem reads.
     const READ_LIMIT: i64 = 64 * 1024;
+
+    /// The handles that `readChunks` and `writeChunks` keep open across
+    /// operations, by the number their file resource holds; a handle leaves
+    /// only for its `close`.
+    static HANDLES: std::sync::Mutex<(u64, std::collections::BTreeMap<u64, HandleToken>)> =
+        std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
 
     pub fn register() {
         EXTERNAL.register(
@@ -53,6 +60,8 @@ mod __ssrg_external_filesystem {
 
     /// A worker's result, which crosses back to the scheduler's thread.
     enum Done {
+        /// A handle for a file resource.
+        Opened(HandleToken),
         Bool(bool),
         Bytes(Vec<u8>),
         Unit,
@@ -284,11 +293,125 @@ mod __ssrg_external_filesystem {
         }
     }
 
+    /// One file operation of `readChunks` or `writeChunks` on its file
+    /// resource: `openRead`, `openWrite`, `read`, `write`, `flush`, `close`,
+    /// or `closeWrite`.
+    fn session(arguments: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let [action, file, path, data] = arguments else {
+            return Err(EXTERNAL.defect("session", "input", "expected a file operation"));
+        };
+        let action = native_text(action).to_owned();
+        let operation = if matches!(action.as_str(), "openWrite" | "write" | "flush" | "closeWrite") {
+            "std/fs::WriteFile"
+        } else {
+            "std/fs::ReadFile"
+        };
+        let lent = |name: &'static str| -> Result<HandleToken, NativeExit> {
+            let id = native_file_external_handle(file)
+                .ok_or_else(|| EXTERNAL.defect(name, "input", "the file is not open"))?;
+            let handles = HANDLES.lock().unwrap();
+            let token = handles
+                .1
+                .get(&id)
+                .ok_or_else(|| EXTERNAL.defect(name, "input", "the file is not open"))?;
+            Ok(lend(token))
+        };
+        let work: Box<dyn FnOnce(&Flight) -> Done + Send> = match action.as_str() {
+            "openRead" => {
+                let input = Value::record([("path", Value::String(native_filesystem_provider_path(path)))]);
+                Box::new(move |flight| match step("openRead", input, flight).and_then(|value| handle("openRead", value)) {
+                    Ok(token) => Done::Opened(token),
+                    Err(done) => done,
+                })
+            }
+            "openWrite" => {
+                let input = Value::record([
+                    ("path", Value::String(native_filesystem_provider_path(path))),
+                    ("mode", Value::String(native_filesystem_write_mode(data).into())),
+                ]);
+                Box::new(move |flight| match step("openWrite", input, flight).and_then(|value| handle("openWrite", value)) {
+                    Ok(token) => Done::Opened(token),
+                    Err(done) => done,
+                })
+            }
+            "read" => {
+                let V::Int(limit) = data else {
+                    return Err(EXTERNAL.defect("read", "input", "expected a read limit"));
+                };
+                let (token, limit) = (lent("read")?, *limit);
+                Box::new(move |flight| {
+                    let input = Value::record([("handle", Value::Handle(token)), ("limit", Value::Int(limit))]);
+                    match step("read", input, flight) {
+                        Ok(Value::Bytes(chunk)) if chunk.len() as i64 <= limit => Done::Bytes(chunk),
+                        Ok(_) => invalid("read", "at most the limit of bytes"),
+                        Err(done) => done,
+                    }
+                })
+            }
+            "write" => {
+                let (token, content) = (lent("write")?, bytes(data));
+                Box::new(move |flight| {
+                    let input = Value::record([("handle", Value::Handle(token)), ("content", Value::Bytes(content))]);
+                    unit_result("write", step("write", input, flight))
+                })
+            }
+            "flush" => {
+                let token = lent("flush")?;
+                Box::new(move |flight| unit_result("flush", step("flush", Value::Handle(token), flight)))
+            }
+            "close" | "closeWrite" => {
+                // The handle leaves the table now: a close runs once.
+                let token = native_file_external_handle(file)
+                    .and_then(|id| HANDLES.lock().unwrap().1.remove(&id));
+                native_file_set_external_handle(file, None);
+                Box::new(move |flight| match token {
+                    None => Done::Unit,
+                    Some(token) => match EXTERNAL.call_blocking("close", Value::Handle(lend(&token)), flight, true) {
+                        Blocking::Success(Value::Unit) => Done::Unit,
+                        Blocking::Success(_) => invalid("close", "Unit"),
+                        Blocking::Failure(value) => failure("close", value),
+                        Blocking::Cancelled(_) => Done::Cancelled,
+                        Blocking::Defect(message) => Done::Defect(message),
+                    },
+                })
+            }
+            other => return Err(EXTERNAL.defect("session", "input", format!("unknown file operation {other}"))),
+        };
+        let (file, path) = (file.clone(), path.clone());
+        spawn_worker(
+            work,
+            move |done| -> NativeOutcome {
+                match done {
+                    Done::Opened(token) => {
+                        let mut handles = HANDLES.lock().unwrap();
+                        handles.0 += 1;
+                        let id = handles.0;
+                        handles.1.insert(id, token);
+                        native_file_set_external_handle(&file, Some(id));
+                        Ok(V::Unit)
+                    }
+                    Done::Bytes(chunk) => Ok(V::Bytes(Shared::new(chunk))),
+                    Done::Unit => Ok(V::Unit),
+                    Done::Failure(code) => Err(NativeExit::failure(native_filesystem_provider_error(
+                        operation, path, None, &code,
+                    ))),
+                    Done::Cancelled => Err(NativeExit::Cancelled),
+                    Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                    _ => Err(EXTERNAL.defect("session", "result", "unexpected result")),
+                }
+            },
+            waker,
+        )
+    }
+
     fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
         let Some((name, arguments)) = captures.split_first() else {
             return Err(EXTERNAL.defect("call", "input", "expected a function"));
         };
         let name = native_text(name).to_owned();
+        if name == "session" {
+            return session(arguments, waker);
+        }
         // The public operation of the function's FileSystemError, its path,
         // and `move`'s destination.
         let mut other = None;
@@ -401,6 +524,7 @@ mod __ssrg_external_filesystem {
                     }
                     Done::Cancelled => Err(NativeExit::Cancelled),
                     Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                    Done::Opened(_) => Err(EXTERNAL.defect("call", "result", "unexpected handle")),
                 }
             },
             waker,
