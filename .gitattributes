@@ -49,6 +49,10 @@ examples/spec/fixtures/rust-backend-projects/imported-unit-*/** text eol=lf
 examples/spec/fixtures/rust-backend-projects/facade-generic-renames/** text eol=lf
 examples/spec/fixtures/rust-backend-projects/hkt-data-projection/** text eol=lf
 
+# Rust provider fixture tests edit the provider sources line by line, and their
+# locks pin the provider crate and vendored crate bytes.
+examples/spec/fixtures/rust-provider-projects/** text eol=lf
+
 # Program stdout fixtures are byte-exact oracles, including line endings.
 *.stdout -text
 # Captured primitive identity fixtures are byte-stable on every CI host.
