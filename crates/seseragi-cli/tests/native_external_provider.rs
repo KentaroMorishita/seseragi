@@ -734,7 +734,7 @@ fn a_filesystem_provider_runs_std_fs_through_its_resources() {
     );
     // Every handle a read or a write opened is closed, after a failure too.
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert_eq!(stderr.matches("memory-fs: closed").count(), 6, "{stderr}");
+    assert_eq!(stderr.matches("memory-fs: closed").count(), 9, "{stderr}");
 }
 
 #[test]
@@ -762,6 +762,7 @@ import { FileSystem } from "std/fs"
 import * as effects from "std/effect"
 import * as paths from "std/path"
 import * as time from "std/time"
+import * as streams from "std/stream"
 import { Clock } from "std/clock"
 
 fn millis value: Int -> time.Duration = match time.milliseconds value {
@@ -776,6 +777,9 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
   slow <- paths.parse "data/slow.txt" |> effects.fromEither |> effects.mapError show
   late <- effects.timeout (millis 20) (fs.readBytes slow |> effects.mapError show)
   println (match late { Just _ -> "read"; Nothing -> "timed out" }) |> effects.mapError show
+  capacity <- streams.bufferCapacity 2 |> effects.fromEither |> effects.mapError show
+  chunked <- effects.timeout (millis 20) (streams.runCollect (fs.readChunks capacity slow) |> effects.mapError show)
+  println (match chunked { Just _ -> "chunks"; Nothing -> "chunks timed out" }) |> effects.mapError show
 }
 "#,
     )
@@ -788,14 +792,20 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
         stdout.contains("kind: OtherFileSystemError \"EIO\""),
         "{stdout}"
     );
-    assert!(stdout.ends_with("timed out\n"), "{stdout}");
+    assert!(
+        stdout.ends_with("timed out\nchunks timed out\n"),
+        "{stdout}"
+    );
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(
         stderr.contains("memory-fs: closed data/hello.txt"),
         "{stderr}"
     );
-    assert!(
-        stderr.contains("memory-fs: closed data/slow.txt"),
+    // Both the readBytes and the readChunks of slow.txt were cancelled,
+    // and each closed its handle.
+    assert_eq!(
+        stderr.matches("memory-fs: closed data/slow.txt").count(),
+        2,
         "{stderr}"
     );
 }
@@ -807,14 +817,8 @@ fn a_std_fs_function_an_external_provider_cannot_run_is_rejected_at_build() {
     let main = package.join("src/main.ssrg");
     let source = fs::read_to_string(&main).unwrap()
         + "\nfn listed directory: paths.Path -> streams.Stream<{fileSystem: FileSystem}, fs.FileSystemError, fs.DirectoryEntry> = fs.list directory\n";
-    fs::write(
-        &main,
-        source.replace(
-            "import * as effects from \"std/effect\"",
-            "import * as effects from \"std/effect\"\nimport * as streams from \"std/stream\"",
-        ),
-    )
-    .unwrap();
+    // The fixture already imports std/stream as `streams`.
+    fs::write(&main, source).unwrap();
     lock(&package);
     let built = build(&package);
     assert_eq!(built.status.code(), Some(2), "{built:?}");

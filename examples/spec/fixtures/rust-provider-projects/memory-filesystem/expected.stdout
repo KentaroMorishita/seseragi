@@ -17,3 +17,7 @@ Right atomic
 Left FileSystemError { operation: RemovePath, path: "data", otherPath: Nothing, kind: DirectoryNotEmpty }
 Right ()
 Left FileSystemError { operation: RemovePath, path: "out/moved.txt", otherPath: Nothing, kind: FileNotFound }
+Right [hel, lo , fro, m m, emo, ry]
+Left FileSystemError { operation: ReadFile, path: "data/missing.txt", otherPath: Nothing, kind: FileNotFound }
+Right ()
+Right abcdef

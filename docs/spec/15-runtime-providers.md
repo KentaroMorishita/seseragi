@@ -911,8 +911,10 @@ handleを、後のoperationの入力でproviderへ貸し出し（15.59）、失�
 後に成功したresourceも`close`します。providerの`FileError`の`code`は、組み込みのhostと同じ規則で`FileSystemError`の
 `kind`になります。今は`exists`、`metadata`、`symlinkMetadata`、`canonicalize`、`readBytes`、`readTextUtf8`、
 `writeBytes`、`writeTextUtf8`、`createDirectory`、`createDirectories`、`removeFile`、`removeDirectory`、`move`、
-`writeAtomic`を実行し、`list`、`readChunks`、`writeChunks`、`withTemporaryDirectory`、`withTemporaryFile`を使う
-programは`SES-RUST-0001`でbuildを止めます。
+`writeAtomic`、`readChunks`、`writeChunks`を実行し、`list`、`withTemporaryDirectory`、`withTemporaryFile`を使う
+programは`SES-RUST-0001`でbuildを止めます。`readChunks`と`writeChunks`のresourceの取得と解放、Streamのpull、後片付けは
+組み込みのhostと同じ組み立てで、fileを開く、読む、書く、flushする、閉じるの各段だけをproviderの`openRead`、
+`openWrite`、`read`、`write`、`flush`、`close`で行います。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。

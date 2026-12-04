@@ -418,8 +418,8 @@ impl Backend<'_> {
                 &["openWrite", "write", "flush", "close"]
             }
             "std/fs::list" => &["std/fs::list"],
-            "std/fs::readChunks" => &["std/fs::readChunks"],
-            "std/fs::writeChunks" => &["std/fs::writeChunks"],
+            "std/fs::readChunks" => &["openRead", "read", "close"],
+            "std/fs::writeChunks" => &["openWrite", "write", "flush", "close"],
             "std/fs::withTemporaryDirectory" => &["std/fs::withTemporaryDirectory"],
             "std/fs::withTemporaryFile" => &["std/fs::withTemporaryFile"],
             "std/fs::createDirectory" => &["createDirectory"],
