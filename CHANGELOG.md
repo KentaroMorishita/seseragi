@@ -1,10 +1,16 @@
 # Change Log
 
-## [0.62.79] - 2026-12-06
+## [0.62.80] - 2026-12-06
 
 ### Documentation
 
 - `examples/spec/COVERAGE.md` no longer lists as unconnected what TS and native already run: struct construction with explicit type arguments, opaque structs whose representation other modules cannot construct or match, impl members, the generalized scheme of a constrained `let` value, user `Add` instances on newtypes and structs, `deriving Eq`, and the Effect `forEachUntil`. Each row names the fixture or test that checks it, and the new `rust-backend/constrained-operators` fixture compares a constrained `let` value, user operators, and derived `Eq` on strict TS and native. The provider row now says that `std/http::HttpClient` is the only service external providers cannot implement yet.
+
+## [0.62.79] - 2026-12-06
+
+### Changed
+
+- Optimized TS runtime `std/time` (`runtime/ts/src/time.ts`) parsing, formatting, calendar conversion, and time zone offset lookup with `charCodeAt`-based direct ISO parsing (eliminating regexes and intermediate slices), allocation-free `validDate`/`localTime` checks, `number`-domain `daysFromCivil`/`civilFromDays` fast paths for years within `±200,000`, `TWO_DIGITS` lookup and numeric nanosecond trimming, direct `formatOffsetDateTime` without intermediate `LocalDateTime` wrappers, and direct epoch-second lookup in `zoneOffsetAtInstant` for bundled years (`1800..=2499`).
 
 ## [0.62.78] - 2026-12-05
 

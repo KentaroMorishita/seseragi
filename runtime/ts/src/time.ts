@@ -1,7 +1,7 @@
 import { createInstant, type Instant, instantNanoseconds } from "./clock-value"
 import type { Effect, EffectContext, Unit } from "./effect"
 import { serviceEffect, type serviceFailure, serviceSuccess } from "./service"
-import { type Either, Left, type Left as LeftValue, Right } from "./sum"
+import { type Either, Left, Right } from "./sum"
 import {
   type RuleLocalResolution,
   resolveTimeZoneLocal,
@@ -13,6 +13,17 @@ const SECONDS_PER_DAY = 86_400n
 const NANOS_PER_DAY = SECONDS_PER_DAY * NANOS_PER_SECOND
 const LAST_BUNDLED_YEAR = 2499
 const FIRST_BUNDLED_YEAR = 1800
+const FIRST_BUNDLED_EPOCH_SECOND = -5_364_662_400n
+const LAST_BUNDLED_EPOCH_SECOND = 16_725_225_599n
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const
+const POW10_NANO = [
+  1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000,
+] as const
+const TWO_DIGITS: readonly string[] = (() => {
+  const table: string[] = []
+  for (let i = 0; i < 100; i += 1) table.push(i < 10 ? `0${i}` : String(i))
+  return table
+})()
 
 export type DateTimeError =
   | Readonly<{
@@ -172,9 +183,11 @@ export function localTime(
   second: number,
   nanosecond: number
 ): Either<DateTimeError, LocalTime> {
-  const value = { hour, minute, second, nanosecond }
   if (
-    ![hour, minute, second, nanosecond].every(Number.isSafeInteger) ||
+    !Number.isSafeInteger(hour) ||
+    !Number.isSafeInteger(minute) ||
+    !Number.isSafeInteger(second) ||
+    !Number.isSafeInteger(nanosecond) ||
     hour < 0 ||
     hour > 23 ||
     minute < 0 ||
@@ -184,9 +197,9 @@ export function localTime(
     nanosecond < 0 ||
     nanosecond > 999_999_999
   ) {
-    return Left(InvalidTime(value))
+    return Left(InvalidTime({ hour, minute, second, nanosecond }))
   }
-  return Right(makeTime(value))
+  return Right(makeTime({ hour, minute, second, nanosecond }))
 }
 
 export function localDateTime(date: LocalDate, time: LocalTime): LocalDateTime {
@@ -204,24 +217,93 @@ export function utcOffset(seconds: number): Either<DateTimeError, UtcOffset> {
   return Right(makeOffset(seconds))
 }
 
+function parseTwoDigits(text: string, offset: number): number {
+  const a = text.charCodeAt(offset) - 48
+  const b = text.charCodeAt(offset + 1) - 48
+  if (a < 0 || a > 9 || b < 0 || b > 9) return -1
+  return a * 10 + b
+}
+
+function parseLocalDateFields(
+  text: string,
+  start: number,
+  end: number
+): DateFields | null {
+  const len = end - start
+  if (len === 10) {
+    if (
+      text.charCodeAt(start + 4) !== 45 ||
+      text.charCodeAt(start + 7) !== 45
+    ) {
+      return null
+    }
+    const yHi = parseTwoDigits(text, start)
+    const yLo = parseTwoDigits(text, start + 2)
+    const month = parseTwoDigits(text, start + 5)
+    const day = parseTwoDigits(text, start + 8)
+    if (yHi < 0 || yLo < 0 || month < 0 || day < 0) return null
+    return { year: yHi * 100 + yLo, month, day }
+  }
+  if (len >= 13) {
+    const sign = text.charCodeAt(start)
+    if (sign !== 43 && sign !== 45) return null
+    if (text.charCodeAt(end - 6) !== 45 || text.charCodeAt(end - 3) !== 45) {
+      return null
+    }
+    const month = parseTwoDigits(text, end - 5)
+    const day = parseTwoDigits(text, end - 2)
+    if (month < 0 || day < 0) return null
+    const yearEnd = end - 6
+    for (let i = start + 1; i < yearEnd; i += 1) {
+      const code = text.charCodeAt(i)
+      if (code < 48 || code > 57) return null
+    }
+    return { year: Number(text.slice(start, yearEnd)), month, day }
+  }
+  return null
+}
+
+function parseLocalTimeFields(
+  text: string,
+  start: number,
+  end: number
+): TimeFields | null {
+  const len = end - start
+  if (
+    len < 8 ||
+    text.charCodeAt(start + 2) !== 58 ||
+    text.charCodeAt(start + 5) !== 58
+  ) {
+    return null
+  }
+  const hour = parseTwoDigits(text, start)
+  const minute = parseTwoDigits(text, start + 3)
+  const second = parseTwoDigits(text, start + 6)
+  if (hour < 0 || minute < 0 || second < 0) return null
+  if (len === 8) return { hour, minute, second, nanosecond: 0 }
+  if (text.charCodeAt(start + 8) !== 46) return null
+  const fracLen = len - 9
+  if (fracLen < 1 || fracLen > 9) return null
+  let nanosecond = 0
+  for (let i = start + 9; i < end; i += 1) {
+    const digit = text.charCodeAt(i) - 48
+    if (digit < 0 || digit > 9) return null
+    nanosecond = nanosecond * 10 + digit
+  }
+  nanosecond *= POW10_NANO[9 - fracLen]!
+  return { hour, minute, second, nanosecond }
+}
+
 export function parseLocalDate(text: string): Either<DateTimeError, LocalDate> {
-  const match = /^(\d{4}|[+-]\d{6,})-(\d{2})-(\d{2})$/.exec(text)
-  if (match === null) return textFailure(text, localDateShapeOffset(text))
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  return localDate(year, month, day)
+  const fields = parseLocalDateFields(text, 0, text.length)
+  if (fields === null) return textFailure(text, localDateShapeOffset(text))
+  return localDate(fields.year, fields.month, fields.day)
 }
 
 export function parseLocalTime(text: string): Either<DateTimeError, LocalTime> {
-  const match = /^(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?$/.exec(text)
-  if (match === null) return textFailure(text, localTimeShapeOffset(text))
-  return localTime(
-    Number(match[1]),
-    Number(match[2]),
-    Number(match[3]),
-    Number((match[4] ?? "").padEnd(9, "0"))
-  )
+  const fields = parseLocalTimeFields(text, 0, text.length)
+  if (fields === null) return textFailure(text, localTimeShapeOffset(text))
+  return localTime(fields.hour, fields.minute, fields.second, fields.nanosecond)
 }
 
 export function parseLocalDateTime(
@@ -231,38 +313,104 @@ export function parseLocalDateTime(
   if (separator <= 0 || separator !== text.lastIndexOf("T")) {
     return textFailure(text, separator < 0 ? text.length : separator)
   }
-  const date = parseLocalDate(text.slice(0, separator))
-  if (date.tag === "Left") return date
-  const time = parseLocalTime(text.slice(separator + 1))
-  if (time.tag === "Left") {
-    return shiftTextFailure(time, text.slice(0, separator + 1))
+  const dFields = parseLocalDateFields(text, 0, separator)
+  if (dFields === null) {
+    return textFailure(text, localDateShapeOffset(text.slice(0, separator)))
   }
-  return Right(localDateTime(date.value, time.value))
+  if (!validDate(dFields.year, dFields.month, dFields.day)) {
+    return Left(InvalidDate(dFields))
+  }
+  const tFields = parseLocalTimeFields(text, separator + 1, text.length)
+  if (tFields === null) {
+    const offset = localTimeShapeOffset(text.slice(separator + 1))
+    return textFailure(text, separator + 1 + offset)
+  }
+  if (
+    tFields.hour > 23 ||
+    tFields.minute > 59 ||
+    tFields.second > 59 ||
+    tFields.nanosecond > 999_999_999
+  ) {
+    return Left(InvalidTime(tFields))
+  }
+  return Right(localDateTime(makeDate(dFields), makeTime(tFields)))
 }
 
 export function parseOffsetDateTime(
   text: string
 ): Either<DateTimeError, OffsetDateTime> {
-  const offsetMatch = /(Z|[+-]\d{2}:\d{2})$/.exec(text)
-  if (offsetMatch === null) return textFailure(text, text.length)
-  const localText = text.slice(0, offsetMatch.index)
-  const parsedLocal = parseLocalDateTime(localText)
-  if (parsedLocal.tag === "Left") return parsedLocal
-  let offsetSeconds = 0
-  if (offsetMatch[1] !== "Z") {
-    const sign = offsetMatch[1]?.startsWith("-") ? -1 : 1
-    const hour = Number(offsetMatch[1]?.slice(1, 3))
-    const minute = Number(offsetMatch[1]?.slice(4, 6))
-    if (minute > 59) return textFailure(text, offsetMatch.index + 4)
-    offsetSeconds = sign * (hour * 3600 + minute * 60)
+  const len = text.length
+  let localEnd = -1
+  let offsetSecs = 0
+  if (len >= 1 && text.charCodeAt(len - 1) === 90) {
+    localEnd = len - 1
+  } else if (len >= 6) {
+    const signPos = len - 6
+    const signCode = text.charCodeAt(signPos)
+    if (
+      (signCode === 43 || signCode === 45) &&
+      text.charCodeAt(signPos + 3) === 58
+    ) {
+      const hour = parseTwoDigits(text, signPos + 1)
+      const minute = parseTwoDigits(text, signPos + 4)
+      if (hour >= 0 && minute >= 0) {
+        localEnd = signPos
+        offsetSecs = (signCode === 45 ? -1 : 1) * (hour * 3600 + minute * 60)
+      }
+    }
   }
-  const parsedOffset = utcOffset(offsetSeconds)
-  if (parsedOffset.tag === "Left") return parsedOffset
-  const instant = createInstant(
-    localEpochNanoseconds(parsedLocal.value) -
-      BigInt(offsetSeconds) * NANOS_PER_SECOND
+  if (localEnd < 0) return textFailure(text, len)
+
+  const separator = text.indexOf("T")
+  if (
+    separator <= 0 ||
+    separator >= localEnd ||
+    text.indexOf("T", separator + 1) !== -1
+  ) {
+    const localText = text.slice(0, localEnd)
+    return textFailure(
+      localText,
+      separator < 0 || separator >= localEnd ? localText.length : separator
+    )
+  }
+  const dFields = parseLocalDateFields(text, 0, separator)
+  if (dFields === null) {
+    const dateText = text.slice(0, separator)
+    return textFailure(dateText, localDateShapeOffset(dateText))
+  }
+  if (!validDate(dFields.year, dFields.month, dFields.day)) {
+    return Left(InvalidDate(dFields))
+  }
+  const tFields = parseLocalTimeFields(text, separator + 1, localEnd)
+  if (tFields === null) {
+    const offset = localTimeShapeOffset(text.slice(separator + 1, localEnd))
+    return textFailure(text, separator + 1 + offset)
+  }
+  if (
+    tFields.hour > 23 ||
+    tFields.minute > 59 ||
+    tFields.second > 59 ||
+    tFields.nanosecond > 999_999_999
+  ) {
+    return Left(InvalidTime(tFields))
+  }
+  if (localEnd < len - 1) {
+    const minute = parseTwoDigits(text, localEnd + 4)
+    if (minute > 59) return textFailure(text, localEnd + 4)
+  }
+  if (Math.abs(offsetSecs) > 18 * 60 * 60) {
+    return Left(InvalidUtcOffsetSeconds(offsetSecs))
+  }
+  const day = daysFromCivil(dFields.year, dFields.month, dFields.day)
+  const localSecs = BigInt(
+    tFields.hour * 3600 + tFields.minute * 60 + tFields.second
   )
-  return Right(makeOffsetDateTime(instant, parsedOffset.value))
+  const instant = createInstant(
+    day * NANOS_PER_DAY +
+      (localSecs - BigInt(offsetSecs)) * NANOS_PER_SECOND +
+      BigInt(tFields.nanosecond)
+  )
+  return Right(makeOffsetDateTime(instant, makeOffset(offsetSecs)))
 }
 
 export function formatLocalDate(value: LocalDate): string {
@@ -270,13 +418,25 @@ export function formatLocalDate(value: LocalDate): string {
   return `${formatYear(year)}-${two(month)}-${two(day)}`
 }
 
+function formatNanoseconds(nanosecond: number): string {
+  if (nanosecond === 0) return ""
+  let digits = 9
+  let value = nanosecond
+  while (value % 1000 === 0) {
+    value /= 1000
+    digits -= 3
+  }
+  while (value % 10 === 0) {
+    value /= 10
+    digits -= 1
+  }
+  const raw = String(value)
+  return raw.length === digits ? `.${raw}` : `.${raw.padStart(digits, "0")}`
+}
+
 export function formatLocalTime(value: LocalTime): string {
   const { hour, minute, second, nanosecond } = timeFields(value)
-  const fraction =
-    nanosecond === 0
-      ? ""
-      : `.${String(nanosecond).padStart(9, "0").replace(/0+$/, "")}`
-  return `${two(hour)}:${two(minute)}:${two(second)}${fraction}`
+  return `${two(hour)}:${two(minute)}:${two(second)}${formatNanoseconds(nanosecond)}`
 }
 
 export function formatLocalDateTime(value: LocalDateTime): string {
@@ -286,9 +446,19 @@ export function formatLocalDateTime(value: LocalDateTime): string {
 
 export function formatOffsetDateTime(value: OffsetDateTime): string {
   const fields = offsetDateTimeFields(value)
-  return `${formatLocalDateTime(offsetLocalDateTime(value))}${formatOffset(
-    offsetSeconds(fields.offset)
-  )}`
+  const secs = offsetSeconds(fields.offset)
+  const localNanos =
+    instantNanoseconds(fields.instant) + BigInt(secs) * NANOS_PER_SECOND
+  const day = floorDiv(localNanos, NANOS_PER_DAY)
+  const withinDay = localNanos - day * NANOS_PER_DAY
+  const civil = civilFromDays(day)
+  const secondOfDay = Number(withinDay / NANOS_PER_SECOND)
+  const nanosecond = Number(withinDay % NANOS_PER_SECOND)
+  const hour = (secondOfDay / 3600) | 0
+  const rem = secondOfDay - hour * 3600
+  const minute = (rem / 60) | 0
+  const second = rem - minute * 60
+  return `${formatYear(civil.year)}-${two(civil.month)}-${two(civil.day)}T${two(hour)}:${two(minute)}:${two(second)}${formatNanoseconds(nanosecond)}${formatOffset(secs)}`
 }
 
 export function atOffset(offset: UtcOffset, instant: Instant): OffsetDateTime {
@@ -364,9 +534,10 @@ export function timeZoneVersion(zone: TimeZone): string {
 
 export function atTimeZone(instant: Instant, zone: TimeZone): ZonedDateTime {
   const nanoseconds = instantNanoseconds(instant)
-  const offset = makeOffset(zoneOffsetAtInstant(zone, nanoseconds))
+  const offsetSecs = zoneOffsetAtInstant(zone, nanoseconds)
+  const offset = makeOffset(offsetSecs)
   const local = localFromEpochNanoseconds(
-    nanoseconds + BigInt(offsetSeconds(offset)) * NANOS_PER_SECOND
+    nanoseconds + BigInt(offsetSecs) * NANOS_PER_SECOND
   )
   return makeZonedDateTime(instant, local, offset, zone)
 }
@@ -447,31 +618,33 @@ function gapResolution(
 }
 
 function zoneOffsetAtInstant(zone: TimeZone, nanoseconds: bigint): number {
-  const utc = localFromEpochNanoseconds(nanoseconds)
-  const fields = localValueFields(utc)
-  if (fields.year < FIRST_BUNDLED_YEAR) return initialZoneOffset(zone)
-  const mappedYear = mappedRuleYear(fields.year)
-  const mappedLocal = localDateTimeFromFields({ ...fields, year: mappedYear })
-  const mappedSeconds = localEpochNanoseconds(mappedLocal) / NANOS_PER_SECOND
+  const epochSecond = floorDiv(nanoseconds, NANOS_PER_SECOND)
+  if (
+    epochSecond >= FIRST_BUNDLED_EPOCH_SECOND &&
+    epochSecond <= LAST_BUNDLED_EPOCH_SECOND
+  ) {
+    return timeZoneOffsetAtEpochSecond(
+      timeZoneId(zone),
+      Number(nanoseconds / NANOS_PER_SECOND)
+    )
+  }
+  if (epochSecond < FIRST_BUNDLED_EPOCH_SECOND) {
+    return initialZoneOffset(zone)
+  }
+  const day = floorDiv(nanoseconds, NANOS_PER_DAY)
+  const withinDay = nanoseconds - day * NANOS_PER_DAY
+  const civil = civilFromDays(day)
+  const mappedYear = mappedRuleYear(civil.year)
+  const mappedDay = daysFromCivil(mappedYear, civil.month, civil.day)
+  const secondOfDay = withinDay / NANOS_PER_SECOND
+  const mappedSeconds = mappedDay * SECONDS_PER_DAY + secondOfDay
   return timeZoneOffsetAtEpochSecond(timeZoneId(zone), Number(mappedSeconds))
 }
 
 function initialZoneOffset(zone: TimeZone): number {
   return timeZoneOffsetAtEpochSecond(
     timeZoneId(zone),
-    Number(
-      localEpochNanoseconds(
-        localDateTimeFromFields({
-          year: FIRST_BUNDLED_YEAR,
-          month: 1,
-          day: 1,
-          hour: 0,
-          minute: 0,
-          second: 0,
-          nanosecond: 0,
-        })
-      ) / NANOS_PER_SECOND
-    )
+    Number(FIRST_BUNDLED_EPOCH_SECOND)
   )
 }
 
@@ -512,32 +685,44 @@ function localValueFields(value: LocalDateTime): DateFields & TimeFields {
 }
 
 function localEpochNanoseconds(value: LocalDateTime): bigint {
-  const fields = localValueFields(value)
-  const day = daysFromCivil(fields.year, fields.month, fields.day)
-  const seconds = BigInt(
-    fields.hour * 3600 + fields.minute * 60 + fields.second
-  )
-  return (
-    day * NANOS_PER_DAY + seconds * NANOS_PER_SECOND + BigInt(fields.nanosecond)
-  )
+  const fields = localFields(value)
+  const d = dateFields(fields.date)
+  const t = timeFields(fields.time)
+  const day = daysFromCivil(d.year, d.month, d.day)
+  const seconds = BigInt(t.hour * 3600 + t.minute * 60 + t.second)
+  return day * NANOS_PER_DAY + seconds * NANOS_PER_SECOND + BigInt(t.nanosecond)
 }
 
 function localFromEpochNanoseconds(nanoseconds: bigint): LocalDateTime {
   const day = floorDiv(nanoseconds, NANOS_PER_DAY)
   const withinDay = nanoseconds - day * NANOS_PER_DAY
   const civil = civilFromDays(day)
-  const secondOfDay = withinDay / NANOS_PER_SECOND
+  const secondOfDay = Number(withinDay / NANOS_PER_SECOND)
   const nanosecond = Number(withinDay % NANOS_PER_SECOND)
-  return localDateTimeFromFields({
-    ...civil,
-    hour: Number(secondOfDay / 3600n),
-    minute: Number((secondOfDay % 3600n) / 60n),
-    second: Number(secondOfDay % 60n),
-    nanosecond,
-  })
+  const hour = (secondOfDay / 3600) | 0
+  const rem = secondOfDay - hour * 3600
+  const minute = (rem / 60) | 0
+  const second = rem - minute * 60
+  return localDateTime(
+    makeDate(civil),
+    makeTime({ hour, minute, second, nanosecond })
+  )
 }
 
 function daysFromCivil(year: number, month: number, day: number): bigint {
+  if (year >= -200_000 && year <= 200_000) {
+    const adjustedYear = month <= 2 ? year - 1 : year
+    const era = Math.floor(adjustedYear / 400)
+    const yearOfEra = adjustedYear - era * 400
+    const adjustedMonth = month + (month > 2 ? -3 : 9)
+    const dayOfYear = (((153 * adjustedMonth + 2) / 5) | 0) + day - 1
+    const dayOfEra =
+      yearOfEra * 365 +
+      ((yearOfEra / 4) | 0) -
+      ((yearOfEra / 100) | 0) +
+      dayOfYear
+    return BigInt(era * 146097 + dayOfEra - 719468)
+  }
   let adjustedYear = BigInt(year)
   if (month <= 2) adjustedYear -= 1n
   const era = floorDiv(adjustedYear, 400n)
@@ -550,6 +735,27 @@ function daysFromCivil(year: number, month: number, day: number): bigint {
 }
 
 function civilFromDays(days: bigint): DateFields {
+  if (days >= -73_000_000n && days <= 73_000_000n) {
+    const shifted = Number(days) + 719468
+    const era = Math.floor(shifted / 146097)
+    const dayOfEra = shifted - era * 146097
+    const yearOfEra =
+      ((dayOfEra -
+        ((dayOfEra / 1460) | 0) +
+        ((dayOfEra / 36524) | 0) -
+        ((dayOfEra / 146096) | 0)) /
+        365) |
+      0
+    let year = yearOfEra + era * 400
+    const dayOfYear =
+      dayOfEra -
+      (365 * yearOfEra + ((yearOfEra / 4) | 0) - ((yearOfEra / 100) | 0))
+    const monthPrime = ((5 * dayOfYear + 2) / 153) | 0
+    const day = dayOfYear - (((153 * monthPrime + 2) / 5) | 0) + 1
+    const month = monthPrime + (monthPrime < 10 ? 3 : -9)
+    if (month <= 2) year += 1
+    return { year, month, day }
+  }
   const shifted = days + 719468n
   const era = floorDiv(shifted, 146097n)
   const dayOfEra = shifted - era * 146097n
@@ -581,23 +787,17 @@ function modulo(value: number, divisor: number): number {
 }
 
 function validDate(year: number, month: number, day: number): boolean {
-  if (![year, month, day].every(Number.isSafeInteger)) return false
+  if (
+    !Number.isSafeInteger(year) ||
+    !Number.isSafeInteger(month) ||
+    !Number.isSafeInteger(day)
+  ) {
+    return false
+  }
   if (month < 1 || month > 12 || day < 1) return false
-  const lengths = [
-    31,
-    leapYear(year) ? 29 : 28,
-    31,
-    30,
-    31,
-    30,
-    31,
-    31,
-    30,
-    31,
-    30,
-    31,
-  ]
-  return day <= (lengths[month - 1] ?? 0)
+  const maxDay =
+    month === 2 && leapYear(year) ? 29 : (DAYS_IN_MONTH[month - 1] ?? 0)
+  return day <= maxDay
 }
 
 function leapYear(year: number): boolean {
@@ -688,7 +888,8 @@ function zonedFields(value: ZonedDateTime): ZonedDateTimeFields {
 }
 
 function formatYear(year: number): string {
-  if (year >= 0 && year <= 9999) return String(year).padStart(4, "0")
+  if (year >= 1000 && year <= 9999) return String(year)
+  if (year >= 0 && year < 1000) return String(year).padStart(4, "0")
   const sign = year < 0 ? "-" : "+"
   return `${sign}${String(Math.abs(year)).padStart(6, "0")}`
 }
@@ -697,13 +898,11 @@ function formatOffset(seconds: number): string {
   if (seconds === 0) return "Z"
   const sign = seconds < 0 ? "-" : "+"
   const absolute = Math.abs(seconds)
-  return `${sign}${two(Math.floor(absolute / 3600))}:${two(
-    Math.floor((absolute % 3600) / 60)
-  )}`
+  return `${sign}${two((absolute / 3600) | 0)}:${two(((absolute % 3600) / 60) | 0)}`
 }
 
 function two(value: number): string {
-  return String(value).padStart(2, "0")
+  return TWO_DIGITS[value] ?? String(value).padStart(2, "0")
 }
 
 function textFailure<Success>(
@@ -714,21 +913,6 @@ function textFailure<Success>(
   return Left(
     InvalidDateTimeText({ offset: new TextEncoder().encode(prefix).length })
   )
-}
-
-function shiftTextFailure(
-  result: LeftValue<DateTimeError>,
-  prefix: string
-): LeftValue<DateTimeError> {
-  if (result.tag === "Left" && result.value.tag === "InvalidDateTimeText") {
-    return Left(
-      InvalidDateTimeText({
-        offset:
-          new TextEncoder().encode(prefix).length + result.value.value.offset,
-      })
-    )
-  }
-  return result
 }
 
 function localDateShapeOffset(text: string): number {
