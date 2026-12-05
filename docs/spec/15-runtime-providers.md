@@ -1337,6 +1337,33 @@ tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。br
   扱います。
 - push sourceの有限のbufferとoverflowの方針は、公開wrapperが登録の前に決めます（15.36、15.37）。
 
+**callback**
+
+serverのrequest handlerのような、applicationのcallbackを受け取るoperationでは、runtimeがcallbackをproviderへ貸します。
+`Value`はclosedなので、callbackは`Value`に入れません。
+
+- 貸すのはresourceのoperationの呼び出しだけです。handlerは`Call::callback()`で`Callback`を受け取ります。
+  - そのinputのnamed codecは、callbackを除いた値です。
+  - callbackを持たない呼び出しでは`None`です。
+- `Callback`はcloneでき、任意のthreadから`invoke(input)`を呼べます。
+  - `invoke`は、providerのthreadでSeseragiのcodeを実行しません。
+  - applicationの処理は、runtimeのschedulerの上で、そのresourceのscopeの子として進みます。
+- `invoke`が返す`Invocation`では、まず`reply()`で応答を待ちます。応答は次のどちらかです。
+  - `Value`：callbackの結果です。named codecでencodeした値です。
+  - `Aborted`：applicationの処理が応答なしに終わりました。取り消し、resourceのclose、または処理のdefectです。
+    defectはruntimeがdiagnosticとして扱い、providerには届けません。providerは、接続を閉じるなどして、hostへ
+    応答せずに終えます。
+- 応答の後に値が続くcallbackでは、`pull()`で一つずつ受け取ります。`Next`、終わりの`End`、途中で終わった
+  `Aborted`のどれかです。
+  - 応答を待っている間や、別の`pull()`が待っている間の`pull()`は、runtimeに届かず`Aborted`です。
+  - 応答のどの値の後に値が続くかは、named codecが決めます。続かない場合、最初の`pull()`は`End`です。
+  - 各`pull()`は、前の応答または値をproviderが届け終えたことも伝えます。runtimeは、それまでapplicationの処理の
+    scopeを開いておきます（15.53）。
+- `End`の前に`Invocation`をdropするか`cancel()`を呼ぶと、applicationの処理を取り消します。取り消しは一回だけです。
+  `End`の後のdropは、届け終えたことを伝えます。
+- runtimeは、resourceのreleaseで貸したcallbackを取り消します。その後の`invoke`はruntimeに届かず、すぐに
+  `Aborted`になります。取り消しの前に始まった`Invocation`は、そのまま終わりまで進みます。
+
 ## 15.60 native buildとproviderのcrate
 
 native buildは、生成したcrateとnative runtimeに、選ばれた各providerのcrateをCargoの`path`依存としてつなぎます。

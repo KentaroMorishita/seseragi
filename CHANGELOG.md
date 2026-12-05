@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.77] - 2026-12-05
+
+### Added
+
+- `seseragi-provider-abi` 1.3.0: a runtime can lend an application callback, such as a server's request handler, to a Rust provider's resource call, and the handler gets it from `Call::callback` (spec 15.59). The provider invokes the `Callback` from any thread without running Seseragi code there, waits for the `Invocation`'s reply (a value, or `Aborted` when the application's work was cancelled, the resource is closing, or the work failed), then pulls the values that follow the reply, such as the chunks of a streaming body, until the end. Each pull tells the runtime that the provider delivered the reply or the value before it. Dropping or cancelling an invocation before its end cancels the application's work, and the runtime revokes the callback at the resource's release, after which an invocation is `Aborted` at once. `Value` stays closed, and provider crates keep depending on `seseragi-provider-abi = "1"`.
+
 ## [0.62.76] - 2026-12-04
 
 ### Fixed

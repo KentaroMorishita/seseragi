@@ -33,6 +33,7 @@ fn check_provider_rust_abi(raw: &str) -> Result<(), String> {
     check_cancellation(&abi.cancellation)?;
     check_handle(&abi.handle)?;
     check_subscription(&abi.subscription)?;
+    check_callback(&abi.callback)?;
     check_build(&abi.build)?;
     check_examples(&abi.examples)
 }
@@ -59,6 +60,7 @@ struct ProviderRustAbi {
     cancellation: Cancellation,
     handle: Handle,
     subscription: Subscription,
+    callback: Callback,
     build: Build,
     examples: Vec<ProjectionExample>,
 }
@@ -168,6 +170,19 @@ struct Subscription {
     sink: Vec<String>,
     registration: Vec<String>,
     protocol: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Callback {
+    lending: String,
+    thread: String,
+    invocation: Vec<String>,
+    reply: Vec<String>,
+    pull: Vec<String>,
+    acknowledgement: String,
+    abandon: String,
+    validity: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -383,6 +398,21 @@ fn check_subscription(subscription: &Subscription) -> Result<(), String> {
     Ok(())
 }
 
+fn check_callback(callback: &Callback) -> Result<(), String> {
+    if callback.lending != "resource-call"
+        || callback.thread != "any-thread-never-runs-application-code"
+        || callback.invocation != ["reply", "pull", "cancel"]
+        || callback.reply != ["value", "aborted"]
+        || callback.pull != ["next", "end", "aborted"]
+        || callback.acknowledgement != "pull-acknowledges-previous-delivery"
+        || callback.abandon != "drop-or-cancel-before-end-cancels-work"
+        || callback.validity != "revoked-at-resource-release"
+    {
+        return Err("provider Rust ABI callback is not canonical".to_owned());
+    }
+    Ok(())
+}
+
 fn check_build(build: &Build) -> Result<(), String> {
     if build.dependency != "cargo-path"
         || build.mode != "offline-locked"
@@ -515,6 +545,24 @@ mod tests {
                 "\"registration\": \"at-most-once-per-process-at-first-use\"",
             ),
             "call protocol",
+        );
+    }
+
+    #[test]
+    fn rejects_a_callback_that_outlives_its_resource_or_runs_application_code() {
+        rejects(
+            &fixture().replace(
+                "\"validity\": \"revoked-at-resource-release\"",
+                "\"validity\": \"process-lifetime\"",
+            ),
+            "callback is not canonical",
+        );
+        rejects(
+            &fixture().replace(
+                "\"thread\": \"any-thread-never-runs-application-code\"",
+                "\"thread\": \"runs-handler-inline\"",
+            ),
+            "callback is not canonical",
         );
     }
 

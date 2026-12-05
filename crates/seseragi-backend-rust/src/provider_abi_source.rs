@@ -3,12 +3,12 @@
 //! the build stays offline.
 
 /// The crate's version; its major is the ABI major (spec 15.57).
-pub const VERSION: &str = "1.2.0";
+pub const VERSION: &str = "1.3.0";
 
 /// The crate's manifest in a native build.
 pub const MANIFEST: &str = r#"[package]
 name = "seseragi-provider-abi"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2021"
 
 [lib]
@@ -28,6 +28,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "src/call.rs",
         include_str!("../../seseragi-provider-abi/src/call.rs"),
+    ),
+    (
+        "src/callback.rs",
+        include_str!("../../seseragi-provider-abi/src/callback.rs"),
     ),
     (
         "src/handle.rs",
