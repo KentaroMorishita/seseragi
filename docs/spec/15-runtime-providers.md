@@ -942,6 +942,8 @@ handlerを実行します。そのため、request scope、handlerのdefectへ�
 - 応答の全体は、request scopeが閉じた後に渡します。
 - `streamResponse`のbodyは、chunkを一つずつ渡します。providerが次をpullすると、前のchunkを書き終えたことになり、
   そこでStreamの次のpullへ進みます。
+- providerが応答の終わりの前にrequestを手放すと（clientが去ったときなど）、そのrequestのhandlerを取り消します。
+  まだhandlerを始めていなければ、始めません。
 - `close`とscopeの終わりの解放は、requestがすべて終わった後に`close`を一回だけ呼びます。その前に貸したcallbackを
   取り消すので、後から渡されたrequestは応答なしに終わります。
 - 取り消しの後に始まったserverは、requestを受けずに`close`で閉じます。その解放のdefectは後始末のdefectです

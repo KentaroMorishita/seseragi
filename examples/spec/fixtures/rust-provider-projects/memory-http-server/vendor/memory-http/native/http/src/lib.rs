@@ -35,6 +35,7 @@ fn script(port: i64) -> Vec<(&'static str, &'static str, &'static str)> {
         2 => vec![("GET", "/once", ""), ("GET", "/again", "")],
         3 => vec![("GET", "/slow", "")],
         4 => vec![("GET", "/late", "")],
+        5 => vec![("GET", "/gone", "")],
         _ => Vec::new(),
     }
 }
@@ -106,6 +107,11 @@ fn describe(invocation: &seseragi_provider_abi::Invocation, value: Value) -> Res
 fn run(callback: Callback, port: i64) {
     for (method, path, body) in script(port) {
         let invocation = callback.invoke(request(method, path, body));
+        // The client of /gone goes away before the answer.
+        if path == "/gone" {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            invocation.cancel();
+        }
         let line = match invocation.reply() {
             Reply::Value(value) => match describe(&invocation, value) {
                 Ok(line) => line,

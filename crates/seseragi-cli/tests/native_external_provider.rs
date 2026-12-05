@@ -1514,8 +1514,11 @@ pub effect fn main -> Unit with Console, Clock, { webSocketServer: server.WebSoc
     let run = successful(bounded(&mut Command::new(program(&package)), &package));
     assert_eq!(String::from_utf8_lossy(&run.stdout), "listen timed out\n");
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        stderr.contains("memory-ws: late closed 1011 \"handler failed\""),
+    // The connection closes once: with 1011 when the handler was refused
+    // first, or with 1001 when the close came first.
+    assert_eq!(
+        stderr.matches("memory-ws: late closed").count(),
+        1,
         "{stderr}"
     );
     assert_eq!(
@@ -1580,4 +1583,63 @@ pub effect fn main -> Unit with Console, {{ webSocketServer: server.WebSocketSer
         let stderr = String::from_utf8_lossy(&run.stderr);
         assert!(stderr.contains(expected), "{case}: {stderr}");
     }
+}
+
+#[test]
+fn a_request_its_provider_abandons_cancels_the_handler() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as deferred from "std/deferred"
+import * as refs from "std/ref"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+effect fn note log: refs.Ref<String> -> message: String -> Unit = do {
+  current <- refs.get log
+  refs.set (current + message + ";") log
+}
+
+effect fn stall gate: deferred.Deferred<Never, server.HttpServerResponse> -> server.HttpServerResponse = deferred.await gate
+
+effect fn hanging log: refs.Ref<String> -> request: server.HttpServerRequest -> server.HttpServerResponse = do {
+  effects.acquireRelease (note log "hanging") (\_: Unit -> note log "released")
+  gate <- deferred.make ()
+  stall gate
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  log <- refs.make ""
+  handle <- server.listen { port: 5, handler: hanging log } |> effects.mapError server.errorMessage
+  clock.sleep (millis 300)
+  notes <- refs.get log
+  println ("before close " + notes) |> effects.mapError show
+  server.close handle
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    // The handler is cancelled when the provider gives its request up, not
+    // only when the server closes.
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "before close hanging;released;\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-http: GET /gone -> aborted"),
+        "{stderr}"
+    );
 }

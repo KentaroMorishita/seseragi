@@ -393,6 +393,9 @@ impl NativeScheduler {
         for handler in native_ws_server_tasks_to_cancel() {
             self.cancel(handler);
         }
+        for request in native_http_server_tasks_to_cancel() {
+            self.cancel(request);
+        }
         self.poll_stdin();
         self.poll_children();
         self.poll_timers();

@@ -32,6 +32,8 @@ enum NativeHttpServerReply {
 struct NativeHttpServerProgress {
     written: std::sync::atomic::AtomicU64,
     broken: std::sync::atomic::AtomicBool,
+    // An external provider gave the request up; its Fiber is cancelled.
+    abandoned: std::sync::atomic::AtomicBool,
 }
 
 struct NativeHttpServerIncoming {
@@ -714,6 +716,14 @@ fn native_http_server_take(id: i64) -> Option<NativeHttpServerTaken> {
                 return queue.closed.then_some(NativeHttpServerTaken::Closed);
             };
             drop(queue);
+            // A request its provider gave up before it was taken never runs.
+            if incoming
+                .progress
+                .abandoned
+                .load(std::sync::atomic::Ordering::Acquire)
+            {
+                continue;
+            }
             if entry.once && entry.claimed {
                 let _ = incoming.replies.send(NativeHttpServerReply::Destroy);
                 continue;
@@ -918,6 +928,24 @@ fn native_http_server_acknowledged(rid: i64) -> Option<NativeOutcome> {
         } else {
             None
         }
+    })
+}
+
+// The request Fibers whose external provider gave their request up.
+fn native_http_server_tasks_to_cancel() -> Vec<usize> {
+    native_http_server_host(|host| {
+        host.tasks
+            .iter()
+            .filter(|(_, rid)| {
+                host.requests.get(rid).is_some_and(|request| {
+                    request
+                        .progress
+                        .abandoned
+                        .swap(false, std::sync::atomic::Ordering::AcqRel)
+                })
+            })
+            .map(|(task, _)| *task)
+            .collect()
     })
 }
 
@@ -1370,13 +1398,22 @@ impl NativeHttpServerExchange {
         self.runtime.unpark();
     }
 
-    /// The provider is done with the request, or abandoned it; a runtime
-    /// waiting on a write sees it cannot finish.
-    pub fn abandon(&self) {
+    /// The provider is done with the request; a runtime still waiting on a
+    /// write sees it cannot finish, as when a built-in connection ends.
+    pub fn done(&self) {
         self.progress
             .broken
             .store(true, std::sync::atomic::Ordering::Release);
         self.runtime.unpark();
+    }
+
+    /// The provider gave the request up before its end, such as when the
+    /// client went away: its Fiber is cancelled, or never starts.
+    pub fn abandon(&self) {
+        self.progress
+            .abandoned
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.done();
     }
 }
 

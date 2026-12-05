@@ -180,7 +180,7 @@ mod __ssrg_external_http_server {
                 if self.streamed.load(Ordering::Acquire) {
                     exchange.written();
                 }
-                exchange.abandon();
+                exchange.done();
             }
         }
 
