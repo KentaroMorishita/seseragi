@@ -244,6 +244,11 @@ pub(super) struct Resolver {
     dependency_symbols: BTreeMap<(SymbolNamespace, String), SymbolId>,
     prelude_names: BTreeMap<(SymbolNamespace, String), SymbolId>,
     namespace_imports: namespace::NamespaceImports,
+    /// The local names of imported opaque ADTs and newtypes. When such a
+    /// name is not also a visible value, its constructor was not exported:
+    /// an opaque type's representation stays in its defining module
+    /// (spec 6.4).
+    opaque_imports: std::collections::BTreeSet<String>,
     namespace_deprecations: Vec<crate::ResolvedNamespaceDeprecation>,
     operator_deprecations: Vec<seseragi_syntax::InterfaceOperatorDeprecation>,
 }
@@ -266,6 +271,7 @@ impl Resolver {
             dependency_symbols: BTreeMap::new(),
             prelude_names: BTreeMap::new(),
             namespace_imports: namespace::NamespaceImports::default(),
+            opaque_imports: std::collections::BTreeSet::new(),
             namespace_deprecations: Vec::new(),
             operator_deprecations: Vec::new(),
         }
@@ -501,6 +507,14 @@ impl Resolver {
                     Some(format!(
                         "write `{alias}.{spelling}`, or add `import {{ {spelling} }} from {specifier:?}`"
                     ))
+                })
+                .or_else(|| {
+                    (namespace == SymbolNamespace::Value && self.opaque_imports.contains(spelling))
+                        .then(|| {
+                            format!(
+                                "`{spelling}` is an imported opaque type; its constructor is private to its defining module"
+                            )
+                        })
                 });
             let suggestion = (hint.is_none() && code == "SES-N0001")
                 .then(|| self.closest_visible_name(scope, namespace, spelling))

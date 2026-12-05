@@ -645,6 +645,69 @@ fn rejects_imported_opaque_struct_literals_before_lowering() {
     }
 }
 
+/// Diagnostics of `main_source`, which imports `./domain` built from
+/// `domain_source`.
+fn opaque_diagnostics(domain_source: &str, main_source: &str) -> Vec<seseragi_syntax::Diagnostic> {
+    let target = final_target("domain.ssrg", "fixture/opaque::domain", domain_source);
+    let main = parse_unlinked_module_interface("main.ssrg", "fixture/opaque::main", main_source);
+    let linked = link_module(main, &BTreeMap::from([("./domain".to_owned(), target)])).unwrap();
+    analyze_linked_module(
+        seseragi_syntax::parse_diagnostics("main.ssrg", main_source),
+        linked,
+        main_source,
+    )
+    .unwrap_err()
+    .diagnostics
+}
+
+#[test]
+fn reading_an_imported_opaque_struct_field_reports_the_private_representation() {
+    let domain = "pub opaque struct Secret { value: Int }\n\npub fn secret value: Int -> Secret = Secret { value }\n";
+    // A declared field and an unknown one alike: neither is visible here.
+    for field in ["value", "missing"] {
+        let main = format!(
+            "import {{ Secret, secret }} from \"./domain\"\n\npub fn read unit: Unit -> Int = (secret 1).{field}\n"
+        );
+        let diagnostics = opaque_diagnostics(domain, &main);
+        assert_eq!(diagnostics.len(), 1, "{field}: {diagnostics:?}");
+        assert_eq!(diagnostics[0].code, "SES-T0101", "{field}");
+        assert_eq!(
+            diagnostics[0].message_key, "struct.representation-private",
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn an_imported_opaque_constructor_says_it_is_private_to_its_module() {
+    let domain = "pub opaque newtype Email = String\npub fn email text: String -> Email = Email text\npub opaque type Token = | Token String\npub fn token text: String -> Token = Token text\n";
+    for (name, body) in [
+        ("Email", "Email \"a\""),
+        ("Email", "match email \"a\" { Email text -> text }"),
+        ("Token", "match token \"a\" { Token text -> text }"),
+    ] {
+        let main = format!(
+            "import {{ Email, email, Token, token }} from \"./domain\"\n\npub fn use unit: Unit -> String = {{ let _value = {body}; \"\" }}\n"
+        );
+        let diagnostics = opaque_diagnostics(domain, &main);
+        let unresolved = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.code == "SES-N0001")
+            .unwrap_or_else(|| panic!("{body}: {diagnostics:?}"));
+        let related = unresolved
+            .related
+            .iter()
+            .map(|related| related.message.as_str())
+            .collect::<Vec<_>>();
+        assert!(
+            related.contains(
+                &format!("`{name}` is an imported opaque type; its constructor is private to its defining module").as_str()
+            ),
+            "{body}: {related:?}"
+        );
+    }
+}
+
 fn analyze_one_dependency(
     main_source: &str,
     specifier: &str,

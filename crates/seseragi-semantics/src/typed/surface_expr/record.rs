@@ -168,20 +168,33 @@ pub(super) fn type_member(
                     ) {
                         return method;
                     }
-                    (
-                        SemanticValueType {
-                            type_ref: TypedType::Hole,
-                            key: SemanticTypeKey::Invalid,
+                    // Outside its defining module, an opaque struct's fields
+                    // are part of its private representation (spec 6.4).
+                    let private = context
+                        .semantic_types()
+                        .struct_type(*owner)
+                        .filter(|structure| !structure.construction_allowed);
+                    let issue = match private {
+                        Some(structure) => RecordIssue::StructRepresentationPrivate {
+                            structure: field_span,
+                            name: structure.name.clone(),
                         },
-                        false,
-                        Some(RecordIssue::MissingField {
+                        None => RecordIssue::MissingField {
                             field: field_span,
                             name: field.to_owned(),
                             suggestion: closest_field_name(
                                 field,
                                 fields.iter().map(|item| item.name.as_str()),
                             ),
-                        }),
+                        },
+                    };
+                    (
+                        SemanticValueType {
+                            type_ref: TypedType::Hole,
+                            key: SemanticTypeKey::Invalid,
+                        },
+                        false,
+                        Some(issue),
                     )
                 }
             }
