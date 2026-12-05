@@ -1,0 +1,41 @@
+// A let-bound value with a trait constraint generalizes and instantiates at
+// each use (spec 2.5), user Add instances on a newtype and a struct, and
+// derived Eq on both. TS and native print the same lines.
+import * as effects from "std/effect"
+
+newtype Money deriving Eq, Show = Int
+
+instance Add<Money, Money, Money> {
+  fn add left: Money -> right: Money -> Money = match (left, right) {
+    (Money a, Money b) -> Money (a + b)
+  }
+}
+
+struct Point deriving Eq, Show { x: Int, y: Int }
+
+instance Add<Point, Point, Point> {
+  fn add left: Point -> right: Point -> Point = Point { x: left.x + right.x, y: left.y + right.y }
+}
+
+// forall A. Add<A, A, A> => A -> A
+let double = \x -> x + x
+
+// A constrained scheme used through a saved function value.
+let twice = double
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+pub effect fn main -> Unit with Console = do {
+  say (show (double 21))
+  say (show (double 1.5))
+  say (show (double "ab"))
+  say (show (double (Money 5)))
+  say (show (twice (Point { x: 1, y: 2 })))
+  say (show (Money 1 + Money 2))
+  say (show (Point { x: 1, y: 2 } + Point { x: 3, y: 4 }))
+  say (show (Money 3 == Money 1 + Money 2))
+  say (show (Money 3 != Money 4))
+  say (show (Point { x: 2, y: 4 } == double (Point { x: 1, y: 2 })))
+  say (show (Point { x: 1, y: 2 } == Point { x: 2, y: 1 }))
+}

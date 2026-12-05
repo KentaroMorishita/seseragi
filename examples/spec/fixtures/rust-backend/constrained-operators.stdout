@@ -1,0 +1,11 @@
+42
+3.0
+abab
+Money 10
+Point { x: 2, y: 4 }
+Money 3
+Point { x: 4, y: 6 }
+True
+True
+True
+False
