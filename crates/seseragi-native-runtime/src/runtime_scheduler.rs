@@ -775,12 +775,12 @@ impl NativeScheduler {
     // in the same turn, so no connection is taken without a handler.
     fn websocket_accept(&mut self, task: &mut NativeTask) -> Option<NativeOutcome> {
         let (server, handler) = task.websocket.as_ref()?.accept_target()?;
-        let Some(link) = native_ws_server_take(server)? else {
+        let Some(accepted) = native_ws_server_take(server)? else {
             return Some(Ok(V::Bool(false)));
         };
         // A handler belongs to the server, not to the dispatcher's scope:
         // closing the server waits for it, as on TS.
-        let connection = native_ws_connection_value(link);
+        let (connection, handler_record) = native_ws_server_accepted(accepted);
         let child = self.spawn(
             NativeContext {
                 gc_every: task.machine.context.gc_every,
@@ -794,7 +794,7 @@ impl NativeScheduler {
             },
             native_ws_server_handler_plan(handler, connection.clone()),
         );
-        native_ws_server_attach(server, &connection, child.fiber().task);
+        native_ws_server_attach(server, handler_record, child.fiber().task);
         Some(Ok(V::Bool(true)))
     }
     fn poll_http_next(&mut self) {

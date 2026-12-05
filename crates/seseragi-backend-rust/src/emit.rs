@@ -368,6 +368,11 @@ fn emit_body(
                 "websocket",
             ),
             (crate::HTTP_SERVER_SERVICE, "http-server", "http_server"),
+            (
+                crate::WEBSOCKET_SERVER_SERVICE,
+                "websocket-server",
+                "websocket_server",
+            ),
         ] {
             if let Some(external) = backend.options.external_providers.get(service) {
                 if backend.capabilities.contains(capability) {

@@ -445,6 +445,17 @@ impl Backend<'_> {
                 .entry(crate::WEBSOCKET_CLIENT_SERVICE)
                 .or_default()
                 .extend(operations.iter().copied());
+            // A server's connections take the same functions.
+            let operations: &[&'static str] = match name {
+                "std/websocket::connect" => &[],
+                "std/websocket::messages" => &["receive"],
+                "std/websocket::closeConnection" => &["closeConnection"],
+                _ => &["send"],
+            };
+            self.provider_operations
+                .entry(crate::WEBSOCKET_SERVER_SERVICE)
+                .or_default()
+                .extend(operations.iter().copied());
         }
         if name.starts_with("std/websocket/server::") {
             self.capabilities.extend([
@@ -453,6 +464,10 @@ impl Backend<'_> {
                 "stream".into(),
                 "websocket-server".into(),
             ]);
+            self.provider_operations
+                .entry(crate::WEBSOCKET_SERVER_SERVICE)
+                .or_default()
+                .extend(["listen", "closeServer"]);
         }
         if matches!(
             name,

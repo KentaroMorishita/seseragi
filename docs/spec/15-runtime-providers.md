@@ -899,7 +899,8 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
   落ち着くまで待つ）
 - root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
   `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）、`std/fs::FileSystem`、`std/time::TimeZones`、
-  `std/websocket::WebSocketClient`、`std/http/server::HttpServer`について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
+  `std/websocket::WebSocketClient`、`std/http/server::HttpServer`、`std/websocket/server::WebSocketServer`について
+  候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
@@ -948,6 +949,20 @@ handlerを実行します。そのため、request scope、handlerのdefectへ�
 - port、hostnameがTypeScriptのbridgeの検査に通らなければ、inputのdefectです。
 - requestをcodecが受け付けなければ、そのrequestだけのdefectとしてdiagnosticを出し、応答なしに終えます。serverは
   そのまま次のrequestを受けます。
+
+外部のWebSocketServer providerでも、`listen`でconnectionのhandlerをcallbackとして貸します。providerはlistenerと
+opening handshakeを持ち、受け入れたconnectionのhandleとsubprotocolを渡します。
+
+- 渡されたconnectionのhandlerは、組み込みのhostと同じdispatcherで実行します。
+- connectionの`messages`、`sendText`、`sendBytes`、`closeConnection`、`selectedProtocol`は、外部のWebSocketClient
+  providerのconnectionと同じ組み立てで、serverのContractの`receive`、`send`、`closeConnection`を呼びます。
+- handlerが終わると、応答で伝えます。完了なら`Unit`、失敗か取り消しなら応答なしです。providerは、TypeScriptの
+  hostと同じく、それぞれ1000と1011でconnectionを閉じます。
+- `closeServer`とscopeの終わりの解放は、`closeServer`を一回だけ呼びます。providerは開いているconnectionを1001で
+  閉じ、handlerの終わりを待ちます。runtimeは、その間もhandlerを進め、終わった後でdispatcherを止めます。
+- 取り消しの後に始まったserverは、handlerを実行せずに`closeServer`で閉じます。その解放のdefectは後始末のdefect
+  です（15.27、15.29）。
+- 組み込みのhostが拒むoptionsは、同じdefectです。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。
@@ -1230,6 +1245,11 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 
 `headers`は、`name`と`value`の二つの`String`を持つ`Record`の`Array`です。`ServerHandle`は`Handle`、
 `std/http/server::ServerError`は`HttpServerUnavailable`の`Variant`で、`value`はmessageの`String`です。
+
+`std/websocket/server::ListenRequest`は、handlerを除いた`hostname`（HTTPと同じ`Variant`）、`port`（`Int`）、`path`
+（`String`）、`protocols`（`String`の`Array`）、`receiveBuffer`（正の`Int`）の`Record`です。handlerのcallbackの
+inputは、受け入れたconnectionの`connection`（`ConnectionHandle`）と`protocol`（`String`）の`Record`で、応答は
+handlerが完了したときの`Unit`です。`ServerHandle`は`Handle`、失敗は`std/websocket::WebSocketError`です。
 
 `std/time::TimeZone`は、`id`とtzdbの`version`の二つの`String`を持つ`Record`です。TypeScriptと同じく、zoneの規則は
 toolchainが同梱するdataから`id`で引くので、そのdataにない`id`はboundaryの違反です。

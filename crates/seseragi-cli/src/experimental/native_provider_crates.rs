@@ -20,6 +20,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/time::TimeZones",
     "std/websocket::WebSocketClient",
     "std/http/server::HttpServer",
+    "std/websocket/server::WebSocketServer",
 ];
 
 /// A direct dependency's Rust provider.

@@ -1429,3 +1429,155 @@ fn a_request_the_codec_rejects_is_aborted_and_the_server_keeps_serving() {
         "{stderr}"
     );
 }
+
+const WS_SERVER_FIXTURE: &str =
+    "examples/spec/fixtures/rust-provider-projects/memory-websocket-server";
+const WS_SERVER_PROVIDER: &str = "vendor/memory-ws/native/ws";
+
+#[test]
+fn a_websocket_server_provider_hands_connections_to_the_lent_handler() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    // The handlers answer through the provider; the provider closes each
+    // connection as its handler ended, and the server's close closes the
+    // open ones with 1001 and waits for their handlers.
+    let mut rest = stderr.as_ref();
+    for line in [
+        "memory-ws: listening on 1/socket",
+        "memory-ws: chat got text \"echo hello\"",
+        "memory-ws: chat got bytes [1, 2]",
+        "memory-ws: chat closed 1000 \"handler completed\"",
+        "memory-ws: boom closed 1011 \"handler failed\"",
+        "memory-ws: server 1 closed",
+        "memory-ws: listening on 2/quiet",
+        "memory-ws: quiet closed 1001 \"server shutdown\"",
+        "memory-ws: server 2 closed",
+    ] {
+        let at = rest
+            .find(line)
+            .unwrap_or_else(|| panic!("{line} is missing or out of order in {stderr}"));
+        rest = &rest[at + line.len()..];
+    }
+    assert_eq!(stderr.matches("memory-ws: server").count(), 2, "{stderr}");
+}
+
+#[test]
+fn a_websocket_server_that_listens_after_cancellation_runs_no_handler_and_is_closed() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+    let library = package.join(WS_SERVER_PROVIDER).join("src/lib.rs");
+    // Listening on port 4 takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"memory-ws: listening on {port}{path}\");",
+        "            if *port == 4 {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            eprintln!(\"memory-ws: listening on {port}{path}\");",
+    );
+    assert!(text.contains("from_millis(300)"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 4 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+effect fn handler connection: websocket.WebSocketConnection -> Unit = effects.succeed ()
+
+pub effect fn main -> Unit with Console, Clock, { webSocketServer: server.WebSocketServer } fails String = do {
+  late <- effects.timeout (millis 20) (server.listen { port: 4, path: "/late", protocols: [], receiveBuffer: capacity (), handler } |> effects.mapError websocket.errorMessage)
+  println (match late { Just _ -> "listening"; Nothing -> "listen timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "listen timed out\n");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-ws: late closed 1011 \"handler failed\""),
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("memory-ws: server 4 closed").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn invalid_websocket_server_options_and_a_failed_close_are_defects() {
+    for (case, port, injected, expected) in [
+        ("port", "70000", "", "WebSocket server options are invalid"),
+        (
+            "close",
+            "2",
+            "panic!(\"close exploded\");",
+            "WebSocketServer#closeServer (call): the provider panicked: close exploded",
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+        let library = package.join(WS_SERVER_PROVIDER).join("src/lib.rs");
+        let text = fs::read_to_string(&library).unwrap().replace(
+            "            eprintln!(\"memory-ws: server {} closed\", server.port);",
+            &format!("            {injected}\n            eprintln!(\"memory-ws: server {{}} closed\", server.port);"),
+        );
+        assert!(text.contains(injected), "{case}");
+        fs::write(&library, text).unwrap();
+        fs::write(
+            package.join("src/main.ssrg"),
+            format!(
+                r#"import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 4 {{
+  Right value -> value
+  Left _ -> capacity ()
+}}
+
+effect fn handler connection: websocket.WebSocketConnection -> Unit = effects.succeed ()
+
+pub effect fn main -> Unit with Console, {{ webSocketServer: server.WebSocketServer }} fails String = do {{
+  handle <- server.listen {{ port: {port}, path: "/", protocols: [], receiveBuffer: capacity (), handler }} |> effects.mapError websocket.errorMessage
+  server.closeServer handle
+  println "closed" |> effects.mapError show
+}}
+"#
+            ),
+        )
+        .unwrap();
+        lock(&package);
+        successful(build(&package));
+        let run = bounded(&mut Command::new(program(&package)), &package);
+        assert!(!run.status.success(), "{case}: {run:?}");
+        assert!(
+            !String::from_utf8_lossy(&run.stdout).contains("closed"),
+            "{case}: {run:?}"
+        );
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(stderr.contains(expected), "{case}: {stderr}");
+    }
+}
