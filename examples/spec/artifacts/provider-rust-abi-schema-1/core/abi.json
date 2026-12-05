@@ -149,6 +149,27 @@
     ],
     "protocol": "seseragi/provider-stream"
   },
+  "callback": {
+    "lending": "resource-call",
+    "thread": "any-thread-never-runs-application-code",
+    "invocation": [
+      "reply",
+      "pull",
+      "cancel"
+    ],
+    "reply": [
+      "value",
+      "aborted"
+    ],
+    "pull": [
+      "next",
+      "end",
+      "aborted"
+    ],
+    "acknowledgement": "pull-acknowledges-previous-delivery",
+    "abandon": "drop-or-cancel-before-end-cancels-work",
+    "validity": "revoked-at-resource-release"
+  },
   "build": {
     "dependency": "cargo-path",
     "mode": "offline-locked",

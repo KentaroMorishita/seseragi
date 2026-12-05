@@ -7,18 +7,21 @@
 //! representation.
 //!
 //! The provider side of the boundary is [`Provider`], [`Value`], [`Outcome`],
-//! [`ProviderError`], [`Call`], [`Completer`], [`HandleToken`], [`Sink`], and
-//! [`Registration`]. The bridge side, which the runtime uses to drive a call,
+//! [`ProviderError`], [`Call`], [`Completer`], [`HandleToken`], [`Sink`],
+//! [`Registration`], and the application's [`Callback`] with its
+//! [`Invocation`]. The bridge side, which the runtime uses to drive a call,
 //! is in [`bridge`].
 
 pub mod bridge;
 mod call;
+mod callback;
 mod handle;
 mod provider;
 mod subscription;
 mod value;
 
 pub use call::{Call, Completer, Completion, Outcome, ProviderError};
+pub use callback::{Callback, Invocation, Pull, Reply};
 pub use handle::HandleToken;
 pub use provider::{OperationKind, Provider, RegistrationError};
 pub use subscription::{Registration, Sink};

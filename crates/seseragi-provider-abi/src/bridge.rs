@@ -12,12 +12,14 @@ use crate::provider::CallHandler;
 use crate::provider::Handler;
 use crate::subscription::{Event, SinkState};
 use crate::{
-    Call, Completion, HandleToken, Outcome, Provider, ProviderError, Registration, Sink, Value,
+    Call, Callback, Completion, HandleToken, Outcome, Provider, ProviderError, Registration, Sink,
+    Value,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+pub use crate::callback::{CallbackTarget, InvocationTarget};
 pub use crate::subscription::Event as SubscriptionEvent;
 
 /// Where a `provider-boundary` defect happened (spec 15.19).
@@ -146,6 +148,49 @@ pub fn start_call(
     let (pending, runner) = prepare_call(provider, operation)?;
     runner.run(input);
     Ok(pending)
+}
+
+/// Revokes a lent [`Callback`]. The runtime keeps it with the resource and
+/// revokes it at the resource's release; later invocations are
+/// [`crate::Reply::Aborted`] without reaching the runtime. Dropping the lease
+/// does not revoke.
+pub struct CallbackLease {
+    shared: Arc<crate::callback::CallbackShared>,
+}
+
+impl CallbackLease {
+    pub fn revoke(&self) {
+        let target = self.shared.target.lock().unwrap().take();
+        drop(target);
+    }
+
+    /// Whether the lease was revoked.
+    pub fn is_revoked(&self) -> bool {
+        self.shared.target.lock().unwrap().is_none()
+    }
+}
+
+/// A callback for `target`, to lend with a call, and the lease that revokes it.
+pub fn lend_callback(target: impl CallbackTarget + 'static) -> (Callback, CallbackLease) {
+    let target: Arc<dyn CallbackTarget> = Arc::new(target);
+    let shared = Arc::new(crate::callback::CallbackShared {
+        target: std::sync::Mutex::new(Some(target)),
+    });
+    (
+        Callback {
+            shared: Arc::clone(&shared),
+        },
+        CallbackLease { shared },
+    )
+}
+
+impl CallRunner {
+    /// Lends `callback` to the handler, which gets it from
+    /// [`crate::Call::callback`].
+    pub fn with_callback(self, callback: Callback) -> Self {
+        *self.state.callback.lock().unwrap() = Some(callback);
+        self
+    }
 }
 
 impl CallRunner {

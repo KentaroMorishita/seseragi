@@ -519,7 +519,8 @@ crateを指し、Clockの`#clock-sleep`以外は各serviceのtoolchain default�
 `provider-rust-abi-schema-1/core/abi.json`は、同じContractをnative backendのRust providerへ投影するRuntime ABI v1です
 （15.54〜15.62）。TypeScript ABIとは別identityで、logical valueの`Value`表現とcopy / 検査、named codecだけが使う
 `Variant` / `Handle`、`Outcome` result、completerの一回完了、`ProviderError`とpanicのbridge defect、取り消し、handleの
-`Drop`とreleaseの区別、subscriptionのsink / registration、offlineのpath依存とvendorしたcrateの規則を固定します。
+`Drop`とreleaseの区別、subscriptionのsink / registration、resourceの呼び出しに貸すapplicationのcallback、offlineのpath依存と
+vendorしたcrateの規則を固定します。
 `seseragi-provider-abi` crateやnative bridgeの実装を先回りしません。
 
 `provider-lifecycle-schema-1/core/contract.json`は、provider operationを既存Effect / Scope意味論へ接続する
