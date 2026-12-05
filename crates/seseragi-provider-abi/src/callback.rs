@@ -60,6 +60,9 @@ pub enum Pull {
 }
 
 const WAITING: u8 = 0;
+/// `reply` waits for the application.
+const REPLYING: u8 = 4;
+/// The reply was a value; pulls may follow.
 const REPLIED: u8 = 1;
 const ENDED: u8 = 2;
 const ABANDONED: u8 = 3;
@@ -87,15 +90,21 @@ impl Invocation {
         };
         if self
             .state
-            .compare_exchange(WAITING, REPLIED, Ordering::SeqCst, Ordering::SeqCst)
+            .compare_exchange(WAITING, REPLYING, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
         {
             return Reply::Aborted;
         }
         let reply = target.reply();
-        if matches!(reply, Reply::Aborted) {
-            self.state.store(ABANDONED, Ordering::SeqCst);
-        }
+        // Pulls may follow only a value; a cancellation meanwhile stays.
+        let next = if matches!(reply, Reply::Value(_)) {
+            REPLIED
+        } else {
+            ABANDONED
+        };
+        let _ = self
+            .state
+            .compare_exchange(REPLYING, next, Ordering::SeqCst, Ordering::SeqCst);
         reply
     }
 
@@ -128,7 +137,7 @@ impl Invocation {
         let previous = self
             .state
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |state| {
-                (state == WAITING || state == REPLIED).then_some(ABANDONED)
+                (state == WAITING || state == REPLYING || state == REPLIED).then_some(ABANDONED)
             });
         if previous.is_ok() {
             if let Some(target) = &self.target {

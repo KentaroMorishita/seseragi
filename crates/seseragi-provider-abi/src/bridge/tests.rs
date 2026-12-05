@@ -1035,3 +1035,76 @@ fn a_revoked_callback_aborts_without_reaching_the_runtime() {
     drop(late);
     assert_eq!(*log.lock().unwrap(), ["invoke", "ack", "finish"]);
 }
+
+/// A runtime side whose reply waits until the test releases it, and says
+/// when it started waiting.
+struct GatedTarget {
+    entered: Arc<std::sync::atomic::AtomicBool>,
+    gate: Arc<(Mutex<bool>, std::sync::Condvar)>,
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl CallbackTarget for GatedTarget {
+    fn invoke(&self, _: Value) -> Box<dyn InvocationTarget> {
+        Box::new(GatedTarget {
+            entered: Arc::clone(&self.entered),
+            gate: Arc::clone(&self.gate),
+            log: Arc::clone(&self.log),
+        })
+    }
+}
+
+impl InvocationTarget for GatedTarget {
+    fn reply(&self) -> crate::Reply {
+        self.entered.store(true, Ordering::SeqCst);
+        let (open, ready) = &*self.gate;
+        let mut open = open.lock().unwrap();
+        while !*open {
+            open = ready.wait(open).unwrap();
+        }
+        crate::Reply::Aborted
+    }
+
+    fn pull(&self) -> crate::Pull {
+        self.log.lock().unwrap().push("pull".into());
+        crate::Pull::End
+    }
+
+    fn finish(&self) {
+        self.log.lock().unwrap().push("finish".into());
+    }
+
+    fn cancel(&self) {
+        self.log.lock().unwrap().push("cancel".into());
+    }
+}
+
+#[test]
+fn a_pull_while_the_reply_is_pending_never_reaches_the_runtime() {
+    let entered = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let (callback, _lease) = lend_callback(GatedTarget {
+        entered: Arc::clone(&entered),
+        gate: Arc::clone(&gate),
+        log: Arc::clone(&log),
+    });
+    let invocation = Arc::new(callback.invoke(Value::Unit));
+    let replying = Arc::clone(&invocation);
+    let waiting = std::thread::spawn(move || replying.reply());
+    while !entered.load(Ordering::SeqCst) {
+        std::thread::yield_now();
+    }
+    // The reply is pending: a pull from another thread is aborted at once.
+    assert!(matches!(invocation.pull(), crate::Pull::Aborted));
+    {
+        let (open, ready) = &*gate;
+        *open.lock().unwrap() = true;
+        ready.notify_all();
+    }
+    // The reply was aborted, so no pull follows it either.
+    assert!(matches!(waiting.join().unwrap(), crate::Reply::Aborted));
+    assert!(matches!(invocation.pull(), crate::Pull::Aborted));
+    drop(invocation);
+    assert!(log.lock().unwrap().is_empty());
+}
