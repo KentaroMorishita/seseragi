@@ -1355,6 +1355,7 @@ serverのrequest handlerのような、applicationのcallbackを受け取るoper
     応答せずに終えます。
 - 応答の後に値が続くcallbackでは、`pull()`で一つずつ受け取ります。`Next`、終わりの`End`、途中で終わった
   `Aborted`のどれかです。
+  - 応答を待っている間や、別の`pull()`が待っている間の`pull()`は、runtimeに届かず`Aborted`です。
   - 応答のどの値の後に値が続くかは、named codecが決めます。続かない場合、最初の`pull()`は`End`です。
   - 各`pull()`は、前の応答または値をproviderが届け終えたことも伝えます。runtimeは、それまでapplicationの処理の
     scopeを開いておきます（15.53）。

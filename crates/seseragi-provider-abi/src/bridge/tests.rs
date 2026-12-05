@@ -1110,3 +1110,82 @@ fn a_pull_while_the_reply_is_pending_never_reaches_the_runtime() {
     drop(invocation);
     assert!(log.lock().unwrap().is_empty());
 }
+
+/// A runtime side whose pull waits until the test releases it.
+struct GatedPull {
+    entered: Arc<std::sync::atomic::AtomicBool>,
+    gate: Arc<(Mutex<bool>, std::sync::Condvar)>,
+    log: Arc<Mutex<Vec<String>>>,
+}
+
+impl CallbackTarget for GatedPull {
+    fn invoke(&self, _: Value) -> Box<dyn InvocationTarget> {
+        Box::new(GatedPull {
+            entered: Arc::clone(&self.entered),
+            gate: Arc::clone(&self.gate),
+            log: Arc::clone(&self.log),
+        })
+    }
+}
+
+impl InvocationTarget for GatedPull {
+    fn reply(&self) -> crate::Reply {
+        crate::Reply::Value(Value::Unit)
+    }
+
+    fn pull(&self) -> crate::Pull {
+        self.log.lock().unwrap().push("pull".into());
+        self.entered.store(true, Ordering::SeqCst);
+        let (open, ready) = &*self.gate;
+        let mut open = open.lock().unwrap();
+        while !*open {
+            open = ready.wait(open).unwrap();
+        }
+        crate::Pull::Next(Value::Int(1))
+    }
+
+    fn finish(&self) {
+        self.log.lock().unwrap().push("finish".into());
+    }
+
+    fn cancel(&self) {
+        self.log.lock().unwrap().push("cancel".into());
+    }
+}
+
+#[test]
+fn a_pull_while_another_waits_never_reaches_the_runtime() {
+    let entered = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let (callback, _lease) = lend_callback(GatedPull {
+        entered: Arc::clone(&entered),
+        gate: Arc::clone(&gate),
+        log: Arc::clone(&log),
+    });
+    let invocation = Arc::new(callback.invoke(Value::Unit));
+    assert!(matches!(
+        invocation.reply(),
+        crate::Reply::Value(Value::Unit)
+    ));
+    let pulling = Arc::clone(&invocation);
+    let waiting = std::thread::spawn(move || pulling.pull());
+    while !entered.load(Ordering::SeqCst) {
+        std::thread::yield_now();
+    }
+    // The first pull waits: an overlapping one is aborted at once.
+    assert!(matches!(invocation.pull(), crate::Pull::Aborted));
+    {
+        let (open, ready) = &*gate;
+        *open.lock().unwrap() = true;
+        ready.notify_all();
+    }
+    assert!(matches!(
+        waiting.join().unwrap(),
+        crate::Pull::Next(Value::Int(1))
+    ));
+    drop(invocation);
+    // Only the first pull reached the runtime; the unfinished invocation is
+    // cancelled when it is dropped.
+    assert_eq!(*log.lock().unwrap(), ["pull", "cancel"]);
+}

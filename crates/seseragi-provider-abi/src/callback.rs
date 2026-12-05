@@ -64,6 +64,8 @@ const WAITING: u8 = 0;
 const REPLYING: u8 = 4;
 /// The reply was a value; pulls may follow.
 const REPLIED: u8 = 1;
+/// A pull waits for the application.
+const PULLING: u8 = 5;
 const ENDED: u8 = 2;
 const ABANDONED: u8 = 3;
 
@@ -109,24 +111,29 @@ impl Invocation {
     }
 
     /// Blocks until the next value after the reply. A pull before the reply,
-    /// after the end, or after cancellation is [`Pull::Aborted`].
+    /// while another pull waits, after the end, or after cancellation is
+    /// [`Pull::Aborted`] and does not reach the runtime.
     pub fn pull(&self) -> Pull {
         let Some(target) = &self.target else {
             return Pull::Aborted;
         };
-        if self.state.load(Ordering::SeqCst) != REPLIED {
+        if self
+            .state
+            .compare_exchange(REPLIED, PULLING, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
             return Pull::Aborted;
         }
         let pulled = target.pull();
-        match pulled {
-            Pull::Next(_) => {}
-            Pull::End => {
-                let _ =
-                    self.state
-                        .compare_exchange(REPLIED, ENDED, Ordering::SeqCst, Ordering::SeqCst);
-            }
-            Pull::Aborted => self.state.store(ABANDONED, Ordering::SeqCst),
-        }
+        let next = match pulled {
+            Pull::Next(_) => REPLIED,
+            Pull::End => ENDED,
+            Pull::Aborted => ABANDONED,
+        };
+        // A cancellation meanwhile stays.
+        let _ = self
+            .state
+            .compare_exchange(PULLING, next, Ordering::SeqCst, Ordering::SeqCst);
         pulled
     }
 
@@ -137,7 +144,7 @@ impl Invocation {
         let previous = self
             .state
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |state| {
-                (state == WAITING || state == REPLYING || state == REPLIED).then_some(ABANDONED)
+                matches!(state, WAITING | REPLYING | REPLIED | PULLING).then_some(ABANDONED)
             });
         if previous.is_ok() {
             if let Some(target) = &self.target {
