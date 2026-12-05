@@ -961,6 +961,8 @@ fn a_resource_handler_gets_the_lent_callback_and_invokes_it_from_another_thread(
                 }
                 assert_eq!(values, [2, 1]);
                 assert!(matches!(invocation.pull(), crate::Pull::Aborted));
+                // Its drop reports the end before the call completes.
+                drop(invocation);
                 completer.complete(Ok(Outcome::Success(Value::String(text))));
             });
             Completion::Pending
