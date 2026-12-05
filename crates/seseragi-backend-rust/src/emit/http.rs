@@ -407,6 +407,16 @@ impl Backend<'_> {
                 "fiber".into(),
                 "stream".into(),
             ]);
+            // The Contract operations an external provider runs for it.
+            if matches!(
+                name,
+                "std/http/server::listen" | "std/http/server::serveOnce" | "std/http/server::close"
+            ) {
+                self.provider_operations
+                    .entry(crate::HTTP_SERVER_SERVICE)
+                    .or_default()
+                    .extend(["listen", "close"]);
+            }
         }
         if matches!(name, "std/sse::events" | "std/sse::response") {
             self.capabilities.insert("effect-sync".into());
@@ -435,6 +445,18 @@ impl Backend<'_> {
                 .entry(crate::WEBSOCKET_CLIENT_SERVICE)
                 .or_default()
                 .extend(operations.iter().copied());
+            // A server's connections take the same functions; an
+            // overflowed `messages` Stream closes its connection.
+            let operations: &[&'static str] = match name {
+                "std/websocket::connect" => &[],
+                "std/websocket::messages" => &["receive", "closeConnection"],
+                "std/websocket::closeConnection" => &["closeConnection"],
+                _ => &["send"],
+            };
+            self.provider_operations
+                .entry(crate::WEBSOCKET_SERVER_SERVICE)
+                .or_default()
+                .extend(operations.iter().copied());
         }
         if name.starts_with("std/websocket/server::") {
             self.capabilities.extend([
@@ -443,6 +465,10 @@ impl Backend<'_> {
                 "stream".into(),
                 "websocket-server".into(),
             ]);
+            self.provider_operations
+                .entry(crate::WEBSOCKET_SERVER_SERVICE)
+                .or_default()
+                .extend(["listen", "closeServer"]);
         }
         if matches!(
             name,

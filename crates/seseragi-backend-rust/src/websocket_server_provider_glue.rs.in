@@ -1,0 +1,296 @@
+// External std/websocket/server::WebSocketServer provider. `listen` lends the
+// connection handler to the provider as a callback (spec 15.59): the
+// provider owns the listener and the opening handshakes, and hands over each
+// accepted connection's handle and subprotocol. Each connection's handler
+// runs in the built-in host's dispatcher, and its functions call the
+// provider's `receive`, `send`, and `closeConnection`, as a client
+// provider's connections do. When the handler ends, the provider learns how
+// and closes the connection, as the TypeScript host does. `closeServer`
+// runs once, while the handlers end, and the server's close waits for them.
+mod __ssrg_external_websocket_server {
+    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, Closing, External, Flight};
+    use seseragi_native_runtime::{
+        native_text, native_use_external_websocket_server, native_websocket_close_is_valid,
+        native_websocket_error, native_websocket_external_connection,
+        native_websocket_external_cursor, native_websocket_external_id,
+        native_websocket_overflow, native_websocket_server_external_forget,
+        native_websocket_server_external_open, native_websocket_server_listen_options,
+        native_websocket_step, NativeExit, NativeExternalTask, NativeOutcome, NativeWaker,
+        NativeWebSocketEvent, NativeWsServerHandling, NativeWsServerInlet, V,
+    };
+    use seseragi_provider_abi::bridge::{
+        lend, lend_callback, CallbackLease, CallbackTarget, InvocationTarget, Subscription,
+        SubscriptionEvent,
+    };
+    use seseragi_provider_abi::{HandleToken, OperationKind, Reply, Value};
+    use std::collections::{BTreeMap, VecDeque};
+    use std::sync::{mpsc, Arc, Mutex};
+
+    static EXTERNAL: External =
+        External::new(__SSRG_IDENTITY__, "std/websocket/server::WebSocketServer");
+
+    /// A server by its number: the provider's handle and the lease of the
+    /// connection handler lent with it until the close starts, then the
+    /// close.
+    enum Server {
+        Open(HandleToken, Arc<CallbackLease>),
+        Closing(Arc<Closing>),
+    }
+
+    static SERVERS: Mutex<BTreeMap<i64, Server>> = Mutex::new(BTreeMap::new());
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("listen", OperationKind::Resource),
+                ("closeServer", OperationKind::OneShot),
+                ("receive", OperationKind::Subscription),
+                ("send", OperationKind::OneShot),
+                ("closeConnection", OperationKind::OneShot),
+                ("protocol", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_websocket_server(call);
+    }
+
+    /// The connection handler lent to the provider. Each invocation registers
+    /// the accepted connection and enters the server's queue; once the
+    /// server closed, it is aborted.
+    struct Handler {
+        inlet: NativeWsServerInlet,
+        capacity: u64,
+    }
+
+    /// The handler's input codec: a record of the accepted `connection`'s
+    /// handle and its `protocol`.
+    fn accepted(value: Value) -> Option<(HandleToken, String)> {
+        let Value::Record(mut fields) = value else {
+            return None;
+        };
+        match (fields.len(), fields.remove("connection"), fields.remove("protocol")) {
+            (2, Some(Value::Handle(handle)), Some(Value::String(protocol))) => {
+                Some((handle, protocol))
+            }
+            _ => None,
+        }
+    }
+
+    impl CallbackTarget for Handler {
+        fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
+            let Some((handle, protocol)) = accepted(input) else {
+                // A connection the codec rejects is that connection's defect;
+                // the server keeps accepting.
+                eprintln!(
+                    "{}",
+                    EXTERNAL.message("listen", "callback input", "invalid accepted connection")
+                );
+                return Box::new(Handling { id: 0, handling: None });
+            };
+            let id = {
+                let mut connections = CONNECTIONS.lock().unwrap();
+                connections.0 += 1;
+                let id = connections.0;
+                connections.1.insert(
+                    id,
+                    Connection {
+                        handle,
+                        capacity: self.capacity,
+                        closed: false,
+                        receiving: false,
+                    },
+                );
+                id
+            };
+            let handling = self.inlet.offer(id, protocol);
+            if handling.is_none() {
+                CONNECTIONS.lock().unwrap().1.remove(&id);
+            }
+            Box::new(Handling { id, handling })
+        }
+    }
+
+    /// One accepted connection's handler. The reply is `Unit` once it
+    /// completed, and aborted when it failed or was cancelled; no value
+    /// follows.
+    struct Handling {
+        id: i64,
+        handling: Option<NativeWsServerHandling>,
+    }
+
+    impl InvocationTarget for Handling {
+        fn reply(&self) -> Reply {
+            let Some(handling) = &self.handling else {
+                return Reply::Aborted;
+            };
+            let completed = handling.completed();
+            // The provider closes the connection now, so the program's later
+            // sends fail as after a close.
+            if let Some(connection) = CONNECTIONS.lock().unwrap().1.get_mut(&self.id) {
+                connection.closed = true;
+            }
+            if completed {
+                Reply::Value(Value::Unit)
+            } else {
+                Reply::Aborted
+            }
+        }
+
+        fn pull(&self) -> seseragi_provider_abi::Pull {
+            seseragi_provider_abi::Pull::End
+        }
+
+        fn finish(&self) {}
+
+        fn cancel(&self) {
+            if let Some(handling) = &self.handling {
+                handling.abandon();
+            }
+        }
+    }
+
+    /// A `listen` worker's result, which crosses back to the scheduler's
+    /// thread.
+    enum Listened {
+        Listening(HandleToken),
+        Failure(Value),
+        Cancelled,
+        Defect(String),
+        /// The cleanup defects of a server the provider started after the
+        /// listen was cancelled (spec 15.27, 15.29).
+        Cleanup(Vec<String>),
+    }
+
+    /// Calls `closeServer`, which runs to the end once started. Anything but
+    /// `Unit` is a defect: the Contract declares no typed failure.
+    fn close_server(handle: &HandleToken, flight: &Flight) -> Result<(), String> {
+        match EXTERNAL.call_blocking("closeServer", Value::Handle(lend(handle)), flight, true) {
+            Blocking::Success(Value::Unit) => Ok(()),
+            Blocking::Success(_) => Err(EXTERNAL.message("closeServer", "result", "expected Unit")),
+            Blocking::Failure(_) => Err(EXTERNAL.message(
+                "closeServer",
+                "result",
+                "std/websocket/server::WebSocketServer#closeServer declares no typed failure",
+            )),
+            Blocking::Cancelled(_) => {
+                Err(EXTERNAL.message("closeServer", "call", "the close was cancelled"))
+            }
+            Blocking::Defect(message) => Err(message),
+        }
+    }
+
+    fn listen_blocking(
+        input: Value,
+        callback: seseragi_provider_abi::Callback,
+        lease: &CallbackLease,
+        inlet: &NativeWsServerInlet,
+        flight: &Flight,
+    ) -> Listened {
+        let listened = match EXTERNAL.call_lending("listen", input, flight, false, Some(callback)) {
+            Blocking::Success(Value::Handle(handle)) => return Listened::Listening(handle),
+            Blocking::Success(_) => Listened::Defect(EXTERNAL.message(
+                "listen",
+                "result",
+                "expected a ServerHandle",
+            )),
+            Blocking::Failure(value) => Listened::Failure(value),
+            Blocking::Cancelled(late) => {
+                // A server that started after cancellation takes no
+                // connection and is closed. Connections it handed over end
+                // unhandled, so a provider that waits for them can close.
+                lease.revoke();
+                inlet.close();
+                let defects: Vec<String> = late
+                    .iter()
+                    .filter_map(|handle| close_server(handle, flight).err())
+                    .collect();
+                if defects.is_empty() {
+                    Listened::Cancelled
+                } else {
+                    Listened::Cleanup(defects)
+                }
+            }
+            Blocking::Defect(message) => Listened::Defect(message),
+        };
+        lease.revoke();
+        inlet.close();
+        listened
+    }
+
+    fn listened(id: i64, lease: Arc<CallbackLease>, listened: Listened) -> NativeOutcome {
+        if let Listened::Listening(handle) = listened {
+            SERVERS.lock().unwrap().insert(id, Server::Open(handle, lease));
+            return Ok(V::Int(id));
+        }
+        lease.revoke();
+        native_websocket_server_external_forget(id);
+        match listened {
+            Listened::Listening(_) => unreachable!(),
+            Listened::Failure(value) => Err(failure("listen", &value)),
+            Listened::Cancelled => Err(NativeExit::Cancelled),
+            Listened::Defect(message) => Err(NativeExit::defects(vec![message])),
+            Listened::Cleanup(defects) => Err(NativeExit::defects(defects)),
+        }
+    }
+
+    fn variant(tag: &str, value: Value) -> Value {
+        Value::Variant {
+            tag: tag.into(),
+            value: Box::new(value),
+        }
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        match captures {
+            [name, options] if native_text(name) == "listen" => {
+                // The `ListenRequest` codec without its handler.
+                let (hostname, port, path, protocols, capacity) =
+                    native_websocket_server_listen_options(options)?;
+                let input = Value::record([
+                    (
+                        "hostname",
+                        match hostname {
+                            Some(name) => variant("Just", Value::String(name)),
+                            None => variant("Nothing", Value::Unit),
+                        },
+                    ),
+                    ("port", Value::Int(port)),
+                    ("path", Value::String(path)),
+                    ("protocols", Value::Array(protocols.into_iter().map(Value::String).collect())),
+                    ("receiveBuffer", Value::Int(capacity)),
+                ]);
+                let (id, inlet) = native_websocket_server_external_open();
+                let (callback, lease) = lend_callback(Handler {
+                    inlet: inlet.clone(),
+                    capacity: capacity as u64,
+                });
+                let lease = Arc::new(lease);
+                let held = Arc::clone(&lease);
+                spawn_worker(
+                    move |flight| listen_blocking(input, callback, &held, &inlet, flight),
+                    move |done| listened(id, lease, done),
+                    waker,
+                )
+            }
+            [name, V::Int(id)] if native_text(name) == "closeServer" => {
+                // The first close calls the provider; a later one, even
+                // while that runs, waits for it.
+                let mut servers = SERVERS.lock().unwrap();
+                let closing = match servers.remove(id) {
+                    None => return ready(Ok(V::Unit)),
+                    Some(Server::Closing(closing)) => closing,
+                    Some(Server::Open(handle, lease)) => {
+                        lease.revoke();
+                        let closing = Arc::new(Closing::default());
+                        closing.start(move || close_server(&handle, &Flight::default()));
+                        closing
+                    }
+                };
+                servers.insert(*id, Server::Closing(Arc::clone(&closing)));
+                Ok(closing.wait(waker))
+            }
+            _ => connection_call(captures, waker),
+        }
+    }
+

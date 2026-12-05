@@ -32,6 +32,8 @@ enum NativeHttpServerReply {
 struct NativeHttpServerProgress {
     written: std::sync::atomic::AtomicU64,
     broken: std::sync::atomic::AtomicBool,
+    // An external provider gave the request up; its Fiber is cancelled.
+    abandoned: std::sync::atomic::AtomicBool,
 }
 
 struct NativeHttpServerIncoming {
@@ -714,6 +716,14 @@ fn native_http_server_take(id: i64) -> Option<NativeHttpServerTaken> {
                 return queue.closed.then_some(NativeHttpServerTaken::Closed);
             };
             drop(queue);
+            // A request its provider gave up before it was taken never runs.
+            if incoming
+                .progress
+                .abandoned
+                .load(std::sync::atomic::Ordering::Acquire)
+            {
+                continue;
+            }
             if entry.once && entry.claimed {
                 let _ = incoming.replies.send(NativeHttpServerReply::Destroy);
                 continue;
@@ -921,6 +931,24 @@ fn native_http_server_acknowledged(rid: i64) -> Option<NativeOutcome> {
     })
 }
 
+// The request Fibers whose external provider gave their request up.
+fn native_http_server_tasks_to_cancel() -> Vec<usize> {
+    native_http_server_host(|host| {
+        host.tasks
+            .iter()
+            .filter(|(_, rid)| {
+                host.requests.get(rid).is_some_and(|request| {
+                    request
+                        .progress
+                        .abandoned
+                        .swap(false, std::sync::atomic::Ordering::AcqRel)
+                })
+            })
+            .map(|(task, _)| *task)
+            .collect()
+    })
+}
+
 fn native_http_server_drained(id: i64) -> bool {
     native_http_server_host(|host| {
         host.servers
@@ -1110,10 +1138,21 @@ fn native_http_server_close_effect(handle: V) -> V {
             V::bind(
                 native_operation("std/effect::interrupt", vec![c[1].clone()]),
                 V::fun(vec![c[0].clone()], |c, _| {
-                    V::leaf(vec![c[0].clone()], |c, _| {
-                        native_http_server_forget(native_http_server_rid(&c[0]));
-                        Ok(V::Unit)
-                    })
+                    let forget = |c: &[V], _: V| {
+                        V::leaf(vec![c[0].clone()], |c, _| {
+                            native_http_server_forget(native_http_server_rid(&c[0]));
+                            Ok(V::Unit)
+                        })
+                    };
+                    // An external provider closes its listener last, after
+                    // the requests ended (spec 15.53).
+                    match NATIVE_EXTERNAL_HTTP_SERVER.get() {
+                        Some(start) => V::bind(
+                            native_external_effect(*start, vec![V::text("close"), c[0].clone()]),
+                            V::fun(vec![c[0].clone()], forget),
+                        ),
+                        None => forget(c, V::Unit),
+                    }
                 }),
             )
         }),
@@ -1123,15 +1162,21 @@ fn native_http_server_close_effect(handle: V) -> V {
 // Listens and starts the dispatcher in the current scope, which closes the
 // server when it ends.
 fn native_http_server_open(options: V, once: bool) -> V {
+    let captures = vec![
+        options.optional_field("hostname"),
+        options.field("port"),
+        V::Bool(once),
+    ];
+    let listen = match NATIVE_EXTERNAL_HTTP_SERVER.get() {
+        Some(start) => {
+            let mut arguments = vec![V::text("listen")];
+            arguments.extend(captures);
+            native_external_effect(*start, arguments)
+        }
+        None => V::leaf(captures, native_http_server_listen),
+    };
     let acquire = V::bind(
-        V::leaf(
-            vec![
-                options.optional_field("hostname"),
-                options.field("port"),
-                V::Bool(once),
-            ],
-            native_http_server_listen,
-        ),
+        listen,
         V::fun(vec![options.field("handler")], |c, id| {
             V::bind(
                 native_operation(
@@ -1189,6 +1234,187 @@ fn native_http_server_serve_once(options: V) -> V {
             }),
         )],
     )
+}
+
+// An external std/http/server::HttpServer provider (spec 15.59). The
+// provider owns the listener and writes the responses; its requests enter
+// the same queue as the built-in host's, so the dispatcher, the request
+// scopes, and the close order stay the runtime's.
+static NATIVE_EXTERNAL_HTTP_SERVER: std::sync::OnceLock<NativeExternalStart> =
+    std::sync::OnceLock::new();
+
+/// Runs `listen` and `close` through an external provider's start function.
+/// It gets `listen` with the optional hostname, the port, and whether only
+/// the first request is served, and answers with the server's number from
+/// [`native_http_server_external_open`]; or `close` with that number, after
+/// the server's requests ended.
+pub fn native_use_external_http_server(start: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_HTTP_SERVER.set(start);
+}
+
+/// Opens a server whose requests an external provider hands over through
+/// the returned inlet. It runs on the runtime's thread.
+pub fn native_http_server_external_open(once: bool) -> (i64, NativeHttpServerInlet) {
+    let shared = std::sync::Arc::new(NativeHttpServerShared {
+        queue: std::sync::Mutex::new(NativeHttpServerQueue::default()),
+        runtime: std::thread::current(),
+    });
+    let id = native_http_server_host(|host| {
+        let id = host.next;
+        host.next += 1;
+        host.servers.insert(
+            id,
+            NativeHttpServerEntry {
+                shared: shared.clone(),
+                stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                acceptor: None,
+                once,
+                claimed: false,
+                running: 0,
+            },
+        );
+        id
+    });
+    (id, NativeHttpServerInlet { shared })
+}
+
+/// Forgets a server whose provider did not start it.
+pub fn native_http_server_external_forget(id: i64) {
+    native_http_server_forget(id);
+}
+
+/// Where an external provider's requests enter a server, from any thread.
+#[derive(Clone)]
+pub struct NativeHttpServerInlet {
+    shared: std::sync::Arc<NativeHttpServerShared>,
+}
+
+impl NativeHttpServerInlet {
+    /// Hands one request to the server's handler, or None once the server
+    /// closed.
+    pub fn offer(
+        &self,
+        method: String,
+        url: String,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    ) -> Option<NativeHttpServerExchange> {
+        let (replies, received) = std::sync::mpsc::channel();
+        let progress = std::sync::Arc::new(NativeHttpServerProgress::default());
+        {
+            let mut queue = self.shared.queue.lock().unwrap();
+            if queue.closed {
+                return None;
+            }
+            queue.incoming.push_back(NativeHttpServerIncoming {
+                method,
+                url,
+                headers,
+                body,
+                replies,
+                progress: progress.clone(),
+            });
+        }
+        self.shared.runtime.unpark();
+        Some(NativeHttpServerExchange {
+            received: std::sync::Mutex::new(received),
+            progress,
+            runtime: self.shared.runtime.clone(),
+        })
+    }
+
+    /// Takes no more requests and aborts the ones not taken yet, for a
+    /// server whose `listen` did not succeed.
+    pub fn close(&self) {
+        let pending = {
+            let mut queue = self.shared.queue.lock().unwrap();
+            queue.closed = true;
+            std::mem::take(&mut queue.incoming)
+        };
+        for incoming in pending {
+            let _ = incoming.replies.send(NativeHttpServerReply::Destroy);
+        }
+    }
+}
+
+/// The handler's answer to a request.
+pub enum NativeHttpServerAnswer {
+    /// The status, the headers, and the whole body.
+    Whole(u16, Vec<(String, String)>, Vec<u8>),
+    /// The status and the headers; the body's chunks follow.
+    Streamed(u16, Vec<(String, String)>),
+    /// The request ended unanswered: it was cancelled, the server closed, or
+    /// the handler failed after its response started.
+    Aborted,
+}
+
+/// What follows a streamed answer.
+pub enum NativeHttpServerChunk {
+    Bytes(Vec<u8>),
+    End,
+    Aborted,
+}
+
+/// One request an external provider handed over, as a connection of the
+/// built-in host sees it.
+pub struct NativeHttpServerExchange {
+    received: std::sync::Mutex<std::sync::mpsc::Receiver<NativeHttpServerReply>>,
+    progress: std::sync::Arc<NativeHttpServerProgress>,
+    runtime: std::thread::Thread,
+}
+
+impl NativeHttpServerExchange {
+    /// Waits for the handler's answer.
+    pub fn answer(&self) -> NativeHttpServerAnswer {
+        match self.received.lock().unwrap().recv() {
+            Ok(NativeHttpServerReply::Response {
+                status,
+                headers,
+                body: Some(body),
+            }) => NativeHttpServerAnswer::Whole(status, headers, body),
+            Ok(NativeHttpServerReply::Response {
+                status,
+                headers,
+                body: None,
+            }) => NativeHttpServerAnswer::Streamed(status, headers),
+            _ => NativeHttpServerAnswer::Aborted,
+        }
+    }
+
+    /// Waits for the next chunk of a streamed answer.
+    pub fn next(&self) -> NativeHttpServerChunk {
+        match self.received.lock().unwrap().recv() {
+            Ok(NativeHttpServerReply::Chunk(bytes)) => NativeHttpServerChunk::Bytes(bytes),
+            Ok(NativeHttpServerReply::End) => NativeHttpServerChunk::End,
+            _ => NativeHttpServerChunk::Aborted,
+        }
+    }
+
+    /// The provider wrote the previous chunk or the end.
+    pub fn written(&self) {
+        self.progress
+            .written
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        self.runtime.unpark();
+    }
+
+    /// The provider is done with the request; a runtime still waiting on a
+    /// write sees it cannot finish, as when a built-in connection ends.
+    pub fn done(&self) {
+        self.progress
+            .broken
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.runtime.unpark();
+    }
+
+    /// The provider gave the request up before its end, such as when the
+    /// client went away: its Fiber is cancelled, or never starts.
+    pub fn abandon(&self) {
+        self.progress
+            .abandoned
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.done();
+    }
 }
 
 pub fn native_http_server_operation(name: &str, arguments: Vec<V>) -> V {

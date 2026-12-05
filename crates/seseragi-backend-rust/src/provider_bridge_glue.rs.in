@@ -139,6 +139,19 @@ mod __ssrg_provider_bridge {
             flight: &Flight,
             release: bool,
         ) -> Blocking {
+            self.call_lending(operation, input, flight, release, None)
+        }
+
+        /// Runs one call like `call_blocking`, lending `callback` to the
+        /// handler (spec 15.59).
+        pub fn call_lending(
+            &self,
+            operation: &'static str,
+            input: Value,
+            flight: &Flight,
+            release: bool,
+            callback: Option<seseragi_provider_abi::Callback>,
+        ) -> Blocking {
             let Some(provider) = self.provider.get() else {
                 return Blocking::Defect(self.message(operation, "call", "the provider is not registered"));
             };
@@ -154,6 +167,10 @@ mod __ssrg_provider_bridge {
                     pending.cancel();
                 }
             }
+            let runner = match callback {
+                Some(callback) => runner.with_callback(callback),
+                None => runner,
+            };
             runner.run(input);
             let outcome = pending.wait();
             pending.wait_settled();
@@ -249,6 +266,62 @@ mod __ssrg_provider_bridge {
             result,
             decode: Some(Box::new(decode)),
         }))
+    }
+
+    /// A release that runs once while any number of callers wait for it,
+    /// so a concurrent close waits for the close in flight (spec 15.28).
+    #[derive(Default)]
+    pub struct Closing {
+        result: std::sync::Mutex<Option<Result<(), String>>>,
+        waiting: std::sync::Mutex<Vec<NativeWaker>>,
+    }
+
+    impl Closing {
+        /// Runs `release` on a worker thread and wakes every waiting caller
+        /// once it finished.
+        pub fn start(
+            self: &std::sync::Arc<Self>,
+            release: impl FnOnce() -> Result<(), String> + Send + 'static,
+        ) {
+            let closing = std::sync::Arc::clone(self);
+            let finish = move || {
+                let result = release();
+                *closing.result.lock().unwrap() = Some(result);
+                for waker in std::mem::take(&mut *closing.waiting.lock().unwrap()) {
+                    waker.wake();
+                }
+            };
+            if let Err(error) = std::thread::Builder::new()
+                .name("seseragi-provider".into())
+                .spawn(finish)
+            {
+                *self.result.lock().unwrap() = Some(Err(format!("provider worker: {error}")));
+            }
+        }
+
+        /// A task that ends with the release's outcome; it is not
+        /// cancelled, since the release runs to the end once started.
+        pub fn wait(
+            self: &std::sync::Arc<Self>,
+            waker: NativeWaker,
+        ) -> Box<dyn NativeExternalTask> {
+            self.waiting.lock().unwrap().push(waker);
+            Box::new(ClosingWait(std::sync::Arc::clone(self)))
+        }
+    }
+
+    struct ClosingWait(std::sync::Arc<Closing>);
+
+    impl NativeExternalTask for ClosingWait {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            let result = self.0.result.lock().unwrap().clone()?;
+            Some(match result {
+                Ok(()) => Ok(seseragi_native_runtime::V::Unit),
+                Err(message) => Err(NativeExit::defects(vec![message])),
+            })
+        }
+
+        fn cancel(&mut self) {}
     }
 
     struct Worker<R> {

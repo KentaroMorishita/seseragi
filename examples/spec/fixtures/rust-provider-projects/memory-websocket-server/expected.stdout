@@ -1,0 +1,17 @@
+[chat.v1] open
+[chat.v1] text "hello"
+[chat.v1] sent ok
+[chat.v1] bytes [1, 2]
+[chat.v1] bytes sent ok
+[chat.v1] closed 1000 "bye" True
+[chat.v1] handler done
+[] open
+[] open
+[] stop
+[] handler done
+closed
+[] open
+[] closed 1001 "server shutdown" True
+[] handler done
+quiet closed
+refused failed "port 9 is in use"

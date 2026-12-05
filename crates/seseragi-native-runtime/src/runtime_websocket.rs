@@ -1305,9 +1305,43 @@ fn native_ws_close_effect(connection: V, code: i64, reason: &str) -> V {
 // route by the connection, and a server's connections stay on the built-in
 // host.
 const NATIVE_WS_EXTERNAL_CONNECTION: &str = "std/websocket::ExternalWebSocketConnection";
+// A connection an external std/websocket/server::WebSocketServer provider
+// accepted; its functions go to that provider (spec 15.59).
+const NATIVE_WS_EXTERNAL_SERVER_CONNECTION: &str =
+    "std/websocket::ExternalServerWebSocketConnection";
 
 static NATIVE_EXTERNAL_WEBSOCKET: std::sync::OnceLock<NativeExternalStart> =
     std::sync::OnceLock::new();
+static NATIVE_EXTERNAL_WEBSOCKET_SERVER: std::sync::OnceLock<NativeExternalStart> =
+    std::sync::OnceLock::new();
+
+/// Runs an external WebSocket server provider's `listen` and `closeServer`
+/// and its accepted connections' functions. It gets `listen` with the
+/// options, answered with the server's number from
+/// [`native_websocket_server_external_open`]; `closeServer` with that
+/// number; and, for a connection, the same names and arguments as
+/// [`native_use_external_websocket`].
+pub fn native_use_external_websocket_server(start: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_WEBSOCKET_SERVER.set(start);
+}
+
+/// A connection an external server provider accepted: the provider glue's
+/// number for its handle and its subprotocol.
+pub fn native_websocket_server_external_connection(id: i64, protocol: &str) -> V {
+    V::adt(
+        NATIVE_WS_EXTERNAL_SERVER_CONNECTION,
+        native_http_record(vec![("id", V::Int(id)), ("protocol", V::text(protocol))]),
+    )
+}
+
+// The record of an external connection, a client's or a server's.
+fn native_ws_external_record(connection: &V) -> &V {
+    if connection.tagged(NATIVE_WS_EXTERNAL_SERVER_CONNECTION) {
+        native_http_inner(connection, NATIVE_WS_EXTERNAL_SERVER_CONNECTION)
+    } else {
+        native_http_inner(connection, NATIVE_WS_EXTERNAL_CONNECTION)
+    }
+}
 
 /// Runs `connect` through an external provider's start function. It gets
 /// a name and its arguments: `connect` and the options; for a connection
@@ -1322,6 +1356,8 @@ pub fn native_use_external_websocket(start: NativeExternalStart) {
 fn native_ws_external(connection: &V) -> Option<NativeExternalStart> {
     if connection.tagged(NATIVE_WS_EXTERNAL_CONNECTION) {
         NATIVE_EXTERNAL_WEBSOCKET.get().copied()
+    } else if connection.tagged(NATIVE_WS_EXTERNAL_SERVER_CONNECTION) {
+        NATIVE_EXTERNAL_WEBSOCKET_SERVER.get().copied()
     } else {
         None
     }
@@ -1338,7 +1374,7 @@ pub fn native_websocket_external_connection(id: i64, protocol: &str) -> V {
 
 /// The provider glue's number of an external connection.
 pub fn native_websocket_external_id(connection: &V) -> i64 {
-    native_http_int(&native_http_inner(connection, NATIVE_WS_EXTERNAL_CONNECTION).field("id"))
+    native_http_int(&native_ws_external_record(connection).field("id"))
 }
 
 /// The connect options as the provider receives them: the URL, the
@@ -1488,7 +1524,7 @@ pub fn native_websocket_operation(name: &str, arguments: Vec<V>) -> V {
             );
         }
         "std/websocket::selectedProtocol" if native_ws_external(&a[0]).is_some() => {
-            return native_http_inner(&a[0], NATIVE_WS_EXTERNAL_CONNECTION).field("protocol");
+            return native_ws_external_record(&a[0]).field("protocol");
         }
         _ => {}
     }
