@@ -19,6 +19,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/fs::FileSystem",
     "std/time::TimeZones",
     "std/websocket::WebSocketClient",
+    "std/http/server::HttpServer",
 ];
 
 /// A direct dependency's Rust provider.

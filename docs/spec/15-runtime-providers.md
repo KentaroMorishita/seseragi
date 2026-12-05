@@ -899,7 +899,7 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
   落ち着くまで待つ）
 - root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
   `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）、`std/fs::FileSystem`、`std/time::TimeZones`、
-  `std/websocket::WebSocketClient`について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
+  `std/websocket::WebSocketClient`、`std/http/server::HttpServer`について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
@@ -932,6 +932,22 @@ handleを、後のoperationの入力でproviderへ貸し出し（15.59）、失�
 後片付けは組み込みのhostと同じ組み立てで、各段だけをproviderで行います。fileは`openRead`、`openWrite`、`read`、
 `write`、`flush`、`close`、directoryは`openDirectory`、`readDirectory`、`closeDirectory`、一時file / directoryは
 `createTemporary`、`temporaryPath`、`cleanupTemporary`です。
+
+外部のHttpServer providerでは、`listen`でrequestのhandlerをcallbackとしてproviderへ貸します（15.59）。providerは
+listenerを持ち、requestを渡して応答を書きます。渡されたrequestは、組み込みのhostと同じdispatcherとrequestのscopeで
+handlerを実行します。そのため、request scope、handlerのdefectへの500、close時の取り消しと待ち合わせの順序（15.53）は
+組み込みのhostと同じです。
+
+- 応答の全体は、request scopeが閉じた後に渡します。
+- `streamResponse`のbodyは、chunkを一つずつ渡します。providerが次をpullすると、前のchunkを書き終えたことになり、
+  そこでStreamの次のpullへ進みます。
+- `close`とscopeの終わりの解放は、requestがすべて終わった後に`close`を一回だけ呼びます。その前に貸したcallbackを
+  取り消すので、後から渡されたrequestは応答なしに終わります。
+- 取り消しの後に始まったserverは、requestを受けずに`close`で閉じます。その解放のdefectは後始末のdefectです
+  （15.27、15.29）。
+- port、hostnameがTypeScriptのbridgeの検査に通らなければ、inputのdefectです。
+- requestをcodecが受け付けなければ、そのrequestだけのdefectとしてdiagnosticを出し、応答なしに終えます。serverは
+  そのまま次のrequestを受けます。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。
@@ -1202,6 +1218,18 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 
 `std/websocket::ConnectRequest`は、`url`（`String`）、`protocols`（`String`の`Array`）、`receiveBuffer`（正の`Int`）の
 `Record`です。`ConnectionHandle`は`Handle`です。
+
+`std/http/server::ListenRequest`は、handlerを除いた`hostname`と`port`（`Int`）の`Record`です。`hostname`は、
+名前の`String`の`Just`か、`Unit`の`Nothing`という`Variant`です。handlerは、`listen`の呼び出しに貸すcallbackです
+（15.59）。callbackのinputのrequestと、応答のresponseは次の`Record`です。
+
+| 値 | field |
+| --- | --- |
+| request | `method`（空でない`String`）、`url`（絶対URLの`String`）、`headers`、`body`（`Bytes`） |
+| response | `status`（`Int`）、`headers`、`body`。`body`は、全体の`Bytes`を持つ`Bytes`か、chunkが続く`Unit`の`Stream`という`Variant`です。`Stream`の後には、1〜65,536 byteの`Bytes`のchunkが続きます |
+
+`headers`は、`name`と`value`の二つの`String`を持つ`Record`の`Array`です。`ServerHandle`は`Handle`、
+`std/http/server::ServerError`は`HttpServerUnavailable`の`Variant`で、`value`はmessageの`String`です。
 
 `std/time::TimeZone`は、`id`とtzdbの`version`の二つの`String`を持つ`Record`です。TypeScriptと同じく、zoneの規則は
 toolchainが同梱するdataから`id`で引くので、そのdataにない`id`はboundaryの違反です。

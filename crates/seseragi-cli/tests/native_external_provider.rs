@@ -1252,3 +1252,180 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
     );
     assert!(stderr.contains("close exploded"), "{stderr}");
 }
+
+const HTTP_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-http-server";
+const HTTP_PROVIDER: &str = "vendor/memory-http/native/http";
+
+#[test]
+fn an_http_server_provider_serves_requests_through_the_lent_handler() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    // Each server takes its requests in order, a handler defect answers 500,
+    // and a request after serveOnce's first or after the close is aborted.
+    let mut rest = stderr.as_ref();
+    for line in [
+        "memory-http: listening on 127.0.0.1:1",
+        "memory-http: GET /hello -> 200 content-type=text/plain; charset=utf-8 \"hello GET\"",
+        "memory-http: POST /echo -> 201 x-echo=yes \"ping\"",
+        "memory-http: GET /stream -> 200  stream [\"ab\", \"cd\"]",
+        "native HTTP server: request handler failed: boom",
+        "memory-http: GET /boom -> 500  \"\"",
+        "memory-http: closed 1",
+        "memory-http: listening on *:2",
+        "memory-http: GET /once -> 200 content-type=text/plain; charset=utf-8 \"once\"",
+        "memory-http: GET /again -> aborted",
+        "memory-http: closed 2",
+        "memory-http: listening on *:3",
+        "memory-http: GET /slow -> aborted",
+        "memory-http: closed 3",
+    ] {
+        let at = rest
+            .find(line)
+            .unwrap_or_else(|| panic!("{line} is missing or out of order in {stderr}"));
+        rest = &rest[at + line.len()..];
+    }
+    // Every server closes once, after its requests ended.
+    assert_eq!(stderr.matches("memory-http: closed").count(), 3, "{stderr}");
+}
+
+#[test]
+fn a_server_that_listens_after_cancellation_takes_no_request_and_is_closed() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+    // Listening on port 4 takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"memory-http: listening on {hostname}:{port}\");",
+        "            if *port == 4 {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            eprintln!(\"memory-http: listening on {hostname}:{port}\");",
+    );
+    assert!(text.contains("from_millis(300)"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  late <- effects.timeout (millis 20) (server.listen { port: 4, handler: server.pureHandler (\_: server.HttpServerRequest -> server.emptyResponse 204 []) } |> effects.mapError server.errorMessage)
+  println (match late { Just _ -> "listening"; Nothing -> "listen timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "listen timed out\n");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-http: GET /late -> aborted"),
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("memory-http: closed 4").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn invalid_listen_options_and_a_failed_close_are_defects() {
+    for (case, port, injected, expected) in [
+        (
+            "port",
+            "70000",
+            "",
+            "HttpServer#listen (input): HTTP server options are invalid",
+        ),
+        (
+            "close",
+            "1",
+            "panic!(\"close exploded\");",
+            "HttpServer#close (call): the provider panicked: close exploded",
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+        let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+        let text = fs::read_to_string(&library).unwrap().replace(
+            "            eprintln!(\"memory-http: closed {}\", server.port);",
+            &format!("            {injected}\n            eprintln!(\"memory-http: closed {{}}\", server.port);"),
+        );
+        assert!(text.contains(injected), "{case}");
+        fs::write(&library, text).unwrap();
+        fs::write(
+            package.join("src/main.ssrg"),
+            format!(
+                r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+
+pub effect fn main -> Unit with Console, {{ httpServer: server.HttpServer }} fails String = do {{
+  handle <- server.listen {{ port: {port}, handler: server.pureHandler (\_: server.HttpServerRequest -> server.emptyResponse 204 []) }} |> effects.mapError server.errorMessage
+  server.close handle
+  println "closed" |> effects.mapError show
+}}
+"#
+            ),
+        )
+        .unwrap();
+        lock(&package);
+        successful(build(&package));
+        let run = bounded(&mut Command::new(program(&package)), &package);
+        assert!(!run.status.success(), "{case}: {run:?}");
+        assert!(
+            !String::from_utf8_lossy(&run.stdout).contains("closed"),
+            "{case}: {run:?}"
+        );
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(stderr.contains(expected), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn a_request_the_codec_rejects_is_aborted_and_the_server_keeps_serving() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+    // The provider hands over /hello as Unit.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "        let invocation = callback.invoke(request(method, path, body));",
+        "        let invocation = callback.invoke(if path == \"/hello\" {\n            Value::Unit\n        } else {\n            request(method, path, body)\n        });",
+    );
+    assert!(text.contains("Value::Unit\n"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("HttpServer#listen (callback input): invalid request"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("memory-http: GET /hello -> aborted"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("memory-http: POST /echo -> 201 x-echo=yes \"ping\""),
+        "{stderr}"
+    );
+}

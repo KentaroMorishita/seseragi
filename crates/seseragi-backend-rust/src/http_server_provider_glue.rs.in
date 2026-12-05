@@ -1,0 +1,371 @@
+// External std/http/server::HttpServer provider. `listen` lends the request
+// handler to the provider as a callback (spec 15.59): the provider owns the
+// listener and writes the responses, and each request it hands over runs in
+// the built-in host's dispatcher and request scope. `close` runs after the
+// server's requests ended, and the release at the end of the server's scope
+// and an explicit `close` call it once (spec 15.53).
+mod __ssrg_external_http_server {
+    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
+    use seseragi_native_runtime::{
+        native_http_server_external_forget, native_http_server_external_open, native_text,
+        native_use_external_http_server, NativeExit, NativeExternalTask, NativeHttpServerAnswer,
+        NativeHttpServerChunk, NativeHttpServerExchange, NativeHttpServerInlet, NativeOutcome,
+        NativeWaker, V,
+    };
+    use seseragi_provider_abi::bridge::{
+        lend, lend_callback, CallbackLease, CallbackTarget, InvocationTarget,
+    };
+    use seseragi_provider_abi::{HandleToken, OperationKind, Pull, Reply, Value};
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/http/server::HttpServer");
+
+    /// The open servers by their number: the provider's handle and the lease
+    /// of the request handler lent with it.
+    static SERVERS: Mutex<BTreeMap<i64, (HandleToken, Arc<CallbackLease>)>> =
+        Mutex::new(BTreeMap::new());
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("listen", OperationKind::Resource),
+                ("close", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_http_server(call);
+    }
+
+    fn variant(tag: &str, value: Value) -> Value {
+        Value::Variant {
+            tag: tag.into(),
+            value: Box::new(value),
+        }
+    }
+
+    fn header_value((name, value): (String, String)) -> Value {
+        Value::record([("name", Value::String(name)), ("value", Value::String(value))])
+    }
+
+    fn header(value: Value) -> Option<(String, String)> {
+        let Value::Record(mut fields) = value else {
+            return None;
+        };
+        match (fields.len(), fields.remove("name"), fields.remove("value")) {
+            (2, Some(Value::String(name)), Some(Value::String(value))) => Some((name, value)),
+            _ => None,
+        }
+    }
+
+    /// The request codec: a record of the `method`, the absolute `url`, the
+    /// `headers` as `name` and `value` records, and the `body`.
+    fn request(value: Value) -> Option<(String, String, Vec<(String, String)>, Vec<u8>)> {
+        let Value::Record(mut fields) = value else {
+            return None;
+        };
+        if fields.len() != 4 {
+            return None;
+        }
+        let (
+            Some(Value::String(method)),
+            Some(Value::String(url)),
+            Some(Value::Array(headers)),
+            Some(Value::Bytes(body)),
+        ) = (
+            fields.remove("method"),
+            fields.remove("url"),
+            fields.remove("headers"),
+            fields.remove("body"),
+        ) else {
+            return None;
+        };
+        if method.is_empty() {
+            return None;
+        }
+        let headers = headers.into_iter().map(header).collect::<Option<Vec<_>>>()?;
+        Some((method, url, headers, body))
+    }
+
+    /// The response codec: a record of the `status`, the `headers`, and the
+    /// `body`, which is `Bytes` with the whole body or `Stream` when its
+    /// chunks follow.
+    fn response(status: u16, headers: Vec<(String, String)>, body: Value) -> Value {
+        Value::record([
+            ("status", Value::Int(i64::from(status))),
+            (
+                "headers",
+                Value::Array(headers.into_iter().map(header_value).collect()),
+            ),
+            ("body", body),
+        ])
+    }
+
+    /// The request handler lent to the provider. Each invocation enters the
+    /// server's queue; once the server closed, it is aborted.
+    struct Handler {
+        inlet: NativeHttpServerInlet,
+    }
+
+    impl CallbackTarget for Handler {
+        fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
+            let exchange = match request(input) {
+                Some((method, url, headers, body)) => self.inlet.offer(method, url, headers, body),
+                None => {
+                    // A request the codec rejects is the request's defect; the
+                    // server keeps serving (spec 15.53).
+                    eprintln!(
+                        "{}",
+                        EXTERNAL.message("listen", "callback input", "invalid request")
+                    );
+                    None
+                }
+            };
+            Box::new(Exchange {
+                exchange,
+                streamed: AtomicBool::new(false),
+                pulled: AtomicBool::new(false),
+            })
+        }
+    }
+
+    /// One request, as a connection of the built-in host sees it: a whole
+    /// response needs no acknowledgement, and each chunk of a streamed body
+    /// and its end are acknowledged once written.
+    struct Exchange {
+        exchange: Option<NativeHttpServerExchange>,
+        streamed: AtomicBool,
+        pulled: AtomicBool,
+    }
+
+    impl InvocationTarget for Exchange {
+        fn reply(&self) -> Reply {
+            let Some(exchange) = &self.exchange else {
+                return Reply::Aborted;
+            };
+            match exchange.answer() {
+                NativeHttpServerAnswer::Whole(status, headers, body) => {
+                    Reply::Value(response(status, headers, variant("Bytes", Value::Bytes(body))))
+                }
+                NativeHttpServerAnswer::Streamed(status, headers) => {
+                    self.streamed.store(true, Ordering::Release);
+                    Reply::Value(response(status, headers, variant("Stream", Value::Unit)))
+                }
+                NativeHttpServerAnswer::Aborted => Reply::Aborted,
+            }
+        }
+
+        fn pull(&self) -> Pull {
+            let Some(exchange) = &self.exchange else {
+                return Pull::Aborted;
+            };
+            if !self.streamed.load(Ordering::Acquire) {
+                return Pull::End;
+            }
+            // The provider wrote the chunk it pulled before this one.
+            if self.pulled.swap(true, Ordering::AcqRel) {
+                exchange.written();
+            }
+            match exchange.next() {
+                NativeHttpServerChunk::Bytes(bytes) => Pull::Next(Value::Bytes(bytes)),
+                NativeHttpServerChunk::End => Pull::End,
+                NativeHttpServerChunk::Aborted => Pull::Aborted,
+            }
+        }
+
+        fn finish(&self) {
+            if let Some(exchange) = &self.exchange {
+                if self.streamed.load(Ordering::Acquire) {
+                    exchange.written();
+                }
+                exchange.abandon();
+            }
+        }
+
+        fn cancel(&self) {
+            if let Some(exchange) = &self.exchange {
+                exchange.abandon();
+            }
+        }
+    }
+
+    /// A worker's result, which crosses back to the scheduler's thread.
+    enum Done {
+        Listening(HandleToken),
+        Failure(String),
+        Cancelled,
+        Defect(String),
+        /// The cleanup defects of a server the provider started after the
+        /// listen was cancelled (spec 15.27, 15.29).
+        Cleanup(Vec<String>),
+    }
+
+    /// The `ServerError` codec: `HttpServerUnavailable` with its message.
+    fn server_error(value: &Value) -> Option<String> {
+        match value {
+            Value::Variant { tag, value } if tag == "HttpServerUnavailable" => match value.as_ref() {
+                Value::String(message) => Some(message.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Calls `close`, which runs to the end once started. Anything but
+    /// `Unit` is a defect: the Contract declares no typed failure.
+    fn close_blocking(handle: &HandleToken, flight: &Flight) -> Result<(), String> {
+        match EXTERNAL.call_blocking("close", Value::Handle(lend(handle)), flight, true) {
+            Blocking::Success(Value::Unit) => Ok(()),
+            Blocking::Success(_) => Err(EXTERNAL.message("close", "result", "expected Unit")),
+            Blocking::Failure(_) => Err(EXTERNAL.message(
+                "close",
+                "result",
+                "std/http/server::HttpServer#close declares no typed failure",
+            )),
+            Blocking::Cancelled(_) => Err(EXTERNAL.message("close", "call", "the close was cancelled")),
+            Blocking::Defect(message) => Err(message),
+        }
+    }
+
+    fn listen_blocking(
+        input: Value,
+        callback: seseragi_provider_abi::Callback,
+        lease: &CallbackLease,
+        inlet: &NativeHttpServerInlet,
+        flight: &Flight,
+    ) -> Done {
+        let done = listen_call(input, callback, lease, inlet, flight);
+        if !matches!(done, Done::Listening(_)) {
+            lease.revoke();
+            inlet.close();
+        }
+        done
+    }
+
+    fn listen_call(
+        input: Value,
+        callback: seseragi_provider_abi::Callback,
+        lease: &CallbackLease,
+        inlet: &NativeHttpServerInlet,
+        flight: &Flight,
+    ) -> Done {
+        match EXTERNAL.call_lending("listen", input, flight, false, Some(callback)) {
+            Blocking::Success(Value::Handle(handle)) => Done::Listening(handle),
+            Blocking::Success(_) => {
+                Done::Defect(EXTERNAL.message("listen", "result", "expected a ServerHandle"))
+            }
+            Blocking::Failure(value) => match server_error(&value) {
+                Some(message) => Done::Failure(message),
+                None => Done::Defect(EXTERNAL.message("listen", "result", "invalid ServerError")),
+            },
+            Blocking::Cancelled(late) => {
+                // A server that started after cancellation takes no request
+                // and is closed. Requests it handed over already end
+                // unanswered, so a provider that waits for them can close.
+                lease.revoke();
+                inlet.close();
+                let defects: Vec<String> = late
+                    .iter()
+                    .filter_map(|handle| close_blocking(handle, flight).err())
+                    .collect();
+                if defects.is_empty() {
+                    Done::Cancelled
+                } else {
+                    Done::Cleanup(defects)
+                }
+            }
+            Blocking::Defect(message) => Done::Defect(message),
+        }
+    }
+
+    fn decode(id: i64, lease: Arc<CallbackLease>, done: Done) -> NativeOutcome {
+        if let Done::Listening(handle) = done {
+            SERVERS.lock().unwrap().insert(id, (handle, lease));
+            return Ok(V::Int(id));
+        }
+        lease.revoke();
+        native_http_server_external_forget(id);
+        match done {
+            Done::Listening(_) => unreachable!(),
+            Done::Failure(message) => Err(NativeExit::failure(V::adt(
+                "std/http/server::HttpServerUnavailable",
+                V::text(&message),
+            ))),
+            Done::Cancelled => Err(NativeExit::Cancelled),
+            Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+            Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
+        }
+    }
+
+    /// The `ListenRequest` codec without its handler: the `hostname` as
+    /// `Just` with the name or `Nothing`, and the `port`. Options the
+    /// TypeScript bridge rejects before calling the provider are an input
+    /// defect here too.
+    fn listen_input(hostname: &V, port: &V) -> Result<Value, NativeExit> {
+        let invalid = || EXTERNAL.defect("listen", "input", "HTTP server options are invalid");
+        let V::Int(port) = port else {
+            return Err(invalid());
+        };
+        if !(0..=65_535).contains(port) {
+            return Err(invalid());
+        }
+        let hostname = if hostname.tagged("std/prelude::Just") {
+            let name = native_text(&hostname.payload()).to_owned();
+            if name.is_empty() || name.trim() != name {
+                return Err(invalid());
+            }
+            variant("Just", Value::String(name))
+        } else {
+            variant("Nothing", Value::Unit)
+        };
+        Ok(Value::record([("hostname", hostname), ("port", Value::Int(*port))]))
+    }
+
+    /// A task whose outcome is known when it starts.
+    struct Ready(Option<NativeOutcome>);
+
+    impl NativeExternalTask for Ready {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            self.0.take()
+        }
+
+        fn cancel(&mut self) {}
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        match captures {
+            [name, hostname, port, once] if native_text(name) == "listen" => {
+                let input = listen_input(hostname, port)?;
+                let (id, inlet) = native_http_server_external_open(once.boolean());
+                let (callback, lease) = lend_callback(Handler {
+                    inlet: inlet.clone(),
+                });
+                let lease = Arc::new(lease);
+                let held = Arc::clone(&lease);
+                spawn_worker(
+                    move |flight| listen_blocking(input, callback, &held, &inlet, flight),
+                    move |done| decode(id, lease, done),
+                    waker,
+                )
+            }
+            [name, V::Int(id)] if native_text(name) == "close" => {
+                let Some((handle, lease)) = SERVERS.lock().unwrap().remove(id) else {
+                    // The server was closed already.
+                    return Ok(Box::new(Ready(Some(Ok(V::Unit)))));
+                };
+                lease.revoke();
+                spawn_worker(
+                    move |flight| close_blocking(&handle, flight),
+                    |closed| match closed {
+                        Ok(()) => Ok(V::Unit),
+                        Err(message) => Err(NativeExit::defects(vec![message])),
+                    },
+                    waker,
+                )
+            }
+            _ => Err(EXTERNAL.defect("call", "input", "unsupported HTTP server call")),
+        }
+    }
+}

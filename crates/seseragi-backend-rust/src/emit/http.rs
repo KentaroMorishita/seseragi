@@ -407,6 +407,16 @@ impl Backend<'_> {
                 "fiber".into(),
                 "stream".into(),
             ]);
+            // The Contract operations an external provider runs for it.
+            if matches!(
+                name,
+                "std/http/server::listen" | "std/http/server::serveOnce" | "std/http/server::close"
+            ) {
+                self.provider_operations
+                    .entry(crate::HTTP_SERVER_SERVICE)
+                    .or_default()
+                    .extend(["listen", "close"]);
+            }
         }
         if matches!(name, "std/sse::events" | "std/sse::response") {
             self.capabilities.insert("effect-sync".into());

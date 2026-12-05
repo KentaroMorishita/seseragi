@@ -1,0 +1,94 @@
+// std/http/server through a dependency's Rust HttpServer provider, whose
+// clients are in memory: whole and streamed responses, a handler defect, a
+// listen failure, serveOnce, and a server closed while a request runs. The
+// provider reports what it wrote on stderr.
+import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as deferred from "std/deferred"
+import * as streams from "std/stream"
+import * as text from "std/text"
+import * as bytes from "std/bytes"
+import * as refs from "std/ref"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn chunks values: Array<String> -> streams.Stream<{}, Never, bytes.Bytes> =
+  streams.fromArray (map text.encodeUtf8 values)
+
+effect fn route stop: deferred.Deferred<Never, Unit> -> request: server.HttpServerRequest -> server.HttpServerResponse =
+  match server.requestPath request {
+    "/hello" -> effects.succeed (server.textResponse 200 [] ("hello " + server.requestMethod request))
+    "/echo" -> effects.succeed (server.bytesResponse 201 [server.header "x-echo" "yes"] (server.requestBody request))
+    "/stream" -> server.streamResponse 200 [] (chunks ["ab", "cd"])
+    "/boom" -> effects.die "boom"
+    "/stop" -> do {
+      deferred.succeed () stop
+      effects.succeed (server.emptyResponse 204 [])
+    }
+    _ -> effects.succeed (server.textResponse 404 [] "not found")
+  }
+
+effect fn note log: refs.Ref<String> -> message: String -> Unit = do {
+  current <- refs.get log
+  refs.set (current + message + ";") log
+}
+
+// A handler that never answers is cancelled when its server closes, and its
+// resources are released before close returns.
+effect fn hanging log: refs.Ref<String> -> request: server.HttpServerRequest -> server.HttpServerResponse = do {
+  effects.acquireRelease (note log "hanging") (\_: Unit -> note log "released")
+  gate <- deferred.make ()
+  stall gate
+}
+
+effect fn stall gate: deferred.Deferred<Never, server.HttpServerResponse> -> server.HttpServerResponse = deferred.await gate
+
+effect fn served -> Unit with Console, { httpServer: server.HttpServer } fails String = do {
+  stop <- deferred.make ()
+  handle <- server.listen { hostname: "127.0.0.1", port: 1, handler: route stop }
+    |> effects.mapError server.errorMessage
+  deferred.await stop
+  server.close handle
+  say "served"
+}
+
+effect fn once -> Unit with Console, { httpServer: server.HttpServer } fails String = do {
+  server.serveOnce { port: 2, handler: server.pureHandler (\_: server.HttpServerRequest -> server.textResponse 200 [] "once") }
+    |> effects.mapError server.errorMessage
+  say "once"
+}
+
+effect fn closing -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  log <- refs.make ""
+  handle <- server.listen { port: 3, handler: hanging log }
+    |> effects.mapError server.errorMessage
+  clock.sleep (millis 100)
+  server.close handle
+  notes <- refs.get log
+  say ("closing " + notes)
+}
+
+effect fn refused -> Unit with Console, { httpServer: server.HttpServer } fails String = do {
+  result <- effects.attempt (server.listen { port: 9, handler: server.pureHandler (\_: server.HttpServerRequest -> server.emptyResponse 204 []) })
+  say (match result {
+    Right _ -> "refused listening"
+    Left error -> "refused " + server.errorMessage error
+  })
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  served ()
+  once ()
+  closing ()
+  refused ()
+  say "done"
+}

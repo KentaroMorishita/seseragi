@@ -139,6 +139,19 @@ mod __ssrg_provider_bridge {
             flight: &Flight,
             release: bool,
         ) -> Blocking {
+            self.call_lending(operation, input, flight, release, None)
+        }
+
+        /// Runs one call like `call_blocking`, lending `callback` to the
+        /// handler (spec 15.59).
+        pub fn call_lending(
+            &self,
+            operation: &'static str,
+            input: Value,
+            flight: &Flight,
+            release: bool,
+            callback: Option<seseragi_provider_abi::Callback>,
+        ) -> Blocking {
             let Some(provider) = self.provider.get() else {
                 return Blocking::Defect(self.message(operation, "call", "the provider is not registered"));
             };
@@ -154,6 +167,10 @@ mod __ssrg_provider_bridge {
                     pending.cancel();
                 }
             }
+            let runner = match callback {
+                Some(callback) => runner.with_callback(callback),
+                None => runner,
+            };
             runner.run(input);
             let outcome = pending.wait();
             pending.wait_settled();
