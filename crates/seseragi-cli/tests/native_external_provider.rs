@@ -1643,3 +1643,103 @@ pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer 
         "{stderr}"
     );
 }
+
+#[test]
+fn a_concurrent_server_close_waits_for_the_close_in_flight() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+    // Closing takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"memory-http: closed {}\", server.port);",
+        "            std::thread::sleep(std::time::Duration::from_millis(400));\n            eprintln!(\"memory-http: closed {}\", server.port);",
+    );
+    assert!(text.contains("from_millis(400)"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  handle <- server.listen { port: 6, handler: server.pureHandler (\_: server.HttpServerRequest -> server.emptyResponse 204 []) } |> effects.mapError server.errorMessage
+  first <- effects.fork (server.close handle)
+  clock.sleep (millis 20)
+  second <- effects.timeout (millis 100) (server.close handle)
+  println (match second { Just _ -> "second close returned early"; Nothing -> "second close waited" }) |> effects.mapError show
+  _ <- effects.await first
+  println "done" |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "second close waited\ndone\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(
+        stderr.matches("memory-http: closed 6").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_websocket_server_program_reading_messages_needs_the_close_an_overflow_calls() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+    let library = package.join(WS_SERVER_PROVIDER).join("src/lib.rs");
+    // The provider registers no closeConnection handler.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        ".one_shot(\"closeConnection\", |input, _| {",
+        ".one_shot(\"closeConnectionMissing\", |input, _| {",
+    );
+    assert!(text.contains("closeConnectionMissing"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 4 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+effect fn handler connection: websocket.WebSocketConnection -> Unit = do {
+  _ <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  effects.succeed ()
+}
+
+pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServer } fails String = do {
+  handle <- server.listen { port: 2, path: "/", protocols: [], receiveBuffer: capacity (), handler } |> effects.mapError websocket.errorMessage
+  server.closeServer handle
+  println "closed" |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    // The registration does not match what the program uses, so it stops
+    // before main.
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("closeConnection"), "{stderr}");
+    assert!(String::from_utf8_lossy(&run.stdout).is_empty(), "{run:?}");
+}

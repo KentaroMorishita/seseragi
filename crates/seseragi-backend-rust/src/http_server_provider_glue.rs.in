@@ -5,7 +5,7 @@
 // server's requests ended, and the release at the end of the server's scope
 // and an explicit `close` call it once (spec 15.53).
 mod __ssrg_external_http_server {
-    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
+    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, Closing, External, Flight};
     use seseragi_native_runtime::{
         native_http_server_external_forget, native_http_server_external_open, native_text,
         native_use_external_http_server, NativeExit, NativeExternalTask, NativeHttpServerAnswer,
@@ -22,10 +22,14 @@ mod __ssrg_external_http_server {
 
     static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/http/server::HttpServer");
 
-    /// The open servers by their number: the provider's handle and the lease
-    /// of the request handler lent with it.
-    static SERVERS: Mutex<BTreeMap<i64, (HandleToken, Arc<CallbackLease>)>> =
-        Mutex::new(BTreeMap::new());
+    /// A server by its number: the provider's handle and the lease of the
+    /// request handler lent with it until the close starts, then the close.
+    enum Server {
+        Open(HandleToken, Arc<CallbackLease>),
+        Closing(Arc<Closing>),
+    }
+
+    static SERVERS: Mutex<BTreeMap<i64, Server>> = Mutex::new(BTreeMap::new());
 
     pub fn register() {
         EXTERNAL.register(
@@ -282,7 +286,7 @@ mod __ssrg_external_http_server {
 
     fn decode(id: i64, lease: Arc<CallbackLease>, done: Done) -> NativeOutcome {
         if let Done::Listening(handle) = done {
-            SERVERS.lock().unwrap().insert(id, (handle, lease));
+            SERVERS.lock().unwrap().insert(id, Server::Open(handle, lease));
             return Ok(V::Int(id));
         }
         lease.revoke();
@@ -351,19 +355,21 @@ mod __ssrg_external_http_server {
                 )
             }
             [name, V::Int(id)] if native_text(name) == "close" => {
-                let Some((handle, lease)) = SERVERS.lock().unwrap().remove(id) else {
-                    // The server was closed already.
-                    return Ok(Box::new(Ready(Some(Ok(V::Unit)))));
+                // The first close calls the provider; a later one, even
+                // while that runs, waits for it.
+                let mut servers = SERVERS.lock().unwrap();
+                let closing = match servers.remove(id) {
+                    None => return Ok(Box::new(Ready(Some(Ok(V::Unit))))),
+                    Some(Server::Closing(closing)) => closing,
+                    Some(Server::Open(handle, lease)) => {
+                        lease.revoke();
+                        let closing = Arc::new(Closing::default());
+                        closing.start(move || close_blocking(&handle, &Flight::default()));
+                        closing
+                    }
                 };
-                lease.revoke();
-                spawn_worker(
-                    move |flight| close_blocking(&handle, flight),
-                    |closed| match closed {
-                        Ok(()) => Ok(V::Unit),
-                        Err(message) => Err(NativeExit::defects(vec![message])),
-                    },
-                    waker,
-                )
+                servers.insert(*id, Server::Closing(Arc::clone(&closing)));
+                Ok(closing.wait(waker))
             }
             _ => Err(EXTERNAL.defect("call", "input", "unsupported HTTP server call")),
         }

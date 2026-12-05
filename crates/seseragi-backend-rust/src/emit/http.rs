@@ -445,10 +445,11 @@ impl Backend<'_> {
                 .entry(crate::WEBSOCKET_CLIENT_SERVICE)
                 .or_default()
                 .extend(operations.iter().copied());
-            // A server's connections take the same functions.
+            // A server's connections take the same functions; an
+            // overflowed `messages` Stream closes its connection.
             let operations: &[&'static str] = match name {
                 "std/websocket::connect" => &[],
-                "std/websocket::messages" => &["receive"],
+                "std/websocket::messages" => &["receive", "closeConnection"],
                 "std/websocket::closeConnection" => &["closeConnection"],
                 _ => &["send"],
             };
