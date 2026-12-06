@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.86] - 2026-12-06
+
+### Fixed
+
+- A native `MaybeT` whose base Monad is written as a partly applied constructor with `_`, such as `MaybeT<StateT<S, M, _>, A>` or `MaybeT<Effect<R, E, _>, A>`, now builds with `fromMaybe`, `lift`, and `<$>`; the base Monad, Functor, and transformer dictionaries read the base as that constructor, as the type positions already did. These stopped with `unproven local callable type`, while TS ran them.
+
 ## [0.62.85] - 2026-12-06
 
 ### Fixed
