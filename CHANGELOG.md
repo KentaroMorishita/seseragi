@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.88] - 2026-12-06
+
+### Fixed
+
+- Removed the value import from `@seseragi/runtime/sequence` to `@seseragi/runtime/equality` by attaching the fast-path `<=` comparator via a shared symbol on the built-in `Ord` dictionaries (`intOrd`, `boolOrd`, `charOrd`, `stringOrd`). This preserves the `stableSort`/`stableSortBy` fast path while allowing production bundles that do not sort (`console`, `reachability`, `web-starter`, `flow-app`) to tree-shake `@seseragi/runtime/sequence` again.
+
 ## [0.62.87] - 2026-12-06
 
 ### Fixed
