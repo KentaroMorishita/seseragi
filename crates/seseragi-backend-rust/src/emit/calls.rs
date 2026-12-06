@@ -121,6 +121,7 @@ impl Backend<'_> {
             return Ok(value);
         }
         self.record_sqlite_usage(callee);
+        self.record_postgres_usage(callee);
         if let Some(value) = self.text_call(expr, scope)? {
             return Ok(value);
         }

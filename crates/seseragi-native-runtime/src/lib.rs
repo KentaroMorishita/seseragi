@@ -106,3 +106,4 @@ include!("runtime_time.rs");
 include!("timezone_data.rs");
 include!("runtime_timezones.rs");
 include!("runtime_sqlite.rs");
+include!("runtime_postgres.rs");

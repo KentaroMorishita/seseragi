@@ -104,4 +104,5 @@ pub const SOURCE: &str = concat!(
     include_str!("../../seseragi-native-runtime/src/timezone_data.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_timezones.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_sqlite.rs"),
+    include_str!("../../seseragi-native-runtime/src/runtime_postgres.rs"),
 );

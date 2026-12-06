@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.82] - 2026-12-06
+
+### Added
+
+- Added native runtime, Rust backend, and CLI support for the `seseragi/postgres` adapter and external Rust `seseragi/postgres::Postgres` providers (spec 15.57–15.62, 16). Native programs can now open pools (`openPool`, `closePool`), bind values (`textValue`, `intValue`, `floatValue`, `boolValue`, `bytesValue`, `nullValue`, `emptyValues`), decode rows with composable `Decoder`s (`string`, `int`, `float`, `bool`, `bytes`), execute `query`, `transaction` (`transactionQuery`) with automatic rollback on typed failure/defect/cancellation, and pull rows through `openCursor`/`fetch`/`closeCursor` with ordered cursor-before-pool cleanup and `DriverFailure`/`RowDecodeFailure` error mapping.
+
 ## [0.62.81] - 2026-12-06
 
 ### Added
