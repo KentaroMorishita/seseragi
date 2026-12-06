@@ -1986,3 +1986,62 @@ pub effect fn main -> Unit with postgres: postgres.Postgres fails postgres.Error
         "{stderr}"
     );
 }
+
+#[test]
+fn a_postgres_commit_after_pool_closure_is_rejected() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = postgres_fixture(scratch.path());
+    let library = package.join("vendor/memory-postgres/native/postgres/src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "    if trimmed == \"select_invalid_cell\" {",
+        "    if trimmed == \"slow_tx_query\" {\n        std::thread::sleep(std::time::Duration::from_millis(150));\n        return done(Value::record([\n            (\"rows\", Value::Array(vec![Value::record([(\"id\", Value::Int(1))])])),\n            (\"rowCount\", Value::Int(1)),\n            (\"command\", Value::String(\"SELECT\".into())),\n        ]));\n    }\n    if trimmed == \"select_invalid_cell\" {",
+    );
+    assert!(text.contains("slow_tx_query"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as effects from "std/effect"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+import * as postgres from "postgres"
+import { Config, Query } from "postgres"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Clock, postgres: postgres.Postgres fails postgres.Error = do {
+  pool <- postgres.openPool (Config {
+    connectionString: "postgres://fixture:fixture@127.0.0.1:5432/test",
+    maxConnections: 2,
+  })
+  closer <- effects.fork (do {
+    _ <- clock.sleep (millis 20)
+    postgres.closePool pool
+  })
+  _ <- postgres.transaction pool (
+    postgres.transactionQuery
+      (Query { text: "slow_tx_query", values: postgres.emptyValues () })
+      (postgres.int "id")
+  )
+  _ <- effects.join closer
+  effects.succeed ()
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(70), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        (stderr.contains("PostgreSQL transaction resource is closed")
+            || stderr.contains("PostgreSQL pool resource is closed"))
+            && stderr.contains("postgres-provider: rollback")
+            && stderr.contains("postgres-provider: closePool"),
+        "{stderr}"
+    );
+}

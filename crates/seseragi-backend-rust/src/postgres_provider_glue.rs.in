@@ -460,7 +460,9 @@ mod __ssrg_external_postgres {
     fn run_transaction_end(tx_id: u64, operation: &'static str, flight: &Flight) -> Done {
         enum TxAction {
             AlreadyDone,
+            Rejected(String),
             Wait(TxWaiter),
+            WaitRollback(TxWaiter),
             Perform {
                 waiter: TxWaiter,
                 await_commit: Option<TxWaiter>,
@@ -470,14 +472,28 @@ mod __ssrg_external_postgres {
 
         let action = {
             let mut handles = HANDLES.lock().unwrap();
-            let Some(entry) = handles.transactions.get_mut(&tx_id) else {
+            let Some(entry) = handles.transactions.get(&tx_id) else {
+                if operation == "commit" {
+                    return Done::Defect(if tx_id > 0 && tx_id < handles.next_tx_id {
+                        "PostgreSQL transaction resource is closed".into()
+                    } else {
+                        "PostgreSQL transaction is not owned".into()
+                    });
+                }
                 return Done::Unit;
             };
+            let pool_closing = handles
+                .pools
+                .get(&entry.pool_id)
+                .is_some_and(|pool| pool.closed || pool.closing.is_some());
+            let entry = handles.transactions.get_mut(&tx_id).unwrap();
             if operation == "commit" {
                 if let Some(waiter) = &entry.rollback_waiter {
-                    TxAction::Wait(Arc::clone(waiter))
+                    TxAction::WaitRollback(Arc::clone(waiter))
                 } else if let Some(waiter) = &entry.commit_waiter {
                     TxAction::Wait(Arc::clone(waiter))
+                } else if pool_closing {
+                    TxAction::Rejected("PostgreSQL pool resource is closed".into())
                 } else if let Some(handle) = entry.handle.as_ref() {
                     let waiter: TxWaiter = Arc::new((Mutex::new(None), Condvar::new()));
                     entry.commit_waiter = Some(Arc::clone(&waiter));
@@ -487,7 +503,7 @@ mod __ssrg_external_postgres {
                         token: lend(handle),
                     }
                 } else {
-                    TxAction::AlreadyDone
+                    TxAction::Rejected("PostgreSQL transaction resource is closed".into())
                 }
             } else if let Some(waiter) = &entry.rollback_waiter {
                 TxAction::Wait(Arc::clone(waiter))
@@ -507,7 +523,16 @@ mod __ssrg_external_postgres {
 
         let (waiter, await_commit, token) = match action {
             TxAction::AlreadyDone => return Done::Unit,
+            TxAction::Rejected(message) => return Done::Defect(message),
             TxAction::Wait(waiter) => return wait_tx(&waiter).into_done(),
+            TxAction::WaitRollback(waiter) => {
+                return match wait_tx(&waiter) {
+                    TxOutcome::Unit => {
+                        Done::Defect("PostgreSQL transaction resource is closed".into())
+                    }
+                    other => other.into_done(),
+                };
+            }
             TxAction::Perform {
                 waiter,
                 await_commit,
@@ -617,9 +642,11 @@ mod __ssrg_external_postgres {
         let outcome = if let Some(token) = token {
             match EXTERNAL.call_blocking("closeCursor", Value::Handle(token), flight, true) {
                 Blocking::Success(Value::Unit) => CloseOutcome::Unit,
-                Blocking::Success(_) => {
-                    CloseOutcome::Cleanup(vec![EXTERNAL.message("closeCursor", "result", "expected Unit")])
-                }
+                Blocking::Success(_) => CloseOutcome::Cleanup(vec![EXTERNAL.message(
+                    "closeCursor",
+                    "result",
+                    "expected Unit",
+                )]),
                 Blocking::Failure(value) => match decode_error("closeCursor", value) {
                     Done::Failure(error) => CloseOutcome::Failure(error),
                     Done::Defect(message) => CloseOutcome::Cleanup(vec![message]),
