@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.92] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/sse` (`crates/seseragi-native-runtime/src/runtime_sse.rs`) event encoding and streaming decoding: wrote `native_sse_encode` and `keepAlive` directly into a pre-sized `Vec<u8>` without intermediate `Vec<String>`/`format!`/`join`, borrowed `ResponseBodyChunk` bytes without cloning, added a zero-copy UTF-8 streaming fast path in `NativeSseParser::push` / `drain_str` that records the first colon during the line scan and avoids per-line `Vec<u8>`/`String` allocations and UTF-8 re-validation, and stored event `data` in a single `String` moved directly into emitted events (`94.22 ms -> 30.09 ms`, `-68.1% / 3.13x`).
+
 ## [0.62.91] - 2026-12-07
 
 ### Changed
