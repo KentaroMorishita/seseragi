@@ -1,10 +1,74 @@
 # Change Log
 
-## [0.62.69] - 2026-12-04
+## [0.62.79] - 2026-12-06
+
+### Changed
+
+- Optimized TS runtime `std/time` (`runtime/ts/src/time.ts`) parsing, formatting, calendar conversion, and time zone offset lookup with `charCodeAt`-based direct ISO parsing (eliminating regexes and intermediate slices), allocation-free `validDate`/`localTime` checks, `number`-domain `daysFromCivil`/`civilFromDays` fast paths for years within `±200,000`, `TWO_DIGITS` lookup and numeric nanosecond trimming, direct `formatOffsetDateTime` without intermediate `LocalDateTime` wrappers, and direct epoch-second lookup in `zoneOffsetAtInstant` for bundled years (`1800..=2499`).
+
+## [0.62.78] - 2026-12-05
+
+### Added
+
+- Native programs can run `std/http/server` servers through a Rust `std/http/server::HttpServer` provider of the root package's direct dependency (spec 15.57-15.59). `listen` lends the request handler to the provider as a callback: the provider owns the listener and writes the responses, and each request it hands over runs in the built-in host's dispatcher and request scope, so a handler defect still answers 500 and closing the server still cancels and waits for its requests in the same order (spec 15.53). A request the provider gives up before its end, such as when its client went away, cancels its handler. A whole response is handed over after the request's scope closed, and a `streamResponse` body one chunk at a time, each acknowledged once the provider wrote it. `close` and the release at the end of the server's scope call the provider's `close` once, after the requests ended; a request handed over after that ends unanswered. A server the provider started after its `listen` was cancelled takes no request and is closed. Invalid options are an input defect, as on the TypeScript bridge, and a request the codec rejects ends unanswered with a diagnostic while the server keeps serving.
+- Native programs can run `std/websocket/server` servers through a Rust `std/websocket/server::WebSocketServer` provider. `listen` lends the connection handler to the provider, which owns the listener and the opening handshakes and hands over each accepted connection's handle and subprotocol. The handler runs in the built-in host's dispatcher, and the connection's `messages`, `sendText`, `sendBytes`, `closeConnection`, and `selectedProtocol` call the provider's `receive`, `send`, and `closeConnection` as a WebSocketClient provider's connections do. The provider learns whether the handler completed and closes the connection with 1000 or 1011, as the TypeScript host does; `closeServer` runs once and closes the open connections with 1001 while their handlers end.
+
+## [0.62.77] - 2026-12-05
+
+### Added
+
+- `seseragi-provider-abi` 1.3.0: a runtime can lend an application callback, such as a server's request handler, to a Rust provider's resource call, and the handler gets it from `Call::callback` (spec 15.59). The provider invokes the `Callback` from any thread without running Seseragi code there, waits for the `Invocation`'s reply (a value, or `Aborted` when the application's work was cancelled, the resource is closing, or the work failed), then pulls the values that follow the reply, such as the chunks of a streaming body, until the end. Each pull tells the runtime that the provider delivered the reply or the value before it. Dropping or cancelling an invocation before its end cancels the application's work, and the runtime revokes the callback at the resource's release, after which an invocation is `Aborted` at once. `Value` stays closed, and provider crates keep depending on `seseragi-provider-abi = "1"`.
+
+## [0.62.76] - 2026-12-04
 
 ### Fixed
 
-- The official VS Code extension now requires VS Code 1.91 or later and uses `vscode-languageclient` 12 with patched `minimatch` dependencies, removing the extension's known `minimatch` advisory.
+- A native `std/websocket` `messages` Stream now detaches its receiver when a pull is cancelled or fails, not only when the Stream ends normally, so a later `messages` Stream on the same connection receives instead of failing with "already has an active receiver". The receiver is a resource of the Stream's scope, as the TypeScript client closes its subscription.
+- An external Rust `std/fs::FileSystem` provider's release defect after a failure or a cancellation is now the outcome as a cleanup defect, in place of the failure or the cancellation (spec 15.27, 15.29); it was only printed.
+
+## [0.62.75] - 2026-12-04
+
+### Added
+
+- Native programs can run `std/websocket` client connections through a Rust `std/websocket::WebSocketClient` provider of the root package's direct dependency (spec 15.57-15.59). As in the TypeScript client, `connect` acquires the connection handle and reads its subprotocol with `protocol`; `sendText` and `sendBytes` call `send`; `closeConnection` and the release at the end of the connection's scope call `closeConnection` once; a send after the close fails with `WebSocketClosed`. A `messages` Stream is a `receive` subscription that belongs to the Stream's scope, so a cancelled or failed pull still unsubscribes. The subscription gets demand for the receive buffer plus one and one more per delivered event, so a pull that finds more events than the buffer fails the Stream with `WebSocketBufferOverflow` and closes the connection with 1008, as with the built-in host. A failure or a defect discards the events not delivered yet. The registration, demand, unsubscribe, and close callbacks run off the scheduler's thread, so a provider that blocks in them does not stop other Fibers. A connection the provider opens after its `connect` was cancelled is closed. `ConnectRequest` crosses as a record of `url`, `protocols`, and `receiveBuffer`, and `WebSocketEvent` and `WebSocketError` as a `Variant` per constructor. Connections a WebSocket server accepts stay on the built-in host.
+- `seseragi-provider-abi` 1.2.0: a bridge `Subscription` gains `set_waker`, which runs after each event and at the end, so a runtime can poll a subscription without blocking, and its `unsubscribe` takes `&self`, so the subscription can be shared with the thread that calls the provider (spec 15.59). Provider crates keep depending on `seseragi-provider-abi = "1"`.
+
+## [0.62.74] - 2026-12-04
+
+### Added
+
+- Native programs can call `std/time::databaseVersion` and `std/time::loadTimeZone` through a Rust `std/time::TimeZones` provider of the root package's direct dependency (spec 15.57, 15.58). A `TimeZone` crosses as a record of its `id` and tzdb `version`; as in the TypeScript runtime its rules come from the toolchain's bundled data by ID, so an ID that data does not have is a provider-boundary defect. `TimeZoneError` crosses as a `Variant` per constructor.
+
+## [0.62.73] - 2026-12-04
+
+### Added
+
+- An external Rust `std/fs::FileSystem` provider now also runs `list`, `withTemporaryDirectory`, and `withTemporaryFile` in native programs, so it runs every `std/fs` function. As for `readChunks`, the resource, stream, and cleanup composition stays the built-in host's, and only the directory steps (`openDirectory`, `readDirectory`, `closeDirectory`) and the temporary steps (`createTemporary`, `temporaryPath`, `cleanupTemporary`) go to the provider. `ProviderDirectoryRead` crosses as a `done` or `entry` `Variant` (spec 15.57). A temporary's handle is bound to its resource before its path is read, so `cleanupTemporary` runs even when `temporaryPath` fails, and a cleanup failure names the temporary's path as with the built-in host. A directory or temporary that the provider opens after its acquisition was cancelled is released with `closeDirectory` or `cleanupTemporary`.
+
+## [0.62.72] - 2026-12-04
+
+### Added
+
+- An external Rust `std/fs::FileSystem` provider now also runs `readChunks` and `writeChunks` in native programs. The resource acquisition and release, the stream pulls, and the cleanup stay those of the built-in host; only the file steps go to the provider (`openRead` / `openWrite`, `read` with the buffer capacity as its limit, `write`, `flush`, `close`), and the provider's handle is bound to the stream's file resource until its close, after a failure or a cancellation too. `list`, `withTemporaryDirectory`, and `withTemporaryFile` with an external provider still stop at build with `SES-RUST-0001`.
+
+## [0.62.71] - 2026-12-04
+
+### Added
+
+- An external Rust `std/fs::FileSystem` provider now also runs `createDirectory`, `createDirectories`, `removeFile`, `removeDirectory`, `move`, and `writeAtomic` in native programs, each as its one Contract operation with the normalized path. A failure carries the same `FileSystemError` as the TypeScript `std/fs`: `move` reports the source as `path` and the destination as `otherPath`. `list`, `readChunks`, `writeChunks`, `withTemporaryDirectory`, and `withTemporaryFile` with an external provider still stop at build with `SES-RUST-0001`.
+
+## [0.62.70] - 2026-12-04
+
+### Added
+
+- Native programs can run `std/fs` through a Rust `std/fs::FileSystem` provider of the root package's direct dependency (spec 15.57-15.59): `exists`, `metadata`, `symlinkMetadata`, `canonicalize`, `readBytes`, `readTextUtf8`, `writeBytes`, and `writeTextUtf8` run, as in the TypeScript `std/fs`, as the Contract's operations in turn on a worker thread (`openRead`, `read` until empty bytes, `close`; `openWrite`, `write`, `flush`, `close`). The runtime lends each handle back to the provider for later operations, releases it after a failure or a cancellation too, and releases a resource that succeeded after cancellation. A provider's `FileError` code becomes the `FileSystemError` kind by the built-in host's rules. A program that uses another `std/fs` function with an external FileSystem provider stops at build with `SES-RUST-0001`.
+- `seseragi-provider-abi` 1.1.0: the bridge gains `lend`, the reference to a handle the runtime passes back to the provider that returned it (spec 15.59). Provider crates keep depending on `seseragi-provider-abi = "1"`.
+
+## [0.62.69] - 2026-12-04
+
+### Added
+
+- Native programs can call `runCaptured` and `runInherited` of a Rust `std/child-process::ChildProcesses` provider of the root package's direct dependency (spec 15.57, 15.58). The command crosses as the `CommandRequest` record (executable, arguments, directory — the application root when `inDirectory` is not set, as with the built-in host — environment, termination grace, output buffer), `Path` as its portable text checked like `std/path::parse` on return, and `ChildExitStatus`, `ChildProcessError`, `Executable`, `ChildOutputChannel` and `ProcessSignal` as a `Variant` per constructor. A value outside these codecs is a provider-boundary defect. A program that selects an external ChildProcesses provider and uses `runStreaming` stops at build with `SES-RUST-0001`, since subscriptions do not cross the native ABI yet.
 
 ## [0.62.68] - 2026-12-04
 

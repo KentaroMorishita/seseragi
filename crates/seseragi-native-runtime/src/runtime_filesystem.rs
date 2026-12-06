@@ -448,7 +448,14 @@ fn native_file_error_with_other(
     other: Option<V>,
     error: std::io::Error,
 ) -> V {
-    let code = native_file_error_code(&error);
+    native_file_error_from_code(operation, path, other, native_file_error_code(&error))
+}
+fn native_file_error_from_code(
+    operation: &'static str,
+    path: V,
+    other: Option<V>,
+    code: &str,
+) -> V {
     let kind = match code {
         "ENOENT" => "std/fs::FileNotFound",
         "EEXIST" => "std/fs::FileAlreadyExists",
@@ -497,7 +504,149 @@ fn native_decode_text(bytes: Vec<u8>) -> NativeOutcome {
         ))),
     }
 }
+static NATIVE_EXTERNAL_FILESYSTEM: std::sync::OnceLock<NativeExternalStart> =
+    std::sync::OnceLock::new();
+
+/// The `std/fs` functions an external provider runs (spec 15.58); the
+/// emitter rejects a program that uses another one with an external
+/// provider.
+const NATIVE_EXTERNAL_FILESYSTEM_FUNCTIONS: [&str; 14] = [
+    "std/fs::exists",
+    "std/fs::metadata",
+    "std/fs::symlinkMetadata",
+    "std/fs::canonicalize",
+    "std/fs::readBytes",
+    "std/fs::readTextUtf8",
+    "std/fs::writeBytes",
+    "std/fs::writeTextUtf8",
+    "std/fs::createDirectory",
+    "std/fs::createDirectories",
+    "std/fs::removeFile",
+    "std/fs::removeDirectory",
+    "std/fs::move",
+    "std/fs::writeAtomic",
+];
+
+/// Routes the `std/fs` functions above to an external provider. A program
+/// calls it once, before `main` runs. The task receives the function name,
+/// then its arguments.
+pub fn native_use_external_filesystem(start: NativeExternalStart) {
+    let _ = NATIVE_EXTERNAL_FILESYSTEM.set(start);
+}
+
+/// The `FileSystemError` of a provider's `FileError` code, as the built-in
+/// host builds it from an OS error. `operation` is the public operation,
+/// such as `std/fs::ReadFile`; `other` is `move`'s destination.
+pub fn native_filesystem_provider_error(
+    operation: &'static str,
+    path: V,
+    other: Option<V>,
+    code: &str,
+) -> V {
+    native_file_error_from_code(operation, path, other, code)
+}
+
+/// The `FileMetadata` of a provider's `ProviderFileMetadata` (spec 15.57).
+/// The times are whole nanoseconds since the Unix epoch.
+pub fn native_filesystem_provider_metadata(
+    file_type: &str,
+    size_bytes: i64,
+    modified: Option<&str>,
+    created: Option<&str>,
+) -> Result<V, String> {
+    let file_type = match file_type {
+        "regular-file" => "std/fs::RegularFile",
+        "directory" => "std/fs::Directory",
+        "symbolic-link" => "std/fs::SymbolicLink",
+        "other" => "std/fs::OtherFileType",
+        other => return Err(format!("unknown file type {other}")),
+    };
+    if size_bytes < 0 {
+        return Err("negative file size".into());
+    }
+    let instant = |nanoseconds: Option<&str>| -> Result<V, String> {
+        match nanoseconds {
+            None => Ok(native_maybe(None)),
+            Some(text)
+                if !text.is_empty()
+                    && text.bytes().all(|byte| byte.is_ascii_digit())
+                    && (text == "0" || !text.starts_with('0')) =>
+            {
+                Ok(native_maybe(Some(V::adt(
+                    "std/time::Instant",
+                    native_big_int_parse(text).payload(),
+                ))))
+            }
+            Some(text) => Err(format!("invalid timestamp {text}")),
+        }
+    };
+    Ok(V::Record(Shared::new(BTreeMap::from([
+        ("fileType".into(), V::adt(file_type, V::Unit)),
+        ("sizeBytes".into(), V::Int(size_bytes)),
+        ("modified".into(), instant(modified)?),
+        ("created".into(), instant(created)?),
+    ]))))
+}
+
+/// One step of `list` from a provider's `ProviderDirectoryRead` (spec
+/// 15.57): `None` when the directory is done, or an entry's name, path
+/// text, and file type (`regular-file`, `directory`, `symbolic-link`,
+/// `other`, or unknown).
+pub fn native_filesystem_directory_step(
+    entry: Option<(String, String, Option<String>)>,
+) -> Result<V, String> {
+    let Some((name, path, file_type)) = entry else {
+        return Ok(stream_done());
+    };
+    let file_type = match file_type.as_deref() {
+        None => None,
+        Some("regular-file") => Some("std/fs::RegularFile"),
+        Some("directory") => Some("std/fs::Directory"),
+        Some("symbolic-link") => Some("std/fs::SymbolicLink"),
+        Some("other") => Some("std/fs::OtherFileType"),
+        Some(other) => return Err(format!("unknown file type {other}")),
+    };
+    Ok(stream_item(V::Record(Shared::new(BTreeMap::from([
+        ("name".into(), V::text(&name)),
+        ("path".into(), native_path_from_provider(&path)?),
+        (
+            "fileType".into(),
+            native_maybe(file_type.map(|file_type| V::adt(file_type, V::Unit))),
+        ),
+    ])))))
+}
+
+/// `readTextUtf8`'s decoding of the bytes read.
+pub fn native_filesystem_text(bytes: Vec<u8>) -> NativeOutcome {
+    native_decode_text(bytes)
+}
+
+/// The normalized path text a provider receives, as the TypeScript
+/// filesystem passes `normalize path`.
+pub fn native_filesystem_provider_path(path: &V) -> String {
+    native_path_normalize(native_path_text(path))
+}
+
+/// The provider's write mode of a `WriteMode`.
+pub fn native_filesystem_write_mode(mode: &V) -> &'static str {
+    if mode.tagged("std/fs::CreateNew") {
+        "create-new"
+    } else if mode.tagged("std/fs::Append") {
+        "append"
+    } else {
+        assert!(mode.tagged("std/fs::Replace"), "Rust ABI: WriteMode owner");
+        "replace"
+    }
+}
+
 pub fn native_filesystem_operation(name: &'static str, arguments: Vec<V>) -> V {
+    if let Some(start) = NATIVE_EXTERNAL_FILESYSTEM.get() {
+        if NATIVE_EXTERNAL_FILESYSTEM_FUNCTIONS.contains(&name) {
+            let mut captures = vec![V::text(name)];
+            captures.extend(arguments);
+            return native_external_effect(*start, captures);
+        }
+    }
     if name.starts_with("std/path::") {
         return native_path_operation(name, &arguments);
     }

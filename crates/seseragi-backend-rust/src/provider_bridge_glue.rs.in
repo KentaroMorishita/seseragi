@@ -3,7 +3,7 @@
 mod __ssrg_provider_bridge {
     use seseragi_native_runtime::{NativeExit, NativeExternalTask, NativeOutcome, NativeWaker};
     use seseragi_provider_abi::bridge::{self, CallOutcome, PendingCall, Stage};
-    use seseragi_provider_abi::{OperationKind, Provider, Value};
+    use seseragi_provider_abi::{HandleToken, OperationKind, Provider, Value};
 
     /// The provider of one service.
     pub struct External {
@@ -56,10 +56,7 @@ mod __ssrg_provider_bridge {
         }
 
         pub fn defect(&self, operation: &str, stage: &str, message: impl std::fmt::Display) -> NativeExit {
-            NativeExit::defects(vec![format!(
-                "provider-boundary defect: {} {}#{operation} ({stage}): {message}",
-                self.identity, self.service
-            )])
+            NativeExit::defects(vec![self.message(operation, stage, message)])
         }
 
         /// Starts a call on a worker; the task polls it from the scheduler.
@@ -88,6 +85,259 @@ mod __ssrg_provider_bridge {
                 outcome: None,
                 decode: Some(decode),
             }))
+        }
+    }
+
+    /// How a call made on a worker thread ended.
+    pub enum Blocking {
+        Success(Value),
+        Failure(Value),
+        /// Resources that succeeded after cancellation won; the caller
+        /// releases them (spec 15.59).
+        Cancelled(Vec<HandleToken>),
+        Defect(String),
+    }
+
+    /// The call in flight on a worker, which a cancellation from the
+    /// scheduler reaches.
+    #[derive(Default)]
+    pub struct Flight {
+        cancelled: std::sync::atomic::AtomicBool,
+        current: std::sync::Mutex<Option<std::sync::Arc<PendingCall>>>,
+    }
+
+    impl Flight {
+        pub fn is_cancelled(&self) -> bool {
+            self.cancelled.load(std::sync::atomic::Ordering::Acquire)
+        }
+
+        /// Cancels the call in flight and every later one. The provider's
+        /// cancellation hook may block, so it runs on its own thread.
+        pub fn cancel(&self) {
+            self.cancelled.store(true, std::sync::atomic::Ordering::Release);
+            if let Some(pending) = self.current.lock().unwrap().clone() {
+                let hook = std::sync::Arc::clone(&pending);
+                if std::thread::Builder::new()
+                    .name("seseragi-provider-cancel".into())
+                    .spawn(move || hook.cancel())
+                    .is_err()
+                {
+                    pending.cancel();
+                }
+            }
+        }
+    }
+
+    impl External {
+        /// Runs one call on this worker thread and waits until the provider
+        /// settles (spec 15.27). A release runs even after cancellation:
+        /// `release` calls are never cancelled.
+        pub fn call_blocking(
+            &self,
+            operation: &'static str,
+            input: Value,
+            flight: &Flight,
+            release: bool,
+        ) -> Blocking {
+            self.call_lending(operation, input, flight, release, None)
+        }
+
+        /// Runs one call like `call_blocking`, lending `callback` to the
+        /// handler (spec 15.59).
+        pub fn call_lending(
+            &self,
+            operation: &'static str,
+            input: Value,
+            flight: &Flight,
+            release: bool,
+            callback: Option<seseragi_provider_abi::Callback>,
+        ) -> Blocking {
+            let Some(provider) = self.provider.get() else {
+                return Blocking::Defect(self.message(operation, "call", "the provider is not registered"));
+            };
+            let (pending, runner) = match bridge::prepare_call(provider, operation) {
+                Ok(call) => call,
+                Err(error) => return Blocking::Defect(self.message(operation, "call", format!("{error:?}"))),
+            };
+            let pending = std::sync::Arc::new(pending);
+            if !release {
+                *flight.current.lock().unwrap() = Some(std::sync::Arc::clone(&pending));
+                // A cancellation that came before the call was in flight.
+                if flight.is_cancelled() {
+                    pending.cancel();
+                }
+            }
+            let runner = match callback {
+                Some(callback) => runner.with_callback(callback),
+                None => runner,
+            };
+            runner.run(input);
+            let outcome = pending.wait();
+            pending.wait_settled();
+            if !release {
+                *flight.current.lock().unwrap() = None;
+            }
+            for late in pending.take_late_defects() {
+                eprintln!(
+                    "native provider: late defect from {} {}#{operation}: {}",
+                    self.identity, self.service, late.message
+                );
+            }
+            match outcome {
+                CallOutcome::Success(value) => Blocking::Success(value),
+                CallOutcome::Failure(value) => Blocking::Failure(value),
+                CallOutcome::Cancelled => Blocking::Cancelled(pending.take_late_handles()),
+                CallOutcome::Defect(defect) => {
+                    let cause = defect
+                        .cause
+                        .as_ref()
+                        .map(|cause| format!(": {cause}"))
+                        .unwrap_or_default();
+                    Blocking::Defect(self.message(
+                        operation,
+                        stage(defect.stage),
+                        format!("{}{cause}", defect.message),
+                    ))
+                }
+            }
+        }
+
+        /// A defect's message; a worker thread cannot build the program's
+        /// values, so it reports text.
+        /// Registers a subscription with `initial` values of demand (spec
+        /// 15.59); a refused registration is a defect.
+        pub fn subscribe(
+            &self,
+            operation: &'static str,
+            input: Value,
+            initial: u64,
+        ) -> Result<bridge::Subscription, String> {
+            let Some(provider) = self.provider.get() else {
+                return Err(self.message(operation, "call", "the provider is not registered"));
+            };
+            match bridge::start_subscription(provider, operation, input, initial) {
+                Ok(Ok(subscription)) => Ok(subscription),
+                Ok(Err(defect)) => Err(self.defect_message(operation, defect)),
+                Err(error) => Err(self.message(operation, "call", format!("{error:?}"))),
+            }
+        }
+
+        pub fn defect_message(&self, operation: &str, defect: bridge::Defect) -> String {
+            let cause = defect
+                .cause
+                .as_ref()
+                .map(|cause| format!(": {cause}"))
+                .unwrap_or_default();
+            self.message(operation, stage(defect.stage), format!("{}{cause}", defect.message))
+        }
+
+        pub fn message(&self, operation: &str, stage: &str, message: impl std::fmt::Display) -> String {
+            format!(
+                "provider-boundary defect: {} {}#{operation} ({stage}): {message}",
+                self.identity, self.service
+            )
+        }
+    }
+
+    /// Runs `work` on a worker thread, which may make several blocking calls;
+    /// the scheduler polls it and `decode` builds the program's outcome from
+    /// its sendable result. Cancellation reaches the call in flight.
+    pub fn spawn_worker<R: Send + 'static>(
+        work: impl FnOnce(&Flight) -> R + Send + 'static,
+        decode: impl FnOnce(R) -> NativeOutcome + 'static,
+        waker: NativeWaker,
+    ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let flight = std::sync::Arc::new(Flight::default());
+        let result = std::sync::Arc::new(std::sync::Mutex::new(None));
+        {
+            let flight = std::sync::Arc::clone(&flight);
+            let result = std::sync::Arc::clone(&result);
+            std::thread::Builder::new()
+                .name("seseragi-provider".into())
+                .spawn(move || {
+                    let value = work(&flight);
+                    *result.lock().unwrap() = Some(value);
+                    waker.wake();
+                })
+                .map_err(|error| NativeExit::defects(vec![format!("provider worker: {error}")]))?;
+        }
+        Ok(Box::new(Worker {
+            flight,
+            result,
+            decode: Some(Box::new(decode)),
+        }))
+    }
+
+    /// A release that runs once while any number of callers wait for it,
+    /// so a concurrent close waits for the close in flight (spec 15.28).
+    #[derive(Default)]
+    pub struct Closing {
+        result: std::sync::Mutex<Option<Result<(), String>>>,
+        waiting: std::sync::Mutex<Vec<NativeWaker>>,
+    }
+
+    impl Closing {
+        /// Runs `release` on a worker thread and wakes every waiting caller
+        /// once it finished.
+        pub fn start(
+            self: &std::sync::Arc<Self>,
+            release: impl FnOnce() -> Result<(), String> + Send + 'static,
+        ) {
+            let closing = std::sync::Arc::clone(self);
+            let finish = move || {
+                let result = release();
+                *closing.result.lock().unwrap() = Some(result);
+                for waker in std::mem::take(&mut *closing.waiting.lock().unwrap()) {
+                    waker.wake();
+                }
+            };
+            if let Err(error) = std::thread::Builder::new()
+                .name("seseragi-provider".into())
+                .spawn(finish)
+            {
+                *self.result.lock().unwrap() = Some(Err(format!("provider worker: {error}")));
+            }
+        }
+
+        /// A task that ends with the release's outcome; it is not
+        /// cancelled, since the release runs to the end once started.
+        pub fn wait(
+            self: &std::sync::Arc<Self>,
+            waker: NativeWaker,
+        ) -> Box<dyn NativeExternalTask> {
+            self.waiting.lock().unwrap().push(waker);
+            Box::new(ClosingWait(std::sync::Arc::clone(self)))
+        }
+    }
+
+    struct ClosingWait(std::sync::Arc<Closing>);
+
+    impl NativeExternalTask for ClosingWait {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            let result = self.0.result.lock().unwrap().clone()?;
+            Some(match result {
+                Ok(()) => Ok(seseragi_native_runtime::V::Unit),
+                Err(message) => Err(NativeExit::defects(vec![message])),
+            })
+        }
+
+        fn cancel(&mut self) {}
+    }
+
+    struct Worker<R> {
+        flight: std::sync::Arc<Flight>,
+        result: std::sync::Arc<std::sync::Mutex<Option<R>>>,
+        decode: Option<Box<dyn FnOnce(R) -> NativeOutcome>>,
+    }
+
+    impl<R> NativeExternalTask for Worker<R> {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            let value = self.result.lock().unwrap().take()?;
+            Some((self.decode.take()?)(value))
+        }
+
+        fn cancel(&mut self) {
+            self.flight.cancel();
         }
     }
 

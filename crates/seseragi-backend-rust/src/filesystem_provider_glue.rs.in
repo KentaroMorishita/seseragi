@@ -1,0 +1,728 @@
+// External std/fs::FileSystem provider. The std/fs functions run as the
+// TypeScript filesystem composes the Contract's operations: a worker calls
+// them in turn and releases every handle it acquired, after a failure or a
+// cancellation too (spec 15.57-15.59).
+mod __ssrg_external_filesystem {
+    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
+    use seseragi_native_runtime::{
+        native_file_external_handle, native_file_set_external_handle,
+        native_filesystem_directory_step, native_filesystem_provider_error, native_path,
+        native_path_external_handle, native_path_set_external_handle,
+        native_path_set_external_temporary_path, native_filesystem_provider_metadata,
+        native_filesystem_provider_path, native_filesystem_text, native_filesystem_write_mode,
+        native_path_from_provider, native_path_to_provider, native_text,
+        native_use_external_filesystem, NativeExit, NativeExternalTask, NativeOutcome, NativeWaker,
+        Shared, V,
+    };
+    use seseragi_provider_abi::bridge::lend;
+    use seseragi_provider_abi::{HandleToken, OperationKind, Value};
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/fs::FileSystem");
+
+    /// The bytes one `read` asks for, as the TypeScript filesystem reads.
+    const READ_LIMIT: i64 = 64 * 1024;
+
+    /// The handles that `readChunks` and `writeChunks` keep open across
+    /// operations, by the number their file resource holds; a handle leaves
+    /// only for its `close`.
+    static HANDLES: std::sync::Mutex<(u64, std::collections::BTreeMap<u64, HandleToken>)> =
+        std::sync::Mutex::new((0, std::collections::BTreeMap::new()));
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("openRead", OperationKind::Resource),
+                ("read", OperationKind::OneShot),
+                ("openWrite", OperationKind::Resource),
+                ("write", OperationKind::OneShot),
+                ("flush", OperationKind::OneShot),
+                ("close", OperationKind::OneShot),
+                ("openDirectory", OperationKind::Resource),
+                ("readDirectory", OperationKind::OneShot),
+                ("closeDirectory", OperationKind::OneShot),
+                ("exists", OperationKind::OneShot),
+                ("metadata", OperationKind::OneShot),
+                ("symlinkMetadata", OperationKind::OneShot),
+                ("canonicalize", OperationKind::OneShot),
+                ("createDirectory", OperationKind::OneShot),
+                ("createDirectories", OperationKind::OneShot),
+                ("removeFile", OperationKind::OneShot),
+                ("removeDirectory", OperationKind::OneShot),
+                ("move", OperationKind::OneShot),
+                ("writeAtomic", OperationKind::OneShot),
+                ("createTemporary", OperationKind::Resource),
+                ("temporaryPath", OperationKind::OneShot),
+                ("cleanupTemporary", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_filesystem(call);
+    }
+
+    /// A worker's result, which crosses back to the scheduler's thread.
+    enum Done {
+        /// A handle for a file resource.
+        Opened(HandleToken),
+        /// A directory entry, or `None` when the directory is done.
+        Entry(Option<(String, String, Option<String>)>),
+        /// A temporary resource's handle and the result of its path.
+        Temporary(HandleToken, Box<Done>),
+        Bool(bool),
+        Bytes(Vec<u8>),
+        Unit,
+        Path(String),
+        Metadata {
+            file_type: String,
+            size_bytes: i64,
+            modified: Option<String>,
+            created: Option<String>,
+        },
+        /// A typed failure: the provider's `FileError` code.
+        Failure(String),
+        Cancelled,
+        Defect(String),
+        /// A cleanup defect, which takes priority over how the work ended,
+        /// then the defect it replaced, if any (spec 15.27, 15.29).
+        Cleanup(Vec<String>),
+    }
+
+    const OPERATIONS: [&str; 22] = [
+        "openRead", "read", "openWrite", "write", "flush", "close", "openDirectory",
+        "readDirectory", "closeDirectory", "exists", "metadata", "symlinkMetadata",
+        "canonicalize", "createDirectory", "createDirectories", "removeFile",
+        "removeDirectory", "move", "writeAtomic", "createTemporary", "temporaryPath",
+        "cleanupTemporary",
+    ];
+
+    /// The `FileError` codec: `FileAccessFailed` with the provider operation,
+    /// its code, and a message.
+    fn failure(operation: &'static str, value: Value) -> Done {
+        if let Value::Variant { tag, value } = &value {
+            if let Value::Record(fields) = value.as_ref() {
+                if tag == "FileAccessFailed" && fields.len() == 3 {
+                    if let (Some(Value::String(failed)), Some(Value::String(code)), Some(Value::String(_))) =
+                        (fields.get("operation"), fields.get("code"), fields.get("message"))
+                    {
+                        if OPERATIONS.contains(&failed.as_str()) && !code.is_empty() {
+                            return Done::Failure(code.clone());
+                        }
+                    }
+                }
+            }
+        }
+        Done::Defect(EXTERNAL.message(operation, "result", "invalid FileError"))
+    }
+
+    fn invalid(operation: &str, expected: &str) -> Done {
+        Done::Defect(EXTERNAL.message(operation, "result", format!("expected {expected}")))
+    }
+
+    /// One call; `Ok` carries the success value.
+    fn step(operation: &'static str, input: Value, flight: &Flight) -> Result<Value, Done> {
+        match EXTERNAL.call_blocking(operation, input, flight, false) {
+            Blocking::Success(value) => Ok(value),
+            Blocking::Failure(value) => Err(failure(operation, value)),
+            Blocking::Cancelled(late) => {
+                // A resource that succeeded after cancellation is released;
+                // a defect of that release is a cleanup defect.
+                let defects: Vec<String> = late
+                    .into_iter()
+                    .filter_map(|handle| release(handle, release_operation(operation), flight))
+                    .collect();
+                Err(if defects.is_empty() { Done::Cancelled } else { Done::Cleanup(defects) })
+            }
+            Blocking::Defect(message) => Err(Done::Defect(message)),
+        }
+    }
+
+    /// The Contract's release of the resource an operation acquires.
+    fn release_operation(acquire: &str) -> &'static str {
+        match acquire {
+            "openDirectory" => "closeDirectory",
+            "createTemporary" => "cleanupTemporary",
+            _ => "close",
+        }
+    }
+
+    /// Releases a handle with its resource's release and returns its
+    /// defect, a cleanup defect.
+    fn release(handle: HandleToken, operation: &'static str, flight: &Flight) -> Option<String> {
+        match EXTERNAL.call_blocking(operation, Value::Handle(lend(&handle)), flight, true) {
+            Blocking::Defect(message) => Some(message),
+            _ => None,
+        }
+    }
+
+    /// Closes the handle after the work; a close failure is the outcome only
+    /// when the work succeeded.
+    fn closing(handle: HandleToken, flight: &Flight, result: Result<Done, Done>) -> Done {
+        match result {
+            Ok(done) => match EXTERNAL.call_blocking("close", Value::Handle(lend(&handle)), flight, true) {
+                Blocking::Success(Value::Unit) => done,
+                Blocking::Success(_) => invalid("close", "Unit"),
+                Blocking::Failure(value) => failure("close", value),
+                Blocking::Cancelled(_) => Done::Cancelled,
+                Blocking::Defect(message) => Done::Defect(message),
+            },
+            Err(done) => match release(handle, "close", flight) {
+                Some(message) => cleanup(message, done),
+                None => done,
+            },
+        }
+    }
+
+    /// A cleanup defect in place of how the work ended; a defect it replaces
+    /// stays as a note.
+    fn cleanup(message: String, done: Done) -> Done {
+        match done {
+            Done::Defect(original) => Done::Cleanup(vec![message, original]),
+            Done::Cleanup(mut defects) => {
+                defects.insert(0, message);
+                Done::Cleanup(defects)
+            }
+            _ => Done::Cleanup(vec![message]),
+        }
+    }
+
+    fn handle(operation: &'static str, value: Value) -> Result<HandleToken, Done> {
+        match value {
+            Value::Handle(token) => Ok(token),
+            _ => Err(invalid(operation, "a FileHandle")),
+        }
+    }
+
+    fn checked(flight: &Flight) -> Result<(), Done> {
+        if flight.is_cancelled() {
+            Err(Done::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn read_all(path: String, flight: &Flight) -> Done {
+        let opened = match step("openRead", Value::record([("path", Value::String(path))]), flight)
+            .and_then(|value| handle("openRead", value))
+        {
+            Ok(token) => token,
+            Err(done) => return done,
+        };
+        let mut bytes = Vec::new();
+        let result = (|| loop {
+            checked(flight)?;
+            let input = Value::record([
+                ("handle", Value::Handle(lend(&opened))),
+                ("limit", Value::Int(READ_LIMIT)),
+            ]);
+            match step("read", input, flight)? {
+                Value::Bytes(chunk) if chunk.len() as i64 > READ_LIMIT => {
+                    return Err(invalid("read", "at most the limit of bytes"))
+                }
+                Value::Bytes(chunk) if chunk.is_empty() => return Ok(Done::Unit),
+                Value::Bytes(chunk) => bytes.extend_from_slice(&chunk),
+                _ => return Err(invalid("read", "Bytes")),
+            }
+        })();
+        match closing(opened, flight, result) {
+            Done::Unit => Done::Bytes(bytes),
+            done => done,
+        }
+    }
+
+    fn write_all(path: String, mode: &'static str, content: Vec<u8>, flight: &Flight) -> Done {
+        let input = Value::record([("path", Value::String(path)), ("mode", Value::String(mode.into()))]);
+        let opened = match step("openWrite", input, flight).and_then(|value| handle("openWrite", value)) {
+            Ok(token) => token,
+            Err(done) => return done,
+        };
+        let result = (|| {
+            checked(flight)?;
+            let input = Value::record([
+                ("handle", Value::Handle(lend(&opened))),
+                ("content", Value::Bytes(content)),
+            ]);
+            match step("write", input, flight)? {
+                Value::Unit => {}
+                _ => return Err(invalid("write", "Unit")),
+            }
+            checked(flight)?;
+            match step("flush", Value::Handle(lend(&opened)), flight)? {
+                Value::Unit => Ok(Done::Unit),
+                _ => Err(invalid("flush", "Unit")),
+            }
+        })();
+        closing(opened, flight, result)
+    }
+
+    fn just(operation: &str, value: Option<&Value>) -> Result<Option<String>, Done> {
+        match value {
+            Some(Value::Variant { tag, value }) => match (tag.as_str(), value.as_ref()) {
+                ("Just", Value::String(text)) => Ok(Some(text.clone())),
+                ("Nothing", Value::Unit) => Ok(None),
+                _ => Err(invalid(operation, "a Maybe of the nanoseconds")),
+            },
+            _ => Err(invalid(operation, "a Maybe of the nanoseconds")),
+        }
+    }
+
+    /// The `ProviderFileMetadata` codec.
+    fn metadata(operation: &'static str, value: Value) -> Done {
+        let Value::Record(fields) = &value else {
+            return invalid(operation, "a ProviderFileMetadata record");
+        };
+        let (Some(Value::String(file_type)), Some(size_bytes)) = (
+            fields.get("fileType"),
+            fields.get("sizeBytes").and_then(Value::as_int),
+        ) else {
+            return invalid(operation, "a ProviderFileMetadata record");
+        };
+        if fields.len() != 4 {
+            return invalid(operation, "a ProviderFileMetadata record");
+        }
+        match (
+            just(operation, fields.get("modifiedNanoseconds")),
+            just(operation, fields.get("createdNanoseconds")),
+        ) {
+            (Ok(modified), Ok(created)) => Done::Metadata {
+                file_type: file_type.clone(),
+                size_bytes,
+                modified,
+                created,
+            },
+            (Err(done), _) | (_, Err(done)) => done,
+        }
+    }
+
+    fn one(operation: &'static str, path: String, flight: &Flight) -> Done {
+        match step(operation, Value::String(path), flight) {
+            Ok(value) => match (operation, value) {
+                ("exists", Value::Bool(found)) => Done::Bool(found),
+                ("exists", _) => invalid(operation, "a Bool"),
+                ("canonicalize", Value::String(path)) => Done::Path(path),
+                ("canonicalize", _) => invalid(operation, "a Path"),
+                (_, value) => metadata(operation, value),
+            },
+            Err(done) => done,
+        }
+    }
+
+    fn unit_result(operation: &'static str, result: Result<Value, Done>) -> Done {
+        match result {
+            Ok(Value::Unit) => Done::Unit,
+            Ok(_) => invalid(operation, "Unit"),
+            Err(done) => done,
+        }
+    }
+
+    /// A one-shot operation on a path that succeeds with `Unit`.
+    fn unit(operation: &'static str, path: String) -> Box<dyn FnOnce(&Flight) -> Done + Send> {
+        Box::new(move |flight| unit_result(operation, step(operation, Value::String(path), flight)))
+    }
+
+    fn bytes(value: &V) -> Vec<u8> {
+        match value {
+            V::Bytes(bytes) => bytes.get().clone(),
+            _ => panic!("Rust ABI: expected Bytes"),
+        }
+    }
+
+    /// One file operation of `readChunks` or `writeChunks` on its file
+    /// resource: `openRead`, `openWrite`, `read`, `write`, `flush`, `close`,
+    /// or `closeWrite`.
+    fn session(arguments: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let [action, file, path, data] = arguments else {
+            return Err(EXTERNAL.defect("session", "input", "expected a file operation"));
+        };
+        let action = native_text(action).to_owned();
+        let operation = if matches!(action.as_str(), "openWrite" | "write" | "flush" | "closeWrite") {
+            "std/fs::WriteFile"
+        } else {
+            "std/fs::ReadFile"
+        };
+        let lent = |name: &'static str| -> Result<HandleToken, NativeExit> {
+            let id = native_file_external_handle(file)
+                .ok_or_else(|| EXTERNAL.defect(name, "input", "the file is not open"))?;
+            let handles = HANDLES.lock().unwrap();
+            let token = handles
+                .1
+                .get(&id)
+                .ok_or_else(|| EXTERNAL.defect(name, "input", "the file is not open"))?;
+            Ok(lend(token))
+        };
+        let work: Box<dyn FnOnce(&Flight) -> Done + Send> = match action.as_str() {
+            "openRead" => {
+                let input = Value::record([("path", Value::String(native_filesystem_provider_path(path)))]);
+                Box::new(move |flight| match step("openRead", input, flight).and_then(|value| handle("openRead", value)) {
+                    Ok(token) => Done::Opened(token),
+                    Err(done) => done,
+                })
+            }
+            "openWrite" => {
+                let input = Value::record([
+                    ("path", Value::String(native_filesystem_provider_path(path))),
+                    ("mode", Value::String(native_filesystem_write_mode(data).into())),
+                ]);
+                Box::new(move |flight| match step("openWrite", input, flight).and_then(|value| handle("openWrite", value)) {
+                    Ok(token) => Done::Opened(token),
+                    Err(done) => done,
+                })
+            }
+            "read" => {
+                let V::Int(limit) = data else {
+                    return Err(EXTERNAL.defect("read", "input", "expected a read limit"));
+                };
+                let (token, limit) = (lent("read")?, *limit);
+                Box::new(move |flight| {
+                    let input = Value::record([("handle", Value::Handle(token)), ("limit", Value::Int(limit))]);
+                    match step("read", input, flight) {
+                        Ok(Value::Bytes(chunk)) if chunk.len() as i64 <= limit => Done::Bytes(chunk),
+                        Ok(_) => invalid("read", "at most the limit of bytes"),
+                        Err(done) => done,
+                    }
+                })
+            }
+            "write" => {
+                let (token, content) = (lent("write")?, bytes(data));
+                Box::new(move |flight| {
+                    let input = Value::record([("handle", Value::Handle(token)), ("content", Value::Bytes(content))]);
+                    unit_result("write", step("write", input, flight))
+                })
+            }
+            "flush" => {
+                let token = lent("flush")?;
+                Box::new(move |flight| unit_result("flush", step("flush", Value::Handle(token), flight)))
+            }
+            "close" | "closeWrite" => {
+                // The handle leaves the table now: a close runs once.
+                let token = native_file_external_handle(file)
+                    .and_then(|id| HANDLES.lock().unwrap().1.remove(&id));
+                native_file_set_external_handle(file, None);
+                Box::new(move |flight| match token {
+                    None => Done::Unit,
+                    Some(token) => match EXTERNAL.call_blocking("close", Value::Handle(lend(&token)), flight, true) {
+                        Blocking::Success(Value::Unit) => Done::Unit,
+                        Blocking::Success(_) => invalid("close", "Unit"),
+                        Blocking::Failure(value) => failure("close", value),
+                        Blocking::Cancelled(_) => Done::Cancelled,
+                        Blocking::Defect(message) => Done::Defect(message),
+                    },
+                })
+            }
+            other => return Err(EXTERNAL.defect("session", "input", format!("unknown file operation {other}"))),
+        };
+        let (file, path) = (file.clone(), path.clone());
+        spawn_worker(
+            work,
+            move |done| -> NativeOutcome {
+                match done {
+                    Done::Opened(token) => {
+                        native_file_set_external_handle(&file, Some(bind(token)));
+                        Ok(V::Unit)
+                    }
+                    Done::Bytes(chunk) => Ok(V::Bytes(Shared::new(chunk))),
+                    Done::Unit => Ok(V::Unit),
+                    Done::Failure(code) => Err(NativeExit::failure(native_filesystem_provider_error(
+                        operation, path, None, &code,
+                    ))),
+                    Done::Cancelled => Err(NativeExit::Cancelled),
+                    Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                    Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
+                    _ => Err(EXTERNAL.defect("session", "result", "unexpected result")),
+                }
+            },
+            waker,
+        )
+    }
+
+    /// The `ProviderDirectoryRead` codec: `done`, or an `entry` with its
+    /// name, path, and file type.
+    fn directory_read(value: Value) -> Done {
+        match value {
+            Value::Variant { tag, value } if tag == "done" && *value == Value::Unit => Done::Entry(None),
+            Value::Variant { tag, value } if tag == "entry" => {
+                let Value::Record(fields) = value.as_ref() else {
+                    return invalid("readDirectory", "a directory entry record");
+                };
+                let (Some(Value::String(name)), Some(Value::String(path)), 3) =
+                    (fields.get("name"), fields.get("path"), fields.len())
+                else {
+                    return invalid("readDirectory", "a directory entry record");
+                };
+                match just("readDirectory", fields.get("fileType")) {
+                    Ok(file_type) => Done::Entry(Some((name.clone(), path.clone(), file_type))),
+                    Err(done) => done,
+                }
+            }
+            _ => invalid("readDirectory", "a ProviderDirectoryRead"),
+        }
+    }
+
+    /// Takes a resource's handle out of the table for its release, which
+    /// runs once.
+    fn release_token(id: Option<u64>) -> Option<HandleToken> {
+        id.and_then(|id| HANDLES.lock().unwrap().1.remove(&id))
+    }
+
+    fn released(operation: &'static str, token: Option<HandleToken>, flight: &Flight) -> Done {
+        match token {
+            None => Done::Unit,
+            Some(token) => match EXTERNAL.call_blocking(operation, Value::Handle(lend(&token)), flight, true) {
+                Blocking::Success(Value::Unit) => Done::Unit,
+                Blocking::Success(_) => invalid(operation, "Unit"),
+                Blocking::Failure(value) => failure(operation, value),
+                Blocking::Cancelled(_) => Done::Cancelled,
+                Blocking::Defect(message) => Done::Defect(message),
+            },
+        }
+    }
+
+    fn bind(token: HandleToken) -> u64 {
+        let mut handles = HANDLES.lock().unwrap();
+        handles.0 += 1;
+        let id = handles.0;
+        handles.1.insert(id, token);
+        id
+    }
+
+    /// One directory or temporary step of `list` or `withTemporary*` on its
+    /// path resource.
+    fn path_session(arguments: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let [action, resource, argument] = arguments else {
+            return Err(EXTERNAL.defect("session", "input", "expected a directory or temporary step"));
+        };
+        let action = native_text(action).to_owned();
+        // The public operation and path of the step's FileSystemError.
+        let (operation, path): (&'static str, V) = match action.as_str() {
+            "createTemporaryFile" | "createTemporaryDirectory" => ("std/fs::CreateTemporary", native_path(".")),
+            "cleanupTemporary" => ("std/fs::RemovePath", argument.clone()),
+            _ => ("std/fs::OpenDirectory", argument.clone()),
+        };
+        let work: Box<dyn FnOnce(&Flight) -> Done + Send> = match action.as_str() {
+            "openDirectory" => {
+                let input = Value::record([("path", Value::String(native_filesystem_provider_path(argument)))]);
+                Box::new(move |flight| match step("openDirectory", input, flight).and_then(|value| handle("openDirectory", value)) {
+                    Ok(token) => Done::Opened(token),
+                    Err(done) => done,
+                })
+            }
+            "readDirectory" => {
+                let id = native_path_external_handle(resource)
+                    .ok_or_else(|| EXTERNAL.defect("readDirectory", "input", "the directory is not open"))?;
+                let token = HANDLES
+                    .lock()
+                    .unwrap()
+                    .1
+                    .get(&id)
+                    .map(lend)
+                    .ok_or_else(|| EXTERNAL.defect("readDirectory", "input", "the directory is not open"))?;
+                Box::new(move |flight| match step("readDirectory", Value::Handle(token), flight) {
+                    Ok(value) => directory_read(value),
+                    Err(done) => done,
+                })
+            }
+            "closeDirectory" | "cleanupTemporary" => {
+                let token = release_token(native_path_external_handle(resource));
+                native_path_set_external_handle(resource, None);
+                let operation = if action == "closeDirectory" { "closeDirectory" } else { "cleanupTemporary" };
+                Box::new(move |flight| released(operation, token, flight))
+            }
+            "createTemporaryFile" | "createTemporaryDirectory" => {
+                let kind = if action == "createTemporaryFile" { "file" } else { "directory" };
+                let input = Value::record([
+                    ("prefix", Value::String(native_text(argument).to_owned())),
+                    ("kind", Value::String(kind.into())),
+                ]);
+                Box::new(move |flight| {
+                    let token = match step("createTemporary", input, flight).and_then(|value| match value {
+                        Value::Handle(token) => Ok(token),
+                        _ => Err(invalid("createTemporary", "a TemporaryHandle")),
+                    }) {
+                        Ok(token) => token,
+                        Err(done) => return done,
+                    };
+                    // The handle is bound even if its path fails, so the
+                    // resource's release cleans it up.
+                    let path = match step("temporaryPath", Value::Handle(lend(&token)), flight) {
+                        Ok(Value::String(path)) => Done::Path(path),
+                        Ok(_) => invalid("temporaryPath", "a Path"),
+                        Err(done) => done,
+                    };
+                    Done::Temporary(token, Box::new(path))
+                })
+            }
+            other => return Err(EXTERNAL.defect("session", "input", format!("unknown step {other}"))),
+        };
+        let resource = resource.clone();
+        let finish = move |done: Done| -> NativeOutcome {
+            match done {
+                Done::Unit => Ok(V::Unit),
+                Done::Path(text) => native_path_from_provider(&text)
+                    .map_err(|message| EXTERNAL.defect("temporaryPath", "result", message)),
+                Done::Entry(entry) => native_filesystem_directory_step(entry)
+                    .map_err(|message| EXTERNAL.defect("readDirectory", "result", message)),
+                Done::Failure(code) => Err(NativeExit::failure(native_filesystem_provider_error(
+                    operation, path, None, &code,
+                ))),
+                Done::Cancelled => Err(NativeExit::Cancelled),
+                Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
+                _ => Err(EXTERNAL.defect("session", "result", "unexpected result")),
+            }
+        };
+        spawn_worker(
+            work,
+            move |done| -> NativeOutcome {
+                match done {
+                    Done::Opened(token) => {
+                        native_path_set_external_handle(&resource, Some(bind(token)));
+                        Ok(V::Unit)
+                    }
+                    Done::Temporary(token, path) => {
+                        native_path_set_external_handle(&resource, Some(bind(token)));
+                        // The cleanup's failure names the temporary path, as
+                        // with the built-in host.
+                        if let Done::Path(text) = path.as_ref() {
+                            native_path_set_external_temporary_path(&resource, text);
+                        }
+                        finish(*path)
+                    }
+                    done => finish(done),
+                }
+            },
+            waker,
+        )
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let Some((name, arguments)) = captures.split_first() else {
+            return Err(EXTERNAL.defect("call", "input", "expected a function"));
+        };
+        let name = native_text(name).to_owned();
+        if name == "session" {
+            return session(arguments, waker);
+        }
+        if name == "path-session" {
+            return path_session(arguments, waker);
+        }
+        // The public operation of the function's FileSystemError, its path,
+        // and `move`'s destination.
+        let mut other = None;
+        let (operation, path): (&'static str, V) = match (name.as_str(), arguments) {
+            ("std/fs::exists" | "std/fs::metadata" | "std/fs::symlinkMetadata", [path]) => {
+                ("std/fs::ReadMetadata", path.clone())
+            }
+            ("std/fs::canonicalize", [path]) => ("std/fs::CanonicalizePath", path.clone()),
+            ("std/fs::readBytes" | "std/fs::readTextUtf8", [path]) => ("std/fs::ReadFile", path.clone()),
+            ("std/fs::writeBytes" | "std/fs::writeTextUtf8", [_, _, path]) => {
+                ("std/fs::WriteFile", path.clone())
+            }
+            ("std/fs::writeAtomic", [_, path]) => ("std/fs::WriteFile", path.clone()),
+            ("std/fs::createDirectory" | "std/fs::createDirectories", [path]) => {
+                ("std/fs::CreateDirectory", path.clone())
+            }
+            ("std/fs::removeFile" | "std/fs::removeDirectory", [path]) => {
+                ("std/fs::RemovePath", path.clone())
+            }
+            ("std/fs::move", [destination, source]) => {
+                other = Some(destination.clone());
+                ("std/fs::MovePath", source.clone())
+            }
+            (name, _) => return Err(EXTERNAL.defect("call", "input", format!("unsupported function {name}"))),
+        };
+        let text = name == "std/fs::readTextUtf8";
+        let work: Box<dyn FnOnce(&Flight) -> Done + Send> = match (name.as_str(), arguments) {
+            ("std/fs::exists", [path]) => {
+                let path = native_path_to_provider(path);
+                Box::new(move |flight| one("exists", path, flight))
+            }
+            ("std/fs::canonicalize", [path]) => {
+                let path = native_path_to_provider(path);
+                Box::new(move |flight| one("canonicalize", path, flight))
+            }
+            ("std/fs::metadata", [path]) => {
+                let path = native_filesystem_provider_path(path);
+                Box::new(move |flight| one("metadata", path, flight))
+            }
+            ("std/fs::symlinkMetadata", [path]) => {
+                let path = native_filesystem_provider_path(path);
+                Box::new(move |flight| one("symlinkMetadata", path, flight))
+            }
+            ("std/fs::readBytes" | "std/fs::readTextUtf8", [path]) => {
+                let path = native_filesystem_provider_path(path);
+                Box::new(move |flight| read_all(path, flight))
+            }
+            ("std/fs::writeBytes", [mode, content, path]) => {
+                let (mode, content) = (native_filesystem_write_mode(mode), bytes(content));
+                let path = native_filesystem_provider_path(path);
+                Box::new(move |flight| write_all(path, mode, content, flight))
+            }
+            ("std/fs::writeTextUtf8", [mode, content, path]) => {
+                let (mode, content) = (native_filesystem_write_mode(mode), native_text(content).as_bytes().to_vec());
+                let path = native_filesystem_provider_path(path);
+                Box::new(move |flight| write_all(path, mode, content, flight))
+            }
+            ("std/fs::createDirectory", [path]) => unit("createDirectory", native_filesystem_provider_path(path)),
+            ("std/fs::createDirectories", [path]) => unit("createDirectories", native_filesystem_provider_path(path)),
+            ("std/fs::removeFile", [path]) => unit("removeFile", native_filesystem_provider_path(path)),
+            ("std/fs::removeDirectory", [path]) => unit("removeDirectory", native_filesystem_provider_path(path)),
+            ("std/fs::move", [destination, source]) => {
+                let input = (native_filesystem_provider_path(destination), native_filesystem_provider_path(source));
+                Box::new(move |flight| {
+                    let input = Value::record([
+                        ("destination", Value::String(input.0)),
+                        ("source", Value::String(input.1)),
+                    ]);
+                    unit_result("move", step("move", input, flight))
+                })
+            }
+            ("std/fs::writeAtomic", [content, path]) => {
+                let (content, path) = (bytes(content), native_filesystem_provider_path(path));
+                Box::new(move |flight| {
+                    let input = Value::record([
+                        ("content", Value::Bytes(content)),
+                        ("path", Value::String(path)),
+                    ]);
+                    unit_result("writeAtomic", step("writeAtomic", input, flight))
+                })
+            }
+            _ => unreachable!(),
+        };
+        spawn_worker(
+            work,
+            move |done| -> NativeOutcome {
+                match done {
+                    Done::Bool(found) => Ok(V::Bool(found)),
+                    Done::Bytes(bytes) if text => native_filesystem_text(bytes),
+                    Done::Bytes(bytes) => Ok(V::Bytes(Shared::new(bytes))),
+                    Done::Unit => Ok(V::Unit),
+                    Done::Path(path) => native_path_from_provider(&path)
+                        .map_err(|message| EXTERNAL.defect("canonicalize", "result", message)),
+                    Done::Metadata { file_type, size_bytes, modified, created } => {
+                        native_filesystem_provider_metadata(
+                            &file_type,
+                            size_bytes,
+                            modified.as_deref(),
+                            created.as_deref(),
+                        )
+                        .map_err(|message| EXTERNAL.defect("metadata", "result", message))
+                    }
+                    Done::Failure(code) => {
+                        let error = native_filesystem_provider_error(operation, path, other, &code);
+                        Err(NativeExit::failure(if text {
+                            V::adt("std/fs::FileAccessFailure", error)
+                        } else {
+                            error
+                        }))
+                    }
+                    Done::Cancelled => Err(NativeExit::Cancelled),
+                    Done::Defect(message) => Err(NativeExit::defects(vec![message])),
+                    Done::Cleanup(defects) => Err(NativeExit::defects(defects)),
+                    Done::Opened(_) | Done::Entry(_) | Done::Temporary(..) => {
+                        Err(EXTERNAL.defect("call", "result", "unexpected result"))
+                    }
+                }
+            },
+            waker,
+        )
+    }
+}

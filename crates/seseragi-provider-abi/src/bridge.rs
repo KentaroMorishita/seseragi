@@ -12,12 +12,14 @@ use crate::provider::CallHandler;
 use crate::provider::Handler;
 use crate::subscription::{Event, SinkState};
 use crate::{
-    Call, Completion, HandleToken, Outcome, Provider, ProviderError, Registration, Sink, Value,
+    Call, Callback, Completion, HandleToken, Outcome, Provider, ProviderError, Registration, Sink,
+    Value,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+pub use crate::callback::{CallbackTarget, InvocationTarget};
 pub use crate::subscription::Event as SubscriptionEvent;
 
 /// Where a `provider-boundary` defect happened (spec 15.19).
@@ -129,6 +131,14 @@ pub fn prepare_call(
     ))
 }
 
+/// The reference to a handle that the runtime passes back to the provider
+/// that returned it, in the input of a later operation (spec 15.59, step 2).
+/// It is the same token, not a copy: the runtime keeps the owned token and
+/// drops it only after the Contract's release completes.
+pub fn lend(token: &HandleToken) -> HandleToken {
+    token.share()
+}
+
 /// Prepares a call and runs its handler on this thread.
 pub fn start_call(
     provider: &Provider,
@@ -138,6 +148,49 @@ pub fn start_call(
     let (pending, runner) = prepare_call(provider, operation)?;
     runner.run(input);
     Ok(pending)
+}
+
+/// Revokes a lent [`Callback`]. The runtime keeps it with the resource and
+/// revokes it at the resource's release; later invocations are
+/// [`crate::Reply::Aborted`] without reaching the runtime. Dropping the lease
+/// does not revoke.
+pub struct CallbackLease {
+    shared: Arc<crate::callback::CallbackShared>,
+}
+
+impl CallbackLease {
+    pub fn revoke(&self) {
+        let target = self.shared.target.lock().unwrap().take();
+        drop(target);
+    }
+
+    /// Whether the lease was revoked.
+    pub fn is_revoked(&self) -> bool {
+        self.shared.target.lock().unwrap().is_none()
+    }
+}
+
+/// A callback for `target`, to lend with a call, and the lease that revokes it.
+pub fn lend_callback(target: impl CallbackTarget + 'static) -> (Callback, CallbackLease) {
+    let target: Arc<dyn CallbackTarget> = Arc::new(target);
+    let shared = Arc::new(crate::callback::CallbackShared {
+        target: std::sync::Mutex::new(Some(target)),
+    });
+    (
+        Callback {
+            shared: Arc::clone(&shared),
+        },
+        CallbackLease { shared },
+    )
+}
+
+impl CallRunner {
+    /// Lends `callback` to the handler, which gets it from
+    /// [`crate::Call::callback`].
+    pub fn with_callback(self, callback: Callback) -> Self {
+        *self.state.callback.lock().unwrap() = Some(callback);
+        self
+    }
 }
 
 impl CallRunner {
@@ -352,8 +405,22 @@ impl Subscription {
                     "the provider's demand callback panicked",
                     PanicCause::new(payload),
                 )));
-                self.state.ready.notify_all();
+                drop(inner);
+                self.state.notify();
             }
+        }
+    }
+
+    /// Runs `waker` from the provider's thread after each event arrives and
+    /// when the subscription ends, so a consumer that polls with
+    /// [`Subscription::try_next`] does not block. An event already queued
+    /// runs it once at once.
+    pub fn set_waker(&self, waker: impl Fn() + Send + Sync + 'static) {
+        let waker: crate::subscription::Waker = Arc::new(waker);
+        *self.state.waker.lock().unwrap() = Some(Arc::clone(&waker));
+        let queued = !self.state.inner.lock().unwrap().queue.is_empty();
+        if queued {
+            waker();
         }
     }
 
@@ -381,7 +448,9 @@ impl Subscription {
     /// queued events and later events are late. After the producer ended,
     /// the committed terminal and the values before it stay (spec 15.38). A
     /// panic of the provider's unsubscribe callback is a cleanup defect.
-    pub fn unsubscribe(&mut self) -> Result<(), Defect> {
+    /// It takes `&self`, so a runtime can share the subscription with the
+    /// thread that calls the provider.
+    pub fn unsubscribe(&self) -> Result<(), Defect> {
         {
             let mut inner = self.state.inner.lock().unwrap();
             if inner.unsubscribed {
@@ -394,7 +463,7 @@ impl Subscription {
             }
             self.state.ready.notify_all();
         }
-        let Some(unsubscribe) = self.registration.unsubscribe.take() else {
+        let Some(unsubscribe) = self.registration.unsubscribe.lock().unwrap().take() else {
             return Ok(());
         };
         catch_unwind(AssertUnwindSafe(unsubscribe))

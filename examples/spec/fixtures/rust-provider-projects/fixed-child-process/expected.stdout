@@ -1,0 +1,7 @@
+ChildExited 0 SearchPath:tool [a,b c] dir=work/dir clear=true env=[-HOME,MODE=fast] grace=0 buffer=16 input=hello limit=64
+ChildExited 0 SearchPath:plain [] dir=- clear=false env=[] grace=5000 buffer=16 input=hello limit=64
+Left ChildSpawnFailed { executable: SearchPath "missing", detail: "not found" }
+Left ChildOutputLimitExceeded { channel: ChildStderr, limitBytes: 64 }
+ChildExited 3
+ChildSignaled Terminate
+ChildExited 0 ExecutablePath:/opt/missing [] dir=- clear=false env=[] grace=5000 buffer=16 input=hello limit=64

@@ -8,7 +8,29 @@ enum NativeFileAction {
     Close,
     CloseWrite,
 }
-pub struct NativeFileResource(std::sync::Arc<std::sync::Mutex<Option<std::fs::File>>>);
+/// An open file of `readChunks` / `writeChunks`: the host's file, or the
+/// number of an external provider's handle, which the generated glue keeps.
+#[derive(Default)]
+pub struct NativeFileResource(
+    std::sync::Arc<std::sync::Mutex<Option<std::fs::File>>>,
+    std::cell::Cell<Option<u64>>,
+);
+
+/// The number of the external provider's handle a file resource holds.
+pub fn native_file_external_handle(file: &V) -> Option<u64> {
+    let V::File(file) = file else {
+        panic!("Rust ABI: expected file resource")
+    };
+    file.get().1.get()
+}
+
+/// Binds or clears the external provider's handle of a file resource.
+pub fn native_file_set_external_handle(file: &V, handle: Option<u64>) {
+    let V::File(file) = file else {
+        panic!("Rust ABI: expected file resource")
+    };
+    file.get().1.set(handle);
+}
 #[derive(Debug)]
 struct NativeFileProviderError(&'static str);
 impl std::fmt::Display for NativeFileProviderError {
@@ -141,6 +163,23 @@ fn native_run_file_session(
     }
 }
 fn native_file_action(action: NativeFileAction, file: V, path: V, data: V) -> V {
+    // An external provider runs the five file operations (spec 15.58); the
+    // resource, cursor, and cleanup composition above stays the same.
+    if let Some(start) = NATIVE_EXTERNAL_FILESYSTEM.get() {
+        let name = match action {
+            NativeFileAction::OpenRead => "openRead",
+            NativeFileAction::OpenWrite => "openWrite",
+            NativeFileAction::Read => "read",
+            NativeFileAction::Write => "write",
+            NativeFileAction::Flush => "flush",
+            NativeFileAction::Close => "close",
+            NativeFileAction::CloseWrite => "closeWrite",
+        };
+        return native_external_effect(
+            *start,
+            vec![V::text("session"), V::text(name), file, path, data],
+        );
+    }
     V::effect(
         Instruction::FileSystem(NativeFileOperation::Session(action)),
         vec![file, path, data],
@@ -166,7 +205,7 @@ fn native_file_acquire(path: V, mode: V) -> V {
     let opened = stream_cell(V::Bool(false));
     let writing = !matches!(mode, V::Unit);
     let allocate = V::leaf(vec![], |_, _| {
-        Ok(V::File(Shared::new(NativeFileResource(Default::default()))))
+        Ok(V::File(Shared::new(NativeFileResource::default())))
     });
     let registered = V::effect(
         Instruction::AcquireRelease,

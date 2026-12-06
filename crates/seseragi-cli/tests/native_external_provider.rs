@@ -186,14 +186,14 @@ fn a_rust_provider_of_another_service_is_not_called_yet() {
     let artifact = package.join("vendor/fixed-clock/providers/clock.json");
     let text = fs::read_to_string(&artifact)
         .unwrap()
-        .replace("\"std/clock::Clock\"", "\"std/fs::FileSystem\"");
+        .replace("\"std/clock::Clock\"", "\"std/http::HttpClient\"");
     fs::write(&artifact, text).unwrap();
     lock(&package);
     let built = build(&package);
     assert_eq!(built.status.code(), Some(2), "{built:?}");
     let stderr = String::from_utf8_lossy(&built.stderr);
     assert!(
-        stderr.contains("SES-RUST-0001") && stderr.contains("std/fs::FileSystem"),
+        stderr.contains("SES-RUST-0001") && stderr.contains("std/http::HttpClient"),
         "{stderr}"
     );
 }
@@ -609,4 +609,1137 @@ fn a_random_provider_without_a_used_operation_stops_before_main() {
     assert!(run.stdout.is_empty(), "{run:?}");
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(stderr.contains("nextBool"), "{stderr}");
+}
+
+const CHILD_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/fixed-child-process";
+const CHILD_PROVIDER: &str = "vendor/fixed-child/native/child";
+
+#[test]
+fn a_child_processes_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(
+        run(&package),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
+    let receipt = metadata["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|receipt| receipt["service"] == "std/child-process::ChildProcesses")
+        .unwrap();
+    assert_eq!(
+        receipt["provider"],
+        "acceptance/fixed-child#child-processes"
+    );
+}
+
+#[test]
+fn an_invalid_path_from_a_child_processes_provider_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    let library = package.join(CHILD_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "(\"executable\", executable(command)),",
+        "(\"executable\", Value::variant(\"ExecutablePath\", Value::String(\"bad\\\\path\".into()))),",
+    );
+    assert!(text.contains("bad\\\\path"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains(
+            "std/child-process::ChildProcesses#runCaptured (result): invalid portable path"
+        ),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_child_processes_provider_gets_the_application_root_and_positive_limits() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    let library = package.join(CHILD_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "(\"limitBytes\", Value::Int(limit.parse().unwrap_or(0))),",
+        "(\"limitBytes\", Value::Int(0)),",
+    );
+    assert!(text.contains("Value::Int(0)),"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(
+        Command::new(program(&package)).env("SESERAGI_APPLICATION_ROOT", "/srv/app"),
+        &package,
+    );
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        stdout.contains("SearchPath:plain [] dir=/srv/app "),
+        "{stdout}"
+    );
+    assert!(stdout.contains("dir=work/dir "), "{stdout}");
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("runCaptured (result): expected a positive safe-integer limitBytes"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn run_streaming_through_an_external_provider_is_rejected_at_build() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
+    let main = package.join("src/main.ssrg");
+    let source = fs::read_to_string(&main).unwrap()
+        + "\nfn noInput -> streams.Stream<{}, Never, children.ChildInput> = streams.fromArray []\nfn streamed command: children.Command -> streams.Stream<{childProcesses: ChildProcesses}, Either<Never, children.ChildProcessError>, children.ChildEvent> = children.runStreaming (noInput ()) command\n";
+    fs::write(
+        &main,
+        source.replace(
+            "import * as time from \"std/time\"",
+            "import * as time from \"std/time\"\nimport * as streams from \"std/stream\"",
+        ),
+    )
+    .unwrap();
+    lock(&package);
+    let built = build(&package);
+    assert_eq!(built.status.code(), Some(2), "{built:?}");
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert!(
+        stderr.contains("SES-RUST-0001") && stderr.contains("runStreaming"),
+        "{stderr}"
+    );
+}
+
+const FS_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-filesystem";
+const FS_PROVIDER: &str = "vendor/memory-fs/native/fs";
+
+#[test]
+fn a_filesystem_provider_runs_std_fs_through_its_resources() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    // Every handle a read or a write opened is closed, after a failure too.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    // Every handle a read, a write, or a listing opened is closed, after a
+    // failure too, and both temporaries are cleaned up.
+    assert_eq!(stderr.matches("memory-fs: closed").count(), 12, "{stderr}");
+    assert_eq!(
+        stderr.matches("memory-fs: cleaned tmp/").count(),
+        2,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_read_failure_and_a_cancellation_still_close_the_handle() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    let library = package.join(FS_PROVIDER).join("src/lib.rs");
+    // The second read of a file fails, and a read of `slow.txt` takes long.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+            "            if file.path == \"data/slow.txt\" {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            if *offset > 0 && file.path == \"data/hello.txt\" {\n                return fail(\"read\", \"EIO\");\n            }\n            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+        )
+        .replace(
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),",
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),\n        (\"data/slow.txt\".to_owned(), b\"slow\".to_vec()),",
+        );
+    assert!(text.contains("EIO") && text.contains("slow.txt"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as time from "std/time"
+import * as streams from "std/stream"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails String = do {
+  hello <- paths.parse "data/hello.txt" |> effects.fromEither |> effects.mapError show
+  failed <- effects.attempt (fs.readBytes hello |> effects.mapError show)
+  println (match failed { Left error -> error; Right _ -> "read" }) |> effects.mapError show
+  slow <- paths.parse "data/slow.txt" |> effects.fromEither |> effects.mapError show
+  late <- effects.timeout (millis 20) (fs.readBytes slow |> effects.mapError show)
+  println (match late { Just _ -> "read"; Nothing -> "timed out" }) |> effects.mapError show
+  capacity <- streams.bufferCapacity 2 |> effects.fromEither |> effects.mapError show
+  chunked <- effects.timeout (millis 20) (streams.runCollect (fs.readChunks capacity slow) |> effects.mapError show)
+  println (match chunked { Just _ -> "chunks"; Nothing -> "chunks timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        stdout.contains("kind: OtherFileSystemError \"EIO\""),
+        "{stdout}"
+    );
+    assert!(
+        stdout.ends_with("timed out\nchunks timed out\n"),
+        "{stdout}"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-fs: closed data/hello.txt"),
+        "{stderr}"
+    );
+    // Both the readBytes and the readChunks of slow.txt were cancelled,
+    // and each closed its handle.
+    assert_eq!(
+        stderr.matches("memory-fs: closed data/slow.txt").count(),
+        2,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn late_directory_handles_and_temporary_cleanup_failures_keep_their_resources() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    let library = package.join(FS_PROVIDER).join("src/lib.rs");
+    // Opening `data` takes long, and cleaning up a temporary fails.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            if !listed.lock().unwrap().contains(&path) {",
+            "            if path == \"data\" {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            if !listed.lock().unwrap().contains(&path) {",
+        )
+        .replace(
+            "                    eprintln!(\"memory-fs: cleaned {path}\");\n                    done(Value::Unit)",
+            "                    eprintln!(\"memory-fs: cleaned {path}\");\n                    fail(\"cleanupTemporary\", \"EACCES\")",
+        );
+    assert!(text.contains("from_millis(300)") && text.contains("\"EACCES\""));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as time from "std/time"
+import * as streams from "std/stream"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails String = do {
+  data <- paths.parse "data" |> effects.fromEither |> effects.mapError show
+  listed <- effects.timeout (millis 20) (streams.runCollect (fs.list data) |> effects.mapError show)
+  println (match listed { Just _ -> "listed"; Nothing -> "list timed out" }) |> effects.mapError show
+  cleaned <- effects.attempt (fs.withTemporaryFile "note" (\file: paths.Path -> effects.succeed (paths.render file)) |> effects.mapError show)
+  println (match cleaned { Left error -> error; Right path -> path }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(stdout.starts_with("list timed out\n"), "{stdout}");
+    // The cleanup failure names the temporary, not `.`.
+    assert!(
+        stdout.contains("operation: RemovePath, path: \"tmp/note-file\""),
+        "{stdout}"
+    );
+    // The directory that opened after the timeout was released with
+    // closeDirectory, not close.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-fs: closed directory data"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("defect"), "{stderr}");
+}
+
+const TZ_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/fixed-timezones";
+const TZ_PROVIDER: &str = "vendor/fixed-tz/native/tz";
+
+#[test]
+fn a_timezones_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), TZ_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(
+        run(&package),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+#[test]
+fn a_time_zone_the_bundled_data_does_not_have_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), TZ_FIXTURE);
+    let library = package.join(TZ_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "                (\"id\", Value::String(id)),",
+        "                (\"id\", Value::String(\"Nowhere/Land\".into())),",
+    );
+    assert!(text.contains("Nowhere/Land"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("std/time::TimeZones#loadTimeZone (result): the bundled time zone data has no Nowhere/Land"),
+        "{stderr}"
+    );
+}
+
+const WS_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/echo-websocket";
+const WS_PROVIDER: &str = "vendor/echo-ws/native/ws";
+
+#[test]
+fn a_websocket_client_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    // Every connection closes once: two explicitly, one when its receive
+    // buffer overflows, and one when its scope ends.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(stderr.matches("echo-ws: closed").count(), 4, "{stderr}");
+    assert_eq!(
+        stderr
+            .matches("echo-ws: closed 1008 \"receive buffer overflow\"")
+            .count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_cancelled_pull_and_a_late_connection_keep_the_websocket_resources() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // Connecting to `/slow` takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"echo-ws: connected {url}\");",
+        "            if url.ends_with(\"/slow\") {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            eprintln!(\"echo-ws: connected {url}\");",
+    );
+    assert!(text.contains("/slow"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import * as bytes from "std/bytes"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+fn same value: String -> String = value
+fn bytesLabel _value: bytes.Bytes -> String = "bytes"
+fn closeLabel _close: websocket.WebSocketClose -> String = "close"
+fn texts event: websocket.WebSocketEvent -> String =
+  websocket.foldEvent same bytesLabel closeLabel event
+
+pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  slow <- effects.timeout (millis 20) (websocket.connect { url: "ws://echo.test/slow", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage)
+  println (match slow { Just _ -> "connected"; Nothing -> "connect timed out" }) |> effects.mapError show
+  connection <- websocket.connect { url: "ws://echo.test/quiet", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  quiet <- effects.timeout (millis 20) (websocket.messages connection |> streams.take 1 |> streams.runCollect |> effects.mapError websocket.errorMessage)
+  println (match quiet { Just _ -> "received"; Nothing -> "receive timed out" }) |> effects.mapError show
+  websocket.sendText "after" connection |> effects.mapError websocket.errorMessage
+  events <- websocket.messages connection |> streams.take 1 |> streams.runCollect |> effects.mapError websocket.errorMessage
+  println (show (map texts events)) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "connect timed out\nreceive timed out\n[after]\n"
+    );
+    // The connection that opened after the timeout is closed, and so is the
+    // other one when `main`'s scope ends.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("echo-ws: connected ws://echo.test/slow"),
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("echo-ws: closed 1000").count(),
+        2,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_event_outside_the_contract_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "(\"wasClean\", Value::Bool(true)),",
+        "(\"wasClean\", Value::Int(1)),",
+    );
+    assert!(text.contains("Value::Int(1)"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("std/websocket::WebSocketClient#receive (result): invalid WebSocketEvent"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_second_messages_stream_on_a_connection_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+effect fn nested connection: websocket.WebSocketConnection -> _event: websocket.WebSocketEvent -> Unit fails websocket.WebSocketError = do {
+  _ <- websocket.messages connection |> streams.take 1 |> streams.runCollect
+  effects.succeed ()
+}
+
+pub effect fn main -> Unit with { webSocketClient: websocket.WebSocketClient } fails String = do {
+  connection <- websocket.connect { url: "ws://echo.test/twice", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  websocket.sendText "x" connection |> effects.mapError websocket.errorMessage
+  websocket.messages connection |> streams.take 1 |> streams.runForEach (nested connection) |> effects.mapError websocket.errorMessage
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("WebSocket connection already has an active receiver"),
+        "{stderr}"
+    );
+    // The provider never saw the second registration, and the connection
+    // still closes.
+    assert!(stderr.contains("echo-ws: closed 1000"), "{stderr}");
+}
+
+#[test]
+fn an_overflow_cleanup_defect_is_not_lost_behind_the_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // The provider's unsubscribe callback panics.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "                move || {\n                    let mut state = detached.state.lock().unwrap();",
+        "                move || {\n                    panic!(\"unsubscribe exploded\");\n                    #[allow(unreachable_code)]\n                    let mut state = detached.state.lock().unwrap();",
+    );
+    assert!(text.contains("unsubscribe exploded"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 1 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+pub effect fn main -> Unit with Console, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  connection <- websocket.connect { url: "ws://echo.test/flood", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage
+  websocket.sendText "a" connection |> effects.mapError websocket.errorMessage
+  websocket.sendText "b" connection |> effects.mapError websocket.errorMessage
+  result <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  println (match result { Right _ -> "received"; Left error -> "caught " + websocket.errorMessage error }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("caught"),
+        "{run:?}"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("unsubscribe exploded"), "{stderr}");
+    // The overflowed connection is still closed.
+    assert!(stderr.contains("echo-ws: closed 1008"), "{stderr}");
+}
+
+#[test]
+fn a_late_connection_whose_close_fails_is_a_cleanup_defect() {
+    late_close_defect("panic!(\"close exploded\");", "close exploded");
+}
+
+#[test]
+fn a_typed_failure_from_a_cleanup_close_is_a_cleanup_defect() {
+    late_close_defect(
+        "return fail(\"WebSocketClosed\", \"refused\");",
+        "closeConnection (result): std/websocket::WebSocketClient#closeConnection declares no typed failure",
+    );
+}
+
+/// Connecting takes long and closing fails with `injected`, so the
+/// connection that opens after a timeout fails to close.
+fn late_close_defect(injected: &str, expected: &str) {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_FIXTURE);
+    let library = package.join(WS_PROVIDER).join("src/lib.rs");
+    // Connecting takes long, and closing panics.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            eprintln!(\"echo-ws: connected {url}\");",
+            "            std::thread::sleep(std::time::Duration::from_millis(300));\n            eprintln!(\"echo-ws: connected {url}\");",
+        )
+        .replace(
+            ".one_shot(\"closeConnection\", |input, _| {",
+            &format!(".one_shot(\"closeConnection\", |input, _| {{\n            if input.field(\"code\").is_some() {{\n                {injected}\n            }}"),
+        );
+    assert!(text.contains(injected));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 8 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.WebSocketClient } fails String = do {
+  slow <- effects.timeout (millis 20) (websocket.connect { url: "ws://echo.test/slow", protocols: [], receiveBuffer: capacity () } |> effects.mapError websocket.errorMessage)
+  println (match slow { Just _ -> "connected"; Nothing -> "connect timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("timed out"),
+        "{run:?}"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains(expected), "{stderr}");
+}
+
+#[test]
+fn a_release_defect_after_a_cancelled_read_is_a_cleanup_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), FS_FIXTURE);
+    let library = package.join(FS_PROVIDER).join("src/lib.rs");
+    // Reading `slow.txt` takes long, and closing it panics.
+    let text = fs::read_to_string(&library)
+        .unwrap()
+        .replace(
+            "            eprintln!(\"memory-fs: closed {}\", file.path);",
+            "            if file.path == \"data/slow.txt\" {\n                panic!(\"close exploded\");\n            }\n            eprintln!(\"memory-fs: closed {}\", file.path);",
+        )
+        .replace(
+            "            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+            "            if file.path == \"data/slow.txt\" {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            let end = (*offset + 4.min(*limit as usize)).min(content.len());",
+        )
+        .replace(
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),",
+            "(\"data/latin1.bin\".to_owned(), vec![0xff, 0xfe]),\n        (\"data/slow.txt\".to_owned(), b\"slow\".to_vec()),",
+        );
+    assert!(
+        text.contains("close exploded") && text.contains("data/slow.txt\".to_owned(), b\"slow\"")
+    );
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails String = do {
+  slow <- paths.parse "data/slow.txt" |> effects.fromEither |> effects.mapError show
+  late <- effects.timeout (millis 20) (fs.readBytes slow |> effects.mapError show)
+  println (match late { Just _ -> "read"; Nothing -> "timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "{run:?}");
+    assert!(
+        !String::from_utf8_lossy(&run.stdout).contains("timed out"),
+        "{run:?}"
+    );
+    assert!(stderr.contains("close exploded"), "{stderr}");
+}
+
+const HTTP_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-http-server";
+const HTTP_PROVIDER: &str = "vendor/memory-http/native/http";
+
+#[test]
+fn an_http_server_provider_serves_requests_through_the_lent_handler() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    // Each server takes its requests in order, a handler defect answers 500,
+    // and a request after serveOnce's first or after the close is aborted.
+    let mut rest = stderr.as_ref();
+    for line in [
+        "memory-http: listening on 127.0.0.1:1",
+        "memory-http: GET /hello -> 200 content-type=text/plain; charset=utf-8 \"hello GET\"",
+        "memory-http: POST /echo -> 201 x-echo=yes \"ping\"",
+        "memory-http: GET /stream -> 200  stream [\"ab\", \"cd\"]",
+        "native HTTP server: request handler failed: boom",
+        "memory-http: GET /boom -> 500  \"\"",
+        "memory-http: closed 1",
+        "memory-http: listening on *:2",
+        "memory-http: GET /once -> 200 content-type=text/plain; charset=utf-8 \"once\"",
+        "memory-http: GET /again -> aborted",
+        "memory-http: closed 2",
+        "memory-http: listening on *:3",
+        "memory-http: GET /slow -> aborted",
+        "memory-http: closed 3",
+    ] {
+        let at = rest
+            .find(line)
+            .unwrap_or_else(|| panic!("{line} is missing or out of order in {stderr}"));
+        rest = &rest[at + line.len()..];
+    }
+    // Every server closes once, after its requests ended.
+    assert_eq!(stderr.matches("memory-http: closed").count(), 3, "{stderr}");
+}
+
+#[test]
+fn a_server_that_listens_after_cancellation_takes_no_request_and_is_closed() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+    // Listening on port 4 takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"memory-http: listening on {hostname}:{port}\");",
+        "            if *port == 4 {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            eprintln!(\"memory-http: listening on {hostname}:{port}\");",
+    );
+    assert!(text.contains("from_millis(300)"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  late <- effects.timeout (millis 20) (server.listen { port: 4, handler: server.pureHandler (\_: server.HttpServerRequest -> server.emptyResponse 204 []) } |> effects.mapError server.errorMessage)
+  println (match late { Just _ -> "listening"; Nothing -> "listen timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "listen timed out\n");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-http: GET /late -> aborted"),
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("memory-http: closed 4").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn invalid_listen_options_and_a_failed_close_are_defects() {
+    for (case, port, injected, expected) in [
+        (
+            "port",
+            "70000",
+            "",
+            "HttpServer#listen (input): HTTP server options are invalid",
+        ),
+        (
+            "close",
+            "1",
+            "panic!(\"close exploded\");",
+            "HttpServer#close (call): the provider panicked: close exploded",
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+        let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+        let text = fs::read_to_string(&library).unwrap().replace(
+            "            eprintln!(\"memory-http: closed {}\", server.port);",
+            &format!("            {injected}\n            eprintln!(\"memory-http: closed {{}}\", server.port);"),
+        );
+        assert!(text.contains(injected), "{case}");
+        fs::write(&library, text).unwrap();
+        fs::write(
+            package.join("src/main.ssrg"),
+            format!(
+                r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+
+pub effect fn main -> Unit with Console, {{ httpServer: server.HttpServer }} fails String = do {{
+  handle <- server.listen {{ port: {port}, handler: server.pureHandler (\_: server.HttpServerRequest -> server.emptyResponse 204 []) }} |> effects.mapError server.errorMessage
+  server.close handle
+  println "closed" |> effects.mapError show
+}}
+"#
+            ),
+        )
+        .unwrap();
+        lock(&package);
+        successful(build(&package));
+        let run = bounded(&mut Command::new(program(&package)), &package);
+        assert!(!run.status.success(), "{case}: {run:?}");
+        assert!(
+            !String::from_utf8_lossy(&run.stdout).contains("closed"),
+            "{case}: {run:?}"
+        );
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(stderr.contains(expected), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn a_request_the_codec_rejects_is_aborted_and_the_server_keeps_serving() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+    // The provider hands over /hello as Unit.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "        let invocation = callback.invoke(request(method, path, body));",
+        "        let invocation = callback.invoke(if path == \"/hello\" {\n            Value::Unit\n        } else {\n            request(method, path, body)\n        });",
+    );
+    assert!(text.contains("Value::Unit\n"));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("HttpServer#listen (callback input): invalid request"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("memory-http: GET /hello -> aborted"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("memory-http: POST /echo -> 201 x-echo=yes \"ping\""),
+        "{stderr}"
+    );
+}
+
+const WS_SERVER_FIXTURE: &str =
+    "examples/spec/fixtures/rust-provider-projects/memory-websocket-server";
+const WS_SERVER_PROVIDER: &str = "vendor/memory-ws/native/ws";
+
+#[test]
+fn a_websocket_server_provider_hands_connections_to_the_lent_handler() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    // The handlers answer through the provider; the provider closes each
+    // connection as its handler ended, and the server's close closes the
+    // open ones with 1001 and waits for their handlers.
+    let mut rest = stderr.as_ref();
+    for line in [
+        "memory-ws: listening on 1/socket",
+        "memory-ws: chat got text \"echo hello\"",
+        "memory-ws: chat got bytes [1, 2]",
+        "memory-ws: chat closed 1000 \"handler completed\"",
+        "memory-ws: boom closed 1011 \"handler failed\"",
+        "memory-ws: server 1 closed",
+        "memory-ws: listening on 2/quiet",
+        "memory-ws: quiet closed 1001 \"server shutdown\"",
+        "memory-ws: server 2 closed",
+    ] {
+        let at = rest
+            .find(line)
+            .unwrap_or_else(|| panic!("{line} is missing or out of order in {stderr}"));
+        rest = &rest[at + line.len()..];
+    }
+    assert_eq!(stderr.matches("memory-ws: server").count(), 2, "{stderr}");
+}
+
+#[test]
+fn a_websocket_server_that_listens_after_cancellation_runs_no_handler_and_is_closed() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+    let library = package.join(WS_SERVER_PROVIDER).join("src/lib.rs");
+    // Listening on port 4 takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"memory-ws: listening on {port}{path}\");",
+        "            if *port == 4 {\n                std::thread::sleep(std::time::Duration::from_millis(300));\n            }\n            eprintln!(\"memory-ws: listening on {port}{path}\");",
+    );
+    assert!(text.contains("from_millis(300)"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 4 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+effect fn handler connection: websocket.WebSocketConnection -> Unit = effects.succeed ()
+
+pub effect fn main -> Unit with Console, Clock, { webSocketServer: server.WebSocketServer } fails String = do {
+  late <- effects.timeout (millis 20) (server.listen { port: 4, path: "/late", protocols: [], receiveBuffer: capacity (), handler } |> effects.mapError websocket.errorMessage)
+  println (match late { Just _ -> "listening"; Nothing -> "listen timed out" }) |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "listen timed out\n");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    // The connection closes once: with 1011 when the handler was refused
+    // first, or with 1001 when the close came first.
+    assert_eq!(
+        stderr.matches("memory-ws: late closed").count(),
+        1,
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("memory-ws: server 4 closed").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn invalid_websocket_server_options_and_a_failed_close_are_defects() {
+    for (case, port, injected, expected) in [
+        ("port", "70000", "", "WebSocket server options are invalid"),
+        (
+            "close",
+            "2",
+            "panic!(\"close exploded\");",
+            "WebSocketServer#closeServer (call): the provider panicked: close exploded",
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+        let library = package.join(WS_SERVER_PROVIDER).join("src/lib.rs");
+        let text = fs::read_to_string(&library).unwrap().replace(
+            "            eprintln!(\"memory-ws: server {} closed\", server.port);",
+            &format!("            {injected}\n            eprintln!(\"memory-ws: server {{}} closed\", server.port);"),
+        );
+        assert!(text.contains(injected), "{case}");
+        fs::write(&library, text).unwrap();
+        fs::write(
+            package.join("src/main.ssrg"),
+            format!(
+                r#"import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 4 {{
+  Right value -> value
+  Left _ -> capacity ()
+}}
+
+effect fn handler connection: websocket.WebSocketConnection -> Unit = effects.succeed ()
+
+pub effect fn main -> Unit with Console, {{ webSocketServer: server.WebSocketServer }} fails String = do {{
+  handle <- server.listen {{ port: {port}, path: "/", protocols: [], receiveBuffer: capacity (), handler }} |> effects.mapError websocket.errorMessage
+  server.closeServer handle
+  println "closed" |> effects.mapError show
+}}
+"#
+            ),
+        )
+        .unwrap();
+        lock(&package);
+        successful(build(&package));
+        let run = bounded(&mut Command::new(program(&package)), &package);
+        assert!(!run.status.success(), "{case}: {run:?}");
+        assert!(
+            !String::from_utf8_lossy(&run.stdout).contains("closed"),
+            "{case}: {run:?}"
+        );
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(stderr.contains(expected), "{case}: {stderr}");
+    }
+}
+
+#[test]
+fn a_request_its_provider_abandons_cancels_the_handler() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as deferred from "std/deferred"
+import * as refs from "std/ref"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+effect fn note log: refs.Ref<String> -> message: String -> Unit = do {
+  current <- refs.get log
+  refs.set (current + message + ";") log
+}
+
+effect fn stall gate: deferred.Deferred<Never, server.HttpServerResponse> -> server.HttpServerResponse = deferred.await gate
+
+effect fn hanging log: refs.Ref<String> -> request: server.HttpServerRequest -> server.HttpServerResponse = do {
+  effects.acquireRelease (note log "hanging") (\_: Unit -> note log "released")
+  gate <- deferred.make ()
+  stall gate
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  log <- refs.make ""
+  handle <- server.listen { port: 5, handler: hanging log } |> effects.mapError server.errorMessage
+  clock.sleep (millis 300)
+  notes <- refs.get log
+  println ("before close " + notes) |> effects.mapError show
+  server.close handle
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    // The handler is cancelled when the provider gives its request up, not
+    // only when the server closes.
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "before close hanging;released;\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("memory-http: GET /gone -> aborted"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_concurrent_server_close_waits_for_the_close_in_flight() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), HTTP_FIXTURE);
+    let library = package.join(HTTP_PROVIDER).join("src/lib.rs");
+    // Closing takes long.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "            eprintln!(\"memory-http: closed {}\", server.port);",
+        "            std::thread::sleep(std::time::Duration::from_millis(400));\n            eprintln!(\"memory-http: closed {}\", server.port);",
+    );
+    assert!(text.contains("from_millis(400)"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as server from "std/http/server"
+import * as effects from "std/effect"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+pub effect fn main -> Unit with Console, Clock, { httpServer: server.HttpServer } fails String = do {
+  handle <- server.listen { port: 6, handler: server.pureHandler (\_: server.HttpServerRequest -> server.emptyResponse 204 []) } |> effects.mapError server.errorMessage
+  first <- effects.fork (server.close handle)
+  clock.sleep (millis 20)
+  second <- effects.timeout (millis 100) (server.close handle)
+  println (match second { Just _ -> "second close returned early"; Nothing -> "second close waited" }) |> effects.mapError show
+  _ <- effects.await first
+  println "done" |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "second close waited\ndone\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(
+        stderr.matches("memory-http: closed 6").count(),
+        1,
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_websocket_server_program_reading_messages_needs_the_close_an_overflow_calls() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+    let library = package.join(WS_SERVER_PROVIDER).join("src/lib.rs");
+    // The provider registers no closeConnection handler.
+    let text = fs::read_to_string(&library).unwrap().replace(
+        ".one_shot(\"closeConnection\", |input, _| {",
+        ".one_shot(\"closeConnectionMissing\", |input, _| {",
+    );
+    assert!(text.contains("closeConnectionMissing"));
+    fs::write(&library, text).unwrap();
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 4 {
+  Right value -> value
+  Left _ -> capacity ()
+}
+
+effect fn handler connection: websocket.WebSocketConnection -> Unit = do {
+  _ <- effects.attempt (websocket.messages connection |> streams.runCollect)
+  effects.succeed ()
+}
+
+pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServer } fails String = do {
+  handle <- server.listen { port: 2, path: "/", protocols: [], receiveBuffer: capacity (), handler } |> effects.mapError websocket.errorMessage
+  server.closeServer handle
+  println "closed" |> effects.mapError show
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    // The registration does not match what the program uses, so it stops
+    // before main.
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("closeConnection"), "{stderr}");
+    assert!(String::from_utf8_lossy(&run.stdout).is_empty(), "{run:?}");
 }

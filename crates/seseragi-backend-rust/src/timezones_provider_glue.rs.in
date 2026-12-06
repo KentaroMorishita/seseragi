@@ -1,0 +1,108 @@
+// External std/time::TimeZones provider. A `TimeZone` crosses as a record of
+// its ID and tzdb version, and `TimeZoneError` as a `Variant` per
+// constructor (spec 15.57).
+mod __ssrg_external_timezones {
+    use super::__ssrg_provider_bridge::External;
+    use seseragi_native_runtime::{
+        native_text, native_time_zone_from_provider, native_use_external_timezones, NativeExit,
+        NativeExternalTask, NativeOutcome, NativeWaker, Shared, V,
+    };
+    use seseragi_provider_abi::{OperationKind, Value};
+    use std::collections::BTreeMap;
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/time::TimeZones");
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("databaseVersion", OperationKind::OneShot),
+                ("loadTimeZone", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_timezones(call);
+    }
+
+    fn text(value: &Value) -> Option<&str> {
+        match value {
+            Value::String(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The `TimeZoneError` codec.
+    fn failure(value: Value) -> NativeOutcome {
+        let invalid = || EXTERNAL.defect("loadTimeZone", "result", "invalid TimeZoneError");
+        let Value::Variant { tag, value } = value else {
+            return Err(invalid());
+        };
+        let error = match (tag.as_str(), value.as_ref()) {
+            ("UnknownTimeZone", Value::String(id)) => V::adt("std/time::UnknownTimeZone", V::text(id)),
+            ("TimeZoneDatabaseUnavailable", Value::String(detail)) => {
+                V::adt("std/time::TimeZoneDatabaseUnavailable", V::text(detail))
+            }
+            ("TimeZoneDatabaseVersionMismatch", Value::Record(fields)) => {
+                let (2, Some(required), Some(actual)) = (
+                    fields.len(),
+                    fields.get("required").and_then(text),
+                    fields.get("actual").and_then(text),
+                ) else {
+                    return Err(invalid());
+                };
+                V::adt(
+                    "std/time::TimeZoneDatabaseVersionMismatch",
+                    V::Record(Shared::new(BTreeMap::from([
+                        ("required".into(), V::text(required)),
+                        ("actual".into(), V::text(actual)),
+                    ]))),
+                )
+            }
+            _ => return Err(invalid()),
+        };
+        Err(NativeExit::failure(error))
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let Some((name, arguments)) = captures.split_first() else {
+            return Err(EXTERNAL.defect("call", "input", "expected a function"));
+        };
+        match (native_text(name), arguments) {
+            ("std/time::databaseVersion", [V::Unit]) => EXTERNAL.start(
+                "databaseVersion",
+                Value::Unit,
+                Box::new(|result| -> NativeOutcome {
+                    match result {
+                        Ok(Value::String(version)) => Ok(V::text(&version)),
+                        Ok(_) => Err(EXTERNAL.defect("databaseVersion", "result", "expected a String")),
+                        Err(_) => Err(EXTERNAL.defect(
+                            "databaseVersion",
+                            "result",
+                            "std/time::TimeZones#databaseVersion declares no typed failure",
+                        )),
+                    }
+                }),
+                waker,
+            ),
+            ("std/time::loadTimeZone", [id]) => EXTERNAL.start(
+                "loadTimeZone",
+                Value::String(native_text(id).to_owned()),
+                Box::new(|result| -> NativeOutcome {
+                    match result {
+                        Ok(Value::Record(fields)) => {
+                            match (fields.len(), fields.get("id").and_then(text), fields.get("version").and_then(text)) {
+                                (2, Some(id), Some(version)) => native_time_zone_from_provider(id, version)
+                                    .map_err(|message| EXTERNAL.defect("loadTimeZone", "result", message)),
+                                _ => Err(EXTERNAL.defect("loadTimeZone", "result", "expected a TimeZone record")),
+                            }
+                        }
+                        Ok(_) => Err(EXTERNAL.defect("loadTimeZone", "result", "expected a TimeZone record")),
+                        Err(value) => failure(value),
+                    }
+                }),
+                waker,
+            ),
+            (name, _) => Err(EXTERNAL.defect("call", "input", format!("unsupported function {name}"))),
+        }
+    }
+}

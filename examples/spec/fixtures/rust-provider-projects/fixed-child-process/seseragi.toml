@@ -1,0 +1,14 @@
+[package]
+name = "acceptance/fixed-child-process-app"
+version = "0.0.0"
+language = ">=0.1.0 <0.2.0"
+
+[run]
+entry = "main"
+target = "process"
+
+[dependencies]
+child = { package = "acceptance/fixed-child", path = "vendor/fixed-child" }
+
+[providers]
+"std/child-process::ChildProcesses" = "acceptance/fixed-child#child-processes"

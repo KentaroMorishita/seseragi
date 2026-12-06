@@ -1,0 +1,98 @@
+// std/websocket/server through a dependency's Rust WebSocketServer provider,
+// whose clients are in memory: each accepted connection's handler reads the
+// client's messages, answers through the provider, and ends; a handler
+// defect; a server closed while a handler waits; and a listen failure. The
+// provider reports what it was sent and each close on stderr.
+import * as websocket from "std/websocket"
+import * as server from "std/websocket/server"
+import * as deferred from "std/deferred"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as bytes from "std/bytes"
+import * as time from "std/time"
+import * as clock from "std/clock"
+import { Clock } from "std/clock"
+
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+
+fn escape value: String -> String = "\"" + value + "\""
+
+fn capacityOf size: Int -> streams.BufferCapacity = match streams.bufferCapacity size {
+  Right value -> value
+  Left _ -> capacityOf 8
+}
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> millis 0
+}
+
+fn outcome result: Either<websocket.WebSocketError, Unit> -> String = match result {
+  Right _ -> "ok"
+  Left error -> "failed " + escape (websocket.errorMessage error)
+}
+
+type Step =
+  | Text String
+  | Binary bytes.Bytes
+  | Closed websocket.WebSocketClose
+
+fn closeText close: websocket.WebSocketClose -> String =
+  show (websocket.closeCode close) + " " + escape (websocket.closeReason close) + " " + show (websocket.closeWasClean close)
+
+// Takes one event at a time; the client sends its next message once the
+// handler answered.
+effect fn serve label: String -> done: deferred.Deferred<Never, Unit> -> connection: websocket.WebSocketConnection -> Unit with Console = do {
+  result <- effects.attempt (websocket.messages connection |> streams.take 1 |> streams.runCollect)
+  match result {
+    Left error -> say (label + " failed " + escape (websocket.errorMessage error))
+    Right events -> match map (websocket.foldEvent Text Binary Closed) events {
+      [] -> say (label + " ended")
+      [Closed close, ..._] -> say (label + " closed " + closeText close)
+      [Binary value, ..._] -> do {
+        say (label + " bytes " + show (bytes.toInts value))
+        sent <- effects.attempt (websocket.sendBytes value connection)
+        say (label + " bytes sent " + outcome sent)
+        serve label done connection
+      }
+      [Text "boom", ..._] -> effects.die "boom"
+      [Text "stop", ..._] -> do {
+        _ <- deferred.succeed () done
+        say (label + " stop")
+      }
+      [Text message, ..._] -> do {
+        say (label + " text " + escape message)
+        sent <- effects.attempt (websocket.sendText ("echo " + message) connection)
+        say (label + " sent " + outcome sent)
+        serve label done connection
+      }
+    }
+  }
+}
+
+effect fn handle done: deferred.Deferred<Never, Unit> -> connection: websocket.WebSocketConnection -> Unit with Console = do {
+  let label = "[" + websocket.selectedProtocol connection + "]"
+  say (label + " open")
+  serve label done connection
+  say (label + " handler done")
+}
+
+pub effect fn main -> Unit with Console, Clock, { webSocketServer: server.WebSocketServer } fails String = do {
+  done <- deferred.make<Never, Unit> ()
+  first <- server.listen { hostname: "127.0.0.1", port: 1, path: "/socket", protocols: ["chat.v1"], receiveBuffer: capacityOf 4, handler: handle done }
+    |> effects.mapError websocket.errorMessage
+  deferred.await done
+  server.closeServer first
+  say "closed"
+  quiet <- server.listen { port: 2, path: "/quiet", protocols: [], receiveBuffer: capacityOf 4, handler: handle done }
+    |> effects.mapError websocket.errorMessage
+  clock.sleep (millis 100)
+  server.closeServer quiet
+  say "quiet closed"
+  refused <- effects.attempt (server.listen { port: 9, path: "/", protocols: [], receiveBuffer: capacityOf 4, handler: handle done })
+  say ("refused " + match refused {
+    Right _ -> "listening"
+    Left error -> "failed " + escape (websocket.errorMessage error)
+  })
+}

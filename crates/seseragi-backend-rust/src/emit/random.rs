@@ -163,7 +163,10 @@ impl Backend<'_> {
                 "std/random::shuffle" => Some("shuffleIndices"),
                 _ => None,
             } {
-                self.random_operations.insert(operation);
+                self.provider_operations
+                    .entry(crate::RANDOM_SERVICE)
+                    .or_default()
+                    .insert(operation);
             }
         }
         let names: Vec<_> = (0..arity)

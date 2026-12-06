@@ -1,0 +1,97 @@
+import * as fs from "std/fs"
+import { FileSystem } from "std/fs"
+import * as effects from "std/effect"
+import * as paths from "std/path"
+import * as text from "std/text"
+import * as bytes from "std/bytes"
+import * as streams from "std/stream"
+
+effect fn say line: String -> Unit with Console fails String =
+  println line |> effects.mapError show
+
+effect fn path text: String -> paths.Path with fileSystem: FileSystem fails String =
+  paths.parse text |> effects.fromEither |> effects.mapError show
+
+effect fn reported<A> action: Effect<{fileSystem: FileSystem}, String, A> -> String with fileSystem: FileSystem where Show<A> = {
+  let shown: Effect<{fileSystem: FileSystem}, String, String> = action |> map (\value: A -> "Right " + show value)
+  effects.recover failed shown
+}
+
+effect fn failed error: String -> String with fileSystem: FileSystem =
+  effects.succeed ("Left " + error)
+
+pub effect fn main -> Unit with Console, fileSystem: FileSystem fails String = do {
+  hello <- path "data/./hello.txt"
+  text <- reported (fs.readTextUtf8 hello |> effects.mapError show)
+  say text
+  missing <- path "data/missing.txt"
+  absent <- reported (fs.readBytes missing |> map bytes.length |> effects.mapError show)
+  say absent
+  latin <- path "data/latin1.bin"
+  invalid <- reported (fs.readTextUtf8 latin |> effects.mapError show)
+  say invalid
+  out <- path "out/note.txt"
+  written <- reported (fs.writeTextUtf8 fs.Replace "first" out |> effects.mapError show)
+  say written
+  appended <- reported (fs.writeBytes fs.Append (text.encodeUtf8 "!") out |> effects.mapError show)
+  say appended
+  again <- reported (fs.writeTextUtf8 fs.CreateNew "second" out |> effects.mapError show)
+  say again
+  note <- reported (fs.readTextUtf8 out |> effects.mapError show)
+  say note
+  found <- reported (fs.exists out |> effects.mapError show)
+  say found
+  info <- reported (fs.metadata hello |> effects.mapError show)
+  say info
+  canonical <- reported (fs.canonicalize hello |> map paths.render |> effects.mapError show)
+  say canonical
+  nested <- path "out/a/b"
+  madeAll <- reported (fs.createDirectories nested |> effects.mapError show)
+  say madeAll
+  data <- path "data"
+  madeAgain <- reported (fs.createDirectory data |> effects.mapError show)
+  say madeAgain
+  saved <- path "out/saved.txt"
+  atomic <- reported (fs.writeAtomic (text.encodeUtf8 "atomic") saved |> effects.mapError show)
+  say atomic
+  moved <- path "out/moved.txt"
+  movedOnce <- reported (fs.move moved saved |> effects.mapError show)
+  say movedOnce
+  movedTwice <- reported (fs.move moved saved |> effects.mapError show)
+  say movedTwice
+  movedText <- reported (fs.readTextUtf8 moved |> effects.mapError show)
+  say movedText
+  notEmpty <- reported (fs.removeDirectory data |> effects.mapError show)
+  say notEmpty
+  removed <- reported (fs.removeFile moved |> effects.mapError show)
+  say removed
+  removedAgain <- reported (fs.removeFile moved |> effects.mapError show)
+  say removedAgain
+  capacity <- streams.bufferCapacity 3 |> effects.fromEither |> effects.mapError show
+  chunks <- reported (streams.runCollect (fs.readChunks capacity hello) |> map (\parts: Array<bytes.Bytes> -> map text.decodeUtf8Lossy parts) |> effects.mapError show)
+  say chunks
+  missingChunks <- reported (streams.runCollect (fs.readChunks capacity missing) |> map (\parts: Array<bytes.Bytes> -> map bytes.length parts) |> effects.mapError show)
+  say missingChunks
+  streamed <- path "out/streamed.txt"
+  let source: streams.Stream<{}, Never, bytes.Bytes> = streams.fromArray [text.encodeUtf8 "a", text.encodeUtf8 "bc", text.encodeUtf8 "def"]
+  wrote <- reported (fs.writeChunks fs.Replace source streamed |> effects.mapError show)
+  say wrote
+  streamedText <- reported (fs.readTextUtf8 streamed |> effects.mapError show)
+  say streamedText
+  listed <- reported (streams.runCollect (fs.list data) |> map (\entries: Array<fs.DirectoryEntry> -> map (\entry: fs.DirectoryEntry -> entry.name) entries) |> effects.mapError show)
+  say listed
+  absentList <- reported (streams.runCollect (fs.list missing) |> map (\entries: Array<fs.DirectoryEntry> -> map (\entry: fs.DirectoryEntry -> entry.name) entries) |> effects.mapError show)
+  say absentList
+  scratch <- reported (fs.withTemporaryFile "note" useTemporary |> effects.mapError show)
+  say scratch
+  folder <- reported (fs.withTemporaryDirectory "work" (\directory: paths.Path -> effects.succeed (paths.render directory)) |> effects.mapError show)
+  say folder
+  leftover <- reported (fs.exists out |> effects.mapError show)
+  say leftover
+}
+
+effect fn useTemporary file: paths.Path -> String with fileSystem: FileSystem fails fs.FileSystemError = do {
+  fs.writeTextUtf8 fs.Replace "scratch" file
+  content <- fs.readBytes file
+  effects.succeed (paths.render file + " " + text.decodeUtf8Lossy content)
+}

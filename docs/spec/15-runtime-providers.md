@@ -897,12 +897,74 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - `seseragi-provider-abi` crate（15.57〜15.59の値、結果、取り消し、handle、subscriptionと、bridge側の呼び出し）
 - native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、その操作が
   落ち着くまで待つ）
-- root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`
-  について候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
+- root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
+  `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）、`std/fs::FileSystem`、`std/time::TimeZones`、
+  `std/websocket::WebSocketClient`、`std/http/server::HttpServer`、`std/websocket/server::WebSocketServer`について
+  候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
-ほかのserviceのRust provider、subscriptionとresourceの呼び出しは、まだ実装していません。
+ほかのserviceのRust providerと、入力を流し込むsubscriptionの呼び出しは、まだ実装していません。外部の
+ChildProcesses providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
+
+外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
+`protocol`で選ばれたsubprotocolを読みます。`sendText`と`sendBytes`は`send`、`closeConnection`とscopeの終わりの
+解放は`closeConnection`で、どちらも最初の一回だけがproviderへ届きます。close後の`sendText`と`sendBytes`は
+`WebSocketClosed`で失敗します。handleはclose後も残し、後から開いた`messages`のStreamも、providerが返す相手の
+closeで終わります。
+
+`messages`のStreamは、`receive`のsubscriptionです。subscriptionはStreamのscopeのresourceで、pullが取り消された
+ときや失敗したときもunsubscribeします。bridgeは、最初にreceive bufferより一つ多いdemandを渡し、値を一つ渡すたびに
+一つ足します。pullが待っていない間はbufferの数まで溜まり、待っているpullはもう一つ受け取ります。pullの始めに
+bufferより多い値が溜まっていれば、組み込みのhostと同じく`WebSocketBufferOverflow`でStreamが失敗し、connectionを
+1008で閉じます。失敗やdefectが届いたら、まだ渡していない値は捨てます。subscriptionの登録、demand、unsubscribe、
+closeはschedulerのthreadの外で呼ぶので、providerが待っても他のFiberは進みます。一つのconnectionで同時に開ける`messages`は
+一つで、二つ目は組み込みのhostと同じdefectになり、providerへは届きません。取り消しの
+後に開いたconnectionは`closeConnection`で閉じます。サーバー側で受け入れたconnectionは、組み込みのhostのままです。
+
+外部のFileSystem providerでは、`std/fs`の関数を、TypeScriptの`std/fs`と同じくContractのoperationの組み合わせで
+実行します。たとえば`readBytes`は、`openRead`、空のbytesまでの`read`の繰り返し、`close`です。runtimeは、得た
+handleを、後のoperationの入力でproviderへ貸し出し（15.59）、失敗や取り消しの後も`close`まで済ませます。取り消しの
+後に成功したresourceも`close`します。そうした解放のdefectは、失敗や取り消しより優先する後始末のdefectです（15.27、15.29）。providerの`FileError`の`code`は、組み込みのhostと同じ規則で`FileSystemError`の
+`kind`になります。今は`exists`、`metadata`、`symlinkMetadata`、`canonicalize`、`readBytes`、`readTextUtf8`、
+`writeBytes`、`writeTextUtf8`、`createDirectory`、`createDirectories`、`removeFile`、`removeDirectory`、`move`、
+`writeAtomic`、`readChunks`、`writeChunks`、`list`、`withTemporaryDirectory`、`withTemporaryFile`、つまり`std/fs`の
+すべての関数を実行します。`readChunks`、`writeChunks`、`list`、`withTemporary*`のresourceの取得と解放、Streamのpull、
+後片付けは組み込みのhostと同じ組み立てで、各段だけをproviderで行います。fileは`openRead`、`openWrite`、`read`、
+`write`、`flush`、`close`、directoryは`openDirectory`、`readDirectory`、`closeDirectory`、一時file / directoryは
+`createTemporary`、`temporaryPath`、`cleanupTemporary`です。
+
+外部のHttpServer providerでは、`listen`でrequestのhandlerをcallbackとしてproviderへ貸します（15.59）。providerは
+listenerを持ち、requestを渡して応答を書きます。渡されたrequestは、組み込みのhostと同じdispatcherとrequestのscopeで
+handlerを実行します。そのため、request scope、handlerのdefectへの500、close時の取り消しと待ち合わせの順序（15.53）は
+組み込みのhostと同じです。
+
+- 応答の全体は、request scopeが閉じた後に渡します。
+- `streamResponse`のbodyは、chunkを一つずつ渡します。providerが次をpullすると、前のchunkを書き終えたことになり、
+  そこでStreamの次のpullへ進みます。
+- providerが応答の終わりの前にrequestを手放すと（clientが去ったときなど）、そのrequestのhandlerを取り消します。
+  まだhandlerを始めていなければ、始めません。
+- `close`とscopeの終わりの解放は、requestがすべて終わった後に`close`を一回だけ呼びます。その前に貸したcallbackを
+  取り消すので、後から渡されたrequestは応答なしに終わります。
+- 取り消しの後に始まったserverは、requestを受けずに`close`で閉じます。その解放のdefectは後始末のdefectです
+  （15.27、15.29）。
+- port、hostnameがTypeScriptのbridgeの検査に通らなければ、inputのdefectです。
+- requestをcodecが受け付けなければ、そのrequestだけのdefectとしてdiagnosticを出し、応答なしに終えます。serverは
+  そのまま次のrequestを受けます。
+
+外部のWebSocketServer providerでも、`listen`でconnectionのhandlerをcallbackとして貸します。providerはlistenerと
+opening handshakeを持ち、受け入れたconnectionのhandleとsubprotocolを渡します。
+
+- 渡されたconnectionのhandlerは、組み込みのhostと同じdispatcherで実行します。
+- connectionの`messages`、`sendText`、`sendBytes`、`closeConnection`、`selectedProtocol`は、外部のWebSocketClient
+  providerのconnectionと同じ組み立てで、serverのContractの`receive`、`send`、`closeConnection`を呼びます。
+- handlerが終わると、応答で伝えます。完了なら`Unit`、失敗か取り消しなら応答なしです。providerは、TypeScriptの
+  hostと同じく、それぞれ1000と1011でconnectionを閉じます。
+- `closeServer`とscopeの終わりの解放は、`closeServer`を一回だけ呼びます。providerは開いているconnectionを1001で
+  閉じ、handlerの終わりを待ちます。runtimeは、その間もhandlerを進め、終わった後でdispatcherを止めます。
+- 取り消しの後に始まったserverは、handlerを実行せずに`closeServer`で閉じます。その解放のdefectは後始末のdefect
+  です（15.27、15.29）。
+- 組み込みのhostが拒むoptionsは、同じdefectです。
 
 `std/random`の`choose`と`shuffle`は、Contractの`chooseIndex`と`shuffleIndices`に値の個数を渡し、返った位置で値を
 選び、並べ替えます。範囲の外の位置や、並べ替えになっていない位置の列は、boundaryの違反です。
@@ -1153,6 +1215,61 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 | --- | --- |
 | `std/entropy::EntropyError` | `EntropyUnavailable`、`EntropyReadFailure`。どちらも`value`は`Unit` |
 | `std/random::RandomRangeError` | `InvalidProbability`の`value`は`Float`。`EmptyRandomIntRange`の`value`は`lower`と`upperExclusive`の二つの`Int`を持つ`Record` |
+| `std/process::ProcessSignal` | `Interrupt`、`Terminate`、`Hangup`、`Quit`、`User1`、`User2`。`value`は`Unit` |
+| `std/child-process::Executable` | `SearchPath`の`value`は実行fileの名前の`String`。`ExecutablePath`の`value`は`Path` |
+| `std/child-process::ChildOutputChannel` | `ChildStdout`、`ChildStderr`。`value`は`Unit` |
+| `std/child-process::ChildExitStatus` | `ChildExited`の`value`は0以上の`Int`。`ChildSignaled`の`value`は`ProcessSignal`。`ChildHostTerminated`の`value`は`String` |
+| `std/child-process::ChildProcessError` | 10章のconstructorと同じ`tag`。recordのpayloadは同じfield名の`Record`、`ChildInputAfterClose`の`value`は`Unit` |
+
+| `std/time::TimeZoneError` | `UnknownTimeZone`と`TimeZoneDatabaseUnavailable`の`value`は`String`。`TimeZoneDatabaseVersionMismatch`の`value`は`required`と`actual`の二つの`String`を持つ`Record` |
+| `std/websocket::WebSocketError` | 10章のconstructorと同じ`tag`。`value`はmessageの`String` |
+| `std/websocket::WebSocketEvent` | `TextMessage`の`value`は`String`、`BytesMessage`の`value`は`Bytes`、`RemoteClosed`の`value`は`code`（`Int`）、`reason`（`String`）、`wasClean`（`Bool`）の`Record`。`send`の`message`も同じcodecで、`TextMessage`か`BytesMessage`です |
+| `std/fs::FileError` | `FileAccessFailed`の`value`は、`operation`（ContractのFileSystemのoperation名）、`code`（`ENOENT`などのcode）、`message`の三つの`String`を持つ`Record` |
+
+`std/fs::ProviderFileMetadata`は、`fileType`（`regular-file`、`directory`、`symbolic-link`、`other`のどれかの
+`String`）、`sizeBytes`（0以上の`Int`）、`modifiedNanoseconds`と`createdNanoseconds`の`Record`です。時刻は、Unix epoch
+からのnanosecondを10進の`String`にした`Just`、または`Unit`の`Nothing`という`Variant`です。`FileHandle`、`DirectoryHandle`、
+`TemporaryHandle`は`Handle`です。`std/fs::ProviderDirectoryRead`は、終わりを表す`Unit`の`done`、または`entry`という
+`Variant`です。`entry`の`value`は、`name`（`String`）、`path`（`Path`）、`fileType`（`ProviderFileMetadata`と同じfile typeの
+`String`の`Just`、またはfile typeが分からないときの`Nothing`）の`Record`です。
+
+`std/websocket::ConnectRequest`は、`url`（`String`）、`protocols`（`String`の`Array`）、`receiveBuffer`（正の`Int`）の
+`Record`です。`ConnectionHandle`は`Handle`です。
+
+`std/http/server::ListenRequest`は、handlerを除いた`hostname`と`port`（`Int`）の`Record`です。`hostname`は、
+名前の`String`の`Just`か、`Unit`の`Nothing`という`Variant`です。handlerは、`listen`の呼び出しに貸すcallbackです
+（15.59）。callbackのinputのrequestと、応答のresponseは次の`Record`です。
+
+| 値 | field |
+| --- | --- |
+| request | `method`（空でない`String`）、`url`（絶対URLの`String`）、`headers`、`body`（`Bytes`） |
+| response | `status`（`Int`）、`headers`、`body`。`body`は、全体の`Bytes`を持つ`Bytes`か、chunkが続く`Unit`の`Stream`という`Variant`です。`Stream`の後には、1〜65,536 byteの`Bytes`のchunkが続きます |
+
+`headers`は、`name`と`value`の二つの`String`を持つ`Record`の`Array`です。`ServerHandle`は`Handle`、
+`std/http/server::ServerError`は`HttpServerUnavailable`の`Variant`で、`value`はmessageの`String`です。
+
+`std/websocket/server::ListenRequest`は、handlerを除いた`hostname`（HTTPと同じ`Variant`）、`port`（`Int`）、`path`
+（`String`）、`protocols`（`String`の`Array`）、`receiveBuffer`（正の`Int`）の`Record`です。handlerのcallbackの
+inputは、受け入れたconnectionの`connection`（`ConnectionHandle`）と`protocol`（`String`）の`Record`で、応答は
+handlerが完了したときの`Unit`です。`ServerHandle`は`Handle`、失敗は`std/websocket::WebSocketError`です。
+
+`std/time::TimeZone`は、`id`とtzdbの`version`の二つの`String`を持つ`Record`です。TypeScriptと同じく、zoneの規則は
+toolchainが同梱するdataから`id`で引くので、そのdataにない`id`はboundaryの違反です。
+
+`std/path::Path`は、portableなpathのtextを`String`で渡します。受け取る側は`std/path::parse`と同じ規則で検査し、
+通らなければboundaryの違反です。
+
+`std/child-process::CommandRequest`は次のfieldを持つ`Record`です。`CapturedProcess`は`status`
+（`ChildExitStatus`）、`stdout`と`stderr`（`Bytes`）の`Record`です。
+
+| field | 値 |
+| --- | --- |
+| `executable` | `Executable` |
+| `arguments` | `String`の`Array` |
+| `hasDirectory`、`directory` | directoryがあるかの`Bool`と、その`Path`。`inDirectory`の指定がなければapplication root（11章）で、それもなければ`hasDirectory`は`false`、`directory`は空の`String` |
+| `clearEnvironment` | `Bool` |
+| `environment` | `name`、`value`、`unset`の`Record`の`Array`。nameの順。`unsetEnvironment`は`unset`が`true`で`value`が空 |
+| `terminationGraceMilliseconds`、`outputBufferChunks` | `Int` |
 
 ほかの`tag`や、`value`の形の違いは、boundaryの違反です。
 
@@ -1269,6 +1386,33 @@ tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。br
 - 登録中の同期のevent、terminalの後のevent、demandを超えたevent、unsubscribeの後のeventは、15.34〜15.38と同じ規則で
   扱います。
 - push sourceの有限のbufferとoverflowの方針は、公開wrapperが登録の前に決めます（15.36、15.37）。
+
+**callback**
+
+serverのrequest handlerのような、applicationのcallbackを受け取るoperationでは、runtimeがcallbackをproviderへ貸します。
+`Value`はclosedなので、callbackは`Value`に入れません。
+
+- 貸すのはresourceのoperationの呼び出しだけです。handlerは`Call::callback()`で`Callback`を受け取ります。
+  - そのinputのnamed codecは、callbackを除いた値です。
+  - callbackを持たない呼び出しでは`None`です。
+- `Callback`はcloneでき、任意のthreadから`invoke(input)`を呼べます。
+  - `invoke`は、providerのthreadでSeseragiのcodeを実行しません。
+  - applicationの処理は、runtimeのschedulerの上で、そのresourceのscopeの子として進みます。
+- `invoke`が返す`Invocation`では、まず`reply()`で応答を待ちます。応答は次のどちらかです。
+  - `Value`：callbackの結果です。named codecでencodeした値です。
+  - `Aborted`：applicationの処理が応答なしに終わりました。取り消し、resourceのclose、または処理のdefectです。
+    defectはruntimeがdiagnosticとして扱い、providerには届けません。providerは、接続を閉じるなどして、hostへ
+    応答せずに終えます。
+- 応答の後に値が続くcallbackでは、`pull()`で一つずつ受け取ります。`Next`、終わりの`End`、途中で終わった
+  `Aborted`のどれかです。
+  - 応答を待っている間や、別の`pull()`が待っている間の`pull()`は、runtimeに届かず`Aborted`です。
+  - 応答のどの値の後に値が続くかは、named codecが決めます。続かない場合、最初の`pull()`は`End`です。
+  - 各`pull()`は、前の応答または値をproviderが届け終えたことも伝えます。runtimeは、それまでapplicationの処理の
+    scopeを開いておきます（15.53）。
+- `End`の前に`Invocation`をdropするか`cancel()`を呼ぶと、applicationの処理を取り消します。取り消しは一回だけです。
+  `End`の後のdropは、届け終えたことを伝えます。
+- runtimeは、resourceのreleaseで貸したcallbackを取り消します。その後の`invoke`はruntimeに届かず、すぐに
+  `Aborted`になります。取り消しの前に始まった`Invocation`は、そのまま終わりまで進みます。
 
 ## 15.60 native buildとproviderのcrate
 

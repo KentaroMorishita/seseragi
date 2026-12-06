@@ -1,0 +1,14 @@
+[package]
+name = "acceptance/memory-filesystem-app"
+version = "0.0.0"
+language = ">=0.1.0 <0.2.0"
+
+[run]
+entry = "main"
+target = "process"
+
+[dependencies]
+fs = { package = "acceptance/memory-fs", path = "vendor/memory-fs" }
+
+[providers]
+"std/fs::FileSystem" = "acceptance/memory-fs#filesystem"

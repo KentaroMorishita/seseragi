@@ -1,4 +1,4 @@
-use crate::{HandleToken, Value};
+use crate::{Callback, HandleToken, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -130,6 +130,13 @@ impl Call {
         }
     }
 
+    /// The application's callback that the runtime lent with this call, if
+    /// the operation's input has one, such as the request handler of a
+    /// server's `listen` (spec 15.59).
+    pub fn callback(&self) -> Option<Callback> {
+        self.state.callback.lock().unwrap().clone()
+    }
+
     /// The completer of this call. Only the first request gets one.
     pub fn completer(&self) -> Option<Completer> {
         if self.state.completer_taken.swap(true, Ordering::SeqCst) {
@@ -196,6 +203,8 @@ pub(crate) struct CallState {
     pub(crate) ready: Condvar,
     /// Called after every change the runtime may observe.
     pub(crate) waker: Mutex<Option<Waker>>,
+    /// The callback the runtime lent with the call.
+    pub(crate) callback: Mutex<Option<Callback>>,
 }
 
 pub(crate) type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -209,6 +218,7 @@ impl Default for CallState {
             cell: Mutex::new(CallCell::default()),
             ready: Condvar::new(),
             waker: Mutex::new(None),
+            callback: Mutex::new(None),
         }
     }
 }

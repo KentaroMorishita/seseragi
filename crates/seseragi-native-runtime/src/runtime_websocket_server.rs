@@ -22,10 +22,37 @@ struct NativeWsServerOptions {
     capacity: usize,
 }
 
+// A connection an external provider accepted: the provider glue's number,
+// the subprotocol, where the handler's outcome goes (true when it
+// completed), and whether the provider abandoned it.
+struct NativeWsExternalAccept {
+    id: i64,
+    protocol: String,
+    done: std::sync::mpsc::Sender<bool>,
+    abandoned: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+// What a dispatcher takes next.
+enum NativeWsAccepted {
+    Link(NativeWsLink),
+    External(NativeWsExternalAccept),
+}
+
+// The handler Fiber of a connection: the built-in host's connection number,
+// or the outcome channel of an external provider's connection.
+enum NativeWsServerHandler {
+    Builtin(i64),
+    External(
+        std::sync::mpsc::Sender<bool>,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ),
+}
+
 #[derive(Default)]
 struct NativeWsServerQueue {
     closed: bool,
     accepted: std::collections::VecDeque<NativeWsLink>,
+    external: std::collections::VecDeque<NativeWsExternalAccept>,
     // Connections still in their opening handshake.
     handshaking: BTreeMap<u64, std::net::TcpStream>,
     next: u64,
@@ -61,7 +88,7 @@ struct NativeWsServerHost {
     next: i64,
     servers: BTreeMap<i64, NativeWsServerEntry>,
     // The server and connection of each handler Fiber.
-    tasks: BTreeMap<usize, (i64, i64)>,
+    tasks: BTreeMap<usize, (i64, NativeWsServerHandler)>,
 }
 
 thread_local! {
@@ -332,27 +359,47 @@ fn native_ws_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
 
 // The next accepted connection of a server: Some(None) once the server is
 // closed, None while it waits for one.
-fn native_ws_server_take(server: i64) -> Option<Option<NativeWsLink>> {
+fn native_ws_server_take(server: i64) -> Option<Option<NativeWsAccepted>> {
     native_ws_server_host(|host| {
         let Some(entry) = host.servers.get(&server) else {
             return Some(None);
         };
         let mut queue = entry.shared.queue();
-        match queue.accepted.pop_front() {
-            Some(link) => Some(Some(link)),
+        if let Some(link) = queue.accepted.pop_front() {
+            return Some(Some(NativeWsAccepted::Link(link)));
+        }
+        match queue.external.pop_front() {
+            Some(accept) => Some(Some(NativeWsAccepted::External(accept))),
             None => queue.closed.then_some(None),
         }
     })
 }
 
-fn native_ws_server_attach(server: i64, connection: &V, task: usize) {
-    let id = native_http_int(&native_http_inner(connection, NATIVE_WS_CONNECTION).field("id"));
+// The connection value of an accepted connection, and its handler's record.
+fn native_ws_server_accepted(accepted: NativeWsAccepted) -> (V, NativeWsServerHandler) {
+    match accepted {
+        NativeWsAccepted::Link(link) => {
+            let connection = native_ws_connection_value(link);
+            let id =
+                native_http_int(&native_http_inner(&connection, NATIVE_WS_CONNECTION).field("id"));
+            (connection, NativeWsServerHandler::Builtin(id))
+        }
+        NativeWsAccepted::External(accept) => (
+            native_websocket_server_external_connection(accept.id, &accept.protocol),
+            NativeWsServerHandler::External(accept.done, accept.abandoned),
+        ),
+    }
+}
+
+fn native_ws_server_attach(server: i64, handler: NativeWsServerHandler, task: usize) {
     native_ws_server_host(|host| {
         if let Some(entry) = host.servers.get_mut(&server) {
-            entry.connections.push(id);
+            if let NativeWsServerHandler::Builtin(id) = handler {
+                entry.connections.push(id);
+            }
             entry.running += 1;
         }
-        host.tasks.insert(task, (server, id));
+        host.tasks.insert(task, (server, handler));
     });
 }
 
@@ -367,6 +414,15 @@ fn native_ws_server_task_ended(task: usize, outcome: &NativeOutcome) {
         Some(ended)
     }) else {
         return;
+    };
+    let connection = match connection {
+        NativeWsServerHandler::Builtin(connection) => connection,
+        // An external provider closes its connection once it learns how the
+        // handler ended, as the TypeScript host does.
+        NativeWsServerHandler::External(done, _) => {
+            let _ = done.send(outcome.is_ok());
+            return;
+        }
     };
     let (code, reason) = match outcome {
         Ok(_) => (1000, "handler completed"),
@@ -416,7 +472,10 @@ fn native_ws_server_close(server: i64) {
         for stream in queue.handshaking.values() {
             let _ = stream.shutdown(std::net::Shutdown::Both);
         }
-        std::mem::take(&mut queue.accepted)
+        (
+            std::mem::take(&mut queue.accepted),
+            std::mem::take(&mut queue.external),
+        )
     };
     drop(unclaimed);
     for connection in connections {
@@ -446,9 +505,18 @@ fn native_ws_server_tasks_to_cancel() -> Vec<usize> {
                 *server
             })
             .collect();
+        // A handler whose external connection the provider abandoned is
+        // cancelled too.
         host.tasks
             .iter()
-            .filter(|(_, (server, _))| cancelling.contains(server))
+            .filter(|(_, (server, handler))| {
+                cancelling.contains(server)
+                    || matches!(
+                        handler,
+                        NativeWsServerHandler::External(_, abandoned)
+                            if abandoned.swap(false, std::sync::atomic::Ordering::AcqRel)
+                    )
+            })
             .map(|(task, _)| *task)
             .collect()
     })
@@ -514,8 +582,25 @@ fn native_ws_server_close_effect(handle: V) -> V {
             Ok(V::Unit)
         }),
         V::fun(vec![server, dispatcher], |c, _| {
+            // An external provider closes its connections and its listener,
+            // and waits for the handlers, which end meanwhile.
+            let drained = match NATIVE_EXTERNAL_WEBSOCKET_SERVER.get() {
+                Some(start) => V::bind(
+                    native_external_effect(*start, vec![V::text("closeServer"), c[0].clone()]),
+                    V::fun(vec![c[0].clone()], |c, _| {
+                        native_ws_server_wait(
+                            NativeWebSocketOperation::ServerDrained,
+                            vec![c[0].clone()],
+                        )
+                    }),
+                ),
+                None => native_ws_server_wait(
+                    NativeWebSocketOperation::ServerDrained,
+                    vec![c[0].clone()],
+                ),
+            };
             V::bind(
-                native_ws_server_wait(NativeWebSocketOperation::ServerDrained, vec![c[0].clone()]),
+                drained,
                 V::fun(c.to_vec(), |c, _| {
                     V::bind(
                         native_operation("std/effect::interrupt", vec![c[1].clone()]),
@@ -535,8 +620,12 @@ fn native_ws_server_close_effect(handle: V) -> V {
 // Listens and starts the dispatcher in the current scope, which closes the
 // server when it ends.
 fn native_ws_server_listen_effect(options: V) -> V {
+    let listen = match NATIVE_EXTERNAL_WEBSOCKET_SERVER.get() {
+        Some(start) => native_external_effect(*start, vec![V::text("listen"), options.clone()]),
+        None => V::leaf(vec![options.clone()], native_ws_server_listen),
+    };
     let acquire = V::bind(
-        V::leaf(vec![options.clone()], native_ws_server_listen),
+        listen,
         V::fun(vec![options.field("handler")], |c, server| {
             V::bind(
                 native_operation(
@@ -562,6 +651,145 @@ fn native_ws_server_listen_effect(options: V) -> V {
             V::fun(vec![], |_, handle| native_ws_server_close_effect(handle)),
         ],
     )
+}
+
+/// The listen options as an external provider receives them: the hostname,
+/// the port, the path, the subprotocols, and the receive buffer. Options the
+/// built-in host rejects are the same defect.
+pub fn native_websocket_server_listen_options(
+    options: &V,
+) -> Result<(Option<String>, i64, String, Vec<String>, i64), NativeExit> {
+    let hostname = options.optional_field("hostname");
+    let hostname = hostname
+        .tagged("std/prelude::Just")
+        .then(|| native_text(&hostname.payload()).to_owned());
+    let port = native_http_int(&options.field("port"));
+    let path = native_text(&options.field("path")).to_owned();
+    let protocols: Vec<String> = native_sse_list(&options.field("protocols"))
+        .iter()
+        .map(|protocol| native_text(protocol).to_owned())
+        .collect();
+    let capacity = native_http_int(native_http_inner(
+        &options.field("receiveBuffer"),
+        "std/stream::BufferCapacity",
+    ));
+    let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
+    if !(0..=65535).contains(&port)
+        || !path.starts_with('/')
+        || path.contains('?')
+        || protocols.iter().any(|protocol| !native_ws_token(protocol))
+        || unique.len() != protocols.len()
+        || capacity <= 0
+        || hostname
+            .as_ref()
+            .is_some_and(|name| name.is_empty() || name.trim() != name)
+    {
+        return Err(native_ws_server_invalid());
+    }
+    Ok((hostname, port, path, protocols, capacity))
+}
+
+/// Opens a server whose connections an external provider hands over
+/// through the returned inlet. It runs on the runtime's thread.
+pub fn native_websocket_server_external_open() -> (i64, NativeWsServerInlet) {
+    let shared = std::sync::Arc::new(NativeWsServerShared {
+        queue: Default::default(),
+        options: NativeWsServerOptions {
+            path: String::new(),
+            protocols: Vec::new(),
+            capacity: 1,
+        },
+        runtime: std::thread::current(),
+    });
+    let id = native_ws_server_host(|host| {
+        host.next += 1;
+        let id = host.next;
+        host.servers.insert(
+            id,
+            NativeWsServerEntry {
+                shared: shared.clone(),
+                stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                acceptor: None,
+                connections: Vec::new(),
+                running: 0,
+                cancelling: false,
+            },
+        );
+        id
+    });
+    (id, NativeWsServerInlet { shared })
+}
+
+/// Forgets a server whose provider did not start it.
+pub fn native_websocket_server_external_forget(server: i64) {
+    native_ws_server_forget(server);
+}
+
+/// Where an external provider's accepted connections enter a server, from
+/// any thread.
+#[derive(Clone)]
+pub struct NativeWsServerInlet {
+    shared: std::sync::Arc<NativeWsServerShared>,
+}
+
+/// An accepted connection's handler, as an external provider waits for it.
+pub struct NativeWsServerHandling {
+    done: std::sync::Mutex<std::sync::mpsc::Receiver<bool>>,
+    abandoned: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    runtime: std::thread::Thread,
+}
+
+impl NativeWsServerHandling {
+    /// Waits until the handler ends: true when it completed, false when it
+    /// failed, was cancelled, or never ran.
+    pub fn completed(&self) -> bool {
+        self.done.lock().unwrap().recv().unwrap_or(false)
+    }
+
+    /// Cancels the handler, as the provider gave up the connection.
+    pub fn abandon(&self) {
+        self.abandoned
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.runtime.unpark();
+    }
+}
+
+impl NativeWsServerInlet {
+    /// Hands one connection, by the provider glue's number, to the server's
+    /// handler, or None once the server closed.
+    pub fn offer(&self, id: i64, protocol: String) -> Option<NativeWsServerHandling> {
+        let (done, received) = std::sync::mpsc::channel();
+        let abandoned = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        {
+            let mut queue = self.shared.queue();
+            if queue.closed {
+                return None;
+            }
+            queue.external.push_back(NativeWsExternalAccept {
+                id,
+                protocol,
+                done,
+                abandoned: abandoned.clone(),
+            });
+        }
+        self.shared.runtime.unpark();
+        Some(NativeWsServerHandling {
+            done: std::sync::Mutex::new(received),
+            abandoned,
+            runtime: self.shared.runtime.clone(),
+        })
+    }
+
+    /// Takes no more connections and drops the ones not taken yet, for a
+    /// server whose `listen` did not succeed.
+    pub fn close(&self) {
+        let pending = {
+            let mut queue = self.shared.queue();
+            queue.closed = true;
+            std::mem::take(&mut queue.external)
+        };
+        drop(pending);
+    }
 }
 
 pub fn native_websocket_server_operation(name: &str, arguments: Vec<V>) -> V {

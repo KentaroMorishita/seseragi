@@ -1,0 +1,104 @@
+// External std/websocket::WebSocketClient provider. `connect` acquires a
+// connection handle and reads its subprotocol, as the TypeScript client does;
+// a `messages` Stream is a `receive` subscription, and the scope's release
+// and `closeConnection` call `closeConnection` once (spec 15.57-15.59).
+// Provider code runs off the scheduler's thread: the registration, the
+// unsubscribe, and the close run on workers, and each subscription has a
+// thread that passes on its demand.
+mod __ssrg_external_websocket {
+    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
+    use seseragi_native_runtime::{
+        native_text, native_use_external_websocket, native_websocket_close_is_valid,
+        native_websocket_connect_options, native_websocket_error,
+        native_websocket_external_connection, native_websocket_external_cursor,
+        native_websocket_external_id, native_websocket_overflow, native_websocket_step,
+        NativeExit, NativeExternalTask, NativeOutcome, NativeWaker, NativeWebSocketEvent, V,
+    };
+    use seseragi_provider_abi::bridge::{lend, Subscription, SubscriptionEvent};
+    use seseragi_provider_abi::{HandleToken, OperationKind, Value};
+    use std::collections::{BTreeMap, VecDeque};
+    use std::sync::{mpsc, Arc, Mutex};
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/websocket::WebSocketClient");
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("connect", OperationKind::Resource),
+                ("receive", OperationKind::Subscription),
+                ("send", OperationKind::OneShot),
+                ("closeConnection", OperationKind::OneShot),
+                ("protocol", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_websocket(call);
+    }
+
+    /// Closes a connection the program never received; its own failure is
+    /// not the caller's outcome.
+    /// Closes a connection the program never received. Its defect is a
+    /// cleanup defect, which takes priority over how the acquisition ended
+    /// (spec 15.27, 15.29).
+    fn release(handle: HandleToken, flight: &Flight) -> Option<String> {
+        close(&handle, 1000, "", flight).err()
+    }
+
+    fn connect(input: Value, flight: &Flight) -> Done {
+        let handle = match EXTERNAL.call_blocking("connect", input, flight, false) {
+            Blocking::Success(Value::Handle(handle)) => handle,
+            Blocking::Success(_) => {
+                return Done::Defect(EXTERNAL.message("connect", "result", "expected a ConnectionHandle"))
+            }
+            Blocking::Failure(value) => return Done::Failure("connect", value),
+            Blocking::Cancelled(late) => {
+                // A connection that opened after cancellation is closed.
+                let defects: Vec<String> =
+                    late.into_iter().filter_map(|handle| release(handle, flight)).collect();
+                return if defects.is_empty() { Done::Cancelled } else { Done::Cleanup(defects) };
+            }
+            Blocking::Defect(message) => return Done::Defect(message),
+        };
+        let protocol = EXTERNAL.call_blocking("protocol", Value::Handle(lend(&handle)), flight, false);
+        let done = match protocol {
+            Blocking::Success(Value::String(protocol)) => return Done::Connected(handle, protocol),
+            Blocking::Success(_) => Done::Defect(EXTERNAL.message("protocol", "result", "expected a String")),
+            Blocking::Failure(_) => Done::Defect(EXTERNAL.message(
+                "protocol",
+                "result",
+                "std/websocket::WebSocketClient#protocol declares no typed failure",
+            )),
+            Blocking::Cancelled(_) => Done::Cancelled,
+            Blocking::Defect(message) => Done::Defect(message),
+        };
+        match release(handle, flight) {
+            Some(message) => Done::Cleanup(match done {
+                Done::Defect(original) => vec![message, original],
+                _ => vec![message],
+            }),
+            None => done,
+        }
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let Some((name, arguments)) = captures.split_first() else {
+            return Err(EXTERNAL.defect("call", "input", "expected a function"));
+        };
+        match (native_text(name), arguments) {
+            ("connect", [options]) => {
+                let (url, protocols, capacity) = native_websocket_connect_options(options)?;
+                let input = Value::record([
+                    ("url", Value::String(url)),
+                    ("protocols", Value::Array(protocols.into_iter().map(Value::String).collect())),
+                    ("receiveBuffer", Value::Int(capacity)),
+                ]);
+                spawn_worker(
+                    move |flight| connect(input, flight),
+                    move |done| decode(done, capacity as u64),
+                    waker,
+                )
+            }
+            _ => connection_call(captures, waker),
+        }
+    }

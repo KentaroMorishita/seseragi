@@ -27,12 +27,14 @@ impl Sink {
             inner.end_with(Event::Defect(ProviderError::new(
                 "the provider sent a value beyond the consumer's demand",
             )));
-            self.state.ready.notify_all();
+            drop(inner);
+            self.state.notify();
             return false;
         }
         inner.demand -= 1;
         inner.queue.push_back(Event::Next(value));
-        self.state.ready.notify_all();
+        drop(inner);
+        self.state.notify();
         true
     }
 
@@ -65,7 +67,7 @@ pub enum Event {
 /// What a subscription handler returns after registering with the host.
 pub struct Registration {
     pub(crate) demand: Box<dyn Fn(u64) + Send + Sync>,
-    pub(crate) unsubscribe: Option<Box<dyn FnOnce() + Send>>,
+    pub(crate) unsubscribe: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Registration {
@@ -77,15 +79,20 @@ impl Registration {
     ) -> Self {
         Self {
             demand: Box::new(demand),
-            unsubscribe: Some(Box::new(unsubscribe)),
+            unsubscribe: Mutex::new(Some(Box::new(unsubscribe))),
         }
     }
 }
+
+/// A callback the bridge runs after an event arrives or the subscription
+/// ends, so a consumer can poll instead of blocking.
+pub(crate) type Waker = Arc<dyn Fn() + Send + Sync>;
 
 #[derive(Default)]
 pub(crate) struct SinkState {
     pub(crate) inner: Mutex<SinkInner>,
     pub(crate) ready: Condvar,
+    pub(crate) waker: Mutex<Option<Waker>>,
 }
 
 #[derive(Default)]
@@ -120,7 +127,19 @@ impl SinkState {
             return false;
         }
         inner.end_with(terminal);
-        self.ready.notify_all();
+        drop(inner);
+        self.notify();
         true
+    }
+
+    /// Wakes a blocked [`crate::bridge::Subscription::next`] and runs the
+    /// waker. It is called without the queue's lock held, so the waker may
+    /// poll the subscription.
+    pub(crate) fn notify(&self) {
+        self.ready.notify_all();
+        let waker = self.waker.lock().unwrap().clone();
+        if let Some(waker) = waker {
+            waker();
+        }
     }
 }
