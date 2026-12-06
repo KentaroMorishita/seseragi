@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.95] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/http` (`runtime/ts/src/http-client.ts`) URL parsing, header validation, and header operations: replaced `[...value].findIndex(...)` and token regexes with a 128-byte ASCII token lookup table and `charCodeAt` scans in `validateHeaderNameAndValue`/`customMethod`/`parseUrl`, added a fast path in `uppercasePercentEscapes` for URLs without `%`, avoided re-normalizing and re-freezing already-frozen header entries on every `appendHeader`/`setHeader`/`removeHeader`, and replaced multi-pass `filter`/`map`/`splice` chains with single-pass loops (`231.85 ms -> 150.69 ms`, `-35.0% / 1.54x`).
+
 ## [0.62.94] - 2026-12-07
 
 ### Changed
