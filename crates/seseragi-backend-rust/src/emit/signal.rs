@@ -343,10 +343,14 @@ impl Backend<'_> {
         {
             return Ok(());
         }
+        // A MutableSignal is read as a Signal, as the Signal functions
+        // above read it, so `<$>` and `<*>` take the result of
+        // `signals.make` too.
         let parameters = arguments
             .iter()
             .map(|argument| {
                 local::method_argument_type(argument)
+                    .map(|ty| readable_signal(&ty))
                     .ok_or_else(|| "Rust backend: missing Signal method argument type".into())
             })
             .collect::<Result<Vec<_>>>()?;
@@ -389,5 +393,28 @@ impl Backend<'_> {
         }
         self.capabilities.extend(["signal".into(), "ref".into()]);
         Ok(Some("native_signal_dictionary()".into()))
+    }
+}
+
+/// `MutableSignal<A>` as the readable `Signal<A>` it also is; other types
+/// stay as they are.
+fn readable_signal(ty: &CoreType) -> CoreType {
+    match ty {
+        CoreType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } if canonical == "std/signal::MutableSignal" => CoreType::ExternalNamed {
+            name: "Signal".into(),
+            canonical: "std/signal::Signal".into(),
+            arguments: arguments.clone(),
+        },
+        CoreType::Named { name, arguments } if name == "std/signal::MutableSignal" => {
+            CoreType::Named {
+                name: "std/signal::Signal".into(),
+                arguments: arguments.clone(),
+            }
+        }
+        other => other.clone(),
     }
 }
