@@ -167,15 +167,14 @@ fn native_time_zoned_from_local(local: &V, zone: &V, offset: i64) -> V {
         native_time_epoch_nanoseconds(local) - i128::from(offset) * NATIVE_TIME_NANOS_PER_SECOND;
     let instant = V::adt(
         "std/time::Instant",
-        native_big_int_parse(&nanos.to_string()).payload(),
+        V::BigInt(Shared::new(NativeBigInt::from_i128(nanos))),
     );
     native_time_zoned(&instant, local, offset, zone)
 }
 
 fn native_time_at_zone(instant: &V, zone: &V) -> V {
     let nanos = native_time_instant(instant)
-        .decimal()
-        .parse::<i128>()
+        .to_i128()
         .expect("Instant calendar year is outside the Int range");
     let utc = native_time_local_from_nanoseconds(nanos);
     let year = native_time_zone_year(&utc);
@@ -271,7 +270,7 @@ fn native_time_resolve_local(local: &V, zone: &V) -> V {
                     "transition".into(),
                     V::adt(
                         "std/time::Instant",
-                        native_big_int_parse(&nanos.to_string()).payload(),
+                        V::BigInt(Shared::new(NativeBigInt::from_i128(nanos))),
                     ),
                 ),
                 ("offsetBefore".into(), native_time_offset(before).payload()),

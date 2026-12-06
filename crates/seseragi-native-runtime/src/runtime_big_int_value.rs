@@ -31,6 +31,51 @@ impl NativeBigInt {
         Self::from_limbs(value < 0, vec![magnitude as u32, (magnitude >> 32) as u32])
     }
 
+    fn from_i128(value: i128) -> Self {
+        let magnitude = value.unsigned_abs();
+        let w0 = magnitude as u32;
+        let w1 = (magnitude >> 32) as u32;
+        let w2 = (magnitude >> 64) as u32;
+        let w3 = (magnitude >> 96) as u32;
+        let limbs = if w3 != 0 {
+            vec![w0, w1, w2, w3]
+        } else if w2 != 0 {
+            vec![w0, w1, w2]
+        } else if w1 != 0 {
+            vec![w0, w1]
+        } else {
+            vec![w0]
+        };
+        Self {
+            negative: value < 0,
+            limbs,
+            decimal: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn to_i128(&self) -> Option<i128> {
+        if self.limbs.len() > 4 {
+            return None;
+        }
+        let mut magnitude = 0_u128;
+        for (index, &limb) in self.limbs.iter().enumerate() {
+            magnitude |= u128::from(limb) << (index * 32);
+        }
+        if self.negative {
+            if magnitude == (i128::MAX as u128) + 1 {
+                Some(i128::MIN)
+            } else if magnitude <= i128::MAX as u128 {
+                Some(-(magnitude as i128))
+            } else {
+                None
+            }
+        } else if magnitude <= i128::MAX as u128 {
+            Some(magnitude as i128)
+        } else {
+            None
+        }
+    }
+
     fn is_zero(&self) -> bool {
         self.limbs.len() == 1 && self.limbs[0] == 0
     }
