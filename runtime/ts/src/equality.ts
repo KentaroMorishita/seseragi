@@ -38,12 +38,18 @@ export const charEq = strictEq<string>()
 /** Standard `Eq<Unit>` dictionary. */
 export const unitEq = strictEq<undefined>()
 
+const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
+  "seseragi.runtime.ord.le"
+)
+
 export const intOrd: Ord<number> & Eq<number> = /* @__PURE__ */ Object.freeze({
   ...intEq,
   compare:
     (left: number) =>
     (right: number): Ordering =>
       left < right ? Less : left > right ? Greater : Equal,
+  [ordLessOrEqualSymbol]: (left: number, right: number): boolean =>
+    !(left > right),
 })
 
 export const boolOrd: Ord<boolean> & Eq<boolean> =
@@ -53,6 +59,8 @@ export const boolOrd: Ord<boolean> & Eq<boolean> =
       (left: boolean) =>
       (right: boolean): Ordering =>
         left === right ? Equal : left ? Greater : Less,
+    [ordLessOrEqualSymbol]: (left: boolean, right: boolean): boolean =>
+      !(left > right),
   })
 
 export const charOrd: Ord<string> & Eq<string> = /* @__PURE__ */ Object.freeze({
@@ -61,6 +69,8 @@ export const charOrd: Ord<string> & Eq<string> = /* @__PURE__ */ Object.freeze({
     (left: string) =>
     (right: string): Ordering =>
       intOrd.compare(left.codePointAt(0)!)(right.codePointAt(0)!),
+  [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
+    left.codePointAt(0)! <= right.codePointAt(0)!,
 })
 
 /** Unicode scalar lexicographic comparison, deliberately not UTF-16 code-unit order. */
@@ -97,6 +107,8 @@ export const stringOrd: Ord<string> & Eq<string> =
         const diff = compareStringScalars(left, right)
         return diff < 0 ? Less : diff > 0 ? Greater : Equal
       },
+    [ordLessOrEqualSymbol]: (left: string, right: string): boolean =>
+      compareStringScalars(left, right) <= 0,
   })
 
 export const unitOrd: Ord<undefined> & Eq<undefined> =

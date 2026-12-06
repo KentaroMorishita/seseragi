@@ -1,31 +1,21 @@
 import type { RuntimeDictionary } from "./collection"
-import {
-  boolOrd,
-  charOrd,
-  compareStringScalars,
-  intOrd,
-  stringOrd,
-} from "./equality"
 import type { Ordering } from "./sum"
 
 export type Ord<A> = Readonly<{
   compare: (left: A) => (right: A) => Ordering
 }>
 
+type FastOrd<A> = Ord<A> & {
+  readonly [key: symbol]: ((left: A, right: A) => boolean) | undefined
+}
+
 function resolveLessOrEqual<A>(
   dictionary: Ord<A> | RuntimeDictionary
 ): (left: A, right: A) => boolean {
-  if (dictionary === intOrd || dictionary === boolOrd) {
-    return (left, right) => !((left as number) > (right as number))
-  }
-  if (dictionary === stringOrd) {
-    return (left, right) =>
-      compareStringScalars(left as string, right as string) <= 0
-  }
-  if (dictionary === charOrd) {
-    return (left, right) =>
-      (left as string).codePointAt(0)! <= (right as string).codePointAt(0)!
-  }
+  const fast = (dictionary as FastOrd<A>)[
+    Symbol.for("seseragi.runtime.ord.le")
+  ]
+  if (typeof fast === "function") return fast
   const cmp = (dictionary as Ord<A>).compare
   return (left, right) => cmp(left)(right).tag !== "Greater"
 }

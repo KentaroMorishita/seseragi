@@ -1,10 +1,16 @@
 # Change Log
 
+## [0.62.89] - 2026-12-06
+
+### Fixed
+
+- Native programs can apply the Signal Functor and Applicative (`<$>`, `<*>`) to the `MutableSignal` that `signals.make` returns, as TS does; the Signals that `map` and `apply` read are read as the `Signal` a `MutableSignal` also is, as the Signal functions already did, while the argument of `pure` keeps its type. It stopped the build with `local callable constraint type mismatch`, which broke the Tour lessons `signals-combine` and `signals-handler-boundary` on native.
+
 ## [0.62.88] - 2026-12-06
 
 ### Fixed
 
-- Native programs can apply the Signal Functor and Applicative (`<$>`, `<*>`) to the `MutableSignal` that `signals.make` returns, as TS does; the method check read it as the `Signal` it also is, as the Signal functions already did. It stopped the build with `local callable constraint type mismatch`, which broke the Tour lessons `signals-combine` and `signals-handler-boundary` on native.
+- Removed the value import from `@seseragi/runtime/sequence` to `@seseragi/runtime/equality` by attaching the fast-path `<=` comparator via a shared symbol on the built-in `Ord` dictionaries (`intOrd`, `boolOrd`, `charOrd`, `stringOrd`). This preserves the `stableSort`/`stableSortBy` fast path while allowing production bundles that do not sort (`console`, `reachability`, `web-starter`, `flow-app`) to tree-shake `@seseragi/runtime/sequence` again.
 
 ## [0.62.87] - 2026-12-06
 
