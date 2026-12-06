@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.81] - 2026-12-06
+
+### Fixed
+
+- Reading a field of an opaque struct imported from another module now reports `struct.representation-private`, as constructing or matching it does, instead of saying the record type has no such field. Using an imported opaque newtype's or ADT's constructor still fails to resolve, now with a hint that the constructor is private to its defining module instead of a suggestion to use a similar name (spec 6.4).
+
 ## [0.62.80] - 2026-12-06
 
 ### Documentation
