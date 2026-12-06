@@ -28,14 +28,7 @@ export function fromIterable<C, A>(
   hash: Hash<A> | RuntimeDictionary,
   values: C
 ): Set<A> {
-  let result = empty<A>()
-  let iterator = (iterable as CollectionIterable<C, A>).iterate(values)
-  while (true) {
-    const step = iterator.next()
-    if (step.tag === "Nothing") return result
-    result = insert(eq, hash, step.value[0], result)
-    iterator = step.value[1]
-  }
+  return wrap(maps.fromKeys(iterable, eq, hash, values))
 }
 
 export const contains = <A>(
@@ -110,13 +103,15 @@ export function isSubsetOf<A>(
   superset: Set<A>,
   values: Set<A>
 ): boolean {
-  let iterator = iterate(values)
-  while (true) {
-    const step = iterator.next()
-    if (step.tag === "Nothing") return true
-    if (!contains(eq, hash, step.value[0], superset)) return false
-    iterator = step.value[1]
-  }
+  const valuesMap = values[valuesKey]
+  const supersetMap = superset[valuesKey]
+  const count = maps.size(valuesMap)
+  if (count === 0) return true
+  if (count > maps.size(supersetMap)) return false
+  return maps.everyKey(
+    (key) => maps.containsKey(eq, hash, key, supersetMap),
+    valuesMap
+  )
 }
 
 export const toArray = <A>(values: Set<A>): ReadonlyArray<A> =>

@@ -1,6 +1,17 @@
 import { createEffectExecution, type Effect, type Unit } from "./effect"
 import type { Iterator } from "./iterator"
 
+/** Internal marker for the built-in array Iterable dictionary. */
+export const arrayIterableMarker = Symbol("Seseragi.ArrayIterable")
+
+export function isArrayIterable(dictionary: unknown): boolean {
+  return (
+    typeof dictionary === "object" &&
+    dictionary !== null &&
+    (dictionary as Record<PropertyKey, unknown>)[arrayIterableMarker] === true
+  )
+}
+
 /** Public std/collection size failure shared by concrete sequence operations. */
 export type SizeError = Readonly<{ tag: "NonPositiveSize"; value: number }>
 
