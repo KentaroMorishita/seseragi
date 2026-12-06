@@ -1,0 +1,7 @@
+Just (Just 2, 0)
+Just (Nothing, 1)
+Just (Just 20, 2)
+base:4
+Just 5
+base:4
+Just 5

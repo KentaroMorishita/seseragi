@@ -1,0 +1,30 @@
+// A MaybeT whose base Monad is written as a partly applied constructor with
+// `_` (spec 2.16): StateT<Int, Maybe, _> and Effect<R, E, _>. Its operations,
+// its Functor, and its base's dictionaries read the base as that
+// constructor. TS and native print the same lines.
+import * as mt from "std/transformer/maybe"
+import * as st from "std/transformer/state"
+import * as effects from "std/effect"
+
+fn mark value: Int -> Effect<{ console: Console }, ConsoleError, Int> = do {
+  println ("base:" + show value)
+  effects.succeed value
+}
+
+let nested: mt.MaybeT<st.StateT<Int, Maybe, _>, Int> = mt.fromMaybe (Just 2)
+let missing: mt.MaybeT<st.StateT<Int, Maybe, _>, Int> = mt.fromMaybe Nothing
+let stepped: mt.MaybeT<st.StateT<Int, Maybe, _>, Int> = (\n: Int -> n * 10) <$> nested
+
+let cold: mt.MaybeT<Effect<{ console: Console }, ConsoleError, _>, Int> = mt.lift (mark 4)
+let coldMapped: mt.MaybeT<Effect<{ console: Console }, ConsoleError, _>, Int> =
+  (\n: Int -> n + 1) <$> cold
+
+pub effect fn main = do {
+  println $ show (st.run 0 (mt.run nested))
+  println $ show (st.run 1 (mt.run missing))
+  println $ show (st.run 2 (mt.run stepped))
+  first <- mt.run coldMapped
+  println $ show first
+  second <- mt.run coldMapped
+  println $ show second
+}

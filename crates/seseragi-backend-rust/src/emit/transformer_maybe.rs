@@ -31,6 +31,26 @@ fn apply(constructor: &CoreType, argument: CoreType) -> Result<CoreType> {
     }
 }
 
+/// The base Monad dictionary of a MaybeT operation. Its constraint names the
+/// base constructor, which a written `_` may leave partly applied, as in
+/// `MaybeT<StateT<S, M, _>, A>`; read it as the constructor `StateT<S, M>`,
+/// as the instance evidence already does.
+fn base_evidence(evidence: &[CoreCallEvidence]) -> Vec<CoreCallEvidence> {
+    evidence
+        .iter()
+        .map(|selected| {
+            let mut selected = selected.clone();
+            selected.constraint.arguments = selected
+                .constraint
+                .arguments
+                .iter()
+                .map(local::partly_applied)
+                .collect();
+            selected
+        })
+        .collect()
+}
+
 impl Backend<'_> {
     fn maybe_transformer_type(
         &self,
@@ -142,6 +162,7 @@ impl Backend<'_> {
         if !operation(name) || scope.contains(name) {
             return Ok(None);
         }
+        let evidence = &base_evidence(evidence);
         self.maybe_transformer_type(name, &[], type_ref, evidence, scope)?;
         self.capabilities.insert("maybe-transformer".into());
         Ok(Some(format!(
@@ -195,6 +216,7 @@ impl Backend<'_> {
             }
             _ => return Ok(None),
         };
+        let evidence = &base_evidence(evidence);
         self.maybe_transformer_type(callee, arguments, type_ref, evidence, scope)?;
         self.capabilities.insert("maybe-transformer".into());
         let mut value = format!(

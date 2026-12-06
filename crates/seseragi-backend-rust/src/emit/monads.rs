@@ -265,6 +265,9 @@ impl Backend<'_> {
         let [constructor] = selected.constraint.arguments.as_slice() else {
             return Err("Rust backend: monad dictionary constraint arity mismatch".into());
         };
+        // The constraint names a constructor, which a written `_` may leave
+        // partly applied (`Effect<R, E, _>`).
+        let constructor = &local::partly_applied(constructor);
         if selected.constraint.name != method
             || selected.constraint.trait_identity.as_deref()
                 != Some(format!("std/prelude::{method}").as_str())
@@ -306,10 +309,13 @@ impl Backend<'_> {
             let CoreType::Named { arguments, .. } = applied else {
                 unreachable!()
             };
+            // A transformer's base Monad is a constructor, which a written
+            // `_` may leave partly applied (`MaybeT<Effect<R, E, _>, A>`);
+            // read it as the canonical arguments above do.
             if type_arguments.len() != slots - 1
                 || type_arguments
                     .iter()
-                    .map(|ty| self.local_canonical_type(ty, scope))
+                    .map(|ty| self.local_canonical_type(&local::partly_applied(ty), scope))
                     .collect::<Result<Vec<_>>>()?
                     != arguments[..slots - 1]
                 || evidence_arguments.len() != if kind == 13 { 2 } else { 1 }
@@ -327,7 +333,10 @@ impl Backend<'_> {
                     || child.constraint.trait_identity.as_deref()
                         != Some(format!("std/prelude::{label}").as_str())
                     || child.constraint.arguments.len() != 1
-                    || self.local_canonical_type(&child.constraint.arguments[0], scope)? != *ty
+                    || self.local_canonical_type(
+                        &local::partly_applied(&child.constraint.arguments[0]),
+                        scope,
+                    )? != *ty
                 {
                     return Err("Rust backend: transformer child dictionary mismatch".into());
                 }
