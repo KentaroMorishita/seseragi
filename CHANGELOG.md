@@ -1,10 +1,16 @@
 # Change Log
 
-## [0.62.86] - 2026-12-06
+## [0.62.87] - 2026-12-06
 
 ### Fixed
 
 - A native `MaybeT` whose base Monad is written as a partly applied constructor with `_`, such as `MaybeT<StateT<S, M, _>, A>` or `MaybeT<Effect<R, E, _>, A>`, now builds with `fromMaybe`, `lift`, and `<$>`; the base Monad, Functor, and transformer dictionaries read the base as that constructor, as the type positions already did. These stopped with `unproven local callable type`, while TS ran them.
+
+## [0.62.86] - 2026-12-06
+
+### Changed
+
+- Optimized native runtime `std/time` (`runtime_time.rs`, `runtime_big_int_value.rs`, `runtime_timezones.rs`) date/time parsing, formatting, and `Instant`/`NativeBigInt` conversions: added direct `NativeBigInt::from_i128`/`to_i128` (eliminating string roundtrips), allocation-free internal `LocalDate`/`LocalTime` parsing for `parseLocalDateTime`/`parseOffsetDateTime`, direct ASCII byte parsing for standard dates/times, and single-buffer ASCII formatting via `V::string` without intermediate `format!` or `LocalDateTime` wrappers (`2595.4 ms -> 1196.0 ms`, `-53.9% / 2.17x`).
 
 ## [0.62.85] - 2026-12-06
 
