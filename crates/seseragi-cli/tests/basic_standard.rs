@@ -1856,6 +1856,16 @@ fn transformers_over_partly_applied_bases_match_strict_ts_and_native() {
 }
 
 #[test]
+fn signal_functor_and_applicative_take_mutable_signals_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/signal-functor-mutable.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/signal-functor-mutable.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn basic_reduce_until_keeps_early_stop_empty_saved_generic_and_function_accumulators() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/basic-reduce-until.ssrg"),
