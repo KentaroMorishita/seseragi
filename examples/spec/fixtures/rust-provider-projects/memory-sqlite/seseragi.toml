@@ -1,0 +1,15 @@
+[package]
+name = "acceptance/memory-sqlite-app"
+version = "0.0.0"
+language = ">=0.1.0 <0.2.0"
+
+[run]
+entry = "main"
+target = "process"
+
+[dependencies]
+sqlite = { package = "seseragi/sqlite", path = "../../../packages/sqlite" }
+sqlite-provider = { package = "acceptance/memory-sqlite", path = "vendor/memory-sqlite" }
+
+[providers]
+"seseragi/sqlite::Sqlite" = "acceptance/memory-sqlite#sqlite"

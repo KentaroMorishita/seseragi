@@ -1,0 +1,15 @@
+[package]
+name = "acceptance/memory-postgres-app"
+version = "0.0.0"
+language = ">=0.1.0 <0.2.0"
+
+[run]
+entry = "main"
+target = "process"
+
+[dependencies]
+postgres = { package = "seseragi/postgres", path = "../../../packages/postgres" }
+postgres-provider = { package = "acceptance/memory-postgres", path = "vendor/memory-postgres" }
+
+[providers]
+"seseragi/postgres::Postgres" = "acceptance/memory-postgres#postgres"

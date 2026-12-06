@@ -1,0 +1,134 @@
+import * as console from "std/console"
+import * as effects from "std/effect"
+import * as arrays from "std/array"
+import * as bytes from "std/bytes"
+import * as postgres from "postgres"
+import { Config, DriverError, Query } from "postgres"
+
+struct Person { id: Int, name: String, active: Bool, }
+
+fn person id: Int -> name: String -> active: Bool -> Person = Person {
+  id: id,
+  name: name,
+  active: active,
+}
+
+fn personDecoder -> postgres.Decoder<Person> =
+  person
+  <$> postgres.int "id"
+  <*> postgres.string "name"
+  <*> postgres.bool "active"
+
+struct Item { id: Int, score: Float, payload: bytes.Bytes, }
+
+fn item id: Int -> score: Float -> payload: bytes.Bytes -> Item = Item {
+  id: id,
+  score: score,
+  payload: payload,
+}
+
+fn itemDecoder -> postgres.Decoder<Item> =
+  item
+  <$> postgres.int "id"
+  <*> postgres.float "score"
+  <*> postgres.bytes "payload"
+
+fn consoleError _error: console.ConsoleError -> postgres.Error =
+  postgres.DriverFailure (DriverError {
+    operation: "console",
+    code: "CONSOLE_ERROR",
+    message: "console write failed",
+  })
+
+effect fn say text: String -> Unit with Console fails postgres.Error =
+  console.println text |> effects.mapError consoleError
+
+fn describeError error: postgres.Error -> String =
+  match error {
+    postgres.DriverFailure driver -> `driver:${driver.operation}:${driver.code}`
+    postgres.RowDecodeFailure decode ->
+      match decode {
+        postgres.MissingColumn col -> `decode:missing:${col}`
+        postgres.UnexpectedColumnType col -> `decode:type:${col}`
+        postgres.IntOutsideRange col -> `decode:range:${col}`
+      }
+  }
+
+fn describePerson p: Person -> String =
+  `${show p.id}:${p.name}:${show p.active}`
+
+pub effect fn main -> Unit
+with Console, postgres: postgres.Postgres
+fails postgres.Error = do {
+  pool <- postgres.openPool (Config {
+    connectionString: "postgres://fixture:fixture@127.0.0.1:5432/test",
+    maxConnections: 4,
+  })
+  q1 <- postgres.query pool (Query { text: "select id, name, active from people where id = $1", values: [postgres.intValue 1] }) (personDecoder ())
+  say `q1:${q1.command}:${show q1.rowCount}`
+  match arrays.get 0 q1.rows {
+    Just p -> say `q1-row0:${describePerson p}`
+    Nothing -> say "q1-row0:missing"
+  }
+
+  txOk <- postgres.transaction pool (
+    postgres.transactionQuery
+      (Query { text: "insert into people (name, active) values ($1, $2) returning id, name, active", values: [postgres.textValue "Edsger", postgres.boolValue True] })
+      (personDecoder ())
+  )
+  say `tx-ok:${txOk.command}:${show txOk.rowCount}`
+  match arrays.get 0 txOk.rows {
+    Just p -> say `tx-ok-row0:${describePerson p}`
+    Nothing -> say "tx-ok-row0:missing"
+  }
+
+  txFail <- effects.attempt (postgres.transaction pool (postgres.transactionQuery (Query { text: "select * from missing_relation", values: postgres.emptyValues () }) (personDecoder ())))
+  match txFail {
+    Left err -> say `tx-fail:${describeError err}`
+    Right _ -> say "tx-fail:unexpected-ok"
+  }
+
+  cursor <- postgres.openCursor (Query { text: "select id, name, active from people order by id", values: postgres.emptyValues () }) pool
+  page1 <- postgres.fetch 2 (personDecoder ()) cursor
+  page2 <- postgres.fetch 2 (personDecoder ()) cursor
+  page3 <- postgres.fetch 2 (personDecoder ()) cursor
+  say `cursor-pages:${show (arrays.length page1)}:${show (arrays.length page2)}:${show (arrays.length page3)}`
+  match arrays.get 0 page2 {
+    Just p -> say `cursor-page2-row0:${describePerson p}`
+    Nothing -> say "cursor-page2-row0:missing"
+  }
+  _ <- postgres.closeCursor cursor
+  _ <- postgres.closeCursor cursor
+
+  let sampleBytes = match bytes.fromInts [104, 105] {
+    Right bs -> bs
+    Left _ -> bytes.empty ()
+  }
+  _ <- postgres.query pool (Query { text: "insert into items (id, score, payload, note) values ($1, $2, $3, $4)", values: [postgres.intValue 7, postgres.floatValue 2.5, postgres.bytesValue sampleBytes, postgres.nullValue ()] }) (itemDecoder ())
+  itemsResult <- postgres.query pool (Query { text: "select id, score, payload, note from items", values: postgres.emptyValues () }) (itemDecoder ())
+  match arrays.get 0 itemsResult.rows {
+    Just row -> say `item0:${show row.id}:${show row.score}:${show (bytes.length row.payload)}`
+    Nothing -> say "item0:missing"
+  }
+
+  missingCol <- effects.attempt (postgres.query pool (Query { text: "select id, name, active from people order by id", values: postgres.emptyValues () }) (postgres.string "nonexistent"))
+  match missingCol {
+    Left err -> say `missing-col:${describeError err}`
+    Right _ -> say "missing-col:unexpected-ok"
+  }
+
+  wrongType <- effects.attempt (postgres.query pool (Query { text: "select id, name, active from people order by id", values: postgres.emptyValues () }) (postgres.bool "id"))
+  match wrongType {
+    Left err -> say `wrong-type:${describeError err}`
+    Right _ -> say "wrong-type:unexpected-ok"
+  }
+
+  overflowInt <- effects.attempt (postgres.query pool (Query { text: "select_overflow", values: postgres.emptyValues () }) (postgres.int "id"))
+  match overflowInt {
+    Left err -> say `overflow-int:${describeError err}`
+    Right _ -> say "overflow-int:unexpected-ok"
+  }
+
+  _ <- postgres.closePool pool
+  postgres.closePool pool
+}

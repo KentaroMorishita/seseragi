@@ -233,6 +233,8 @@ pub fn native_contract_artifact(service: &str) -> Option<&'static str> {
         HTTP_SERVER_CONTRACT,
         WEBSOCKET_CLIENT_CONTRACT,
         WEBSOCKET_SERVER_CONTRACT,
+        SQLITE_CONTRACT,
+        POSTGRES_CONTRACT,
     ]
     .into_iter()
     .find(|artifact| {
@@ -292,6 +294,14 @@ pub fn native_process_provider_configuration() -> Result<ProjectProviderConfigur
     configuration.context.defaults.insert(
         "std/clock::Clock".to_owned(),
         "seseragi/runtime-native#clock".to_owned(),
+    );
+    configuration.contracts.push(
+        ProviderContract::from_json(SQLITE_CONTRACT)
+            .map_err(|error| format!("invalid built-in sqlite contract: {error}"))?,
+    );
+    configuration.contracts.push(
+        ProviderContract::from_json(POSTGRES_CONTRACT)
+            .map_err(|error| format!("invalid built-in postgres contract: {error}"))?,
     );
     Ok(configuration)
 }

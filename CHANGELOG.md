@@ -1,10 +1,22 @@
 # Change Log
 
-## [0.62.81] - 2026-12-06
+## [0.62.83] - 2026-12-06
 
 ### Fixed
 
 - Reading a field of an opaque struct imported from another module now reports `struct.representation-private`, as constructing or matching it does, instead of saying the record type has no such field. Using an imported opaque newtype's or ADT's constructor still fails to resolve, now with a hint that the constructor is private to its defining module instead of a suggestion to use a similar name (spec 6.4).
+
+## [0.62.82] - 2026-12-06
+
+### Added
+
+- Added native runtime, Rust backend, and CLI support for the `seseragi/postgres` adapter and external Rust `seseragi/postgres::Postgres` providers (spec 15.57–15.62, 16). Native programs can now open pools (`openPool`, `closePool`), bind values (`textValue`, `intValue`, `floatValue`, `boolValue`, `bytesValue`, `nullValue`, `emptyValues`), decode rows with composable `Decoder`s (`string`, `int`, `float`, `bool`, `bytes`), execute `query`, `transaction` (`transactionQuery`) with automatic rollback on typed failure/defect/cancellation, and pull rows through `openCursor`/`fetch`/`closeCursor` with ordered cursor-before-pool cleanup and `DriverFailure`/`RowDecodeFailure` error mapping.
+
+## [0.62.81] - 2026-12-06
+
+### Added
+
+- Added native runtime, Rust backend, and CLI support for the `seseragi/sqlite` adapter and external Rust `seseragi/sqlite::Sqlite` providers (spec 15.57–15.62, 17). Native programs can now open in-memory and file databases (`openMemory`, `openFile`), bind values (`textValue`, `intValue`, `floatValue`, `boolValue`, `bytesValue`, `nullValue`, `emptyValues`), decode rows with composable `Decoder`s (`string`, `int`, `float`, `bool`, `bytes`), run `query`, `execute`, and `transaction` (`transactionQuery`, `transactionExecute`, `transactionThen`) with automatic rollback on typed failure/defect/cancellation and idempotent scope-exit close, and distinguish `BusyFailure`, `DriverFailure`, `RowDecodeFailure`, and provider-boundary defects.
 
 ## [0.62.80] - 2026-12-06
 
