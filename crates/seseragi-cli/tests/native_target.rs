@@ -695,3 +695,31 @@ fn native_deep_recursion_reports_a_defect_like_the_ts_target() {
         );
     }
 }
+
+#[test]
+fn native_run_starts_a_package_in_its_directory_as_ts_does() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let app = root.join("app");
+    package(&app);
+    fs::write(
+        app.join("src/main.ssrg"),
+        "import * as process from \"std/process\"\nimport * as paths from \"std/path\"\nimport * as effects from \"std/effect\"\npub effect fn main -> Unit with Console, Process fails String = do { here <- process.currentDirectory () |> effects.mapError show; println (paths.render here) |> effects.mapError show }\n",
+    )
+    .unwrap();
+    successful(bounded(cli().arg("lock").arg("update").arg(&app), root));
+    // Both run the package from its parent directory, by a relative path.
+    let run = |native| {
+        let mut command = cli();
+        command.current_dir(root).arg("run").arg("app");
+        if native {
+            command.args(["--target", "native"]);
+        }
+        successful(bounded(&mut command, root))
+    };
+    let ts = run(false);
+    let native = run(true);
+    let expected = format!("{}\n", app.canonicalize().unwrap().display());
+    assert_eq!(String::from_utf8_lossy(&ts.stdout), expected);
+    assert_eq!(String::from_utf8_lossy(&native.stdout), expected);
+}
