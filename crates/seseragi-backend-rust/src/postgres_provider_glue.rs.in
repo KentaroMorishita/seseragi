@@ -1,0 +1,1212 @@
+// External seseragi/postgres::Postgres provider (spec 15.57-15.59, 16).
+mod __ssrg_external_postgres {
+    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
+    use seseragi_native_runtime::{
+        native_postgres_cursor_handle, native_postgres_cursor_id, native_postgres_driver_error,
+        native_postgres_pool_handle, native_postgres_pool_id, native_postgres_transaction_handle,
+        native_postgres_transaction_id, native_postgres_value_bool, native_postgres_value_bytes,
+        native_postgres_value_float, native_postgres_value_int, native_postgres_value_kind,
+        native_postgres_value_null, native_postgres_value_text, native_text,
+        native_use_external_postgres, NativeExit, NativeExternalTask, NativeOutcome,
+        NativePostgresValueKind, NativeWaker, Shared, V,
+    };
+    use seseragi_provider_abi::bridge::lend;
+    use seseragi_provider_abi::{HandleToken, OperationKind, Value};
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Condvar, Mutex};
+
+    static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "seseragi/postgres::Postgres");
+
+    const OPERATIONS: [&str; 10] = [
+        "openPool",
+        "query",
+        "begin",
+        "transactionQuery",
+        "commit",
+        "rollback",
+        "openCursor",
+        "fetch",
+        "closeCursor",
+        "closePool",
+    ];
+
+    #[derive(Clone)]
+    struct DriverErrorData {
+        operation: String,
+        code: String,
+        message: String,
+    }
+
+    #[derive(Clone)]
+    enum CloseOutcome {
+        Unit,
+        Failure(DriverErrorData),
+        Cleanup(Vec<String>),
+    }
+
+    impl CloseOutcome {
+        fn into_done(self) -> Done {
+            match self {
+                Self::Unit => Done::Unit,
+                Self::Failure(error) => Done::Failure(error),
+                Self::Cleanup(defects) => Done::Cleanup(defects),
+            }
+        }
+    }
+
+    #[derive(Clone)]
+    enum TxOutcome {
+        Unit,
+        Failure(DriverErrorData),
+        Cancelled,
+        Defect(String),
+    }
+
+    impl TxOutcome {
+        fn into_done(self) -> Done {
+            match self {
+                Self::Unit => Done::Unit,
+                Self::Failure(error) => Done::Failure(error),
+                Self::Cancelled => Done::Cancelled,
+                Self::Defect(message) => Done::Defect(message),
+            }
+        }
+    }
+
+    type CloseWaiter = Arc<(Mutex<Option<CloseOutcome>>, Condvar)>;
+    type TxWaiter = Arc<(Mutex<Option<TxOutcome>>, Condvar)>;
+
+    struct PoolEntry {
+        handle: Option<HandleToken>,
+        transactions: Vec<u64>,
+        cursors: Vec<u64>,
+        closed: bool,
+        closing: Option<CloseWaiter>,
+        close_result: Option<CloseOutcome>,
+    }
+
+    struct TransactionEntry {
+        handle: Option<HandleToken>,
+        pool_id: u64,
+        commit_waiter: Option<TxWaiter>,
+        rollback_waiter: Option<TxWaiter>,
+    }
+
+    struct CursorEntry {
+        handle: Option<HandleToken>,
+        pool_id: u64,
+        closed: bool,
+        closing: Option<CloseWaiter>,
+        close_result: Option<CloseOutcome>,
+    }
+
+    struct PostgresHandles {
+        next_pool_id: u64,
+        next_tx_id: u64,
+        next_cursor_id: u64,
+        pools: BTreeMap<u64, PoolEntry>,
+        transactions: BTreeMap<u64, TransactionEntry>,
+        cursors: BTreeMap<u64, CursorEntry>,
+    }
+
+    impl PostgresHandles {
+        const fn new() -> Self {
+            Self {
+                next_pool_id: 1,
+                next_tx_id: 1,
+                next_cursor_id: 1,
+                pools: BTreeMap::new(),
+                transactions: BTreeMap::new(),
+                cursors: BTreeMap::new(),
+            }
+        }
+    }
+
+    static HANDLES: Mutex<PostgresHandles> = Mutex::new(PostgresHandles::new());
+
+    pub fn register() {
+        EXTERNAL.register(
+            __SSRG_CRATE__::__SSRG_EXPORT__,
+            &[
+                ("openPool", OperationKind::Resource),
+                ("query", OperationKind::OneShot),
+                ("begin", OperationKind::Resource),
+                ("transactionQuery", OperationKind::OneShot),
+                ("commit", OperationKind::OneShot),
+                ("rollback", OperationKind::OneShot),
+                ("openCursor", OperationKind::Resource),
+                ("fetch", OperationKind::OneShot),
+                ("closeCursor", OperationKind::OneShot),
+                ("closePool", OperationKind::OneShot),
+            ],
+            &[__SSRG_USED__],
+        );
+        native_use_external_postgres(call);
+    }
+
+    enum PgCell {
+        Text(String),
+        Int(i64),
+        Float(f64),
+        Bool(bool),
+        Bytes(Vec<u8>),
+        Null,
+    }
+
+    enum Done {
+        Pool(u64),
+        Transaction(u64),
+        Cursor(u64),
+        QueryResult {
+            rows: Vec<BTreeMap<String, PgCell>>,
+            row_count: i64,
+            command: String,
+        },
+        Rows(Vec<BTreeMap<String, PgCell>>),
+        Unit,
+        Failure(DriverErrorData),
+        Cancelled,
+        Defect(String),
+        Cleanup(Vec<String>),
+    }
+
+    fn invalid(operation: &str, expected: &str) -> Done {
+        Done::Defect(EXTERNAL.message(operation, "result", format!("expected {expected}")))
+    }
+
+    fn decode_error(operation: &'static str, value: Value) -> Done {
+        if let Value::Variant { tag, value } = value {
+            if tag == "QueryFailed" {
+                if let Value::Record(mut fields) = *value {
+                    if fields.len() == 3 {
+                        if let (
+                            Some(Value::String(failed_op)),
+                            Some(Value::String(code)),
+                            Some(Value::String(message)),
+                        ) = (
+                            fields.remove("operation"),
+                            fields.remove("code"),
+                            fields.remove("message"),
+                        ) {
+                            if OPERATIONS.contains(&failed_op.as_str()) {
+                                return Done::Failure(DriverErrorData {
+                                    operation: failed_op,
+                                    code,
+                                    message,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Done::Defect(EXTERNAL.message(operation, "result", "invalid PostgreSQL Error"))
+    }
+
+    fn release(handle: HandleToken, operation: &'static str, flight: &Flight) -> Option<String> {
+        match EXTERNAL.call_blocking(operation, Value::Handle(lend(&handle)), flight, true) {
+            Blocking::Success(Value::Unit) => None,
+            Blocking::Success(_) => Some(EXTERNAL.message(operation, "result", "expected Unit")),
+            Blocking::Failure(value) => match decode_error(operation, value) {
+                Done::Failure(error) => {
+                    Some(format!("PostgreSQL cleanup failed: {}", error.message))
+                }
+                Done::Defect(message) => Some(message),
+                _ => Some(EXTERNAL.message(operation, "result", "invalid PostgreSQL Error")),
+            },
+            Blocking::Cancelled(_) => {
+                Some(EXTERNAL.message(operation, "result", "cleanup was cancelled"))
+            }
+            Blocking::Defect(message) => Some(message),
+        }
+    }
+
+    fn step(
+        operation: &'static str,
+        input: Value,
+        flight: &Flight,
+        release_op: Option<&'static str>,
+    ) -> Result<Value, Done> {
+        match EXTERNAL.call_blocking(operation, input, flight, false) {
+            Blocking::Success(value) => Ok(value),
+            Blocking::Failure(value) => Err(decode_error(operation, value)),
+            Blocking::Cancelled(late) => {
+                if let Some(release_op) = release_op {
+                    let defects: Vec<String> = late
+                        .into_iter()
+                        .filter_map(|handle| release(handle, release_op, flight))
+                        .collect();
+                    Err(if defects.is_empty() {
+                        Done::Cancelled
+                    } else {
+                        Done::Cleanup(defects)
+                    })
+                } else {
+                    Err(Done::Cancelled)
+                }
+            }
+            Blocking::Defect(message) => Err(Done::Defect(message)),
+        }
+    }
+
+    fn decode_row_list(
+        operation: &'static str,
+        raw_rows: Vec<Value>,
+    ) -> Result<Vec<BTreeMap<String, PgCell>>, Done> {
+        let mut rows = Vec::with_capacity(raw_rows.len());
+        for raw_row in raw_rows {
+            let Value::Record(raw_fields) = raw_row else {
+                return Err(invalid(operation, "a Row record"));
+            };
+            let mut row = BTreeMap::new();
+            for (column, cell) in raw_fields {
+                let decoded = match cell {
+                    Value::Unit => PgCell::Null,
+                    Value::String(text) => PgCell::Text(text),
+                    Value::Bool(flag) => PgCell::Bool(flag),
+                    Value::Int(number) => {
+                        if Value::int(number).is_err() {
+                            return Err(invalid(operation, "a safe integer PostgreSQL cell"));
+                        }
+                        PgCell::Int(number)
+                    }
+                    Value::Float(number) if number.is_finite() => PgCell::Float(number),
+                    Value::Bytes(bytes) => PgCell::Bytes(bytes),
+                    _ => return Err(invalid(operation, "a valid PostgreSQL cell value")),
+                };
+                row.insert(column, decoded);
+            }
+            rows.push(row);
+        }
+        Ok(rows)
+    }
+
+    fn decode_query_result(operation: &'static str, value: Value) -> Done {
+        let Value::Record(mut fields) = value else {
+            return invalid(operation, "a RawQueryResult record");
+        };
+        if fields.len() != 3 {
+            return invalid(operation, "a RawQueryResult record");
+        }
+        let Some(Value::Array(raw_rows)) = fields.remove("rows") else {
+            return invalid(operation, "RawQueryResult.rows array");
+        };
+        let Some(row_count) = fields.remove("rowCount").and_then(|v| v.as_int()) else {
+            return invalid(operation, "safe integer RawQueryResult.rowCount");
+        };
+        if row_count < 0 {
+            return invalid(operation, "non-negative RawQueryResult.rowCount");
+        }
+        let Some(Value::String(command)) = fields.remove("command") else {
+            return invalid(operation, "RawQueryResult.command string");
+        };
+        match decode_row_list(operation, raw_rows) {
+            Ok(rows) => Done::QueryResult {
+                rows,
+                row_count,
+                command,
+            },
+            Err(done) => done,
+        }
+    }
+
+    fn decode_fetch_rows(operation: &'static str, limit: i64, value: Value) -> Done {
+        let Value::Array(raw_rows) = value else {
+            return invalid(operation, "a Row array");
+        };
+        if raw_rows.len() as i64 > limit {
+            return invalid(operation, "at most limit rows");
+        }
+        match decode_row_list(operation, raw_rows) {
+            Ok(rows) => Done::Rows(rows),
+            Err(done) => done,
+        }
+    }
+
+    fn encode_query(query: &V) -> Result<Value, String> {
+        let V::Record(fields) = query else {
+            return Err("PostgreSQL query is invalid".into());
+        };
+        let fields = fields.get();
+        let Some(text) = fields.get("text") else {
+            return Err("PostgreSQL query is missing text".into());
+        };
+        let text = native_text(text);
+        if text.is_empty() {
+            return Err("PostgreSQL query text must not be empty".into());
+        }
+        let Some(V::Array(values)) = fields.get("values") else {
+            return Err("PostgreSQL query is missing values".into());
+        };
+        let mut encoded = Vec::with_capacity(values.get().len());
+        for value in values.get().iter() {
+            let cell = match native_postgres_value_kind(value) {
+                Some(NativePostgresValueKind::Text(text)) => Value::String(text.to_owned()),
+                Some(NativePostgresValueKind::Int(number)) => Value::int(number)
+                    .map_err(|_| "PostgreSQL bind Int is outside safe integer range".to_owned())?,
+                Some(NativePostgresValueKind::Float(number)) if number.is_finite() => {
+                    Value::Float(number)
+                }
+                Some(NativePostgresValueKind::Bool(flag)) => Value::Bool(flag),
+                Some(NativePostgresValueKind::Bytes(bytes)) => Value::Bytes(bytes),
+                Some(NativePostgresValueKind::Null) => Value::Unit,
+                _ => return Err("PostgreSQL bind value is invalid".into()),
+            };
+            encoded.push(cell);
+        }
+        Ok(Value::record([
+            ("text", Value::String(text.to_owned())),
+            ("values", Value::Array(encoded)),
+        ]))
+    }
+
+    fn lend_pool(pool_id: u64) -> Result<HandleToken, String> {
+        let handles = HANDLES.lock().unwrap();
+        let Some(entry) = handles.pools.get(&pool_id) else {
+            return Err(if pool_id > 0 && pool_id < handles.next_pool_id {
+                "PostgreSQL pool resource is closed".into()
+            } else {
+                "PostgreSQL pool is not owned".into()
+            });
+        };
+        if entry.closed || entry.closing.is_some() {
+            return Err("PostgreSQL pool resource is closed".into());
+        }
+        entry
+            .handle
+            .as_ref()
+            .map(lend)
+            .ok_or_else(|| "PostgreSQL pool resource is closed".into())
+    }
+
+    fn lend_transaction(tx_id: u64) -> Result<HandleToken, String> {
+        let handles = HANDLES.lock().unwrap();
+        let Some(entry) = handles.transactions.get(&tx_id) else {
+            return Err("PostgreSQL transaction resource is closed".into());
+        };
+        if entry.commit_waiter.is_some() || entry.rollback_waiter.is_some() {
+            return Err("PostgreSQL transaction resource is closed".into());
+        }
+        if handles
+            .pools
+            .get(&entry.pool_id)
+            .is_some_and(|pool| pool.closed || pool.closing.is_some())
+        {
+            return Err("PostgreSQL pool resource is closed".into());
+        }
+        entry
+            .handle
+            .as_ref()
+            .map(lend)
+            .ok_or_else(|| "PostgreSQL transaction resource is closed".into())
+    }
+
+    fn lend_cursor(cursor_id: u64) -> Result<HandleToken, String> {
+        let handles = HANDLES.lock().unwrap();
+        let Some(entry) = handles.cursors.get(&cursor_id) else {
+            return Err(if cursor_id > 0 && cursor_id < handles.next_cursor_id {
+                "PostgreSQL cursor resource is closed".into()
+            } else {
+                "PostgreSQL cursor is not owned".into()
+            });
+        };
+        if entry.closed || entry.closing.is_some() {
+            return Err("PostgreSQL cursor resource is closed".into());
+        }
+        if handles
+            .pools
+            .get(&entry.pool_id)
+            .is_some_and(|pool| pool.closed || pool.closing.is_some())
+        {
+            return Err("PostgreSQL pool resource is closed".into());
+        }
+        entry
+            .handle
+            .as_ref()
+            .map(lend)
+            .ok_or_else(|| "PostgreSQL cursor resource is closed".into())
+    }
+
+    fn wait_tx(waiter: &TxWaiter) -> TxOutcome {
+        let (lock, condvar) = &**waiter;
+        let mut guard = lock.lock().unwrap();
+        while guard.is_none() {
+            guard = condvar.wait(guard).unwrap();
+        }
+        guard.clone().unwrap()
+    }
+
+    fn notify_tx(waiter: &TxWaiter, outcome: TxOutcome) {
+        let (lock, condvar) = &**waiter;
+        *lock.lock().unwrap() = Some(outcome);
+        condvar.notify_all();
+    }
+
+    fn wait_close(waiter: &CloseWaiter) -> CloseOutcome {
+        let (lock, condvar) = &**waiter;
+        let mut guard = lock.lock().unwrap();
+        while guard.is_none() {
+            guard = condvar.wait(guard).unwrap();
+        }
+        guard.clone().unwrap()
+    }
+
+    fn notify_close(waiter: &CloseWaiter, outcome: CloseOutcome) {
+        let (lock, condvar) = &**waiter;
+        *lock.lock().unwrap() = Some(outcome);
+        condvar.notify_all();
+    }
+
+    fn run_transaction_end(tx_id: u64, operation: &'static str, flight: &Flight) -> Done {
+        enum TxAction {
+            AlreadyDone,
+            Wait(TxWaiter),
+            Perform {
+                waiter: TxWaiter,
+                await_commit: Option<TxWaiter>,
+                token: HandleToken,
+            },
+        }
+
+        let action = {
+            let mut handles = HANDLES.lock().unwrap();
+            let Some(entry) = handles.transactions.get_mut(&tx_id) else {
+                return Done::Unit;
+            };
+            if operation == "commit" {
+                if let Some(waiter) = &entry.rollback_waiter {
+                    TxAction::Wait(Arc::clone(waiter))
+                } else if let Some(waiter) = &entry.commit_waiter {
+                    TxAction::Wait(Arc::clone(waiter))
+                } else if let Some(handle) = entry.handle.as_ref() {
+                    let waiter: TxWaiter = Arc::new((Mutex::new(None), Condvar::new()));
+                    entry.commit_waiter = Some(Arc::clone(&waiter));
+                    TxAction::Perform {
+                        waiter,
+                        await_commit: None,
+                        token: lend(handle),
+                    }
+                } else {
+                    TxAction::AlreadyDone
+                }
+            } else if let Some(waiter) = &entry.rollback_waiter {
+                TxAction::Wait(Arc::clone(waiter))
+            } else if let Some(handle) = entry.handle.as_ref() {
+                let waiter: TxWaiter = Arc::new((Mutex::new(None), Condvar::new()));
+                let await_commit = entry.commit_waiter.as_ref().map(Arc::clone);
+                entry.rollback_waiter = Some(Arc::clone(&waiter));
+                TxAction::Perform {
+                    waiter,
+                    await_commit,
+                    token: lend(handle),
+                }
+            } else {
+                TxAction::AlreadyDone
+            }
+        };
+
+        let (waiter, await_commit, token) = match action {
+            TxAction::AlreadyDone => return Done::Unit,
+            TxAction::Wait(waiter) => return wait_tx(&waiter).into_done(),
+            TxAction::Perform {
+                waiter,
+                await_commit,
+                token,
+            } => (waiter, await_commit, token),
+        };
+
+        if let Some(commit_waiter) = await_commit {
+            if matches!(wait_tx(&commit_waiter), TxOutcome::Unit) {
+                notify_tx(&waiter, TxOutcome::Unit);
+                return Done::Unit;
+            }
+        }
+
+        let outcome = match EXTERNAL.call_blocking(operation, Value::Handle(token), flight, true) {
+            Blocking::Success(Value::Unit) => {
+                let mut handles = HANDLES.lock().unwrap();
+                if let Some(entry) = handles.transactions.remove(&tx_id) {
+                    if let Some(pool) = handles.pools.get_mut(&entry.pool_id) {
+                        pool.transactions.retain(|id| *id != tx_id);
+                    }
+                }
+                TxOutcome::Unit
+            }
+            Blocking::Success(_) => {
+                TxOutcome::Defect(EXTERNAL.message(operation, "result", "expected Unit"))
+            }
+            Blocking::Failure(value) => match decode_error(operation, value) {
+                Done::Failure(error) => TxOutcome::Failure(error),
+                Done::Defect(message) => TxOutcome::Defect(message),
+                _ => TxOutcome::Defect(EXTERNAL.message(
+                    operation,
+                    "result",
+                    "invalid PostgreSQL Error",
+                )),
+            },
+            Blocking::Cancelled(_) => TxOutcome::Cancelled,
+            Blocking::Defect(message) => TxOutcome::Defect(message),
+        };
+        notify_tx(&waiter, outcome.clone());
+        outcome.into_done()
+    }
+
+    fn run_close_cursor(cursor_id: u64, reclaim_on_failure: bool, flight: &Flight) -> Done {
+        enum CloseAction {
+            AlreadyDone(CloseOutcome),
+            Wait(CloseWaiter),
+            Perform {
+                waiter: CloseWaiter,
+                token: Option<HandleToken>,
+            },
+        }
+
+        let action = {
+            let mut handles = HANDLES.lock().unwrap();
+            let Some(entry) = handles.cursors.get_mut(&cursor_id) else {
+                if cursor_id > 0 && cursor_id < handles.next_cursor_id {
+                    return Done::Unit;
+                }
+                return Done::Defect(EXTERNAL.message(
+                    "closeCursor",
+                    "input",
+                    "PostgreSQL cursor is not owned",
+                ));
+            };
+            if entry.closed {
+                let outcome = entry.close_result.clone().unwrap_or(CloseOutcome::Unit);
+                if reclaim_on_failure || matches!(outcome, CloseOutcome::Unit) {
+                    if let Some(removed) = handles.cursors.remove(&cursor_id) {
+                        if let Some(pool) = handles.pools.get_mut(&removed.pool_id) {
+                            pool.cursors.retain(|id| *id != cursor_id);
+                        }
+                    }
+                }
+                CloseAction::AlreadyDone(outcome)
+            } else if let Some(waiter) = &entry.closing {
+                CloseAction::Wait(Arc::clone(waiter))
+            } else {
+                let waiter: CloseWaiter = Arc::new((Mutex::new(None), Condvar::new()));
+                entry.closing = Some(Arc::clone(&waiter));
+                CloseAction::Perform {
+                    waiter,
+                    token: entry.handle.as_ref().map(lend),
+                }
+            }
+        };
+
+        let (waiter, token) = match action {
+            CloseAction::AlreadyDone(outcome) => return outcome.into_done(),
+            CloseAction::Wait(waiter) => {
+                let outcome = wait_close(&waiter);
+                if reclaim_on_failure {
+                    let mut handles = HANDLES.lock().unwrap();
+                    if handles.cursors.get(&cursor_id).is_some_and(|e| e.closed) {
+                        if let Some(removed) = handles.cursors.remove(&cursor_id) {
+                            if let Some(pool) = handles.pools.get_mut(&removed.pool_id) {
+                                pool.cursors.retain(|id| *id != cursor_id);
+                            }
+                        }
+                    }
+                }
+                return outcome.into_done();
+            }
+            CloseAction::Perform { waiter, token } => (waiter, token),
+        };
+
+        let outcome = if let Some(token) = token {
+            match EXTERNAL.call_blocking("closeCursor", Value::Handle(token), flight, true) {
+                Blocking::Success(Value::Unit) => CloseOutcome::Unit,
+                Blocking::Success(_) => {
+                    CloseOutcome::Cleanup(vec![EXTERNAL.message("closeCursor", "result", "expected Unit")])
+                }
+                Blocking::Failure(value) => match decode_error("closeCursor", value) {
+                    Done::Failure(error) => CloseOutcome::Failure(error),
+                    Done::Defect(message) => CloseOutcome::Cleanup(vec![message]),
+                    _ => CloseOutcome::Cleanup(vec![EXTERNAL.message(
+                        "closeCursor",
+                        "result",
+                        "invalid PostgreSQL Error",
+                    )]),
+                },
+                Blocking::Cancelled(_) => CloseOutcome::Unit,
+                Blocking::Defect(message) => CloseOutcome::Cleanup(vec![message]),
+            }
+        } else {
+            CloseOutcome::Unit
+        };
+
+        {
+            let mut handles = HANDLES.lock().unwrap();
+            if reclaim_on_failure || matches!(outcome, CloseOutcome::Unit) {
+                if let Some(removed) = handles.cursors.remove(&cursor_id) {
+                    if let Some(pool) = handles.pools.get_mut(&removed.pool_id) {
+                        pool.cursors.retain(|id| *id != cursor_id);
+                    }
+                }
+            } else if let Some(entry) = handles.cursors.get_mut(&cursor_id) {
+                entry.closed = true;
+                entry.closing = None;
+                entry.handle = None;
+                entry.close_result = Some(outcome.clone());
+            }
+        }
+        notify_close(&waiter, outcome.clone());
+        outcome.into_done()
+    }
+
+    fn run_close_pool(pool_id: u64, reclaim_on_failure: bool, flight: &Flight) -> Done {
+        enum CloseAction {
+            AlreadyDone(CloseOutcome),
+            Wait(CloseWaiter),
+            Perform {
+                waiter: CloseWaiter,
+                cursors: Vec<u64>,
+                transactions: Vec<u64>,
+                pool_token: Option<HandleToken>,
+            },
+        }
+
+        let action = {
+            let mut handles = HANDLES.lock().unwrap();
+            let Some(entry) = handles.pools.get_mut(&pool_id) else {
+                if pool_id > 0 && pool_id < handles.next_pool_id {
+                    return Done::Unit;
+                }
+                return Done::Defect(EXTERNAL.message(
+                    "closePool",
+                    "input",
+                    "PostgreSQL pool is not owned",
+                ));
+            };
+            if entry.closed {
+                let outcome = entry.close_result.clone().unwrap_or(CloseOutcome::Unit);
+                if reclaim_on_failure || matches!(outcome, CloseOutcome::Unit) {
+                    handles.pools.remove(&pool_id);
+                }
+                CloseAction::AlreadyDone(outcome)
+            } else if let Some(waiter) = &entry.closing {
+                CloseAction::Wait(Arc::clone(waiter))
+            } else {
+                let waiter: CloseWaiter = Arc::new((Mutex::new(None), Condvar::new()));
+                entry.closing = Some(Arc::clone(&waiter));
+                CloseAction::Perform {
+                    waiter,
+                    cursors: entry.cursors.clone(),
+                    transactions: entry.transactions.clone(),
+                    pool_token: entry.handle.as_ref().map(lend),
+                }
+            }
+        };
+
+        let (waiter, cursors, transactions, pool_token) = match action {
+            CloseAction::AlreadyDone(outcome) => return outcome.into_done(),
+            CloseAction::Wait(waiter) => {
+                let outcome = wait_close(&waiter);
+                if reclaim_on_failure {
+                    let mut handles = HANDLES.lock().unwrap();
+                    if handles.pools.get(&pool_id).is_some_and(|e| e.closed) {
+                        handles.pools.remove(&pool_id);
+                    }
+                }
+                return outcome.into_done();
+            }
+            CloseAction::Perform {
+                waiter,
+                cursors,
+                transactions,
+                pool_token,
+            } => (waiter, cursors, transactions, pool_token),
+        };
+
+        let mut first_failure: Option<DriverErrorData> = None;
+        let mut cleanup_defects: Vec<String> = Vec::new();
+
+        // Close cursors and roll back transactions before ending the pool (spec 16.4, 16.5).
+        for cursor_id in cursors.iter().rev().copied() {
+            match run_close_cursor(cursor_id, true, flight) {
+                Done::Unit => {}
+                Done::Failure(error) => {
+                    if first_failure.is_none() {
+                        first_failure = Some(error);
+                    }
+                }
+                Done::Defect(message) => cleanup_defects.push(message),
+                Done::Cleanup(mut defects) => cleanup_defects.append(&mut defects),
+                _ => {}
+            }
+        }
+        for tx_id in transactions.iter().rev().copied() {
+            match run_transaction_end(tx_id, "rollback", flight) {
+                Done::Unit => {}
+                Done::Failure(error) => {
+                    if first_failure.is_none() {
+                        first_failure = Some(error);
+                    }
+                }
+                Done::Defect(message) => cleanup_defects.push(message),
+                Done::Cleanup(mut defects) => cleanup_defects.append(&mut defects),
+                _ => {}
+            }
+        }
+        let pool_done = if let Some(token) = pool_token {
+            match EXTERNAL.call_blocking("closePool", Value::Handle(token), flight, true) {
+                Blocking::Success(Value::Unit) => Done::Unit,
+                Blocking::Success(_) => invalid("closePool", "Unit"),
+                Blocking::Failure(value) => decode_error("closePool", value),
+                Blocking::Cancelled(_) => Done::Cancelled,
+                Blocking::Defect(message) => Done::Defect(message),
+            }
+        } else {
+            Done::Unit
+        };
+        let outcome = match pool_done {
+            Done::Defect(message) => {
+                cleanup_defects.push(message);
+                CloseOutcome::Cleanup(cleanup_defects)
+            }
+            Done::Failure(error) => {
+                if !cleanup_defects.is_empty() {
+                    CloseOutcome::Cleanup(cleanup_defects)
+                } else {
+                    CloseOutcome::Failure(first_failure.unwrap_or(error))
+                }
+            }
+            _ => {
+                if !cleanup_defects.is_empty() {
+                    CloseOutcome::Cleanup(cleanup_defects)
+                } else if let Some(error) = first_failure {
+                    CloseOutcome::Failure(error)
+                } else {
+                    CloseOutcome::Unit
+                }
+            }
+        };
+        {
+            let mut handles = HANDLES.lock().unwrap();
+            for cursor_id in cursors {
+                handles.cursors.remove(&cursor_id);
+            }
+            for tx_id in transactions {
+                handles.transactions.remove(&tx_id);
+            }
+            if reclaim_on_failure || matches!(outcome, CloseOutcome::Unit) {
+                handles.pools.remove(&pool_id);
+            } else if let Some(entry) = handles.pools.get_mut(&pool_id) {
+                entry.closed = true;
+                entry.closing = None;
+                entry.handle = None;
+                entry.cursors.clear();
+                entry.transactions.clear();
+                entry.close_result = Some(outcome.clone());
+            }
+        }
+        notify_close(&waiter, outcome.clone());
+        outcome.into_done()
+    }
+
+    fn encode_rows_to_v(rows: Vec<BTreeMap<String, PgCell>>) -> V {
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let mut fields = BTreeMap::new();
+            for (column, cell) in row {
+                let value = match cell {
+                    PgCell::Text(text) => native_postgres_value_text(text),
+                    PgCell::Int(number) => native_postgres_value_int(number),
+                    PgCell::Float(number) => native_postgres_value_float(number),
+                    PgCell::Bool(flag) => native_postgres_value_bool(flag),
+                    PgCell::Bytes(bytes) => native_postgres_value_bytes(bytes),
+                    PgCell::Null => native_postgres_value_null(),
+                };
+                fields.insert(column, value);
+            }
+            out.push(V::Record(Shared::new(fields)));
+        }
+        V::Array(Shared::new(out))
+    }
+
+    fn finish(tag_id: i64, done: Done) -> NativeOutcome {
+        match done {
+            Done::Pool(id) => Ok(native_postgres_pool_handle(id)),
+            Done::Transaction(id) => Ok(native_postgres_transaction_handle(id)),
+            Done::Cursor(id) => Ok(native_postgres_cursor_handle(id)),
+            Done::QueryResult {
+                rows,
+                row_count,
+                command,
+            } => Ok(V::Record(Shared::new(BTreeMap::from([
+                ("rows".into(), encode_rows_to_v(rows)),
+                ("rowCount".into(), V::Int(row_count)),
+                ("command".into(), V::text(&command)),
+            ])))),
+            Done::Rows(rows) => Ok(encode_rows_to_v(rows)),
+            Done::Unit => Ok(V::Unit),
+            Done::Failure(error) => Err(NativeExit::failure(native_postgres_driver_error(
+                tag_id,
+                &error.operation,
+                &error.code,
+                &error.message,
+            ))),
+            Done::Cancelled => Err(NativeExit::Cancelled),
+            Done::Defect(message) => Err(NativeExit::defects(vec![message.into()])),
+            Done::Cleanup(defects) => Err(NativeExit::defects(
+                defects.into_iter().map(Into::into).collect(),
+            )),
+        }
+    }
+
+    fn call(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let [name, V::Int(tag_id), arguments @ ..] = captures else {
+            return Err(EXTERNAL.defect("call", "input", "expected an operation and tag id"));
+        };
+        let tag_id = *tag_id;
+        match (native_text(name), arguments) {
+            ("openPool", [V::Record(config)]) => {
+                let fields = config.get();
+                let connection_string = fields
+                    .get("connectionString")
+                    .map(native_text)
+                    .unwrap_or_default()
+                    .to_owned();
+                let max_connections = match fields.get("maxConnections") {
+                    Some(V::Int(n)) if (1..=0x7fff_ffff).contains(n) => *n,
+                    _ => {
+                        return Err(EXTERNAL.defect(
+                            "openPool",
+                            "input",
+                            "PostgreSQL pool configuration is invalid",
+                        ))
+                    }
+                };
+                if connection_string.is_empty() {
+                    return Err(EXTERNAL.defect(
+                        "openPool",
+                        "input",
+                        "PostgreSQL pool configuration is invalid",
+                    ));
+                }
+                let input = Value::record([
+                    ("connectionString", Value::String(connection_string)),
+                    ("maxConnections", Value::Int(max_connections)),
+                ]);
+                spawn_worker(
+                    move |flight| match step("openPool", input, flight, Some("closePool")) {
+                        Ok(Value::Handle(token)) => {
+                            let mut handles = HANDLES.lock().unwrap();
+                            let id = handles.next_pool_id;
+                            handles.next_pool_id += 1;
+                            handles.pools.insert(
+                                id,
+                                PoolEntry {
+                                    handle: Some(token),
+                                    transactions: Vec::new(),
+                                    cursors: Vec::new(),
+                                    closed: false,
+                                    closing: None,
+                                    close_result: None,
+                                },
+                            );
+                            Done::Pool(id)
+                        }
+                        Ok(_) => invalid("openPool", "a Pool handle"),
+                        Err(done) => done,
+                    },
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("query", [pool, query]) => {
+                let pool_id = native_postgres_pool_id(pool).ok_or_else(|| {
+                    EXTERNAL.defect("query", "input", "PostgreSQL pool is not owned")
+                })?;
+                let encoded_query = encode_query(query)
+                    .map_err(|message| EXTERNAL.defect("query", "input", message))?;
+                spawn_worker(
+                    move |flight| {
+                        let token = match lend_pool(pool_id) {
+                            Ok(token) => token,
+                            Err(message) => {
+                                return Done::Defect(EXTERNAL.message("query", "input", message))
+                            }
+                        };
+                        let input = Value::record([
+                            ("pool", Value::Handle(token)),
+                            ("query", encoded_query),
+                        ]);
+                        match step("query", input, flight, None) {
+                            Ok(value) => decode_query_result("query", value),
+                            Err(done) => done,
+                        }
+                    },
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("begin", [pool]) => {
+                let pool_id = native_postgres_pool_id(pool).ok_or_else(|| {
+                    EXTERNAL.defect("begin", "input", "PostgreSQL pool is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| {
+                        let token = match lend_pool(pool_id) {
+                            Ok(token) => token,
+                            Err(message) => {
+                                return Done::Defect(EXTERNAL.message("begin", "input", message))
+                            }
+                        };
+                        match step("begin", Value::Handle(token), flight, Some("rollback")) {
+                            Ok(Value::Handle(tx_token)) => {
+                                let mut handles = HANDLES.lock().unwrap();
+                                let pool_open = handles
+                                    .pools
+                                    .get(&pool_id)
+                                    .is_some_and(|p| !p.closed && p.closing.is_none());
+                                if !pool_open {
+                                    drop(handles);
+                                    if let Some(defect) = release(tx_token, "rollback", flight) {
+                                        return Done::Cleanup(vec![defect]);
+                                    }
+                                    return Done::Defect(EXTERNAL.message(
+                                        "begin",
+                                        "input",
+                                        "PostgreSQL pool resource is closed",
+                                    ));
+                                }
+                                let tx_id = handles.next_tx_id;
+                                handles.next_tx_id += 1;
+                                handles.transactions.insert(
+                                    tx_id,
+                                    TransactionEntry {
+                                        handle: Some(tx_token),
+                                        pool_id,
+                                        commit_waiter: None,
+                                        rollback_waiter: None,
+                                    },
+                                );
+                                if let Some(pool) = handles.pools.get_mut(&pool_id) {
+                                    pool.transactions.push(tx_id);
+                                }
+                                Done::Transaction(tx_id)
+                            }
+                            Ok(_) => invalid("begin", "a Transaction handle"),
+                            Err(done) => done,
+                        }
+                    },
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("transactionQuery", [transaction, query]) => {
+                let tx_id = native_postgres_transaction_id(transaction).ok_or_else(|| {
+                    EXTERNAL.defect(
+                        "transactionQuery",
+                        "input",
+                        "PostgreSQL transaction is not owned",
+                    )
+                })?;
+                let encoded_query = encode_query(query)
+                    .map_err(|message| EXTERNAL.defect("transactionQuery", "input", message))?;
+                spawn_worker(
+                    move |flight| {
+                        let token = match lend_transaction(tx_id) {
+                            Ok(token) => token,
+                            Err(message) => {
+                                return Done::Defect(EXTERNAL.message(
+                                    "transactionQuery",
+                                    "input",
+                                    message,
+                                ))
+                            }
+                        };
+                        let input = Value::record([
+                            ("transaction", Value::Handle(token)),
+                            ("query", encoded_query),
+                        ]);
+                        match step("transactionQuery", input, flight, None) {
+                            Ok(value) => decode_query_result("transactionQuery", value),
+                            Err(done) => done,
+                        }
+                    },
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("commit", [transaction]) => {
+                let tx_id = native_postgres_transaction_id(transaction).ok_or_else(|| {
+                    EXTERNAL.defect("commit", "input", "PostgreSQL transaction is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| run_transaction_end(tx_id, "commit", flight),
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("rollback", [transaction]) => {
+                let tx_id = native_postgres_transaction_id(transaction).ok_or_else(|| {
+                    EXTERNAL.defect("rollback", "input", "PostgreSQL transaction is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| run_transaction_end(tx_id, "rollback", flight),
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("rollbackIfActive", [transaction]) => {
+                let tx_id = native_postgres_transaction_id(transaction).ok_or_else(|| {
+                    EXTERNAL.defect("rollback", "input", "PostgreSQL transaction is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| match run_transaction_end(tx_id, "rollback", flight) {
+                        Done::Failure(error) => {
+                            Done::Defect(format!("PostgreSQL cleanup failed: {}", error.message))
+                        }
+                        other => other,
+                    },
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("openCursor", [pool, query]) => {
+                let pool_id = native_postgres_pool_id(pool).ok_or_else(|| {
+                    EXTERNAL.defect("openCursor", "input", "PostgreSQL pool is not owned")
+                })?;
+                let encoded_query = encode_query(query)
+                    .map_err(|message| EXTERNAL.defect("openCursor", "input", message))?;
+                spawn_worker(
+                    move |flight| {
+                        let token = match lend_pool(pool_id) {
+                            Ok(token) => token,
+                            Err(message) => {
+                                return Done::Defect(EXTERNAL.message(
+                                    "openCursor",
+                                    "input",
+                                    message,
+                                ))
+                            }
+                        };
+                        let input = Value::record([
+                            ("pool", Value::Handle(token)),
+                            ("query", encoded_query),
+                        ]);
+                        match step("openCursor", input, flight, Some("closeCursor")) {
+                            Ok(Value::Handle(cursor_token)) => {
+                                let mut handles = HANDLES.lock().unwrap();
+                                let pool_open = handles
+                                    .pools
+                                    .get(&pool_id)
+                                    .is_some_and(|p| !p.closed && p.closing.is_none());
+                                if !pool_open {
+                                    drop(handles);
+                                    if let Some(defect) =
+                                        release(cursor_token, "closeCursor", flight)
+                                    {
+                                        return Done::Cleanup(vec![defect]);
+                                    }
+                                    return Done::Defect(EXTERNAL.message(
+                                        "openCursor",
+                                        "input",
+                                        "PostgreSQL pool resource is closed",
+                                    ));
+                                }
+                                let cursor_id = handles.next_cursor_id;
+                                handles.next_cursor_id += 1;
+                                handles.cursors.insert(
+                                    cursor_id,
+                                    CursorEntry {
+                                        handle: Some(cursor_token),
+                                        pool_id,
+                                        closed: false,
+                                        closing: None,
+                                        close_result: None,
+                                    },
+                                );
+                                if let Some(pool) = handles.pools.get_mut(&pool_id) {
+                                    pool.cursors.push(cursor_id);
+                                }
+                                Done::Cursor(cursor_id)
+                            }
+                            Ok(_) => invalid("openCursor", "a Cursor handle"),
+                            Err(done) => done,
+                        }
+                    },
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("fetch", [cursor, V::Int(limit)]) => {
+                let cursor_id = native_postgres_cursor_id(cursor).ok_or_else(|| {
+                    EXTERNAL.defect("fetch", "input", "PostgreSQL cursor is not owned")
+                })?;
+                let limit = *limit;
+                if !(1..=0x7fff_ffff).contains(&limit) {
+                    return Err(EXTERNAL.defect(
+                        "fetch",
+                        "input",
+                        "PostgreSQL cursor fetch limit is invalid",
+                    ));
+                }
+                spawn_worker(
+                    move |flight| {
+                        let token = match lend_cursor(cursor_id) {
+                            Ok(token) => token,
+                            Err(message) => {
+                                return Done::Defect(EXTERNAL.message("fetch", "input", message))
+                            }
+                        };
+                        let input = Value::record([
+                            ("cursor", Value::Handle(token)),
+                            ("limit", Value::Int(limit)),
+                        ]);
+                        match step("fetch", input, flight, None) {
+                            Ok(value) => decode_fetch_rows("fetch", limit, value),
+                            Err(done) => done,
+                        }
+                    },
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("closeCursor", [cursor]) => {
+                let cursor_id = native_postgres_cursor_id(cursor).ok_or_else(|| {
+                    EXTERNAL.defect("closeCursor", "input", "PostgreSQL cursor is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| run_close_cursor(cursor_id, false, flight),
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("closeCursorFinalizer", [cursor]) => {
+                let cursor_id = native_postgres_cursor_id(cursor).ok_or_else(|| {
+                    EXTERNAL.defect("closeCursor", "input", "PostgreSQL cursor is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| run_close_cursor(cursor_id, true, flight),
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("closePool", [pool]) => {
+                let pool_id = native_postgres_pool_id(pool).ok_or_else(|| {
+                    EXTERNAL.defect("closePool", "input", "PostgreSQL pool is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| run_close_pool(pool_id, false, flight),
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            ("closePoolFinalizer", [pool]) => {
+                let pool_id = native_postgres_pool_id(pool).ok_or_else(|| {
+                    EXTERNAL.defect("closePool", "input", "PostgreSQL pool is not owned")
+                })?;
+                spawn_worker(
+                    move |flight| run_close_pool(pool_id, true, flight),
+                    move |done| finish(tag_id, done),
+                    waker,
+                )
+            }
+            _ => Err(EXTERNAL.defect("call", "input", "unknown PostgreSQL operation")),
+        }
+    }
+}

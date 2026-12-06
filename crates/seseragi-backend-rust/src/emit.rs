@@ -67,6 +67,7 @@ mod monads;
 mod non_empty_list;
 mod number_parse;
 mod operators;
+mod postgres;
 mod prelude_collections;
 mod prelude_effects;
 mod process;
@@ -375,6 +376,7 @@ fn emit_body(
                 "websocket_server",
             ),
             (crate::SQLITE_SERVICE, "sqlite", "sqlite"),
+            (crate::POSTGRES_SERVICE, "postgres", "postgres"),
         ] {
             if let Some(external) = backend.options.external_providers.get(service) {
                 if backend.capabilities.contains(capability) {
@@ -731,6 +733,9 @@ impl<'a> Backend<'a> {
         function: &seseragi_lowering::CoreFunction,
     ) -> Result<String> {
         if let Some(code) = self.sqlite_function_definition(function)? {
+            return Ok(code);
+        }
+        if let Some(code) = self.postgres_function_definition(function)? {
             return Ok(code);
         }
         let mut output = String::new();
@@ -1381,6 +1386,7 @@ impl<'a> Backend<'a> {
                     return Ok(value);
                 }
                 self.record_sqlite_usage(callee);
+                self.record_postgres_usage(callee);
                 if let Some(callable) = scope.callables.get(callee) {
                     self.validate_local_arguments(callable, arguments, evidence, scope)?;
                 }

@@ -1868,3 +1868,121 @@ pub effect fn main -> Unit with Console, sqlite: sqlite.Sqlite fails sqlite.Erro
     // Scope exit finalizer closes the database automatically without explicit sqlite.close.
     assert!(stderr.contains("sqlite-provider: close"), "{stderr}");
 }
+
+const POSTGRES_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-postgres";
+
+fn postgres_fixture(root: &Path) -> PathBuf {
+    let package = fixture_at(root, POSTGRES_FIXTURE);
+    let postgres_source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/spec/packages/postgres");
+    copy(&postgres_source, &root.join("packages/postgres"));
+    let manifest_path = package.join("seseragi.toml");
+    let manifest = fs::read_to_string(&manifest_path)
+        .unwrap()
+        .replace("\"../../../packages/postgres\"", "\"../packages/postgres\"");
+    fs::write(&manifest_path, manifest).unwrap();
+    package
+}
+
+#[test]
+fn a_postgres_provider_runs_pool_queries_transactions_cursors_decoders_and_errors() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = postgres_fixture(scratch.path());
+    lock(&package);
+    let lock_text = fs::read_to_string(package.join("seseragi.lock")).unwrap();
+    assert!(lock_text.contains("provider = \"acceptance/memory-postgres#postgres\""));
+    assert!(lock_text.contains("service = \"seseragi/postgres::Postgres\""));
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("postgres-provider: rollback"), "{stderr}");
+    assert!(
+        stderr.contains("postgres-provider: closeCursor"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("postgres-provider: closePool"), "{stderr}");
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
+    let postgres = metadata["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|receipt| receipt["service"] == "seseragi/postgres::Postgres")
+        .unwrap();
+    assert_eq!(postgres["provider"], "acceptance/memory-postgres#postgres");
+    assert_eq!(postgres["selection"], "explicit");
+}
+
+#[test]
+fn a_postgres_provider_closes_cursors_before_pool_on_scope_exit() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = postgres_fixture(scratch.path());
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as effects from "std/effect"
+import * as postgres from "postgres"
+import { Config, Query } from "postgres"
+
+pub effect fn main -> Unit with postgres: postgres.Postgres fails postgres.Error = do {
+  pool <- postgres.openPool (Config {
+    connectionString: "postgres://fixture:fixture@127.0.0.1:5432/test",
+    maxConnections: 2,
+  })
+  cursor <- postgres.openCursor (Query { text: "select id, name, active from people order by id", values: postgres.emptyValues () }) pool
+  _ <- postgres.fetch 1 (postgres.int "id") cursor
+  effects.succeed ()
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    let cursor_pos = stderr
+        .find("postgres-provider: closeCursor")
+        .unwrap_or_else(|| panic!("missing closeCursor in {stderr}"));
+    let pool_pos = stderr
+        .find("postgres-provider: closePool")
+        .unwrap_or_else(|| panic!("missing closePool in {stderr}"));
+    assert!(
+        cursor_pos < pool_pos,
+        "cursor must close before pool: {stderr}"
+    );
+}
+
+#[test]
+fn a_postgres_provider_boundary_violation_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = postgres_fixture(scratch.path());
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as postgres from "postgres"
+import { Config, Query } from "postgres"
+
+pub effect fn main -> Unit with postgres: postgres.Postgres fails postgres.Error = do {
+  pool <- postgres.openPool (Config {
+    connectionString: "postgres://fixture:fixture@127.0.0.1:5432/test",
+    maxConnections: 2,
+  })
+  _ <- postgres.query pool (Query { text: "select_invalid_cell", values: postgres.emptyValues () }) (postgres.int "id")
+  postgres.closePool pool
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(70), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("provider-boundary defect")
+            && stderr.contains("postgres-provider: closePool"),
+        "{stderr}"
+    );
+}

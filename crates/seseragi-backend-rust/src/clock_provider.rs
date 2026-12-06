@@ -24,6 +24,7 @@ pub const WEBSOCKET_CLIENT_SERVICE: &str = "std/websocket::WebSocketClient";
 pub const HTTP_SERVER_SERVICE: &str = "std/http/server::HttpServer";
 pub const WEBSOCKET_SERVER_SERVICE: &str = "std/websocket/server::WebSocketServer";
 pub const SQLITE_SERVICE: &str = "seseragi/sqlite::Sqlite";
+pub const POSTGRES_SERVICE: &str = "seseragi/postgres::Postgres";
 pub(crate) const SLEEP: &str = "std/clock::Clock#sleep";
 const NOW: &str = "std/clock::Clock#now";
 
@@ -230,6 +231,7 @@ pub(crate) fn external_service_glue(
             used,
         ),
         SQLITE_SERVICE => fill(include_str!("sqlite_provider_glue.rs.in"), external, used),
+        POSTGRES_SERVICE => fill(include_str!("postgres_provider_glue.rs.in"), external, used),
         _ => fill(include_str!("random_provider_glue.rs.in"), external, used),
     }
 }
