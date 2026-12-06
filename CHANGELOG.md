@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.86] - 2026-12-06
+
+### Changed
+
+- Optimized native runtime `std/time` (`runtime_time.rs`, `runtime_big_int_value.rs`, `runtime_timezones.rs`) date/time parsing, formatting, and `Instant`/`NativeBigInt` conversions: added direct `NativeBigInt::from_i128`/`to_i128` (eliminating string roundtrips), allocation-free internal `LocalDate`/`LocalTime` parsing for `parseLocalDateTime`/`parseOffsetDateTime`, direct ASCII byte parsing for standard dates/times, and single-buffer ASCII formatting via `V::string` without intermediate `format!` or `LocalDateTime` wrappers (`2595.4 ms -> 1196.0 ms`, `-53.9% / 2.17x`).
+
 ## [0.62.85] - 2026-12-06
 
 ### Fixed
