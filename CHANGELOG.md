@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.94] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/json` (`runtime_json.rs`, `runtime_json_decoders.rs`, `runtime_json_container_codecs.rs`, `runtime_json_derived_adts.rs`) parsing, stringifying, decoders, and derived codecs: replaced linear linked-list scans in `native_json_field_value` with O(1) hash-bucket lookups, eliminated per-call `BTreeSet` and `String` codec allocations in `record`/`Record`/`Either`/`derived_adt` decoders using `native_map_index_size` strictness checks, hoisted child `encodeJson`/`decodeJson` methods in `native_json_container_dictionary`, built `native_json_object` radix trees bottom-up without intermediate node copies, added an integer fast path in `NativeJsonParser::number` and hybrid duplicate-key detection for small objects, and walked `NativeMap` in reverse via `map.last`/`previous` without cloning in `native_json_stringify_ref` (`45.20 ms -> 35.91 ms`, `-20.6% / 1.26x`; decode `16.28 ms -> 11.67 ms`, `-28.3% / 1.40x`).
+
 ## [0.62.93] - 2026-12-07
 
 ### Changed
