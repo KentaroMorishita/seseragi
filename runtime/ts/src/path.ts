@@ -2,7 +2,6 @@ import type { Unit } from "./effect"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 
 const pathBrand: unique symbol = Symbol("seseragi.path")
-const pathValues = new WeakMap<object, string>()
 
 export type Path = Readonly<{ readonly [pathBrand]: true }>
 
@@ -67,15 +66,72 @@ export function InvalidPathSegment(value: string): InvalidPathSegment {
   return Object.freeze({ tag: "InvalidPathSegment", value })
 }
 
-type PathParts = Readonly<{
-  root: "relative" | "posix" | "drive" | "unc"
-  prefix: string
-  segments: ReadonlyArray<string>
-}>
+class PathBox {
+  readonly #text: string
+
+  constructor(text: string) {
+    this.#text = text
+  }
+
+  static text(value: Path): string {
+    if (value instanceof PathBox) return value.#text
+    throw new TypeError("Path value is invalid")
+  }
+}
+
+function pathValue(text: string): Path {
+  return Object.freeze(new PathBox(text)) as unknown as Path
+}
+
+const CURRENT_PATH: Path = /* @__PURE__ */ pathValue(".")
+const POSIX_ROOT_PATH: Path = /* @__PURE__ */ pathValue("/")
+
+function isAsciiLetter(code: number): boolean {
+  const lower = code | 32
+  return lower >= 0x61 && lower <= 0x7a
+}
+
+/**
+ * Returns the index in `text` where non-root segments begin:
+ * - `0` for relative paths
+ * - `1` for POSIX root (`/`)
+ * - `3` for drive root (`C:/`)
+ * - `s2 + 1` (or `text.length` if no trailing `/`) for UNC root (`//server/share[/]`)
+ */
+function rootBodyStart(text: string): number {
+  const len = text.length
+  if (len === 0) return 0
+  const c0 = text.charCodeAt(0)
+  if (c0 === 0x2f) {
+    if (len >= 2 && text.charCodeAt(1) === 0x2f) {
+      const s1 = text.indexOf("/", 2)
+      const s2 = text.indexOf("/", s1 + 1)
+      return s2 < 0 ? len : s2 + 1
+    }
+    return 1
+  }
+  if (
+    len >= 3 &&
+    isAsciiLetter(c0) &&
+    text.charCodeAt(1) === 0x3a &&
+    text.charCodeAt(2) === 0x2f
+  ) {
+    return 3
+  }
+  return 0
+}
 
 export function parse(text: string): Either<PathError, Path> {
   const error = validate(text)
-  return error === undefined ? Right(pathValue(text)) : Left(error)
+  return error === undefined
+    ? Right(
+        text === "."
+          ? CURRENT_PATH
+          : text === "/"
+            ? POSIX_ROOT_PATH
+            : pathValue(text)
+      )
+    : Left(error)
 }
 
 /** Internal trusted constructor used only after a Provider path codec validates. */
@@ -90,117 +146,232 @@ export function pathFromProvider(text: string): Path {
 }
 
 export function render(value: Path): string {
-  const text = pathValues.get(value)
-  if (text === undefined) throw new TypeError("Path value is invalid")
-  return text
+  return PathBox.text(value)
 }
 
 export function current(_unit?: Unit): Path {
-  return pathValue(".")
+  return CURRENT_PATH
 }
 
 export function isAbsolute(value: Path): boolean {
-  return parts(render(value)).root !== "relative"
+  const text = PathBox.text(value)
+  const len = text.length
+  if (len === 0) return false
+  const c0 = text.charCodeAt(0)
+  if (c0 === 0x2f) return true
+  return (
+    len >= 3 &&
+    isAsciiLetter(c0) &&
+    text.charCodeAt(1) === 0x3a &&
+    text.charCodeAt(2) === 0x2f
+  )
 }
 
 export function normalize(value: Path): Path {
-  const parsed = parts(render(value))
-  const normalized: string[] = []
-  for (const segment of parsed.segments) {
-    if (segment.length === 0 || segment === ".") continue
-    if (segment === "..") {
-      const previous = normalized.at(-1)
-      if (previous !== undefined && previous !== "..") {
-        normalized.pop()
-      } else if (parsed.root === "relative") {
-        normalized.push(segment)
-      }
-      continue
+  const text = PathBox.text(value)
+  const len = text.length
+  const bodyStart = rootBodyStart(text)
+  const isRelative = bodyStart === 0
+
+  if (bodyStart === len) {
+    // Root-only path (`/` or `C:/` or `//server/share` or `//server/share/`).
+    if (text.charCodeAt(len - 1) === 0x2f) return value
+    return pathValue(`${text}/`)
+  }
+
+  if (isRelative && text === ".") return CURRENT_PATH
+
+  // Fast scan: if no empty segments, `.` segments, or collapsible `..` exist,
+  // return the existing Path without allocating a segments array or string.
+  let clean = true
+  let sawNormal = false
+  let pos = bodyStart
+  while (pos < len) {
+    const slash = text.indexOf("/", pos)
+    const segEnd = slash < 0 ? len : slash
+    const segLen = segEnd - pos
+    if (
+      segLen === 0 ||
+      (segLen === 1 && text.charCodeAt(pos) === 0x2e) ||
+      (segLen === 2 &&
+        text.charCodeAt(pos) === 0x2e &&
+        text.charCodeAt(pos + 1) === 0x2e &&
+        (!isRelative || sawNormal))
+    ) {
+      clean = false
+      break
     }
-    normalized.push(segment)
+    if (
+      !(
+        segLen === 2 &&
+        text.charCodeAt(pos) === 0x2e &&
+        text.charCodeAt(pos + 1) === 0x2e
+      )
+    ) {
+      sawNormal = true
+    }
+    if (slash < 0) break
+    if (slash === len - 1) {
+      clean = false
+      break
+    }
+    pos = slash + 1
   }
+  if (clean) return value
+
+  const normalized: string[] = []
+  pos = bodyStart
+  while (pos <= len) {
+    const slash = text.indexOf("/", pos)
+    const segEnd = slash < 0 ? len : slash
+    const segLen = segEnd - pos
+    if (segLen > 0) {
+      if (segLen === 1 && text.charCodeAt(pos) === 0x2e) {
+        // skip "."
+      } else if (
+        segLen === 2 &&
+        text.charCodeAt(pos) === 0x2e &&
+        text.charCodeAt(pos + 1) === 0x2e
+      ) {
+        const last = normalized.length - 1
+        if (last >= 0 && normalized[last] !== "..") {
+          normalized.pop()
+        } else if (isRelative) {
+          normalized.push("..")
+        }
+      } else {
+        normalized.push(text.slice(pos, segEnd))
+      }
+    }
+    if (slash < 0) break
+    pos = slash + 1
+  }
+
   if (normalized.length === 0) {
-    return parsed.root === "relative" ? current() : pathValue(parsed.prefix)
+    if (isRelative) return CURRENT_PATH
+    if (bodyStart === 1) return POSIX_ROOT_PATH
+    return pathValue(text.slice(0, bodyStart))
   }
-  return pathValue(`${parsed.prefix}${normalized.join("/")}`)
+  const prefix = isRelative ? "" : text.slice(0, bodyStart)
+  return pathValue(`${prefix}${normalized.join("/")}`)
 }
 
 export function join(childPath: Path, base: Path): Either<PathError, Path> {
-  if (isAbsolute(childPath)) return Left(AbsoluteChildPath)
-  const childText = render(childPath)
+  const childText = PathBox.text(childPath)
+  const childLen = childText.length
+  if (childLen > 0) {
+    const c0 = childText.charCodeAt(0)
+    if (
+      c0 === 0x2f ||
+      (childLen >= 3 &&
+        isAsciiLetter(c0) &&
+        childText.charCodeAt(1) === 0x3a &&
+        childText.charCodeAt(2) === 0x2f)
+    ) {
+      return Left(AbsoluteChildPath)
+    }
+  }
   if (childText === ".") return Right(base)
-  const baseText = render(base)
+  const baseText = PathBox.text(base)
   if (baseText === ".") return Right(childPath)
   return Right(pathValue(appendPath(baseText, childText)))
 }
 
 export function child(name: string, base: Path): Either<PathError, Path> {
+  const len = name.length
   if (
-    name.length === 0 ||
-    name === "." ||
-    name === ".." ||
-    name.includes("/") ||
-    name.includes("\\") ||
-    name.includes("\0")
+    len === 0 ||
+    (len === 1 && name.charCodeAt(0) === 0x2e) ||
+    (len === 2 && name.charCodeAt(0) === 0x2e && name.charCodeAt(1) === 0x2e) ||
+    name.indexOf("/") >= 0 ||
+    name.indexOf("\\") >= 0 ||
+    name.indexOf("\0") >= 0
   ) {
     return Left(InvalidPathSegment(name))
   }
-  return Right(pathValue(appendPath(render(base), name)))
+  return Right(pathValue(appendPath(PathBox.text(base), name)))
 }
 
 export function parent(value: Path): Maybe<Path> {
-  const parsed = parts(render(value))
-  if (
-    (parsed.root === "relative" && render(value) === ".") ||
-    parsed.segments.length === 0
-  ) {
-    return Nothing
+  const text = PathBox.text(value)
+  const bodyStart = rootBodyStart(text)
+  if (bodyStart === 0 && text === ".") return Nothing
+  let end = text.length
+  while (end > bodyStart && text.charCodeAt(end - 1) === 0x2f) end -= 1
+  if (end <= bodyStart) return Nothing
+  const lastSlash = text.lastIndexOf("/", end - 1)
+  if (lastSlash < bodyStart) {
+    if (bodyStart === 0) return Just(CURRENT_PATH)
+    if (bodyStart === 1) return Just(POSIX_ROOT_PATH)
+    return Just(pathValue(text.slice(0, bodyStart)))
   }
-  const segments = [...parsed.segments]
-  segments.pop()
-  if (segments.length === 0) {
-    return parsed.root === "relative"
-      ? Just(current())
-      : Just(pathValue(parsed.prefix))
-  }
-  return Just(pathValue(`${parsed.prefix}${segments.join("/")}`))
+  return Just(pathValue(text.slice(0, lastSlash)))
 }
 
 export function fileName(value: Path): Maybe<string> {
-  const parsed = parts(render(value))
-  if (parsed.segments.length === 0) return Nothing
-  const name = parsed.segments.at(-1)
-  return name === undefined || name.length === 0 ? Nothing : Just(name)
+  const text = PathBox.text(value)
+  const bodyStart = rootBodyStart(text)
+  let end = text.length
+  while (end > bodyStart && text.charCodeAt(end - 1) === 0x2f) end -= 1
+  if (end <= bodyStart) return Nothing
+  const lastSlash = text.lastIndexOf("/", end - 1)
+  const nameStart = lastSlash < bodyStart ? bodyStart : lastSlash + 1
+  return nameStart >= end ? Nothing : Just(text.slice(nameStart, end))
 }
 
 export function extension(value: Path): Maybe<string> {
-  const name = fileName(value)
-  if (name.tag === "Nothing") return Nothing
-  const index = name.value.lastIndexOf(".")
-  return index <= 0 || index === name.value.length - 1
+  const text = PathBox.text(value)
+  const bodyStart = rootBodyStart(text)
+  let end = text.length
+  while (end > bodyStart && text.charCodeAt(end - 1) === 0x2f) end -= 1
+  if (end <= bodyStart) return Nothing
+  const lastSlash = text.lastIndexOf("/", end - 1)
+  const nameStart = lastSlash < bodyStart ? bodyStart : lastSlash + 1
+  const dot = text.lastIndexOf(".", end - 1)
+  return dot <= nameStart || dot === end - 1
     ? Nothing
-    : Just(name.value.slice(index + 1))
+    : Just(text.slice(dot + 1, end))
 }
 
 function validate(text: string): PathError | undefined {
-  if (text.length === 0) return EmptyPath
+  const len = text.length
+  if (len === 0) return EmptyPath
   const nul = text.indexOf("\0")
   if (nul >= 0) return PathContainsNul({ offset: nul })
   const backslash = text.indexOf("\\")
   if (backslash >= 0) return PathContainsBackslash({ offset: backslash })
-  if (/^[A-Za-z]:/.test(text) && !/^[A-Za-z]:\//.test(text)) {
+  const c0 = text.charCodeAt(0)
+  if (
+    len >= 2 &&
+    isAsciiLetter(c0) &&
+    text.charCodeAt(1) === 0x3a &&
+    (len < 3 || text.charCodeAt(2) !== 0x2f)
+  ) {
     return InvalidDriveRoot
   }
-  if (text.startsWith("//")) {
-    const segments = text.slice(2).split("/")
+  if (c0 === 0x2f && len >= 2 && text.charCodeAt(1) === 0x2f) {
+    const s1 = text.indexOf("/", 2)
+    if (s1 < 0) return InvalidUncRoot
+    const serverLen = s1 - 2
     if (
-      segments.length < 2 ||
-      segments[0]?.length === 0 ||
-      segments[1]?.length === 0 ||
-      segments[0] === "." ||
-      segments[0] === ".." ||
-      segments[1] === "." ||
-      segments[1] === ".."
+      serverLen === 0 ||
+      (serverLen === 1 && text.charCodeAt(2) === 0x2e) ||
+      (serverLen === 2 &&
+        text.charCodeAt(2) === 0x2e &&
+        text.charCodeAt(3) === 0x2e)
+    ) {
+      return InvalidUncRoot
+    }
+    const shareStart = s1 + 1
+    const s2 = text.indexOf("/", shareStart)
+    const shareEnd = s2 < 0 ? len : s2
+    const shareLen = shareEnd - shareStart
+    if (
+      shareLen === 0 ||
+      (shareLen === 1 && text.charCodeAt(shareStart) === 0x2e) ||
+      (shareLen === 2 &&
+        text.charCodeAt(shareStart) === 0x2e &&
+        text.charCodeAt(shareStart + 1) === 0x2e)
     ) {
       return InvalidUncRoot
     }
@@ -208,50 +379,10 @@ function validate(text: string): PathError | undefined {
   return undefined
 }
 
-function parts(text: string): PathParts {
-  if (text.startsWith("//")) {
-    const values = text.slice(2).split("/")
-    const server = values.shift() as string
-    const share = values.shift() as string
-    return {
-      root: "unc",
-      prefix: `//${server}/${share}/`,
-      segments: trimTrailingEmpty(values),
-    }
-  }
-  if (/^[A-Za-z]:\//.test(text)) {
-    return {
-      root: "drive",
-      prefix: text.slice(0, 3),
-      segments: trimTrailingEmpty(text.slice(3).split("/")),
-    }
-  }
-  if (text.startsWith("/")) {
-    return {
-      root: "posix",
-      prefix: "/",
-      segments: trimTrailingEmpty(text.slice(1).split("/")),
-    }
-  }
-  return {
-    root: "relative",
-    prefix: "",
-    segments: trimTrailingEmpty(text.split("/")),
-  }
-}
-
-function trimTrailingEmpty(values: string[]): ReadonlyArray<string> {
-  while (values.at(-1) === "") values.pop()
-  return values
-}
-
 function appendPath(base: string, suffix: string): string {
-  return `${base.replace(/\/+$/, "")}/${suffix}`
-}
-
-function pathValue(text: string): Path {
-  const value = Object.create(null) as Path
-  Object.defineProperty(value, pathBrand, { enumerable: false, value: true })
-  pathValues.set(value, text)
-  return Object.freeze(value)
+  let end = base.length
+  while (end > 0 && base.charCodeAt(end - 1) === 0x2f) end -= 1
+  return end === base.length
+    ? `${base}/${suffix}`
+    : `${base.slice(0, end)}/${suffix}`
 }

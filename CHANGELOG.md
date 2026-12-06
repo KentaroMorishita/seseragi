@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.89] - 2026-12-06
+
+### Changed
+
+- Optimized TS runtime `std/path` (`runtime/ts/src/path.ts`) parsing, normalization, joining, and decomposition: replaced `Object.create(null)` + `Object.defineProperty` + `WeakMap` storage with a frozen `PathBox` private-field class and cached `.`/`/` singletons, replaced regexes and `.split("/")` in `validate`/`isAbsolute`/`appendPath`/`parent`/`fileName`/`extension` with `charCodeAt`/`indexOf`/`lastIndexOf` scans, and added a zero-allocation fast path for already-normalized paths in `normalize` (`393.3 ms -> 78.4 ms`, `-80.1% / 5.02x`).
+
 ## [0.62.88] - 2026-12-06
 
 ### Fixed
