@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.84] - 2026-12-06
+
+### Fixed
+
+- Native programs can construct the Prelude `Sum` and `Product` wrappers (spec 9.5). Their `Semigroup` and `Monoid` instances already ran on native, but a reference to either constructor stopped the build with `unsupported reference`. The constructors now work as calls and as function values, as on TS, including with user types that provide `Add` / `Zero` or `Mul` / `One`.
+
 ## [0.62.83] - 2026-12-06
 
 ### Fixed
