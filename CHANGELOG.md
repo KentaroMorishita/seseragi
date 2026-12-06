@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.81] - 2026-12-06
+
+### Fixed
+
+- The official VS Code extension now requires VS Code 1.91 or later. It uses vscode-languageclient 12 and updates minimatch to a version that fixes the reported vulnerability.
+
 ## [0.62.79] - 2026-12-06
 
 ### Changed
