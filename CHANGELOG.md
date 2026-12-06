@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.91] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/http/sse` (`runtime/ts/src/sse.ts`) event encoding and streaming decoding: replaced per-line `this.#text.slice(...)` + `TextEncoder.encode(framedLine).length` in `EventStreamParser.#drain` with a single-cursor scan and allocation-free `utf8ByteLengthRange`, replaced `Array.shift()` with a head cursor, matched field names without intermediate line/value slices, replaced `retry` regex with an ASCII digit check, and added a zero-array fast path for single-line `encode` (`101.1 ms -> 57.3 ms`, `-43.3% / 1.76x`).
+
 ## [0.62.90] - 2026-12-06
 
 ### Changed

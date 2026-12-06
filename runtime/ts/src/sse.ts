@@ -100,16 +100,31 @@ export function eventRetryMillis(value: Event): Maybe<number> {
 }
 
 export function encode(value: Event): Bytes {
-  const lines: string[] = []
-  if (value.event.tag === "Just") lines.push(`event: ${value.event.value}`)
-  if (value.id.tag === "Just") lines.push(`id: ${value.id.value}`)
+  let prefix = ""
+  if (value.event.tag === "Just") prefix += `event: ${value.event.value}\n`
+  if (value.id.tag === "Just") prefix += `id: ${value.id.value}\n`
   if (value.retryMillis.tag === "Just") {
-    lines.push(`retry: ${value.retryMillis.value}`)
+    prefix += `retry: ${value.retryMillis.value}\n`
   }
-  for (const line of value.data.split(/\r\n|\r|\n/u)) {
-    lines.push(`data: ${line}`)
+  const data = value.data
+  if (data.indexOf("\n") < 0 && data.indexOf("\r") < 0) {
+    return encodeUtf8(`${prefix}data: ${data}\n\n`)
   }
-  return encodeUtf8(`${lines.join("\n")}\n\n`)
+  let out = prefix
+  let start = 0
+  const len = data.length
+  for (let i = 0; i < len; i += 1) {
+    const code = data.charCodeAt(i)
+    if (code === 0x0a || code === 0x0d) {
+      out += `data: ${data.slice(start, i)}\n`
+      if (code === 0x0d && i + 1 < len && data.charCodeAt(i + 1) === 0x0a) {
+        i += 1
+      }
+      start = i + 1
+    }
+  }
+  out += `data: ${data.slice(start)}\n\n`
+  return encodeUtf8(out)
 }
 
 /** Encodes an explicit comment frame for keepalive use. */
@@ -301,9 +316,9 @@ function eventSource<Environment, Failure>(
 
 class EventStreamParser {
   readonly #decoder = new TextDecoder("utf-8", { fatal: true })
-  readonly #encoder = new TextEncoder()
   readonly #limit: number
   readonly #events: Event[] = []
+  #eventHead = 0
   #text = ""
   #blockSize = 0
   #data: string[] = []
@@ -318,7 +333,8 @@ class EventStreamParser {
 
   push(chunk: Uint8Array): SseParseError | undefined {
     try {
-      this.#text += this.#decoder.decode(chunk, { stream: true })
+      const decoded = this.#decoder.decode(chunk, { stream: true })
+      this.#text = this.#text.length === 0 ? decoded : this.#text + decoded
     } catch {
       return SseInvalidUtf8
     }
@@ -327,7 +343,10 @@ class EventStreamParser {
 
   finish(): SseParseError | undefined {
     try {
-      this.#text += this.#decoder.decode()
+      const decoded = this.#decoder.decode()
+      if (decoded.length > 0) {
+        this.#text = this.#text.length === 0 ? decoded : this.#text + decoded
+      }
     } catch {
       return SseInvalidUtf8
     }
@@ -337,98 +356,207 @@ class EventStreamParser {
   }
 
   shift(): Event | undefined {
-    return this.#events.shift()
+    if (this.#eventHead >= this.#events.length) return undefined
+    const item = this.#events[this.#eventHead]
+    this.#eventHead += 1
+    if (this.#eventHead >= this.#events.length) {
+      this.#events.length = 0
+      this.#eventHead = 0
+    }
+    return item
   }
 
   #drain(end: boolean): SseParseError | undefined {
-    while (true) {
-      const ending = lineEnding(this.#text, end)
-      if (ending === undefined) {
+    const text = this.#text
+    const len = text.length
+    let cursor = 0
+
+    while (cursor < len) {
+      let lineEnd = -1
+      let eolLen = 0
+      let firstColon = -1
+      for (let i = cursor; i < len; i += 1) {
+        const ch = text.charCodeAt(i)
+        if (ch === 0x0a) {
+          lineEnd = i
+          eolLen = 1
+          break
+        }
+        if (ch === 0x0d) {
+          if (i + 1 >= len && !end) break
+          lineEnd = i
+          eolLen = i + 1 < len && text.charCodeAt(i + 1) === 0x0a ? 2 : 1
+          break
+        }
+        if (ch === 0x3a && firstColon < 0) {
+          firstColon = i
+        }
+      }
+
+      if (lineEnd < 0) {
         if (
-          this.#blockSize + this.#encoder.encode(this.#text).length >
+          this.#blockSize + utf8ByteLengthRange(text, cursor, len) >
           this.#limit
         ) {
+          this.#text = end ? "" : cursor === 0 ? text : text.slice(cursor)
           return SseEventTooLarge(this.#limit)
         }
-        if (end) this.#text = ""
+        this.#text = end ? "" : cursor === 0 ? text : text.slice(cursor)
         return undefined
       }
-      const line = this.#text.slice(0, ending.index)
-      const framedLine = this.#text.slice(0, ending.index + ending.length)
-      this.#text = this.#text.slice(ending.index + ending.length)
-      this.#blockSize += this.#encoder.encode(framedLine).length
-      if (this.#blockSize > this.#limit) return SseEventTooLarge(this.#limit)
-      const failure = this.#line(line)
-      if (failure !== undefined) return failure
+
+      const nextCursor = lineEnd + eolLen
+      this.#blockSize += utf8ByteLengthRange(text, cursor, nextCursor)
+      if (this.#blockSize > this.#limit) {
+        this.#text = nextCursor >= len ? "" : text.slice(nextCursor)
+        return SseEventTooLarge(this.#limit)
+      }
+      const failure = this.#line(text, cursor, lineEnd, firstColon)
+      cursor = nextCursor
+      if (failure !== undefined) {
+        this.#text = cursor >= len ? "" : text.slice(cursor)
+        return failure
+      }
     }
+
+    this.#text = ""
+    return undefined
   }
 
-  #line(line: string): SseParseError | undefined {
-    if (line.length === 0) {
+  #line(
+    text: string,
+    start: number,
+    end: number,
+    colon: number
+  ): SseParseError | undefined {
+    if (start === end) {
       if (this.#recognized) {
+        const dataLen = this.#data.length
+        const data =
+          dataLen === 0
+            ? ""
+            : dataLen === 1
+              ? (this.#data[0] as string)
+              : this.#data.join("\n")
         this.#events.push(
-          eventValue(
-            this.#data.join("\n"),
-            this.#event,
-            this.#id,
-            this.#retryMillis
-          )
+          eventValue(data, this.#event, this.#id, this.#retryMillis)
         )
       }
       this.#blockSize = 0
-      this.#data = []
+      this.#data.length = 0
       this.#event = Nothing
       this.#id = Nothing
       this.#retryMillis = Nothing
       this.#recognized = false
       return undefined
     }
-    if (line.startsWith(":")) return undefined
-    const separator = line.indexOf(":")
-    const name = separator < 0 ? line : line.slice(0, separator)
-    const rawValue = separator < 0 ? "" : line.slice(separator + 1)
-    const value = rawValue.startsWith(" ") ? rawValue.slice(1) : rawValue
-    switch (name) {
-      case "data":
-        this.#recognized = true
-        this.#data.push(value)
-        return undefined
-      case "event":
-        this.#recognized = true
-        this.#event = Just(value)
-        return undefined
-      case "id":
-        if (value.includes("\0")) return SseMalformedId
-        this.#recognized = true
-        this.#id = Just(value)
-        return undefined
-      case "retry": {
-        if (!/^[0-9]+$/u.test(value)) return SseMalformedRetry(value)
-        const retryMillis = Number(value)
-        if (!Number.isSafeInteger(retryMillis)) return SseMalformedRetry(value)
-        this.#recognized = true
-        this.#retryMillis = Just(retryMillis)
-        return undefined
-      }
-      default:
-        return undefined
+    if (colon === start) return undefined
+
+    const nameEnd = colon < 0 ? end : colon
+    const nameLen = nameEnd - start
+
+    let valStart: number
+    if (colon < 0) {
+      valStart = end
+    } else if (colon + 1 < end && text.charCodeAt(colon + 1) === 0x20) {
+      valStart = colon + 2
+    } else {
+      valStart = colon + 1
     }
+
+    if (
+      nameLen === 4 &&
+      text.charCodeAt(start) === 0x64 &&
+      text.charCodeAt(start + 1) === 0x61 &&
+      text.charCodeAt(start + 2) === 0x74 &&
+      text.charCodeAt(start + 3) === 0x61
+    ) {
+      // "data"
+      this.#recognized = true
+      this.#data.push(valStart >= end ? "" : text.slice(valStart, end))
+      return undefined
+    }
+
+    if (
+      nameLen === 5 &&
+      text.charCodeAt(start) === 0x65 &&
+      text.charCodeAt(start + 1) === 0x76 &&
+      text.charCodeAt(start + 2) === 0x65 &&
+      text.charCodeAt(start + 3) === 0x6e &&
+      text.charCodeAt(start + 4) === 0x74
+    ) {
+      // "event"
+      this.#recognized = true
+      this.#event = Just(valStart >= end ? "" : text.slice(valStart, end))
+      return undefined
+    }
+
+    if (
+      nameLen === 2 &&
+      text.charCodeAt(start) === 0x69 &&
+      text.charCodeAt(start + 1) === 0x64
+    ) {
+      // "id"
+      const value = valStart >= end ? "" : text.slice(valStart, end)
+      if (value.indexOf("\0") >= 0) return SseMalformedId
+      this.#recognized = true
+      this.#id = Just(value)
+      return undefined
+    }
+
+    if (
+      nameLen === 5 &&
+      text.charCodeAt(start) === 0x72 &&
+      text.charCodeAt(start + 1) === 0x65 &&
+      text.charCodeAt(start + 2) === 0x74 &&
+      text.charCodeAt(start + 3) === 0x72 &&
+      text.charCodeAt(start + 4) === 0x79
+    ) {
+      // "retry"
+      const value = valStart >= end ? "" : text.slice(valStart, end)
+      if (!isAsciiDigits(value)) return SseMalformedRetry(value)
+      const retryMillis = Number(value)
+      if (!Number.isSafeInteger(retryMillis)) return SseMalformedRetry(value)
+      this.#recognized = true
+      this.#retryMillis = Just(retryMillis)
+      return undefined
+    }
+
+    return undefined
   }
 }
 
-function lineEnding(
-  text: string,
-  end: boolean
-): Readonly<{ index: number; length: number }> | undefined {
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index]
-    if (character === "\n") return { index, length: 1 }
-    if (character === "\r") {
-      if (index + 1 >= text.length && !end) return undefined
-      return { index, length: text[index + 1] === "\n" ? 2 : 1 }
+function isAsciiDigits(value: string): boolean {
+  const len = value.length
+  if (len === 0) return false
+  for (let i = 0; i < len; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code < 0x30 || code > 0x39) return false
+  }
+  return true
+}
+
+function utf8ByteLengthRange(text: string, start: number, end: number): number {
+  let bytes = 0
+  for (let i = start; i < end; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code <= 0x7f) {
+      bytes += 1
+    } else if (code <= 0x7ff) {
+      bytes += 2
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < end) {
+      const next = text.charCodeAt(i + 1)
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4
+        i += 1
+      } else {
+        bytes += 3
+      }
+    } else {
+      bytes += 3
     }
   }
-  return undefined
+  return bytes
 }
 
 function validateContentType(headers: Headers): SseParseError | undefined {
