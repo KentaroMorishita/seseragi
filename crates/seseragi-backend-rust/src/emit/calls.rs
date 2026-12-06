@@ -120,6 +120,7 @@ impl Backend<'_> {
         if let Some(value) = self.entropy_call(expr, scope)? {
             return Ok(value);
         }
+        self.record_sqlite_usage(callee);
         if let Some(value) = self.text_call(expr, scope)? {
             return Ok(value);
         }
