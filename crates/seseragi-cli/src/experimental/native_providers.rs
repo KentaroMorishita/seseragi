@@ -321,6 +321,7 @@ pub(crate) fn target_options(
         seseragi_backend_rust::WEBSOCKET_CLIENT_SERVICE,
         seseragi_backend_rust::HTTP_SERVER_SERVICE,
         seseragi_backend_rust::WEBSOCKET_SERVER_SERVICE,
+        seseragi_backend_rust::SQLITE_SERVICE,
     ] {
         let resolved = match resolution {
             Some(Ok(resolution)) => resolution
@@ -384,6 +385,7 @@ pub(crate) fn used_services(
             "http-server" => "std/http/server::HttpServer",
             "websocket-client" => "std/websocket::WebSocketClient",
             "websocket-server" => "std/websocket/server::WebSocketServer",
+            "sqlite" => "seseragi/sqlite::Sqlite",
             _ => continue,
         };
         services.insert(service.to_owned());

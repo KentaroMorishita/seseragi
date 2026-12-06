@@ -1,0 +1,14 @@
+insert1:1:1
+tx-query-count:2
+rollback:driver:transactionExecute:SQLITE_ERROR
+people-count:3
+person0:1:Ada:False
+person1:2:Grace:True
+person2:3:Linus:True
+item0:7:3.5:2
+missing-col:decode:missing:nonexistent
+wrong-type:decode:type:name
+overflow-int:decode:range:id
+busy-err:busy:query:SQLITE_BUSY
+file-ro:9:FileUser:True
+file-ro-write:driver:execute:SQLITE_READONLY

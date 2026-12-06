@@ -21,6 +21,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/websocket::WebSocketClient",
     "std/http/server::HttpServer",
     "std/websocket/server::WebSocketServer",
+    "seseragi/sqlite::Sqlite",
 ];
 
 /// A direct dependency's Rust provider.

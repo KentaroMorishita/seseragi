@@ -1,0 +1,231 @@
+import * as console from "std/console"
+import * as effects from "std/effect"
+import * as arrays from "std/array"
+import * as bytes from "std/bytes"
+import * as sqlite from "sqlite"
+import { DriverError, FileConfig, Statement } from "sqlite"
+
+struct Person { id: Int, name: String, active: Bool, }
+
+fn person id: Int -> name: String -> active: Bool -> Person = Person {
+  id: id,
+  name: name,
+  active: active,
+}
+
+fn personDecoder -> sqlite.Decoder<Person> =
+  person
+  <$> sqlite.int "id"
+  <*> sqlite.string "name"
+  <*> sqlite.bool "active"
+
+struct Item { id: Int, score: Float, payload: bytes.Bytes, }
+
+fn item id: Int -> score: Float -> payload: bytes.Bytes -> Item = Item {
+  id: id,
+  score: score,
+  payload: payload,
+}
+
+fn itemDecoder -> sqlite.Decoder<Item> =
+  item
+  <$> sqlite.int "id"
+  <*> sqlite.float "score"
+  <*> sqlite.bytes "payload"
+
+fn statement sql: String -> values: Array<sqlite.Value> -> Statement = Statement {
+  sql: sql,
+  values: values,
+}
+
+fn consoleError _error: console.ConsoleError -> sqlite.Error =
+  sqlite.DriverFailure (DriverError {
+    operation: "console",
+    code: "CONSOLE_ERROR",
+    message: "console write failed",
+  })
+
+effect fn say text: String -> Unit with Console fails sqlite.Error =
+  console.println text |> effects.mapError consoleError
+
+fn describeError error: sqlite.Error -> String =
+  match error {
+    sqlite.BusyFailure driver -> `busy:${driver.operation}:${driver.code}`
+    sqlite.DriverFailure driver -> `driver:${driver.operation}:${driver.code}`
+    sqlite.RowDecodeFailure decode ->
+      match decode {
+        sqlite.MissingColumn col -> `decode:missing:${col}`
+        sqlite.UnexpectedColumnType col -> `decode:type:${col}`
+        sqlite.IntOutsideRange col -> `decode:range:${col}`
+      }
+  }
+
+fn describePerson p: Person -> String =
+  `${show p.id}:${p.name}:${show p.active}`
+
+pub effect fn main -> Unit
+with Console, sqlite: sqlite.Sqlite
+fails sqlite.Error = do {
+  database <- sqlite.openMemory 1000
+  _ <- sqlite.execute database (
+    statement
+      "create table people (id integer primary key, name text not null, active integer not null)"
+      (sqlite.emptyValues ())
+  )
+  ins1 <- sqlite.execute database (
+    statement "insert into people (id, name, active) values (?, ?, ?)" [
+      sqlite.intValue 1,
+      sqlite.textValue "Ada",
+      sqlite.boolValue False,
+    ]
+  )
+  say `insert1:${show ins1.changes}:${show ins1.lastInsertRowId}`
+  txRows <- sqlite.transaction database (
+    sqlite.transactionThen (
+      sqlite.transactionExecute (
+        statement "insert into people (id, name, active) values (?, ?, ?)" [
+          sqlite.intValue 2,
+          sqlite.textValue "Grace",
+          sqlite.boolValue True,
+        ]
+      )
+    ) (
+      sqlite.transactionQuery
+        (statement "select id, name, active from people order by id" (sqlite.emptyValues ()))
+        (personDecoder ())
+    )
+  )
+  say `tx-query-count:${show (arrays.length txRows.rows)}`
+  rolledBack <- effects.attempt $
+    sqlite.transaction database (
+      sqlite.transactionThen (
+        sqlite.transactionExecute (
+          statement "insert into people (id, name, active) values (?, ?, ?)" [
+            sqlite.intValue 3,
+            sqlite.textValue "Rolled back",
+            sqlite.boolValue False,
+          ]
+        )
+      ) (
+        sqlite.transactionExecute
+          (statement "insert into missing_table (id) values (?)" [sqlite.intValue 3])
+      )
+    )
+  match rolledBack {
+    Left err -> say `rollback:${describeError err}`
+    Right _ -> say "rollback:unexpected-ok"
+  }
+  _ <- sqlite.execute database (
+    statement "insert into people (id, name, active) values (?, ?, ?)" [
+      sqlite.intValue 3,
+      sqlite.textValue "Linus",
+      sqlite.boolValue True,
+    ]
+  )
+  peopleResult <- sqlite.query database (statement "select id, name, active from people order by id" (sqlite.emptyValues ())) (personDecoder ())
+  say `people-count:${show (arrays.length peopleResult.rows)}`
+  match arrays.get 0 peopleResult.rows {
+    Just p -> say `person0:${describePerson p}`
+    Nothing -> say "person0:missing"
+  }
+  match arrays.get 1 peopleResult.rows {
+    Just p -> say `person1:${describePerson p}`
+    Nothing -> say "person1:missing"
+  }
+  match arrays.get 2 peopleResult.rows {
+    Just p -> say `person2:${describePerson p}`
+    Nothing -> say "person2:missing"
+  }
+
+  _ <- sqlite.execute database (
+    statement "create table items (id integer, score real, payload blob, note text)" (sqlite.emptyValues ())
+  )
+  let sampleBytes = match bytes.fromInts [104, 105] {
+    Right bs -> bs
+    Left _ -> bytes.empty ()
+  }
+  _ <- sqlite.execute database (
+    statement "insert into items (id, score, payload, note) values (?, ?, ?, ?)" [
+      sqlite.intValue 7,
+      sqlite.floatValue 3.5,
+      sqlite.bytesValue sampleBytes,
+      sqlite.nullValue (),
+    ]
+  )
+  itemsResult <- sqlite.query database (statement "select id, score, payload, note from items order by id" (sqlite.emptyValues ())) (itemDecoder ())
+  match arrays.get 0 itemsResult.rows {
+    Just row ->
+      say `item0:${show row.id}:${show row.score}:${show (bytes.length row.payload)}`
+    Nothing -> say "item0:missing"
+  }
+
+  missingCol <- effects.attempt (sqlite.query database (statement "select id, name, active from people order by id" (sqlite.emptyValues ())) (sqlite.string "nonexistent"))
+  match missingCol {
+    Left err -> say `missing-col:${describeError err}`
+    Right _ -> say "missing-col:unexpected-ok"
+  }
+
+  wrongType <- effects.attempt (sqlite.query database (statement "select id, name, active from people order by id" (sqlite.emptyValues ())) (sqlite.int "name"))
+  match wrongType {
+    Left err -> say `wrong-type:${describeError err}`
+    Right _ -> say "wrong-type:unexpected-ok"
+  }
+
+  overflowInt <- effects.attempt (sqlite.query database (statement "select_overflow" (sqlite.emptyValues ())) (sqlite.int "id"))
+  match overflowInt {
+    Left err -> say `overflow-int:${describeError err}`
+    Right _ -> say "overflow-int:unexpected-ok"
+  }
+
+  busyErr <- effects.attempt (sqlite.query database (statement "/*BUSY*/ select id from people" (sqlite.emptyValues ())) (sqlite.int "id"))
+  match busyErr {
+    Left err -> say `busy-err:${describeError err}`
+    Right _ -> say "busy-err:unexpected-ok"
+  }
+
+  _ <- sqlite.close database
+  _ <- sqlite.close database
+
+  fileDb <- sqlite.openFile (FileConfig {
+    filename: "app.db",
+    readOnly: False,
+    create: True,
+    busyTimeoutMillis: 500,
+  })
+  _ <- sqlite.execute fileDb (
+    statement "create table people (id integer, name text, active integer)" (sqlite.emptyValues ())
+  )
+  _ <- sqlite.execute fileDb (
+    statement "insert into people (id, name, active) values (?, ?, ?)" [
+      sqlite.intValue 9,
+      sqlite.textValue "FileUser",
+      sqlite.boolValue True,
+    ]
+  )
+  _ <- sqlite.close fileDb
+
+  roDb <- sqlite.openFile (FileConfig {
+    filename: "app.db",
+    readOnly: True,
+    create: False,
+    busyTimeoutMillis: 500,
+  })
+  roRows <- sqlite.query roDb (statement "select id, name, active from people order by id" (sqlite.emptyValues ())) (personDecoder ())
+  match arrays.get 0 roRows.rows {
+    Just p -> say `file-ro:${describePerson p}`
+    Nothing -> say "file-ro:missing"
+  }
+  roWrite <- effects.attempt $
+    sqlite.execute roDb (
+      statement "insert into people (id, name, active) values (?, ?, ?)" [
+        sqlite.intValue 10,
+        sqlite.textValue "Blocked",
+        sqlite.boolValue False,
+      ]
+    )
+  match roWrite {
+    Left err -> say `file-ro-write:${describeError err}`
+    Right _ -> say "file-ro-write:unexpected-ok"
+  }
+  sqlite.close roDb
+}

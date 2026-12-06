@@ -1743,3 +1743,128 @@ pub effect fn main -> Unit with Console, { webSocketServer: server.WebSocketServ
     assert!(stderr.contains("closeConnection"), "{stderr}");
     assert!(String::from_utf8_lossy(&run.stdout).is_empty(), "{run:?}");
 }
+
+const SQLITE_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-sqlite";
+
+fn sqlite_fixture(root: &Path) -> PathBuf {
+    let package = fixture_at(root, SQLITE_FIXTURE);
+    let sqlite_source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/spec/packages/sqlite");
+    copy(&sqlite_source, &root.join("packages/sqlite"));
+    let manifest_path = package.join("seseragi.toml");
+    let manifest = fs::read_to_string(&manifest_path)
+        .unwrap()
+        .replace("\"../../../packages/sqlite\"", "\"../packages/sqlite\"");
+    fs::write(&manifest_path, manifest).unwrap();
+    package
+}
+
+#[test]
+fn a_sqlite_provider_runs_queries_transactions_decoders_and_errors() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = sqlite_fixture(scratch.path());
+    lock(&package);
+    let lock_text = fs::read_to_string(package.join("seseragi.lock")).unwrap();
+    assert!(lock_text.contains("provider = \"acceptance/memory-sqlite#sqlite\""));
+    assert!(lock_text.contains("service = \"seseragi/sqlite::Sqlite\""));
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("sqlite-provider: rollback"), "{stderr}");
+    assert!(stderr.contains("sqlite-provider: close"), "{stderr}");
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
+    let sqlite = metadata["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|receipt| receipt["service"] == "seseragi/sqlite::Sqlite")
+        .unwrap();
+    assert_eq!(sqlite["provider"], "acceptance/memory-sqlite#sqlite");
+    assert_eq!(sqlite["selection"], "explicit");
+}
+
+#[test]
+fn a_sqlite_provider_rolls_back_and_closes_on_scope_exit_and_invalid_cell_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = sqlite_fixture(scratch.path());
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as sqlite from "sqlite"
+import { Statement } from "sqlite"
+
+pub effect fn main -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
+  database <- sqlite.openMemory 1000
+  _ <- sqlite.query database (Statement { sql: "select_invalid_cell", values: sqlite.emptyValues () }) (sqlite.int "id")
+  sqlite.close database
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(70), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("provider-boundary defect") && stderr.contains("sqlite-provider: close"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_sqlite_transaction_rolls_back_and_scope_closes_database() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = sqlite_fixture(scratch.path());
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as console from "std/console"
+import * as effects from "std/effect"
+import * as sqlite from "sqlite"
+import { DriverError, Statement } from "sqlite"
+
+fn consoleError _error: console.ConsoleError -> sqlite.Error =
+  sqlite.DriverFailure (DriverError {
+    operation: "console",
+    code: "CONSOLE_ERROR",
+    message: "console write failed",
+  })
+
+pub effect fn main -> Unit with Console, sqlite: sqlite.Sqlite fails sqlite.Error = do {
+  database <- sqlite.openMemory 1000
+  _ <- sqlite.execute database (Statement { sql: "create table people (id integer, name text, active integer)", values: sqlite.emptyValues () })
+  _ <- sqlite.transaction database (
+    sqlite.transactionThen (
+      sqlite.transactionExecute (Statement {
+        sql: "insert into people (id, name, active) values (?, ?, ?)",
+        values: [sqlite.intValue 1, sqlite.textValue "Inside", sqlite.boolValue True],
+      })
+    ) (
+      sqlite.transactionExecute (Statement {
+        sql: "insert into missing_table (id) values (?)",
+        values: [sqlite.intValue 1],
+      })
+    )
+  ) |> effects.attempt
+  rows <- sqlite.query database (Statement { sql: "select id, name, active from people order by id", values: sqlite.emptyValues () }) (sqlite.int "id")
+  console.println `rows-after-rollback:${show rows.rows}` |> effects.mapError consoleError
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "rows-after-rollback:[]\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("sqlite-provider: rollback"), "{stderr}");
+    // Scope exit finalizer closes the database automatically without explicit sqlite.close.
+    assert!(stderr.contains("sqlite-provider: close"), "{stderr}");
+}

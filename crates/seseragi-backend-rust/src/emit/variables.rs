@@ -69,6 +69,7 @@ impl Backend<'_> {
         if let Some(value) = self.entropy_reference(name, evidence, type_ref, scope)? {
             return Ok(value);
         }
+        self.record_sqlite_usage(name);
         if let Some(value) = self.text_reference(name, evidence, type_ref, scope)? {
             return Ok(value);
         }
