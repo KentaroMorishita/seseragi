@@ -204,7 +204,7 @@ fn opaque_hkt_aliases_reject_external_fields_forgery_and_changed_payload_or_owne
     for (body, key) in [
         (
             "pub fn leak value: PublicChain<Maybe, Int> -> Maybe<Int> = value.value\n",
-            "record.field-unresolved",
+            "struct.representation-private",
         ),
         (
             "pub fn forge value: Maybe<Int> -> PublicChain<Maybe, Int> = Kept { value }\n",

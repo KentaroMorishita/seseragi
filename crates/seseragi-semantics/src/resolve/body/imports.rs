@@ -23,6 +23,16 @@ pub(super) fn register_linked_imports(
                     let Some(namespace) = namespace(&export.namespace) else {
                         continue;
                     };
+                    // An opaque ADT, or a newtype whose same-named
+                    // constructor is not exported with it.
+                    if namespace == SymbolNamespace::Type
+                        && matches!(
+                            export.declaration_kind.as_deref(),
+                            Some("opaque-type" | "newtype")
+                        )
+                    {
+                        resolver.opaque_imports.insert(local_name.clone());
+                    }
                     let symbol = resolver.dependency_symbol(
                         namespace,
                         symbol_kind(namespace, export.declaration_kind.as_deref()),
