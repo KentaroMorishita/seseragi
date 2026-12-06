@@ -29,7 +29,7 @@ fn native_json_codec_field(value: &V) -> (&str, bool) {
 fn native_json_container_encode(kind: &str, captures: &[V], value: V) -> V {
     let _frame = NativeJsonCodecFrame::enter();
     let children = &captures[1..];
-    let encode = |index: usize, value| children[index].field("encodeJson").apply(value);
+    let encode = |index: usize, value| children[index].apply(value);
     let values = match kind {
         "Array" => {
             let V::Array(values) = value else {
@@ -115,7 +115,7 @@ fn native_json_container_encode(kind: &str, captures: &[V], value: V) -> V {
                 panic!("Rust ABI: JSON Record")
             };
             let values = value.record_fields();
-            let mut entries = vec![];
+            let mut entries = Vec::with_capacity(fields.get().len());
             for (index, field) in fields.get().iter().enumerate() {
                 let (name, optional) = native_json_codec_field(field);
                 if optional && !values.contains_key(name) {
@@ -141,24 +141,39 @@ fn native_json_container_encode(kind: &str, captures: &[V], value: V) -> V {
 fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
     let _frame = NativeJsonCodecFrame::enter();
     let children = &captures[1..];
-    let method = |index: usize| children[index].field("decodeJson");
     match kind {
         "Array" | "List" => {
-            let decoded =
-                native_json_decoder_operation("std/json::array", vec![method(0)]).apply(value);
-            if kind == "Array" || decoded.tagged("std/prelude::Left") {
-                return decoded;
+            if !value.tagged("std/json::JsonArray") {
+                return native_json_decode_error("std/json::ExpectedJsonType", "array");
             }
-            let V::Array(values) = decoded.payload() else {
-                unreachable!()
+            let V::Array(values) = value.payload() else {
+                panic!("Rust ABI: JsonArray")
             };
-            native_right(V::list_from_values(values.get().clone()))
+            let mut output = Vec::with_capacity(values.get().len());
+            for (index, item) in values.get().iter().enumerate() {
+                let decoded = children[0].apply(item.clone());
+                if decoded.tagged("std/prelude::Left") {
+                    return native_json_prepend_path(
+                        V::adt(
+                            "std/json::JsonIndex",
+                            checked_int(i64::try_from(index).expect("JSON array index fits Int")),
+                        ),
+                        decoded,
+                    );
+                }
+                output.push(decoded.payload());
+            }
+            if kind == "Array" {
+                native_right(V::Array(Shared::new(output)))
+            } else {
+                native_right(V::list_from_values(output))
+            }
         }
         "Maybe" => {
             if value.tagged("std/json::JsonNull") {
                 return native_right(V::adt("std/prelude::Nothing", V::Unit));
             }
-            let decoded = method(0).apply(value);
+            let decoded = children[0].apply(value);
             if decoded.tagged("std/prelude::Left") {
                 decoded
             } else {
@@ -166,18 +181,21 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
             }
         }
         "Either" => {
-            let tag = native_json_field_decoder(
-                &[
-                    V::text("tag"),
-                    native_json_codec_dictionary("String", false).field("decodeJson"),
-                ],
-                value.clone(),
-                false,
-            );
-            if tag.tagged("std/prelude::Left") {
-                return tag;
+            if !value.tagged("std/json::JsonObject") {
+                return native_json_decode_error("std/json::ExpectedJsonType", "object");
             }
-            let V::Text(tag) = tag.payload() else {
+            let payload = value.payload();
+            let map = native_map_value(&payload);
+            let Some(tag_value) = native_json_field_value_in_map(map, "tag") else {
+                return native_json_decode_error("std/json::MissingJsonField", "tag");
+            };
+            if !tag_value.tagged("std/json::JsonString") {
+                return native_json_prepend_path(
+                    V::adt("std/json::JsonField", V::text("tag")),
+                    native_json_decode_error("std/json::ExpectedJsonType", "JsonString"),
+                );
+            }
+            let V::Text(tag) = tag_value.payload() else {
                 unreachable!()
             };
             let (index, variant) = match tag.get().as_str() {
@@ -190,10 +208,14 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
                     )
                 }
             };
-            let decoded =
-                native_json_field_decoder(&[V::text("value"), method(index)], value, false);
+            let Some(selected) = native_json_field_value_in_map(map, "value").cloned() else {
+                return native_json_decode_error("std/json::MissingJsonField", "value");
+            };
+            drop(payload);
+            drop(value);
+            let decoded = children[index].apply(selected);
             if decoded.tagged("std/prelude::Left") {
-                decoded
+                native_json_prepend_path(V::adt("std/json::JsonField", V::text("value")), decoded)
             } else {
                 native_right(V::adt(variant, decoded.payload()))
             }
@@ -211,9 +233,9 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
                     &format!("expected tuple length {}", children.len()),
                 );
             }
-            let mut output = vec![];
+            let mut output = Vec::with_capacity(children.len());
             for (index, value) in values.get().iter().cloned().enumerate() {
-                let decoded = method(index).apply(value);
+                let decoded = children[index].apply(value);
                 if decoded.tagged("std/prelude::Left") {
                     return native_json_prepend_path(
                         V::adt(
@@ -228,35 +250,97 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
             native_right(V::Tuple(Shared::new(output)))
         }
         "Map" | "Set" => {
-            let element = if kind == "Map" {
-                native_json_container_dictionary(
-                    "Tuple",
-                    false,
-                    vec![children[2].clone(), children[3].clone()],
-                    vec![],
-                )
-                .field("decodeJson")
-            } else {
-                method(2)
+            if !value.tagged("std/json::JsonArray") {
+                return native_json_decode_error("std/json::ExpectedJsonType", "array");
+            }
+            let V::Array(items) = value.payload() else {
+                panic!("Rust ABI: JsonArray")
             };
             // Decode the complete array before invoking any Eq/Hash method,
             // matching the strict TS factory even when a later element fails.
-            let decoded =
-                native_json_decoder_operation("std/json::array", vec![element]).apply(value);
-            if decoded.tagged("std/prelude::Left") {
-                return decoded;
+            let mut decoded_pairs: Vec<(V, V)> = Vec::with_capacity(items.get().len());
+            for (index, item) in items.get().iter().enumerate() {
+                if kind == "Map" {
+                    if !item.tagged("std/json::JsonArray") {
+                        return native_json_prepend_path(
+                            V::adt(
+                                "std/json::JsonIndex",
+                                checked_int(
+                                    i64::try_from(index).expect("JSON array index fits Int"),
+                                ),
+                            ),
+                            native_json_decode_error("std/json::ExpectedJsonType", "array"),
+                        );
+                    }
+                    let V::Array(pair) = item.payload() else {
+                        unreachable!()
+                    };
+                    if pair.get().len() != 2 {
+                        return native_json_prepend_path(
+                            V::adt(
+                                "std/json::JsonIndex",
+                                checked_int(
+                                    i64::try_from(index).expect("JSON array index fits Int"),
+                                ),
+                            ),
+                            native_json_decode_error(
+                                "std/json::InvalidJsonValue",
+                                "expected tuple length 2",
+                            ),
+                        );
+                    }
+                    let k = children[2].apply(pair.get()[0].clone());
+                    if k.tagged("std/prelude::Left") {
+                        let nested = native_json_prepend_path(
+                            V::adt("std/json::JsonIndex", checked_int(0)),
+                            k,
+                        );
+                        return native_json_prepend_path(
+                            V::adt(
+                                "std/json::JsonIndex",
+                                checked_int(
+                                    i64::try_from(index).expect("JSON array index fits Int"),
+                                ),
+                            ),
+                            nested,
+                        );
+                    }
+                    let v = children[3].apply(pair.get()[1].clone());
+                    if v.tagged("std/prelude::Left") {
+                        let nested = native_json_prepend_path(
+                            V::adt("std/json::JsonIndex", checked_int(1)),
+                            v,
+                        );
+                        return native_json_prepend_path(
+                            V::adt(
+                                "std/json::JsonIndex",
+                                checked_int(
+                                    i64::try_from(index).expect("JSON array index fits Int"),
+                                ),
+                            ),
+                            nested,
+                        );
+                    }
+                    decoded_pairs.push((k.payload(), v.payload()));
+                } else {
+                    let elem = children[2].apply(item.clone());
+                    if elem.tagged("std/prelude::Left") {
+                        return native_json_prepend_path(
+                            V::adt(
+                                "std/json::JsonIndex",
+                                checked_int(
+                                    i64::try_from(index).expect("JSON array index fits Int"),
+                                ),
+                            ),
+                            elem,
+                        );
+                    }
+                    decoded_pairs.push((elem.payload(), V::Unit));
+                }
             }
-            let V::Array(values) = decoded.payload() else {
-                unreachable!()
-            };
             let dictionaries = vec![children[0].clone(), children[1].clone()];
             let mut output = native_map_operation("std/map::empty", vec![], vec![V::Unit]);
-            for value in values.get() {
-                let (key, value) = if kind == "Map" {
-                    (value.index(0), value.index(1))
-                } else {
-                    (value.clone(), V::Unit)
-                };
+            for (key, value) in decoded_pairs {
                 output = native_map_operation(
                     "std/map::insert",
                     dictionaries.clone(),
@@ -276,34 +360,41 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
             let V::Array(fields) = &captures[0] else {
                 unreachable!()
             };
-            let expected = fields
-                .get()
-                .iter()
-                .map(|f| native_json_codec_field(f).0)
-                .collect::<std::collections::BTreeSet<_>>();
+            let field_list = fields.get();
             let payload = value.payload();
             let map = native_map_value(&payload);
-            let mut id = map.first;
-            while let Some(current) = id {
-                let entry = native_map_entry(map, current);
-                let V::Text(name) = &entry.key else {
-                    unreachable!()
-                };
-                if !expected.contains(name.get().as_str()) {
-                    return native_json_decode_error("std/json::UnknownJsonField", name.get());
+            let map_size = native_map_index_size(&map.order);
+            let mut field_values: Vec<Option<V>> = Vec::with_capacity(field_list.len());
+            let mut present_count = 0u64;
+            for field in field_list {
+                let (name, _) = native_json_codec_field(field);
+                let found = native_json_field_value_in_map(map, name).cloned();
+                if found.is_some() {
+                    present_count += 1;
                 }
-                id = entry.next;
+                field_values.push(found);
             }
+            if present_count != map_size {
+                let expected: std::collections::BTreeSet<&str> = field_list
+                    .iter()
+                    .map(|f| native_json_codec_field(f).0)
+                    .collect();
+                if let Some(unknown) = native_json_find_unknown_field(map, &expected) {
+                    return native_json_decode_error("std/json::UnknownJsonField", unknown);
+                }
+            }
+            drop(payload);
+            drop(value);
             let mut output = BTreeMap::new();
-            for (index, field) in fields.get().iter().enumerate() {
+            for (index, (field, selected)) in field_list.iter().zip(field_values).enumerate() {
                 let (name, optional) = native_json_codec_field(field);
-                let Some(selected) = native_json_field_value(&value, name) else {
+                let Some(selected) = selected else {
                     if optional {
                         continue;
                     }
                     return native_json_decode_error("std/json::MissingJsonField", name);
                 };
-                let decoded = method(index).apply(selected);
+                let decoded = children[index].apply(selected);
                 if decoded.tagged("std/prelude::Left") {
                     return native_json_prepend_path(
                         V::adt("std/json::JsonField", V::text(name)),
@@ -329,8 +420,21 @@ pub fn native_json_container_dictionary(
             .map(|(name, optional)| V::Tuple(Shared::new(vec![V::text(name), V::Bool(optional)])))
             .collect(),
     ));
-    let mut captures = vec![metadata];
-    captures.extend(children);
+    let mut captures = Vec::with_capacity(children.len() + 1);
+    captures.push(metadata);
+    let skip_methods = if !encode && matches!(kind, "Map" | "Set") {
+        2
+    } else {
+        0
+    };
+    let method_name = if encode { "encodeJson" } else { "decodeJson" };
+    for (index, child) in children.into_iter().enumerate() {
+        if index < skip_methods {
+            captures.push(child);
+        } else {
+            captures.push(child.field(method_name));
+        }
+    }
     macro_rules! dictionary {
         ($kind:literal) => {
             if encode {
