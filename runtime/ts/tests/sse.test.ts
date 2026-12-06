@@ -1,0 +1,148 @@
+import { describe, expect, test } from "bun:test"
+import { fromUint8Array, toUint8Array } from "../src/bytes"
+import { run } from "../src/effect"
+import {
+  emptyHeaders,
+  Http1_1,
+  type HttpEvent,
+  ResponseBodyChunk,
+  ResponseStarted,
+  setHeader,
+  status,
+} from "../src/http-client"
+import {
+  decodeLimit,
+  defaultDecodeLimit,
+  encode,
+  event,
+  events,
+  SseEventTooLarge,
+  SseMalformedId,
+  SseMalformedRetry,
+  withEventName,
+  withId,
+  withRetryMillis,
+} from "../src/sse"
+import { fromArray, runCollect } from "../src/stream"
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+function makeHead(
+  code = 200,
+  contentType = "text/event-stream; charset=utf-8"
+): HttpEvent {
+  const st = status(code)
+  if (st.tag !== "Right") throw new Error("status")
+  const hdrs = setHeader("content-type", contentType, emptyHeaders)
+  if (hdrs.tag !== "Right") throw new Error("headers")
+  return ResponseStarted(
+    Object.freeze({
+      version: Http1_1,
+      status: st.value,
+      headers: hdrs.value,
+    })
+  )
+}
+
+async function decodeChunks(chunks: Uint8Array[], limitBytes?: number) {
+  const limit =
+    limitBytes === undefined
+      ? defaultDecodeLimit()
+      : (() => {
+          const r = decodeLimit(limitBytes)
+          if (r.tag !== "Right") throw new Error("limit")
+          return r.value
+        })()
+  const httpEvents: HttpEvent[] = [
+    makeHead(),
+    ...chunks.map((c) => ResponseBodyChunk(fromUint8Array(c))),
+  ]
+  return await run(runCollect(events(limit, fromArray(httpEvents))), undefined)
+}
+
+describe("std/http/sse", () => {
+  test("encodes single-line and multi-line events with metadata", () => {
+    expect(decoder.decode(toUint8Array(encode(event("hello"))))).toBe(
+      "data: hello\n\n"
+    )
+    const e1 = withEventName("update", event("a\nb\r\nc\rd\n"))
+    if (e1.tag !== "Right") throw new Error("e1")
+    const e2 = withId("42", e1.value)
+    if (e2.tag !== "Right") throw new Error("e2")
+    const e3 = withRetryMillis(1500, e2.value)
+    if (e3.tag !== "Right") throw new Error("e3")
+    expect(decoder.decode(toUint8Array(encode(e3.value)))).toBe(
+      "event: update\nid: 42\nretry: 1500\ndata: a\ndata: b\ndata: c\ndata: d\ndata: \n\n"
+    )
+  })
+
+  test("decodes multiple events, comments, spaces, CRLF, and UTF-8 across chunk splits", async () => {
+    const wire =
+      ": comment\n" +
+      "event: greeting\r\n" +
+      "id: 1\r" +
+      "retry: 2500\n" +
+      "data:  leading-space\n" +
+      "data: こんにちは🚀\r\n" +
+      "\r\n" +
+      "data\n" +
+      "\n" +
+      "data: incomplete-at-eof"
+    const raw = encoder.encode(wire)
+
+    // Whole chunk
+    const whole = await decodeChunks([raw])
+    expect(whole.kind).toBe("success")
+    if (whole.kind !== "success") return
+    expect(whole.value.length).toBe(2)
+    expect(whole.value[0]?.data).toBe(" leading-space\nこんにちは🚀")
+    expect(whole.value[0]?.event).toEqual({ tag: "Just", value: "greeting" })
+    expect(whole.value[0]?.id).toEqual({ tag: "Just", value: "1" })
+    expect(whole.value[0]?.retryMillis).toEqual({ tag: "Just", value: 2500 })
+    expect(whole.value[1]?.data).toBe("")
+
+    // Split into 2-byte chunks (splits CRLF and multi-byte UTF-8 sequences)
+    const tiny: Uint8Array[] = []
+    for (let i = 0; i < raw.length; i += 2) {
+      tiny.push(raw.subarray(i, Math.min(i + 2, raw.length)))
+    }
+    const split = await decodeChunks(tiny)
+    expect(split.kind).toBe("success")
+    if (split.kind !== "success") return
+    expect(split.value).toEqual(whole.value)
+  })
+
+  test("enforces exact UTF-8 byte decode limit and rejects malformed id/retry", async () => {
+    // "data: あ🚀\n\n" = 6 + 3 + 4 + 2 = 15 UTF-8 bytes
+    const payload = encoder.encode("data: あ🚀\n\n")
+    expect(payload.length).toBe(15)
+
+    const ok = await decodeChunks([payload], 15)
+    expect(ok.kind).toBe("success")
+
+    const tooLarge = await decodeChunks([payload], 14)
+    expect(tooLarge.kind).toBe("failure")
+    if (tooLarge.kind === "failure") {
+      expect(tooLarge.error).toEqual({
+        tag: "Right",
+        value: SseEventTooLarge(14),
+      })
+    }
+
+    const badId = await decodeChunks([encoder.encode("id: a\0b\n\n")])
+    expect(badId.kind).toBe("failure")
+    if (badId.kind === "failure") {
+      expect(badId.error).toEqual({ tag: "Right", value: SseMalformedId })
+    }
+
+    const badRetry = await decodeChunks([encoder.encode("retry: 12ms\n\n")])
+    expect(badRetry.kind).toBe("failure")
+    if (badRetry.kind === "failure") {
+      expect(badRetry.error).toEqual({
+        tag: "Right",
+        value: SseMalformedRetry("12ms"),
+      })
+    }
+  })
+})
