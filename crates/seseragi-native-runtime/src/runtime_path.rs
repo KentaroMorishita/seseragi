@@ -9,6 +9,10 @@ pub fn native_text(value: &V) -> &str {
 pub fn native_path(text: &str) -> V {
     V::adt("std/path::Path", V::text(text))
 }
+#[inline]
+fn native_path_string(text: String) -> V {
+    V::adt("std/path::Path", V::string(text))
+}
 /// The `Path` a provider returns as text (spec 15.57): the same validation
 /// as `std/path::parse`.
 pub fn native_path_from_provider(text: &str) -> Result<V, String> {
@@ -21,6 +25,7 @@ pub fn native_path_from_provider(text: &str) -> Result<V, String> {
 pub fn native_path_to_provider(value: &V) -> String {
     native_path_text(value).to_owned()
 }
+#[inline]
 fn native_path_text(value: &V) -> &str {
     let V::Adt(path) = value else {
         panic!("Rust ABI: expected Path")
@@ -37,26 +42,41 @@ pub fn native_right(value: V) -> V {
 fn native_path_error(tag: &'static str, payload: V) -> V {
     V::adt(tag, payload)
 }
+fn native_path_offset_error(tag: &'static str, text: &str, byte_index: usize) -> V {
+    let offset = text[..byte_index].encode_utf16().count();
+    native_path_error(
+        tag,
+        V::Record(Shared::new(BTreeMap::from([(
+            "offset".into(),
+            V::Int(offset as i64),
+        )]))),
+    )
+}
 fn native_path_validation(text: &str) -> Option<V> {
     if text.is_empty() {
         return Some(native_path_error("std/path::EmptyPath", V::Unit));
     }
-    for (character, name) in [
-        ('\0', "std/path::PathContainsNul"),
-        ('\\', "std/path::PathContainsBackslash"),
-    ] {
-        if let Some(index) = text.find(character) {
-            let offset = text[..index].encode_utf16().count();
-            return Some(native_path_error(
-                name,
-                V::Record(Shared::new(BTreeMap::from([(
-                    "offset".into(),
-                    V::Int(offset as i64),
-                )]))),
+    let bytes = text.as_bytes();
+    let mut first_backslash = None;
+    for (index, &byte) in bytes.iter().enumerate() {
+        if byte == b'\0' {
+            return Some(native_path_offset_error(
+                "std/path::PathContainsNul",
+                text,
+                index,
             ));
         }
+        if byte == b'\\' && first_backslash.is_none() {
+            first_backslash = Some(index);
+        }
     }
-    let bytes = text.as_bytes();
+    if let Some(index) = first_backslash {
+        return Some(native_path_offset_error(
+            "std/path::PathContainsBackslash",
+            text,
+            index,
+        ));
+    }
     if bytes.len() >= 2
         && bytes[0].is_ascii_alphabetic()
         && bytes[1] == b':'
@@ -76,51 +96,99 @@ fn native_path_validation(text: &str) -> Option<V> {
     }
     None
 }
-struct NativePathParts<'a> {
-    prefix: String,
-    segments: Vec<&'a str>,
-    relative: bool,
-}
-fn native_path_parts(text: &str) -> NativePathParts<'_> {
-    let (prefix, rest, relative) = if let Some(unc) = text.strip_prefix("//") {
-        let mut values = unc.splitn(3, '/');
-        let server = values.next().unwrap();
-        let share = values.next().unwrap();
-        (
-            format!("//{server}/{share}/"),
-            values.next().unwrap_or(""),
-            false,
-        )
-    } else if text.len() >= 3
-        && text.as_bytes()[0].is_ascii_alphabetic()
-        && &text.as_bytes()[1..3] == b":/"
-    {
-        (text[..3].into(), &text[3..], false)
-    } else if let Some(rest) = text.strip_prefix('/') {
-        ("/".into(), rest, false)
-    } else {
-        (String::new(), text, true)
-    };
-    let mut segments: Vec<_> = rest.split('/').collect();
-    while segments.last() == Some(&"") {
-        segments.pop();
+#[inline]
+fn native_path_is_absolute(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.is_empty() {
+        return false;
     }
-    NativePathParts {
-        prefix,
-        segments,
-        relative,
-    }
+    bytes[0] == b'/'
+        || (bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && bytes[2] == b'/')
 }
-fn native_path_normalize(text: &str) -> String {
-    let parts = native_path_parts(text);
-    let mut normalized = Vec::new();
-    for segment in parts.segments {
+#[inline]
+fn native_path_root_body_start(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    if bytes.is_empty() {
+        return 0;
+    }
+    if bytes[0] == b'/' {
+        if bytes.len() >= 2 && bytes[1] == b'/' {
+            let s1 = 2 + bytes[2..].iter().position(|&b| b == b'/').unwrap();
+            let after_s1 = s1 + 1;
+            return match bytes[after_s1..].iter().position(|&b| b == b'/') {
+                Some(off) => after_s1 + off + 1,
+                None => bytes.len(),
+            };
+        }
+        return 1;
+    }
+    if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/' {
+        return 3;
+    }
+    0
+}
+fn native_path_normalize_cow(text: &str) -> std::borrow::Cow<'_, str> {
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let body_start = native_path_root_body_start(text);
+    let relative = body_start == 0;
+
+    if body_start == len {
+        if bytes[len - 1] == b'/' {
+            return std::borrow::Cow::Borrowed(text);
+        }
+        let mut out = String::with_capacity(len + 1);
+        out.push_str(text);
+        out.push('/');
+        return std::borrow::Cow::Owned(out);
+    }
+
+    if relative && text == "." {
+        return std::borrow::Cow::Borrowed(text);
+    }
+
+    // Fast path: if no empty segments, `.` segments, or collapsible `..` exist,
+    // return the original path without allocating.
+    let mut clean = true;
+    let mut saw_normal = false;
+    let mut pos = body_start;
+    while pos < len {
+        let seg_end = match bytes[pos..].iter().position(|&b| b == b'/') {
+            Some(off) => pos + off,
+            None => len,
+        };
+        let seg = &bytes[pos..seg_end];
+        if seg.is_empty() || seg == b"." || (seg == b".." && (!relative || saw_normal)) {
+            clean = false;
+            break;
+        }
+        if seg != b".." {
+            saw_normal = true;
+        }
+        if seg_end == len {
+            break;
+        }
+        if seg_end + 1 == len {
+            clean = false;
+            break;
+        }
+        pos = seg_end + 1;
+    }
+    if clean {
+        return std::borrow::Cow::Borrowed(text);
+    }
+
+    let mut normalized: Vec<&str> = Vec::new();
+    for segment in text[body_start..].split('/') {
         match segment {
             "" | "." => (),
             ".." => {
                 if normalized.last().is_some_and(|p| *p != "..") {
                     normalized.pop();
-                } else if parts.relative {
+                } else if relative {
                     normalized.push("..");
                 }
             }
@@ -128,17 +196,42 @@ fn native_path_normalize(text: &str) -> String {
         }
     }
     if normalized.is_empty() {
-        if parts.relative {
-            ".".into()
+        return if relative {
+            std::borrow::Cow::Borrowed(".")
         } else {
-            parts.prefix
-        }
-    } else {
-        format!("{}{}", parts.prefix, normalized.join("/"))
+            std::borrow::Cow::Borrowed(&text[..body_start])
+        };
     }
+    let mut out = String::with_capacity(len);
+    out.push_str(&text[..body_start]);
+    for (index, segment) in normalized.iter().enumerate() {
+        if index > 0 {
+            out.push('/');
+        }
+        out.push_str(segment);
+    }
+    std::borrow::Cow::Owned(out)
+}
+fn native_path_normalize(text: &str) -> String {
+    native_path_normalize_cow(text).into_owned()
 }
 fn native_path_append(base: &str, child: &str) -> String {
-    format!("{}/{child}", base.trim_end_matches('/'))
+    let trimmed = base.trim_end_matches('/');
+    let mut out = String::with_capacity(trimmed.len() + 1 + child.len());
+    out.push_str(trimmed);
+    out.push('/');
+    out.push_str(child);
+    out
+}
+#[inline]
+fn native_path_last_segment(text: &str) -> Option<&str> {
+    let body_start = native_path_root_body_start(text);
+    let trimmed = text[body_start..].trim_end_matches('/');
+    if trimmed.is_empty() {
+        return None;
+    }
+    let start = trimmed.rfind('/').map_or(0, |index| index + 1);
+    Some(&trimmed[start..])
 }
 fn native_path_operation(name: &str, args: &[V]) -> V {
     match name {
@@ -150,58 +243,76 @@ fn native_path_operation(name: &str, args: &[V]) -> V {
             let text = native_text(&args[0]);
             native_path_validation(text)
                 .map(native_left)
-                .unwrap_or_else(|| native_right(native_path(text)))
+                .unwrap_or_else(|| native_right(V::adt("std/path::Path", args[0].clone())))
         }
-        "std/path::render" => V::text(native_path_text(&args[0])),
-        "std/path::normalize" => native_path(&native_path_normalize(native_path_text(&args[0]))),
-        "std/path::isAbsolute" => V::Bool(!native_path_parts(native_path_text(&args[0])).relative),
+        "std/path::render" => {
+            let V::Adt(path) = &args[0] else {
+                panic!("Rust ABI: expected Path")
+            };
+            assert_eq!(path.get().0, "std/path::Path", "Rust ABI: Path owner");
+            let _ = native_text(&path.get().1);
+            path.get().1.clone()
+        }
+        "std/path::normalize" => {
+            let text = native_path_text(&args[0]);
+            match native_path_normalize_cow(text) {
+                std::borrow::Cow::Borrowed(slice)
+                    if std::ptr::eq(slice.as_ptr(), text.as_ptr()) && slice.len() == text.len() =>
+                {
+                    args[0].clone()
+                }
+                std::borrow::Cow::Borrowed(slice) => native_path(slice),
+                std::borrow::Cow::Owned(owned) => native_path_string(owned),
+            }
+        }
+        "std/path::isAbsolute" => V::Bool(native_path_is_absolute(native_path_text(&args[0]))),
         "std/path::child" => {
             let child = native_text(&args[0]);
             let base = native_path_text(&args[1]);
-            if child.is_empty() || matches!(child, "." | "..") || child.contains(['/', '\\', '\0'])
+            if child.is_empty()
+                || matches!(child, "." | "..")
+                || child.bytes().any(|b| matches!(b, b'/' | b'\\' | b'\0'))
             {
                 native_left(native_path_error(
                     "std/path::InvalidPathSegment",
                     args[0].clone(),
                 ))
             } else {
-                native_right(native_path(&native_path_append(base, child)))
+                native_right(native_path_string(native_path_append(base, child)))
             }
         }
         "std/path::join" => {
             let child = native_path_text(&args[0]);
             let base = native_path_text(&args[1]);
-            if !native_path_parts(child).relative {
+            if native_path_is_absolute(child) {
                 native_left(native_path_error("std/path::AbsoluteChildPath", V::Unit))
             } else if child == "." {
                 native_right(args[1].clone())
             } else if base == "." {
                 native_right(args[0].clone())
             } else {
-                native_right(native_path(&native_path_append(base, child)))
+                native_right(native_path_string(native_path_append(base, child)))
             }
         }
         "std/path::parent" => {
             let text = native_path_text(&args[0]);
-            let mut parts = native_path_parts(text);
-            if (parts.relative && text == ".") || parts.segments.is_empty() {
+            let body_start = native_path_root_body_start(text);
+            if body_start == 0 && text == "." {
                 return native_maybe(None);
             }
-            parts.segments.pop();
-            let parent = if parts.segments.is_empty() {
-                if parts.relative {
-                    ".".into()
-                } else {
-                    parts.prefix
-                }
-            } else {
-                format!("{}{}", parts.prefix, parts.segments.join("/"))
+            let trimmed_body = text[body_start..].trim_end_matches('/');
+            if trimmed_body.is_empty() {
+                return native_maybe(None);
+            }
+            let parent = match trimmed_body.rfind('/') {
+                Some(index) => native_path(&text[..body_start + index]),
+                None if body_start == 0 => native_path("."),
+                None => native_path(&text[..body_start]),
             };
-            native_maybe(Some(native_path(&parent)))
+            native_maybe(Some(parent))
         }
         "std/path::fileName" | "std/path::extension" => {
-            let parts = native_path_parts(native_path_text(&args[0]));
-            let file = parts.segments.last().copied();
+            let file = native_path_last_segment(native_path_text(&args[0]));
             let value = if name.ends_with("extension") {
                 file.and_then(|s| {
                     s.rfind('.')
@@ -227,7 +338,11 @@ mod path_tests {
             ("../../a", "../../a"),
             ("/../../a", "/a"),
             ("C:/a/../", "C:/"),
+            ("//server/share", "//server/share/"),
+            ("//server/share/", "//server/share/"),
             ("//server/share/a/..", "//server/share/"),
+            ("a/b/c", "a/b/c"),
+            ("a/b/", "a/b"),
             ("A💡", "A💡"),
         ] {
             let parsed = native_path_operation("std/path::parse", &[V::text(input)]);
@@ -238,9 +353,63 @@ mod path_tests {
         let error = native_path_validation("💡\0").unwrap();
         assert!(error.tagged("std/path::PathContainsNul"));
         assert_eq!(error.payload().field("offset").render(), "2");
+        let nul_wins = native_path_validation("a\\b\0").unwrap();
+        assert!(nul_wins.tagged("std/path::PathContainsNul"));
+        assert_eq!(nul_wins.payload().field("offset").render(), "3");
         let invalid =
             native_path_operation("std/path::child", &[V::text("../file"), native_path(".")]);
         assert!(invalid.tagged("std/prelude::Left"));
         assert!(invalid.payload().tagged("std/path::InvalidPathSegment"));
+
+        for (input, expected_parent, expected_name, expected_ext) in [
+            (".", None, Some("."), None),
+            ("/", None, None, None),
+            ("C:/", None, None, None),
+            ("//server/share", None, None, None),
+            ("//server/share/", None, None, None),
+            ("a", Some("."), Some("a"), None),
+            ("a/b/", Some("a"), Some("b"), None),
+            ("a//b", Some("a/"), Some("b"), None),
+            ("/a", Some("/"), Some("a"), None),
+            (
+                "C:/a/app.tar.gz",
+                Some("C:/a"),
+                Some("app.tar.gz"),
+                Some("gz"),
+            ),
+            ("//server/share/a", Some("//server/share/"), Some("a"), None),
+            (
+                "/dir.d/.gitignore",
+                Some("/dir.d"),
+                Some(".gitignore"),
+                None,
+            ),
+        ] {
+            let p = native_path(input);
+            let par = native_path_operation("std/path::parent", &[p.clone()]);
+            match expected_parent {
+                Some(exp) => {
+                    assert!(par.tagged("std/prelude::Just"), "{input}");
+                    assert_eq!(native_path_text(&par.payload()), exp, "{input}");
+                }
+                None => assert!(par.tagged("std/prelude::Nothing"), "{input}"),
+            }
+            let name = native_path_operation("std/path::fileName", &[p.clone()]);
+            match expected_name {
+                Some(exp) => {
+                    assert!(name.tagged("std/prelude::Just"), "{input}");
+                    assert_eq!(native_text(&name.payload()), exp, "{input}");
+                }
+                None => assert!(name.tagged("std/prelude::Nothing"), "{input}"),
+            }
+            let ext = native_path_operation("std/path::extension", &[p]);
+            match expected_ext {
+                Some(exp) => {
+                    assert!(ext.tagged("std/prelude::Just"), "{input}");
+                    assert_eq!(native_text(&ext.payload()), exp, "{input}");
+                }
+                None => assert!(ext.tagged("std/prelude::Nothing"), "{input}"),
+            }
+        }
     }
 }

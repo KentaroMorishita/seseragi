@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.90] - 2026-12-06
+
+### Changed
+
+- Optimized native runtime `std/path` (`runtime_path.rs`) parsing, rendering, normalization, joining, and decomposition: reused `Shared<String>` in `parse`/`render`, added single-pass byte validation for NUL/backslash, replaced `native_path_parts` (`prefix: String` + `Vec<&str>`) in `isAbsolute`/`join`/`parent`/`fileName`/`extension` with O(1) prefix and reverse-slash scans, eliminated double `String` copies in `append`/`normalize`, and added a zero-allocation fast path for already-normalized paths (`2704.3 ms -> 1756.6 ms`, `-35.0% / 1.54x`).
+
 ## [0.62.89] - 2026-12-06
 
 ### Changed
