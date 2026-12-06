@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.85] - 2026-12-06
+
+### Fixed
+
+- A native `do` block of an `Effect` whose last statement never succeeds, such as `effects.fail`, now builds; it stopped with `do result type mismatch` because the last statement's success type `Never` did not equal the block's declared success type. TS already ran it.
+- `seseragi run --target native` now starts a package in its directory and passes it as the application root (`SESERAGI_APPLICATION_ROOT`), as the TS targets do, so `std/process.currentDirectory` and the default directory of child processes agree between the targets.
+
 ## [0.62.84] - 2026-12-06
 
 ### Fixed

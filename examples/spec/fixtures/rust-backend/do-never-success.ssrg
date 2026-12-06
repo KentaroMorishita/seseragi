@@ -1,0 +1,33 @@
+// A do block of an Effect whose last statement never succeeds, such as
+// effects.fail, has the success type Never there, which the declared success
+// type accepts. TS and native print the same lines.
+import * as effects from "std/effect"
+
+fn failing label: String -> Effect<{}, String, Int> =
+  do {
+    _ <- effects.succeed 1
+    effects.fail label
+  }
+
+fn only label: String -> Effect<{}, String, Bool> =
+  do {
+    effects.fail label
+  }
+
+effect fn quiet _error: ConsoleError -> Unit = effects.succeed ()
+
+// A narrower environment widens too.
+fn logging label: String -> Effect<{ console: Console }, String, Int> =
+  do {
+    println label |> effects.recover quiet
+    effects.fail label
+  }
+
+pub effect fn main = do {
+  a <- effects.attempt (failing "a")
+  println (match a { Left label -> "failed " + label; Right _ -> "unexpected" })
+  b <- effects.attempt (only "b")
+  println (match b { Left label -> "failed " + label; Right _ -> "unexpected" })
+  c <- effects.attempt (logging "c")
+  println (match c { Left label -> "failed " + label; Right _ -> "unexpected" })
+}

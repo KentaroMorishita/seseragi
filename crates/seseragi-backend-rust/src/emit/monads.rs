@@ -449,9 +449,24 @@ impl Backend<'_> {
         let result_type =
             local::method_argument_type(result).ok_or("Rust backend: missing do result type")?;
         check(&result_type, None)?;
-        if self.local_canonical_type(type_ref, scope)?
-            != self.local_canonical_type(&widen(&result_type)?, scope)?
-        {
+        let expected = self.local_canonical_type(type_ref, scope)?;
+        let produced = self.local_canonical_type(&widen(&result_type)?, scope)?;
+        // A last statement that never succeeds, such as `effects.fail`, has
+        // the success type Never, which every success type accepts.
+        let never_succeeds = matches!(
+            (&expected, &produced),
+            (
+                CoreType::Named { name, arguments: expected },
+                CoreType::Named { name: produced_name, arguments: produced },
+            ) if name == produced_name
+                && matches!(name.as_str(), "std/prelude::Effect" | "std/stream::Stream")
+                && expected.len() == 3
+                && produced.len() == 3
+                && expected[..2] == produced[..2]
+                && matches!(&produced[2], CoreType::Named { name, arguments }
+                    if name == "std/prelude::Never" && arguments.is_empty())
+        );
+        if expected != produced && !never_succeeds {
             return Err("Rust backend: do result type mismatch".into());
         }
         for statement in statements {

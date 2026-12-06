@@ -55,6 +55,17 @@ fn run_native(invocation: &Invocation) -> Result<i32, String> {
     )?;
     let mut command =
         std::process::Command::new(output.path().join(crate::experimental::output::EXECUTABLE));
+    // A package runs in its directory, which is also its application root,
+    // as on the TypeScript targets.
+    if let Some(package) = crate::local_project::containing_package(&invocation.path)
+        .or_else(|| invocation.path.is_dir().then(|| invocation.path.clone()))
+    {
+        let package = std::path::absolute(&package)
+            .map_err(|error| format!("failed to resolve application working directory: {error}"))?;
+        command
+            .current_dir(&package)
+            .env("SESERAGI_APPLICATION_ROOT", &package);
+    }
     let random_seed = if let Some(seed) = invocation.random_seed {
         seed
     } else if let Some(package) = crate::local_project::containing_package(&invocation.path) {
