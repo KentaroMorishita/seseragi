@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.93] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/json` (`runtime/ts/src/json.ts`) parsing, decoders, and derived codecs: replaced O(N) `maps.entries(...).find(...)` lookups in `field`, `optionalField`, `record`, `recordJsonDecode`, `derivedStructJsonDecode`, and `derivedAdtJsonDecode` with O(1) `maps.get` + `maps.size` strictness checks and precomputed field sets / ADT tag maps, hoisted helper decoders out of `maybeJsonDecode`/`eitherJsonDecode`/`listJsonDecode`/`mapJsonDecode`/`setJsonDecode`, inserted parsed/encoded object fields directly into persistent `Map` without intermediate entry arrays or `Set` allocations, and added a safe-integer fast path in `Parser.number` (`110.05 ms -> 35.14 ms`, `-68.1% / 3.13x`; decode `81.61 ms -> 9.72 ms`, `-88.1% / 8.40x`).
+
 ## [0.62.92] - 2026-12-07
 
 ### Changed

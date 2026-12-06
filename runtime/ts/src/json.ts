@@ -93,13 +93,6 @@ export const JsonObject = (value: JsonMap<string, Json>): Json => ({
   value,
 })
 
-/** Public JsonObject uses the canonical Map; parser/encoder internals build it
- * from ordered fields without exposing a second collection representation. */
-const jsonObjectFromEntries = (
-  entries: ReadonlyArray<readonly [string, Json]>
-): Json =>
-  JsonObject(maps.fromEntries(arrayIterable, stringEq, stringHash, entries))
-
 export const JsonField = (value: string): JsonPathSegment => ({
   tag: "JsonField",
   value,
@@ -265,6 +258,7 @@ class Parser {
     const length = source.length
     const start = this.index
     let index = start
+    let hasFractionOrExponent = false
     if (index < length && source.charCodeAt(index) === 0x2d) index += 1
     if (index < length && source.charCodeAt(index) === 0x30) {
       index += 1
@@ -286,6 +280,7 @@ class Parser {
       this.fail("expected digit in JSON number")
     }
     if (index < length && source.charCodeAt(index) === 0x2e) {
+      hasFractionOrExponent = true
       index += 1
       if (index >= length || !isAsciiDigit(source.charCodeAt(index))) {
         this.index = index
@@ -300,6 +295,7 @@ class Parser {
       index < length &&
       (source.charCodeAt(index) === 0x65 || source.charCodeAt(index) === 0x45)
     ) {
+      hasFractionOrExponent = true
       index += 1
       if (
         index < length &&
@@ -317,7 +313,12 @@ class Parser {
       }
     }
     this.index = index
-    return decimalFromCanonical(source.slice(start, index))
+    const slice = source.slice(start, index)
+    if (!hasFractionOrExponent && index - start <= 15) {
+      const value = Number(slice)
+      return decimalFromInt(value === 0 ? 0 : value)
+    }
+    return decimalFromCanonical(slice)
   }
 
   private string(): string {
@@ -458,23 +459,21 @@ class Parser {
   private object(): Json {
     this.index += 1
     this.skipWhitespace()
-    const entries: Array<readonly [string, Json]> = []
-    const names = new Set<string>()
+    let result = maps.empty<string, Json>()
     if (this.source.charCodeAt(this.index) === 0x7d) {
       this.index += 1
-      return jsonObjectFromEntries(entries)
+      return JsonObject(result)
     }
     while (true) {
       if (this.source.charCodeAt(this.index) !== 0x22) {
         this.fail("expected object field")
       }
       const name = this.string()
-      if (names.has(name)) {
+      if (maps.containsKey(stringEq, stringHash, name, result)) {
         throw new ParseFailure(
           DuplicateJsonField({ path: this.materializePath(), field: name })
         )
       }
-      names.add(name)
       this.skipWhitespace()
       if (this.source.charCodeAt(this.index) !== 0x3a) {
         this.fail("expected ':'")
@@ -484,12 +483,12 @@ class Parser {
       this.path.push(name)
       const fieldValue = this.value()
       this.path.pop()
-      entries.push([name, fieldValue])
+      result = maps.insert(stringEq, stringHash, name, fieldValue, result)
       this.skipWhitespace()
       const next = this.source.charCodeAt(this.index)
       if (next === 0x7d) {
         this.index += 1
-        return jsonObjectFromEntries(entries)
+        return JsonObject(result)
       }
       if (next !== 0x2c) this.fail("expected ',' or '}'")
       this.index += 1
@@ -599,21 +598,48 @@ export function stringify(value: Json): string {
   }
 }
 
-function objectEntries(
-  value: Json
-): Either<DecodeError, ReadonlyArray<readonly [string, Json]>> {
-  return value.tag === "JsonObject"
-    ? Right(maps.entries(value.value))
-    : decodeError(ExpectedJsonType("object"))
+const TAG_ONLY_FIELDS: ReadonlySet<string> = /* @__PURE__ */ new Set(["tag"])
+const TAG_VALUE_FIELDS: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  "tag",
+  "value",
+])
+
+function findUnknownField(
+  objectMap: JsonMap<string, Json>,
+  expected: ReadonlySet<string>
+): string | undefined {
+  const entries = maps.entries(objectMap)
+  for (let index = 0; index < entries.length; index += 1) {
+    const name = entries[index]![0]
+    if (!expected.has(name)) return name
+  }
+  return undefined
+}
+
+function setRecordField(
+  target: Record<string, unknown>,
+  name: string,
+  value: unknown
+): void {
+  if (name === "__proto__") {
+    Object.defineProperty(target, name, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    })
+  } else {
+    target[name] = value
+  }
 }
 
 export function field<A>(name: string, decoder: Decoder<A>): Decoder<A> {
   return (value) => {
-    const object = objectEntries(value)
-    if (object.tag === "Left") return object
-    const entry = object.value.find(([fieldName]) => fieldName === name)
-    if (entry === undefined) return decodeError(MissingJsonField(name))
-    const decoded = decoder(entry[1])
+    if (value.tag !== "JsonObject")
+      return decodeError(ExpectedJsonType("object"))
+    const found = maps.get(stringEq, stringHash, name, value.value)
+    if (found.tag === "Nothing") return decodeError(MissingJsonField(name))
+    const decoded = decoder(found.value)
     return decoded.tag === "Left"
       ? prependPath(JsonField(name), decoded)
       : decoded
@@ -625,11 +651,11 @@ export function optionalField<A>(
   decoder: Decoder<A>
 ): Decoder<Maybe<A>> {
   return (value) => {
-    const object = objectEntries(value)
-    if (object.tag === "Left") return object
-    const entry = object.value.find(([fieldName]) => fieldName === name)
-    if (entry === undefined) return Right(Nothing)
-    const decoded = decoder(entry[1])
+    if (value.tag !== "JsonObject")
+      return decodeError(ExpectedJsonType("object"))
+    const found = maps.get(stringEq, stringHash, name, value.value)
+    if (found.tag === "Nothing") return Right(Nothing)
+    const decoded = decoder(found.value)
     return decoded.tag === "Left"
       ? prependPath(JsonField(name), decoded)
       : Right(Just(decoded.value))
@@ -667,19 +693,42 @@ export function array<A>(decoder: Decoder<A>): Decoder<ReadonlyArray<A>> {
 export function record<A>(
   fields: ReadonlyArray<readonly [string, Decoder<A>]>
 ): Decoder<ReadonlyArray<readonly [string, A]>> {
+  const expected = new Set<string>()
+  for (let index = 0; index < fields.length; index += 1) {
+    expected.add(fields[index]![0])
+  }
+  const uniqueNames = expected.size === fields.length
   return (value) => {
     if (value.tag !== "JsonObject")
       return decodeError(ExpectedJsonType("object"))
-    const expected = new Set(fields.map(([name]) => name))
-    const unknown = maps
-      .entries(value.value)
-      .find(([name]) => !expected.has(name))
-    if (unknown !== undefined) return decodeError(UnknownJsonField(unknown[0]))
-    const result: Array<readonly [string, A]> = []
-    for (const [name, decoder] of fields) {
-      const decoded = field(name, decoder)(value)
-      if (decoded.tag === "Left") return decoded
-      result.push([name, decoded.value])
+    const map = value.value
+    const mapSize = maps.size(map)
+    if (!uniqueNames || mapSize > expected.size) {
+      const unknown = findUnknownField(map, expected)
+      if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
+    }
+    const fieldValues = new Array<Json | undefined>(fields.length)
+    let presentCount = 0
+    for (let index = 0; index < fields.length; index += 1) {
+      const name = fields[index]![0]
+      const found = maps.get(stringEq, stringHash, name, map)
+      if (found.tag === "Just") {
+        fieldValues[index] = found.value
+        presentCount += 1
+      }
+    }
+    if (uniqueNames && presentCount !== mapSize) {
+      const unknown = findUnknownField(map, expected)
+      if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
+    }
+    const result: Array<readonly [string, A]> = new Array(fields.length)
+    for (let index = 0; index < fields.length; index += 1) {
+      const [name, decoder] = fields[index]!
+      const fieldValue = fieldValues[index]
+      if (fieldValue === undefined) return decodeError(MissingJsonField(name))
+      const decoded = decoder(fieldValue)
+      if (decoded.tag === "Left") return prependPath(JsonField(name), decoded)
+      result[index] = [name, decoded.value]
     }
     return Right(result)
   }
@@ -818,45 +867,60 @@ export const maybeJsonEncode = <A>(
 
 export const maybeJsonDecode = <A>(
   dictionary: JsonDecode<A>
-): JsonDecode<Maybe<A>> =>
-  Object.freeze({
-    decodeJson: (value) =>
-      value.tag === "JsonNull"
-        ? Right(Nothing)
-        : map(Just, dictionary.decodeJson)(value),
+): JsonDecode<Maybe<A>> => {
+  const decodeValue = dictionary.decodeJson
+  return Object.freeze({
+    decodeJson: (value) => {
+      if (value.tag === "JsonNull") return Right(Nothing)
+      const decoded = decodeValue(value)
+      return decoded.tag === "Left" ? decoded : Right(Just(decoded.value))
+    },
   })
+}
 
 export const eitherJsonEncode = <E, A>(
   left: JsonEncode<E>,
   right: JsonEncode<A>
 ): JsonEncode<Either<E, A>> =>
   Object.freeze({
-    encodeJson: (value) =>
-      jsonObjectFromEntries([
-        ["tag", JsonString(value.tag)],
-        [
-          "value",
-          value.tag === "Left"
-            ? left.encodeJson(value.value)
-            : right.encodeJson(value.value),
-        ],
-      ]),
+    encodeJson: (value) => {
+      let result = maps.insert(
+        stringEq,
+        stringHash,
+        "tag",
+        JsonString(value.tag),
+        maps.empty<string, Json>()
+      )
+      result = maps.insert(
+        stringEq,
+        stringHash,
+        "value",
+        value.tag === "Left"
+          ? left.encodeJson(value.value)
+          : right.encodeJson(value.value),
+        result
+      )
+      return JsonObject(result)
+    },
   })
 
 export const eitherJsonDecode = <E, A>(
   left: JsonDecode<E>,
   right: JsonDecode<A>
-): JsonDecode<Either<E, A>> =>
-  Object.freeze({
+): JsonDecode<Either<E, A>> => {
+  const decodeTag = field("tag", stringJsonDecode.decodeJson)
+  const decodeLeft = field("value", left.decodeJson)
+  const decodeRight = field("value", right.decodeJson)
+  return Object.freeze({
     decodeJson: (value) => {
-      const tag = field("tag", stringJsonDecode.decodeJson)(value)
+      const tag = decodeTag(value)
       if (tag.tag === "Left") return tag
       if (tag.value === "Left") {
-        const decoded = field("value", left.decodeJson)(value)
+        const decoded = decodeLeft(value)
         return decoded.tag === "Left" ? decoded : Right(Left(decoded.value))
       }
       if (tag.value === "Right") {
-        const decoded = field("value", right.decodeJson)(value)
+        const decoded = decodeRight(value)
         return decoded.tag === "Left" ? decoded : Right(Right(decoded.value))
       }
       return prependPath(
@@ -865,6 +929,7 @@ export const eitherJsonDecode = <E, A>(
       )
     },
   })
+}
 
 export const arrayJsonEncode = <A>(
   dictionary: JsonEncode<A>
@@ -886,10 +951,11 @@ export const listJsonEncode = <A>(
   })
 export const listJsonDecode = <A>(
   dictionary: JsonDecode<A>
-): JsonDecode<List<A>> =>
-  Object.freeze({
+): JsonDecode<List<A>> => {
+  const decodeArray = array(dictionary.decodeJson)
+  return Object.freeze({
     decodeJson: (value) => {
-      const decoded = array(dictionary.decodeJson)(value)
+      const decoded = decodeArray(value)
       if (decoded.tag === "Left") return decoded
       let result: List<A> = { tag: "Empty" }
       for (
@@ -906,6 +972,7 @@ export const listJsonDecode = <A>(
       return Right(result)
     },
   })
+}
 
 export const mapJsonEncode = <K, V>(
   key: JsonEncode<K> | RuntimeDictionary,
@@ -930,19 +997,27 @@ export const mapJsonDecode = <K, V>(
   hash: Hash<K> | RuntimeDictionary,
   key: JsonDecode<K> | RuntimeDictionary,
   value: JsonDecode<V> | RuntimeDictionary
-): JsonDecode<maps.Map<K, V>> =>
-  Object.freeze({
+): JsonDecode<maps.Map<K, V>> => {
+  const decodeEntries = array(
+    tupleJsonDecode<readonly [K, V]>(
+      key as JsonDecode<K>,
+      value as JsonDecode<V>
+    ).decodeJson
+  )
+  return Object.freeze({
     decodeJson: (source) => {
-      const pair = tupleJsonDecode<readonly [K, V]>(
-        key as JsonDecode<K>,
-        value as JsonDecode<V>
-      )
-      const decoded = array(pair.decodeJson)(source)
-      return decoded.tag === "Left"
-        ? decoded
-        : Right(maps.fromEntries(arrayIterable, eq, hash, decoded.value))
+      const decoded = decodeEntries(source)
+      if (decoded.tag === "Left") return decoded
+      let result = maps.empty<K, V>()
+      const entries = decoded.value
+      for (let index = 0; index < entries.length; index += 1) {
+        const entry = entries[index]!
+        result = maps.insert(eq, hash, entry[0], entry[1], result)
+      }
+      return Right(result)
     },
   })
+}
 
 export const setJsonEncode = <A>(
   element: JsonEncode<A> | RuntimeDictionary
@@ -958,15 +1033,17 @@ export const setJsonDecode = <A>(
   eq: Eq<A> | RuntimeDictionary,
   hash: Hash<A> | RuntimeDictionary,
   element: JsonDecode<A> | RuntimeDictionary
-): JsonDecode<sets.Set<A>> =>
-  Object.freeze({
+): JsonDecode<sets.Set<A>> => {
+  const decodeElements = array((element as JsonDecode<A>).decodeJson)
+  return Object.freeze({
     decodeJson: (source) => {
-      const decoded = array((element as JsonDecode<A>).decodeJson)(source)
+      const decoded = decodeElements(source)
       return decoded.tag === "Left"
         ? decoded
         : Right(sets.fromIterable(arrayIterable, eq, hash, decoded.value))
     },
   })
+}
 
 export const tupleJsonEncode = <T extends ReadonlyArray<unknown>>(
   ...dictionaries: ReadonlyArray<JsonEncode<never>>
@@ -1013,65 +1090,72 @@ export const recordJsonEncode = <R extends Readonly<Record<string, unknown>>>(
 ): JsonEncode<R> =>
   Object.freeze({
     encodeJson: (value) => {
-      const entries: Array<readonly [string, Json]> = []
+      let result = maps.empty<string, Json>()
       for (let position = 0; position < names.length; position += 1) {
         const name = names[position] as string
         if (optional[position] && !Object.hasOwn(value, name)) continue
-        entries.push([
+        result = maps.insert(
+          stringEq,
+          stringHash,
           name,
           (
             (dictionaries[position] as JsonEncode<never>)
               .encodeJson as unknown as Encoder<unknown>
           )(value[name]),
-        ])
+          result
+        )
       }
-      return jsonObjectFromEntries(entries)
+      return JsonObject(result)
     },
   })
-
-function strictObjectFields(
-  value: Json,
-  names: ReadonlyArray<string>
-): Either<DecodeError, ReadonlyMap<string, Json>> {
-  if (value.tag !== "JsonObject") return decodeError(ExpectedJsonType("object"))
-  const expected = new Set(names)
-  const entries = new Map<string, Json>()
-  for (const [name, fieldValue] of maps.entries(value.value)) {
-    if (!expected.has(name)) return decodeError(UnknownJsonField(name))
-    if (!entries.has(name)) entries.set(name, fieldValue)
-  }
-  return Right(entries)
-}
 
 export const recordJsonDecode = <R extends Readonly<Record<string, unknown>>>(
   names: ReadonlyArray<string>,
   optional: ReadonlyArray<boolean>,
   ...dictionaries: ReadonlyArray<JsonDecode<unknown>>
-): JsonDecode<R> =>
-  Object.freeze({
+): JsonDecode<R> => {
+  const expected = new Set(names)
+  const uniqueNames = expected.size === names.length
+  return Object.freeze({
     decodeJson: (value) => {
-      const entries = strictObjectFields(value, names)
-      if (entries.tag === "Left") return entries
+      if (value.tag !== "JsonObject")
+        return decodeError(ExpectedJsonType("object"))
+      const map = value.value
+      const mapSize = maps.size(map)
+      if (!uniqueNames || mapSize > expected.size) {
+        const unknown = findUnknownField(map, expected)
+        if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
+      }
+      const fieldValues = new Array<Json | undefined>(names.length)
+      let presentCount = 0
+      for (let position = 0; position < names.length; position += 1) {
+        const name = names[position] as string
+        const found = maps.get(stringEq, stringHash, name, map)
+        if (found.tag === "Just") {
+          fieldValues[position] = found.value
+          presentCount += 1
+        }
+      }
+      if (uniqueNames && presentCount !== mapSize) {
+        const unknown = findUnknownField(map, expected)
+        if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
+      }
       const result: Record<string, unknown> = {}
       for (let position = 0; position < names.length; position += 1) {
         const name = names[position] as string
-        const fieldValue = entries.value.get(name)
+        const fieldValue = fieldValues[position]
         if (fieldValue === undefined && optional[position]) continue
         if (fieldValue === undefined) return decodeError(MissingJsonField(name))
         const decoded = (
           dictionaries[position] as JsonDecode<unknown>
         ).decodeJson(fieldValue)
         if (decoded.tag === "Left") return prependPath(JsonField(name), decoded)
-        Object.defineProperty(result, name, {
-          value: decoded.value,
-          enumerable: true,
-          configurable: true,
-          writable: true,
-        })
+        setRecordField(result, name, decoded.value)
       }
       return Right(result as R)
     },
   })
+}
 
 type ErasedJsonEvidence = Readonly<
   Record<string, (...arguments_: any[]) => any>
@@ -1095,14 +1179,20 @@ export const derivedStructJsonEncode = <A>(
   Object.freeze({
     encodeJson: (value) => {
       const record = value as Readonly<Record<string, unknown>>
-      return jsonObjectFromEntries(
-        names.map((name, position) => [
+      let result = maps.empty<string, Json>()
+      for (let position = 0; position < names.length; position += 1) {
+        const name = names[position] as string
+        result = maps.insert(
+          stringEq,
+          stringHash,
           name,
           jsonEncodeEvidence(
             dictionaries[position] as JsonEncodeThunk
           ).encodeJson(record[name]),
-        ])
-      )
+          result
+        )
+      }
+      return JsonObject(result)
     },
   })
 
@@ -1110,30 +1200,48 @@ export const derivedStructJsonEncode = <A>(
 export const derivedStructJsonDecode = <A>(
   names: ReadonlyArray<string>,
   dictionaries: ReadonlyArray<JsonDecodeThunk>
-): JsonDecode<A> =>
-  Object.freeze({
+): JsonDecode<A> => {
+  const expected = new Set(names)
+  const uniqueNames = expected.size === names.length
+  return Object.freeze({
     decodeJson: (value) => {
-      const entries = strictObjectFields(value, names)
-      if (entries.tag === "Left") return entries
+      if (value.tag !== "JsonObject")
+        return decodeError(ExpectedJsonType("object"))
+      const map = value.value
+      const mapSize = maps.size(map)
+      if (!uniqueNames || mapSize > expected.size) {
+        const unknown = findUnknownField(map, expected)
+        if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
+      }
+      const fieldValues = new Array<Json | undefined>(names.length)
+      let presentCount = 0
+      for (let position = 0; position < names.length; position += 1) {
+        const name = names[position] as string
+        const found = maps.get(stringEq, stringHash, name, map)
+        if (found.tag === "Just") {
+          fieldValues[position] = found.value
+          presentCount += 1
+        }
+      }
+      if (uniqueNames && presentCount !== mapSize) {
+        const unknown = findUnknownField(map, expected)
+        if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
+      }
       const result: Record<string, unknown> = {}
       for (let position = 0; position < names.length; position += 1) {
         const name = names[position] as string
-        const fieldValue = entries.value.get(name)
+        const fieldValue = fieldValues[position]
         if (fieldValue === undefined) return decodeError(MissingJsonField(name))
         const decoded = jsonDecodeEvidence(
           dictionaries[position] as JsonDecodeThunk
         ).decodeJson(fieldValue)
         if (decoded.tag === "Left") return prependPath(JsonField(name), decoded)
-        Object.defineProperty(result, name, {
-          value: decoded.value,
-          enumerable: true,
-          configurable: true,
-          writable: true,
-        })
+        setRecordField(result, name, decoded.value)
       }
       return Right(result as A)
     },
   })
+}
 
 type DerivedAdtEncodeCase = readonly [string, JsonEncodeThunk | undefined]
 type DerivedAdtDecodeCase = readonly [string, JsonDecodeThunk | undefined]
@@ -1141,66 +1249,80 @@ type DerivedAdtDecodeCase = readonly [string, JsonDecodeThunk | undefined]
 /** Compiler support for the canonical tagged nominal ADT wire contract. */
 export const derivedAdtJsonEncode = <A>(
   cases: ReadonlyArray<DerivedAdtEncodeCase>
-): JsonEncode<A> =>
-  Object.freeze({
+): JsonEncode<A> => {
+  const caseMap = new Map<string, JsonEncodeThunk | undefined>(cases)
+  return Object.freeze({
     encodeJson: (value) => {
       const tagged = value as Readonly<{ tag: string; value?: unknown }>
-      const selected = cases.find(([tag]) => tag === tagged.tag)
-      if (selected === undefined)
+      if (!caseMap.has(tagged.tag))
         throw new Error(`unknown derived JSON constructor: ${tagged.tag}`)
-      const payload = selected[1]
-      return jsonObjectFromEntries(
-        payload === undefined
-          ? [["tag", JsonString(tagged.tag)]]
-          : [
-              ["tag", JsonString(tagged.tag)],
-              ["value", jsonEncodeEvidence(payload).encodeJson(tagged.value)],
-            ]
+      const payload = caseMap.get(tagged.tag)
+      let result = maps.insert(
+        stringEq,
+        stringHash,
+        "tag",
+        JsonString(tagged.tag),
+        maps.empty<string, Json>()
       )
+      if (payload !== undefined) {
+        result = maps.insert(
+          stringEq,
+          stringHash,
+          "value",
+          jsonEncodeEvidence(payload).encodeJson(tagged.value),
+          result
+        )
+      }
+      return JsonObject(result)
     },
   })
+}
 
 /** Compiler support for the canonical tagged nominal ADT wire contract. */
 export const derivedAdtJsonDecode = <A>(
   cases: ReadonlyArray<DerivedAdtDecodeCase>
-): JsonDecode<A> =>
-  Object.freeze({
+): JsonDecode<A> => {
+  const caseMap = new Map<string, JsonDecodeThunk | undefined>(cases)
+  return Object.freeze({
     decodeJson: (value) => {
       if (value.tag !== "JsonObject")
         return decodeError(ExpectedJsonType("object"))
-      const tagEntry = maps
-        .entries(value.value)
-        .find(([name]) => name === "tag")
-      if (tagEntry === undefined) return decodeError(MissingJsonField("tag"))
-      const decodedTag = stringJsonDecode.decodeJson(tagEntry[1])
+      const map = value.value
+      const tagFound = maps.get(stringEq, stringHash, "tag", map)
+      if (tagFound.tag === "Nothing")
+        return decodeError(MissingJsonField("tag"))
+      const decodedTag = stringJsonDecode.decodeJson(tagFound.value)
       if (decodedTag.tag === "Left")
         return prependPath(JsonField("tag"), decodedTag)
-      const selected = cases.find(([tag]) => tag === decodedTag.value)
-      if (selected === undefined)
+      if (!caseMap.has(decodedTag.value))
         return prependPath(
           JsonField("tag"),
           decodeError(UnknownJsonTag(decodedTag.value))
         )
-      const payload = selected[1]
-      const expected =
-        payload === undefined ? new Set(["tag"]) : new Set(["tag", "value"])
-      const unknown = maps
-        .entries(value.value)
-        .find(([name]) => !expected.has(name))
-      if (unknown !== undefined)
-        return decodeError(UnknownJsonField(unknown[0]))
-      if (payload === undefined) return Right({ tag: decodedTag.value } as A)
-      const payloadEntry = maps
-        .entries(value.value)
-        .find(([name]) => name === "value")
-      if (payloadEntry === undefined)
-        return decodeError(MissingJsonField("value"))
-      const decoded = jsonDecodeEvidence(payload).decodeJson(payloadEntry[1])
+      const payload = caseMap.get(decodedTag.value)
+      const mapSize = maps.size(map)
+      if (payload === undefined) {
+        if (mapSize !== 1) {
+          const unknown = findUnknownField(map, TAG_ONLY_FIELDS)
+          if (unknown !== undefined)
+            return decodeError(UnknownJsonField(unknown))
+        }
+        return Right({ tag: decodedTag.value } as A)
+      }
+      const payloadFound = maps.get(stringEq, stringHash, "value", map)
+      if (payloadFound.tag === "Nothing" || mapSize !== 2) {
+        const unknown = findUnknownField(map, TAG_VALUE_FIELDS)
+        if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
+        if (payloadFound.tag === "Nothing")
+          return decodeError(MissingJsonField("value"))
+      }
+      const decoded = jsonDecodeEvidence(payload).decodeJson(payloadFound.value)
       return decoded.tag === "Left"
         ? prependPath(JsonField("value"), decoded)
         : Right({ tag: decodedTag.value, value: decoded.value } as A)
     },
   })
+}
 
 /** Compiler support for transparent newtype encoding. */
 export const derivedNewtypeJsonEncode = <A>(
