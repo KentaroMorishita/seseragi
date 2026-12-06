@@ -1,0 +1,44 @@
+// The Prelude Sum and Product wrappers (spec 9.5): their constructors as
+// calls and as function values, their Monoid instances over Int, Float, and
+// user types with Add / Zero or Mul / One, on Array and List. TS and native
+// print the same lines.
+struct Tally { value: Int }
+
+instance Zero<Tally> {
+  fn zero unit: Unit -> Tally = Tally { value: - 1 }
+}
+
+instance Add<Tally, Tally, Tally> {
+  fn add left: Tally -> right: Tally -> Tally = Tally { value: left.value + right.value + 1 }
+}
+
+struct Ordered { value: String }
+
+instance One<Ordered> {
+  fn one unit: Unit -> Ordered = Ordered { value: "" }
+}
+
+instance Mul<Ordered, Ordered, Ordered> {
+  fn mul left: Ordered -> right: Ordered -> Ordered = Ordered { value: left.value + right.value }
+}
+
+fn unwrapSum<A> value: Sum<A> -> A = match value { Sum n -> n }
+fn unwrapProduct<A> value: Product<A> -> A = match value { Product n -> n }
+
+pub effect fn main = do {
+  println $ show (unwrapSum (append (Sum 1) (Sum 2)))
+  println $ show (unwrapSum (combine [Sum 1, Sum 2, Sum 3]))
+  println $ show (unwrapProduct (combine [Product 2, Product 3, Product 4]))
+  println $ show (unwrapSum (combine (map Sum [1, 2, 3, 4])))
+  println $ show (unwrapProduct (combine (map Product [1.5, 2.0])))
+  let none: Sum<Int> = empty ()
+  println $ show (unwrapSum none)
+  let wrap: Int -> Sum<Int> = Sum
+  println $ show (unwrapSum (append (wrap 7) (wrap 8)))
+  let products: List<Product<Int>> = `[Product 2, Product 5]
+  println $ show (unwrapProduct (combine products))
+  let tallies = unwrapSum (combine [Sum (Tally { value: 1 }), Sum (Tally { value: 2 })])
+  println $ show tallies.value
+  let ordered = unwrapProduct (combine [Product (Ordered { value: "first" }), Product (Ordered { value: "-second" })])
+  println ordered.value
+}

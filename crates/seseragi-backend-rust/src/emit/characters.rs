@@ -16,9 +16,10 @@ pub(super) fn character_reference(name: &str) -> Option<String> {
         return Some(format!("V::fun(vec![], |_, value| {function}(value))"));
     }
     match name {
-        "std/prelude::Just" => {
-            Some("V::fun(vec![], |_, value| V::adt(\"std/prelude::Just\", value))".into())
-        }
+        "std/prelude::Just" | "std/prelude::Sum" | "std/prelude::Product" => Some(format!(
+            "V::fun(vec![], |_, value| V::adt({}, value))",
+            quoted(name)
+        )),
         "std/prelude::Nothing"
         | "std/prelude::Less"
         | "std/prelude::Equal"
