@@ -343,14 +343,21 @@ impl Backend<'_> {
         {
             return Ok(());
         }
-        // A MutableSignal is read as a Signal, as the Signal functions
-        // above read it, so `<$>` and `<*>` take the result of
-        // `signals.make` too.
+        // A Signal that `map` or `apply` reads may be a MutableSignal, read
+        // as the Signal it also is, as the Signal functions above read it,
+        // so `<$>` and `<*>` take the result of `signals.make` too. The
+        // argument of `pure` is a payload and keeps its type.
         let parameters = arguments
             .iter()
-            .map(|argument| {
+            .enumerate()
+            .map(|(index, argument)| {
+                let read = match dispatch.method.as_str() {
+                    "map" => index == 1,
+                    "apply" => true,
+                    _ => false,
+                };
                 local::method_argument_type(argument)
-                    .map(|ty| readable_signal(&ty))
+                    .map(|ty| if read { readable_signal(&ty) } else { ty })
                     .ok_or_else(|| "Rust backend: missing Signal method argument type".into())
             })
             .collect::<Result<Vec<_>>>()?;
