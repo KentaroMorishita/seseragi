@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.96] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/http` (`runtime_http.rs`, `runtime_http_url.rs`) URL parsing, header validation, and header operations: shared existing frozen `V::Tuple` header entries instead of cloning every header string on `appendHeader`/`setHeader`/`removeHeader`/`headerValues`, added ASCII fast paths in `native_http_validate_header`/`customMethod`/`removeHeader`/`headerValues`, uppercased percent escapes in place and moved `href` directly into `V::string`, avoided unnecessary `String`/`Vec` allocations in `native_url_parse`/`native_url_host`/`native_url_ends_in_number`/`native_url_encode`, and added a zero-allocation fast path in `native_url_push_path` (`485.72 ms -> 188.51 ms`, `-61.2% / 2.58x`; `parseUrl` `96.80 ms -> 48.70 ms`, headers `389.18 ms -> 139.33 ms`).
+
 ## [0.62.95] - 2026-12-07
 
 ### Changed
