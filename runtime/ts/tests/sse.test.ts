@@ -145,4 +145,13 @@ describe("std/http/sse", () => {
       })
     }
   })
+
+  test("handles large chunks of colon-free lines in linear time", async () => {
+    const payload = encoder.encode(`${"x\n".repeat(50000)}data: ok\n\n`)
+    const result = await decodeChunks([payload])
+    expect(result.kind).toBe("success")
+    if (result.kind !== "success") return
+    expect(result.value.length).toBe(1)
+    expect(result.value[0]?.data).toBe("ok")
+  })
 })

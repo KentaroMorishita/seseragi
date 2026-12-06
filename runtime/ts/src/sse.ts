@@ -374,6 +374,7 @@ class EventStreamParser {
     while (cursor < len) {
       let lineEnd = -1
       let eolLen = 0
+      let firstColon = -1
       for (let i = cursor; i < len; i += 1) {
         const ch = text.charCodeAt(i)
         if (ch === 0x0a) {
@@ -386,6 +387,9 @@ class EventStreamParser {
           lineEnd = i
           eolLen = i + 1 < len && text.charCodeAt(i + 1) === 0x0a ? 2 : 1
           break
+        }
+        if (ch === 0x3a && firstColon < 0) {
+          firstColon = i
         }
       }
 
@@ -407,7 +411,7 @@ class EventStreamParser {
         this.#text = nextCursor >= len ? "" : text.slice(nextCursor)
         return SseEventTooLarge(this.#limit)
       }
-      const failure = this.#line(text, cursor, lineEnd)
+      const failure = this.#line(text, cursor, lineEnd, firstColon)
       cursor = nextCursor
       if (failure !== undefined) {
         this.#text = cursor >= len ? "" : text.slice(cursor)
@@ -419,7 +423,12 @@ class EventStreamParser {
     return undefined
   }
 
-  #line(text: string, start: number, end: number): SseParseError | undefined {
+  #line(
+    text: string,
+    start: number,
+    end: number,
+    colon: number
+  ): SseParseError | undefined {
     if (start === end) {
       if (this.#recognized) {
         const dataLen = this.#data.length
@@ -441,10 +450,8 @@ class EventStreamParser {
       this.#recognized = false
       return undefined
     }
-    if (text.charCodeAt(start) === 0x3a) return undefined
+    if (colon === start) return undefined
 
-    let colon = text.indexOf(":", start)
-    if (colon >= end) colon = -1
     const nameEnd = colon < 0 ? end : colon
     const nameLen = nameEnd - start
 
