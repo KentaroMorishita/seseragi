@@ -707,24 +707,26 @@ export function record<A>(
       const unknown = findUnknownField(map, expected)
       if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
     }
-    const fieldValues = new Array<Json>(fields.length)
+    const fieldValues = new Array<Json | undefined>(fields.length)
+    let presentCount = 0
     for (let index = 0; index < fields.length; index += 1) {
       const name = fields[index]![0]
       const found = maps.get(stringEq, stringHash, name, map)
-      if (found.tag === "Nothing") {
-        if (uniqueNames && mapSize > 0) {
-          const unknown = findUnknownField(map, expected)
-          if (unknown !== undefined)
-            return decodeError(UnknownJsonField(unknown))
-        }
-        return decodeError(MissingJsonField(name))
+      if (found.tag === "Just") {
+        fieldValues[index] = found.value
+        presentCount += 1
       }
-      fieldValues[index] = found.value
+    }
+    if (uniqueNames && presentCount !== mapSize) {
+      const unknown = findUnknownField(map, expected)
+      if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
     }
     const result: Array<readonly [string, A]> = new Array(fields.length)
     for (let index = 0; index < fields.length; index += 1) {
       const [name, decoder] = fields[index]!
-      const decoded = decoder(fieldValues[index]!)
+      const fieldValue = fieldValues[index]
+      if (fieldValue === undefined) return decodeError(MissingJsonField(name))
+      const decoded = decoder(fieldValue)
       if (decoded.tag === "Left") return prependPath(JsonField(name), decoded)
       result[index] = [name, decoded.value]
     }
@@ -1211,26 +1213,28 @@ export const derivedStructJsonDecode = <A>(
         const unknown = findUnknownField(map, expected)
         if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
       }
-      const fieldValues = new Array<Json>(names.length)
+      const fieldValues = new Array<Json | undefined>(names.length)
+      let presentCount = 0
       for (let position = 0; position < names.length; position += 1) {
         const name = names[position] as string
         const found = maps.get(stringEq, stringHash, name, map)
-        if (found.tag === "Nothing") {
-          if (uniqueNames && mapSize > 0) {
-            const unknown = findUnknownField(map, expected)
-            if (unknown !== undefined)
-              return decodeError(UnknownJsonField(unknown))
-          }
-          return decodeError(MissingJsonField(name))
+        if (found.tag === "Just") {
+          fieldValues[position] = found.value
+          presentCount += 1
         }
-        fieldValues[position] = found.value
+      }
+      if (uniqueNames && presentCount !== mapSize) {
+        const unknown = findUnknownField(map, expected)
+        if (unknown !== undefined) return decodeError(UnknownJsonField(unknown))
       }
       const result: Record<string, unknown> = {}
       for (let position = 0; position < names.length; position += 1) {
         const name = names[position] as string
+        const fieldValue = fieldValues[position]
+        if (fieldValue === undefined) return decodeError(MissingJsonField(name))
         const decoded = jsonDecodeEvidence(
           dictionaries[position] as JsonDecodeThunk
-        ).decodeJson(fieldValues[position]!)
+        ).decodeJson(fieldValue)
         if (decoded.tag === "Left") return prependPath(JsonField(name), decoded)
         setRecordField(result, name, decoded.value)
       }

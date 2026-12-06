@@ -84,6 +84,14 @@ describe("JSON parse and stringify fast paths", () => {
       tag: "Left",
       value: { path: [], kind: json.MissingJsonField("b") },
     })
+    // Invalid earlier field + missing later field without unknown fields must report earlier field error.
+    expect(structDecode.decodeJson(mustParse('{"a":"bad"}'))).toEqual({
+      tag: "Left",
+      value: {
+        path: [json.JsonField("a")],
+        kind: json.ExpectedJsonType("number"),
+      },
+    })
 
     const recDecoder = json.record([
       ["a", json.intJsonDecode.decodeJson],
@@ -92,6 +100,13 @@ describe("JSON parse and stringify fast paths", () => {
     expect(recDecoder(mustParse('{"a":"bad","extra":1}'))).toEqual({
       tag: "Left",
       value: { path: [], kind: json.UnknownJsonField("extra") },
+    })
+    expect(recDecoder(mustParse('{"a":"bad"}'))).toEqual({
+      tag: "Left",
+      value: {
+        path: [json.JsonField("a")],
+        kind: json.ExpectedJsonType("number"),
+      },
     })
 
     const optRecDecode = json.recordJsonDecode<{
