@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.98] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/map` and `std/set` (`runtime_map.rs`, `runtime_set.rs`, `runtime_json.rs`): shared bottom-up `native_map_index_from_sorted` radix-tree construction in `runtime_map.rs`, rewrote `native_map_select` (used by `Map.filter`, `Set.filter`, `Set.intersection`, and `Set.difference`) and `Map.mapValues` to build `order` and `buckets` bottom-up in O(n) without per-entry persistent tree rebuilds or `BTreeMap` allocations, and added an O(1) size short-circuit in `Set.isSubsetOf` for empty sets and built-in primitive `Eq`/`Hash` dictionaries (`93.37 ms -> 52.64 ms`, `-43.6% / 1.77x`; map `37.51 ms -> 21.02 ms`, set `55.79 ms -> 31.63 ms`).
+
 ## [0.62.97] - 2026-12-07
 
 ### Changed
