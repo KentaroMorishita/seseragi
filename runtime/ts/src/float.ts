@@ -149,16 +149,27 @@ export function clampNumber(
   upper: number,
   value: number
 ): Maybe<number> {
+  if (Number.isNaN(lower) || Number.isNaN(upper) || Number.isNaN(value)) {
+    return Nothing
+  }
   if (
-    Number.isNaN(lower) ||
-    Number.isNaN(upper) ||
-    Number.isNaN(value) ||
-    totalCompare(lower, upper).tag === "Greater"
+    lower > upper ||
+    (lower === 0 && upper === 0 && !Object.is(lower, -0) && Object.is(upper, -0))
   ) {
     return Nothing
   }
-  if (totalCompare(value, lower).tag === "Less") return Just(lower)
-  if (totalCompare(value, upper).tag === "Greater") return Just(upper)
+  if (
+    value < lower ||
+    (value === 0 && lower === 0 && Object.is(value, -0) && !Object.is(lower, -0))
+  ) {
+    return Just(lower)
+  }
+  if (
+    value > upper ||
+    (value === 0 && upper === 0 && !Object.is(value, -0) && Object.is(upper, -0))
+  ) {
+    return Just(upper)
+  }
   return Just(value)
 }
 
@@ -252,37 +263,49 @@ export function roundIntegral(rounding: RoundingMode, value: number): number {
 }
 
 function floatSyntaxErrorOffset(text: string): number | undefined {
+  const length = text.length
   let index = 0
-  if (text[index] === "+" || text[index] === "-") index += 1
-
-  if (text[index] === ".") {
+  let code = text.charCodeAt(index)
+  if (code === 43 || code === 45) {
     index += 1
-    if (!isAsciiDigit(text, index)) return utf8Offset(text, index)
-    while (isAsciiDigit(text, index)) index += 1
-  } else if (isAsciiDigit(text, index)) {
-    while (isAsciiDigit(text, index)) index += 1
-    if (text[index] === ".") {
+    code = text.charCodeAt(index)
+  }
+
+  // Every character validated before a syntax error is ASCII, so UTF-8 byte
+  // offset equals the UTF-16 code-unit index.
+  if (code === 46) {
+    index += 1
+    if (!isAsciiDigit(text, index)) return index
+    index += 1
+    while (index < length && isAsciiDigit(text, index)) index += 1
+  } else if (code >= 48 && code <= 57) {
+    index += 1
+    while (index < length && isAsciiDigit(text, index)) index += 1
+    if (index < length && text.charCodeAt(index) === 46) {
       index += 1
-      while (isAsciiDigit(text, index)) index += 1
+      while (index < length && isAsciiDigit(text, index)) index += 1
     }
   } else {
-    return utf8Offset(text, index)
+    return index
   }
 
-  if (text[index] === "e" || text[index] === "E") {
-    index += 1
-    if (text[index] === "+" || text[index] === "-") index += 1
-    if (!isAsciiDigit(text, index)) return utf8Offset(text, index)
-    while (isAsciiDigit(text, index)) index += 1
+  if (index < length) {
+    const exp = text.charCodeAt(index)
+    if (exp === 101 || exp === 69) {
+      index += 1
+      if (index < length) {
+        const signCode = text.charCodeAt(index)
+        if (signCode === 43 || signCode === 45) index += 1
+      }
+      if (!isAsciiDigit(text, index)) return index
+      index += 1
+      while (index < length && isAsciiDigit(text, index)) index += 1
+    }
   }
-  return index === text.length ? undefined : utf8Offset(text, index)
+  return index === length ? undefined : index
 }
 
 function isAsciiDigit(text: string, index: number): boolean {
   const code = text.charCodeAt(index)
   return code >= 48 && code <= 57
-}
-
-function utf8Offset(text: string, index: number): number {
-  return new TextEncoder().encode(text.slice(0, index)).length
 }

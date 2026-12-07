@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.99] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/int`, `std/bigint`, and `std/float` (`runtime/ts/src/int.ts`, `big-int.ts`, `float.ts`): eliminated per-call `BigInt` allocations in `Int.divide`, `Int.remainder`, `Int.checkedDivide`, `Int.checkedRemainder`, `Int.checkedAdd`/`Subtract`/`Multiply`, `Int.saturatingAdd`/`Subtract`/`Multiply`, `Int.boundedPower`, and `Int.parseInteger` while preserving exact safe-integer and overflow semantics; optimized `BigInt.parse`/`parseRadix` with small-integer, native decimal/hex/octal/binary, and chunked general-radix paths, hoisted `MIN_INT_BIGINT`/`MAX_INT_BIGINT` in `BigInt.toInt`, and switched `BigInt.exactPower` to native `**`; replaced per-character string allocations and `TextEncoder` error offsets in `Float.parse` with `charCodeAt` scanning and inlined `Float.clampNumber` comparisons (`502.75 ms -> 117.09 ms`, `-76.7% / 4.29x`; `std/int` `216.34 ms -> 42.68 ms`, `std/bigint` `230.95 ms -> 34.05 ms`, `std/float` `53.87 ms -> 40.30 ms`).
+
 ## [0.62.98] - 2026-12-07
 
 ### Changed
