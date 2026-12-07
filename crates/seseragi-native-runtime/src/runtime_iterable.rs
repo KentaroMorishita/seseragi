@@ -24,53 +24,104 @@ fn native_iterable_map_cursor(source: V, keys_only: bool) -> V {
     )
 }
 
+#[derive(Clone, Copy)]
+enum BuiltinCollectionKind {
+    Array,
+    List,
+    NonEmptyList,
+    Range,
+    Map,
+    Set,
+}
+
+fn native_array_iterate(_: &[V], source: V) -> V {
+    native_iterator_unfold(
+        V::fun(vec![source], |captures, position| {
+            let V::Array(values) = &captures[0] else {
+                panic!("Rust ABI: Iterable Array")
+            };
+            let index = native_map_address(&position) as usize;
+            match values.get().get(index) {
+                None => V::adt("std/prelude::Nothing", V::Unit),
+                Some(value) => V::adt(
+                    "std/prelude::Just",
+                    V::Tuple(Shared::new(vec![value.clone(), V::Int((index + 1) as i64)])),
+                ),
+            }
+        }),
+        V::Int(0),
+    )
+}
+
+fn native_list_iterate(_: &[V], source: V) -> V {
+    native_iterator_unfold(
+        V::fun(vec![], |_, tail| match tail.list_cell() {
+            None => V::adt("std/prelude::Nothing", V::Unit),
+            Some(cell) => V::adt(
+                "std/prelude::Just",
+                V::Tuple(Shared::new(vec![cell.head.clone(), cell.tail.clone()])),
+            ),
+        }),
+        source,
+    )
+}
+
+fn native_non_empty_list_iterate(_: &[V], source: V) -> V {
+    native_iterable_dictionary("std/list::Iterable")
+        .field("iterate")
+        .apply(V::list_cons(source.field("head"), source.field("tail")))
+}
+
+fn native_range_iterate(_: &[V], source: V) -> V {
+    native_range_iterator(source)
+}
+
+fn native_map_iterate(_: &[V], source: V) -> V {
+    native_iterable_map_cursor(source, false)
+}
+
+fn native_set_iterate(_: &[V], source: V) -> V {
+    native_iterable_map_cursor(native_set_into_map(source), true)
+}
+
+fn builtin_iterable_kind(dictionary: &V) -> Option<BuiltinCollectionKind> {
+    let V::Dict(methods) = dictionary else {
+        return None;
+    };
+    let Some(V::Fun(func)) = methods.get().get("iterate") else {
+        return None;
+    };
+    if !func.get().captures.is_empty() {
+        return None;
+    }
+    let code = func.get().code;
+    if std::ptr::fn_addr_eq(code, native_array_iterate as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Array)
+    } else if std::ptr::fn_addr_eq(code, native_list_iterate as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::List)
+    } else if std::ptr::fn_addr_eq(code, native_non_empty_list_iterate as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::NonEmptyList)
+    } else if std::ptr::fn_addr_eq(code, native_range_iterate as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Range)
+    } else if std::ptr::fn_addr_eq(code, native_map_iterate as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Map)
+    } else if std::ptr::fn_addr_eq(code, native_set_iterate as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Set)
+    } else {
+        None
+    }
+}
+
 pub fn native_iterable_dictionary(identity: &'static str) -> V {
     cached(identity, || {
         let iterate: fn(&[V], V) -> V = match identity {
-            "std/array::Iterable" => |_, source| {
-                native_iterator_unfold(
-                    V::fun(vec![source], |captures, position| {
-                        let V::Array(values) = &captures[0] else {
-                            panic!("Rust ABI: Iterable Array")
-                        };
-                        let index = native_map_address(&position) as usize;
-                        match values.get().get(index) {
-                            None => V::adt("std/prelude::Nothing", V::Unit),
-                            Some(value) => V::adt(
-                                "std/prelude::Just",
-                                V::Tuple(Shared::new(vec![
-                                    value.clone(),
-                                    V::Int((index + 1) as i64),
-                                ])),
-                            ),
-                        }
-                    }),
-                    V::Int(0),
-                )
-            },
-            "std/list::Iterable" => |_, source| {
-                native_iterator_unfold(
-                    V::fun(vec![], |_, tail| match tail.list_cell() {
-                        None => V::adt("std/prelude::Nothing", V::Unit),
-                        Some(cell) => V::adt(
-                            "std/prelude::Just",
-                            V::Tuple(Shared::new(vec![cell.head.clone(), cell.tail.clone()])),
-                        ),
-                    }),
-                    source,
-                )
-            },
-            "std/non-empty-list::Iterable" => |_, source| {
-                native_iterable_dictionary("std/list::Iterable")
-                    .field("iterate")
-                    .apply(V::list_cons(source.field("head"), source.field("tail")))
-            },
+            "std/array::Iterable" => native_array_iterate,
+            "std/list::Iterable" => native_list_iterate,
+            "std/non-empty-list::Iterable" => native_non_empty_list_iterate,
             "std/iterator::Iterable" => |_, source| source,
-            "std/range::Iterable" => |_, source| native_range_iterator(source),
-            "std/map::Iterable" => |_, source| native_iterable_map_cursor(source, false),
-            "std/set::Iterable" => {
-                |_, source| native_iterable_map_cursor(native_set_into_map(source), true)
-            }
+            "std/range::Iterable" => native_range_iterate,
+            "std/map::Iterable" => native_map_iterate,
+            "std/set::Iterable" => native_set_iterate,
             _ => panic!("Rust ABI: unproven Iterable provider"),
         };
         V::dict(vec![("iterate", V::fun(vec![], iterate))])

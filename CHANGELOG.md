@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.103] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime Prelude collections (`runtime_prelude_collections.rs`, `runtime_iterable.rs`) and Sequence/List operations (`runtime_sequence.rs`, `runtime_list.rs`): replaced per-element `NativeIterator` cursor allocations in all 6 built-in `Reducible` providers (`Array`, `List`, `NonEmptyList`, `Range`, `Map`, `Set`) with direct traversal, added built-in dictionary fast paths in `std/prelude::any`, `std/prelude::all`, and `std/prelude::join` (verifying `fn` pointer identity so custom `Reducible`/`Iterable` overrides remain unaffected), and optimized `std/array::concat`, `std/array::init`, `std/array::toList`, `std/list::append`, and `std/list::dropWhile`/`std/array::dropWhile` (`196.72 ms -> 16.49 ms`, `-91.6% / 11.93x`; `reduce` `70.35 ms -> 8.04 ms` / `8.75x`, `any`/`all` `95.34 ms -> 1.05 ms` / `90.80x`, `join` `23.08 ms -> 0.19 ms` / `121.47x`).
+
 ## [0.62.102] - 2026-12-07
 
 ### Changed

@@ -68,7 +68,11 @@ pub fn native_list_operation(name: &str, arguments: Vec<V>) -> V {
             let V::Array(values) = &arguments[0] else {
                 panic!("Rust ABI: expected Array")
             };
-            V::list_from_values(values.get().clone())
+            values
+                .get()
+                .iter()
+                .rev()
+                .fold(V::ListEmpty, |tail, head| V::list_cons(head.clone(), tail))
         }
         "std/list::toArray" => V::Array(Shared::new(arguments[0].list_values())),
         "std/list::isEmpty" => V::Bool(arguments[0].list_cell().is_none()),
@@ -133,6 +137,9 @@ pub fn native_list_operation(name: &str, arguments: Vec<V>) -> V {
         }
         "std/list::append" => {
             // Source API is suffix first, then the original prefix.
+            if arguments[1].list_cell().is_none() {
+                return arguments[0].clone();
+            }
             let values = arguments[1].list_values();
             values
                 .into_iter()
