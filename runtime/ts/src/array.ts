@@ -1,5 +1,5 @@
 import {
-  arrayIterableMarker,
+  arrayReducibleMarker,
   type Iterable,
   NonPositiveSize,
   type SizeError,
@@ -7,7 +7,10 @@ import {
 import type { Unit } from "./effect"
 import type { Eq } from "./equality"
 import type { Hash } from "./hash"
-import type { Iterator as SeseragiIterator } from "./iterator"
+import {
+  arrayIterableMarker,
+  type Iterator as SeseragiIterator,
+} from "./iterator"
 import { fromArray, type List } from "./list"
 import * as maps from "./map"
 import { stableSort, stableSortBy } from "./sequence"
@@ -194,21 +197,24 @@ function arrayIterator<A>(
   }
 }
 
-export const arrayIterable = /* @__PURE__ */ Object.freeze({
-  [arrayIterableMarker]: true,
-  iterate: <A>(values: ReadonlyArray<A>): SeseragiIterator<A> =>
-    arrayIterator(values, 0),
-})
+export const arrayIterable = /* @__PURE__ */ (() => {
+  const iterate = <A>(values: ReadonlyArray<A>): SeseragiIterator<A> =>
+    arrayIterator(values, 0)
+  return Object.freeze({ [arrayIterableMarker]: iterate, iterate })
+})()
 
-export const arrayReducible = /* @__PURE__ */ (() =>
-  Object.freeze({
+export const arrayReducible = /* @__PURE__ */ (() => {
+  const reduceValues =
+    <A, B>(initial: B) =>
+    (step: (accumulator: B) => (value: A) => B) =>
+    (values: ReadonlyArray<A>): B =>
+      reduce(initial, step, values)
+  return Object.freeze({
     ...arrayIterable,
-    reduce:
-      <A, B>(initial: B) =>
-      (step: (accumulator: B) => (value: A) => B) =>
-      (values: ReadonlyArray<A>): B =>
-        reduce(initial, step, values),
-  }))()
+    [arrayReducibleMarker]: reduceValues,
+    reduce: reduceValues,
+  })
+})()
 
 /** Convert an Array to the persistent List representation in source order. */
 export function toList<A>(values: ReadonlyArray<A>): List<A> {

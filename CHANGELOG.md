@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.104] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime Prelude collections (`runtime/ts/src/collection.ts`, `array.ts`, `list.ts`, `range.ts`): added tree-shake-safe symbol markers (`arrayReducibleMarker`, `listIterableMarker`, `listReducibleMarker`, `rangeIterableMarker`) and direct-walk fast paths in `any`, `all`, `reduceUntil`, `forEach`, and `join` for built-in `Array`, `List`, and `Range` dictionaries (preserving custom `Reducible`/`Iterable` overrides), and eliminated redundant `assertInt` calls on bounded `Range.reduce`/`collect` increments (`24.82 ms -> 8.02 ms`, `-67.7% / 3.09x`; `any`/`all` `12.69 ms -> 0.62 ms` / `20.47x`, `reduceUntil` `8.79 ms -> 4.70 ms` / `1.87x`, `join` `2.18 ms -> 1.34 ms` / `1.63x`).
+
 ## [0.62.103] - 2026-12-07
 
 ### Changed

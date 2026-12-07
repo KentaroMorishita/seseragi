@@ -1,4 +1,17 @@
-import { Just, Nothing, type Maybe } from "./sum"
+import { Just, type Maybe, Nothing } from "./sum"
+
+/** Internal marker for the built-in array Iterable dictionary. */
+export const arrayIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.ArrayIterable"
+)
+/** Internal marker for the built-in list Iterable dictionary. */
+export const listIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.ListIterable"
+)
+/** Internal marker for the built-in range Iterable dictionary. */
+export const rangeIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.RangeIterable"
+)
 
 /** Persistent pure pull iterator used by the Seseragi `Iterator<A>` ABI. */
 export type Iterator<A> = Readonly<{

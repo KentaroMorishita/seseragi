@@ -1,8 +1,16 @@
-import { type Iterable, NonPositiveSize, type SizeError } from "./collection"
+import {
+  type Iterable,
+  listReducibleMarker,
+  NonPositiveSize,
+  type SizeError,
+} from "./collection"
 import type { Unit } from "./effect"
 import { type Eq, nonEmptyListEq } from "./equality"
 import type { Hash } from "./hash"
-import type { Iterator as SeseragiIterator } from "./iterator"
+import {
+  listIterableMarker,
+  type Iterator as SeseragiIterator,
+} from "./iterator"
 import * as maps from "./map"
 import { type Ord, stableSort, stableSortBy } from "./sequence"
 import {
@@ -382,24 +390,29 @@ function listIterator<A>(values: List<A>): SeseragiIterator<A> {
   }
 }
 
-export const listIterable = /* @__PURE__ */ Object.freeze({
-  iterate: <A>(values: List<A>): SeseragiIterator<A> => listIterator(values),
-})
+export const listIterable = /* @__PURE__ */ (() => {
+  const iterate = <A>(values: List<A>): SeseragiIterator<A> =>
+    listIterator(values)
+  return Object.freeze({ [listIterableMarker]: iterate, iterate })
+})()
 
 export const nonEmptyListIterable = /* @__PURE__ */ Object.freeze({
   iterate: <A>(values: NonEmptyList<A>): SeseragiIterator<A> =>
     listIterator(toListNonEmpty(values)),
 })
 
-export const listReducible = /* @__PURE__ */ (() =>
-  Object.freeze({
+export const listReducible = /* @__PURE__ */ (() => {
+  const reduceValues =
+    <A, B>(initial: B) =>
+    (step: (accumulator: B) => (value: A) => B) =>
+    (values: List<A>): B =>
+      reduce(initial, step, values)
+  return Object.freeze({
     ...listIterable,
-    reduce:
-      <A, B>(initial: B) =>
-      (step: (accumulator: B) => (value: A) => B) =>
-      (values: List<A>): B =>
-        reduce(initial, step, values),
-  }))()
+    [listReducibleMarker]: reduceValues,
+    reduce: reduceValues,
+  })
+})()
 
 export const nonEmptyListReducible = /* @__PURE__ */ (() =>
   Object.freeze({
