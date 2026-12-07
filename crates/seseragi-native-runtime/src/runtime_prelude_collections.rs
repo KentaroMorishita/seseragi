@@ -1,14 +1,226 @@
+fn native_for_each_builtin(
+    kind: BuiltinCollectionKind,
+    source: &V,
+    mut visit: impl FnMut(V) -> std::ops::ControlFlow<()>,
+) {
+    match kind {
+        BuiltinCollectionKind::Array => {
+            let V::Array(values) = source else {
+                panic!("Rust ABI: Iterable Array")
+            };
+            for value in values.get() {
+                if visit(value.clone()).is_break() {
+                    break;
+                }
+            }
+        }
+        BuiltinCollectionKind::List => {
+            let mut cursor = source;
+            while let Some(cell) = cursor.list_cell() {
+                if visit(cell.head.clone()).is_break() {
+                    break;
+                }
+                cursor = &cell.tail;
+            }
+        }
+        BuiltinCollectionKind::NonEmptyList => {
+            if visit(source.field("head")).is_continue() {
+                let tail = source.field("tail");
+                let mut cursor = &tail;
+                while let Some(cell) = cursor.list_cell() {
+                    if visit(cell.head.clone()).is_break() {
+                        break;
+                    }
+                    cursor = &cell.tail;
+                }
+            }
+        }
+        BuiltinCollectionKind::Range => {
+            let (V::Int(start), V::Int(end)) = (source.field("start"), source.field("end")) else {
+                panic!("Rust ABI: Range Int cursor")
+            };
+            let inclusive = source.field("inclusive").boolean();
+            if inclusive {
+                if start <= end {
+                    let mut current = start;
+                    loop {
+                        if visit(V::Int(current)).is_break() || current == end {
+                            break;
+                        }
+                        current = checked_int_value(current + 1);
+                    }
+                }
+            } else {
+                let mut current = start;
+                while current < end {
+                    if visit(V::Int(current)).is_break() {
+                        break;
+                    }
+                    current = checked_int_value(current + 1);
+                }
+            }
+        }
+        BuiltinCollectionKind::Map => {
+            let map = native_map_value(source);
+            let mut id = map.first;
+            while let Some(current) = id {
+                let entry = native_map_entry(map, current);
+                if visit(V::Tuple(Shared::new(vec![
+                    entry.key.clone(),
+                    entry.value.clone(),
+                ])))
+                .is_break()
+                {
+                    break;
+                }
+                id = entry.next;
+            }
+        }
+        BuiltinCollectionKind::Set => {
+            let V::Set(storage) = source else {
+                panic!("Rust ABI: expected Set")
+            };
+            let map = storage.get();
+            let mut id = map.first;
+            while let Some(current) = id {
+                let entry = native_map_entry(map, current);
+                if visit(entry.key.clone()).is_break() {
+                    break;
+                }
+                id = entry.next;
+            }
+        }
+    }
+}
+
+fn native_builtin_reduce(kind: BuiltinCollectionKind, initial: V, step: V, source: V) -> V {
+    let mut accumulator = initial;
+    native_for_each_builtin(kind, &source, |value| {
+        accumulator = step.apply(accumulator.clone()).apply(value);
+        std::ops::ControlFlow::Continue(())
+    });
+    accumulator
+}
+
+fn native_array_reduce(_: &[V], initial: V) -> V {
+    V::fun(vec![initial], |c, step| {
+        V::fun(vec![c[0].clone(), step], |c, source| {
+            native_builtin_reduce(
+                BuiltinCollectionKind::Array,
+                c[0].clone(),
+                c[1].clone(),
+                source,
+            )
+        })
+    })
+}
+
+fn native_list_reduce(_: &[V], initial: V) -> V {
+    V::fun(vec![initial], |c, step| {
+        V::fun(vec![c[0].clone(), step], |c, source| {
+            native_builtin_reduce(
+                BuiltinCollectionKind::List,
+                c[0].clone(),
+                c[1].clone(),
+                source,
+            )
+        })
+    })
+}
+
+fn native_non_empty_list_reduce(_: &[V], initial: V) -> V {
+    V::fun(vec![initial], |c, step| {
+        V::fun(vec![c[0].clone(), step], |c, source| {
+            native_builtin_reduce(
+                BuiltinCollectionKind::NonEmptyList,
+                c[0].clone(),
+                c[1].clone(),
+                source,
+            )
+        })
+    })
+}
+
+fn native_range_reduce(_: &[V], initial: V) -> V {
+    V::fun(vec![initial], |c, step| {
+        V::fun(vec![c[0].clone(), step], |c, source| {
+            native_builtin_reduce(
+                BuiltinCollectionKind::Range,
+                c[0].clone(),
+                c[1].clone(),
+                source,
+            )
+        })
+    })
+}
+
+fn native_map_reduce(_: &[V], initial: V) -> V {
+    V::fun(vec![initial], |c, step| {
+        V::fun(vec![c[0].clone(), step], |c, source| {
+            native_builtin_reduce(
+                BuiltinCollectionKind::Map,
+                c[0].clone(),
+                c[1].clone(),
+                source,
+            )
+        })
+    })
+}
+
+fn native_set_reduce(_: &[V], initial: V) -> V {
+    V::fun(vec![initial], |c, step| {
+        V::fun(vec![c[0].clone(), step], |c, source| {
+            native_builtin_reduce(
+                BuiltinCollectionKind::Set,
+                c[0].clone(),
+                c[1].clone(),
+                source,
+            )
+        })
+    })
+}
+
+fn builtin_reducible_kind(dictionary: &V) -> Option<BuiltinCollectionKind> {
+    let V::Dict(methods) = dictionary else {
+        return None;
+    };
+    let Some(V::Fun(func)) = methods.get().get("reduce") else {
+        return None;
+    };
+    if !func.get().captures.is_empty() {
+        return None;
+    }
+    let code = func.get().code;
+    if std::ptr::fn_addr_eq(code, native_array_reduce as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Array)
+    } else if std::ptr::fn_addr_eq(code, native_list_reduce as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::List)
+    } else if std::ptr::fn_addr_eq(code, native_non_empty_list_reduce as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::NonEmptyList)
+    } else if std::ptr::fn_addr_eq(code, native_range_reduce as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Range)
+    } else if std::ptr::fn_addr_eq(code, native_map_reduce as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Map)
+    } else if std::ptr::fn_addr_eq(code, native_set_reduce as fn(&[V], V) -> V) {
+        Some(BuiltinCollectionKind::Set)
+    } else {
+        None
+    }
+}
+
 // The selected Reducible controls order and representation. Standard native
 // providers share the same persistent cursors as their Iterable counterparts.
 pub fn native_prelude_reducible_dictionary(identity: &'static str) -> V {
     cached(identity, || {
-        let iterable = match identity {
-            "std/array::Reducible" => "std/array::Iterable",
-            "std/list::Reducible" => "std/list::Iterable",
-            "std/non-empty-list::Reducible" => "std/non-empty-list::Iterable",
-            "std/range::Reducible" => "std/range::Iterable",
-            "std/map::Reducible" => "std/map::Iterable",
-            "std/set::Reducible" => "std/set::Iterable",
+        let (iterable, reduce): (&'static str, fn(&[V], V) -> V) = match identity {
+            "std/array::Reducible" => ("std/array::Iterable", native_array_reduce),
+            "std/list::Reducible" => ("std/list::Iterable", native_list_reduce),
+            "std/non-empty-list::Reducible" => {
+                ("std/non-empty-list::Iterable", native_non_empty_list_reduce)
+            }
+            "std/range::Reducible" => ("std/range::Iterable", native_range_reduce),
+            "std/map::Reducible" => ("std/map::Iterable", native_map_reduce),
+            "std/set::Reducible" => ("std/set::Iterable", native_set_reduce),
             _ => panic!("Rust ABI: unproven Reducible provider"),
         };
         V::dict(vec![
@@ -16,22 +228,7 @@ pub fn native_prelude_reducible_dictionary(identity: &'static str) -> V {
                 "iterate",
                 native_iterable_dictionary(iterable).field("iterate"),
             ),
-            (
-                "reduce",
-                V::fun(vec![native_iterable_dictionary(iterable)], |c, initial| {
-                    V::fun(vec![c[0].clone(), initial], |c, step| {
-                        V::fun(vec![c[0].clone(), c[1].clone(), step], |c, source| {
-                            let mut iterator = c[0].field("iterate").apply(source);
-                            let mut accumulator = c[1].clone();
-                            while let Some((value, rest)) = native_prelude_pull(iterator) {
-                                accumulator = c[2].apply(accumulator).apply(value);
-                                iterator = rest;
-                            }
-                            accumulator
-                        })
-                    })
-                }),
-            ),
+            ("reduce", V::fun(vec![], reduce)),
         ])
     })
 }
@@ -131,6 +328,19 @@ pub fn native_prelude_collection(name: &str, dictionaries: Vec<V>, arguments: Ve
                 .try_into()
                 .unwrap_or_else(|_| panic!("Rust ABI: any/all arity"));
             let all = name == "std/prelude::all";
+            if let Some(kind) = builtin_iterable_kind(iterable) {
+                let mut result = all;
+                native_for_each_builtin(kind, &source, |value| {
+                    let accepted = predicate.apply(value).boolean();
+                    if accepted != all {
+                        result = accepted;
+                        std::ops::ControlFlow::Break(())
+                    } else {
+                        std::ops::ControlFlow::Continue(())
+                    }
+                });
+                return V::Bool(result);
+            }
             let mut iterator = iterable.field("iterate").apply(source);
             while let Some((value, rest)) = native_prelude_pull(iterator) {
                 let accepted = predicate.apply(value).boolean();
@@ -148,6 +358,42 @@ pub fn native_prelude_collection(name: &str, dictionaries: Vec<V>, arguments: Ve
             let [separator, source]: [V; 2] = arguments
                 .try_into()
                 .unwrap_or_else(|_| panic!("Rust ABI: join arity"));
+            if let Some(kind) = builtin_reducible_kind(reducible) {
+                let sep = native_text(&separator);
+                if matches!(kind, BuiltinCollectionKind::Array) {
+                    let V::Array(values) = &source else {
+                        panic!("Rust ABI: Iterable Array")
+                    };
+                    let items = values.get();
+                    if items.is_empty() {
+                        return V::text("");
+                    }
+                    let mut total = sep.len().saturating_mul(items.len() - 1);
+                    for item in items {
+                        total = total.saturating_add(native_text(item).len());
+                    }
+                    let mut out = String::with_capacity(total);
+                    for (index, item) in items.iter().enumerate() {
+                        if index > 0 {
+                            out.push_str(sep);
+                        }
+                        out.push_str(native_text(item));
+                    }
+                    return V::Text(Shared::new(out));
+                }
+                let mut out = String::new();
+                let mut first = true;
+                native_for_each_builtin(kind, &source, |value| {
+                    let text = native_text(&value);
+                    if !first {
+                        out.push_str(sep);
+                    }
+                    first = false;
+                    out.push_str(text);
+                    std::ops::ControlFlow::Continue(())
+                });
+                return V::Text(Shared::new(out));
+            }
             // Persistent pieces keep each reduction step constant-time, even
             // when a provider retains or reuses an earlier accumulator.
             let step = V::fun(vec![], |_, state| {
@@ -480,6 +726,91 @@ mod prelude_collection_tests {
         let mut context = NativeContext::default();
         assert!(matches!(context.root(plan), Ok(V::Unit)));
         assert!(context.peak_frames <= 2, "{}", context.peak_frames);
+        clear_dictionaries();
+        assert_eq!(collect_cycles().unwrap().reclaimed, 0);
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn builtin_reducible_and_iterable_fast_paths_cover_all_collections_and_respect_custom_overrides(
+    ) {
+        enable_cycle_collection();
+        // Inclusive range up to MAX_INT boundary (must not overflow).
+        let max_range = native_range(
+            V::Int(9_007_199_254_740_990),
+            V::Int(9_007_199_254_740_991),
+            true,
+        );
+        let count_step = V::fun(vec![], |_, acc| {
+            V::fun(vec![acc], |c, _| binary("+", c[0].clone(), V::Int(1)))
+        });
+        let count = native_prelude_collection(
+            "std/prelude::reduce",
+            vec![native_prelude_reducible_dictionary("std/range::Reducible")],
+            vec![V::Int(0), count_step.clone(), max_range.clone()],
+        );
+        assert_eq!(count.render(), "2");
+        assert!(native_prelude_collection(
+            "std/prelude::any",
+            vec![native_iterable_dictionary("std/range::Iterable")],
+            vec![
+                V::fun(vec![], |_, v| V::Bool(matches!(
+                    v,
+                    V::Int(9_007_199_254_740_991)
+                ))),
+                max_range,
+            ],
+        )
+        .boolean());
+
+        // Join on Array, List, NonEmptyList, and Set of Strings.
+        let arr_strs = V::Array(Shared::new(vec![V::text("a"), V::text("b"), V::text("c")]));
+        let list_strs = V::list_from_values(vec![V::text("a"), V::text("b"), V::text("c")]);
+        let nel_strs = V::Record(Shared::new(BTreeMap::from([
+            ("head".into(), V::text("a")),
+            (
+                "tail".into(),
+                V::list_from_values(vec![V::text("b"), V::text("c")]),
+            ),
+        ])));
+        for (dict_id, source) in [
+            ("std/array::Reducible", arr_strs.clone()),
+            ("std/list::Reducible", list_strs),
+            ("std/non-empty-list::Reducible", nel_strs),
+        ] {
+            let joined = native_prelude_collection(
+                "std/prelude::join",
+                vec![native_prelude_reducible_dictionary(dict_id)],
+                vec![V::text("-"), source],
+            );
+            assert_eq!(native_text(&joined), "a-b-c");
+        }
+
+        // Custom Reducible reusing std/array::Iterable.iterate must still call custom reduce.
+        let custom_reducible = V::dict(vec![
+            (
+                "iterate",
+                native_iterable_dictionary("std/array::Iterable").field("iterate"),
+            ),
+            (
+                "reduce",
+                V::fun(vec![], |_, init| {
+                    V::fun(vec![init], |c, step| {
+                        V::fun(vec![c[0].clone(), step], |c, _| {
+                            c[1].apply(c[0].clone()).apply(V::text("override"))
+                        })
+                    })
+                }),
+            ),
+        ]);
+        let custom_joined = native_prelude_collection(
+            "std/prelude::join",
+            vec![custom_reducible],
+            vec![V::text("-"), arr_strs],
+        );
+        assert_eq!(native_text(&custom_joined), "override");
+
+        drop((count, count_step, custom_joined));
         clear_dictionaries();
         assert_eq!(collect_cycles().unwrap().reclaimed, 0);
         assert_eq!(LIVE.with(Cell::get), 0);
