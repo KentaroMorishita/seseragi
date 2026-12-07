@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.100] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/bigint` (`runtime_big_int_value.rs`, `runtime_big_int_arithmetic.rs`): replaced bit-by-bit restoring division in `quotient_remainder` with a native `u128` fast path, linear single-limb division, and Knuth Algorithm D (base `2^32`) for multi-limb divisors; unified `add`/`subtract` to eliminate cloning `right.limbs` on every subtraction; added `u128` fast paths for small `add`/`subtract`/`multiply`, minimal `from_i64` limb allocation, and `power` short-circuits; and added `u128` and direct bit-level radix 2/8/16 paths in `from_digits` and `format_uncached` while keeping `decimal` formatting lazy (`22.87 ms -> 8.63 ms`, `-62.3% / 2.65x`; division `8.97 ms -> 0.68 ms` / `13.19x`, parse `4.71 ms -> 2.03 ms` / `2.32x`, format `7.36 ms -> 4.42 ms` / `1.67x`).
+
 ## [0.62.99] - 2026-12-07
 
 ### Changed
