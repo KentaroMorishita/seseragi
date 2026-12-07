@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.102] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/http/multipart` and `std/bytes` (`runtime/ts/src/multipart.ts`, `bytes.ts`): hoisted the compiled MIME-type regex and `CRLF_BYTES` constant, replaced `Array.from(...).some(...)` in `validateDispositionValue` with a `charCodeAt` scan, eliminated redundant copies of immutable `Bytes`, `TextEncoder.encode` outputs, and parts arrays in `appendText`/`appendBytes`/`appendBody`/`body`, replaced `Array.from(...).join("")` in `randomBoundary` with a hex lookup loop, shared `EMPTY_BYTES`, replaced callback-based `Array.from(values, asByte)` in `Bytes.toArray`/`toInts` with direct loops, and added empty/singleton fast paths in `Bytes.append`/`concat` (`449.55 ms -> 52.16 ms`, `-88.4% / 8.62x`; `multipart` `38.50 ms -> 24.01 ms` / `1.60x`, `bytes` `410.40 ms -> 27.51 ms` / `14.92x`).
+
 ## [0.62.101] - 2026-12-07
 
 ### Changed
