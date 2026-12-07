@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.101] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/queue` and `std/semaphore` (`runtime/ts/src/queue.ts`, `semaphore.ts`): replaced O(N) `Array.prototype.shift()` on `Queue` buffers with an amortized O(1) head-indexed FIFO (reset on empty, lazy compaction, immediate reference clearing), replaced O(N) `shift()`/`unshift()`/`indexOf()`/`splice()` waiter arrays in `Queue` (`takers`/`offerers`) and `Semaphore` (`waiters`) with O(1) intrusive doubly-linked lists, and made non-blocking `Queue.offer`/`take` return synchronously without allocating a `Promise` (`71.55 ms -> 35.24 ms`, `-50.7% / 2.03x`; burst `27.31 ms -> 6.41 ms` / `4.26x`, bounded waiters `35.03 ms -> 8.23 ms` / `4.26x`, semaphore `10.81 ms -> 8.09 ms` / `1.34x`).
+
 ## [0.62.100] - 2026-12-07
 
 ### Changed
