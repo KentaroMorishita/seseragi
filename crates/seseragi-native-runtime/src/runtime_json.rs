@@ -245,29 +245,6 @@ fn native_json_path_from_frames(frames: &[NativeJsonFrame]) -> Vec<V> {
     }
     path
 }
-fn native_map_index_from_sorted(items: &mut [(u64, V)]) -> V {
-    match items.len() {
-        0 => V::Unit,
-        1 => {
-            let key = items[0].0;
-            let value = std::mem::replace(&mut items[0].1, V::Unit);
-            V::MapIndex(Shared::new(NativeMapIndex {
-                min: key,
-                max: key,
-                size: 1,
-                kind: NativeMapIndexKind::Leaf(value),
-            }))
-        }
-        len => {
-            let bit = 63 - (items[0].0 ^ items[len - 1].0).leading_zeros();
-            let mid = items.partition_point(|(key, _)| (key >> bit) & 1 == 0);
-            let (left_items, right_items) = items.split_at_mut(mid);
-            let left = native_map_index_from_sorted(left_items);
-            let right = native_map_index_from_sorted(right_items);
-            native_map_index_branch(bit, left, right)
-        }
-    }
-}
 fn native_json_object(entries: Vec<(String, V)>) -> V {
     let seed = native_process_hash_seed();
     if entries.is_empty() {

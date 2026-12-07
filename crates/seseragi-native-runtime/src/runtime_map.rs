@@ -486,6 +486,22 @@ fn native_map_hash(values: &NativeMap, key: &V, dictionaries: &[V]) -> u32 {
     };
     native_mix_hash(raw_hash, values.seed)
 }
+fn native_map_has_primitive_dicts(dictionaries: &[V]) -> bool {
+    if dictionaries.len() != 2 {
+        return false;
+    }
+    let (V::Dict(eq_dict), V::Dict(hash_dict)) = (&dictionaries[0], &dictionaries[1]) else {
+        return false;
+    };
+    let eq_id = eq_dict.id();
+    let hash_id = hash_dict.id();
+    let ids = PRIMITIVE_DICT_IDS.with(Cell::get);
+    (eq_id == ids.int_eq && hash_id == ids.int_hash)
+        || (eq_id == ids.string_eq && hash_id == ids.string_hash)
+        || (eq_id == ids.bool_eq && hash_id == ids.bool_hash)
+        || (eq_id == ids.char_eq && hash_id == ids.char_hash)
+        || (eq_id == ids.unit_eq && hash_id == ids.unit_hash)
+}
 fn native_map_contains_key(values: &NativeMap, dictionaries: &[V], key: &V) -> bool {
     let hash = native_map_hash(values, key, dictionaries);
     native_map_find(values, key, hash, &dictionaries[0]).is_some()
@@ -548,18 +564,39 @@ fn native_map_upsert(
         None => native_map_append(values, key.clone(), value, hash),
     }
 }
+fn native_map_index_from_sorted(items: &mut [(u64, V)]) -> V {
+    match items.len() {
+        0 => V::Unit,
+        1 => {
+            let key = items[0].0;
+            let value = std::mem::replace(&mut items[0].1, V::Unit);
+            V::MapIndex(Shared::new(NativeMapIndex {
+                min: key,
+                max: key,
+                size: 1,
+                kind: NativeMapIndexKind::Leaf(value),
+            }))
+        }
+        len => {
+            let bit = 63 - (items[0].0 ^ items[len - 1].0).leading_zeros();
+            let mid = items.partition_point(|(key, _)| (key >> bit) & 1 == 0);
+            let (left_items, right_items) = items.split_at_mut(mid);
+            let left = native_map_index_from_sorted(left_items);
+            let right = native_map_index_from_sorted(right_items);
+            native_map_index_branch(bit, left, right)
+        }
+    }
+}
 // Rebuild only selected entries, retaining their cached hashes and seed. Build
 // each collision bucket once; repeated append would copy a large bucket for
 // every selected key. No source container or excluded key enters the result.
 fn native_map_select(values: &NativeMap, mut keep: impl FnMut(&V, &V) -> bool) -> V {
+    let source_size = native_map_index_size(&values.order);
     let mut selected = Vec::new();
     let mut id = values.first;
     let mut visited = 0;
     while let Some(current) = id {
-        assert!(
-            visited < native_map_index_size(&values.order),
-            "Rust ABI: cyclic Map order"
-        );
+        assert!(visited < source_size, "Rust ABI: cyclic Map order");
         visited += 1;
         let entry = native_map_entry(values, current);
         if keep(&entry.key, &entry.value) {
@@ -568,35 +605,49 @@ fn native_map_select(values: &NativeMap, mut keep: impl FnMut(&V, &V) -> bool) -
         id = entry.next;
     }
     let count = selected.len();
-    let mut order = V::Unit;
-    let mut bucket_entries = std::collections::BTreeMap::<u32, Vec<V>>::new();
-    for (id, mut entry) in selected.into_iter().enumerate() {
-        let id = u64::try_from(id).expect("Map address fits u64");
-        bucket_entries
-            .entry(entry.hash)
-            .or_default()
-            .push(checked_int(
-                i64::try_from(id).expect("Map address fits Int"),
-            ));
+    if count == 0 {
+        return V::Map(Shared::new(NativeMap::empty(values.seed)));
+    }
+    let mut order_items: Vec<(u64, V)> = Vec::with_capacity(count);
+    let mut bucket_pairs: Vec<(u64, i64)> = Vec::with_capacity(count);
+    for (index, mut entry) in selected.into_iter().enumerate() {
+        let id = u64::try_from(index).expect("Map address fits u64");
+        let id_i64 = i64::try_from(id).expect("Map address fits Int");
+        bucket_pairs.push((u64::from(entry.hash), id_i64));
         entry.previous = id.checked_sub(1);
-        entry.next = (id + 1 < count as u64).then_some(id + 1);
-        order = native_map_index_set(&order, id, V::MapEntry(Shared::new(entry)));
+        entry.next = (index + 1 < count).then_some(id + 1);
+        order_items.push((id, V::MapEntry(Shared::new(entry))));
     }
-    let mut buckets = V::Unit;
-    for (hash, ids) in bucket_entries {
-        let bucket = if ids.len() == 1 {
-            ids[0].clone()
+    let order = native_map_index_from_sorted(&mut order_items);
+    bucket_pairs.sort_unstable_by_key(|&(hash, id)| (hash, id));
+    let mut bucket_items: Vec<(u64, V)> = Vec::with_capacity(count);
+    let mut i = 0;
+    while i < bucket_pairs.len() {
+        let hash = bucket_pairs[i].0;
+        let mut j = i + 1;
+        while j < bucket_pairs.len() && bucket_pairs[j].0 == hash {
+            j += 1;
+        }
+        let bucket = if j == i + 1 {
+            checked_int(bucket_pairs[i].1)
         } else {
-            V::Array(Shared::new(ids))
+            V::Array(Shared::new(
+                bucket_pairs[i..j]
+                    .iter()
+                    .map(|&(_, id)| checked_int(id))
+                    .collect(),
+            ))
         };
-        buckets = native_map_index_set(&buckets, u64::from(hash), bucket);
+        bucket_items.push((hash, bucket));
+        i = j;
     }
+    let buckets = native_map_index_from_sorted(&mut bucket_items);
     V::Map(Shared::new(NativeMap {
         seed: values.seed,
         buckets,
         order,
-        first: (count != 0).then_some(0),
-        last: count.checked_sub(1).map(|id| id as u64),
+        first: Some(0),
+        last: Some((count - 1) as u64),
     }))
 }
 
@@ -629,20 +680,30 @@ pub fn native_map_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>)
         "std/map::mapValues" => {
             assert!(dictionaries.is_empty());
             assert_eq!(arguments.len(), 2, "Rust ABI: Map mapValues arity");
-            let mut order = V::Unit;
+            let source_size = native_map_index_size(&values.order);
+            let mut order_items: Vec<(u64, V)> = Vec::with_capacity(source_size as usize);
             let mut id = values.first;
             let mut visited = 0;
+            let mut sorted = true;
+            let mut prev_id: Option<u64> = None;
             while let Some(current) = id {
-                assert!(
-                    visited < native_map_index_size(&values.order),
-                    "Rust ABI: cyclic Map order"
-                );
+                assert!(visited < source_size, "Rust ABI: cyclic Map order");
                 visited += 1;
+                if let Some(prev) = prev_id {
+                    if current < prev {
+                        sorted = false;
+                    }
+                }
+                prev_id = Some(current);
                 let mut entry = native_map_entry(values, current).clone();
                 entry.value = arguments[0].apply(entry.value.clone());
                 id = entry.next;
-                order = native_map_index_set(&order, current, V::MapEntry(Shared::new(entry)));
+                order_items.push((current, V::MapEntry(Shared::new(entry))));
             }
+            if !sorted {
+                order_items.sort_unstable_by_key(|(entry_id, _)| *entry_id);
+            }
+            let order = native_map_index_from_sorted(&mut order_items);
             V::Map(Shared::new(NativeMap {
                 seed: values.seed,
                 buckets: values.buckets.clone(),
