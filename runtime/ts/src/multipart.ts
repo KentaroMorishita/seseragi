@@ -209,7 +209,7 @@ function randomBoundary(): string {
   let out = "seseragi-"
   for (let i = 0; i < 18; i += 1) {
     const byte = random[i] as number
-    out += HEX_CHARS[byte >> 4] + HEX_CHARS[byte & 0x0f]
+    out += HEX_CHARS.charAt(byte >> 4) + HEX_CHARS.charAt(byte & 0x0f)
   }
   return out
 }
