@@ -87,16 +87,51 @@ describe("Prelude collection direct-walk fast paths", () => {
       Coll.join(List.listReducible, "-", List.fromArray(["a", "b", "c"]))
     ).toBe("a-b-c")
 
-    // Custom Reducible spreading arrayIterable must NOT hit arrayReducible fast path.
-    const customReducible = Object.freeze({
-      ...Arr.arrayIterable,
-      reduce:
-        <Acc>(initial: Acc) =>
-        (step: (acc: Acc) => (value: string) => Acc) =>
-        (_values: readonly string[]): Acc =>
-          step(initial)("override"),
+    const reduce =
+      <Acc>(initial: Acc) =>
+      (step: (acc: Acc) => (value: string) => Acc) =>
+      (): Acc =>
+        step(initial)("override")
+    expect(Coll.join({ ...Arr.arrayIterable, reduce }, "-", ["a"])).toBe(
+      "override"
+    )
+    expect(Coll.join({ ...Arr.arrayReducible, reduce }, "-", ["a"])).toBe(
+      "override"
+    )
+    expect(
+      Coll.join({ ...List.listReducible, reduce }, "-", List.fromArray(["a"]))
+    ).toBe("override")
+  })
+
+  test("a replacement iterate method takes precedence over a copied marker", async () => {
+    const iterate = () => ({ next: () => Nothing })
+    const accepts = () => true
+    const rejects = () => false
+    const visit = () => () => {
+      throw new Error("the replacement iterator is empty")
+    }
+    for (const [builtIn, values] of [
+      [Arr.arrayIterable, [1]],
+      [List.listIterable, List.fromArray([1])],
+      [Range.rangeIterable, Range.inclusive(1, 1)],
+    ] as const) {
+      const dictionary = { ...builtIn, iterate }
+      expect(Coll.any(dictionary, accepts, values)).toBe(false)
+      expect(Coll.all(dictionary, rejects, values)).toBe(true)
+      expect(
+        Coll.reduceUntil(dictionary, 0, () => () => Coll.Done(1), values)
+      ).toBe(0)
+      await Coll.forEach(dictionary, visit, values)(undefined)
+    }
+  })
+
+  test("Array join preserves the reducer's iteration order for a custom iterator", () => {
+    const values = Object.assign(["a", "b"], {
+      *[Symbol.iterator]() {
+        yield "override"
+      },
     })
-    expect(Coll.join(customReducible, "-", ["a", "b"])).toBe("override")
+    expect(Coll.join(Arr.arrayReducible, "-", values)).toBe("override")
   })
 
   test("forEach visits elements in order across Array, List, Range, and custom Iterable", async () => {
@@ -121,7 +156,8 @@ describe("Prelude collection direct-walk fast paths", () => {
 
     const customIterable = Object.freeze({
       iterate: (n: number) => ({
-        next: () => (n > 0 ? Just([n, { next: () => Nothing }] as const) : Nothing),
+        next: () =>
+          n > 0 ? Just([n, { next: () => Nothing }] as const) : Nothing,
       }),
     })
     await Coll.forEach(customIterable, record, 9)(undefined, ctx)

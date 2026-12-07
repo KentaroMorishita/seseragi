@@ -1,6 +1,8 @@
-import { rangeIterableMarker } from "./collection"
 import { add } from "./int"
-import type { Iterator as SeseragiIterator } from "./iterator"
+import {
+  rangeIterableMarker,
+  type Iterator as SeseragiIterator,
+} from "./iterator"
 import { Just, Nothing } from "./sum"
 
 export type IntRange = Readonly<{
@@ -62,13 +64,13 @@ function rangeIterator(
   }
 }
 
-export const rangeIterable = /* @__PURE__ */ Object.freeze({
-  [rangeIterableMarker]: true,
-  iterate: (range: IntRange): SeseragiIterator<number> =>
+export const rangeIterable = /* @__PURE__ */ (() => {
+  const iterate = (range: IntRange): SeseragiIterator<number> =>
     range.start > range.end
       ? emptyIterator()
-      : rangeIterator(range, range.start),
-})
+      : rangeIterator(range, range.start)
+  return Object.freeze({ [rangeIterableMarker]: iterate, iterate })
+})()
 
 export const rangeReducible = /* @__PURE__ */ (() =>
   Object.freeze({
