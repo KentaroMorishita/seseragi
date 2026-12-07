@@ -3,14 +3,36 @@ import type { Iterator } from "./iterator"
 
 /** Internal marker for the built-in array Iterable dictionary. */
 export const arrayIterableMarker = Symbol("Seseragi.ArrayIterable")
+/** Internal marker for the built-in array Reducible dictionary. */
+export const arrayReducibleMarker = Symbol("Seseragi.ArrayReducible")
+/** Internal marker for the built-in list Iterable dictionary. */
+export const listIterableMarker = Symbol("Seseragi.ListIterable")
+/** Internal marker for the built-in list Reducible dictionary. */
+export const listReducibleMarker = Symbol("Seseragi.ListReducible")
+/** Internal marker for the built-in range Iterable dictionary. */
+export const rangeIterableMarker = Symbol("Seseragi.RangeIterable")
 
-export function isArrayIterable(dictionary: unknown): boolean {
+function hasMarker(dictionary: unknown, marker: symbol): boolean {
   return (
     typeof dictionary === "object" &&
     dictionary !== null &&
-    (dictionary as Record<PropertyKey, unknown>)[arrayIterableMarker] === true
+    (dictionary as Record<PropertyKey, unknown>)[marker] === true
   )
 }
+
+export function isArrayIterable(dictionary: unknown): boolean {
+  return hasMarker(dictionary, arrayIterableMarker)
+}
+
+type ListNode<T> =
+  | Readonly<{ tag: "Empty" }>
+  | Readonly<{ tag: "Cons"; head: T; tail: ListNode<T> }>
+
+type RangeLike = Readonly<{
+  start: number
+  end: number
+  inclusive: boolean
+}>
 
 /** Public std/collection size failure shared by concrete sequence operations. */
 export type SizeError = Readonly<{ tag: "NonPositiveSize"; value: number }>
@@ -61,9 +83,41 @@ export function reduceUntil<Collection, Element, Accumulator>(
   ) => (value: Element) => ReduceStep<Accumulator>,
   values: Collection
 ): Accumulator {
+  let accumulator = initial
+  if (hasMarker(dictionary, arrayIterableMarker)) {
+    const items = values as unknown as ReadonlyArray<Element>
+    for (let index = 0; index < items.length; index += 1) {
+      const result = step(accumulator)(items[index] as Element)
+      if (result.tag === "Done") return result.value
+      accumulator = result.value
+    }
+    return accumulator
+  }
+  if (hasMarker(dictionary, listIterableMarker)) {
+    let cursor = values as unknown as ListNode<Element>
+    while (cursor.tag === "Cons") {
+      const result = step(accumulator)(cursor.head)
+      if (result.tag === "Done") return result.value
+      accumulator = result.value
+      cursor = cursor.tail
+    }
+    return accumulator
+  }
+  if (hasMarker(dictionary, rangeIterableMarker)) {
+    const range = values as unknown as RangeLike
+    if (range.start > range.end) return accumulator
+    let current = range.start
+    while (range.inclusive ? current <= range.end : current < range.end) {
+      const result = step(accumulator)(current as unknown as Element)
+      if (result.tag === "Done") return result.value
+      accumulator = result.value
+      if (current === range.end) break
+      current += 1
+    }
+    return accumulator
+  }
   const iterable = dictionary as Iterable<Collection, Element>
   let iterator = iterable.iterate(values)
-  let accumulator = initial
   while (true) {
     const pulled = iterator.next()
     if (pulled.tag === "Nothing") return accumulator
@@ -86,6 +140,19 @@ export function join<Collection>(
   separator: string,
   values: Collection
 ): string {
+  if (hasMarker(dictionary, arrayReducibleMarker)) {
+    return (values as unknown as ReadonlyArray<string>).join(separator)
+  }
+  if (hasMarker(dictionary, listReducibleMarker)) {
+    let cursor = values as unknown as ListNode<string>
+    if (cursor.tag === "Empty") return ""
+    const pieces: string[] = []
+    while (cursor.tag === "Cons") {
+      pieces.push(cursor.head)
+      cursor = cursor.tail
+    }
+    return pieces.join(separator)
+  }
   const reducible = dictionary as Reducible<Collection, string>
   const [, result] = reducible.reduce<readonly [boolean, string]>([true, ""])(
     ([first, output]) =>
@@ -112,7 +179,7 @@ export function sum<Collection, Element>(
   return reducible.reduce(zero.zero(undefined))(add.add)(values)
 }
 
-/** Multiply a reducible collection using its selected algebra dictionaries. */
+/** Multiply a reducible collection using only its selected algebra dictionaries. */
 export function product<Collection, Element>(
   reducibleDictionary: RuntimeDictionary,
   oneDictionary: RuntimeDictionary,
@@ -149,6 +216,32 @@ export function any<Collection, Element>(
   predicate: (value: Element) => boolean,
   values: Collection
 ): boolean {
+  if (hasMarker(dictionary, arrayIterableMarker)) {
+    const items = values as unknown as ReadonlyArray<Element>
+    for (let index = 0; index < items.length; index += 1) {
+      if (predicate(items[index] as Element)) return true
+    }
+    return false
+  }
+  if (hasMarker(dictionary, listIterableMarker)) {
+    let cursor = values as unknown as ListNode<Element>
+    while (cursor.tag === "Cons") {
+      if (predicate(cursor.head)) return true
+      cursor = cursor.tail
+    }
+    return false
+  }
+  if (hasMarker(dictionary, rangeIterableMarker)) {
+    const range = values as unknown as RangeLike
+    if (range.start > range.end) return false
+    let current = range.start
+    while (range.inclusive ? current <= range.end : current < range.end) {
+      if (predicate(current as unknown as Element)) return true
+      if (current === range.end) break
+      current += 1
+    }
+    return false
+  }
   const iterable = dictionary as Iterable<Collection, Element>
   let iterator = iterable.iterate(values)
   while (true) {
@@ -166,6 +259,32 @@ export function all<Collection, Element>(
   predicate: (value: Element) => boolean,
   values: Collection
 ): boolean {
+  if (hasMarker(dictionary, arrayIterableMarker)) {
+    const items = values as unknown as ReadonlyArray<Element>
+    for (let index = 0; index < items.length; index += 1) {
+      if (!predicate(items[index] as Element)) return false
+    }
+    return true
+  }
+  if (hasMarker(dictionary, listIterableMarker)) {
+    let cursor = values as unknown as ListNode<Element>
+    while (cursor.tag === "Cons") {
+      if (!predicate(cursor.head)) return false
+      cursor = cursor.tail
+    }
+    return true
+  }
+  if (hasMarker(dictionary, rangeIterableMarker)) {
+    const range = values as unknown as RangeLike
+    if (range.start > range.end) return true
+    let current = range.start
+    while (range.inclusive ? current <= range.end : current < range.end) {
+      if (!predicate(current as unknown as Element)) return false
+      if (current === range.end) break
+      current += 1
+    }
+    return true
+  }
   const iterable = dictionary as Iterable<Collection, Element>
   let iterator = iterable.iterate(values)
   while (true) {
@@ -183,6 +302,41 @@ export function forEach<Collection, Environment, Failure, Element>(
   action: (value: Element) => Effect<Environment, Failure, Unit>,
   values: Collection
 ): Effect<Environment, Failure, Unit> {
+  if (hasMarker(dictionary, arrayIterableMarker)) {
+    return async (environment, context) => {
+      const activeContext = context ?? createEffectExecution().context
+      const items = values as unknown as ReadonlyArray<Element>
+      for (let index = 0; index < items.length; index += 1) {
+        await action(items[index] as Element)(environment, activeContext)
+      }
+      return undefined
+    }
+  }
+  if (hasMarker(dictionary, listIterableMarker)) {
+    return async (environment, context) => {
+      const activeContext = context ?? createEffectExecution().context
+      let cursor = values as unknown as ListNode<Element>
+      while (cursor.tag === "Cons") {
+        await action(cursor.head)(environment, activeContext)
+        cursor = cursor.tail
+      }
+      return undefined
+    }
+  }
+  if (hasMarker(dictionary, rangeIterableMarker)) {
+    return async (environment, context) => {
+      const activeContext = context ?? createEffectExecution().context
+      const range = values as unknown as RangeLike
+      if (range.start > range.end) return undefined
+      let current = range.start
+      while (range.inclusive ? current <= range.end : current < range.end) {
+        await action(current as unknown as Element)(environment, activeContext)
+        if (current === range.end) break
+        current += 1
+      }
+      return undefined
+    }
+  }
   const iterable = dictionary as Iterable<Collection, Element>
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context

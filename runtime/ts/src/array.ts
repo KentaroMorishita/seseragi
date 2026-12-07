@@ -1,5 +1,6 @@
 import {
   arrayIterableMarker,
+  arrayReducibleMarker,
   type Iterable,
   NonPositiveSize,
   type SizeError,
@@ -203,6 +204,7 @@ export const arrayIterable = /* @__PURE__ */ Object.freeze({
 export const arrayReducible = /* @__PURE__ */ (() =>
   Object.freeze({
     ...arrayIterable,
+    [arrayReducibleMarker]: true,
     reduce:
       <A, B>(initial: B) =>
       (step: (accumulator: B) => (value: A) => B) =>

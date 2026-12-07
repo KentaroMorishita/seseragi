@@ -1,4 +1,10 @@
-import { type Iterable, NonPositiveSize, type SizeError } from "./collection"
+import {
+  type Iterable,
+  listIterableMarker,
+  listReducibleMarker,
+  NonPositiveSize,
+  type SizeError,
+} from "./collection"
 import type { Unit } from "./effect"
 import { type Eq, nonEmptyListEq } from "./equality"
 import type { Hash } from "./hash"
@@ -383,6 +389,7 @@ function listIterator<A>(values: List<A>): SeseragiIterator<A> {
 }
 
 export const listIterable = /* @__PURE__ */ Object.freeze({
+  [listIterableMarker]: true,
   iterate: <A>(values: List<A>): SeseragiIterator<A> => listIterator(values),
 })
 
@@ -394,6 +401,7 @@ export const nonEmptyListIterable = /* @__PURE__ */ Object.freeze({
 export const listReducible = /* @__PURE__ */ (() =>
   Object.freeze({
     ...listIterable,
+    [listReducibleMarker]: true,
     reduce:
       <A, B>(initial: B) =>
       (step: (accumulator: B) => (value: A) => B) =>
