@@ -35,6 +35,8 @@ export type BigIntConversionError = Readonly<{
 }>
 
 const asBigInt = (value: bigint): BigInt => value as BigInt
+const MIN_INT_BIGINT = /* @__PURE__ */ globalThis.BigInt(MIN_INT)
+const MAX_INT_BIGINT = /* @__PURE__ */ globalThis.BigInt(MAX_INT)
 
 export const EmptyBigInt: BigIntParseError = /* @__PURE__ */ Object.freeze({
   tag: "EmptyBigInt",
@@ -92,10 +94,7 @@ export function fromInt(value: number): BigInt {
 }
 
 export function toInt(value: BigInt): Either<BigIntConversionError, number> {
-  if (
-    value < globalThis.BigInt(MIN_INT) ||
-    value > globalThis.BigInt(MAX_INT)
-  ) {
+  if (value < MIN_INT_BIGINT || value > MAX_INT_BIGINT) {
     return Left(BigIntOutsideIntRange)
   }
   return Right(Number(value))
@@ -300,45 +299,85 @@ function parseInteger(
   canonicalDecimal: boolean
 ): Either<BigIntParseError, BigInt> {
   if (!validRadix(radix)) return Left(InvalidBigIntRadix(radix))
-  if (text.length === 0) return Left(EmptyBigInt)
+  const length = text.length
+  if (length === 0) return Left(EmptyBigInt)
   let index = 0
   let negative = false
-  if (text[0] === "+" || text[0] === "-") {
-    negative = text[0] === "-"
+  const first = text.charCodeAt(0)
+  if (first === 43 || first === 45) {
+    negative = first === 45
     index = 1
   }
-  if (index === text.length) {
-    return Left(InvalidBigIntDigit({ offset: utf8Offset(text, index), radix }))
+  // Every character validated before a syntax error is ASCII, so UTF-8 byte
+  // offset equals the UTF-16 code-unit index.
+  if (index === length) {
+    return Left(InvalidBigIntDigit({ offset: index, radix }))
   }
-  if (canonicalDecimal && text[index] === "0" && index + 1 < text.length) {
-    return Left(
-      InvalidBigIntDigit({ offset: utf8Offset(text, index + 1), radix })
-    )
+  if (canonicalDecimal && text.charCodeAt(index) === 48 && index + 1 < length) {
+    return Left(InvalidBigIntDigit({ offset: index + 1, radix }))
   }
-  let result = 0n
-  const radixBigInt = globalThis.BigInt(radix)
-  for (; index < text.length; index += 1) {
-    const digit = digitValue(text.charCodeAt(index))
-    if (digit < 0 || digit >= radix) {
-      return Left(
-        InvalidBigIntDigit({ offset: utf8Offset(text, index), radix })
-      )
+  const start = index
+  const digitCount = length - start
+  const safeDigits = radix === 10 ? 15 : radix <= 16 ? 13 : 10
+  if (digitCount <= safeDigits) {
+    let value = 0
+    for (; index < length; index += 1) {
+      const digit = digitValue(text.charCodeAt(index))
+      if (digit < 0 || digit >= radix) {
+        return Left(InvalidBigIntDigit({ offset: index, radix }))
+      }
+      value = value * radix + digit
     }
-    result = result * radixBigInt + globalThis.BigInt(digit)
+    return Right(asBigInt(globalThis.BigInt(negative && value !== 0 ? -value : value)))
+  }
+  if (radix === 10) {
+    for (; index < length; index += 1) {
+      const code = text.charCodeAt(index)
+      if (code < 48 || code > 57) {
+        return Left(InvalidBigIntDigit({ offset: index, radix }))
+      }
+    }
+    const slice = first === 43 ? text.slice(1) : text
+    return Right(asBigInt(globalThis.BigInt(slice)))
+  }
+  if (radix === 16 || radix === 8 || radix === 2) {
+    for (; index < length; index += 1) {
+      const digit = digitValue(text.charCodeAt(index))
+      if (digit < 0 || digit >= radix) {
+        return Left(InvalidBigIntDigit({ offset: index, radix }))
+      }
+    }
+    const prefix = radix === 16 ? "0x" : radix === 8 ? "0o" : "0b"
+    const raw = globalThis.BigInt(
+      prefix + (start === 0 ? text : text.slice(start))
+    )
+    return Right(asBigInt(negative ? -raw : raw))
+  }
+  // General radix: validate and accumulate in safe-integer chunks to minimize
+  // BigInt allocations.
+  const chunkLen = safeDigits
+  const chunkBase = globalThis.BigInt(radix ** chunkLen)
+  let result = 0n
+  while (index < length) {
+    const end = index + chunkLen < length ? index + chunkLen : length
+    const count = end - index
+    let chunk = 0
+    for (; index < end; index += 1) {
+      const digit = digitValue(text.charCodeAt(index))
+      if (digit < 0 || digit >= radix) {
+        return Left(InvalidBigIntDigit({ offset: index, radix }))
+      }
+      chunk = chunk * radix + digit
+    }
+    const multiplier =
+      count === chunkLen ? chunkBase : globalThis.BigInt(radix ** count)
+    result = result * multiplier + globalThis.BigInt(chunk)
   }
   return Right(asBigInt(negative ? -result : result))
 }
 
 function exactPower(base: BigInt, exponent: number): BigInt {
-  let result = 1n
-  let factor: bigint = base
-  let remaining = globalThis.BigInt(exponent)
-  while (remaining > 0n) {
-    if ((remaining & 1n) === 1n) result *= factor
-    remaining >>= 1n
-    if (remaining > 0n) factor *= factor
-  }
-  return asBigInt(result)
+  return asBigInt(base ** globalThis.BigInt(exponent))
 }
 
 function validRadix(radix: number): boolean {
@@ -350,8 +389,4 @@ function digitValue(code: number): number {
   if (code >= 65 && code <= 90) return code - 65 + 10
   if (code >= 97 && code <= 122) return code - 97 + 10
   return -1
-}
-
-function utf8Offset(text: string, index: number): number {
-  return new TextEncoder().encode(text.slice(0, index)).length
 }
