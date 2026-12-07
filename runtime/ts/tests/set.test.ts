@@ -104,3 +104,18 @@ test("full hash collision buckets still use Eq and retain first representatives"
   expect(sets.toArray(sets.remove(intEq, collision, 1, values))).toEqual([2, 3])
   expect(sets.contains(intEq, collision, 4, values)).toBe(false)
 })
+
+test("isSubsetOf handles empty, larger, partial, and equal sets", () => {
+  const empty = sets.fromIterable(arrayIterable, intEq, intHash, [])
+  const small = sets.fromIterable(arrayIterable, intEq, intHash, [1, 2, 1])
+  const large = sets.fromIterable(arrayIterable, intEq, intHash, [1, 2, 3])
+  const disjoint = sets.fromIterable(arrayIterable, intEq, intHash, [1, 4])
+
+  expect(sets.isSubsetOf(intEq, intHash, empty, empty)).toBe(true)
+  expect(sets.isSubsetOf(intEq, intHash, small, empty)).toBe(true)
+  expect(sets.isSubsetOf(intEq, intHash, empty, small)).toBe(false)
+  expect(sets.isSubsetOf(intEq, intHash, large, small)).toBe(true)
+  expect(sets.isSubsetOf(intEq, intHash, small, large)).toBe(false)
+  expect(sets.isSubsetOf(intEq, intHash, large, disjoint)).toBe(false)
+  expect(sets.isSubsetOf(intEq, intHash, large, large)).toBe(true)
+})

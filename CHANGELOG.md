@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.97] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/map` and `std/set` (`runtime/ts/src/map.ts`, `set.ts`, `collection.ts`, `array.ts`) traversal, batch construction, and subset checks: replaced the `ordered` generator and `Array.from` in `keys`/`values`/`entries`/`reduce`/`mapKeysWith`/`mergeWith`/`mapEq` with direct linked-order loops and pre-sized arrays, added a tree-shake-safe `arrayIterableMarker` fast path and batch `buildMapFromUniqueEntries` builder for `Map.fromEntries` and `Set.fromIterable` with primitive `Eq`, and replaced `Set.isSubsetOf` iterator allocation with O(1) size checks and allocation-free `maps.everyKey` (`173.24 ms -> 95.05 ms`, `-45.1% / 1.82x`; Set `94.34 ms -> 31.05 ms`, `-67.1% / 3.04x`).
+
 ## [0.62.96] - 2026-12-07
 
 ### Changed

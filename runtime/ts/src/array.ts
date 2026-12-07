@@ -1,4 +1,9 @@
-import { type Iterable, NonPositiveSize, type SizeError } from "./collection"
+import {
+  arrayIterableMarker,
+  type Iterable,
+  NonPositiveSize,
+  type SizeError,
+} from "./collection"
 import type { Unit } from "./effect"
 import type { Eq } from "./equality"
 import type { Hash } from "./hash"
@@ -190,6 +195,7 @@ function arrayIterator<A>(
 }
 
 export const arrayIterable = /* @__PURE__ */ Object.freeze({
+  [arrayIterableMarker]: true,
   iterate: <A>(values: ReadonlyArray<A>): SeseragiIterator<A> =>
     arrayIterator(values, 0),
 })
