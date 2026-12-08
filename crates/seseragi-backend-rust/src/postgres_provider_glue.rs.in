@@ -7,7 +7,7 @@ mod __ssrg_external_postgres {
         native_postgres_transaction_id, native_postgres_value_bool, native_postgres_value_bytes,
         native_postgres_value_float, native_postgres_value_int, native_postgres_value_kind,
         native_postgres_value_null, native_postgres_value_text, native_text,
-        native_use_external_postgres, NativeExit, NativeExternalTask, NativeOutcome,
+        native_use_external_postgres, Fields, NativeExit, NativeExternalTask, NativeOutcome,
         NativePostgresValueKind, NativeWaker, Shared, V,
     };
     use seseragi_provider_abi::bridge::lend;

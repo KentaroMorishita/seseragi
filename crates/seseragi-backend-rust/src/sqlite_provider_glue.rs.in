@@ -6,7 +6,7 @@ mod __ssrg_external_sqlite {
         native_sqlite_transaction_handle, native_sqlite_transaction_id, native_sqlite_value_bytes,
         native_sqlite_value_float, native_sqlite_value_int, native_sqlite_value_kind,
         native_sqlite_value_null, native_sqlite_value_text, native_text,
-        native_use_external_sqlite, NativeExit, NativeExternalTask, NativeOutcome,
+        native_use_external_sqlite, Fields, NativeExit, NativeExternalTask, NativeOutcome,
         NativeSqliteValueKind, NativeWaker, Shared, V,
     };
     use seseragi_provider_abi::bridge::lend;

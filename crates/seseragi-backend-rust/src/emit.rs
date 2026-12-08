@@ -1622,17 +1622,24 @@ impl<'a> Backend<'a> {
             .html_ordered_records
             .contains(&html_flow::origin(origin));
         let record = self.fresh();
+        if !ordered {
+            let fields = items
+                .iter()
+                .map(|item| match item {
+                    CoreRecordValueItem::Field { name, value, .. } => Some((name, value)),
+                    CoreRecordValueItem::Spread { .. } => None,
+                })
+                .collect::<Option<Vec<_>>>();
+            if let Some(fields) = fields {
+                return self.literal_record(&record, fields, scope);
+            }
+        }
         let builder = if ordered {
-            "NativeStyleRecord::new()".to_owned()
-        } else if items
-            .iter()
-            .all(|item| matches!(item, CoreRecordValueItem::Field { .. }))
-        {
-            format!("Fields::with_capacity({})", items.len())
+            "NativeStyleRecord"
         } else {
-            "Fields::new()".to_owned()
+            "Fields"
         };
-        let mut output = format!("{{ let mut {record} = {builder};");
+        let mut output = format!("{{ let mut {record} = {builder}::new();");
         for item in items {
             match item {
                 CoreRecordValueItem::Field { name, value, .. } => output.push_str(&format!(
@@ -1653,6 +1660,37 @@ impl<'a> Backend<'a> {
         }
         let variant = if ordered { "HtmlStyleRecord" } else { "Record" };
         output.push_str(&format!("V::{variant}(Shared::new({record})) }}"));
+        Ok(output)
+    }
+
+    /// Evaluates the fields in source order, then fills the record in name
+    /// order, so each field appends instead of shifting the ones after it.
+    fn literal_record(
+        &mut self,
+        record: &str,
+        fields: Vec<(&String, &CoreExpr)>,
+        scope: &Scope,
+    ) -> Result<String> {
+        let mut output = String::from("{ ");
+        let mut named = Vec::with_capacity(fields.len());
+        for (name, value) in fields {
+            let temporary = self.fresh();
+            output.push_str(&format!("let {temporary} = {};", self.expr(value, scope)?));
+            named.push((name, temporary));
+        }
+        // A stable sort keeps a repeated name in source order: the last wins.
+        named.sort_by(|(left, _), (right, _)| left.cmp(right));
+        output.push_str(&format!(
+            "let mut {record} = Fields::with_capacity({});",
+            named.len()
+        ));
+        for (name, temporary) in named {
+            output.push_str(&format!(
+                "{record}.insert({}.into(), {temporary});",
+                quoted(name)
+            ));
+        }
+        output.push_str(&format!("V::Record(Shared::new({record})) }}"));
         Ok(output)
     }
 

@@ -5,7 +5,7 @@ mod __ssrg_external_child_processes {
     use super::__ssrg_provider_bridge::External;
     use seseragi_native_runtime::{
         native_child_command_for_provider, native_path_from_provider, native_text,
-        native_use_external_child_processes, NativeExit, NativeExternalTask, NativeOutcome,
+        native_use_external_child_processes, Fields, NativeExit, NativeExternalTask, NativeOutcome,
         NativeWaker, Shared, V,
     };
     use seseragi_provider_abi::{OperationKind, Value};
