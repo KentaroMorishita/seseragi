@@ -1,0 +1,32 @@
+// The Signal Functor and Applicative (`<$>`, `<*>`) take a MutableSignal as
+// the readable Signal it also is, as signals.map does, and follow its later
+// updates. The argument of `pure` stays a payload, so a Signal of a
+// MutableSignal keeps its element type. TS and native print the same lines.
+import * as signals from "std/signal"
+import { Signal, MutableSignal } from "std/signal"
+
+fn add left: Int -> right: Int -> Int = left + right
+
+fn wrap source: MutableSignal<Int> -> Signal<MutableSignal<Int>> = pure source
+
+pub effect fn main = do {
+  price <- signals.make 100
+  count <- signals.make 2
+  let doubled: Signal<Int> = (\n: Int -> n * 2) <$> price
+  let total: Signal<Int> = add <$> price <*> count
+  let derived: Signal<Int> = (\n: Int -> n + 1) <$> doubled
+  first <- *doubled
+  sum <- *total
+  next <- *derived
+  println `doubled ${first}, total ${sum}, derived ${next}`
+  price := 150
+  count := 5
+  second <- *doubled
+  updated <- *total
+  last <- *derived
+  println `doubled ${second}, total ${updated}, derived ${last}`
+  inner <- *(wrap price)
+  inner := 9
+  wrapped <- *price
+  println `wrapped ${wrapped}`
+}
