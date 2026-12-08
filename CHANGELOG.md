@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.117] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles a constrained standard function aliased in a `let` without a type annotation, such as `let single = map.singleton` or `let same = test.equal`, at the top level and inside a function, as process does. A `let` that generalizes a lambda calling one, such as `let tagged = \key -> map.singleton key "a"`, also compiles. Native used to stop with `dictionary parameter constraint mismatch`, `unproven local callable trait identity` or `std/test requires proven type arguments`. All of the 58 affected functions in `std/array`, `std/list`, `std/map`, `std/set`, `std/maybe`, `std/either`, `std/effect`, `std/json`, `std/test`, `std/transformer/*` and others now build. Aliasing a `std/web/html` element function is still unsupported on native (#1635).
+
 ## [0.62.116] - 2026-12-09
 
 ### Added
