@@ -426,3 +426,206 @@ pub fn native_regex_operation(name: &str, arguments: Vec<V>) -> V {
         _ => panic!("Rust ABI: unadmitted Regex operation or arguments"),
     }
 }
+
+// The standard instances of the std/regex records. Display and equality
+// follow the TS runtime field by field: Show renders the matched text as is
+// and Debug quotes it, and a record is never parenthesized as a payload.
+fn native_regex_int(value: &V) -> i64 {
+    let V::Int(value) = value else {
+        panic!("Rust ABI: Regex record Int field")
+    };
+    *value
+}
+
+fn native_regex_bool_text(value: &V) -> &'static str {
+    if value.boolean() {
+        "True"
+    } else {
+        "False"
+    }
+}
+
+fn native_regex_span_text(span: &V) -> String {
+    format!(
+        "RegexSpan {{ start: {}, end: {} }}",
+        native_regex_int(&span.field("start")),
+        native_regex_int(&span.field("end"))
+    )
+}
+
+fn native_regex_string_display(debug: bool) -> V {
+    native_primitive_display_dictionary(if debug {
+        "Debug<std/prelude::String>"
+    } else {
+        "Show<std/prelude::String>"
+    })
+}
+
+fn native_regex_text(dictionary: &V, method: &str, value: V) -> String {
+    let V::Text(text) = dictionary.field(method).apply(value) else {
+        panic!("Rust ABI: display method must return String")
+    };
+    text.get().clone()
+}
+
+fn native_regex_record_text(name: &str, value: &V, debug: bool) -> String {
+    let method = if debug { "debug" } else { "show" };
+    let string = native_regex_string_display(debug);
+    match name {
+        "std/regex::RegexSpan" => native_regex_span_text(value),
+        "std/regex::RegexOptions" => format!(
+            "RegexOptions {{ caseInsensitive: {}, multiline: {}, dotMatchesNewline: {} }}",
+            native_regex_bool_text(&value.field("caseInsensitive")),
+            native_regex_bool_text(&value.field("multiline")),
+            native_regex_bool_text(&value.field("dotMatchesNewline"))
+        ),
+        "std/regex::RegexCapture" => format!(
+            "RegexCapture {{ span: {}, text: {} }}",
+            native_regex_span_text(&value.field("span")),
+            native_regex_text(&string, method, value.field("text"))
+        ),
+        "std/regex::RegexMatch" => {
+            let capture = native_regex_record_dictionary("std/regex::RegexCapture", method);
+            let maybe = native_maybe_display_dictionary(capture, debug);
+            let captures = native_array_display_dictionary(maybe.clone(), debug);
+            let named =
+                native_standard_display_dictionary("std/map", vec![string.clone(), maybe], debug);
+            format!(
+                "RegexMatch {{ span: {}, text: {}, captures: {}, named: {} }}",
+                native_regex_span_text(&value.field("span")),
+                native_regex_text(&string, method, value.field("text")),
+                native_regex_text(&captures, method, value.field("captures")),
+                native_regex_text(&named, method, value.field("named"))
+            )
+        }
+        _ => panic!("Rust ABI: Regex record display identity"),
+    }
+}
+
+fn native_regex_capture_equal(left: &V, right: &V) -> bool {
+    native_regex_record_equal(
+        "std/regex::RegexSpan",
+        &left.field("span"),
+        &right.field("span"),
+    ) && native_text(&left.field("text")) == native_text(&right.field("text"))
+}
+
+fn native_regex_maybe_capture_equal(left: &V, right: &V) -> bool {
+    match (
+        left.tagged("std/prelude::Just"),
+        right.tagged("std/prelude::Just"),
+    ) {
+        (true, true) => native_regex_capture_equal(&left.payload(), &right.payload()),
+        (false, false) => true,
+        _ => false,
+    }
+}
+
+fn native_regex_record_equal(name: &str, left: &V, right: &V) -> bool {
+    match name {
+        "std/regex::RegexSpan" => {
+            native_regex_int(&left.field("start")) == native_regex_int(&right.field("start"))
+                && native_regex_int(&left.field("end")) == native_regex_int(&right.field("end"))
+        }
+        "std/regex::RegexOptions" => ["caseInsensitive", "multiline", "dotMatchesNewline"]
+            .into_iter()
+            .all(|field| left.field(field).boolean() == right.field(field).boolean()),
+        "std/regex::RegexCapture" => native_regex_capture_equal(left, right),
+        "std/regex::RegexMatch" => {
+            let (V::Array(a), V::Array(b)) = (left.field("captures"), right.field("captures"))
+            else {
+                panic!("Rust ABI: RegexMatch captures")
+            };
+            let maybe = V::dict(vec![(
+                "eq",
+                V::fun(vec![], |_, left| {
+                    V::fun(vec![left], |c, right| {
+                        V::Bool(native_regex_maybe_capture_equal(&c[0], &right))
+                    })
+                }),
+            )]);
+            let named = native_standard_composite_dictionary(
+                "std/map::Eq",
+                vec![
+                    native_operator_dictionary("std/string::Eq"),
+                    native_hash_dictionary("std/string::Hash"),
+                    maybe,
+                ],
+            );
+            native_regex_record_equal(
+                "std/regex::RegexSpan",
+                &left.field("span"),
+                &right.field("span"),
+            ) && native_text(&left.field("text")) == native_text(&right.field("text"))
+                && a.get().len() == b.get().len()
+                && a.get()
+                    .iter()
+                    .zip(b.get().iter())
+                    .all(|(a, b)| native_regex_maybe_capture_equal(a, b))
+                && named
+                    .field("eq")
+                    .apply(left.field("named"))
+                    .apply(right.field("named"))
+                    .boolean()
+        }
+        _ => panic!("Rust ABI: Regex record equality identity"),
+    }
+}
+
+pub fn native_regex_record_dictionary(name: &'static str, method: &'static str) -> V {
+    let eq = || {
+        V::fun(vec![V::text(name)], |c, left| {
+            let mut captures = c.to_vec();
+            captures.push(left);
+            V::fun(captures, |c, right| {
+                V::Bool(native_regex_record_equal(native_text(&c[0]), &c[1], &right))
+            })
+        })
+    };
+    match method {
+        "show" | "debug" => V::dict(vec![(
+            method,
+            V::fun(
+                vec![V::text(name), V::Bool(method == "debug")],
+                |c, value| {
+                    native_display(|| {
+                        V::text(&native_regex_record_text(
+                            native_text(&c[0]),
+                            &value,
+                            c[1].boolean(),
+                        ))
+                    })
+                },
+            ),
+        )]),
+        "eq" => V::dict(vec![("eq", eq())]),
+        "compare" => {
+            assert_eq!(name, "std/regex::RegexSpan");
+            V::dict(vec![
+                ("eq", eq()),
+                (
+                    "compare",
+                    V::fun(vec![], |_, left| {
+                        V::fun(vec![left], |c, right| {
+                            let key = |span: &V| {
+                                (
+                                    native_regex_int(&span.field("start")),
+                                    native_regex_int(&span.field("end")),
+                                )
+                            };
+                            V::adt(
+                                match key(&c[0]).cmp(&key(&right)) {
+                                    std::cmp::Ordering::Less => "std/prelude::Less",
+                                    std::cmp::Ordering::Equal => "std/prelude::Equal",
+                                    std::cmp::Ordering::Greater => "std/prelude::Greater",
+                                },
+                                V::Unit,
+                            )
+                        })
+                    }),
+                ),
+            ])
+        }
+        _ => panic!("Rust ABI: Regex record dictionary method"),
+    }
+}

@@ -1,10 +1,16 @@
 # Change Log
 
-## [0.62.110] - 2026-12-09
+## [0.62.113] - 2026-12-09
 
 ### Fixed
 
 - A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'`. The struct literal carries the imported type's identity, as the annotation does.
+
+## [0.62.111] - 2026-12-08
+
+### Fixed
+
+- The native target now provides the standard instances of the `std/regex` records: `Show`, `Debug` and `Eq` for `RegexOptions`, `RegexSpan`, `RegexCapture` and `RegexMatch`, and `Ord` for `RegexSpan`. They print and compare as on process (`show` writes the matched text as is, `debug` quotes it), so a test that compares or prints a `regex.find` result now runs on native, including through generic functions, collections and derived records. Native used to stop with `unsupported dictionary Show<std/regex::RegexMatch>` or `unsupported canonical Eq provider`.
 
 ## [0.62.109] - 2026-12-08
 
