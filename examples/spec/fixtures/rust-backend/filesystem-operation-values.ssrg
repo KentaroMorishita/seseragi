@@ -1,0 +1,50 @@
+import * as fs from "std/fs"
+import * as path from "std/path"
+import { DirectoryEntry, FileMetadata, FileSystemError } from "std/fs"
+
+fn label op: fs.FileSystemOperation -> String = match op {
+  fs.ReadFile -> "read"
+  fs.WriteFile -> "write"
+  fs.MovePath -> "move"
+  _ -> "other"
+}
+
+fn describe error: fs.FileSystemError -> String =
+  `${label error.operation}: ${show error.kind}`
+
+pub effect fn main = do {
+  let operations = [
+    fs.ReadFile,
+    fs.WriteFile,
+    fs.OpenDirectory,
+    fs.ReadMetadata,
+    fs.CreateDirectory,
+    fs.RemovePath,
+    fs.MovePath,
+    fs.CanonicalizePath,
+    fs.CreateTemporary
+  ]
+  println (show (map label operations))
+  println (show operations)
+  let error = FileSystemError {
+    operation: fs.MovePath,
+    path: path.current (),
+    otherPath: Nothing,
+    kind: fs.FileNotFound
+  }
+  println (describe error)
+  let metadata = FileMetadata {
+    fileType: fs.Directory,
+    sizeBytes: 0,
+    modified: Nothing,
+    created: Nothing
+  }
+  println (show metadata.sizeBytes)
+  let entry = DirectoryEntry {
+    name: "a",
+    path: path.current (),
+    fileType: Just fs.RegularFile
+  }
+  println entry.name
+  println (show (fs.FileAccessFailure error))
+}

@@ -41,6 +41,15 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
         | "std/fs::Directory"
         | "std/fs::SymbolicLink"
         | "std/fs::OtherFileType" => (vec![], ty("std/fs::FileType")),
+        "std/fs::ReadFile"
+        | "std/fs::WriteFile"
+        | "std/fs::OpenDirectory"
+        | "std/fs::ReadMetadata"
+        | "std/fs::CreateDirectory"
+        | "std/fs::RemovePath"
+        | "std/fs::MovePath"
+        | "std/fs::CanonicalizePath"
+        | "std/fs::CreateTemporary" => (vec![], ty("std/fs::FileSystemOperation")),
         "std/fs::exists" => (
             vec![path()],
             effect(ty("std/fs::FileSystemError"), ty("std/prelude::Bool")),

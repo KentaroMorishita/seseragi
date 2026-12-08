@@ -666,7 +666,16 @@ pub fn native_filesystem_operation(name: &'static str, arguments: Vec<V>) -> V {
         | "std/fs::RegularFile"
         | "std/fs::Directory"
         | "std/fs::SymbolicLink"
-        | "std/fs::OtherFileType" => V::adt(name, V::Unit),
+        | "std/fs::OtherFileType"
+        | "std/fs::ReadFile"
+        | "std/fs::WriteFile"
+        | "std/fs::OpenDirectory"
+        | "std/fs::ReadMetadata"
+        | "std/fs::CreateDirectory"
+        | "std/fs::RemovePath"
+        | "std/fs::MovePath"
+        | "std/fs::CanonicalizePath"
+        | "std/fs::CreateTemporary" => V::adt(name, V::Unit),
         "std/fs::exists" => V::effect(
             Instruction::FileSystem(NativeFileOperation::Exists),
             arguments,
