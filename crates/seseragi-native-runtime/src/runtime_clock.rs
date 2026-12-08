@@ -247,16 +247,15 @@ pub fn run_native_clock_entry_with_show(
 impl NativeScheduler {
     fn poll_timers(&mut self) {
         // Do not read a host clock for programs with no pending timer.
-        if !self.tasks.values().any(|task| task.timer.is_some()) {
+        if !self.hosted_tasks().any(|(_, task)| task.timer.is_some()) {
             return;
         }
         let now = std::time::Instant::now();
         let mut ready = self
-            .tasks
-            .iter()
+            .hosted_tasks()
             .filter_map(|(id, task)| {
                 let timer = task.timer.as_ref()?;
-                (timer.deadline <= now).then_some((timer.deadline, *id))
+                (timer.deadline <= now).then_some((timer.deadline, id))
             })
             .collect::<Vec<_>>();
         ready.sort();
@@ -274,9 +273,8 @@ impl NativeScheduler {
         }
     }
     fn next_timer_wait(&self) -> Option<std::time::Duration> {
-        self.tasks
-            .values()
-            .filter_map(|task| task.timer.as_ref().map(|t| t.deadline))
+        self.hosted_tasks()
+            .filter_map(|(_, task)| task.timer.as_ref().map(|t| t.deadline))
             .min()
             .map(|deadline| deadline.saturating_duration_since(std::time::Instant::now()))
     }
@@ -606,7 +604,7 @@ mod clock_tests {
         };
         scheduler.operation(id, &mut task, ConcurrentOperation::ClockSleep, captures);
         assert!(task.machine.state.is_none());
-        scheduler.tasks.insert(id, task);
+        scheduler.restore(id, task);
         scheduler.ready.clear();
         scheduler.cancel(id);
         assert!(scheduler.tasks[&id].machine.context.cancelled);
