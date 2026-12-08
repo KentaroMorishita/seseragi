@@ -10,6 +10,7 @@ import type { Base64DecodeError } from "./bytes-base64"
 import type { HexDecodeError } from "./bytes-hex"
 import type {
   ChildExitStatus,
+  ChildOutputChannel,
   ChildProcessConfigError,
   ChildProcessError,
 } from "./child-process"
@@ -37,15 +38,17 @@ import type {
   FileType,
   WriteMode,
 } from "./filesystem"
+import type { FloatConversionError, FloatParseError } from "./float"
 import type { JsError } from "./foreign"
 import type { GraphemeSliceError } from "./grapheme"
 import type { HtmlBuildError } from "./html"
-import type { HttpBuildError, HttpError } from "./http-client"
-import type { IntParseError } from "./int"
+import type { HttpBuildError, HttpError, HttpVersion } from "./http-client"
+import type { IntDivisionError, IntParseError, IntPowerError } from "./int"
 import type { List, NonEmptyList } from "./list"
 import type { LogError } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
 import type { NavigationError, UrlBuildError } from "./navigation"
+import type { RoundingMode } from "./number"
 import { type PathError, render as renderPath } from "./path"
 import type { ProcessError, ProcessSignal } from "./process"
 import type { QueueClosed, QueueCreateError } from "./queue"
@@ -64,6 +67,7 @@ import type { StdinConfigError, StdinError } from "./stdin-service"
 import type { StorageArea, StorageError } from "./storage"
 import type { BufferCapacityError } from "./stream"
 import type { Either, Maybe } from "./sum"
+import type { TestFailure } from "./test"
 import type { TextSliceError, Utf8DecodeError } from "./text"
 import type { DateTimeError, TimeZoneError } from "./time"
 import type { NormalizationForm, UnicodeGeneralCategory } from "./unicode"
@@ -332,6 +336,71 @@ export const intParseErrorShow = /* @__PURE__ */ defineShow(
           ["offset", String(error.value.offset)],
           ["radix", String(error.value.radix)],
         ])
+    }
+  }
+)
+
+/** A rounding mode shows its constructor, such as `HalfEven`. */
+export const roundingModeShow = /* @__PURE__ */ defineShow(
+  (mode: RoundingMode) => text(mode.tag)
+)
+
+export const intDivisionErrorShow = /* @__PURE__ */ defineShow(
+  (error: IntDivisionError) => text(error.tag)
+)
+
+export const intPowerErrorShow = /* @__PURE__ */ defineShow(
+  (error: IntPowerError) =>
+    error.tag === "NegativeIntExponent"
+      ? constructorDocument(error.tag, showDocument(intShow, error.value))
+      : text(error.tag)
+)
+
+export const floatParseErrorShow = /* @__PURE__ */ defineShow(
+  (error: FloatParseError) =>
+    error.tag === "InvalidFloat"
+      ? recordConstructorDocument(error.tag, [
+          ["offset", String(error.value.offset)],
+        ])
+      : text(error.tag)
+)
+
+export const floatConversionErrorShow = /* @__PURE__ */ defineShow(
+  (error: FloatConversionError) => text(error.tag)
+)
+
+export const childOutputChannelShow = /* @__PURE__ */ defineShow(
+  (channel: ChildOutputChannel) => text(channel.tag)
+)
+
+export const httpVersionShow = /* @__PURE__ */ defineShow(
+  (version: HttpVersion) => text(version.tag)
+)
+
+/** Strings in a test failure are quoted, as in the other standard errors. */
+function maybeQuotedText(value: Maybe<string>): string {
+  return value.tag === "Just"
+    ? `Just ${JSON.stringify(value.value)}`
+    : "Nothing"
+}
+
+export const testFailureShow = /* @__PURE__ */ defineShow(
+  (failure: TestFailure) => {
+    switch (failure.tag) {
+      case "AssertionFailed":
+        return recordConstructorDocument(failure.tag, [
+          ["message", JSON.stringify(failure.value.message)],
+          ["expected", maybeQuotedText(failure.value.expected)],
+          ["actual", maybeQuotedText(failure.value.actual)],
+        ])
+      case "ExpectedTypedFailure":
+        return text(failure.tag)
+      case "TypedFailureDidNotMatch":
+      case "ExplicitTestFailure":
+        return constructorDocument(
+          failure.tag,
+          text(JSON.stringify(failure.value))
+        )
     }
   }
 )

@@ -750,6 +750,16 @@
     {"id":"child-process.config-error.eq","kind":"runtime-binding","typescript":"Eq<ChildProcessConfigError> dictionary","boundary":"derived structural Eq<ChildProcessConfigError>","instanceIdentity":"Eq<std/child-process::ChildProcessConfigError>","import":{"module":"@seseragi/runtime/equality","export":"childProcessConfigErrorEq"}},
     {"id":"http-client.build-error.eq","kind":"runtime-binding","typescript":"Eq<HttpBuildError> dictionary","boundary":"derived structural Eq<HttpBuildError>","instanceIdentity":"Eq<std/http::HttpBuildError>","import":{"module":"@seseragi/runtime/equality","export":"httpBuildErrorEq"}},
     {"id":"http-client.error.eq","kind":"runtime-binding","typescript":"Eq<HttpError> dictionary","boundary":"derived structural Eq<HttpError>","instanceIdentity":"Eq<std/http::HttpError>","import":{"module":"@seseragi/runtime/equality","export":"httpErrorEq"}},
+    {"id":"core.number.rounding-mode.eq","kind":"runtime-binding","typescript":"Eq<RoundingMode> dictionary","boundary":"derived structural Eq<RoundingMode>","instanceIdentity":"Eq<std/number::RoundingMode>","import":{"module":"@seseragi/runtime/equality","export":"roundingModeEq"}},
+    {"id":"core.int.division-error.eq","kind":"runtime-binding","typescript":"Eq<IntDivisionError> dictionary","boundary":"derived structural Eq<IntDivisionError>","instanceIdentity":"Eq<std/int::IntDivisionError>","import":{"module":"@seseragi/runtime/equality","export":"intDivisionErrorEq"}},
+    {"id":"core.int.power-error.eq","kind":"runtime-binding","typescript":"Eq<IntPowerError> dictionary","boundary":"derived structural Eq<IntPowerError>","instanceIdentity":"Eq<std/int::IntPowerError>","import":{"module":"@seseragi/runtime/equality","export":"intPowerErrorEq"}},
+    {"id":"core.float64.parse-error.eq","kind":"runtime-binding","typescript":"Eq<FloatParseError> dictionary","boundary":"derived structural Eq<FloatParseError>","instanceIdentity":"Eq<std/float::FloatParseError>","import":{"module":"@seseragi/runtime/equality","export":"floatParseErrorEq"}},
+    {"id":"core.float64.conversion-error.eq","kind":"runtime-binding","typescript":"Eq<FloatConversionError> dictionary","boundary":"derived structural Eq<FloatConversionError>","instanceIdentity":"Eq<std/float::FloatConversionError>","import":{"module":"@seseragi/runtime/equality","export":"floatConversionErrorEq"}},
+    {"id":"child-process.output-channel.eq","kind":"runtime-binding","typescript":"Eq<ChildOutputChannel> dictionary","boundary":"derived structural Eq<ChildOutputChannel>","instanceIdentity":"Eq<std/child-process::ChildOutputChannel>","import":{"module":"@seseragi/runtime/equality","export":"childOutputChannelEq"}},
+    {"id":"child-process.output-channel.ord","kind":"runtime-binding","typescript":"Ord<ChildOutputChannel> dictionary","boundary":"derived structural Ord<ChildOutputChannel>","instanceIdentity":"Ord<std/child-process::ChildOutputChannel>","import":{"module":"@seseragi/runtime/equality","export":"childOutputChannelOrd"}},
+    {"id":"http-client.version.eq","kind":"runtime-binding","typescript":"Eq<HttpVersion> dictionary","boundary":"derived structural Eq<HttpVersion>","instanceIdentity":"Eq<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionEq"}},
+    {"id":"http-client.version.ord","kind":"runtime-binding","typescript":"Ord<HttpVersion> dictionary","boundary":"derived structural Ord<HttpVersion>","instanceIdentity":"Ord<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionOrd"}},
+    {"id":"test.failure.eq","kind":"runtime-binding","typescript":"Eq<TestFailure> dictionary","boundary":"derived structural Eq<TestFailure>","instanceIdentity":"Eq<std/test::TestFailure>","import":{"module":"@seseragi/runtime/equality","export":"testFailureEq"}},
     {"id":"core.string.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"Unicode scalar total order","import":{"module":"@seseragi/runtime/equality","export":"stringOrd"}},
     {"id":"core.unit.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"unique value compares Equal","import":{"module":"@seseragi/runtime/equality","export":"unitOrd"}},
     {
@@ -6458,6 +6468,86 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "timeZoneErrorShow"
+      }
+    },
+    {
+      "id": "core.number.rounding-mode.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<RoundingMode>",
+      "boundary": "canonical RoundingMode rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "roundingModeShow"
+      }
+    },
+    {
+      "id": "core.int.division-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<IntDivisionError>",
+      "boundary": "canonical IntDivisionError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "intDivisionErrorShow"
+      }
+    },
+    {
+      "id": "core.int.power-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<IntPowerError>",
+      "boundary": "canonical IntPowerError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "intPowerErrorShow"
+      }
+    },
+    {
+      "id": "core.float64.parse-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<FloatParseError>",
+      "boundary": "canonical FloatParseError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "floatParseErrorShow"
+      }
+    },
+    {
+      "id": "core.float64.conversion-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<FloatConversionError>",
+      "boundary": "canonical FloatConversionError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "floatConversionErrorShow"
+      }
+    },
+    {
+      "id": "child-process.output-channel.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<ChildOutputChannel>",
+      "boundary": "canonical ChildOutputChannel rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "childOutputChannelShow"
+      }
+    },
+    {
+      "id": "http-client.version.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<HttpVersion>",
+      "boundary": "canonical HttpVersion rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "httpVersionShow"
+      }
+    },
+    {
+      "id": "test.failure.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<TestFailure>",
+      "boundary": "canonical TestFailure rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "testFailureShow"
       }
     },
     {
