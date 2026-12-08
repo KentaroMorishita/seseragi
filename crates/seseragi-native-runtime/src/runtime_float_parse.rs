@@ -6,7 +6,7 @@ fn native_float_invalid(offset: usize) -> V {
     let offset = checked_int_value(i64::try_from(offset).expect("Float parse offset overflow"));
     native_float_parse_error(
         "std/float::InvalidFloat",
-        V::Record(Shared::new(BTreeMap::from([(
+        V::Record(Shared::new(Fields::from([(
             "offset".into(),
             V::Int(offset),
         )]))),

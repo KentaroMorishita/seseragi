@@ -29,7 +29,7 @@ fn native_http_int(value: &V) -> i64 {
     };
     *value
 }
-fn native_http_record(fields: Vec<(&str, V)>) -> V {
+fn native_http_record(fields: Vec<(&'static str, V)>) -> V {
     V::Record(Shared::new(
         fields
             .into_iter()

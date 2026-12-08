@@ -16,7 +16,7 @@ thread_local! {
     static SIGNAL_TRANSACTIONS: RefCell<std::collections::VecDeque<V>> = const { RefCell::new(std::collections::VecDeque::new()) };
 }
 
-fn signal_record(fields: Vec<(&str, V)>) -> V {
+fn signal_record(fields: Vec<(&'static str, V)>) -> V {
     V::Record(Shared::new(
         fields.into_iter().map(|(k, v)| (k.into(), v)).collect(),
     ))
@@ -24,7 +24,7 @@ fn signal_record(fields: Vec<(&str, V)>) -> V {
 fn signal_field(signal: &V, key: &str) -> V {
     signal.read_reference().field(key)
 }
-fn signal_fields(signal: &V, fields: Vec<(&str, V)>) {
+fn signal_fields(signal: &V, fields: Vec<(&'static str, V)>) {
     let V::Record(record) = signal.read_reference() else {
         panic!("Rust ABI: expected Signal state")
     };

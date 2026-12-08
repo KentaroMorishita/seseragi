@@ -197,11 +197,11 @@ impl NativeRegexMatcher {
     }
 }
 
-fn native_regex_record(fields: Vec<(&str, V)>) -> V {
+fn native_regex_record(fields: Vec<(&'static str, V)>) -> V {
     V::Record(Shared::new(
         fields
             .into_iter()
-            .map(|(key, value)| (key.to_owned(), value))
+            .map(|(key, value)| (key.into(), value))
             .collect(),
     ))
 }

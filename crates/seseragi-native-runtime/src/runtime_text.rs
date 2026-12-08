@@ -108,7 +108,7 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
             if *start < 0 || start > end || *end > size {
                 native_left(V::adt(
                     "std/text::InvalidScalarRange",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("start".into(), V::Int(*start)),
                         ("end".into(), V::Int(*end)),
                         ("length".into(), V::Int(size)),
@@ -271,7 +271,7 @@ pub fn native_text_operation(name: &str, arguments: Vec<V>) -> V {
 fn native_utf8_decode_error(error: std::str::Utf8Error) -> V {
     V::adt(
         "std/text::InvalidUtf8",
-        V::Record(Shared::new(BTreeMap::from([(
+        V::Record(Shared::new(Fields::from([(
             "offset".into(),
             V::Int(error.valid_up_to() as i64),
         )]))),

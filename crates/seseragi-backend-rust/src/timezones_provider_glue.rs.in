@@ -4,7 +4,7 @@
 mod __ssrg_external_timezones {
     use super::__ssrg_provider_bridge::External;
     use seseragi_native_runtime::{
-        native_text, native_time_zone_from_provider, native_use_external_timezones, NativeExit,
+        native_text, native_time_zone_from_provider, native_use_external_timezones, Fields, NativeExit,
         NativeExternalTask, NativeOutcome, NativeWaker, Shared, V,
     };
     use seseragi_provider_abi::{OperationKind, Value};
@@ -52,7 +52,7 @@ mod __ssrg_external_timezones {
                 };
                 V::adt(
                     "std/time::TimeZoneDatabaseVersionMismatch",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("required".into(), V::text(required)),
                         ("actual".into(), V::text(actual)),
                     ]))),

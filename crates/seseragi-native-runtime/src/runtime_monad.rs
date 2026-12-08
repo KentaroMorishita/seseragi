@@ -17,7 +17,7 @@ pub fn native_non_empty(values: Vec<V>) -> V {
     let head = values
         .next()
         .expect("Rust ABI: NonEmptyList cannot be empty");
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         ("head".into(), head),
         ("tail".into(), V::list_from_values(values.collect())),
     ])))

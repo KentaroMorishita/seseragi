@@ -39,7 +39,7 @@ fn stream_close(cursor: &V) -> V {
 }
 fn stream_cursor(pull: V, close: V) -> V {
     let closed = stream_cell(V::Bool(false));
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         (
             "pull".into(),
             V::fun(vec![pull, closed.clone()], |captures, _| {

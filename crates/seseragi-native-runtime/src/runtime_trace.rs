@@ -42,7 +42,7 @@ impl TraceValue for Vec<V> {
         Ok(())
     }
 }
-impl TraceValue for BTreeMap<String, V> {
+impl TraceValue for Fields {
     fn edges(&self, visit: &mut dyn FnMut(&V)) -> Result<(), &'static str> {
         self.values().for_each(visit);
         Ok(())

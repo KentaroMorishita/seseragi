@@ -112,7 +112,7 @@ fn native_decimal_make(coefficient: &str, scale: String) -> NativeDecimal {
 fn native_decimal_invalid(offset: usize) -> V {
     native_left(V::adt(
         "std/decimal::InvalidDecimal",
-        V::Record(Shared::new(BTreeMap::from([(
+        V::Record(Shared::new(Fields::from([(
             "offset".into(),
             checked_int(i64::try_from(offset).expect("Decimal offset fits Int")),
         )]))),

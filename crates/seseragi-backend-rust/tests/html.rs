@@ -156,7 +156,10 @@ fn ordinary_records_keep_the_plain_representation_with_and_without_html() {
         let core = compile_core_module(CompileInput::new("records.ssrg", "native/html", &source)).unwrap().core_ir;
         let artifact = emit_rust_module(&core, "probe").unwrap();
         assert!(!artifact.source.contains("\0html-record:"));
-        for function in artifact.source.lines().filter(|line| line.starts_with("fn v_") && line.contains("BTreeMap::new()")) {
+        let plain = artifact.source.lines().filter(|line| line.starts_with("fn v_") && (line.contains("Fields::new()") || line.contains("Fields::with_capacity("))).collect::<Vec<_>>();
+        // point, label, unrelated and probe, each with its direct body.
+        assert!(plain.len() >= 8, "{plain:#?}");
+        for function in plain {
             assert!(!function.contains("NativeStyleRecord::new()"), "{function}");
             assert!(!function.contains(".record_fields()"), "{function}");
             assert!(function.contains("V::Record(Shared::new("), "{function}");

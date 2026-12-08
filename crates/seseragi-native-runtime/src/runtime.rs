@@ -263,6 +263,10 @@ pub fn clear_globals() {
     drop(values);
 }
 
+/// A record field or dictionary member name. A name written in the program
+/// stays a borrowed `&'static str`, so building a record allocates no name.
+pub type FieldName = std::borrow::Cow<'static, str>;
+
 pub enum V {
     Unit,
     Int(i64),
@@ -287,11 +291,11 @@ pub enum V {
     MapEntry(Shared<NativeMapEntry>),
     ListEmpty,
     List(Shared<ListCell>),
-    Record(Shared<BTreeMap<String, V>>),
+    Record(Shared<Fields>),
     HtmlStyleRecord(Shared<NativeStyleRecord>),
     Adt(Shared<(&'static str, V)>),
     Fun(Shared<Function>),
-    Dict(Shared<BTreeMap<String, V>>),
+    Dict(Shared<Fields>),
     Reference(Shared<RefCell<V>>),
     Effect(Shared<EffectPlan>),
     Fiber(Shared<NativeFiber>),
@@ -437,7 +441,7 @@ impl V {
     pub fn adt(tag: &'static str, payload: V) -> Self {
         Self::Adt(Shared::new((tag, payload)))
     }
-    pub fn dict(methods: Vec<(&str, V)>) -> Self {
+    pub fn dict(methods: Vec<(&'static str, V)>) -> Self {
         Self::Dict(Shared::new(
             methods.into_iter().map(|(k, v)| (k.into(), v)).collect(),
         ))
@@ -886,7 +890,7 @@ mod tests {
             V::Bool(true)
         ])));
         assert!(released_while_the_drop_queue_is_busy(Shared::new(
-            BTreeMap::from([("field".to_owned(), V::Unit),])
+            Fields::from([("field".into(), V::Unit),])
         )));
         let V::Adt(value) = V::adt("local::Sample", V::Int(42)) else {
             unreachable!()

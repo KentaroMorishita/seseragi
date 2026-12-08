@@ -91,7 +91,7 @@ fn native_random_run(captures: &[V], context: &mut NativeContext) -> NativeOutco
             if lower >= upper {
                 return Err(NativeExit::failure(V::adt(
                     "std/random::EmptyRandomIntRange",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("lower".into(), V::Int(*lower)),
                         ("upperExclusive".into(), V::Int(*upper)),
                     ]))),

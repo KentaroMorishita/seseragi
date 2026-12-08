@@ -282,7 +282,7 @@ pub fn native_grapheme_operation(name: &str, arguments: Vec<V>) -> V {
                 let size = native_grapheme_length(text) as i64;
                 return native_left(V::adt(
                     "std/text/grapheme::InvalidGraphemeRange",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("start".into(), V::Int(*start)),
                         ("end".into(), V::Int(*end)),
                         ("length".into(), V::Int(size)),
@@ -305,7 +305,7 @@ pub fn native_grapheme_operation(name: &str, arguments: Vec<V>) -> V {
             if *end > size {
                 native_left(V::adt(
                     "std/text/grapheme::InvalidGraphemeRange",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("start".into(), V::Int(*start)),
                         ("end".into(), V::Int(*end)),
                         ("length".into(), V::Int(size)),

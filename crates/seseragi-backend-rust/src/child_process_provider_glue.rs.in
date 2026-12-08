@@ -5,7 +5,7 @@ mod __ssrg_external_child_processes {
     use super::__ssrg_provider_bridge::External;
     use seseragi_native_runtime::{
         native_child_command_for_provider, native_path_from_provider, native_text,
-        native_use_external_child_processes, NativeExit, NativeExternalTask, NativeOutcome,
+        native_use_external_child_processes, Fields, NativeExit, NativeExternalTask, NativeOutcome,
         NativeWaker, Shared, V,
     };
     use seseragi_provider_abi::{OperationKind, Value};
@@ -144,7 +144,7 @@ mod __ssrg_external_child_processes {
 
     fn captured(value: &Value) -> Result<V, String> {
         let fields = fields(value, &["status", "stdout", "stderr"])?;
-        Ok(V::Record(Shared::new(BTreeMap::from([
+        Ok(V::Record(Shared::new(Fields::from([
             ("status".into(), status(&fields["status"])?),
             ("stdout".into(), bytes(&fields["stdout"])?),
             ("stderr".into(), bytes(&fields["stderr"])?),
@@ -171,7 +171,7 @@ mod __ssrg_external_child_processes {
         V::Record(Shared::new(
             entries
                 .into_iter()
-                .map(|(name, value)| (name.to_owned(), value))
+                .map(|(name, value)| (name.to_owned().into(), value))
                 .collect(),
         ))
     }

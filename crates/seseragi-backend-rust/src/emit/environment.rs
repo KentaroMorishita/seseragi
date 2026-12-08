@@ -52,10 +52,10 @@ impl Backend<'_> {
         let mut fields = BTreeSet::new();
         requirement_fields(&arguments[0], &mut fields)?;
         let record = self.fresh();
-        let mut output = format!("{{ let mut {record} = BTreeMap::new();");
+        let mut output = format!("{{ let mut {record} = Fields::new();");
         for field in fields {
             output.push_str(&format!(
-                "{record}.insert({}.to_owned(), V::Unit);",
+                "{record}.insert({}.into(), V::Unit);",
                 quoted(&field)
             ));
         }

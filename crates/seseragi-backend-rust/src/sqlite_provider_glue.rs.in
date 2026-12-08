@@ -6,7 +6,7 @@ mod __ssrg_external_sqlite {
         native_sqlite_transaction_handle, native_sqlite_transaction_id, native_sqlite_value_bytes,
         native_sqlite_value_float, native_sqlite_value_int, native_sqlite_value_kind,
         native_sqlite_value_null, native_sqlite_value_text, native_text,
-        native_use_external_sqlite, NativeExit, NativeExternalTask, NativeOutcome,
+        native_use_external_sqlite, Fields, NativeExit, NativeExternalTask, NativeOutcome,
         NativeSqliteValueKind, NativeWaker, Shared, V,
     };
     use seseragi_provider_abi::bridge::lend;
@@ -634,7 +634,7 @@ mod __ssrg_external_sqlite {
             Done::Rows(rows) => {
                 let mut out = Vec::with_capacity(rows.len());
                 for row in rows {
-                    let mut fields = BTreeMap::new();
+                    let mut fields = Fields::new();
                     for (column, cell) in row {
                         let value = match cell {
                             SqliteCell::Text(text) => native_sqlite_value_text(text),
@@ -643,7 +643,7 @@ mod __ssrg_external_sqlite {
                             SqliteCell::Bytes(bytes) => native_sqlite_value_bytes(bytes),
                             SqliteCell::Null => native_sqlite_value_null(),
                         };
-                        fields.insert(column, value);
+                        fields.insert(column.into(), value);
                     }
                     out.push(V::Record(Shared::new(fields)));
                 }
@@ -652,7 +652,7 @@ mod __ssrg_external_sqlite {
             Done::Execute {
                 changes,
                 last_insert_row_id,
-            } => Ok(V::Record(Shared::new(BTreeMap::from([
+            } => Ok(V::Record(Shared::new(Fields::from([
                 ("changes".into(), V::Int(changes)),
                 ("lastInsertRowId".into(), V::Int(last_insert_row_id)),
             ])))),

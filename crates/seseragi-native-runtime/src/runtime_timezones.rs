@@ -112,7 +112,7 @@ fn native_time_load_zone(id: &str, version: Result<&str, &str>) -> NativeOutcome
     if version != "2025b" {
         return Err(NativeExit::failure(V::adt(
             "std/time::TimeZoneDatabaseVersionMismatch",
-            V::Record(Shared::new(BTreeMap::from([
+            V::Record(Shared::new(Fields::from([
                 ("required".into(), V::text("2025b")),
                 ("actual".into(), V::text(version)),
             ]))),
@@ -244,7 +244,7 @@ fn native_time_resolve_local(local: &V, zone: &V) -> V {
     if after < before {
         V::adt(
             "std/time::Ambiguous",
-            V::Record(Shared::new(BTreeMap::from([
+            V::Record(Shared::new(Fields::from([
                 (
                     "earlier".into(),
                     native_time_zoned_from_local(local, zone, before),
@@ -265,7 +265,7 @@ fn native_time_resolve_local(local: &V, zone: &V) -> V {
             - i128::from(before) * NATIVE_TIME_NANOS_PER_SECOND;
         V::adt(
             "std/time::Gap",
-            V::Record(Shared::new(BTreeMap::from([
+            V::Record(Shared::new(Fields::from([
                 (
                     "transition".into(),
                     V::adt(

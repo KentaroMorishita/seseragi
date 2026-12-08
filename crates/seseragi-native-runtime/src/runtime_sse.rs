@@ -11,16 +11,16 @@ const NATIVE_SSE_MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 fn native_sse_event(data: V, name: V, id: V, retry: V) -> V {
     V::adt(
         NATIVE_SSE_EVENT,
-        V::Record(Shared::new(BTreeMap::from([
-            ("data".to_owned(), data),
-            ("event".to_owned(), name),
-            ("id".to_owned(), id),
-            ("retryMillis".to_owned(), retry),
+        V::Record(Shared::new(Fields::from([
+            ("data".into(), data),
+            ("event".into(), name),
+            ("id".into(), id),
+            ("retryMillis".into(), retry),
         ]))),
     )
 }
 
-fn native_sse_record_field<'a>(record: &'a BTreeMap<String, V>, field: &str) -> &'a V {
+fn native_sse_record_field<'a>(record: &'a Fields, field: &str) -> &'a V {
     record
         .get(field)
         .unwrap_or_else(|| panic!("Rust ABI: missing record field {field}"))
@@ -238,19 +238,19 @@ impl NativeSseParser {
     }
 
     fn store(self) -> V {
-        V::Record(Shared::new(BTreeMap::from([
-            ("partial".to_owned(), V::Bytes(Shared::new(self.partial))),
-            ("decoded".to_owned(), V::Bool(self.decoded)),
-            ("text".to_owned(), V::Bytes(Shared::new(self.text))),
-            ("block".to_owned(), V::Int(self.block as i64)),
-            ("data".to_owned(), V::Text(Shared::new(self.data))),
-            ("has_data".to_owned(), V::Bool(self.has_data)),
-            ("event".to_owned(), native_sse_maybe_owned_text(self.event)),
-            ("id".to_owned(), native_sse_maybe_owned_text(self.id)),
-            ("retry".to_owned(), native_maybe(self.retry.map(V::Int))),
-            ("recognized".to_owned(), V::Bool(self.recognized)),
-            ("started".to_owned(), V::Bool(self.started)),
-            ("trailers".to_owned(), V::Bool(self.trailers)),
+        V::Record(Shared::new(Fields::from([
+            ("partial".into(), V::Bytes(Shared::new(self.partial))),
+            ("decoded".into(), V::Bool(self.decoded)),
+            ("text".into(), V::Bytes(Shared::new(self.text))),
+            ("block".into(), V::Int(self.block as i64)),
+            ("data".into(), V::Text(Shared::new(self.data))),
+            ("has_data".into(), V::Bool(self.has_data)),
+            ("event".into(), native_sse_maybe_owned_text(self.event)),
+            ("id".into(), native_sse_maybe_owned_text(self.id)),
+            ("retry".into(), native_maybe(self.retry.map(V::Int))),
+            ("recognized".into(), V::Bool(self.recognized)),
+            ("started".into(), V::Bool(self.started)),
+            ("trailers".into(), V::Bool(self.trailers)),
         ])))
     }
 

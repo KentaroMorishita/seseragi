@@ -203,9 +203,9 @@ fn program_decode(input: &mut &[u8], codec: usize, codes: &[ProgramCode]) -> Pro
             V::list_from_values(program_decode_items(input, *element, codes)?)
         }
         ProgramCode::Record(fields) => {
-            let mut values = BTreeMap::new();
+            let mut values = Fields::new();
             for (name, codec) in fields {
-                values.insert((*name).to_owned(), program_decode(input, *codec, codes)?);
+                values.insert((*name).into(), program_decode(input, *codec, codes)?);
             }
             V::Record(Shared::new(values))
         }

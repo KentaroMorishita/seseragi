@@ -1,7 +1,7 @@
 fn native_big_int_invalid_digit(offset: usize, radix: i64) -> V {
     native_left(V::adt(
         "std/big-int::InvalidBigIntDigit",
-        V::Record(Shared::new(BTreeMap::from([
+        V::Record(Shared::new(Fields::from([
             (
                 "offset".into(),
                 checked_int(i64::try_from(offset).expect("BigInt offset fits Int")),
