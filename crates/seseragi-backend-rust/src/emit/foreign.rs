@@ -336,9 +336,8 @@ fn member_glue(
 /// bridge (spec 7.6, 7.7).
 const FOREIGN_CODEC: &str = r#"
 mod __ssrg_foreign_codec {
-    use seseragi_native_runtime::{native_text, Shared, V};
+    use seseragi_native_runtime::{native_text, Fields, Shared, V};
     use seseragi_provider_abi::Value;
-    use std::collections::BTreeMap;
 
     #[allow(dead_code)]
     pub enum Shape {
@@ -404,9 +403,9 @@ mod __ssrg_foreign_codec {
     /// `Js.Error` thrown by the host (spec 7.3).
     #[allow(dead_code)]
     pub fn js_error(message: &str) -> V {
-        V::Record(Shared::new(BTreeMap::from([
-            ("message".to_owned(), V::text(message)),
-            ("phase".to_owned(), V::text("SynchronousThrow")),
+        V::Record(Shared::new(Fields::from([
+            ("message".into(), V::text(message)),
+            ("phase".into(), V::text("SynchronousThrow")),
         ])))
     }
 }
