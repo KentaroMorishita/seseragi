@@ -203,6 +203,29 @@ fn a_type_that_does_not_cross_a_bridge_is_refused_at_its_declaration() {
     );
 }
 
+// A type parameter does not cross a bridge either, though the function is a
+// top-level one.
+#[test]
+fn a_generic_function_is_refused_for_its_type() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    edit(
+        &package.join("src/main.ssrg"),
+        "pure fn greeting -> String",
+        "pure fn greeting<T> value: T -> T",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "println (greeting ())",
+        "println (greeting \"generic\")",
+    );
+    let stderr = refused(&package);
+    assert!(
+        stderr.contains("foreign member `greeting` from \"./host.mjs\" uses a type that does not cross a native bridge yet"),
+        "{stderr}"
+    );
+}
+
 #[test]
 fn a_bridge_crate_change_makes_the_lock_stale() {
     let scratch = tempfile::tempdir().unwrap();

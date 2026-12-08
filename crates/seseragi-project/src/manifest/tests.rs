@@ -239,6 +239,10 @@ fn rejects_escaping_bridge_crates_and_non_rust_bridge_functions() {
             "`host-bridge` for \"./host.mjs\" is not a Rust function name",
         ),
         (
+            "crate = \"native\"\nmodules = { \"./host.mjs\" = \"fn\" }",
+            "`fn` for \"./host.mjs\" is not a Rust function name",
+        ),
+        (
             "crate = \"native\"\nmodules = { \"\" = \"host\" }",
             "a module specifier is empty",
         ),

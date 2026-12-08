@@ -170,14 +170,17 @@ impl Backend<'_> {
                 parameters,
                 return_type,
                 ..
-            } if candidate == symbol && type_parameters.is_empty() => {
-                Some((*mode, parameters, return_type))
-            }
+            } if candidate == symbol => Some((*mode, type_parameters, parameters, return_type)),
             _ => None,
         });
-        let Some((mode, parameters, return_type)) = function else {
+        let Some((mode, type_parameters, parameters, return_type)) = function else {
             return refuse("is not a top-level function; native bridges call only those so far");
         };
+        let unsupported_type = "uses a type that does not cross a native bridge yet; bridges take Unit, Bool, Int, Float, String, Bytes, and Arrays of them";
+        // A type parameter is not one of the types a bridge carries.
+        if !type_parameters.is_empty() {
+            return refuse(unsupported_type);
+        }
         let mut shapes = Vec::new();
         for type_ref in parameters
             .iter()
@@ -186,9 +189,7 @@ impl Backend<'_> {
         {
             match shape(type_ref) {
                 Some(shape) => shapes.push(shape),
-                None => return refuse(
-                    "uses a type that does not cross a native bridge yet; bridges take Unit, Bool, Int, Float, String, Bytes, and Arrays of them",
-                ),
+                None => return refuse(unsupported_type),
             }
         }
         let result = shapes.pop().expect("the return type has a shape");

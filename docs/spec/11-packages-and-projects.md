@@ -325,7 +325,7 @@ crate = "native"
 
 - `crate` は、ブリッジの Rust クレートのディレクトリです。package root 内になければなりません。
 - `modules` は、`foreign` block の specifier（書いたとおり）から、そのブリッジを返すクレートの公開関数への
-  対応です。関数名は Rust の識別子です。
+  対応です。関数名は ASCII の Rust の識別子で、`fn` などの Rust のキーワードは使えません。
 - クレートのファイルは package の content digest（11.11）に含まれます。Cargo の出力である `target/` は
   含みません。
 

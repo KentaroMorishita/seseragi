@@ -209,13 +209,22 @@ fn parse_foreign_native(raw: RawForeignNative) -> Result<ManifestForeignNative, 
     })
 }
 
+/// A name the generated program can call as `crate::name`: an ASCII
+/// identifier that is not a Rust keyword.
 fn rust_identifier(value: &str) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "_", "abstract", "as", "async", "await", "become", "box", "break", "const", "continue",
+        "crate", "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if",
+        "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv",
+        "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true",
+        "try", "type", "typeof", "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
+    ];
     let mut characters = value.chars();
     characters
         .next()
         .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
         && characters.all(|character| character == '_' || character.is_ascii_alphanumeric())
-        && value != "_"
+        && !KEYWORDS.contains(&value)
 }
 
 fn parse_foreign_resolver(value: String) -> Result<TargetId, ManifestError> {
