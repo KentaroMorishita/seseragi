@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.109] - 2026-12-08
+
+### Fixed
+
+- The native target now builds the `std/fs` `FileSystemOperation` constructors (`ReadFile`, `WriteFile`, `OpenDirectory`, `ReadMetadata`, `CreateDirectory`, `RemovePath`, `MovePath`, `CanonicalizePath`, `CreateTemporary`) as values, as it already did for `WriteMode` and `FileType`, instead of stopping with `unsupported reference std/fs::ReadFile`. A program that builds a `FileSystemError` to test its error handling now runs on native as it does on process.
+
 ## [0.62.108] - 2026-12-08
 
 ### Changed

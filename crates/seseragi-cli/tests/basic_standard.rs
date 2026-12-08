@@ -1866,6 +1866,16 @@ fn signal_functor_and_applicative_take_mutable_signals_in_strict_ts_and_native()
 }
 
 #[test]
+fn filesystem_operations_and_records_are_values_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/filesystem-operation-values.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/filesystem-operation-values.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn basic_reduce_until_keeps_early_stop_empty_saved_generic_and_function_accumulators() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/basic-reduce-until.ssrg"),
