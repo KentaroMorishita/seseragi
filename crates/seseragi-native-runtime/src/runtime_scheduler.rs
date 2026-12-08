@@ -161,8 +161,9 @@ impl FiberWait {
 enum NativeWait {
     Fiber(V, FiberWait),
     Deferred(V),
-    // A Queue or Semaphore keeps its own FIFO of waiting tasks.
-    Sync(V),
+    // A Queue or Semaphore keeps its own FIFO of waiting tasks. The ticket
+    // tells this wait from an earlier, cancelled wait of the same task.
+    Sync(V, u64),
     Settle,
 }
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -177,7 +178,7 @@ impl NativeWait {
         match self {
             Self::Fiber(value, _) => WaitKey::Fiber(value.fiber().task),
             Self::Deferred(value) => WaitKey::Deferred(value.node_id().expect("Deferred node")),
-            Self::Sync(value) => WaitKey::Sync(value.node_id().expect("synchronization node")),
+            Self::Sync(value, _) => WaitKey::Sync(value.node_id().expect("synchronization node")),
             Self::Settle => WaitKey::Settle,
         }
     }
@@ -195,7 +196,7 @@ impl NativeWait {
                 .borrow()
                 .clone()
                 .map(|v| v.map_err(NativeExit::failure)),
-            Self::Sync(_) | Self::Settle => None,
+            Self::Sync(..) | Self::Settle => None,
         }
     }
 }
@@ -217,9 +218,32 @@ struct NativeTask {
     timer: Option<NativeTimer>,
     process_signal: Option<usize>,
 }
+impl NativeTask {
+    // The task waits for a host operation that the scheduler polls.
+    fn has_host_wait(&self) -> bool {
+        self.file.is_some()
+            || self.http.is_some()
+            || self.external.is_some()
+            || self.http_next.is_some()
+            || self.http_write.is_some()
+            || self.http_server.is_some()
+            || self.websocket.is_some()
+            || self.stdin.is_some()
+            || self.child.is_some()
+            || self.timer.is_some()
+            || self.process_signal.is_some()
+    }
+}
 #[derive(Default)]
 struct NativeScheduler {
-    tasks: BTreeMap<usize, NativeTask>,
+    // Boxed, so a turn that takes a task out and puts it back moves only a
+    // pointer.
+    tasks: BTreeMap<usize, Box<NativeTask>>,
+    // Every task with a host wait, and possibly tasks whose wait has ended.
+    // The polls visit only these, in task order, so a turn does not cost
+    // time for each Fiber blocked on a Queue, Semaphore, Deferred or Fiber.
+    hosted: std::collections::BTreeSet<usize>,
+    sync_tickets: u64,
     roots: BTreeMap<usize, Rc<RefCell<NativeProcess>>>,
     ready: std::collections::VecDeque<usize>,
     // Fibers that called `yieldNow`. Like the TS runtime, where a yield waits
@@ -290,7 +314,7 @@ impl NativeScheduler {
         }));
         self.tasks.insert(
             id,
-            NativeTask {
+            Box::new(NativeTask {
                 machine: NativeMachine::new(context, plan),
                 handle: handle.clone(),
                 waiting: None,
@@ -305,7 +329,7 @@ impl NativeScheduler {
                 websocket: None,
                 timer: None,
                 process_signal: None,
-            },
+            }),
         );
         self.ready.push_back(id);
         handle
@@ -348,9 +372,8 @@ impl NativeScheduler {
         let mut timeout = self.next_timer_wait();
         if self.roots.values().any(|process| process.borrow().active())
             || self
-                .tasks
-                .values()
-                .any(|task| task.stdin.is_some() || task.child.is_some())
+                .hosted_tasks()
+                .any(|(_, task)| task.stdin.is_some() || task.child.is_some())
         {
             timeout = Some(
                 timeout
@@ -379,6 +402,9 @@ impl NativeScheduler {
                 self.cancel(root);
             }
         }
+        let tasks = &self.tasks;
+        self.hosted
+            .retain(|id| tasks.get(id).is_some_and(|task| task.has_host_wait()));
         self.poll_process_signals();
         self.poll_files();
         self.poll_http();
@@ -604,20 +630,8 @@ impl NativeScheduler {
                 return Some((id, task.machine.context, outcome));
             }
         }
-        let suspended = yielded
-            || task.waiting.is_some()
-            || task.file.is_some()
-            || task.http.is_some()
-            || task.external.is_some()
-            || task.http_next.is_some()
-            || task.http_write.is_some()
-            || task.http_server.is_some()
-            || task.websocket.is_some()
-            || task.stdin.is_some()
-            || task.child.is_some()
-            || task.timer.is_some()
-            || task.process_signal.is_some();
-        self.tasks.insert(id, task);
+        let suspended = yielded || task.waiting.is_some() || task.has_host_wait();
+        self.restore(id, task);
         if asynchronous {
             process.borrow().force_if_expired(suspended);
         }
@@ -650,6 +664,7 @@ impl NativeScheduler {
                     .then_some(*id)
             })
             .collect::<std::collections::BTreeSet<_>>();
+        self.hosted.retain(|id| !removed.contains(id));
         for id in &removed {
             let task = self.tasks.remove(id).unwrap();
             task.handle
@@ -734,12 +749,25 @@ impl NativeScheduler {
             }
             task.machine.resume(Err(NativeExit::Cancelled));
             self.ready.push_back(id);
-            if let NativeWait::Sync(value) = wait {
-                self.detach_sync(id, &value);
+            if let NativeWait::Sync(value, _) = wait {
+                self.detach_sync(&value);
             } else if matches!(wait, NativeWait::Settle) {
                 self.settling.retain(|other| *other != id);
             }
         }
+    }
+    // Puts back a task taken out for a turn and notes a host wait it started.
+    fn restore(&mut self, id: usize, task: Box<NativeTask>) {
+        if task.has_host_wait() {
+            self.hosted.insert(id);
+        }
+        self.tasks.insert(id, task);
+    }
+    // The tasks with a host wait, in task order.
+    fn hosted_tasks(&self) -> impl Iterator<Item = (usize, &NativeTask)> {
+        self.hosted
+            .iter()
+            .filter_map(|id| self.tasks.get(id).map(|task| (*id, &**task)))
     }
     fn poll_websocket(&mut self) {
         // A WebSocket delivers what it received only once no Fiber can run,
@@ -748,14 +776,13 @@ impl NativeScheduler {
             native_ws_deliver_all();
         }
         let accepting: Vec<usize> = self
-            .tasks
-            .iter()
+            .hosted_tasks()
             .filter(|(_, task)| {
                 task.websocket
                     .as_ref()
                     .is_some_and(|wait| wait.accept_target().is_some())
             })
-            .map(|(id, _)| *id)
+            .map(|(id, _)| id)
             .collect();
         for id in accepting {
             let mut task = self.tasks.remove(&id).expect("waiting native task");
@@ -764,9 +791,12 @@ impl NativeScheduler {
                 task.machine.resume(outcome);
                 self.ready.push_back(id);
             }
-            self.tasks.insert(id, task);
+            self.restore(id, task);
         }
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             if let Some(outcome) = task.websocket.as_mut().and_then(NativeWebSocketWait::poll) {
                 task.websocket = None;
                 task.machine.resume(outcome);
@@ -801,7 +831,10 @@ impl NativeScheduler {
         Some(Ok(V::Bool(true)))
     }
     fn poll_http_next(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             let Some(handle) = task.http_next else {
                 continue;
             };
@@ -813,7 +846,10 @@ impl NativeScheduler {
         }
     }
     fn poll_http_write(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             if let Some(outcome) = task.http_write.as_mut().and_then(NativeHttpWrite::poll) {
                 task.http_write = None;
                 task.machine.resume(outcome);
@@ -823,10 +859,9 @@ impl NativeScheduler {
     }
     fn poll_http_server(&mut self) {
         let waiting: Vec<usize> = self
-            .tasks
-            .iter()
+            .hosted_tasks()
             .filter(|(_, task)| task.http_server.is_some())
-            .map(|(id, _)| *id)
+            .map(|(id, _)| id)
             .collect();
         for id in waiting {
             let mut task = self.tasks.remove(&id).expect("waiting native task");
@@ -835,7 +870,7 @@ impl NativeScheduler {
                 task.machine.resume(outcome);
                 self.ready.push_back(id);
             }
-            self.tasks.insert(id, task);
+            self.restore(id, task);
         }
     }
     // A dispatcher takes the next request by starting its Fiber, in the same
@@ -883,7 +918,10 @@ impl NativeScheduler {
         }
     }
     fn poll_external(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             let Some(external) = &mut task.external else {
                 continue;
             };
@@ -895,7 +933,10 @@ impl NativeScheduler {
         }
     }
     fn poll_http(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             let Some(http) = &mut task.http else {
                 continue;
             };
@@ -907,7 +948,10 @@ impl NativeScheduler {
         }
     }
     fn poll_files(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             let Some(file) = &mut task.file else {
                 continue;
             };
@@ -922,7 +966,10 @@ impl NativeScheduler {
         }
     }
     fn poll_children(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             if let Some(outcome) = task.child.as_mut().and_then(NativeChildTask::poll) {
                 task.child = None;
                 task.machine.resume(outcome);
@@ -931,7 +978,10 @@ impl NativeScheduler {
         }
     }
     fn poll_stdin(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             if let Some(outcome) = task.stdin.as_mut().and_then(NativeStdinTask::poll) {
                 task.stdin = None;
                 task.machine.resume(outcome);
@@ -940,7 +990,10 @@ impl NativeScheduler {
         }
     }
     fn poll_process_signals(&mut self) {
-        for (id, task) in &mut self.tasks {
+        for id in &self.hosted {
+            let Some(task) = self.tasks.get_mut(id) else {
+                continue;
+            };
             let Some(subscription) = task.process_signal else {
                 continue;
             };

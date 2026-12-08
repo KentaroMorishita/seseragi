@@ -1,17 +1,45 @@
 // Queue and Semaphore keep their waiting Fibers in FIFO order inside the
-// value. A waiter is a task identity; it is active only while that task is
-// still suspended on this value, so cancelled or discarded waiters are skipped
-// exactly like the TypeScript runtime's inactive entries.
+// value. A waiter is active only while its task is still suspended in the
+// wait that queued it, so cancelled or discarded waiters are skipped exactly
+// like the TypeScript runtime's inactive entries. A cancelled waiter is not
+// searched for: it leaves when it reaches the front, or when cancelled
+// waiters make up half of the FIFO and the FIFO is compacted.
 pub struct NativeQueue {
     capacity: i64,
     buffer: RefCell<std::collections::VecDeque<V>>,
     closed: Cell<bool>,
-    takers: RefCell<std::collections::VecDeque<usize>>,
-    offerers: RefCell<std::collections::VecDeque<(usize, V)>>,
+    takers: RefCell<std::collections::VecDeque<NativeSyncWaiter>>,
+    offerers: RefCell<std::collections::VecDeque<(NativeSyncWaiter, V)>>,
+    // Cancelled waiters still in `takers` and `offerers`.
+    stale: Cell<usize>,
 }
 pub struct NativeSemaphore {
     available: Cell<i64>,
-    waiters: RefCell<std::collections::VecDeque<usize>>,
+    waiters: RefCell<std::collections::VecDeque<NativeSyncWaiter>>,
+    // Cancelled waiters still in `waiters`.
+    stale: Cell<usize>,
+}
+impl NativeSemaphore {
+    fn new(permits: i64) -> Self {
+        Self {
+            available: Cell::new(permits),
+            waiters: RefCell::default(),
+            stale: Cell::new(0),
+        }
+    }
+}
+// A task in one Queue or Semaphore wait. The ticket tells this wait from an
+// earlier, cancelled wait of the same task on the same value.
+#[derive(Clone, Copy)]
+struct NativeSyncWaiter {
+    task: usize,
+    ticket: u64,
+}
+// A FIFO is compacted once its cancelled waiters reach this many and half of
+// its entries, so compaction costs O(1) for each cancellation.
+const NATIVE_SYNC_COMPACT_MINIMUM: usize = 32;
+fn native_sync_compact(stale: usize, length: usize) -> bool {
+    stale >= NATIVE_SYNC_COMPACT_MINIMUM && stale * 2 >= length
 }
 pub struct NativePermit {
     semaphore: V,
@@ -102,10 +130,11 @@ fn native_with_permit(semaphore: V, effect: V) -> V {
     )
 }
 impl NativeScheduler {
-    // True when `id` is still suspended on the Queue or Semaphore `node`.
-    fn sync_waiting(&self, id: usize, node: usize) -> bool {
-        self.tasks.get(&id).is_some_and(|task| {
-            matches!(&task.waiting, Some(NativeWait::Sync(value)) if value.node_id() == Some(node))
+    // True while the waiter's task is still suspended in the wait that queued
+    // it.
+    fn sync_waiting(&self, waiter: NativeSyncWaiter) -> bool {
+        self.tasks.get(&waiter.task).is_some_and(|task| {
+            matches!(&task.waiting, Some(NativeWait::Sync(_, ticket)) if *ticket == waiter.ticket)
         })
     }
     fn settle_sync(&mut self, id: usize, outcome: NativeOutcome) {
@@ -114,27 +143,35 @@ impl NativeScheduler {
         task.machine.resume(outcome);
         self.ready.push_back(id);
     }
-    fn first_taker(&self, queue: &V) -> Option<usize> {
-        let node = queue.node_id().expect("Queue node");
-        let mut takers = queue.queue().takers.borrow_mut();
-        while let Some(id) = takers.front().copied() {
-            if self.sync_waiting(id, node) {
-                return Some(id);
+    // Drops inactive waiters from the front of `fifo`. True when an active
+    // waiter is left at the front.
+    fn sync_front<T>(
+        &self,
+        fifo: &RefCell<std::collections::VecDeque<T>>,
+        stale: &Cell<usize>,
+        waiter: fn(&T) -> NativeSyncWaiter,
+    ) -> bool {
+        let mut fifo = fifo.borrow_mut();
+        while let Some(front) = fifo.front() {
+            if self.sync_waiting(waiter(front)) {
+                return true;
             }
-            takers.pop_front();
+            fifo.pop_front();
+            stale.set(stale.get().saturating_sub(1));
         }
-        None
+        false
     }
-    fn first_offerer(&self, queue: &V) -> Option<(usize, V)> {
-        let node = queue.node_id().expect("Queue node");
-        let mut offerers = queue.queue().offerers.borrow_mut();
-        while let Some((id, _)) = offerers.front() {
-            if self.sync_waiting(*id, node) {
-                return offerers.pop_front();
-            }
-            offerers.pop_front();
+    fn first_taker(&self, queue: &V) -> Option<usize> {
+        let state = queue.queue();
+        self.sync_front(&state.takers, &state.stale, |waiter| *waiter)
+            .then(|| state.takers.borrow().front().expect("active taker").task)
+    }
+    fn first_offerer(&self, queue: &V) -> Option<(NativeSyncWaiter, V)> {
+        let state = queue.queue();
+        if !self.sync_front(&state.offerers, &state.stale, |(waiter, _)| *waiter) {
+            return None;
         }
-        None
+        state.offerers.borrow_mut().pop_front()
     }
     fn take_taker(&mut self, queue: &V, value: V) -> bool {
         let Some(id) = self.first_taker(queue) else {
@@ -156,8 +193,8 @@ impl NativeScheduler {
             self.take_taker(queue, value);
         }
         if state.closed.get() {
-            while let Some((id, _)) = self.first_offerer(queue) {
-                self.settle_sync(id, native_queue_closed());
+            while let Some((waiter, _)) = self.first_offerer(queue) {
+                self.settle_sync(waiter.task, native_queue_closed());
             }
             if state.buffer.borrow().is_empty() {
                 while let Some(id) = self.first_taker(queue) {
@@ -167,46 +204,63 @@ impl NativeScheduler {
             }
             return;
         }
-        while let Some((id, value)) = self.first_offerer(queue) {
+        while let Some((waiter, value)) = self.first_offerer(queue) {
             if state.buffer.borrow().is_empty() && self.first_taker(queue).is_some() {
                 self.take_taker(queue, value);
-                self.settle_sync(id, Ok(V::Unit));
+                self.settle_sync(waiter.task, Ok(V::Unit));
                 continue;
             }
             if (state.buffer.borrow().len() as i64) < state.capacity {
                 state.buffer.borrow_mut().push_back(value);
-                self.settle_sync(id, Ok(V::Unit));
+                self.settle_sync(waiter.task, Ok(V::Unit));
                 continue;
             }
-            state.offerers.borrow_mut().push_front((id, value));
+            state.offerers.borrow_mut().push_front((waiter, value));
             return;
         }
     }
-    // A cancelled waiter leaves the value's FIFO; a Queue then admits the
-    // next offerer exactly as the TypeScript runtime's drain does.
-    fn detach_sync(&mut self, id: usize, value: &V) {
+    // A cancelled waiter becomes inactive in the value's FIFO; a Queue then
+    // admits the next offerer exactly as the TypeScript runtime's drain does.
+    fn detach_sync(&mut self, value: &V) {
         match value {
             V::Queue(state) => {
-                state.get().takers.borrow_mut().retain(|other| *other != id);
-                state
-                    .get()
-                    .offerers
-                    .borrow_mut()
-                    .retain(|(other, _)| *other != id);
+                let state = state.get();
+                state.stale.set(state.stale.get() + 1);
+                let length = state.takers.borrow().len() + state.offerers.borrow().len();
+                if native_sync_compact(state.stale.get(), length) {
+                    state
+                        .takers
+                        .borrow_mut()
+                        .retain(|waiter| self.sync_waiting(*waiter));
+                    state
+                        .offerers
+                        .borrow_mut()
+                        .retain(|(waiter, _)| self.sync_waiting(*waiter));
+                    state.stale.set(0);
+                }
                 self.drain_queue(value);
             }
             V::Semaphore(state) => {
-                state
-                    .get()
-                    .waiters
-                    .borrow_mut()
-                    .retain(|other| *other != id);
+                let state = state.get();
+                state.stale.set(state.stale.get() + 1);
+                if native_sync_compact(state.stale.get(), state.waiters.borrow().len()) {
+                    state
+                        .waiters
+                        .borrow_mut()
+                        .retain(|waiter| self.sync_waiting(*waiter));
+                    state.stale.set(0);
+                }
             }
             _ => unreachable!("native synchronization wait"),
         }
     }
-    fn suspend_sync(&mut self, task: &mut NativeTask, value: V) {
-        task.waiting = Some(NativeWait::Sync(value));
+    fn suspend_sync(&mut self, id: usize, task: &mut NativeTask, value: V) -> NativeSyncWaiter {
+        self.sync_tickets += 1;
+        task.waiting = Some(NativeWait::Sync(value, self.sync_tickets));
+        NativeSyncWaiter {
+            task: id,
+            ticket: self.sync_tickets,
+        }
     }
     fn release_permit(&mut self, permit: &V) {
         let permit = permit.permit();
@@ -214,21 +268,12 @@ impl NativeScheduler {
             return;
         }
         let semaphore = permit.semaphore.clone();
-        let node = semaphore.node_id().expect("Semaphore node");
         let state = semaphore.semaphore();
-        loop {
-            let next = state.waiters.borrow_mut().pop_front();
-            match next {
-                Some(id) if self.sync_waiting(id, node) => {
-                    self.settle_sync(id, Ok(native_new_permit(&semaphore)));
-                    return;
-                }
-                Some(_) => continue,
-                None => {
-                    state.available.set(state.available.get() + 1);
-                    return;
-                }
-            }
+        if self.sync_front(&state.waiters, &state.stale, |waiter| *waiter) {
+            let waiter = state.waiters.borrow_mut().pop_front().unwrap();
+            self.settle_sync(waiter.task, Ok(native_new_permit(&semaphore)));
+        } else {
+            state.available.set(state.available.get() + 1);
         }
     }
     // Returns None when the task suspended on the value.
@@ -262,6 +307,7 @@ impl NativeScheduler {
                     closed: Cell::new(false),
                     takers: RefCell::default(),
                     offerers: RefCell::default(),
+                    stale: Cell::new(0),
                 })))
             }
             ConcurrentOperation::QueueOffer | ConcurrentOperation::QueueTryOffer => {
@@ -293,8 +339,8 @@ impl NativeScheduler {
                 if attempt {
                     return Some(Ok(accepted(false)));
                 }
-                state.offerers.borrow_mut().push_back((id, value));
-                self.suspend_sync(task, queue.clone());
+                let waiter = self.suspend_sync(id, task, queue.clone());
+                state.offerers.borrow_mut().push_back((waiter, value));
                 return None;
             }
             ConcurrentOperation::QueueTake | ConcurrentOperation::QueueTryTake => {
@@ -321,14 +367,14 @@ impl NativeScheduler {
                     });
                 }
                 if let Some((offerer, value)) = self.first_offerer(queue) {
-                    self.settle_sync(offerer, Ok(V::Unit));
+                    self.settle_sync(offerer.task, Ok(V::Unit));
                     return Some(Ok(found(value)));
                 }
                 if attempt {
                     return Some(Ok(native_right(native_maybe(None))));
                 }
-                state.takers.borrow_mut().push_back(id);
-                self.suspend_sync(task, queue.clone());
+                let waiter = self.suspend_sync(id, task, queue.clone());
+                state.takers.borrow_mut().push_back(waiter);
                 return None;
             }
             ConcurrentOperation::QueueSize => Ok(V::Int(c[0].queue().buffer.borrow().len() as i64)),
@@ -348,26 +394,18 @@ impl NativeScheduler {
                         V::Int(permits),
                     ))));
                 }
-                Ok(V::Semaphore(Shared::new(NativeSemaphore {
-                    available: Cell::new(permits),
-                    waiters: RefCell::default(),
-                })))
+                Ok(V::Semaphore(Shared::new(NativeSemaphore::new(permits))))
             }
             ConcurrentOperation::SemaphoreAcquire => {
                 let semaphore = &c[0];
-                let node = semaphore.node_id().expect("Semaphore node");
                 let state = semaphore.semaphore();
-                let waiting = {
-                    let mut waiters = state.waiters.borrow_mut();
-                    waiters.retain(|other| self.sync_waiting(*other, node));
-                    !waiters.is_empty()
-                };
+                let waiting = self.sync_front(&state.waiters, &state.stale, |waiter| *waiter);
                 if state.available.get() > 0 && !waiting {
                     state.available.set(state.available.get() - 1);
                     return Some(Ok(native_new_permit(semaphore)));
                 }
-                state.waiters.borrow_mut().push_back(id);
-                self.suspend_sync(task, semaphore.clone());
+                let waiter = self.suspend_sync(id, task, semaphore.clone());
+                state.waiters.borrow_mut().push_back(waiter);
                 return None;
             }
             ConcurrentOperation::SemaphoreRelease => {
@@ -525,10 +563,7 @@ mod queue_tests {
     fn with_permit_releases_after_failure_defect_and_cancellation() {
         enable_cycle_collection();
         let log = V::reference(V::text(""));
-        let semaphore = V::Semaphore(Shared::new(NativeSemaphore {
-            available: Cell::new(1),
-            waiters: RefCell::default(),
-        }));
+        let semaphore = V::Semaphore(Shared::new(NativeSemaphore::new(1)));
         let failing = op("effect.fail", vec![V::Int(1)]);
         let defect = V::leaf(vec![], |_, _| {
             Err(NativeExit::defects(vec!["permit defect".into()]))
@@ -572,10 +607,7 @@ mod queue_tests {
     fn released_permit_goes_to_the_oldest_waiter_and_double_release_is_ignored() {
         enable_cycle_collection();
         let log = V::reference(V::text(""));
-        let semaphore = V::Semaphore(Shared::new(NativeSemaphore {
-            available: Cell::new(1),
-            waiters: RefCell::default(),
-        }));
+        let semaphore = V::Semaphore(Shared::new(NativeSemaphore::new(1)));
         let worker = |name: &str| native_with_permit(semaphore.clone(), append(&log, name));
         let plan = V::bind(
             op("std/semaphore::acquire", vec![semaphore.clone()]),
@@ -609,6 +641,166 @@ mod queue_tests {
         );
         assert_eq!(run(plan).ok().unwrap().render(), "1");
         assert_eq!(log.read_reference().render(), "12");
+        drop((log, semaphore));
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    // A cancelled offerer that offers again from its finalizer must queue
+    // its new value, not the one it was waiting with. Another offerer ahead
+    // of it keeps the cancelled entry inside the FIFO.
+    #[test]
+    fn cancelled_offerer_waits_again_with_its_new_value() {
+        enable_cycle_collection();
+        let log = V::reference(V::text(""));
+        let plan = with_queue(
+            1,
+            |c, queue| {
+                let log = c[0].clone();
+                let offer = |value: i64| op("std/queue::offer", vec![V::Int(value), queue.clone()]);
+                let take = || {
+                    V::bind(
+                        op("std/queue::take", vec![queue.clone()]),
+                        V::fun(vec![log.clone()], |c, value| {
+                            let text = c[0].read_reference().render() + &value.render();
+                            c[0].write_reference(V::text(&text));
+                            op("effect.succeed", vec![V::Unit])
+                        }),
+                    )
+                };
+                let cancelled = V::effect(
+                    Instruction::Bracket,
+                    vec![
+                        op("effect.succeed", vec![V::Unit]),
+                        V::fun(vec![offer(1)], |c, _| c[0].clone()),
+                        V::fun(vec![offer(2)], |c, _| c[0].clone()),
+                    ],
+                );
+                then(
+                    offer(0),
+                    then(
+                        op("std/effect::fork", vec![offer(9)]),
+                        V::bind(
+                            op("std/effect::fork", vec![cancelled]),
+                            V::fun(vec![then(take(), then(take(), take()))], |c, fiber| {
+                                then(
+                                    op("std/effect::yieldNow", vec![V::Unit]),
+                                    V::bind(
+                                        op(
+                                            "std/effect::fork",
+                                            vec![op("std/effect::interrupt", vec![fiber])],
+                                        ),
+                                        V::fun(vec![c[0].clone()], |c, interrupter| {
+                                            then(
+                                                op("std/effect::yieldNow", vec![V::Unit]),
+                                                then(
+                                                    c[0].clone(),
+                                                    op("std/effect::await", vec![interrupter]),
+                                                ),
+                                            )
+                                        }),
+                                    ),
+                                )
+                            }),
+                        ),
+                    ),
+                )
+            },
+            vec![log.clone()],
+        );
+        assert!(run(plan).is_ok());
+        assert_eq!(log.read_reference().render(), "092");
+        drop(log);
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    // Forks `count` workers that wait for the permit; each worker whose index
+    // is not a multiple of 4 is cancelled while it waits.
+    fn permit_waiters(c: &[V], _: V) -> V {
+        let (semaphore, log) = (c[0].clone(), c[1].clone());
+        let (V::Int(index), V::Int(count)) = (&c[2], &c[3]) else {
+            panic!("waiter index")
+        };
+        let (index, count) = (*index, *count);
+        if index == count {
+            return op("effect.succeed", vec![V::Unit]);
+        }
+        let worker = native_with_permit(
+            semaphore.clone(),
+            V::leaf(vec![log.clone(), V::Int(index)], |c, _| {
+                let text = c[0].read_reference().render() + &c[1].render() + ",";
+                c[0].write_reference(V::text(&text));
+                Ok(V::Unit)
+            }),
+        );
+        let next = V::fun(
+            vec![semaphore, log, V::Int(index + 1), V::Int(count)],
+            permit_waiters,
+        );
+        V::bind(
+            op("std/effect::fork", vec![worker]),
+            V::fun(vec![next, V::Int(index)], |c, fiber| {
+                let next = V::bind(op("effect.succeed", vec![V::Unit]), c[0].clone());
+                if matches!(c[1], V::Int(index) if index % 4 == 0) {
+                    return next;
+                }
+                then(
+                    op("std/effect::yieldNow", vec![V::Unit]),
+                    then(op("std/effect::interrupt", vec![fiber]), next),
+                )
+            }),
+        )
+    }
+
+    #[test]
+    fn cancelled_permit_waiters_are_compacted_and_the_rest_keep_fifo_order() {
+        enable_cycle_collection();
+        let log = V::reference(V::text(""));
+        let semaphore = V::Semaphore(Shared::new(NativeSemaphore::new(1)));
+        let plan = V::bind(
+            op("std/semaphore::acquire", vec![semaphore.clone()]),
+            V::fun(vec![semaphore.clone(), log.clone()], |c, permit| {
+                let (semaphore, log) = (c[0].clone(), c[1].clone());
+                let fork_all = V::fun(
+                    vec![semaphore.clone(), log, V::Int(0), V::Int(64)],
+                    permit_waiters,
+                );
+                then(
+                    V::bind(op("effect.succeed", vec![V::Unit]), fork_all),
+                    V::bind(
+                        V::leaf(vec![semaphore.clone()], |c, _| {
+                            Ok(V::Int(c[0].semaphore().waiters.borrow().len() as i64))
+                        }),
+                        V::fun(vec![semaphore, permit], |c, queued| {
+                            then(
+                                op("std/semaphore::release", vec![c[1].clone()]),
+                                then(
+                                    native_with_permit(
+                                        c[0].clone(),
+                                        op("effect.succeed", vec![V::Unit]),
+                                    ),
+                                    op("effect.succeed", vec![queued]),
+                                ),
+                            )
+                        }),
+                    ),
+                )
+            }),
+        );
+        let queued = run(plan).ok().unwrap();
+        // 48 of the 64 waiters were cancelled; compaction left at most the
+        // 16 active waiters and fewer than 32 cancelled ones.
+        let V::Int(queued) = queued else {
+            panic!("waiter count")
+        };
+        assert!(queued < 16 + NATIVE_SYNC_COMPACT_MINIMUM as i64, "{queued}");
+        let expected: String = (0..64)
+            .step_by(4)
+            .map(|index| format!("{index},"))
+            .collect();
+        assert_eq!(log.read_reference().render(), expected);
+        assert_eq!(semaphore.semaphore().available.get(), 1);
         drop((log, semaphore));
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
