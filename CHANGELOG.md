@@ -1,10 +1,13 @@
 # Change Log
 
-## [0.62.105] - 2026-12-08
+## [0.62.107] - 2026-12-08
 
 ### Changed
 
 - Optimized native records and dictionaries (`runtime_record.rs`, `runtime.rs`, Rust backend record emission): `V::Record` and `V::Dict` now hold their fields in a name-sorted vector (`Fields`) keyed by `Cow<'static, str>` instead of a `BTreeMap<String, V>`, so a record literal allocates one vector sized to its fields and no field-name strings, and field lookup is a binary search. Field order (`show`, JSON, equality) is unchanged (Apple M4 `--release`, median CPU time of 11 alternating runs: building and reading a 2-field struct 3,000,000 times `0.93 s -> 0.61 s`, `-34%`; updating a 6-field struct with a spread 2,000,000 times `1.48 s -> 0.85 s`, `-43%`).
+
+## [0.62.105] - 2026-12-08
+
 ### Fixed
 
 - Native programs can apply the Signal Functor and Applicative (`<$>`, `<*>`) to the `MutableSignal` that `signals.make` returns, as TS does; the Signals that `map` and `apply` read are read as the `Signal` a `MutableSignal` also is, as the Signal functions already did, while the argument of `pure` keeps its type. It stopped the build with `local callable constraint type mismatch`, which broke the Tour lessons `signals-combine` and `signals-handler-boundary` on native.
