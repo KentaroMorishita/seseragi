@@ -392,7 +392,10 @@ impl Backend<'_> {
             return Err("Rust backend: std/http is not admitted in program WASM".into());
         }
         if !evidence.is_empty()
-            || self.local_canonical_type(type_ref, scope)? != arrow(&parameters, result)
+            // A reference keeps the declaration's record field order; a
+            // record type is the same whatever order its fields are written in.
+            || effect_control::records_in_name_order(&self.local_canonical_type(type_ref, scope)?)
+                != effect_control::records_in_name_order(&arrow(&parameters, result))
         {
             return Err("Rust backend: unproven native std/http reference contract".into());
         }
