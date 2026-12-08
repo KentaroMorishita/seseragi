@@ -966,6 +966,8 @@ impl Inference<'_, '_> {
             .iter()
             .map(|parameter| (parameter.name.clone(), self.fresh()))
             .collect::<BTreeMap<_, _>>();
+        let identities =
+            canonical_identities(&signature.constraints, &signature.constraint_identities);
         for (index, constraint) in signature.constraints.iter().enumerate() {
             self.obligations.push((
                 TypedConstraint {
@@ -976,11 +978,7 @@ impl Inference<'_, '_> {
                         .map(|value| substitute_type_parameters(value, &substitutions))
                         .collect(),
                 },
-                signature
-                    .constraint_identities
-                    .get(index)
-                    .cloned()
-                    .flatten(),
+                identities.get(index).cloned().flatten(),
             ));
         }
         signature.parameters.iter().rev().fold(

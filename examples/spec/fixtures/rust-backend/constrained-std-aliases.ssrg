@@ -15,6 +15,9 @@ let same = t.equal
 let differs = t.notEqual
 let expecting = t.expectFailure
 let lifted = mt.lift
+// A let that generalizes a lambda inherits the same constraints.
+let tagged = \key -> map.singleton key "a"
+let check = \expected -> \actual -> t.equal expected actual
 
 alias Work<A> = mt.MaybeT<Effect<{}, String>, A>
 
@@ -44,6 +47,8 @@ pub effect fn main = do {
   report (same 1 1)
   report (same "a" "b")
   report (differs 1 2)
+  println (show (map.size (tagged 3)))
+  report (check "x" "x")
   report (expecting (\error: String -> error == "typed") (broken ()))
   report (expecting (\error: String -> error == "other") (broken ()))
   let work: Work<Int> = lifted (seven ())
