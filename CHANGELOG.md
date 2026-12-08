@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.115] - 2026-12-09
+
+### Changed
+
+- On the native target, a module with a `foreign` block is no longer refused as a whole (#1107). Foreign members run natively only through a native bridge; a member the program uses without one is refused at its own declaration, naming its specifier, and members nothing uses need no bridge, so their module builds and runs natively. Chapter 7 of the spec states the rule. There is no way to supply a bridge yet.
+
 ## [0.62.114] - 2026-12-09
 
 ### Fixed
