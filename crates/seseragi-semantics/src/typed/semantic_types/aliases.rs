@@ -635,7 +635,7 @@ fn canonical(resolved: &ResolvedModule, symbol: SymbolId) -> Option<String> {
         .and_then(|candidate| candidate.canonical.clone())
 }
 
-fn external_canonical(
+pub(super) fn external_canonical(
     resolved: &ResolvedModule,
     symbol: SymbolId,
     alias_target: bool,
