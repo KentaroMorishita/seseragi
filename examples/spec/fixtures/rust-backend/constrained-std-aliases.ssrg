@@ -1,0 +1,52 @@
+import * as array from "std/array"
+import * as effects from "std/effect"
+import * as map from "std/map"
+import * as set from "std/set"
+import * as t from "std/test"
+import * as mt from "std/transformer/maybe"
+
+// Each alias is a let without a type annotation, so its scheme carries the
+// referenced function's constraints as its own dictionary parameters.
+let single = map.singleton
+let lookup = map.get
+let member = set.contains
+let ordered = array.sort
+let same = t.equal
+let differs = t.notEqual
+let expecting = t.expectFailure
+let lifted = mt.lift
+
+alias Work<A> = mt.MaybeT<Effect<{}, String>, A>
+
+fn sizeOf n: Int -> Int = {
+  let one = map.singleton
+  let present = set.contains
+  let size = map.size (one n "a")
+  if present n (set.fromIterable [1, 2, 3]) then size + 10 else size
+}
+
+effect fn report action: Effect<{}, t.TestFailure, Unit> -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt action
+  println (match result { Left _ -> "failed"; Right _ -> "ok" })
+}
+
+effect fn seven -> Int fails String = effects.succeed 7
+effect fn broken -> Int fails String = effects.fail "typed"
+
+pub effect fn main = do {
+  println (show (map.size (single 1 "a")))
+  println (show (lookup "k" (single "k" 5)))
+  println (show (member 2 (set.fromIterable [1, 2])))
+  println (show (ordered [3, 1, 2]))
+  println (show (ordered ["b", "a"]))
+  println (show (sizeOf 2))
+  println (show (sizeOf 9))
+  report (same 1 1)
+  report (same "a" "b")
+  report (differs 1 2)
+  report (expecting (\error: String -> error == "typed") (broken ()))
+  report (expecting (\error: String -> error == "other") (broken ()))
+  let work: Work<Int> = lifted (seven ())
+  value <- effects.attempt (mt.run work)
+  println (show value)
+}
