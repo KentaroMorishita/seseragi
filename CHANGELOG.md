@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.106] - 2026-12-08
+
+### Fixed
+
+- Reading a field that a struct does not have now reports `struct.field-unresolved` and names the struct, as in struct `Point` has no field `z`, as constructing the struct with that field does, instead of saying the record type has no such field. The suggestion of a close field name and its fix stay.
+
 ## [0.62.105] - 2026-12-08
 
 ### Fixed
