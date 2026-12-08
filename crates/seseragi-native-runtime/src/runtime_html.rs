@@ -278,12 +278,7 @@ fn native_html_attribute(
 }
 
 /// Every attribute of an element, in the TS renderer's order.
-fn native_html_attributes(
-    output: &mut String,
-    namespace: &str,
-    tag: &str,
-    props: &BTreeMap<String, V>,
-) {
+fn native_html_attributes(output: &mut String, namespace: &str, tag: &str, props: &Fields) {
     let custom_raw = props.get("attributes");
     let custom_prop = custom_raw.filter(|v| !matches!(v, V::Unit));
     let mut remaining = props.len();
@@ -685,9 +680,9 @@ pub fn native_html_custom_attribute(name: V, value: V) -> V {
     }
     native_right(V::adt(
         "\0html.attribute",
-        V::Record(Shared::new(BTreeMap::from([
-            ("name".to_owned(), name),
-            ("value".to_owned(), value),
+        V::Record(Shared::new(Fields::from([
+            ("name".into(), name),
+            ("value".into(), value),
         ]))),
     ))
 }

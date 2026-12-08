@@ -144,7 +144,7 @@ pub fn native_sqlite_driver_error(
     message: &str,
 ) -> V {
     let tags = native_sqlite_tags_by_id(tag_id);
-    let record = V::Record(Shared::new(BTreeMap::from([
+    let record = V::Record(Shared::new(Fields::from([
         ("operation".into(), V::text(operation)),
         ("code".into(), V::text(code)),
         ("message".into(), V::text(message)),
@@ -393,7 +393,7 @@ fn native_sqlite_decode_query_effect(tag_id: i64, raw_effect: V, decoder: V) -> 
                         panic!("Rust ABI: expected SQLite DecodeResult");
                     }
                 }
-                Ok(V::Record(Shared::new(BTreeMap::from([(
+                Ok(V::Record(Shared::new(Fields::from([(
                     "rows".into(),
                     V::Array(Shared::new(decoded)),
                 )]))))

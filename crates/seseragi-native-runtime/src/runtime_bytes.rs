@@ -71,7 +71,7 @@ pub fn native_bytes_operation(name: &str, arguments: Vec<V>) -> V {
             if *start < 0 || start > end || *end > length {
                 return native_left(V::adt(
                     "std/bytes::InvalidByteRange",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("start".into(), V::Int(*start)),
                         ("end".into(), V::Int(*end)),
                         ("length".into(), V::Int(length)),

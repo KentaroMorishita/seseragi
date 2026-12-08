@@ -1,7 +1,7 @@
 fn native_json_invalid(offset: usize, message: &str) -> V {
     V::adt(
         "std/json::InvalidJsonSyntax",
-        V::Record(Shared::new(BTreeMap::from([
+        V::Record(Shared::new(Fields::from([
             (
                 "offset".into(),
                 checked_int(i64::try_from(offset).expect("JSON offset fits Int")),
@@ -203,7 +203,7 @@ impl NativeJsonParser<'_> {
             let path = native_json_path_from_frames(enclosing_frames);
             return Err(V::adt(
                 "std/json::DuplicateJsonField",
-                V::Record(Shared::new(BTreeMap::from([
+                V::Record(Shared::new(Fields::from([
                     ("field".into(), V::string(name)),
                     ("path".into(), V::Array(Shared::new(path))),
                 ]))),

@@ -766,7 +766,7 @@ mod prelude_collection_tests {
         // Join on Array, List, NonEmptyList, and Set of Strings.
         let arr_strs = V::Array(Shared::new(vec![V::text("a"), V::text("b"), V::text("c")]));
         let list_strs = V::list_from_values(vec![V::text("a"), V::text("b"), V::text("c")]);
-        let nel_strs = V::Record(Shared::new(BTreeMap::from([
+        let nel_strs = V::Record(Shared::new(Fields::from([
             ("head".into(), V::text("a")),
             (
                 "tail".into(),

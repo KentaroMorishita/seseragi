@@ -28,7 +28,7 @@ fn native_json_prepend_path(segment: V, failure: V) -> V {
     let mut result = Vec::with_capacity(path.get().len() + 1);
     result.push(segment);
     result.extend(path.get().iter().cloned());
-    native_left(V::Record(Shared::new(BTreeMap::from([
+    native_left(V::Record(Shared::new(Fields::from([
         ("path".into(), V::Array(Shared::new(result))),
         ("kind".into(), error.field("kind")),
     ]))))

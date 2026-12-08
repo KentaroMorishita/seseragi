@@ -346,7 +346,7 @@ pub fn probe -> String = "unused"
     let message = "host \"雪🙂\"\nsecret";
     let native = format!(
         r#"fn main() {{
-        let error = V::Record(Shared::new(BTreeMap::from([("kind".into(), V::text("console-error")), ("message".into(), V::text({message:?}))])));
+        let error = V::Record(Shared::new(Fields::from([("kind".into(), V::text("console-error")), ("message".into(), V::text({message:?}))])));
         let result = {}(vec![]).apply(error);
         println!("{{}}", result.render()); drop(result);
         clear_dictionaries(); clear_globals(); assert_eq!(LIVE.with(Cell::get), 0);
@@ -448,7 +448,7 @@ impl StandardErrors {
                     .collect();
                 (
                     format!(
-                        "V::Record(Shared::new(BTreeMap::from([{}])))",
+                        "V::Record(Shared::new(Fields::from([{}])))",
                         pairs
                             .iter()
                             .map(|p| p.0.as_str())
@@ -500,7 +500,7 @@ impl StandardErrors {
             } else {
                 "console-error"
             };
-            return ("V::Record(Shared::new(BTreeMap::from([(\"kind\".into(), V::text(\"console-error\")), (\"message\".into(), V::text(\"secret雪🙂\\n\"))])))".replace("console-error", kind), "({kind: \"console-error\", message: \"secret雪🙂\\n\"})".replace("console-error", kind));
+            return ("V::Record(Shared::new(Fields::from([(\"kind\".into(), V::text(\"console-error\")), (\"message\".into(), V::text(\"secret雪🙂\\n\"))])))".replace("console-error", kind), "({kind: \"console-error\", message: \"secret雪🙂\\n\"})".replace("console-error", kind));
         }
         if let Some(constructors) = self.constructors.get(name) {
             let (module, export) = &constructors[0];

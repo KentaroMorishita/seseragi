@@ -73,7 +73,7 @@ fn write_native_log(writer: &mut impl std::io::Write, event: &V) -> NativeOutcom
         .and_then(|_| writer.flush())
         .map(|_| V::Unit)
         .map_err(|error| {
-            NativeExit::failure(V::Record(Shared::new(BTreeMap::from([
+            NativeExit::failure(V::Record(Shared::new(Fields::from([
                 ("kind".into(), V::text("log-error")),
                 ("message".into(), V::text(&native_log_io_message(&error))),
             ]))))
@@ -145,7 +145,7 @@ mod log_tests {
     use super::*;
 
     fn event(fields: Vec<V>) -> V {
-        V::Record(Shared::new(BTreeMap::from([
+        V::Record(Shared::new(Fields::from([
             ("level".into(), V::adt("std/log::LogInfo", V::Unit)),
             ("message".into(), V::text("雪🙂\n\0\u{1f}")),
             ("fields".into(), V::list_from_values(fields)),

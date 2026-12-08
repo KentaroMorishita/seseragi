@@ -46,7 +46,7 @@ fn native_path_offset_error(tag: &'static str, text: &str, byte_index: usize) ->
     let offset = text[..byte_index].encode_utf16().count();
     native_path_error(
         tag,
-        V::Record(Shared::new(BTreeMap::from([(
+        V::Record(Shared::new(Fields::from([(
             "offset".into(),
             V::Int(offset as i64),
         )]))),

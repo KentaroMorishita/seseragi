@@ -161,7 +161,7 @@ pub(crate) fn native_service_environment(services: &[&str]) -> V {
     V::Record(Shared::new(
         services
             .iter()
-            .map(|service| ((*service).to_owned(), V::Unit))
+            .map(|service| ((*service).to_owned().into(), V::Unit))
             .collect(),
     ))
 }
@@ -811,7 +811,7 @@ fn write_native_console(writer: &mut impl std::io::Write, text: &str) -> NativeO
         .and_then(|_| writer.flush())
         .map(|_| V::Unit)
         .map_err(|error| {
-            NativeExit::failure(V::Record(Shared::new(BTreeMap::from([
+            NativeExit::failure(V::Record(Shared::new(Fields::from([
                 ("kind".into(), V::text("console-error")),
                 ("message".into(), V::text(&error.to_string())),
             ]))))
@@ -1107,8 +1107,7 @@ mod prelude_effect_tests {
     fn prelude_from_either_is_cold_and_preserves_the_left_value() {
         for name in ["std/prelude::fromEither", "effect.fromEither"] {
             for left in [false, true] {
-                let payload =
-                    V::Record(Shared::new(BTreeMap::from([("value".into(), V::Int(42))])));
+                let payload = V::Record(Shared::new(Fields::from([("value".into(), V::Int(42))])));
                 let plan = native_operation(
                     name,
                     vec![V::adt(

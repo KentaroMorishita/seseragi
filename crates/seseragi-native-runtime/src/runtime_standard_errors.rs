@@ -444,7 +444,7 @@ mod standard_error_tests {
     #[test]
     fn host_error_records_match_ts_including_redaction_and_nested_file_failures() {
         clear_dictionaries();
-        let record = |fields: Vec<(&str, V)>| {
+        let record = |fields: Vec<(&'static str, V)>| {
             V::Record(Shared::new(
                 fields
                     .into_iter()

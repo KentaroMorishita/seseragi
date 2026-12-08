@@ -1,7 +1,7 @@
 fn native_bytes_codec_offset(tag: &'static str, offset: usize) -> V {
     native_left(V::adt(
         tag,
-        V::Record(Shared::new(BTreeMap::from([(
+        V::Record(Shared::new(Fields::from([(
             "offset".into(),
             V::Int(i64::try_from(offset).expect("Bytes codec offset fits Int")),
         )]))),

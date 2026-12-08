@@ -66,11 +66,11 @@ impl NativeChildResource {
             };
         for (name, value) in fields["environment"].record_fields() {
             #[cfg(windows)]
-            environment.retain(|key, _| !key.to_string_lossy().eq_ignore_ascii_case(name));
+            environment.retain(|key, _| !key.to_string_lossy().eq_ignore_ascii_case(name.as_ref()));
             if matches!(value, V::Unit) {
-                environment.remove(std::ffi::OsStr::new(name));
+                environment.remove(std::ffi::OsStr::new(name.as_ref()));
             } else {
-                environment.insert(name.into(), native_text(value).into());
+                environment.insert(name.as_ref().into(), native_text(value).into());
             }
         }
         let searching = executable.tagged("std/child-process::SearchPath");

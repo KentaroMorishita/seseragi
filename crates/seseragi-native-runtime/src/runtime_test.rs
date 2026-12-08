@@ -125,7 +125,7 @@ fn native_test_assertion(message: &str, expected: Option<V>, actual: Option<V>) 
     };
     V::adt(
         "std/test::AssertionFailed",
-        V::Record(Shared::new(BTreeMap::from([
+        V::Record(Shared::new(Fields::from([
             ("message".into(), V::text(message)),
             ("expected".into(), maybe(expected)),
             ("actual".into(), maybe(actual)),
@@ -215,7 +215,7 @@ fn native_test_random(
             if upper <= lower {
                 return Err(NativeExit::failure(V::adt(
                     "std/random::EmptyRandomIntRange",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("lower".into(), V::Int(*lower)),
                         ("upperExclusive".into(), V::Int(*upper)),
                     ]))),
@@ -793,7 +793,7 @@ mod native_test_tests {
         let failure = typed(operation("std/test::fail", vec![message.clone()]));
         assert_eq!(failure.payload().node_id(), message.node_id());
         assert_eq!(native_test_render_failure(&failure), "雪\n\0");
-        let payload = V::Record(Shared::new(BTreeMap::from([
+        let payload = V::Record(Shared::new(Fields::from([
             ("message".into(), V::text("manual")),
             ("expected".into(), V::adt("std/prelude::Nothing", V::Unit)),
             ("actual".into(), V::adt("std/prelude::Nothing", V::Unit)),

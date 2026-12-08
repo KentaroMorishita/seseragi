@@ -385,7 +385,7 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
             }
             drop(payload);
             drop(value);
-            let mut output = BTreeMap::new();
+            let mut output = Fields::new();
             for (index, (field, selected)) in field_list.iter().zip(field_values).enumerate() {
                 let (name, optional) = native_json_codec_field(field);
                 let Some(selected) = selected else {
@@ -401,7 +401,7 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
                         decoded,
                     );
                 }
-                output.insert(name.to_owned(), decoded.payload());
+                output.insert(name.to_owned().into(), decoded.payload());
             }
             native_right(V::Record(Shared::new(output)))
         }
@@ -743,7 +743,7 @@ mod json_container_codec_tests {
         let result = decode(record, "{\"z\":0,\"extra\":1}");
         error(&result, "std/json::UnknownJsonField", "z", &[]);
         assert!(events().is_empty());
-        let source = V::Record(Shared::new(BTreeMap::from([
+        let source = V::Record(Shared::new(Fields::from([
             ("a".into(), V::Int(42)),
             ("unselected".into(), V::text("drop")),
         ])));
