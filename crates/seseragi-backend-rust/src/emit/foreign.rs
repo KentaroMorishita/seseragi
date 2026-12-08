@@ -63,20 +63,16 @@ pub(crate) fn member_symbols(members: &[CoreForeignMember], symbols: &mut Vec<St
     }
 }
 
-/// The functions a bridge can register: the block's top-level functions.
-fn operations(block: &CoreForeignModule) -> Vec<String> {
-    block
-        .members
-        .iter()
-        .filter_map(|member| match member {
-            CoreForeignMember::Function {
-                call_kind: ForeignCallKind::Function,
-                name,
-                ..
-            } => Some(name.clone()),
-            _ => None,
-        })
-        .collect()
+/// The top-level functions of a block, which its bridge can register.
+fn functions(block: &CoreForeignModule) -> impl Iterator<Item = &String> {
+    block.members.iter().filter_map(|member| match member {
+        CoreForeignMember::Function {
+            call_kind: ForeignCallKind::Function,
+            name,
+            ..
+        } => Some(name),
+        _ => None,
+    })
 }
 
 /// The program's uses of one bridged `foreign` block.
@@ -84,7 +80,7 @@ pub(super) struct ForeignUse {
     bridge: crate::NativeForeignBridge,
     specifier: String,
     /// Every function the bridge may register.
-    operations: Vec<String>,
+    operations: BTreeSet<String>,
     /// The glue of each function the program uses, by name.
     used: BTreeMap<String, String>,
 }
@@ -118,6 +114,25 @@ fn module_name(owner: &str, specifier: &str) -> String {
 }
 
 impl Backend<'_> {
+    /// The functions a bridge may register: those of every block it bridges,
+    /// since several blocks, even in several modules, can name one bridge.
+    fn bridge_operations(&self, bridge: &crate::NativeForeignBridge) -> BTreeSet<String> {
+        let mut operations = BTreeSet::new();
+        for block in &self.module.foreign_modules {
+            let mut symbols = Vec::new();
+            member_symbols(&block.members, &mut symbols);
+            let owner = symbols
+                .first()
+                .and_then(|symbol| self.owners.get(symbol))
+                .unwrap_or(&self.module.module);
+            let key = (owner.clone(), block.specifier.clone());
+            if self.options.foreign_bridges.get(&key) == Some(bridge) {
+                operations.extend(functions(block).cloned());
+            }
+        }
+        operations
+    }
+
     /// A use of a `foreign` member, when `symbol` is one: its bridged value,
     /// or the error at its declaration.
     pub(super) fn foreign_reference(&mut self, symbol: &str) -> Option<Result<String>> {
@@ -180,12 +195,19 @@ impl Backend<'_> {
         let module_name = module_name(&owner, &block.specifier);
         let function_name = id(name);
         let arity = parameters.len();
-        let use_ = self.foreign_uses.entry(key).or_insert_with(|| ForeignUse {
-            bridge: bridge.clone(),
-            specifier: block.specifier.clone(),
-            operations: operations(block),
-            used: BTreeMap::new(),
-        });
+        if !self.foreign_uses.contains_key(&key) {
+            let operations = self.bridge_operations(bridge);
+            self.foreign_uses.insert(
+                key.clone(),
+                ForeignUse {
+                    bridge: bridge.clone(),
+                    specifier: block.specifier.clone(),
+                    operations,
+                    used: BTreeMap::new(),
+                },
+            );
+        }
+        let use_ = self.foreign_uses.get_mut(&key).expect("inserted above");
         use_.used
             .entry(name.to_owned())
             .or_insert_with(|| member_glue(name, &function_name, mode, &shapes, &result));

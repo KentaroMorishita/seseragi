@@ -98,6 +98,36 @@ fn foreign_functions_run_through_the_native_bridge() {
     );
 }
 
+// Blocks of several modules can name one bridge; it registers the functions
+// of all of them, and each block's check accepts the others' functions.
+#[test]
+fn blocks_of_several_modules_share_one_bridge() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    fs::write(
+        package.join("src/extra.ssrg"),
+        "pub foreign \"typescript\" from \"./host.mjs\" {\n  pure fn shout text: String -> String\n}\n",
+    )
+    .unwrap();
+    edit(
+        &package.join("src/main.ssrg"),
+        "import * as effects from \"std/effect\"\n",
+        "import * as effects from \"std/effect\"\nimport * as extra from \"./extra\"\n",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "  println (describe missing)\n",
+        "  println (describe missing)\n  println (extra.shout \"shared\")\n",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap() + "SHARED!\n"
+    );
+}
+
 // The bridge stands in for the TypeScript host, so both targets print the
 // same lines, including the task failure's `Js.Error`.
 #[test]
