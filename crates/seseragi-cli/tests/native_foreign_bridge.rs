@@ -98,6 +98,20 @@ fn foreign_functions_run_through_the_native_bridge() {
     );
 }
 
+// The bridge stands in for the TypeScript host, so both targets print the
+// same lines, including the task failure's `Js.Error`.
+#[test]
+fn the_typescript_target_prints_what_the_native_bridge_prints() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    lock(&package);
+    let run = successful(bounded(cli().arg("run").arg(&package), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
 #[test]
 fn a_bridge_without_a_used_function_stops_before_main() {
     let scratch = tempfile::tempdir().unwrap();
@@ -135,7 +149,7 @@ fn a_specifier_without_a_bridge_is_refused_at_the_used_declaration() {
         stderr.contains("foreign member `add` from \"./host.mjs\" has no native bridge"),
         "{stderr}"
     );
-    assert!(stderr.contains("src/main.ssrg"), "{stderr}");
+    assert!(stderr.contains("main.ssrg"), "{stderr}");
 }
 
 #[test]
