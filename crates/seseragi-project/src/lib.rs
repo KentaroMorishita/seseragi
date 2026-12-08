@@ -90,9 +90,9 @@ pub use lockfile::{
 pub use manifest::{
     parse_manifest, valid_program_name, DependencyKey, DependencyPath,
     DependencyVersionRequirement, LanguageRequirement, LayoutPath, Manifest, ManifestBenchmark,
-    ManifestDependency, ManifestError, ManifestFilePath, ManifestForeignTypescript, ManifestLayout,
-    ManifestPackage, ManifestProgramWasm, ManifestRun, ManifestTest, ManifestWeb,
-    ProviderArtifactPath, RunSeed, SignalMode, TargetId,
+    ManifestDependency, ManifestError, ManifestFilePath, ManifestForeignNative,
+    ManifestForeignTypescript, ManifestLayout, ManifestPackage, ManifestProgramWasm, ManifestRun,
+    ManifestTest, ManifestWeb, ProviderArtifactPath, RunSeed, SignalMode, TargetId,
 };
 pub use module_path::{ModulePath, ModulePathError};
 pub use package_name::{PackageName, PackageNameError};

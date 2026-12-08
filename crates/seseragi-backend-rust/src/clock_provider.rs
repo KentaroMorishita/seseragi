@@ -87,6 +87,22 @@ pub struct RustTargetOptions {
     pub external_providers: std::collections::BTreeMap<String, NativeExternalProvider>,
     /// Original files keyed by Core module identity, including dependencies.
     pub sources: std::collections::BTreeMap<String, crate::RustSourceFile>,
+    /// Native bridges of `foreign` blocks (spec 7.16), keyed by the Core
+    /// module that declares the block and the block's specifier as written.
+    pub foreign_bridges: std::collections::BTreeMap<(String, String), NativeForeignBridge>,
+}
+
+/// The Rust function that bridges one `foreign` block on the native target
+/// (spec 7.16). It returns a `seseragi_provider_abi::Provider` whose one-shot
+/// operations are the block's functions.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeForeignBridge {
+    /// The package that supplies the bridge, for messages.
+    pub package: String,
+    /// The library name the program uses for the bridge crate.
+    pub crate_name: String,
+    /// The crate's public function that returns the bridge.
+    pub export: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

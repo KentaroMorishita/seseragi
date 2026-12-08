@@ -1,0 +1,251 @@
+//! A native program calls `foreign` functions through the package's Rust
+//! bridge (spec 7.16).
+#[path = "../../test-support/native_cache.rs"]
+mod native_cache;
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+#[allow(dead_code)]
+#[path = "support/generic_impl_process.rs"]
+mod process;
+use process::{bounded, successful};
+
+const FIXTURE: &str = "examples/spec/fixtures/rust-foreign-bridges/text-tools";
+
+fn cli() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_seseragi"));
+    native_cache::configure(&mut command);
+    command
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn fixture(root: &Path) -> PathBuf {
+    let package = root.join("app");
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(FIXTURE),
+        &package,
+    );
+    package
+}
+
+fn edit(path: &Path, from: &str, to: &str) {
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.contains(from), "{}: {from}", path.display());
+    fs::write(path, text.replacen(from, to, 1)).unwrap();
+}
+
+fn lock(package: &Path) {
+    successful(bounded(
+        cli().args(["lock", "update"]).arg(package),
+        package,
+    ));
+}
+
+fn build(package: &Path) -> std::process::Output {
+    bounded(
+        cli()
+            .args(["build", "--target", "native"])
+            .arg(package)
+            .arg("--out-dir")
+            .arg(package.join("out")),
+        package,
+    )
+}
+
+fn program(package: &Path) -> PathBuf {
+    package.join("out").join(if cfg!(windows) {
+        "program.exe"
+    } else {
+        "program"
+    })
+}
+
+fn refused(package: &Path) -> String {
+    lock(package);
+    let result = build(package);
+    assert!(!result.status.success(), "{result:?}");
+    String::from_utf8_lossy(&result.stderr).into_owned()
+}
+
+#[test]
+fn foreign_functions_run_through_the_native_bridge() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+// Blocks of several modules can name one bridge; it registers the functions
+// of all of them, and each block's check accepts the others' functions.
+#[test]
+fn blocks_of_several_modules_share_one_bridge() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    fs::write(
+        package.join("src/extra.ssrg"),
+        "pub foreign \"typescript\" from \"./host.mjs\" {\n  pure fn shout text: String -> String\n}\n",
+    )
+    .unwrap();
+    edit(
+        &package.join("src/main.ssrg"),
+        "import * as effects from \"std/effect\"\n",
+        "import * as effects from \"std/effect\"\nimport * as extra from \"./extra\"\n",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "  println (describe missing)\n",
+        "  println (describe missing)\n  println (extra.shout \"shared\")\n",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap() + "SHARED!\n"
+    );
+}
+
+// The bridge stands in for the TypeScript host, so both targets print the
+// same lines, including the task failure's `Js.Error`.
+#[test]
+fn the_typescript_target_prints_what_the_native_bridge_prints() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    lock(&package);
+    let run = successful(bounded(cli().arg("run").arg(&package), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+#[test]
+fn a_bridge_without_a_used_function_stops_before_main() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    edit(
+        &package.join("native/src/lib.rs"),
+        ".one_shot(\"greeting\",",
+        ".one_shot(\"unused\",",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    assert!(run.stdout.is_empty(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("fixture/native-foreign-bridge")
+            && stderr.contains("foreign \"./host.mjs\"")
+            && stderr.contains("operation greeting has no handler"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_specifier_without_a_bridge_is_refused_at_the_used_declaration() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    edit(
+        &package.join("seseragi.toml"),
+        "\"./host.mjs\" = \"host\"",
+        "\"./other.mjs\" = \"host\"",
+    );
+    let stderr = refused(&package);
+    assert!(
+        stderr.contains("foreign member `add` from \"./host.mjs\" has no native bridge"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("main.ssrg"), "{stderr}");
+}
+
+#[test]
+fn a_type_that_does_not_cross_a_bridge_is_refused_at_its_declaration() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    edit(
+        &package.join("src/main.ssrg"),
+        "pure fn greeting -> String",
+        "pure fn greeting -> Maybe<String>",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "println (greeting ())",
+        "println (show (greeting ()))",
+    );
+    let stderr = refused(&package);
+    assert!(
+        stderr.contains("foreign member `greeting` from \"./host.mjs\" uses a type that does not cross a native bridge yet"),
+        "{stderr}"
+    );
+}
+
+// A type parameter does not cross a bridge either, though the function is a
+// top-level one.
+#[test]
+fn a_generic_function_is_refused_for_its_type() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    edit(
+        &package.join("src/main.ssrg"),
+        "pure fn greeting -> String",
+        "pure fn greeting<T> value: T -> T",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "println (greeting ())",
+        "println (greeting \"generic\")",
+    );
+    let stderr = refused(&package);
+    assert!(
+        stderr.contains("foreign member `greeting` from \"./host.mjs\" uses a type that does not cross a native bridge yet"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_bridge_crate_change_makes_the_lock_stale() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    lock(&package);
+    let locked = fs::read_to_string(package.join("seseragi.lock")).unwrap();
+    // Cargo's output in the crate directory is not package content.
+    let target = package.join("native/target");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join("leftover"), "build output").unwrap();
+    lock(&package);
+    assert_eq!(
+        fs::read_to_string(package.join("seseragi.lock")).unwrap(),
+        locked
+    );
+    let library = package.join("native/src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap() + "\n// changed after locking\n";
+    fs::write(&library, text).unwrap();
+    let result = build(&package);
+    assert!(!result.status.success(), "{result:?}");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("SES-K0102"), "{stderr}");
+}

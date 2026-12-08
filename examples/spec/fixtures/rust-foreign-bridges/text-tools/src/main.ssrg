@@ -1,0 +1,32 @@
+// Calls TypeScript host functions; on the native target each call goes
+// through the package's Rust bridge in native/.
+import * as effects from "std/effect"
+
+foreign "typescript" from "./host.mjs" {
+  pure fn add left: Int -> right: Int -> Int
+  pure fn shout text: String -> String
+  pure fn total values: Array<Float> -> Float
+  pure fn words text: String -> Array<String>
+  pure fn greeting -> String
+  task fn lookup key: String -> String
+  pure fn unused -> Int
+}
+
+fn describe result: Either<Js.Error, String> -> String =
+  match result {
+    Left error -> show error
+    Right value -> value
+  }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  let increment = add 1
+  println (show (increment 41))
+  println (shout "native")
+  println (show (total [1.5, 2.25]))
+  println (show (words "one two three"))
+  println (greeting ())
+  found <- effects.attempt (lookup "name")
+  println (describe found)
+  missing <- effects.attempt (lookup "missing")
+  println (describe missing)
+}

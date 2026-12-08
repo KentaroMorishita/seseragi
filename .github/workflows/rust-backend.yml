@@ -13,7 +13,9 @@ on:
       - "crates/seseragi-native-runtime/**"
       - "crates/seseragi-provider-abi/**"
       - "crates/seseragi-cli/tests/native_external_provider.rs"
+      - "crates/seseragi-cli/tests/native_foreign_bridge.rs"
       - "examples/spec/fixtures/rust-provider-projects/**"
+      - "examples/spec/fixtures/rust-foreign-bridges/**"
       - "crates/test-support/native_runtime.rs"
       - "crates/test-support/native_cache.rs"
       - "crates/test-support/temporary.rs"
@@ -101,7 +103,9 @@ on:
       - "crates/seseragi-native-runtime/**"
       - "crates/seseragi-provider-abi/**"
       - "crates/seseragi-cli/tests/native_external_provider.rs"
+      - "crates/seseragi-cli/tests/native_foreign_bridge.rs"
       - "examples/spec/fixtures/rust-provider-projects/**"
+      - "examples/spec/fixtures/rust-foreign-bridges/**"
       - "crates/test-support/native_runtime.rs"
       - "crates/test-support/native_cache.rs"
       - "crates/test-support/temporary.rs"
@@ -301,6 +305,7 @@ jobs:
           --test program_wasm_host_effect
           --test alias_constructor_sections
           --test native_external_provider
+          --test native_foreign_bridge
       # The native HTTP, SSE and WebSocket hosts bind local ports; they are
       # compared with Bun and Node on Linux.
       - name: Compare native HTTP, Server-Sent Events and WebSocket programs

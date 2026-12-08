@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.116] - 2026-12-09
+
+### Added
+
+- Native foreign bridges (#1107). A package can name a Rust crate under `[foreign.native]` in `seseragi.toml` and map each `foreign` specifier to a function of that crate that returns a `seseragi_provider_abi::Provider`. On the native target, the program then calls the top-level `foreign` functions through that bridge: a `pure` function's call returns its value, and a `task` function's failure becomes the same `Js.Error` the TypeScript target produces. Arguments and results may be Unit, Bool, Int, Float, String, Bytes, and Arrays of them. A bridge that lacks a used function stops the program before `main` with exit code 2, and the bridge crate's files are part of the lock's content digest. Chapters 7 and 11 of the spec describe the bridge.
+
 ## [0.62.115] - 2026-12-09
 
 ### Changed
