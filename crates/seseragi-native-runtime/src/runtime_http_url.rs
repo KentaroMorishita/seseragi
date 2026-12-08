@@ -30,26 +30,41 @@ const NATIVE_URL_SPECIAL: [(&str, Option<u16>); 6] = [
 
 fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
     let trimmed = input.trim_matches(|c: char| c <= ' ');
-    let text: String = trimmed
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-        .collect();
-    let colon = text.find(':')?;
-    let scheme = &text[..colon];
-    let mut letters = scheme.chars();
+    let text: std::borrow::Cow<'_, str> =
+        if trimmed.bytes().any(|b| matches!(b, b'\t' | b'\n' | b'\r')) {
+            std::borrow::Cow::Owned(
+                trimmed
+                    .chars()
+                    .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+                    .collect(),
+            )
+        } else {
+            std::borrow::Cow::Borrowed(trimmed)
+        };
+    let text_ref = text.as_ref();
+    let colon = text_ref.find(':')?;
+    let raw_scheme = &text_ref[..colon];
+    let mut letters = raw_scheme.bytes();
     if !letters.next()?.is_ascii_alphabetic()
-        || !letters.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        || !letters.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
     {
         return None;
     }
-    let scheme = scheme.to_ascii_lowercase();
-    let rest = &text[colon + 1..];
-    let Some(&(_, default_port)) = NATIVE_URL_SPECIAL.iter().find(|(name, _)| *name == scheme)
-    else {
-        return native_url_opaque(rest).then_some(NativeHttpUrl::Other(scheme));
+    let scheme: std::borrow::Cow<'_, str> = if raw_scheme.bytes().any(|b| b.is_ascii_uppercase()) {
+        std::borrow::Cow::Owned(raw_scheme.to_ascii_lowercase())
+    } else {
+        std::borrow::Cow::Borrowed(raw_scheme)
     };
-    if scheme == "file" {
-        return native_url_file(rest).then_some(NativeHttpUrl::Other(scheme));
+    let scheme_ref = scheme.as_ref();
+    let rest = &text_ref[colon + 1..];
+    let Some(&(_, default_port)) = NATIVE_URL_SPECIAL
+        .iter()
+        .find(|(name, _)| *name == scheme_ref)
+    else {
+        return native_url_opaque(rest).then(|| NativeHttpUrl::Other(scheme.into_owned()));
+    };
+    if scheme_ref == "file" {
+        return native_url_file(rest).then(|| NativeHttpUrl::Other(scheme.into_owned()));
     }
     // A special scheme skips any slashes and backslashes before its authority.
     let rest = rest.trim_start_matches(['/', '\\']);
@@ -102,11 +117,33 @@ fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
         ),
         None => (path_and_query, None),
     };
-    let mut href = format!("{scheme}://{host}");
+    let extra_cap = scheme_ref.len()
+        + 3
+        + host.len()
+        + if port.is_some() { 6 } else { 0 }
+        + path.len().max(1)
+        + query.map_or(0, |q| q.len() + 1)
+        + fragment.map_or(0, |f| f.len() + 1);
+    let mut href = String::with_capacity(extra_cap);
+    href.push_str(scheme_ref);
+    href.push_str("://");
+    href.push_str(&host);
     if let Some(port) = port {
-        href.push_str(&format!(":{port}"));
+        href.push(':');
+        let mut buf = [0u8; 5];
+        let mut n = port;
+        let mut i = buf.len();
+        loop {
+            i -= 1;
+            buf[i] = b'0' + (n % 10) as u8;
+            n /= 10;
+            if n == 0 {
+                break;
+            }
+        }
+        href.push_str(std::str::from_utf8(&buf[i..]).expect("ASCII port"));
     }
-    href.push_str(&native_url_path(path));
+    native_url_push_path(&mut href, path);
     if let Some(query) = query {
         href.push('?');
         native_url_encode(&mut href, query, |b| {
@@ -119,14 +156,14 @@ fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
             b < 0x21 || b > 0x7e || matches!(b, b'"' | b'<' | b'>' | b'`')
         });
     }
-    if scheme == "ws" || scheme == "wss" {
+    if scheme_ref == "ws" || scheme_ref == "wss" {
         return Some(NativeHttpUrl::WebSocket {
             href,
             fragment: fragment.is_some(),
         });
     }
-    if scheme != "http" && scheme != "https" {
-        return Some(NativeHttpUrl::Other(scheme));
+    if scheme_ref != "http" && scheme_ref != "https" {
+        return Some(NativeHttpUrl::Other(scheme.into_owned()));
     }
     Some(NativeHttpUrl::Http {
         href,
@@ -228,15 +265,24 @@ fn native_url_host(text: &str) -> Option<String> {
         let inner = inner.strip_suffix(']')?;
         return Some(format!("[{}]", native_url_ipv6(inner)?));
     }
-    let decoded = native_url_percent_decode(text);
-    let domain = String::from_utf8(decoded).ok()?;
-    let domain = if domain.is_ascii() {
-        domain.to_ascii_lowercase()
+    let domain: std::borrow::Cow<'_, str> = if !text.as_bytes().contains(&b'%') && text.is_ascii() {
+        if text.bytes().any(|b| b.is_ascii_uppercase()) {
+            std::borrow::Cow::Owned(text.to_ascii_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(text)
+        }
     } else {
-        native_url_domain_to_ascii(&domain)?
+        let decoded = native_url_percent_decode(text);
+        let domain = String::from_utf8(decoded).ok()?;
+        if domain.is_ascii() {
+            std::borrow::Cow::Owned(domain.to_ascii_lowercase())
+        } else {
+            std::borrow::Cow::Owned(native_url_domain_to_ascii(&domain)?)
+        }
     };
-    if domain.is_empty()
-        || domain.bytes().any(|b| {
+    let domain_ref = domain.as_ref();
+    if domain_ref.is_empty()
+        || domain_ref.bytes().any(|b| {
             b <= 0x20
                 || b == 0x7f
                 || matches!(
@@ -258,19 +304,19 @@ fn native_url_host(text: &str) -> Option<String> {
     {
         return None;
     }
-    if domain
+    if domain_ref
         .split('.')
         .any(|label| label.starts_with("xn--") && native_url_punycode(&label[4..]).is_none())
     {
         return None;
     }
-    if !native_url_bidi(&domain) {
+    if !native_url_bidi(domain_ref) {
         return None;
     }
-    if native_url_ends_in_number(&domain) {
-        return native_url_ipv4(&domain);
+    if native_url_ends_in_number(domain_ref) {
+        return native_url_ipv4(domain_ref);
     }
-    Some(domain)
+    Some(domain.into_owned())
 }
 
 // A small part of IDNA ToASCII for a host that is not ASCII after
@@ -560,14 +606,11 @@ fn native_url_punycode(input: &str) -> Option<String> {
 }
 
 fn native_url_ends_in_number(domain: &str) -> bool {
-    let mut labels: Vec<&str> = domain.split('.').collect();
-    if labels.last() == Some(&"") {
-        if labels.len() == 1 {
-            return false;
-        }
-        labels.pop();
+    let trimmed = domain.strip_suffix('.').unwrap_or(domain);
+    if trimmed.is_empty() {
+        return false;
     }
-    let last = labels.last().copied().unwrap_or("");
+    let last = trimmed.rsplit('.').next().unwrap_or("");
     if !last.is_empty() && last.bytes().all(|b| b.is_ascii_digit()) {
         return true;
     }
@@ -776,54 +819,98 @@ fn native_url_percent_decode(text: &str) -> Vec<u8> {
 }
 
 fn native_url_encode(output: &mut String, text: &str, encode: impl Fn(u8) -> bool) {
-    for byte in text.bytes() {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    for (index, &byte) in bytes.iter().enumerate() {
         if encode(byte) {
-            output.push_str(&format!("%{byte:02X}"));
-        } else {
-            output.push(byte as char);
+            if start < index {
+                output.push_str(&text[start..index]);
+            }
+            output.push('%');
+            output.push(HEX[(byte >> 4) as usize] as char);
+            output.push(HEX[(byte & 0x0f) as usize] as char);
+            start = index + 1;
         }
+    }
+    if start < text.len() {
+        output.push_str(&text[start..]);
     }
 }
 
-fn native_url_path(path: &str) -> String {
-    let mut segments: Vec<String> = Vec::new();
-    let parts: Vec<&str> = path.split(['/', '\\']).collect();
-    // The text before the first separator is empty for a path that starts
-    // with one; an authority without a path has a single empty segment.
-    let parts = if parts.len() > 1 {
-        &parts[1..]
+fn native_url_path_needs_encode(b: u8) -> bool {
+    b < 0x21
+        || b > 0x7e
+        || matches!(
+            b,
+            b'"' | b'#' | b'<' | b'>' | b'?' | b'^' | b'`' | b'{' | b'}'
+        )
+}
+
+fn native_url_is_double_dot(part: &str) -> bool {
+    part == ".."
+        || part.eq_ignore_ascii_case(".%2e")
+        || part.eq_ignore_ascii_case("%2e.")
+        || part.eq_ignore_ascii_case("%2e%2e")
+}
+
+fn native_url_is_single_dot(part: &str) -> bool {
+    part == "." || part.eq_ignore_ascii_case("%2e")
+}
+
+fn native_url_push_path(output: &mut String, path: &str) {
+    if path.is_empty() {
+        output.push('/');
+        return;
+    }
+    if path.starts_with('/')
+        && !path
+            .bytes()
+            .any(|b| b == b'\\' || native_url_path_needs_encode(b))
+        && !path[1..]
+            .split('/')
+            .any(|part| native_url_is_single_dot(part) || native_url_is_double_dot(part))
+    {
+        output.push_str(path);
+        return;
+    }
+    let mut segments: Vec<&str> = Vec::new();
+    let mut iter = path.split(['/', '\\']).peekable();
+    // Skip the empty prefix before a leading separator when one is present.
+    let first = iter.next();
+    if iter.peek().is_none() {
+        if let Some(only) = first {
+            if !native_url_is_single_dot(only) && !native_url_is_double_dot(only) {
+                segments.push(only);
+            } else {
+                segments.push("");
+            }
+        }
     } else {
-        &parts[..]
-    };
-    for (index, part) in parts.iter().enumerate() {
-        let last = index + 1 == parts.len();
-        let lower = part.to_ascii_lowercase();
-        if matches!(lower.as_str(), ".." | ".%2e" | "%2e." | "%2e%2e") {
-            segments.pop();
-            if last {
-                segments.push(String::new());
+        while let Some(part) = iter.next() {
+            let last = iter.peek().is_none();
+            if native_url_is_double_dot(part) {
+                segments.pop();
+                if last {
+                    segments.push("");
+                }
+            } else if native_url_is_single_dot(part) {
+                if last {
+                    segments.push("");
+                }
+            } else {
+                segments.push(part);
             }
-        } else if matches!(lower.as_str(), "." | "%2e") {
-            if last {
-                segments.push(String::new());
-            }
-        } else {
-            let mut segment = String::new();
-            native_url_encode(&mut segment, part, |b| {
-                b < 0x21
-                    || b > 0x7e
-                    || matches!(
-                        b,
-                        b'"' | b'#' | b'<' | b'>' | b'?' | b'^' | b'`' | b'{' | b'}'
-                    )
-            });
-            segments.push(segment);
         }
     }
     if segments.is_empty() {
-        return "/".into();
+        output.push('/');
+        return;
     }
-    format!("/{}", segments.join("/"))
+    for segment in segments {
+        output.push('/');
+        native_url_encode(output, segment, native_url_path_needs_encode);
+    }
 }
 
 #[cfg(test)]

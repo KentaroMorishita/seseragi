@@ -26,6 +26,7 @@ export type BytesSliceError = {
 
 const asByte = (value: number): Byte => value as Byte
 const asBytes = (value: Uint8Array): Bytes => value as Bytes
+const EMPTY_BYTES: Bytes = /* @__PURE__ */ asBytes(new Uint8Array(0))
 
 export const ByteOutOfRange = (value: number): ByteError => ({
   tag: "ByteOutOfRange",
@@ -49,7 +50,7 @@ export function toInt(value: Byte): number {
 }
 
 export function empty(_unit: Unit): Bytes {
-  return asBytes(new Uint8Array())
+  return EMPTY_BYTES
 }
 
 export function singleton(value: Byte): Bytes {
@@ -57,7 +58,7 @@ export function singleton(value: Byte): Bytes {
 }
 
 export function fromArray(values: ReadonlyArray<Byte>): Bytes {
-  return asBytes(Uint8Array.from(values))
+  return asBytes(new Uint8Array(values))
 }
 
 export function fromInts(
@@ -75,11 +76,21 @@ export function fromInts(
 }
 
 export function toArray(values: Bytes): ReadonlyArray<Byte> {
-  return Array.from(values, asByte)
+  const count = values.length
+  const result = new Array<Byte>(count)
+  for (let index = 0; index < count; index += 1) {
+    result[index] = values[index] as Byte
+  }
+  return result
 }
 
 export function toInts(values: Bytes): ReadonlyArray<number> {
-  return Array.from(values)
+  const count = values.length
+  const result = new Array<number>(count)
+  for (let index = 0; index < count; index += 1) {
+    result[index] = values[index] as number
+  }
+  return result
 }
 
 export function length(values: Bytes): number {
@@ -112,6 +123,8 @@ export function copy(values: Bytes): Bytes {
 }
 
 export function append(suffix: Bytes, values: Bytes): Bytes {
+  if (values.length === 0) return suffix
+  if (suffix.length === 0) return values
   const result = new Uint8Array(values.length + suffix.length)
   result.set(values, 0)
   result.set(suffix, values.length)
@@ -119,6 +132,8 @@ export function append(suffix: Bytes, values: Bytes): Bytes {
 }
 
 export function concat(values: ReadonlyArray<Bytes>): Bytes {
+  if (values.length === 0) return EMPTY_BYTES
+  if (values.length === 1) return values[0] as Bytes
   let resultLength = 0
   for (const value of values) resultLength += value.length
   const result = new Uint8Array(resultLength)

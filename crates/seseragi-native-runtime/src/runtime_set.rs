@@ -81,13 +81,19 @@ pub fn native_set_operation(name: &str, dictionaries: Vec<V>, mut arguments: Vec
         let contains = |key: &V| native_map_contains_key(right_map, &dictionaries, key);
         if name == "std/set::isSubsetOf" {
             let source = native_map_value(&values);
+            let source_size = native_map_index_size(&source.order);
+            if source_size == 0 {
+                return V::Bool(true);
+            }
+            if source_size > native_map_index_size(&right_map.order)
+                && native_map_has_primitive_dicts(&dictionaries)
+            {
+                return V::Bool(false);
+            }
             let mut id = source.first;
             let mut visited = 0;
             while let Some(current) = id {
-                assert!(
-                    visited < native_map_index_size(&source.order),
-                    "Rust ABI: cyclic Set order"
-                );
+                assert!(visited < source_size, "Rust ABI: cyclic Set order");
                 visited += 1;
                 let entry = native_map_entry(source, current);
                 if !contains(&entry.key) {
@@ -622,6 +628,65 @@ mod set_tests {
             "0"
         );
         drop((d, removed));
+        clear_dictionaries();
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn is_subset_of_short_circuits_empty_and_larger_sets_and_map_values_handles_reused_ids() {
+        clear_dictionaries();
+        let d = vec![
+            native_operator_dictionary("std/int::Eq"),
+            native_hash_dictionary("std/int::Hash"),
+        ];
+        let empty = native_set_operation("std/set::empty", vec![], vec![V::Unit]);
+        let small =
+            native_set_operation("std/set::insert", d.clone(), vec![V::Int(1), empty.clone()]);
+        let large =
+            native_set_operation("std/set::insert", d.clone(), vec![V::Int(2), small.clone()]);
+        assert!(native_set_operation(
+            "std/set::isSubsetOf",
+            d.clone(),
+            vec![small.clone(), empty.clone()]
+        )
+        .boolean());
+        assert!(!native_set_operation(
+            "std/set::isSubsetOf",
+            d.clone(),
+            vec![small.clone(), large.clone()]
+        )
+        .boolean());
+        assert!(native_set_operation(
+            "std/set::isSubsetOf",
+            d.clone(),
+            vec![large.clone(), small.clone()]
+        )
+        .boolean());
+
+        // Remove middle key and re-insert so internal order IDs are not monotonic in insertion order.
+        let mut m = native_map_operation("std/map::empty", vec![], vec![V::Unit]);
+        for (k, v) in [(1, 10), (2, 20), (3, 30)] {
+            m = native_map_operation("std/map::insert", d.clone(), vec![V::Int(k), V::Int(v), m]);
+        }
+        m = native_map_operation("std/map::remove", d.clone(), vec![V::Int(1), m]);
+        m = native_map_operation("std/map::insert", d.clone(), vec![V::Int(4), V::Int(40), m]);
+        let mapped = native_map_operation(
+            "std/map::mapValues",
+            vec![],
+            vec![
+                V::fun(vec![], |_, v| {
+                    let V::Int(n) = v else { panic!() };
+                    V::Int(n + 1)
+                }),
+                m,
+            ],
+        );
+        assert_eq!(
+            native_map_operation("std/map::entries", vec![], vec![mapped.clone()]).render(),
+            "[(2, 21), (3, 31), (4, 41)]"
+        );
+        drop((d, empty, small, large, mapped));
         clear_dictionaries();
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);

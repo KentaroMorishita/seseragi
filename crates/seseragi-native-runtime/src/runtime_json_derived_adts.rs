@@ -32,18 +32,21 @@ fn native_json_derived_adt_encode(captures: &[V], value: V) -> V {
 }
 fn native_json_derived_adt_decode(captures: &[V], value: V) -> V {
     let _frame = NativeJsonCodecFrame::enter();
-    let decoded_tag = native_json_field_decoder(
-        &[
-            V::text("tag"),
-            native_json_codec_dictionary("String", false).field("decodeJson"),
-        ],
-        value.clone(),
-        false,
-    );
-    if decoded_tag.tagged("std/prelude::Left") {
-        return decoded_tag;
+    if !value.tagged("std/json::JsonObject") {
+        return native_json_decode_error("std/json::ExpectedJsonType", "object");
     }
-    let V::Text(tag) = decoded_tag.payload() else {
+    let object = value.payload();
+    let map = native_map_value(&object);
+    let Some(tag_value) = native_json_field_value_in_map(map, "tag") else {
+        return native_json_decode_error("std/json::MissingJsonField", "tag");
+    };
+    if !tag_value.tagged("std/json::JsonString") {
+        return native_json_prepend_path(
+            V::adt("std/json::JsonField", V::text("tag")),
+            native_json_decode_error("std/json::ExpectedJsonType", "JsonString"),
+        );
+    }
+    let V::Text(tag) = tag_value.payload() else {
         unreachable!()
     };
     let V::Array(cases) = &captures[0] else {
@@ -61,26 +64,43 @@ fn native_json_derived_adt_decode(captures: &[V], value: V) -> V {
     };
     let (_, constructor, thunk) = native_json_adt_case(case);
     let payload = !matches!(thunk, V::Unit);
-    let object = value.payload();
-    let map = native_map_value(&object);
-    let mut id = map.first;
-    while let Some(current) = id {
-        let entry = native_map_entry(map, current);
-        let V::Text(name) = &entry.key else {
-            unreachable!()
-        };
-        if name.get() != "tag" && !(payload && name.get() == "value") {
-            return native_json_decode_error("std/json::UnknownJsonField", name.get());
-        }
-        id = entry.next;
-    }
+    let map_size = native_map_index_size(&map.order);
     if !payload {
+        if map_size != 1 {
+            let mut id = map.first;
+            while let Some(current) = id {
+                let entry = native_map_entry(map, current);
+                let V::Text(name) = &entry.key else {
+                    unreachable!()
+                };
+                if name.get() != "tag" {
+                    return native_json_decode_error("std/json::UnknownJsonField", name.get());
+                }
+                id = entry.next;
+            }
+        }
         return native_right(V::adt(constructor, V::Unit));
     }
-    let Some(value) = native_json_field_value(&value, "value") else {
+    let field_value = native_json_field_value_in_map(map, "value").cloned();
+    if field_value.is_none() || map_size != 2 {
+        let mut id = map.first;
+        while let Some(current) = id {
+            let entry = native_map_entry(map, current);
+            let V::Text(name) = &entry.key else {
+                unreachable!()
+            };
+            if name.get() != "tag" && name.get() != "value" {
+                return native_json_decode_error("std/json::UnknownJsonField", name.get());
+            }
+            id = entry.next;
+        }
+    }
+    let Some(field_value) = field_value else {
         return native_json_decode_error("std/json::MissingJsonField", "value");
     };
-    let decoded = thunk.apply(V::Unit).field("decodeJson").apply(value);
+    drop(object);
+    drop(value);
+    let decoded = thunk.apply(V::Unit).field("decodeJson").apply(field_value);
     if decoded.tagged("std/prelude::Left") {
         native_json_prepend_path(V::adt("std/json::JsonField", V::text("value")), decoded)
     } else {

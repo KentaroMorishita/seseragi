@@ -119,7 +119,10 @@ export function divide(
   }
   assertInt(left, source)
   assertInt(right, source)
-  return Number(BigInt(left) / BigInt(right))
+  // IEEE 754 `%` is exact for all safe integers, so `(left - rem) / right` is an
+  // exact integer quotient without BigInt allocation.
+  const quotient = (left - (left % right)) / right
+  return quotient === 0 ? 0 : quotient
 }
 
 export function remainder(
@@ -135,7 +138,8 @@ export function remainder(
   }
   assertInt(left, source)
   assertInt(right, source)
-  return Number(BigInt(left) % BigInt(right))
+  const rem = left % right
+  return rem === 0 ? 0 : rem
 }
 
 export function power(
@@ -195,9 +199,6 @@ export const IntPowerOverflow: IntPowerError = /* @__PURE__ */ Object.freeze({
   tag: "IntPowerOverflow",
 })
 
-const MIN_INT_BIGINT = BigInt(MIN_INT)
-const MAX_INT_BIGINT = BigInt(MAX_INT)
-
 export function minValue(_unit: Unit): number {
   return MIN_INT
 }
@@ -230,27 +231,38 @@ export function formatRadix(
 }
 
 export function checkedAdd(right: number, left: number): Maybe<number> {
-  return checkedExact(BigInt(left) + BigInt(right))
+  const sum = left + right
+  return Number.isSafeInteger(sum) ? Just(sum === 0 ? 0 : sum) : Nothing
 }
 
 export function checkedSubtract(right: number, left: number): Maybe<number> {
-  return checkedExact(BigInt(left) - BigInt(right))
+  const diff = left - right
+  return Number.isSafeInteger(diff) ? Just(diff === 0 ? 0 : diff) : Nothing
 }
 
 export function checkedMultiply(right: number, left: number): Maybe<number> {
-  return checkedExact(BigInt(left) * BigInt(right))
+  const product = left * right
+  return Number.isSafeInteger(product)
+    ? Just(product === 0 ? 0 : product)
+    : Nothing
 }
 
 export function saturatingAdd(right: number, left: number): number {
-  return saturate(BigInt(left) + BigInt(right))
+  const sum = left + right
+  if (Number.isSafeInteger(sum)) return sum === 0 ? 0 : sum
+  return sum < 0 ? MIN_INT : MAX_INT
 }
 
 export function saturatingSubtract(right: number, left: number): number {
-  return saturate(BigInt(left) - BigInt(right))
+  const diff = left - right
+  if (Number.isSafeInteger(diff)) return diff === 0 ? 0 : diff
+  return diff < 0 ? MIN_INT : MAX_INT
 }
 
 export function saturatingMultiply(right: number, left: number): number {
-  return saturate(BigInt(left) * BigInt(right))
+  const product = left * right
+  if (Number.isSafeInteger(product)) return product === 0 ? 0 : product
+  return product < 0 ? MIN_INT : MAX_INT
 }
 
 export function checkedDivide(
@@ -260,7 +272,8 @@ export function checkedDivide(
   if (divisor === 0) return Left(IntDivisionByZero)
   assertInt(divisor)
   assertInt(dividend)
-  return Right(Number(BigInt(dividend) / BigInt(divisor)))
+  const quotient = (dividend - (dividend % divisor)) / divisor
+  return Right(quotient === 0 ? 0 : quotient)
 }
 
 export function checkedRemainder(
@@ -270,7 +283,8 @@ export function checkedRemainder(
   if (divisor === 0) return Left(IntDivisionByZero)
   assertInt(divisor)
   assertInt(dividend)
-  return Right(Number(BigInt(dividend) % BigInt(divisor)))
+  const rem = dividend % divisor
+  return Right(rem === 0 ? 0 : rem)
 }
 
 export function checkedPower(
@@ -329,33 +343,40 @@ function parseInteger(
   canonicalDecimal: boolean
 ): Either<IntParseError, number> {
   if (!validRadix(radix)) return Left(InvalidIntRadix(radix))
-  if (text.length === 0) return Left(EmptyInt)
+  const length = text.length
+  if (length === 0) return Left(EmptyInt)
   let index = 0
   let negative = false
-  if (text[0] === "+" || text[0] === "-") {
-    negative = text[0] === "-"
+  const first = text.charCodeAt(0)
+  if (first === 43 || first === 45) {
+    negative = first === 45
     index = 1
   }
-  if (index === text.length) {
-    return Left(InvalidIntDigit({ offset: utf8Offset(text, index), radix }))
+  // Every character validated before a syntax error is ASCII, so UTF-8 byte
+  // offset equals the UTF-16 code-unit index.
+  if (index === length) {
+    return Left(InvalidIntDigit({ offset: index, radix }))
   }
-  if (canonicalDecimal && text[index] === "0" && index + 1 < text.length) {
-    return Left(InvalidIntDigit({ offset: utf8Offset(text, index + 1), radix }))
+  if (canonicalDecimal && text.charCodeAt(index) === 48 && index + 1 < length) {
+    return Left(InvalidIntDigit({ offset: index + 1, radix }))
   }
-  let result = 0n
-  const radixBigInt = BigInt(radix)
-  for (; index < text.length; index += 1) {
+  const maxLastDigit = MAX_INT % radix
+  const maxBeforeMul = (MAX_INT - maxLastDigit) / radix
+  let result = 0
+  for (; index < length; index += 1) {
     const digit = digitValue(text.charCodeAt(index))
     if (digit < 0 || digit >= radix) {
-      return Left(InvalidIntDigit({ offset: utf8Offset(text, index), radix }))
+      return Left(InvalidIntDigit({ offset: index, radix }))
     }
-    result = result * radixBigInt + BigInt(digit)
-    const signed = negative ? -result : result
-    if (signed < MIN_INT_BIGINT || signed > MAX_INT_BIGINT) {
+    if (
+      result > maxBeforeMul ||
+      (result === maxBeforeMul && digit > maxLastDigit)
+    ) {
       return Left(IntOutsideRange)
     }
+    result = result * radix + digit
   }
-  return Right(Number(negative ? -result : result))
+  return Right(negative && result !== 0 ? -result : result)
 }
 
 function validRadix(radix: number): boolean {
@@ -385,40 +406,25 @@ function digitValue(code: number): number {
   return -1
 }
 
-function utf8Offset(text: string, index: number): number {
-  return new TextEncoder().encode(text.slice(0, index)).length
-}
-
-function checkedExact(value: bigint): Maybe<number> {
-  return value < MIN_INT_BIGINT || value > MAX_INT_BIGINT
-    ? Nothing
-    : Just(Number(value))
-}
-
-function saturate(value: bigint): number {
-  if (value < MIN_INT_BIGINT) return MIN_INT
-  if (value > MAX_INT_BIGINT) return MAX_INT
-  return Number(value)
-}
-
 function boundedPower(base: number, exponent: number): number | undefined {
   if (exponent === 0) return 1
   if (base === 0) return 0
   if (base === 1) return 1
   if (base === -1) return exponent % 2 === 0 ? 1 : -1
-  let result = 1n
-  let factor = BigInt(base)
-  let remaining = BigInt(exponent)
-  while (remaining > 0n) {
-    if ((remaining & 1n) === 1n) {
+  if (exponent >= 53) return undefined
+  let result = 1
+  let factor = base
+  let remaining = exponent
+  while (remaining > 0) {
+    if ((remaining & 1) === 1) {
       result *= factor
-      if (result < MIN_INT_BIGINT || result > MAX_INT_BIGINT) return undefined
+      if (!Number.isSafeInteger(result)) return undefined
     }
-    remaining >>= 1n
-    if (remaining > 0n) {
+    remaining >>>= 1
+    if (remaining > 0) {
       factor *= factor
-      if (factor < MIN_INT_BIGINT || factor > MAX_INT_BIGINT) return undefined
+      if (!Number.isSafeInteger(factor)) return undefined
     }
   }
-  return Number(result)
+  return result === 0 ? 0 : result
 }

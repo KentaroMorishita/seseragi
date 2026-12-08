@@ -33,17 +33,51 @@ fn native_json_prepend_path(segment: V, failure: V) -> V {
         ("kind".into(), error.field("kind")),
     ]))))
 }
+fn native_json_field_value_in_map<'a>(map: &'a NativeMap, name: &str) -> Option<&'a V> {
+    let hash = u64::from(native_mix_hash(native_hash_str(name), map.seed));
+    match native_map_index_get(&map.buckets, hash)? {
+        V::Int(id) => {
+            let entry = native_map_entry(map, *id as u64);
+            let V::Text(key) = &entry.key else {
+                panic!("Rust ABI: JSON field name")
+            };
+            (key.get() == name).then_some(&entry.value)
+        }
+        V::Array(ids) => {
+            for id in ids.get() {
+                let V::Int(id) = id else {
+                    panic!("Rust ABI: Map bucket")
+                };
+                let entry = native_map_entry(map, *id as u64);
+                let V::Text(key) = &entry.key else {
+                    panic!("Rust ABI: JSON field name")
+                };
+                if key.get() == name {
+                    return Some(&entry.value);
+                }
+            }
+            None
+        }
+        _ => panic!("Rust ABI: Map bucket"),
+    }
+}
 fn native_json_field_value(value: &V, name: &str) -> Option<V> {
     let payload = value.payload();
     let map = native_map_value(&payload);
+    native_json_field_value_in_map(map, name).cloned()
+}
+fn native_json_find_unknown_field<'a>(
+    map: &'a NativeMap,
+    expected: &std::collections::BTreeSet<&str>,
+) -> Option<&'a str> {
     let mut id = map.first;
     while let Some(current) = id {
         let entry = native_map_entry(map, current);
-        let V::Text(key) = &entry.key else {
-            panic!("Rust ABI: JSON field name")
+        let V::Text(name) = &entry.key else {
+            panic!("Rust ABI: JSON object field name")
         };
-        if key.get() == name {
-            return Some(entry.value.clone());
+        if !expected.contains(name.get().as_str()) {
+            return Some(name.get().as_str());
         }
         id = entry.next;
     }
@@ -144,41 +178,87 @@ fn native_json_decoder_run(name: &'static str, captures: &[V], value: V) -> V {
             let V::Array(fields) = &captures[0] else {
                 panic!("Rust ABI: JSON record fields")
             };
-            let expected = fields
-                .get()
-                .iter()
-                .map(|field| {
-                    let V::Text(name) = field.index(0) else {
-                        panic!("Rust ABI: JSON record field name")
-                    };
-                    name.get().clone()
-                })
-                .collect::<std::collections::BTreeSet<_>>();
+            let field_list = fields.get();
             let payload = value.payload();
             let map = native_map_value(&payload);
-            let mut id = map.first;
-            while let Some(current) = id {
-                let entry = native_map_entry(map, current);
-                let V::Text(name) = &entry.key else {
-                    panic!("Rust ABI: JSON object field name")
-                };
-                if !expected.contains(name.get()) {
-                    return native_json_decode_error("std/json::UnknownJsonField", name.get());
+            let map_size = native_map_index_size(&map.order);
+            let mut field_values: Vec<Option<V>> = Vec::with_capacity(field_list.len());
+            if field_list.len() <= 16 {
+                let mut present_unique = 0u64;
+                let mut seen_names: Vec<&str> = Vec::with_capacity(field_list.len());
+                for field in field_list {
+                    let V::Tuple(pair) = field else {
+                        panic!("Rust ABI: JSON record field")
+                    };
+                    let V::Text(name) = &pair.get()[0] else {
+                        panic!("Rust ABI: JSON record field name")
+                    };
+                    let name_str = name.get().as_str();
+                    let found = native_json_field_value_in_map(map, name_str).cloned();
+                    let is_dup = seen_names.contains(&name_str);
+                    if !is_dup {
+                        seen_names.push(name_str);
+                        if found.is_some() {
+                            present_unique += 1;
+                        }
+                    }
+                    field_values.push(found);
                 }
-                id = entry.next;
+                if present_unique != map_size {
+                    let expected: std::collections::BTreeSet<&str> =
+                        seen_names.into_iter().collect();
+                    if let Some(unknown) = native_json_find_unknown_field(map, &expected) {
+                        return native_json_decode_error("std/json::UnknownJsonField", unknown);
+                    }
+                }
+            } else {
+                let expected: std::collections::BTreeSet<&str> = field_list
+                    .iter()
+                    .map(|field| {
+                        let V::Tuple(pair) = field else {
+                            panic!("Rust ABI: JSON record field")
+                        };
+                        let V::Text(name) = &pair.get()[0] else {
+                            panic!("Rust ABI: JSON record field name")
+                        };
+                        name.get().as_str()
+                    })
+                    .collect();
+                if let Some(unknown) = native_json_find_unknown_field(map, &expected) {
+                    return native_json_decode_error("std/json::UnknownJsonField", unknown);
+                }
+                for field in field_list {
+                    let V::Tuple(pair) = field else {
+                        panic!("Rust ABI: JSON record field")
+                    };
+                    let V::Text(name) = &pair.get()[0] else {
+                        panic!("Rust ABI: JSON record field name")
+                    };
+                    field_values.push(native_json_field_value_in_map(map, name.get()).cloned());
+                }
             }
-            let mut output = Vec::with_capacity(fields.get().len());
-            for field in fields.get() {
-                let name = field.index(0);
-                let decoded = native_json_field_decoder(
-                    &[name.clone(), field.index(1)],
-                    value.clone(),
-                    false,
-                );
+            drop(payload);
+            drop(value);
+            let mut output = Vec::with_capacity(field_list.len());
+            for (field, selected) in field_list.iter().zip(field_values) {
+                let V::Tuple(pair) = field else {
+                    panic!("Rust ABI: JSON record field")
+                };
+                let name = &pair.get()[0];
+                let V::Text(name_text) = name else {
+                    panic!("Rust ABI: JSON record field name")
+                };
+                let Some(selected) = selected else {
+                    return native_json_decode_error("std/json::MissingJsonField", name_text.get());
+                };
+                let decoded = pair.get()[1].apply(selected);
                 if decoded.tagged("std/prelude::Left") {
-                    return decoded;
+                    return native_json_prepend_path(
+                        V::adt("std/json::JsonField", name.clone()),
+                        decoded,
+                    );
                 }
-                output.push(V::Tuple(Shared::new(vec![name, decoded.payload()])));
+                output.push(V::Tuple(Shared::new(vec![name.clone(), decoded.payload()])));
             }
             native_right(V::Array(Shared::new(output)))
         }
@@ -474,5 +554,49 @@ mod json_decoder_tests {
         assert_eq!(JSON_DECODER_DEPTH.with(Cell::get), 0);
         drop(decoder);
         assert_eq!(int().apply(json("42")).payload().render(), "42");
+    }
+
+    #[test]
+    fn record_and_derived_adt_preserve_error_precedence_and_large_objects() {
+        let pair = |name: &str, decoder: V| V::Tuple(Shared::new(vec![V::text(name), decoder]));
+        let fields = V::Array(Shared::new(vec![pair("a", int()), pair("b", int())]));
+        // Invalid earlier field + missing later field without unknown fields reports field "a" error.
+        error(
+            &decode("std/json::record", vec![fields.clone()], r#"{"a":"bad"}"#),
+            "std/json::ExpectedJsonType",
+            "number",
+            &[("std/json::JsonField", "a")],
+        );
+        // Equal key count with an unknown field reports UnknownJsonField first.
+        error(
+            &decode("std/json::record", vec![fields], r#"{"a":"bad","extra":1}"#),
+            "std/json::UnknownJsonField",
+            "extra",
+            &[],
+        );
+
+        // Large (>16 fields) JSON object round-trips order, O(1) field lookup, and stringify.
+        let mut large = String::from("{");
+        for i in 0..24 {
+            if i > 0 {
+                large.push(',');
+            }
+            large.push_str(&format!("\"k{i}\":{i}"));
+        }
+        large.push('}');
+        let parsed = json(&large);
+        assert_eq!(native_json_stringify(parsed.clone()), large);
+        for i in 0..24 {
+            let key = format!("k{i}");
+            let got = native_json_field_value(&parsed, &key).expect("field present");
+            assert_eq!(native_json_stringify(got), i.to_string());
+        }
+        assert!(native_json_field_value(&parsed, "missing").is_none());
+
+        // Duplicate field detection still works across the 16-entry promotion threshold.
+        let dup_large = format!("{},\"k0\":99}}", &large[..large.len() - 1]);
+        let dup = native_json_parse(&dup_large);
+        assert!(dup.tagged("std/prelude::Left"));
+        assert!(dup.payload().tagged("std/json::DuplicateJsonField"));
     }
 }

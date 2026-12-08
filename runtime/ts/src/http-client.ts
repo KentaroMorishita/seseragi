@@ -269,7 +269,34 @@ export function shouldDecodeHttpClientResponse(attachment: unknown): boolean {
   )
 }
 
-const tokenPattern = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+const TOKEN_CHAR_TABLE = /* @__PURE__ */ (() => {
+  const table = new Uint8Array(128)
+  const chars =
+    "!#$%&'*+-.^_`|~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+  for (let index = 0; index < chars.length; index += 1) {
+    table[chars.charCodeAt(index)] = 1
+  }
+  return table
+})()
+
+function isHttpToken(text: string): boolean {
+  const length = text.length
+  if (length === 0) return false
+  for (let index = 0; index < length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code >= 128 || TOKEN_CHAR_TABLE[code] === 0) return false
+  }
+  return true
+}
+
+function isAsciiHexDigit(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) ||
+    (code >= 0x41 && code <= 0x46) ||
+    (code >= 0x61 && code <= 0x66)
+  )
+}
+
 const managedHeaders = new Set([
   "connection",
   "proxy-connection",
@@ -333,9 +360,19 @@ export const HttpClientUnavailable: HttpClientUnavailable =
   })
 
 export function customMethod(text: string): Either<HttpBuildError, Method> {
-  return tokenPattern.test(text) && text === text.toUpperCase()
-    ? Right(method(text))
-    : Left(InvalidHttpMethod(text))
+  const length = text.length
+  if (length === 0) return Left(InvalidHttpMethod(text))
+  for (let index = 0; index < length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (
+      code >= 128 ||
+      TOKEN_CHAR_TABLE[code] === 0 ||
+      (code >= 0x61 && code <= 0x7a)
+    ) {
+      return Left(InvalidHttpMethod(text))
+    }
+  }
+  return Right(method(text))
 }
 
 export function methodText(value: Method): string {
@@ -373,13 +410,17 @@ export function isServerError(value: Status): boolean {
 }
 
 export function parseUrl(text: string): Either<HttpBuildError, HttpUrl> {
-  for (let offset = 0; offset < text.length; offset += 1) {
-    if (text.charCodeAt(offset) > 127) {
+  const length = text.length
+  for (let offset = 0; offset < length; offset += 1) {
+    const code = text.charCodeAt(offset)
+    if (code > 127) {
       return Left(InvalidHttpUrl({ offset }))
     }
     if (
-      text[offset] === "%" &&
-      !/^[0-9A-Fa-f]{2}$/.test(text.slice(offset + 1, offset + 3))
+      code === 0x25 &&
+      (offset + 2 >= length ||
+        !isAsciiHexDigit(text.charCodeAt(offset + 1)) ||
+        !isAsciiHexDigit(text.charCodeAt(offset + 2)))
     ) {
       return Left(InvalidHttpUrl({ offset }))
     }
@@ -409,14 +450,14 @@ export function appendHeader(
   value: string,
   headers: Headers
 ): Either<HttpBuildError, Headers> {
-  const validation = validateHeader(name, value)
-  if (validation !== undefined) return Left(validation)
-  return Right(
-    freezeHeaders([
-      ...headers,
-      Object.freeze({ name: name.toLowerCase(), value }),
-    ])
-  )
+  const validated = validateHeaderNameAndValue(name, value)
+  if (typeof validated !== "string") return Left(validated)
+  const next = new Array<HttpClientHeader>(headers.length + 1)
+  for (let index = 0; index < headers.length; index += 1) {
+    next[index] = headers[index]!
+  }
+  next[headers.length] = Object.freeze({ name: validated, value })
+  return Right(Object.freeze(next) as Headers)
 }
 
 export function setHeader(
@@ -424,34 +465,62 @@ export function setHeader(
   value: string,
   headers: Headers
 ): Either<HttpBuildError, Headers> {
-  const validation = validateHeader(name, value)
-  if (validation !== undefined) return Left(validation)
-  const normalized = name.toLowerCase()
-  const first = headers.findIndex((entry) => entry.name === normalized)
-  const retained = headers.filter((entry) => entry.name !== normalized)
-  retained.splice(
-    first < 0 ? retained.length : first,
-    0,
-    Object.freeze({ name: normalized, value })
-  )
-  return Right(freezeHeaders(retained))
+  const validated = validateHeaderNameAndValue(name, value)
+  if (typeof validated !== "string") return Left(validated)
+  const entry = Object.freeze({ name: validated, value })
+  const next: HttpClientHeader[] = []
+  let replaced = false
+  for (let index = 0; index < headers.length; index += 1) {
+    const current = headers[index]!
+    if (current.name === validated) {
+      if (!replaced) {
+        next.push(entry)
+        replaced = true
+      }
+    } else {
+      next.push(current)
+    }
+  }
+  if (!replaced) next.push(entry)
+  return Right(Object.freeze(next) as Headers)
 }
 
 export function removeHeader(name: string, headers: Headers): Headers {
+  if (headers.length === 0) return headers
   const normalized = name.toLowerCase()
-  return freezeHeaders(headers.filter((entry) => entry.name !== normalized))
+  let firstMatch = -1
+  for (let index = 0; index < headers.length; index += 1) {
+    if (headers[index]!.name === normalized) {
+      firstMatch = index
+      break
+    }
+  }
+  if (firstMatch < 0) return headers
+  const next: HttpClientHeader[] = new Array(firstMatch)
+  for (let index = 0; index < firstMatch; index += 1) {
+    next[index] = headers[index]!
+  }
+  for (let index = firstMatch + 1; index < headers.length; index += 1) {
+    const current = headers[index]!
+    if (current.name !== normalized) next.push(current)
+  }
+  return Object.freeze(next) as Headers
 }
+
+const EMPTY_STRINGS: ReadonlyArray<string> = /* @__PURE__ */ Object.freeze([])
 
 export function headerValues(
   name: string,
   headers: Headers
 ): ReadonlyArray<string> {
+  if (headers.length === 0) return EMPTY_STRINGS
   const normalized = name.toLowerCase()
-  return Object.freeze(
-    headers
-      .filter((entry) => entry.name === normalized)
-      .map((entry) => entry.value)
-  )
+  const values: string[] = []
+  for (let index = 0; index < headers.length; index += 1) {
+    const entry = headers[index]!
+    if (entry.name === normalized) values.push(entry.value)
+  }
+  return values.length === 0 ? EMPTY_STRINGS : Object.freeze(values)
 }
 
 export function headerEntries(
@@ -936,24 +1005,26 @@ function freezeHeaders(entries: ReadonlyArray<HttpClientHeader>): Headers {
   ) as Headers
 }
 
-function validateHeader(
+function validateHeaderNameAndValue(
   name: string,
   value: string
-): HttpBuildError | undefined {
-  if (!tokenPattern.test(name)) return InvalidHeaderName(name)
+): string | HttpBuildError {
+  if (!isHttpToken(name)) return InvalidHeaderName(name)
   const normalized = name.toLowerCase()
-  if (managedHeaders.has(normalized) || normalized.startsWith(":")) {
+  if (managedHeaders.has(normalized) || normalized.charCodeAt(0) === 0x3a) {
     return ManagedHttpHeader(normalized)
   }
-  const offset = [...value].findIndex((character) => {
-    const point = character.codePointAt(0)!
-    return point === 0 || point === 10 || point === 13 || point > 255
-  })
-  return offset < 0
-    ? undefined
-    : InvalidHeaderValue({ name: normalized, offset })
+  const length = value.length
+  for (let offset = 0; offset < length; offset += 1) {
+    const code = value.charCodeAt(offset)
+    if (code === 0 || code === 10 || code === 13 || code > 255) {
+      return InvalidHeaderValue({ name: normalized, offset })
+    }
+  }
+  return normalized
 }
 
 function uppercasePercentEscapes(value: string): string {
+  if (value.indexOf("%") < 0) return value
   return value.replace(/%[0-9a-f]{2}/gi, (sequence) => sequence.toUpperCase())
 }

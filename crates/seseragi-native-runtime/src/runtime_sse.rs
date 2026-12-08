@@ -11,13 +11,26 @@ const NATIVE_SSE_MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 fn native_sse_event(data: V, name: V, id: V, retry: V) -> V {
     V::adt(
         NATIVE_SSE_EVENT,
-        native_http_record(vec![
-            ("data", data),
-            ("event", name),
-            ("id", id),
-            ("retryMillis", retry),
-        ]),
+        V::Record(Shared::new(BTreeMap::from([
+            ("data".to_owned(), data),
+            ("event".to_owned(), name),
+            ("id".to_owned(), id),
+            ("retryMillis".to_owned(), retry),
+        ]))),
     )
+}
+
+fn native_sse_record_field<'a>(record: &'a BTreeMap<String, V>, field: &str) -> &'a V {
+    record
+        .get(field)
+        .unwrap_or_else(|| panic!("Rust ABI: missing record field {field}"))
+}
+
+fn native_sse_maybe_ref(value: &V) -> Option<&V> {
+    let V::Adt(adt) = value else {
+        return None;
+    };
+    (adt.get().0 == "std/prelude::Just").then_some(&adt.get().1)
 }
 
 fn native_sse_event_field(event: &V, field: &str) -> V {
@@ -25,7 +38,7 @@ fn native_sse_event_field(event: &V, field: &str) -> V {
 }
 
 fn native_sse_line_break(text: &str) -> bool {
-    text.contains('\r') || text.contains('\n')
+    text.as_bytes().iter().any(|&b| b == b'\r' || b == b'\n')
 }
 
 fn native_sse_error(tag: &'static str, payload: V) -> V {
@@ -34,8 +47,8 @@ fn native_sse_error(tag: &'static str, payload: V) -> V {
 
 // Rebuilds an event with one field replaced.
 fn native_sse_with(event: &V, field: &str, value: V) -> V {
-    let mut fields =
-        ["data", "event", "id", "retryMillis"].map(|name| native_sse_event_field(event, name));
+    let inner = native_http_inner(event, NATIVE_SSE_EVENT);
+    let mut fields = ["data", "event", "id", "retryMillis"].map(|name| inner.field(name));
     let index = match field {
         "event" => 1,
         "id" => 2,
@@ -46,26 +59,85 @@ fn native_sse_with(event: &V, field: &str, value: V) -> V {
     native_sse_event(data, name, id, retry)
 }
 
-fn native_sse_encode(event: &V) -> Vec<u8> {
-    let mut lines = Vec::new();
-    for (field, label) in [("event", "event"), ("id", "id"), ("retryMillis", "retry")] {
-        let value = native_sse_event_field(event, field);
-        if let Some(value) = native_sse_read_maybe(&value) {
-            let value = match value {
-                V::Int(value) => value.to_string(),
-                value => native_text(&value).to_owned(),
-            };
-            lines.push(format!("{label}: {value}"));
+fn native_sse_push_i64(out: &mut Vec<u8>, value: i64) {
+    let mut buf = [0u8; 20];
+    let mut n = value.unsigned_abs();
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
         }
     }
-    let data = native_sse_event_field(event, "data");
-    for line in native_sse_split_lines(native_text(&data)) {
-        lines.push(format!("data: {line}"));
+    if value < 0 {
+        i -= 1;
+        buf[i] = b'-';
     }
-    format!("{}\n\n", lines.join("\n")).into_bytes()
+    out.extend_from_slice(&buf[i..]);
+}
+
+fn native_sse_encode(event: &V) -> Vec<u8> {
+    let V::Record(fields) = native_http_inner(event, NATIVE_SSE_EVENT) else {
+        panic!("Rust ABI: expected Record")
+    };
+    let map = fields.get();
+    let event_name = native_sse_maybe_ref(native_sse_record_field(map, "event")).map(native_text);
+    let id = native_sse_maybe_ref(native_sse_record_field(map, "id")).map(native_text);
+    let retry = native_sse_maybe_ref(native_sse_record_field(map, "retryMillis"));
+    let data = native_text(native_sse_record_field(map, "data"));
+
+    let capacity = data.len()
+        + 8
+        + event_name.map_or(0, |s| s.len() + 8)
+        + id.map_or(0, |s| s.len() + 5)
+        + retry.map_or(0, |_| 24);
+    let mut out = Vec::with_capacity(capacity);
+
+    if let Some(name) = event_name {
+        out.extend_from_slice(b"event: ");
+        out.extend_from_slice(name.as_bytes());
+        out.push(b'\n');
+    }
+    if let Some(id) = id {
+        out.extend_from_slice(b"id: ");
+        out.extend_from_slice(id.as_bytes());
+        out.push(b'\n');
+    }
+    if let Some(retry) = retry {
+        out.extend_from_slice(b"retry: ");
+        match retry {
+            V::Int(value) => native_sse_push_i64(&mut out, *value),
+            value => out.extend_from_slice(native_text(value).as_bytes()),
+        }
+        out.push(b'\n');
+    }
+
+    let bytes = data.as_bytes();
+    let mut start = 0;
+    while let Some(offset) = bytes[start..]
+        .iter()
+        .position(|&b| b == b'\n' || b == b'\r')
+    {
+        let index = start + offset;
+        out.extend_from_slice(b"data: ");
+        out.extend_from_slice(&bytes[start..index]);
+        out.push(b'\n');
+        start = if bytes[index] == b'\r' && bytes.get(index + 1) == Some(&b'\n') {
+            index + 2
+        } else {
+            index + 1
+        };
+    }
+    out.extend_from_slice(b"data: ");
+    out.extend_from_slice(&bytes[start..]);
+    out.extend_from_slice(b"\n\n");
+    out
 }
 
 // Splits on CRLF, CR or LF, as `split(/\r\n|\r|\n/u)` does.
+#[cfg(test)]
 fn native_sse_split_lines(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let mut lines = Vec::new();
@@ -107,11 +179,12 @@ struct NativeSseParser {
     partial: Vec<u8>,
     // Whether the first character was decoded, and its BOM dropped.
     decoded: bool,
-    // Decoded text after the last line ending.
+    // Decoded UTF-8 text after the last line ending.
     text: Vec<u8>,
     // The bytes of the lines of the event being read.
     block: usize,
-    data: Vec<String>,
+    data: String,
+    has_data: bool,
     event: Option<String>,
     id: Option<String>,
     retry: Option<i64>,
@@ -121,19 +194,15 @@ struct NativeSseParser {
     trailers: bool,
 }
 
-fn native_sse_maybe_text(value: Option<&str>) -> V {
-    native_maybe(value.map(V::text))
+fn native_sse_maybe_owned_text(value: Option<String>) -> V {
+    native_maybe(value.map(|text| V::Text(Shared::new(text))))
 }
 
-fn native_sse_read_maybe(value: &V) -> Option<V> {
-    value.tagged("std/prelude::Just").then(|| value.payload())
-}
-
-fn native_sse_bytes(value: &V) -> Vec<u8> {
+fn native_sse_bytes_ref(value: &V) -> &[u8] {
     let V::Bytes(bytes) = value else {
         panic!("Rust ABI: expected Bytes")
     };
-    bytes.get().clone()
+    bytes.get()
 }
 
 fn native_sse_list(value: &V) -> Vec<V> {
@@ -145,49 +214,67 @@ fn native_sse_list(value: &V) -> Vec<V> {
 
 impl NativeSseParser {
     fn load(value: &V) -> Self {
+        let V::Record(fields) = value else {
+            panic!("Rust ABI: expected Record")
+        };
+        let map = fields.get();
         Self {
-            partial: native_sse_bytes(&value.field("partial")),
-            decoded: value.field("decoded").boolean(),
-            text: native_sse_bytes(&value.field("text")),
-            block: native_http_int(&value.field("block")) as usize,
-            data: native_sse_list(&value.field("data"))
-                .iter()
-                .map(|line| native_text(line).to_owned())
-                .collect(),
-            event: native_sse_read_maybe(&value.field("event")).map(|v| native_text(&v).to_owned()),
-            id: native_sse_read_maybe(&value.field("id")).map(|v| native_text(&v).to_owned()),
-            retry: native_sse_read_maybe(&value.field("retry")).map(|v| native_http_int(&v)),
-            recognized: value.field("recognized").boolean(),
+            partial: native_sse_bytes_ref(native_sse_record_field(map, "partial")).to_vec(),
+            decoded: native_sse_record_field(map, "decoded").boolean(),
+            text: native_sse_bytes_ref(native_sse_record_field(map, "text")).to_vec(),
+            block: native_http_int(native_sse_record_field(map, "block")) as usize,
+            data: native_text(native_sse_record_field(map, "data")).to_owned(),
+            has_data: native_sse_record_field(map, "has_data").boolean(),
+            event: native_sse_maybe_ref(native_sse_record_field(map, "event"))
+                .map(|v| native_text(v).to_owned()),
+            id: native_sse_maybe_ref(native_sse_record_field(map, "id"))
+                .map(|v| native_text(v).to_owned()),
+            retry: native_sse_maybe_ref(native_sse_record_field(map, "retry")).map(native_http_int),
+            recognized: native_sse_record_field(map, "recognized").boolean(),
             events: Default::default(),
-            started: value.field("started").boolean(),
-            trailers: value.field("trailers").boolean(),
+            started: native_sse_record_field(map, "started").boolean(),
+            trailers: native_sse_record_field(map, "trailers").boolean(),
         }
     }
 
     fn store(self) -> V {
-        native_http_record(vec![
-            ("partial", V::Bytes(Shared::new(self.partial))),
-            ("decoded", V::Bool(self.decoded)),
-            ("text", V::Bytes(Shared::new(self.text))),
-            ("block", V::Int(self.block as i64)),
-            (
-                "data",
-                V::Array(Shared::new(
-                    self.data.iter().map(|line| V::text(line)).collect(),
-                )),
-            ),
-            ("event", native_sse_maybe_text(self.event.as_deref())),
-            ("id", native_sse_maybe_text(self.id.as_deref())),
-            ("retry", native_maybe(self.retry.map(V::Int))),
-            ("recognized", V::Bool(self.recognized)),
-            ("started", V::Bool(self.started)),
-            ("trailers", V::Bool(self.trailers)),
-        ])
+        V::Record(Shared::new(BTreeMap::from([
+            ("partial".to_owned(), V::Bytes(Shared::new(self.partial))),
+            ("decoded".to_owned(), V::Bool(self.decoded)),
+            ("text".to_owned(), V::Bytes(Shared::new(self.text))),
+            ("block".to_owned(), V::Int(self.block as i64)),
+            ("data".to_owned(), V::Text(Shared::new(self.data))),
+            ("has_data".to_owned(), V::Bool(self.has_data)),
+            ("event".to_owned(), native_sse_maybe_owned_text(self.event)),
+            ("id".to_owned(), native_sse_maybe_owned_text(self.id)),
+            ("retry".to_owned(), native_maybe(self.retry.map(V::Int))),
+            ("recognized".to_owned(), V::Bool(self.recognized)),
+            ("started".to_owned(), V::Bool(self.started)),
+            ("trailers".to_owned(), V::Bool(self.trailers)),
+        ])))
     }
 
     // Decodes a chunk as a streaming fatal TextDecoder does: an invalid
     // sequence fails the whole chunk, and an incomplete one waits.
     fn push(&mut self, limit: u64, chunk: &[u8]) -> Result<(), V> {
+        if self.partial.is_empty() {
+            let (valid_str, tail) = match std::str::from_utf8(chunk) {
+                Ok(text) => (text, &chunk[chunk.len()..]),
+                Err(error) if error.error_len().is_none() => {
+                    let valid = error.valid_up_to();
+                    (
+                        std::str::from_utf8(&chunk[..valid]).expect("valid UTF-8 prefix"),
+                        &chunk[valid..],
+                    )
+                }
+                Err(_) => return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit)),
+            };
+            if !tail.is_empty() {
+                self.partial.extend_from_slice(tail);
+            }
+            return self.push_decoded(limit, valid_str);
+        }
+
         let mut bytes = std::mem::take(&mut self.partial);
         bytes.extend_from_slice(chunk);
         let valid = match std::str::from_utf8(&bytes) {
@@ -195,9 +282,37 @@ impl NativeSseParser {
             Err(error) if error.error_len().is_none() => error.valid_up_to(),
             Err(_) => return Err(native_sse_error("std/sse::SseInvalidUtf8", V::Unit)),
         };
-        self.partial = bytes.split_off(valid);
-        self.append(&bytes);
-        self.drain(limit, false)
+        if valid < bytes.len() {
+            self.partial.extend_from_slice(&bytes[valid..]);
+        }
+        let valid_str = std::str::from_utf8(&bytes[..valid]).expect("valid UTF-8 prefix");
+        self.push_decoded(limit, valid_str)
+    }
+
+    fn push_decoded(&mut self, limit: u64, mut decoded: &str) -> Result<(), V> {
+        if !self.decoded && !decoded.is_empty() {
+            self.decoded = true;
+            decoded = decoded.strip_prefix('\u{feff}').unwrap_or(decoded);
+        }
+        if self.text.is_empty() {
+            match self.drain_str(limit, decoded, false) {
+                Ok(consumed) => {
+                    if consumed < decoded.len() {
+                        self.text.extend_from_slice(&decoded.as_bytes()[consumed..]);
+                    }
+                    Ok(())
+                }
+                Err((consumed, error)) => {
+                    if consumed < decoded.len() {
+                        self.text.extend_from_slice(&decoded.as_bytes()[consumed..]);
+                    }
+                    Err(error)
+                }
+            }
+        } else {
+            self.text.extend_from_slice(decoded.as_bytes());
+            self.drain(limit, false)
+        }
     }
 
     fn finish(&mut self, limit: u64) -> Result<(), V> {
@@ -208,94 +323,129 @@ impl NativeSseParser {
         self.drain(limit, true)
     }
 
-    fn append(&mut self, decoded: &[u8]) {
-        let mut decoded = decoded;
-        if !self.decoded && !decoded.is_empty() {
-            self.decoded = true;
-            decoded = decoded
-                .strip_prefix("\u{feff}".as_bytes())
-                .unwrap_or(decoded);
+    fn drain(&mut self, limit: u64, end: bool) -> Result<(), V> {
+        let mut text = std::mem::take(&mut self.text);
+        let result = {
+            let input = std::str::from_utf8(&text).expect("decoded SSE text is UTF-8");
+            self.drain_str(limit, input, end)
+        };
+        match result {
+            Ok(consumed) => {
+                if end {
+                    text.clear();
+                } else if consumed > 0 {
+                    text.drain(..consumed);
+                }
+                self.text = text;
+                Ok(())
+            }
+            Err((consumed, error)) => {
+                if consumed > 0 {
+                    text.drain(..consumed);
+                }
+                self.text = text;
+                Err(error)
+            }
         }
-        self.text.extend_from_slice(decoded);
     }
 
-    fn drain(&mut self, limit: u64, end: bool) -> Result<(), V> {
+    fn drain_str(&mut self, limit: u64, input: &str, end: bool) -> Result<usize, (usize, V)> {
         let too_large = || native_sse_error("std/sse::SseEventTooLarge", V::Int(limit as i64));
+        let bytes = input.as_bytes();
         let mut start = 0;
         loop {
-            let rest = &self.text[start..];
-            let ending = rest.iter().position(|b| matches!(b, b'\n' | b'\r'));
-            let ending = match ending {
-                Some(index) if rest[index] == b'\r' && index + 1 >= rest.len() && !end => None,
-                Some(index) if rest[index] == b'\r' && rest.get(index + 1) == Some(&b'\n') => {
-                    Some((index, 2))
+            let rest = &bytes[start..];
+            let mut index = 0;
+            let mut first_colon = None;
+            let mut ending = None;
+            while index < rest.len() {
+                match rest[index] {
+                    b'\n' => {
+                        ending = Some((index, 1));
+                        break;
+                    }
+                    b'\r' => {
+                        if index + 1 >= rest.len() && !end {
+                            break;
+                        }
+                        let length = if rest.get(index + 1) == Some(&b'\n') {
+                            2
+                        } else {
+                            1
+                        };
+                        ending = Some((index, length));
+                        break;
+                    }
+                    b':' if first_colon.is_none() => {
+                        first_colon = Some(index);
+                        index += 1;
+                    }
+                    _ => index += 1,
                 }
-                Some(index) => Some((index, 1)),
-                None => None,
-            };
+            }
             let Some((index, length)) = ending else {
-                let pending = self.text.len() - start;
-                self.text.drain(..start);
+                let pending = bytes.len() - start;
                 if (self.block + pending) as u64 > limit {
-                    return Err(too_large());
+                    return Err((start, too_large()));
                 }
-                if end {
-                    self.text.clear();
-                }
-                return Ok(());
+                return Ok(start);
             };
-            let line =
-                String::from_utf8(rest[..index].to_vec()).expect("decoded SSE text is UTF-8");
+            let line = &input[start..start + index];
             start += index + length;
             self.block += index + length;
             if self.block as u64 > limit {
-                self.text.drain(..start);
-                return Err(too_large());
+                return Err((start, too_large()));
             }
-            if let Err(error) = self.line(line) {
-                self.text.drain(..start);
-                return Err(error);
+            if let Err(error) = self.line(line, first_colon) {
+                return Err((start, error));
             }
         }
     }
 
-    fn line(&mut self, line: String) -> Result<(), V> {
+    fn line(&mut self, line: &str, first_colon: Option<usize>) -> Result<(), V> {
         if line.is_empty() {
             if self.recognized {
                 self.events.push_back(native_sse_event(
-                    V::text(&self.data.join("\n")),
-                    native_sse_maybe_text(self.event.as_deref()),
-                    native_sse_maybe_text(self.id.as_deref()),
-                    native_maybe(self.retry.map(V::Int)),
+                    V::Text(Shared::new(std::mem::take(&mut self.data))),
+                    native_sse_maybe_owned_text(self.event.take()),
+                    native_sse_maybe_owned_text(self.id.take()),
+                    native_maybe(self.retry.take().map(V::Int)),
                 ));
+            } else {
+                self.data.clear();
+                self.event = None;
+                self.id = None;
+                self.retry = None;
             }
             self.block = 0;
-            self.data.clear();
-            self.event = None;
-            self.id = None;
-            self.retry = None;
+            self.has_data = false;
             self.recognized = false;
             return Ok(());
         }
-        if line.starts_with(':') {
+        if first_colon == Some(0) {
             return Ok(());
         }
-        let (name, raw) = match line.find(':') {
+        let (name, raw) = match first_colon {
             Some(separator) => (&line[..separator], &line[separator + 1..]),
-            None => (line.as_str(), ""),
+            None => (line, ""),
         };
         let value = raw.strip_prefix(' ').unwrap_or(raw);
         match name {
             "data" => {
                 self.recognized = true;
-                self.data.push(value.to_owned());
+                if self.has_data {
+                    self.data.push('\n');
+                } else {
+                    self.has_data = true;
+                }
+                self.data.push_str(value);
             }
             "event" => {
                 self.recognized = true;
                 self.event = Some(value.to_owned());
             }
             "id" => {
-                if value.contains('\0') {
+                if value.as_bytes().contains(&b'\0') {
                     return Err(native_sse_error("std/sse::SseMalformedId", V::Unit));
                 }
                 self.recognized = true;
@@ -377,7 +527,8 @@ impl NativeSseParser {
                     "body arrived after trailers"
                 }));
             }
-            return self.push(limit, &native_sse_bytes(&event.payload()));
+            let payload = event.payload();
+            return self.push(limit, native_sse_bytes_ref(&payload));
         }
         if !self.started || self.trailers {
             return Err(malformed("trailers are out of order"));
@@ -560,9 +711,11 @@ pub fn native_sse_operation(name: &str, arguments: Vec<V>) -> V {
             if native_sse_line_break(comment) {
                 native_left(native_sse_error("std/sse::InvalidSseComment", a[0].clone()))
             } else {
-                native_right(V::Bytes(Shared::new(
-                    format!(": {comment}\n\n").into_bytes(),
-                )))
+                let mut out = Vec::with_capacity(comment.len() + 4);
+                out.extend_from_slice(b": ");
+                out.extend_from_slice(comment.as_bytes());
+                out.extend_from_slice(b"\n\n");
+                native_right(V::Bytes(Shared::new(out)))
             }
         }
         "std/sse::decodeLimit" => {
@@ -676,5 +829,93 @@ mod sse_tests {
         assert_eq!(native_sse_split_lines(""), [""]);
         assert!(native_sse_js_whitespace('\u{feff}'));
         assert!(!native_sse_js_whitespace('\u{85}'));
+    }
+
+    #[test]
+    fn encode_writes_fields_and_multiline_data_in_spec_order() {
+        let empty = native_sse_event(
+            V::text(""),
+            native_maybe(None),
+            native_maybe(None),
+            native_maybe(None),
+        );
+        assert_eq!(native_sse_encode(&empty), b"data: \n\n");
+
+        let single = native_sse_event(
+            V::text("hello"),
+            native_maybe(None),
+            native_maybe(None),
+            native_maybe(None),
+        );
+        assert_eq!(native_sse_encode(&single), b"data: hello\n\n");
+
+        let full = native_sse_event(
+            V::text("a\r\nb\rc\nd"),
+            native_maybe(Some(V::text("update"))),
+            native_maybe(Some(V::text("evt-1"))),
+            native_maybe(Some(V::Int(3000))),
+        );
+        assert_eq!(
+            native_sse_encode(&full),
+            b"event: update\nid: evt-1\nretry: 3000\ndata: a\ndata: b\ndata: c\ndata: d\n\n"
+        );
+
+        let retry_zero = native_sse_event(
+            V::text("\r\n"),
+            native_maybe(None),
+            native_maybe(None),
+            native_maybe(Some(V::Int(0))),
+        );
+        assert_eq!(
+            native_sse_encode(&retry_zero),
+            b"retry: 0\ndata: \ndata: \n\n"
+        );
+    }
+
+    #[test]
+    fn parser_preserves_empty_data_lines_state_roundtrip_and_colon_free_lines() {
+        // Two empty `data:` lines produce "\n"; an event with only `id:` produces "".
+        assert_eq!(
+            parse(1024, &[b"data:\ndata:\n\nid: 1\n\n"]).unwrap(),
+            ["\n", ""]
+        );
+
+        // Saving and reloading parser state mid-event preserves all fields.
+        let mut parser = NativeSseParser::default();
+        parser
+            .push(1024, b"event: ping\r\nid: 9\r\nretry: 500\r\ndata: a\r")
+            .map_err(|e| e.render())
+            .unwrap();
+        let saved = parser.store();
+        let mut reloaded = NativeSseParser::load(&saved);
+        reloaded
+            .push(1024, b"\ndata: b\r\n\r\n")
+            .map_err(|e| e.render())
+            .unwrap();
+        assert_eq!(reloaded.events.len(), 1);
+        let ev = reloaded.events.pop_front().unwrap();
+        assert_eq!(native_text(&native_sse_event_field(&ev, "data")), "a\nb");
+        assert_eq!(
+            native_text(native_sse_maybe_ref(&native_sse_event_field(&ev, "event")).unwrap()),
+            "ping"
+        );
+        assert_eq!(
+            native_text(native_sse_maybe_ref(&native_sse_event_field(&ev, "id")).unwrap()),
+            "9"
+        );
+        assert_eq!(
+            native_http_int(
+                native_sse_maybe_ref(&native_sse_event_field(&ev, "retryMillis")).unwrap()
+            ),
+            500
+        );
+
+        // Many colon-free unknown field lines remain linear-time.
+        let mut colon_free = vec![b'x'; 0];
+        for _ in 0..50_000 {
+            colon_free.extend_from_slice(b"ignored\n");
+        }
+        colon_free.extend_from_slice(b"data: ok\n\n");
+        assert_eq!(parse(1024 * 1024, &[&colon_free]).unwrap(), ["ok"]);
     }
 }

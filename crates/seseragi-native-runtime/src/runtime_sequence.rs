@@ -70,11 +70,31 @@ pub fn native_sequence_operation(name: &str, arguments: Vec<V>) -> V {
             native_sequence_collect(output, list)
         }
         "concat" => {
-            let mut output = Vec::new();
-            for inner in native_sequence_iter(input, list) {
-                output.extend(native_sequence_iter(inner, list).cloned());
+            if !list {
+                let V::Array(outer) = input else {
+                    panic!("Rust ABI: expected Array")
+                };
+                let mut total = 0_usize;
+                for inner in outer.get() {
+                    let V::Array(inner_vals) = inner else {
+                        panic!("Rust ABI: expected Array")
+                    };
+                    total = total.saturating_add(inner_vals.get().len());
+                }
+                let mut output = Vec::with_capacity(total);
+                for inner in outer.get() {
+                    let V::Array(inner_vals) = inner else {
+                        panic!("Rust ABI: expected Array")
+                    };
+                    output.extend_from_slice(inner_vals.get());
+                }
+                return V::Array(Shared::new(output));
             }
-            native_sequence_collect(output, list)
+            let mut output = Vec::new();
+            for inner in native_sequence_iter(input, true) {
+                output.extend(native_sequence_iter(inner, true).cloned());
+            }
+            native_sequence_collect(output, true)
         }
         "last" => {
             let value = if list {
@@ -88,7 +108,17 @@ pub fn native_sequence_operation(name: &str, arguments: Vec<V>) -> V {
             value.map_or_else(nothing, |v| just(v.clone()))
         }
         "init" => {
-            let mut iter = native_sequence_iter(input, list).peekable();
+            if !list {
+                let V::Array(values) = input else {
+                    panic!("Rust ABI: expected Array")
+                };
+                let slice = values.get();
+                if slice.is_empty() {
+                    return nothing();
+                }
+                return just(V::Array(Shared::new(slice[..slice.len() - 1].to_vec())));
+            }
+            let mut iter = native_sequence_iter(input, true).peekable();
             if iter.peek().is_none() {
                 return nothing();
             }
@@ -98,13 +128,35 @@ pub fn native_sequence_operation(name: &str, arguments: Vec<V>) -> V {
                     output.push(value.clone());
                 }
             }
-            just(native_sequence_collect(output, list))
+            just(native_sequence_collect(output, true))
         }
         "findIndex" | "takeWhile" | "dropWhile" => {
             let predicate = &arguments[0];
+            if operation == "dropWhile" {
+                if list {
+                    let mut cursor = input;
+                    while let Some(cell) = cursor.list_cell() {
+                        if !predicate.apply(cell.head.clone()).boolean() {
+                            return cursor.clone();
+                        }
+                        cursor = &cell.tail;
+                    }
+                    return V::ListEmpty;
+                } else {
+                    let V::Array(values) = input else {
+                        panic!("Rust ABI: expected Array")
+                    };
+                    let slice = values.get();
+                    for (index, value) in slice.iter().enumerate() {
+                        if !predicate.apply(value.clone()).boolean() {
+                            return V::Array(Shared::new(slice[index..].to_vec()));
+                        }
+                    }
+                    return V::Array(Shared::new(Vec::new()));
+                }
+            }
             let mut output = Vec::new();
-            let mut iter = native_sequence_iter(input, list).enumerate();
-            while let Some((index, value)) = iter.next() {
+            for (index, value) in native_sequence_iter(input, list).enumerate() {
                 let matched = predicate.apply(value.clone()).boolean();
                 if operation == "findIndex" {
                     if matched {
@@ -113,16 +165,8 @@ pub fn native_sequence_operation(name: &str, arguments: Vec<V>) -> V {
                         ));
                     }
                 } else if !matched {
-                    if operation == "takeWhile" {
-                        break;
-                    }
-                    if list {
-                        return input.list_rest(index);
-                    }
-                    output.push(value.clone());
-                    output.extend(iter.map(|(_, v)| v.clone()));
-                    return native_sequence_collect(output, list);
-                } else if operation == "takeWhile" {
+                    break;
+                } else {
                     output.push(value.clone());
                 }
             }

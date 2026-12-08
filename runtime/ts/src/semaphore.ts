@@ -25,12 +25,15 @@ export type Permit = Readonly<{ readonly [permitBrand]: true }>
 type AcquireWaiter = {
   active: boolean
   detach: () => void
+  prev: AcquireWaiter | undefined
+  next: AcquireWaiter | undefined
   readonly settle: (permit: Permit) => void
 }
 
 type SemaphoreState = {
   available: number
-  readonly waiters: AcquireWaiter[]
+  waiterHead: AcquireWaiter | undefined
+  waiterTail: AcquireWaiter | undefined
 }
 
 type PermitState = {
@@ -63,11 +66,32 @@ function newPermit(semaphore: SemaphoreState): Permit {
   return permit
 }
 
+function pushWaiter(state: SemaphoreState, waiter: AcquireWaiter): void {
+  waiter.prev = state.waiterTail
+  waiter.next = undefined
+  if (state.waiterTail !== undefined) state.waiterTail.next = waiter
+  else state.waiterHead = waiter
+  state.waiterTail = waiter
+}
+
+function unlinkWaiter(state: SemaphoreState, waiter: AcquireWaiter): void {
+  const prev = waiter.prev
+  const next = waiter.next
+  if (prev !== undefined) prev.next = next
+  else if (state.waiterHead === waiter) state.waiterHead = next
+  if (next !== undefined) next.prev = prev
+  else if (state.waiterTail === waiter) state.waiterTail = prev
+  waiter.prev = undefined
+  waiter.next = undefined
+}
+
 function firstWaiter(state: SemaphoreState): AcquireWaiter | undefined {
-  while (state.waiters.length > 0 && state.waiters[0]?.active === false) {
-    state.waiters.shift()
+  while (state.waiterHead !== undefined) {
+    const waiter = state.waiterHead
+    unlinkWaiter(state, waiter)
+    if (waiter.active) return waiter
   }
-  return state.waiters.shift()
+  return undefined
 }
 
 function releaseNow(permit: Permit): void {
@@ -92,33 +116,38 @@ export function make(
       return fail(NonPositivePermits(permits))(environment, context)
     }
     const semaphore = Object.freeze({}) as Semaphore
-    semaphoreStates.set(semaphore, { available: permits, waiters: [] })
+    semaphoreStates.set(semaphore, {
+      available: permits,
+      waiterHead: undefined,
+      waiterTail: undefined,
+    })
     return semaphore
   }
 }
 
 export function acquire(semaphore: Semaphore): Effect<unknown, never, Permit> {
   return (_environment, context) => {
-    const activeContext = context ?? createEffectExecution().context
     const state = semaphoreState(semaphore)
-    if (state.available > 0 && state.waiters.length === 0) {
+    if (state.available > 0 && state.waiterHead === undefined) {
       state.available -= 1
       return newPermit(state)
     }
+    const activeContext = context ?? createEffectExecution().context
     return new Promise<Permit>((resolve, reject) => {
       const waiter: AcquireWaiter = {
         active: true,
         detach: () => undefined,
+        prev: undefined,
+        next: undefined,
         settle: resolve,
       }
       waiter.detach = activeContext.onCancel(() => {
         if (!waiter.active) return
         waiter.active = false
-        const index = state.waiters.indexOf(waiter)
-        if (index >= 0) state.waiters.splice(index, 1)
+        unlinkWaiter(state, waiter)
         reject(new EffectCancellation())
       })
-      state.waiters.push(waiter)
+      if (waiter.active) pushWaiter(state, waiter)
     })
   }
 }

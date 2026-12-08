@@ -35,6 +35,7 @@ impl NativeJsonParser<'_> {
     }
     fn number(&mut self) -> Result<V, V> {
         let start = self.index;
+        let mut has_fraction_or_exponent = false;
         if self.byte() == Some(b'-') {
             self.index += 1;
         }
@@ -53,6 +54,7 @@ impl NativeJsonParser<'_> {
             _ => return Err(self.fail("expected digit in JSON number")),
         }
         if self.byte() == Some(b'.') {
+            has_fraction_or_exponent = true;
             self.index += 1;
             if !self.byte().is_some_and(|b| b.is_ascii_digit()) {
                 return Err(self.fail("expected digit after decimal point"));
@@ -62,6 +64,7 @@ impl NativeJsonParser<'_> {
             }
         }
         if matches!(self.byte(), Some(b'e' | b'E')) {
+            has_fraction_or_exponent = true;
             self.index += 1;
             if matches!(self.byte(), Some(b'+' | b'-')) {
                 self.index += 1;
@@ -73,7 +76,14 @@ impl NativeJsonParser<'_> {
                 self.index += 1;
             }
         }
-        let parsed = native_decimal_parse(&self.source[start..self.index]);
+        let slice = &self.source[start..self.index];
+        if !has_fraction_or_exponent {
+            return Ok(V::adt(
+                "std/json::JsonNumber",
+                V::Decimal(Shared::new(native_decimal_make(slice, "0".into()))),
+            ));
+        }
+        let parsed = native_decimal_parse(slice);
         assert!(
             parsed.tagged("std/prelude::Right"),
             "Rust ABI: checked JSON decimal syntax"
@@ -170,14 +180,26 @@ impl NativeJsonParser<'_> {
     }
     fn field(
         &mut self,
-        names: &mut std::collections::BTreeSet<String>,
+        entries: &[(String, V)],
+        names: &mut Option<std::collections::BTreeSet<String>>,
         enclosing_frames: &[NativeJsonFrame],
     ) -> Result<String, V> {
         if self.byte() != Some(b'"') {
             return Err(self.fail("expected object field"));
         }
         let name = self.string()?;
-        if !names.insert(name.clone()) {
+        let duplicate = if let Some(set) = names.as_mut() {
+            !set.insert(name.clone())
+        } else if entries.len() >= 16 {
+            let mut set: std::collections::BTreeSet<String> =
+                entries.iter().map(|(k, _)| k.clone()).collect();
+            let dup = !set.insert(name.clone());
+            *names = Some(set);
+            dup
+        } else {
+            entries.iter().any(|(existing, _)| existing == &name)
+        };
+        if duplicate {
             let path = native_json_path_from_frames(enclosing_frames);
             return Err(V::adt(
                 "std/json::DuplicateJsonField",
@@ -202,7 +224,7 @@ enum NativeJsonFrame {
     },
     Object {
         entries: Vec<(String, V)>,
-        names: std::collections::BTreeSet<String>,
+        names: Option<std::collections::BTreeSet<String>>,
         key: String,
     },
 }
@@ -232,8 +254,8 @@ fn native_json_object(entries: Vec<(String, V)>) -> V {
         );
     }
     let count = entries.len();
-    let mut order = V::Unit;
-    let mut buckets = V::Unit;
+    let mut order_items: Vec<(u64, V)> = Vec::with_capacity(count);
+    let mut bucket_pairs: Vec<(u64, i64)> = Vec::with_capacity(count);
     for (index, (name, value)) in entries.into_iter().enumerate() {
         let id = index as u64;
         let hash = native_mix_hash(native_hash_str(&name), seed);
@@ -244,9 +266,33 @@ fn native_json_object(entries: Vec<(String, V)>) -> V {
             previous: id.checked_sub(1),
             next: (index + 1 < count).then_some(id + 1),
         }));
-        order = native_map_index_set(&order, id, entry);
-        buckets = native_map_bucket_add(&buckets, hash, id);
+        order_items.push((id, entry));
+        bucket_pairs.push((u64::from(hash), id as i64));
     }
+    let order = native_map_index_from_sorted(&mut order_items);
+    bucket_pairs.sort_unstable_by_key(|&(hash, id)| (hash, id));
+    let mut bucket_items: Vec<(u64, V)> = Vec::with_capacity(count);
+    let mut i = 0;
+    while i < bucket_pairs.len() {
+        let hash = bucket_pairs[i].0;
+        let mut j = i + 1;
+        while j < bucket_pairs.len() && bucket_pairs[j].0 == hash {
+            j += 1;
+        }
+        let value = if j == i + 1 {
+            V::Int(bucket_pairs[i].1)
+        } else {
+            V::Array(Shared::new(
+                bucket_pairs[i..j]
+                    .iter()
+                    .map(|&(_, id)| V::Int(id))
+                    .collect(),
+            ))
+        };
+        bucket_items.push((hash, value));
+        i = j;
+    }
+    let buckets = native_map_index_from_sorted(&mut bucket_items);
     V::adt(
         "std/json::JsonObject",
         V::Map(Shared::new(NativeMap {
@@ -287,8 +333,8 @@ fn native_json_parse_value(source: &str) -> Result<V, V> {
                     parser.index += 1;
                     native_json_object(vec![])
                 } else {
-                    let mut names = std::collections::BTreeSet::new();
-                    let key = parser.field(&mut names, &frames)?;
+                    let mut names = None;
+                    let key = parser.field(&[], &mut names, &frames)?;
                     frames.push(NativeJsonFrame::Object {
                         entries: vec![],
                         names,
@@ -351,7 +397,7 @@ fn native_json_parse_value(source: &str) -> Result<V, V> {
                         if parser.byte() == Some(b'}') {
                             return Err(parser.fail("trailing object comma"));
                         }
-                        *key = parser.field(names, enclosing)?;
+                        *key = parser.field(entries, names, enclosing)?;
                         continue 'next;
                     }
                 }
@@ -398,12 +444,16 @@ fn native_json_quote(value: &str, output: &mut String) {
     output.push('"');
 }
 fn native_json_stringify(value: V) -> String {
-    enum Task {
-        Value(V),
-        Quoted(V),
+    native_json_stringify_ref(&value)
+}
+fn native_json_stringify_ref(root: &V) -> String {
+    enum Task<'a> {
+        Value(&'a V),
+        Quoted(&'a V),
         Text(&'static str),
     }
-    let mut tasks = vec![Task::Value(value)];
+    let mut tasks = Vec::with_capacity(64);
+    tasks.push(Task::Value(root));
     let mut output = String::new();
     while let Some(task) = tasks.pop() {
         match task {
@@ -442,7 +492,7 @@ fn native_json_stringify(value: V) -> String {
                         output.push('[');
                         tasks.push(Task::Text("]"));
                         for (index, value) in values.get().iter().enumerate().rev() {
-                            tasks.push(Task::Value(value.clone()));
+                            tasks.push(Task::Value(value));
                             if index > 0 {
                                 tasks.push(Task::Text(","));
                             }
@@ -450,22 +500,18 @@ fn native_json_stringify(value: V) -> String {
                     }
                     "std/json::JsonObject" => {
                         let map = native_map_value(payload);
-                        let mut id = map.first;
-                        let mut entries = vec![];
-                        while let Some(current) = id {
-                            let entry = native_map_entry(map, current);
-                            entries.push((entry.key.clone(), entry.value.clone()));
-                            id = entry.next;
-                        }
                         output.push('{');
                         tasks.push(Task::Text("}"));
-                        for (index, (key, value)) in entries.into_iter().enumerate().rev() {
-                            tasks.push(Task::Value(value));
+                        let mut id = map.last;
+                        while let Some(current) = id {
+                            let entry = native_map_entry(map, current);
+                            tasks.push(Task::Value(&entry.value));
                             tasks.push(Task::Text(":"));
-                            tasks.push(Task::Quoted(key));
-                            if index > 0 {
+                            tasks.push(Task::Quoted(&entry.key));
+                            if entry.previous.is_some() {
                                 tasks.push(Task::Text(","));
                             }
+                            id = entry.previous;
                         }
                     }
                     _ => panic!("Rust ABI: unknown Json tag"),

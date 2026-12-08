@@ -1,10 +1,106 @@
 # Change Log
 
-## [0.62.89] - 2026-12-06
+## [0.62.105] - 2026-12-08
 
 ### Fixed
 
 - Native programs can apply the Signal Functor and Applicative (`<$>`, `<*>`) to the `MutableSignal` that `signals.make` returns, as TS does; the Signals that `map` and `apply` read are read as the `Signal` a `MutableSignal` also is, as the Signal functions already did, while the argument of `pure` keeps its type. It stopped the build with `local callable constraint type mismatch`, which broke the Tour lessons `signals-combine` and `signals-handler-boundary` on native.
+
+## [0.62.104] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime Prelude collections (`runtime/ts/src/collection.ts`, `array.ts`, `list.ts`, `range.ts`): added tree-shake-safe symbol markers (`arrayReducibleMarker`, `listIterableMarker`, `listReducibleMarker`, `rangeIterableMarker`) and direct-walk fast paths in `any`, `all`, `reduceUntil`, `forEach`, and `join` for built-in `Array`, `List`, and `Range` dictionaries (preserving custom `Reducible`/`Iterable` overrides), and eliminated redundant `assertInt` calls on bounded `Range.reduce`/`collect` increments (`24.82 ms -> 8.02 ms`, `-67.7% / 3.09x`; `any`/`all` `12.69 ms -> 0.62 ms` / `20.47x`, `reduceUntil` `8.79 ms -> 4.70 ms` / `1.87x`, `join` `2.18 ms -> 1.34 ms` / `1.63x`).
+
+## [0.62.103] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime Prelude collections (`runtime_prelude_collections.rs`, `runtime_iterable.rs`) and Sequence/List operations (`runtime_sequence.rs`, `runtime_list.rs`): replaced per-element `NativeIterator` cursor allocations in all 6 built-in `Reducible` providers (`Array`, `List`, `NonEmptyList`, `Range`, `Map`, `Set`) with direct traversal, added built-in dictionary fast paths in `std/prelude::any`, `std/prelude::all`, and `std/prelude::join` (verifying `fn` pointer identity so custom `Reducible`/`Iterable` overrides remain unaffected), and optimized `std/array::concat`, `std/array::init`, `std/array::toList`, `std/list::append`, and `std/list::dropWhile`/`std/array::dropWhile` (`196.72 ms -> 16.49 ms`, `-91.6% / 11.93x`; `reduce` `70.35 ms -> 8.04 ms` / `8.75x`, `any`/`all` `95.34 ms -> 1.05 ms` / `90.80x`, `join` `23.08 ms -> 0.19 ms` / `121.47x`).
+
+## [0.62.102] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/http/multipart` and `std/bytes` (`runtime/ts/src/multipart.ts`, `bytes.ts`): hoisted the compiled MIME-type regex and `CRLF_BYTES` constant, replaced `Array.from(...).some(...)` in `validateDispositionValue` with a `charCodeAt` scan, eliminated redundant copies of immutable `Bytes`, `TextEncoder.encode` outputs, and parts arrays in `appendText`/`appendBytes`/`appendBody`/`body`, replaced `Array.from(...).join("")` in `randomBoundary` with a hex lookup loop, shared `EMPTY_BYTES`, replaced callback-based `Array.from(values, asByte)` in `Bytes.toArray`/`toInts` with direct loops, and added empty/singleton fast paths in `Bytes.append`/`concat` (`449.55 ms -> 52.16 ms`, `-88.4% / 8.62x`; `multipart` `38.50 ms -> 24.01 ms` / `1.60x`, `bytes` `410.40 ms -> 27.51 ms` / `14.92x`).
+
+## [0.62.101] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/queue` and `std/semaphore` (`runtime/ts/src/queue.ts`, `semaphore.ts`): replaced O(N) `Array.prototype.shift()` on `Queue` buffers with an amortized O(1) head-indexed FIFO (reset on empty, lazy compaction, immediate reference clearing), replaced O(N) `shift()`/`unshift()`/`indexOf()`/`splice()` waiter arrays in `Queue` (`takers`/`offerers`) and `Semaphore` (`waiters`) with O(1) intrusive doubly-linked lists, and made non-blocking `Queue.offer`/`take` return synchronously without allocating a `Promise` (`71.55 ms -> 35.24 ms`, `-50.7% / 2.03x`; burst `27.31 ms -> 6.41 ms` / `4.26x`, bounded waiters `35.03 ms -> 8.23 ms` / `4.26x`, semaphore `10.81 ms -> 8.09 ms` / `1.34x`).
+
+## [0.62.100] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/bigint` (`runtime_big_int_value.rs`, `runtime_big_int_arithmetic.rs`): replaced bit-by-bit restoring division in `quotient_remainder` with a native `u128` fast path, linear single-limb division, and Knuth Algorithm D (base `2^32`) for multi-limb divisors; unified `add`/`subtract` to eliminate cloning `right.limbs` on every subtraction; added `u128` fast paths for small `add`/`subtract`/`multiply`, minimal `from_i64` limb allocation, and `power` short-circuits; and added `u128` and direct bit-level radix 2/8/16 paths in `from_digits` and `format_uncached` while keeping `decimal` formatting lazy (`22.87 ms -> 8.63 ms`, `-62.3% / 2.65x`; division `8.97 ms -> 0.68 ms` / `13.19x`, parse `4.71 ms -> 2.03 ms` / `2.32x`, format `7.36 ms -> 4.42 ms` / `1.67x`).
+
+## [0.62.99] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/int`, `std/bigint`, and `std/float` (`runtime/ts/src/int.ts`, `big-int.ts`, `float.ts`): eliminated per-call `BigInt` allocations in `Int.divide`, `Int.remainder`, `Int.checkedDivide`, `Int.checkedRemainder`, `Int.checkedAdd`/`Subtract`/`Multiply`, `Int.saturatingAdd`/`Subtract`/`Multiply`, `Int.boundedPower`, and `Int.parseInteger` while preserving exact safe-integer and overflow semantics; optimized `BigInt.parse`/`parseRadix` with small-integer, native decimal/hex/octal/binary, and chunked general-radix paths, hoisted `MIN_INT_BIGINT`/`MAX_INT_BIGINT` in `BigInt.toInt`, and switched `BigInt.exactPower` to native `**`; replaced per-character string allocations and `TextEncoder` error offsets in `Float.parse` with `charCodeAt` scanning and inlined `Float.clampNumber` comparisons (`502.75 ms -> 117.09 ms`, `-76.7% / 4.29x`; `std/int` `216.34 ms -> 42.68 ms`, `std/bigint` `230.95 ms -> 34.05 ms`, `std/float` `53.87 ms -> 40.30 ms`).
+
+## [0.62.98] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/map` and `std/set` (`runtime_map.rs`, `runtime_set.rs`, `runtime_json.rs`): shared bottom-up `native_map_index_from_sorted` radix-tree construction in `runtime_map.rs`, rewrote `native_map_select` (used by `Map.filter`, `Set.filter`, `Set.intersection`, and `Set.difference`) and `Map.mapValues` to build `order` and `buckets` bottom-up in O(n) without per-entry persistent tree rebuilds or `BTreeMap` allocations, and added an O(1) size short-circuit in `Set.isSubsetOf` for empty sets and built-in primitive `Eq`/`Hash` dictionaries (`93.37 ms -> 52.64 ms`, `-43.6% / 1.77x`; map `37.51 ms -> 21.02 ms`, set `55.79 ms -> 31.63 ms`).
+
+## [0.62.97] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/map` and `std/set` (`runtime/ts/src/map.ts`, `set.ts`, `collection.ts`, `array.ts`) traversal, batch construction, and subset checks: replaced the `ordered` generator and `Array.from` in `keys`/`values`/`entries`/`reduce`/`mapKeysWith`/`mergeWith`/`mapEq` with direct linked-order loops and pre-sized arrays, added a tree-shake-safe `arrayIterableMarker` fast path and batch `buildMapFromUniqueEntries` builder for `Map.fromEntries` and `Set.fromIterable` with primitive `Eq`, and replaced `Set.isSubsetOf` iterator allocation with O(1) size checks and allocation-free `maps.everyKey` (`173.24 ms -> 95.05 ms`, `-45.1% / 1.82x`; Set `94.34 ms -> 31.05 ms`, `-67.1% / 3.04x`).
+
+## [0.62.96] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/http` (`runtime_http.rs`, `runtime_http_url.rs`) URL parsing, header validation, and header operations: shared existing frozen `V::Tuple` header entries instead of cloning every header string on `appendHeader`/`setHeader`/`removeHeader`/`headerValues`, added ASCII fast paths in `native_http_validate_header`/`customMethod`/`removeHeader`/`headerValues`, uppercased percent escapes in place and moved `href` directly into `V::string`, avoided unnecessary `String`/`Vec` allocations in `native_url_parse`/`native_url_host`/`native_url_ends_in_number`/`native_url_encode`, and added a zero-allocation fast path in `native_url_push_path` (`485.72 ms -> 188.51 ms`, `-61.2% / 2.58x`; `parseUrl` `96.80 ms -> 48.70 ms`, headers `389.18 ms -> 139.33 ms`).
+
+## [0.62.95] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/http` (`runtime/ts/src/http-client.ts`) URL parsing, header validation, and header operations: replaced `[...value].findIndex(...)` and token regexes with a 128-byte ASCII token lookup table and `charCodeAt` scans in `validateHeaderNameAndValue`/`customMethod`/`parseUrl`, added a fast path in `uppercasePercentEscapes` for URLs without `%`, avoided re-normalizing and re-freezing already-frozen header entries on every `appendHeader`/`setHeader`/`removeHeader`, and replaced multi-pass `filter`/`map`/`splice` chains with single-pass loops (`231.85 ms -> 150.69 ms`, `-35.0% / 1.54x`).
+
+## [0.62.94] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/json` (`runtime_json.rs`, `runtime_json_decoders.rs`, `runtime_json_container_codecs.rs`, `runtime_json_derived_adts.rs`) parsing, stringifying, decoders, and derived codecs: replaced linear linked-list scans in `native_json_field_value` with O(1) hash-bucket lookups, eliminated per-call `BTreeSet` and `String` codec allocations in `record`/`Record`/`Either`/`derived_adt` decoders using `native_map_index_size` strictness checks, hoisted child `encodeJson`/`decodeJson` methods in `native_json_container_dictionary`, built `native_json_object` radix trees bottom-up without intermediate node copies, added an integer fast path in `NativeJsonParser::number` and hybrid duplicate-key detection for small objects, and walked `NativeMap` in reverse via `map.last`/`previous` without cloning in `native_json_stringify_ref` (`45.20 ms -> 35.91 ms`, `-20.6% / 1.26x`; decode `16.28 ms -> 11.67 ms`, `-28.3% / 1.40x`).
+
+## [0.62.93] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/json` (`runtime/ts/src/json.ts`) parsing, decoders, and derived codecs: replaced O(N) `maps.entries(...).find(...)` lookups in `field`, `optionalField`, `record`, `recordJsonDecode`, `derivedStructJsonDecode`, and `derivedAdtJsonDecode` with O(1) `maps.get` + `maps.size` strictness checks and precomputed field sets / ADT tag maps, hoisted helper decoders out of `maybeJsonDecode`/`eitherJsonDecode`/`listJsonDecode`/`mapJsonDecode`/`setJsonDecode`, inserted parsed/encoded object fields directly into persistent `Map` without intermediate entry arrays or `Set` allocations, and added a safe-integer fast path in `Parser.number` (`110.05 ms -> 35.14 ms`, `-68.1% / 3.13x`; decode `81.61 ms -> 9.72 ms`, `-88.1% / 8.40x`).
+
+## [0.62.92] - 2026-12-07
+
+### Changed
+
+- Optimized native runtime `std/sse` (`crates/seseragi-native-runtime/src/runtime_sse.rs`) event encoding and streaming decoding: wrote `native_sse_encode` and `keepAlive` directly into a pre-sized `Vec<u8>` without intermediate `Vec<String>`/`format!`/`join`, borrowed `ResponseBodyChunk` bytes without cloning, added a zero-copy UTF-8 streaming fast path in `NativeSseParser::push` / `drain_str` that records the first colon during the line scan and avoids per-line `Vec<u8>`/`String` allocations and UTF-8 re-validation, and stored event `data` in a single `String` moved directly into emitted events (`94.22 ms -> 30.09 ms`, `-68.1% / 3.13x`).
+
+## [0.62.91] - 2026-12-07
+
+### Changed
+
+- Optimized TS runtime `std/http/sse` (`runtime/ts/src/sse.ts`) event encoding and streaming decoding: replaced per-line `this.#text.slice(...)` + `TextEncoder.encode(framedLine).length` in `EventStreamParser.#drain` with a single-cursor scan and allocation-free `utf8ByteLengthRange`, replaced `Array.shift()` with a head cursor, matched field names without intermediate line/value slices, replaced `retry` regex with an ASCII digit check, and added a zero-array fast path for single-line `encode` (`101.1 ms -> 57.3 ms`, `-43.3% / 1.76x`).
+
+## [0.62.90] - 2026-12-06
+
+### Changed
+
+- Optimized native runtime `std/path` (`runtime_path.rs`) parsing, rendering, normalization, joining, and decomposition: reused `Shared<String>` in `parse`/`render`, added single-pass byte validation for NUL/backslash, replaced `native_path_parts` (`prefix: String` + `Vec<&str>`) in `isAbsolute`/`join`/`parent`/`fileName`/`extension` with O(1) prefix and reverse-slash scans, eliminated double `String` copies in `append`/`normalize`, and added a zero-allocation fast path for already-normalized paths (`2704.3 ms -> 1756.6 ms`, `-35.0% / 1.54x`).
+
+## [0.62.89] - 2026-12-06
+
+### Changed
+
+- Optimized TS runtime `std/path` (`runtime/ts/src/path.ts`) parsing, normalization, joining, and decomposition: replaced `Object.create(null)` + `Object.defineProperty` + `WeakMap` storage with a frozen `PathBox` private-field class and cached `.`/`/` singletons, replaced regexes and `.split("/")` in `validate`/`isAbsolute`/`appendPath`/`parent`/`fileName`/`extension` with `charCodeAt`/`indexOf`/`lastIndexOf` scans, and added a zero-allocation fast path for already-normalized paths in `normalize` (`393.3 ms -> 78.4 ms`, `-80.1% / 5.02x`).
 
 ## [0.62.88] - 2026-12-06
 

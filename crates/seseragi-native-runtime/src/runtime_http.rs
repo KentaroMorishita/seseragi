@@ -65,21 +65,27 @@ fn native_http_token(text: &str) -> bool {
         })
 }
 
-fn native_http_headers(value: &V) -> Vec<(String, String)> {
+fn native_http_header_entries(value: &V) -> &[V] {
     let V::Array(entries) = native_http_inner(value, "std/http::Headers") else {
         panic!("Rust ABI: expected Headers entries")
     };
-    entries
-        .get()
+    entries.get()
+}
+
+fn native_http_header_entry_parts(entry: &V) -> (&str, &V) {
+    let V::Tuple(pair) = entry else {
+        panic!("Rust ABI: expected a header entry")
+    };
+    let slice = pair.get();
+    (native_text(&slice[0]), &slice[1])
+}
+
+fn native_http_headers(value: &V) -> Vec<(String, String)> {
+    native_http_header_entries(value)
         .iter()
         .map(|entry| {
-            let V::Tuple(pair) = entry else {
-                panic!("Rust ABI: expected a header entry")
-            };
-            (
-                native_text(&pair.get()[0]).to_owned(),
-                native_text(&pair.get()[1]).to_owned(),
-            )
+            let (name, val) = native_http_header_entry_parts(entry);
+            (name.to_owned(), native_text(val).to_owned())
         })
         .collect()
 }
@@ -96,37 +102,65 @@ fn native_http_headers_value(entries: Vec<(String, String)>) -> V {
 }
 
 // The error a header name and value would have, or the lowercase name.
-fn native_http_validate_header(name: &str, value: &str) -> Result<String, V> {
+fn native_http_validate_header<'a>(
+    name: &'a str,
+    value: &str,
+) -> Result<std::borrow::Cow<'a, str>, V> {
     if !native_http_token(name) {
         return Err(V::adt("std/http::InvalidHeaderName", V::text(name)));
     }
-    let normalized = name.to_ascii_lowercase();
-    if NATIVE_HTTP_MANAGED_HEADERS.contains(&normalized.as_str()) || normalized.starts_with(':') {
+    let normalized = if name.bytes().any(|b| b.is_ascii_uppercase()) {
+        std::borrow::Cow::Owned(name.to_ascii_lowercase())
+    } else {
+        std::borrow::Cow::Borrowed(name)
+    };
+    if NATIVE_HTTP_MANAGED_HEADERS.contains(&normalized.as_ref()) || normalized.starts_with(':') {
         return Err(V::adt("std/http::ManagedHttpHeader", V::text(&normalized)));
     }
-    // The TS target counts the offset in code points.
-    if let Some(offset) = value
-        .chars()
-        .position(|c| matches!(c as u32, 0 | 10 | 13) || c as u32 > 255)
+    // Fast path for pure ASCII header values without NUL/CR/LF.
+    if !value
+        .bytes()
+        .all(|b| b != 0 && b != 10 && b != 13 && b < 0x80)
     {
-        return Err(V::adt(
-            "std/http::InvalidHeaderValue",
-            native_http_record(vec![
-                ("name", V::text(&normalized)),
-                ("offset", V::Int(offset as i64)),
-            ]),
-        ));
+        // The TS target counts the offset in code points.
+        if let Some(offset) = value
+            .chars()
+            .position(|c| matches!(c as u32, 0 | 10 | 13) || c as u32 > 255)
+        {
+            return Err(V::adt(
+                "std/http::InvalidHeaderValue",
+                native_http_record(vec![
+                    ("name", V::text(&normalized)),
+                    ("offset", V::Int(offset as i64)),
+                ]),
+            ));
+        }
     }
     Ok(normalized)
+}
+
+fn native_http_header_name_v(original: &V, normalized: std::borrow::Cow<'_, str>) -> V {
+    match normalized {
+        std::borrow::Cow::Borrowed(_) => original.clone(),
+        std::borrow::Cow::Owned(text) => V::string(text),
+    }
 }
 
 fn native_http_append_header(name: &V, value: &V, headers: &V) -> V {
     match native_http_validate_header(native_text(name), native_text(value)) {
         Err(error) => native_left(error),
         Ok(normalized) => {
-            let mut entries = native_http_headers(headers);
-            entries.push((normalized, native_text(value).to_owned()));
-            native_right(native_http_headers_value(entries))
+            let existing = native_http_header_entries(headers);
+            let mut next = Vec::with_capacity(existing.len() + 1);
+            next.extend_from_slice(existing);
+            next.push(V::Tuple(Shared::new(vec![
+                native_http_header_name_v(name, normalized),
+                value.clone(),
+            ])));
+            native_right(native_http_value(
+                "std/http::Headers",
+                V::Array(Shared::new(next)),
+            ))
         }
     }
 }
@@ -135,27 +169,76 @@ fn native_http_set_header(name: &V, value: &V, headers: &V) -> V {
     match native_http_validate_header(native_text(name), native_text(value)) {
         Err(error) => native_left(error),
         Ok(normalized) => {
-            let entries = native_http_headers(headers);
-            let first = entries.iter().position(|(name, _)| *name == normalized);
-            let mut retained: Vec<_> = entries
-                .into_iter()
-                .filter(|(name, _)| *name != normalized)
-                .collect();
-            let at = first.unwrap_or(retained.len());
-            retained.insert(at, (normalized, native_text(value).to_owned()));
-            native_right(native_http_headers_value(retained))
+            let existing = native_http_header_entries(headers);
+            let mut next = Vec::with_capacity(existing.len() + 1);
+            let mut replaced = false;
+            let new_name = match &normalized {
+                std::borrow::Cow::Borrowed(_) => name.clone(),
+                std::borrow::Cow::Owned(text) => V::text(text),
+            };
+            let new_entry = V::Tuple(Shared::new(vec![new_name, value.clone()]));
+            for entry in existing {
+                if native_http_header_entry_parts(entry).0 == normalized.as_ref() {
+                    if !replaced {
+                        next.push(new_entry.clone());
+                        replaced = true;
+                    }
+                } else {
+                    next.push(entry.clone());
+                }
+            }
+            if !replaced {
+                next.push(new_entry);
+            }
+            native_right(native_http_value(
+                "std/http::Headers",
+                V::Array(Shared::new(next)),
+            ))
         }
     }
 }
 
 fn native_http_remove_header(name: &V, headers: &V) -> V {
-    let normalized = native_text(name).to_lowercase();
-    native_http_headers_value(
-        native_http_headers(headers)
-            .into_iter()
-            .filter(|(name, _)| *name != normalized)
-            .collect(),
-    )
+    let existing = native_http_header_entries(headers);
+    if existing.is_empty() {
+        return headers.clone();
+    }
+    let query = native_text(name);
+    if query.is_ascii() {
+        let Some(first_match) = existing.iter().position(|entry| {
+            native_http_header_entry_parts(entry)
+                .0
+                .eq_ignore_ascii_case(query)
+        }) else {
+            return headers.clone();
+        };
+        let mut next = Vec::with_capacity(existing.len() - 1);
+        next.extend_from_slice(&existing[..first_match]);
+        for entry in &existing[first_match + 1..] {
+            if !native_http_header_entry_parts(entry)
+                .0
+                .eq_ignore_ascii_case(query)
+            {
+                next.push(entry.clone());
+            }
+        }
+        return native_http_value("std/http::Headers", V::Array(Shared::new(next)));
+    }
+    let normalized = query.to_lowercase();
+    let Some(first_match) = existing
+        .iter()
+        .position(|entry| native_http_header_entry_parts(entry).0 == normalized)
+    else {
+        return headers.clone();
+    };
+    let mut next = Vec::with_capacity(existing.len() - 1);
+    next.extend_from_slice(&existing[..first_match]);
+    for entry in &existing[first_match + 1..] {
+        if native_http_header_entry_parts(entry).0 != normalized {
+            next.push(entry.clone());
+        }
+    }
+    native_http_value("std/http::Headers", V::Array(Shared::new(next)))
 }
 
 fn native_http_request(method: V, url: V, headers: V) -> V {
@@ -205,7 +288,7 @@ fn native_http_parse_url(text: &str) -> V {
             } else {
                 native_right(native_http_value(
                     "std/http::HttpUrl",
-                    V::text(&native_http_uppercase_escapes(&href)),
+                    V::string(native_http_uppercase_escapes_in_place(href)),
                 ))
             }
         }
@@ -213,8 +296,11 @@ fn native_http_parse_url(text: &str) -> V {
 }
 
 // The TS target writes every percent escape with uppercase digits.
-fn native_http_uppercase_escapes(text: &str) -> String {
-    let mut bytes = text.as_bytes().to_vec();
+fn native_http_uppercase_escapes_in_place(text: String) -> String {
+    if !text.as_bytes().contains(&b'%') {
+        return text;
+    }
+    let mut bytes = text.into_bytes();
     for i in 0..bytes.len() {
         if bytes[i] == b'%'
             && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
@@ -270,7 +356,7 @@ pub fn native_http_operation(name: &str, arguments: Vec<V>) -> V {
         "std/http::emptyHeaders" => native_http_headers_value(Vec::new()),
         "std/http::customMethod" => {
             let text = native_text(&a[0]);
-            if native_http_token(text) && text == text.to_uppercase() {
+            if native_http_token(text) && !text.bytes().any(|b| b.is_ascii_lowercase()) {
                 native_right(native_http_value("std/http::Method", a[0].clone()))
             } else {
                 native_http_build_error("std/http::InvalidHttpMethod", a[0].clone())
@@ -297,14 +383,26 @@ pub fn native_http_operation(name: &str, arguments: Vec<V>) -> V {
         "std/http::setHeader" => native_http_set_header(&a[0], &a[1], &a[2]),
         "std/http::removeHeader" => native_http_remove_header(&a[0], &a[1]),
         "std/http::headerValues" => {
-            let normalized = native_text(&a[0]).to_lowercase();
-            V::Array(Shared::new(
-                native_http_headers(&a[1])
-                    .into_iter()
-                    .filter(|(name, _)| *name == normalized)
-                    .map(|(_, value)| V::text(&value))
-                    .collect(),
-            ))
+            let query = native_text(&a[0]);
+            let entries = native_http_header_entries(&a[1]);
+            let mut values = Vec::new();
+            if query.is_ascii() {
+                for entry in entries {
+                    let (name, val) = native_http_header_entry_parts(entry);
+                    if name.eq_ignore_ascii_case(query) {
+                        values.push(val.clone());
+                    }
+                }
+            } else {
+                let normalized = query.to_lowercase();
+                for entry in entries {
+                    let (name, val) = native_http_header_entry_parts(entry);
+                    if name == normalized {
+                        values.push(val.clone());
+                    }
+                }
+            }
+            V::Array(Shared::new(values))
         }
         "std/http::headerEntries" => native_http_inner(&a[0], "std/http::Headers").clone(),
         "std/http::request" => native_http_request(
@@ -486,6 +584,65 @@ mod http_tests {
             "http://a/%7E"
         );
         drop(error);
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn header_values_remove_noop_and_non_ascii_offsets_match_spec() {
+        let empty = op("std/http::emptyHeaders", vec![]);
+        let h1 = right(op(
+            "std/http::appendHeader",
+            vec![V::text("X-Custom"), V::text("one"), empty],
+        ));
+        let h2 = right(op(
+            "std/http::appendHeader",
+            vec![V::text("x-custom"), V::text("two"), h1],
+        ));
+        let values = op(
+            "std/http::headerValues",
+            vec![V::text("X-CUSTOM"), h2.clone()],
+        );
+        let V::Array(items) = values else {
+            panic!("expected Array")
+        };
+        assert_eq!(items.get().len(), 2);
+        assert_eq!(native_text(&items.get()[0]), "one");
+        assert_eq!(native_text(&items.get()[1]), "two");
+        drop(items);
+
+        // Removing an absent header keeps the headers intact.
+        let unchanged = op(
+            "std/http::removeHeader",
+            vec![V::text("X-Missing"), h2.clone()],
+        );
+        assert_eq!(
+            native_http_headers(&unchanged),
+            [
+                ("x-custom".into(), "one".into()),
+                ("x-custom".into(), "two".into())
+            ]
+        );
+        drop(unchanged);
+
+        // Non-ASCII and Latin-1 characters count code point offsets accurately.
+        let latin1_ok = op(
+            "std/http::appendHeader",
+            vec![V::text("x-latin1"), V::text("caf\u{e9}"), h2.clone()],
+        );
+        assert!(latin1_ok.tagged("std/prelude::Right"));
+        drop(latin1_ok);
+
+        let bad_after_latin1 = op(
+            "std/http::appendHeader",
+            vec![V::text("x-bad"), V::text("caf\u{e9}\u{100}"), h2],
+        )
+        .payload();
+        assert_eq!(native_error_tag(&bad_after_latin1), "InvalidHeaderValue");
+        assert_eq!(
+            native_http_int(&bad_after_latin1.payload().field("offset")),
+            4
+        );
+        drop(bad_after_latin1);
         assert_eq!(LIVE.with(Cell::get), 0);
     }
 }

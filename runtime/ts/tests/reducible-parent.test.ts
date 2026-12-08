@@ -127,3 +127,22 @@ test("unused standard Reducible dictionaries do not retain iteration helpers", a
     await rm(temporary, { recursive: true, force: true })
   }
 })
+
+test("a browser bundle using only a Range constructor excludes iterator and Effect code", async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "seseragi-range-bundle-"))
+  try {
+    const entry = join(temporary, "entry.ts")
+    const range = resolve(import.meta.dir, "../src/range.ts")
+    await writeFile(
+      entry,
+      `import { inclusive } from ${JSON.stringify(range)}; console.log(inclusive(1, 3));`
+    )
+    const result = await Bun.build({ entrypoints: [entry], target: "browser" })
+    expect(result.success).toBe(true)
+    const code = await result.outputs[0].text()
+    expect(code).not.toContain("rangeIterator")
+    expect(code).not.toContain("effect.ts")
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
+  }
+})

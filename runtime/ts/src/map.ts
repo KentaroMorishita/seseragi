@@ -1,16 +1,10 @@
-import type {
-  Iterable as CollectionIterable,
-  RuntimeDictionary,
+import {
+  type Iterable as CollectionIterable,
+  isArrayIterable,
+  type RuntimeDictionary,
 } from "./collection"
 import type { Unit } from "./effect"
-import {
-  boolEq,
-  charEq,
-  type Eq,
-  intEq,
-  stringEq,
-  unitEq,
-} from "./equality"
+import { boolEq, charEq, type Eq, intEq, stringEq, unitEq } from "./equality"
 import {
   foldHashSeed,
   type Hash,
@@ -307,14 +301,51 @@ export function remove<K, V>(
   })
 }
 
-function* ordered<K, V>(values: Map<K, V>): Generator<Entry<K, V>> {
-  const state = values[stateKey]
-  let id = state.first
-  while (id !== undefined) {
-    const entry = entryAt(state, id)
-    yield entry
-    id = entry.next
+function buildMapFromUniqueEntries<K, V>(
+  seed: HashSeed,
+  foldedSeed: number,
+  keys: ReadonlyArray<K>,
+  values: ReadonlyArray<V>,
+  hashes: ReadonlyArray<number>
+): Map<K, V> {
+  const count = keys.length
+  if (count === 0) return emptyWithSeed(seed, foldedSeed)
+  const bucketEntries = new globalThis.Map<number, number | number[]>()
+  let order: Index<Entry<K, V>>
+  for (let id = 0; id < count; id += 1) {
+    const mixed = hashes[id] as number
+    const existing = bucketEntries.get(mixed)
+    if (existing === undefined) {
+      bucketEntries.set(mixed, id)
+    } else if (typeof existing === "number") {
+      bucketEntries.set(mixed, [existing, id])
+    } else {
+      existing.push(id)
+    }
+    order = indexSet(order, id, {
+      key: keys[id] as K,
+      value: values[id] as V,
+      hash: mixed,
+      previous: id === 0 ? undefined : id - 1,
+      next: id + 1 === count ? undefined : id + 1,
+    })
   }
+  let buckets: Index<Bucket>
+  for (const [mixed, ids] of bucketEntries) {
+    buckets = indexSet(
+      buckets,
+      mixed,
+      typeof ids === "number" ? ids : Object.freeze(ids)
+    )
+  }
+  return wrap({
+    seed,
+    foldedSeed,
+    order,
+    buckets,
+    first: 0,
+    last: count - 1,
+  })
 }
 
 export function fromEntries<C, K, V>(
@@ -323,6 +354,46 @@ export function fromEntries<C, K, V>(
   hash: Hash<K> | RuntimeDictionary,
   source: C
 ): Map<K, V> {
+  if (isArrayIterable(iterable) && Array.isArray(source)) {
+    if (source.length === 0) return empty<K, V>()
+    if (isStrictPrimitiveEq(eq)) {
+      const seed = processHashSeed()
+      const foldedSeed = foldHashSeed(seed)
+      const hashFn = (hash as Hash<K>).hash
+      const seen = new globalThis.Map<K, number>()
+      const outKeys: K[] = []
+      const outValues: V[] = []
+      const outHashes: number[] = []
+      for (let index = 0; index < source.length; index += 1) {
+        const entry = source[index] as readonly [K, V]
+        const key = entry[0]
+        const value = entry[1]
+        const mixed = mixFoldedHash(hashFn(key), foldedSeed)
+        const existingIndex = seen.get(key)
+        if (existingIndex === undefined) {
+          seen.set(key, outKeys.length)
+          outKeys.push(key)
+          outValues.push(value)
+          outHashes.push(mixed)
+        } else {
+          outValues[existingIndex] = value
+        }
+      }
+      return buildMapFromUniqueEntries(
+        seed,
+        foldedSeed,
+        outKeys,
+        outValues,
+        outHashes
+      )
+    }
+    let result = empty<K, V>()
+    for (let index = 0; index < source.length; index += 1) {
+      const entry = source[index] as readonly [K, V]
+      result = insert(eq, hash, entry[0], entry[1], result)
+    }
+    return result
+  }
   let result = empty<K, V>()
   let iterator = (iterable as CollectionIterable<C, readonly [K, V]>).iterate(
     source
@@ -333,6 +404,57 @@ export function fromEntries<C, K, V>(
     const [[key, value], rest] = step.value
     result = insert(eq, hash, key, value, result)
     iterator = rest
+  }
+}
+
+/** Internal helper for Set.fromIterable without per-element Set wrapping. */
+export function fromKeys<C, K>(
+  iterable: CollectionIterable<C, K> | RuntimeDictionary,
+  eq: Eq<K> | RuntimeDictionary,
+  hash: Hash<K> | RuntimeDictionary,
+  source: C
+): Map<K, Unit> {
+  if (isArrayIterable(iterable) && Array.isArray(source)) {
+    if (source.length === 0) return empty<K, Unit>()
+    if (isStrictPrimitiveEq(eq)) {
+      const seed = processHashSeed()
+      const foldedSeed = foldHashSeed(seed)
+      const hashFn = (hash as Hash<K>).hash
+      const seen = new globalThis.Set<K>()
+      const outKeys: K[] = []
+      const outValues: Unit[] = []
+      const outHashes: number[] = []
+      for (let index = 0; index < source.length; index += 1) {
+        const key = source[index] as K
+        const mixed = mixFoldedHash(hashFn(key), foldedSeed)
+        if (!seen.has(key)) {
+          seen.add(key)
+          outKeys.push(key)
+          outValues.push(undefined)
+          outHashes.push(mixed)
+        }
+      }
+      return buildMapFromUniqueEntries(
+        seed,
+        foldedSeed,
+        outKeys,
+        outValues,
+        outHashes
+      )
+    }
+    let result = empty<K, Unit>()
+    for (let index = 0; index < source.length; index += 1) {
+      result = insert(eq, hash, source[index] as K, undefined, result)
+    }
+    return result
+  }
+  let result = empty<K, Unit>()
+  let iterator = (iterable as CollectionIterable<C, K>).iterate(source)
+  while (true) {
+    const step = iterator.next()
+    if (step.tag === "Nothing") return result
+    result = insert(eq, hash, step.value[0], undefined, result)
+    iterator = step.value[1]
   }
 }
 
@@ -421,7 +543,9 @@ export function mapKeysWith<K1, K2, V>(
 ): Map<K2, V> {
   const sourceState = values[stateKey]
   let result = emptyWithSeed<K2, V>(sourceState.seed, sourceState.foldedSeed)
-  for (const entry of ordered(values)) {
+  let id = sourceState.first
+  while (id !== undefined) {
+    const entry = entryAt(sourceState, id)
     result = upsert(
       eq,
       hash,
@@ -432,6 +556,7 @@ export function mapKeysWith<K1, K2, V>(
           : resolve(current.value)(entry.value),
       result
     )
+    id = entry.next
   }
   return result
 }
@@ -443,8 +568,11 @@ export function mergeWith<K, V>(
   right: Map<K, V>,
   left: Map<K, V>
 ): Map<K, V> {
+  const rightState = right[stateKey]
   let result = left
-  for (const entry of ordered(right)) {
+  let id = rightState.first
+  while (id !== undefined) {
+    const entry = entryAt(rightState, id)
     result = upsert(
       eq,
       hash,
@@ -455,24 +583,69 @@ export function mergeWith<K, V>(
           : resolve(current.value)(entry.value),
       result
     )
+    id = entry.next
   }
   return result
 }
 
-export const keys = <K, V>(values: Map<K, V>): ReadonlyArray<K> =>
-  Object.freeze(Array.from(ordered(values), (entry) => entry.key))
+export const keys = <K, V>(values: Map<K, V>): ReadonlyArray<K> => {
+  const state = values[stateKey]
+  const out = new Array<K>(state.order?.size ?? 0)
+  let id = state.first
+  let index = 0
+  while (id !== undefined) {
+    const entry = entryAt(state, id)
+    out[index] = entry.key
+    index += 1
+    id = entry.next
+  }
+  return Object.freeze(out)
+}
 
-export const values = <K, V>(source: Map<K, V>): ReadonlyArray<V> =>
-  Object.freeze(Array.from(ordered(source), (entry) => entry.value))
+export const values = <K, V>(source: Map<K, V>): ReadonlyArray<V> => {
+  const state = source[stateKey]
+  const out = new Array<V>(state.order?.size ?? 0)
+  let id = state.first
+  let index = 0
+  while (id !== undefined) {
+    const entry = entryAt(state, id)
+    out[index] = entry.value
+    index += 1
+    id = entry.next
+  }
+  return Object.freeze(out)
+}
 
 export const entries = <K, V>(
   values: Map<K, V>
-): ReadonlyArray<readonly [K, V]> =>
-  Object.freeze(
-    Array.from(ordered(values), (entry) =>
-      Object.freeze([entry.key, entry.value] as const)
-    )
-  )
+): ReadonlyArray<readonly [K, V]> => {
+  const state = values[stateKey]
+  const out = new Array<readonly [K, V]>(state.order?.size ?? 0)
+  let id = state.first
+  let index = 0
+  while (id !== undefined) {
+    const entry = entryAt(state, id)
+    out[index] = Object.freeze([entry.key, entry.value] as const)
+    index += 1
+    id = entry.next
+  }
+  return Object.freeze(out)
+}
+
+/** Internal helper for allocation-free key predicates (e.g. Set.isSubsetOf). */
+export function everyKey<K, V>(
+  predicate: (key: K) => boolean,
+  values: Map<K, V>
+): boolean {
+  const state = values[stateKey]
+  let id = state.first
+  while (id !== undefined) {
+    const entry = entryAt(state, id)
+    if (!predicate(entry.key)) return false
+    id = entry.next
+  }
+  return true
+}
 
 export const size = <K, V>(values: Map<K, V>): number =>
   values[stateKey].order?.size ?? 0
@@ -499,9 +672,14 @@ export function reduce<K, V, A>(
   step: (accumulator: A) => (entry: readonly [K, V]) => A,
   values: Map<K, V>
 ): A {
+  const state = values[stateKey]
   let result = initial
-  for (const entry of ordered(values))
+  let id = state.first
+  while (id !== undefined) {
+    const entry = entryAt(state, id)
     result = step(result)(Object.freeze([entry.key, entry.value] as const))
+    id = entry.next
+  }
   return result
 }
 
@@ -532,13 +710,17 @@ export const mapEq = <K, V>(
       (left: Map<K, V>) =>
       (right: Map<K, V>): boolean => {
         if (size(left) !== size(right)) return false
-        for (const entry of ordered(left)) {
+        const leftState = left[stateKey]
+        let id = leftState.first
+        while (id !== undefined) {
+          const entry = entryAt(leftState, id)
           const value = get(keyEq, keyHash, entry.key, right)
           if (
             value.tag === "Nothing" ||
             !(valueEq as Eq<V>).eq(entry.value)(value.value)
           )
             return false
+          id = entry.next
         }
         return true
       },

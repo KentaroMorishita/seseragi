@@ -37,30 +37,61 @@ impl NativeBigInt {
         }
     }
 
-    pub fn add(&self, right: &Self) -> Self {
-        if self.negative == right.negative {
-            return Self::from_limbs(
-                self.negative,
-                Self::add_magnitudes(&self.limbs, &right.limbs),
-            );
+    fn add_signed(
+        left_negative: bool,
+        left_limbs: &[u32],
+        right_negative: bool,
+        right_limbs: &[u32],
+    ) -> Self {
+        if left_limbs.len() <= 3 && right_limbs.len() <= 3 {
+            let mut a = 0_u128;
+            for (i, &w) in left_limbs.iter().enumerate() {
+                a |= u128::from(w) << (i * 32);
+            }
+            let mut b = 0_u128;
+            for (i, &w) in right_limbs.iter().enumerate() {
+                b |= u128::from(w) << (i * 32);
+            }
+            return if left_negative == right_negative {
+                Self::from_u128_magnitude(left_negative, a + b)
+            } else if a >= b {
+                Self::from_u128_magnitude(left_negative, a - b)
+            } else {
+                Self::from_u128_magnitude(right_negative, b - a)
+            };
         }
-        let (larger, smaller) = if Self::magnitude_order(&self.limbs, &right.limbs).is_lt() {
-            (right, self)
-        } else {
-            (self, right)
-        };
-        let mut result = larger.limbs.clone();
-        Self::subtract_magnitudes(&mut result, &smaller.limbs);
-        Self::from_limbs(larger.negative, result)
+        if left_negative == right_negative {
+            return Self::from_limbs(left_negative, Self::add_magnitudes(left_limbs, right_limbs));
+        }
+        let (larger_neg, larger, smaller) =
+            if Self::magnitude_order(left_limbs, right_limbs).is_lt() {
+                (right_negative, right_limbs, left_limbs)
+            } else {
+                (left_negative, left_limbs, right_limbs)
+            };
+        let mut result = larger.to_vec();
+        Self::subtract_magnitudes(&mut result, smaller);
+        Self::from_limbs(larger_neg, result)
+    }
+
+    pub fn add(&self, right: &Self) -> Self {
+        Self::add_signed(self.negative, &self.limbs, right.negative, &right.limbs)
     }
 
     fn subtract(&self, right: &Self) -> Self {
-        self.add(&Self::from_limbs(!right.negative, right.limbs.clone()))
+        Self::add_signed(self.negative, &self.limbs, !right.negative, &right.limbs)
     }
 
     fn multiply(&self, right: &Self) -> Self {
         if self.is_zero() || right.is_zero() {
             return Self::from_i64(0);
+        }
+        if self.limbs.len() <= 2 && right.limbs.len() <= 2 {
+            let a =
+                u128::from(self.limbs[0]) | (u128::from(*self.limbs.get(1).unwrap_or(&0)) << 32);
+            let b =
+                u128::from(right.limbs[0]) | (u128::from(*right.limbs.get(1).unwrap_or(&0)) << 32);
+            return Self::from_u128_magnitude(self.negative != right.negative, a * b);
         }
         let length = self
             .limbs
@@ -68,10 +99,14 @@ impl NativeBigInt {
             .checked_add(right.limbs.len())
             .expect("BigInt allocation overflow");
         let mut result = vec![0_u32; length];
-        for (i, left) in self.limbs.iter().enumerate() {
+        for (i, &left) in self.limbs.iter().enumerate() {
+            if left == 0 {
+                continue;
+            }
+            let left_u64 = u64::from(left);
             let mut carry = 0_u64;
-            for (j, right) in right.limbs.iter().enumerate() {
-                let value = u64::from(*left) * u64::from(*right) + u64::from(result[i + j]) + carry;
+            for (j, &right_word) in right.limbs.iter().enumerate() {
+                let value = left_u64 * u64::from(right_word) + u64::from(result[i + j]) + carry;
                 result[i + j] = value as u32;
                 carry = value >> 32;
             }
@@ -88,30 +123,95 @@ impl NativeBigInt {
                 Self::from_limbs(self.negative, self.limbs.clone()),
             );
         }
-        let mut quotient = vec![0_u32; self.limbs.len()];
-        let mut remainder = vec![0_u32];
-        // Restoring division: exactly 32 steps per dividend word. The
-        // remainder is shorter than the divisor before each shift, so this
-        // is O(n*m) word operations and never converts through host Float.
-        for index in (0..self.limbs.len()).rev() {
-            for bit in (0..32).rev() {
-                let mut carry = u64::from((self.limbs[index] >> bit) & 1);
-                for word in &mut remainder {
-                    let value = (u64::from(*word) << 1) | carry;
-                    *word = value as u32;
-                    carry = value >> 32;
-                }
-                if carry != 0 {
-                    remainder.push(carry as u32);
-                }
-                if !Self::magnitude_order(&remainder, &divisor.limbs).is_lt() {
-                    Self::subtract_magnitudes(&mut remainder, &divisor.limbs);
-                    quotient[index] |= 1_u32 << bit;
+        let quotient_negative = self.negative != divisor.negative;
+        if let (Some(a), Some(b)) = (self.to_u128_magnitude(), divisor.to_u128_magnitude()) {
+            return (
+                Self::from_u128_magnitude(quotient_negative, a / b),
+                Self::from_u128_magnitude(self.negative, a % b),
+            );
+        }
+        if divisor.limbs.len() == 1 {
+            let d = u64::from(divisor.limbs[0]);
+            let mut quotient = vec![0_u32; self.limbs.len()];
+            let mut rem = 0_u64;
+            for index in (0..self.limbs.len()).rev() {
+                let value = (rem << 32) | u64::from(self.limbs[index]);
+                quotient[index] = (value / d) as u32;
+                rem = value % d;
+            }
+            return (
+                Self::from_limbs(quotient_negative, quotient),
+                Self::from_limbs(self.negative, vec![rem as u32]),
+            );
+        }
+        // Knuth Algorithm D (TAOCP Vol. 2, 4.3.1) in base 2^32.
+        let n = divisor.limbs.len();
+        let m = self.limbs.len() - n;
+        let shift = divisor.limbs[n - 1].leading_zeros();
+        let mut vn = vec![0_u32; n];
+        let mut un = vec![0_u32; m + n + 1];
+        if shift == 0 {
+            vn.copy_from_slice(&divisor.limbs);
+            un[..m + n].copy_from_slice(&self.limbs);
+        } else {
+            let inv_shift = 32 - shift;
+            for i in (1..n).rev() {
+                vn[i] = (divisor.limbs[i] << shift) | (divisor.limbs[i - 1] >> inv_shift);
+            }
+            vn[0] = divisor.limbs[0] << shift;
+            un[m + n] = self.limbs[m + n - 1] >> inv_shift;
+            for i in (1..m + n).rev() {
+                un[i] = (self.limbs[i] << shift) | (self.limbs[i - 1] >> inv_shift);
+            }
+            un[0] = self.limbs[0] << shift;
+        }
+        let mut quotient = vec![0_u32; m + 1];
+        let vn1 = u64::from(vn[n - 1]);
+        let vn2 = u64::from(vn[n - 2]);
+        for j in (0..=m).rev() {
+            let numerator = (u64::from(un[j + n]) << 32) | u64::from(un[j + n - 1]);
+            let mut qhat = numerator / vn1;
+            let mut rhat = numerator % vn1;
+            while qhat >= (1_u64 << 32) || qhat * vn2 > (rhat << 32) + u64::from(un[j + n - 2]) {
+                qhat -= 1;
+                rhat += vn1;
+                if rhat >= (1_u64 << 32) {
+                    break;
                 }
             }
+            let mut borrow = 0_i128;
+            for i in 0..n {
+                let p = u128::from(qhat) * u128::from(vn[i]);
+                let sub = i128::from(un[j + i]) - borrow - i128::from(p as u32);
+                un[j + i] = sub as u32;
+                borrow = ((p >> 32) as i128) - (sub >> 32);
+            }
+            let sub = i128::from(un[j + n]) - borrow;
+            un[j + n] = sub as u32;
+            if sub < 0 {
+                qhat -= 1;
+                let mut carry = 0_u64;
+                for i in 0..n {
+                    let sum = u64::from(un[j + i]) + u64::from(vn[i]) + carry;
+                    un[j + i] = sum as u32;
+                    carry = sum >> 32;
+                }
+                un[j + n] = un[j + n].wrapping_add(carry as u32);
+            }
+            quotient[j] = qhat as u32;
+        }
+        let mut remainder = vec![0_u32; n];
+        if shift == 0 {
+            remainder.copy_from_slice(&un[..n]);
+        } else {
+            let inv_shift = 32 - shift;
+            for i in 0..n - 1 {
+                remainder[i] = (un[i] >> shift) | (un[i + 1] << inv_shift);
+            }
+            remainder[n - 1] = un[n - 1] >> shift;
         }
         (
-            Self::from_limbs(self.negative != divisor.negative, quotient),
+            Self::from_limbs(quotient_negative, quotient),
             Self::from_limbs(self.negative, remainder),
         )
     }
@@ -119,6 +219,22 @@ impl NativeBigInt {
     pub fn power(&self, exponent: i64) -> Self {
         let exponent = checked_int_value(exponent);
         assert!(exponent >= 0, "Seseragi BigInt negative exponent");
+        if exponent == 0 {
+            return Self::from_i64(1);
+        }
+        if exponent == 1 {
+            return Self::from_limbs(self.negative, self.limbs.clone());
+        }
+        if self.is_zero() {
+            return Self::from_i64(0);
+        }
+        if self.limbs.len() == 1 && self.limbs[0] == 1 {
+            return Self::from_i64(if self.negative && (exponent & 1) == 1 {
+                -1
+            } else {
+                1
+            });
+        }
         let mut remaining = exponent as u64;
         let mut result = Self::from_i64(1);
         let mut factor = Self::from_limbs(self.negative, self.limbs.clone());
@@ -334,5 +450,54 @@ mod big_int_arithmetic_tests {
         assert!(collect_cycles().unwrap().reclaimed > 0);
         clear_dictionaries();
         assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn knuth_division_add_back_and_power_of_two_radix_edge_cases() {
+        // Classic Knuth Algorithm D add-back trigger (base 2^32):
+        // dividend = [0, 0, 0xffff_ffff, 0xffff_fffe, 0x7fff_ffff]
+        // divisor  = [0xffff_ffff, 0xffff_ffff, 0x8000_0000] (shift == 0)
+        // Here qhat is overestimated by 1 even after the two-limb test, exercising add-back.
+        let add_back_dividend =
+            NativeBigInt::from_limbs(false, vec![0, 0, 0xffff_ffff, 0xffff_fffe, 0x7fff_ffff]);
+        let add_back_divisor =
+            NativeBigInt::from_limbs(false, vec![0xffff_ffff, 0xffff_ffff, 0x8000_0000]);
+        let (q, r) = add_back_dividend.quotient_remainder(&add_back_divisor);
+        assert!(NativeBigInt::magnitude_order(&r.limbs, &add_back_divisor.limbs).is_lt());
+        assert!(q
+            .multiply(&add_back_divisor)
+            .add(&r)
+            .equal(&add_back_dividend));
+
+        // Non-zero normalization shift (top limb == 1) and single-limb divisor on >4 limbs.
+        let shift_dividend =
+            NativeBigInt::from_limbs(true, vec![1, 0xffff_ffff, 0, 0x1234_5678, 0xdead_beef, 7]);
+        let shift_divisor = NativeBigInt::from_limbs(false, vec![0x9999_9999, 0x5555_5555, 1]);
+        let (qs, rs) = shift_dividend.quotient_remainder(&shift_divisor);
+        assert!(qs.negative && rs.negative);
+        assert!(NativeBigInt::magnitude_order(&rs.limbs, &shift_divisor.limbs).is_lt());
+        assert!(qs.multiply(&shift_divisor).add(&rs).equal(&shift_dividend));
+
+        let single_divisor = NativeBigInt::from_i64(0x7fff_ffff);
+        let (q1, r1) = shift_dividend.quotient_remainder(&single_divisor);
+        assert!(NativeBigInt::magnitude_order(&r1.limbs, &single_divisor.limbs).is_lt());
+        assert!(q1.multiply(&single_divisor).add(&r1).equal(&shift_dividend));
+
+        // Power-of-two radix roundtrips across limb/bit boundaries (radixes 2, 8, 16).
+        for radix in [2_u32, 8, 16] {
+            let formatted = shift_dividend.format_radix(radix);
+            let digits = formatted.strip_prefix('-').unwrap();
+            let reparsed = NativeBigInt::from_digits(true, digits.as_bytes(), radix);
+            assert!(reparsed.equal(&shift_dividend));
+            // Leading zeros in radix input must normalize cleanly.
+            let padded = format!("00000000{digits}");
+            assert!(
+                NativeBigInt::from_digits(true, padded.as_bytes(), radix).equal(&shift_dividend)
+            );
+        }
+        assert!(NativeBigInt::from_digits(true, b"000000", 16).is_zero());
+        assert!(!NativeBigInt::from_digits(true, b"000000", 16).negative);
+        assert!(NativeBigInt::from_digits(true, b"000000", 8).is_zero());
+        assert!(NativeBigInt::from_digits(true, b"000000", 2).is_zero());
     }
 }

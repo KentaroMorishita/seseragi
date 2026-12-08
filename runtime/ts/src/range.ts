@@ -1,5 +1,8 @@
 import { add } from "./int"
-import type { Iterator as SeseragiIterator } from "./iterator"
+import {
+  rangeIterableMarker,
+  type Iterator as SeseragiIterator,
+} from "./iterator"
 import { Just, Nothing } from "./sum"
 
 export type IntRange = Readonly<{
@@ -34,7 +37,7 @@ export function reduce<B>(
     if (current === range.end) {
       break
     }
-    current = add(current, 1)
+    current += 1
   }
   return accumulator
 }
@@ -61,12 +64,13 @@ function rangeIterator(
   }
 }
 
-export const rangeIterable = /* @__PURE__ */ Object.freeze({
-  iterate: (range: IntRange): SeseragiIterator<number> =>
+export const rangeIterable = /* @__PURE__ */ (() => {
+  const iterate = (range: IntRange): SeseragiIterator<number> =>
     range.start > range.end
       ? emptyIterator()
-      : rangeIterator(range, range.start),
-})
+      : rangeIterator(range, range.start)
+  return Object.freeze({ [rangeIterableMarker]: iterate, iterate })
+})()
 
 export const rangeReducible = /* @__PURE__ */ (() =>
   Object.freeze({
@@ -117,7 +121,7 @@ function collect<B>(
     if (current === range.end) {
       break
     }
-    current = add(current, 1)
+    current += 1
   }
   return result
 }

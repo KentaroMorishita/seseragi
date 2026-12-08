@@ -1,4 +1,4 @@
-import { type Bytes, fromUint8Array, toUint8Array } from "./bytes"
+import type { Bytes } from "./bytes"
 import type { Unit } from "./effect"
 import { type Body, streamBody } from "./http-client"
 import { fromPull, type Stream, type StreamCursor, singleton } from "./stream"
@@ -6,6 +6,17 @@ import { type Either, Left, type Maybe, Right } from "./sum"
 
 const MULTIPART = Symbol("seseragi.multipart")
 const encoder = new TextEncoder()
+const CRLF_BYTES = /* @__PURE__ */ (new Uint8Array([13, 10]) as Bytes)
+const HEX_CHARS = "0123456789abcdef"
+const MIME_TYPE_RE =
+  /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+(?:\s*;\s*[!#$%&'*+.^_`|~0-9A-Za-z-]+=(?:[!#$%&'*+.^_`|~0-9A-Za-z-]+|"[^"\r\n]*"))*$/u
+const TEXT_PLAIN_UTF8: Maybe<string> = /* @__PURE__ */ Object.freeze({
+  tag: "Just" as const,
+  value: "text/plain; charset=utf-8",
+})
+const NOTHING_STRING: Maybe<string> = /* @__PURE__ */ Object.freeze({
+  tag: "Nothing" as const,
+})
 
 export type Multipart<Environment, Failure> = Readonly<{
   readonly [MULTIPART]: true
@@ -56,9 +67,9 @@ export function appendText<Environment, Failure>(
 ): Either<MultipartBuildError, Multipart<Environment, Failure>> {
   return appendBytes(
     name,
-    { tag: "Nothing" },
-    { tag: "Just", value: "text/plain; charset=utf-8" },
-    fromUint8Array(encoder.encode(value)),
+    NOTHING_STRING,
+    TEXT_PLAIN_UTF8,
+    encoder.encode(value) as Bytes,
     multipart
   )
 }
@@ -74,13 +85,7 @@ export function appendBytes<Environment, Failure>(
     name,
     filename,
     mimeType,
-    streamBody(
-      singleton(fromUint8Array(toUint8Array(content))) as Stream<
-        Environment,
-        Failure,
-        Bytes
-      >
-    ),
+    streamBody(singleton(content) as Stream<Environment, Failure, Bytes>),
     multipart
   )
 }
@@ -106,17 +111,16 @@ export function appendBody<Environment, Failure>(
   if (resolvedMime !== undefined && !validMimeType(resolvedMime)) {
     return Left(InvalidMultipartMimeType(resolvedMime))
   }
-  return Right(
-    multipartValue(multipart.boundary, [
-      ...multipart.parts,
-      Object.freeze({
-        name,
-        filename: resolvedFilename,
-        mimeType: resolvedMime,
-        body: content,
-      }),
-    ])
+  const nextParts = multipart.parts.slice()
+  nextParts.push(
+    Object.freeze({
+      name,
+      filename: resolvedFilename,
+      mimeType: resolvedMime,
+      body: content,
+    })
   )
+  return Right(multipartValue(multipart.boundary, nextParts))
 }
 
 export function contentType<Environment, Failure>(
@@ -169,7 +173,7 @@ export function body<Environment, Failure>(
               const next = await (cursor as StreamCursor<Bytes>).next()
               if (!next.done) {
                 if (next.value.length === 0) continue
-                return item(fromUint8Array(toUint8Array(next.value)))
+                return item(next.value)
               }
               await closeCursor()
               phase = "ending"
@@ -177,7 +181,7 @@ export function body<Environment, Failure>(
             if (phase === "ending") {
               index += 1
               phase = "header"
-              return item(bytes("\r\n"))
+              return item(CRLF_BYTES)
             }
           }
         },
@@ -190,21 +194,24 @@ export function body<Environment, Failure>(
 
 function multipartValue<Environment, Failure>(
   boundary: string,
-  parts: ReadonlyArray<MultipartPart<Environment, Failure>>
+  parts: MultipartPart<Environment, Failure>[]
 ): Multipart<Environment, Failure> {
   return Object.freeze({
     [MULTIPART]: true as const,
     boundary,
-    parts: Object.freeze(parts.slice()),
+    parts: Object.freeze(parts),
   })
 }
 
 function randomBoundary(): string {
   const random = new Uint8Array(18)
   globalThis.crypto.getRandomValues(random)
-  return `seseragi-${Array.from(random, (value) =>
-    value.toString(16).padStart(2, "0")
-  ).join("")}`
+  let out = "seseragi-"
+  for (let i = 0; i < 18; i += 1) {
+    const byte = random[i] as number
+    out += HEX_CHARS.charAt(byte >> 4) + HEX_CHARS.charAt(byte & 0x0f)
+  }
+  return out
 }
 
 function partHeader<Environment, Failure>(
@@ -224,27 +231,20 @@ function validateDispositionValue(
   value: string,
   failure: (value: string) => MultipartBuildError
 ): MultipartBuildError | undefined {
-  if (
-    value.length === 0 ||
-    Array.from(value).some((character) => {
-      const code = character.codePointAt(0) as number
-      return code < 0x20 || code === 0x7f
-    })
-  ) {
-    return failure(value)
+  if (value.length === 0) return failure(value)
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return failure(value)
   }
   return undefined
 }
 
 function validMimeType(value: string): boolean {
-  const token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+"
-  return new RegExp(
-    `^${token}/${token}(?:\\s*;\\s*${token}=(?:${token}|\"[^\"\\r\\n]*\"))*$`,
-    "u"
-  ).test(value)
+  return MIME_TYPE_RE.test(value)
 }
 
 function quote(value: string): string {
+  if (!value.includes("\\") && !value.includes('"')) return value
   return value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')
 }
 
@@ -253,7 +253,7 @@ function maybeValue<Value>(value: Maybe<Value>): Value | undefined {
 }
 
 function bytes(value: string): Bytes {
-  return fromUint8Array(encoder.encode(value))
+  return encoder.encode(value) as Bytes
 }
 
 function item<Value>(value: Value): IteratorResult<Value> {
