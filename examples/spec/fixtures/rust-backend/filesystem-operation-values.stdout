@@ -1,0 +1,6 @@
+[read, write, other, other, other, other, move, other, other]
+[ReadFile, WriteFile, OpenDirectory, ReadMetadata, CreateDirectory, RemovePath, MovePath, CanonicalizePath, CreateTemporary]
+move: FileNotFound
+0
+a
+FileAccessFailure FileSystemError { operation: MovePath, path: ".", otherPath: Nothing, kind: FileNotFound }

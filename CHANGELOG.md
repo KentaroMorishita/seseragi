@@ -7,6 +7,12 @@
 - The 23 standard error types that the library surface derives `Eq` for and that hold only tags, `Int`, `String` and records of them now have `Eq`, on TS and native: `IntParseError`, `ByteError`, `BytesSliceError`, `Utf8DecodeError`, `DateTimeError`, `DurationError`, `TimeZoneError`, `RandomConfigError`, `EntropyConfigError`, `EntropyError`, `ScheduleError`, `ParallelismError`, `QueueCreateError`, `QueueClosed`, `SemaphoreCreateError`, `BufferCapacityError`, `StdinConfigError`, `StdinError`, `PathError`, `FileSystemErrorKind`, `ChildProcessConfigError`, `HttpBuildError` and `HttpError`. Comparing them with `==`, or comparing results that hold them such as `int.parse "x" == int.parse "x"`, failed with `SES-T0201`.
 - The standard instance audit now reads every `deriving` in `docs/spec/10-library-surface.md`: each derived instance must be implemented or listed as missing with its tracking issue. The instances still missing are listed there.
 
+## [0.62.109] - 2026-12-08
+
+### Fixed
+
+- The native target now builds the `std/fs` `FileSystemOperation` constructors (`ReadFile`, `WriteFile`, `OpenDirectory`, `ReadMetadata`, `CreateDirectory`, `RemovePath`, `MovePath`, `CanonicalizePath`, `CreateTemporary`) as values, as it already did for `WriteMode` and `FileType`, instead of stopping with `unsupported reference std/fs::ReadFile`. A program that builds a `FileSystemError` to test its error handling now runs on native as it does on process.
+
 ## [0.62.108] - 2026-12-08
 
 ### Changed
