@@ -1,0 +1,48 @@
+import * as regex from "std/regex"
+import { RegexCapture, RegexOptions, RegexSpan } from "std/regex"
+
+struct Found deriving Show, Eq { label: String, span: RegexSpan }
+
+fn same<T> a: T -> b: T -> Bool where Eq<T> = a == b
+fn render<T> x: T -> String where Show<T> = show x
+fn smaller<T> a: T -> b: T -> T where Ord<T> = if a <= b then a else b
+
+pub effect fn main = do {
+  let a = RegexSpan { start: 4, end: 9 }
+  let b = RegexSpan { start: 4, end: 6 }
+  println (show a)
+  println (debug b)
+  println (show [a, b])
+  println (show (Just a))
+  println (show (a == b))
+  println (show (a != b))
+  println (show (a < b))
+  println (show (a >= b))
+  println (show (smaller a b))
+  println (show (same a a))
+
+  let options = RegexOptions { caseInsensitive: True, multiline: False, dotMatchesNewline: False }
+  println (show options)
+  println (debug options)
+  println (show (options == RegexOptions { caseInsensitive: True, multiline: True, dotMatchesNewline: False }))
+
+  let capture = RegexCapture { span: a, text: "x\ny" }
+  println (render capture)
+  println (debug capture)
+  println (show (same capture (RegexCapture { span: a, text: "x\ny" })))
+  println (show (Found { label: "f", span: a }))
+  println (show (Found { label: "f", span: a } == Found { label: "f", span: b }))
+
+  match (regex.compile "(?<y>[0-9]+)-(x)?", regex.compile "(?<k>a)|(?<j>b)", regex.compile "(?<k>a)|(?<z>b)") {
+    (Right digits, Right r, Right s) -> do {
+      let found = regex.find digits "ab 12- \"q\""
+      println (show found)
+      println (debug found)
+      println (show (same found found))
+      println (show (same found (regex.find digits "12-x")))
+      println (show (same (regex.find r "a") (regex.find s "a")))
+      println (show (regex.findAll r "ab"))
+    }
+    _ -> println "compile"
+  }
+}
