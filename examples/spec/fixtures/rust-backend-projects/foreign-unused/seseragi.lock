@@ -1,0 +1,24 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/native-foreign-unused@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/native-foreign-unused@0.0.0#workspace:."
+name = "fixture/native-foreign-unused"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:3eb2e07554acf191d6ca93de8c6f81661f47aff774eabefac82f2bb2a790fc41"
+content_digest = "sha256:e0e166f6d63d3dced01163a0b6ab165ca99457b87fcf32924778473d2feb457a"
+dependencies = []
+
+[[foreign_modules]]
+package = "fixture/native-foreign-unused@0.0.0#workspace:."
+declaration = "src/lib.ssrg#64-304"
+specifier = "./host.ts"
+exact_identity = "workspace:src/host.ts"
+declaration_digest = "sha256:6166006add7c08a9330c391f697d7ef806ef6a3608cf13954c8f29a8605f0251"
+content_digest = "sha256:5e4a7826d260bc28ed9c6e0dd4cbee54dad0f78b519e1e8215b09f219cd00561"

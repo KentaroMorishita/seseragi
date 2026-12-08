@@ -1,10 +1,16 @@
 # Change Log
 
-## [0.62.115] - 2026-12-09
+## [0.62.116] - 2026-12-09
 
 ### Fixed
 
 - The native target now compiles a constrained standard function aliased in a `let` without a type annotation, such as `let single = map.singleton` or `let same = test.equal`, at the top level and inside a function, as process does. Native used to stop with `dictionary parameter constraint mismatch`, `unproven local callable trait identity` or `std/test requires proven type arguments`. All of the 58 affected functions in `std/array`, `std/list`, `std/map`, `std/set`, `std/maybe`, `std/either`, `std/effect`, `std/json`, `std/test`, `std/transformer/*` and others now build. Aliasing a `std/web/html` element function is still unsupported on native (#1635).
+
+## [0.62.115] - 2026-12-09
+
+### Changed
+
+- On the native target, a module with a `foreign` block is no longer refused as a whole (#1107). Foreign members run natively only through a native bridge; a member the program uses without one is refused at its own declaration, naming its specifier, and members nothing uses need no bridge, so their module builds and runs natively. Chapter 7 of the spec states the rule. There is no way to supply a bridge yet.
 
 ## [0.62.114] - 2026-12-09
 
