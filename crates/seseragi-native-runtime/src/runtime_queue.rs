@@ -806,4 +806,3 @@ mod queue_tests {
         assert_eq!(LIVE.with(Cell::get), 0);
     }
 }
-
