@@ -42,6 +42,7 @@ on:
       - "crates/seseragi-cli/tests/process_entry_strict.rs"
       - "crates/seseragi-cli/tests/public_aliases.rs"
       - "crates/seseragi-cli/tests/namespace_results.rs"
+      - "crates/seseragi-cli/tests/namespace_std_structs.rs"
       - "crates/seseragi-cli/tests/computed_callees.rs"
       - "crates/seseragi-cli/tests/nominal_lambda_identity.rs"
       - "crates/seseragi-cli/tests/mutual_effect_returns.rs"
@@ -130,6 +131,7 @@ on:
       - "crates/seseragi-cli/tests/process_entry_strict.rs"
       - "crates/seseragi-cli/tests/public_aliases.rs"
       - "crates/seseragi-cli/tests/namespace_results.rs"
+      - "crates/seseragi-cli/tests/namespace_std_structs.rs"
       - "crates/seseragi-cli/tests/computed_callees.rs"
       - "crates/seseragi-cli/tests/nominal_lambda_identity.rs"
       - "crates/seseragi-cli/tests/mutual_effect_returns.rs"
@@ -294,6 +296,7 @@ jobs:
           --test process_entry_strict
           --test public_aliases
           --test namespace_results
+          --test namespace_std_structs
           --test computed_callees
           --test nominal_lambda_identity
           --test captured_primitive_identity
