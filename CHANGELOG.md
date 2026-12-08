@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.118] - 2026-12-09
+
+### Fixed
+
+- `std/effect`'s `timeout`, `timeoutFail`, `retry`, `repeat` and `fork`, `std/semaphore`'s `withPermit` and `std/websocket`'s `connect` can now be used as values on the native target, such as `let limited = effects.timeout` called later through the alias, as on process. Native used to stop with `Effect control requires value-kind source/result`, `concurrent canonical callable contract mismatch` or `unproven native std/http reference contract`. The TypeScript output of such a `let` now also passes strict `tsc`; it used to name the let's type parameters outside their scope (`TS2304`).
+
 ## [0.62.117] - 2026-12-09
 
 ### Fixed

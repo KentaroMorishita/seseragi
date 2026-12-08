@@ -118,7 +118,12 @@ fn match_contract(
                     "\0concurrency_E" | "\0concurrency_A" | "\0concurrency_R"
                 ) =>
         {
-            if name == "\0concurrency_R" && !matches!(actual, CoreType::Record { closed: true, .. })
+            // A requirement row is a closed record, or the binder of a let
+            // that aliases the function and keeps its row generic.
+            if name == "\0concurrency_R"
+                && !matches!(actual, CoreType::Record { closed: true, .. })
+                && !matches!(actual, CoreType::Named { name, arguments }
+                    if arguments.is_empty() && name.starts_with("\0type_parameter::"))
             {
                 return false;
             }
