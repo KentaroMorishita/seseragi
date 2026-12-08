@@ -153,7 +153,7 @@ pub fn native_non_empty_traversable_dictionary() -> V {
                                         let cell = values
                                             .list_cell()
                                             .expect("Rust ABI: nonempty traversal");
-                                        V::Record(Shared::new(BTreeMap::from([
+                                        V::Record(Shared::new(Fields::from([
                                             ("head".into(), cell.head.clone()),
                                             ("tail".into(), cell.tail.clone()),
                                         ])))

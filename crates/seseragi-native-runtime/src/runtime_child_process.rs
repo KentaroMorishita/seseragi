@@ -1,4 +1,4 @@
-fn native_child_record(fields: Vec<(&str, V)>) -> V {
+fn native_child_record(fields: Vec<(&'static str, V)>) -> V {
     V::Record(Shared::new(
         fields.into_iter().map(|(k, v)| (k.into(), v)).collect(),
     ))
@@ -6,14 +6,14 @@ fn native_child_record(fields: Vec<(&str, V)>) -> V {
 fn native_child_config(tag: &'static str, value: V) -> V {
     native_left(V::adt(tag, value))
 }
-fn native_child_command(value: &V) -> BTreeMap<String, V> {
+fn native_child_command(value: &V) -> Fields {
     assert!(
         value.tagged("std/child-process::Command"),
         "Rust ABI: Command owner"
     );
     value.payload().record_fields().clone()
 }
-fn native_child_with(value: &V, name: &str, field: V) -> V {
+fn native_child_with(value: &V, name: &'static str, field: V) -> V {
     let mut fields = native_child_command(value);
     fields.insert(name.into(), field);
     V::adt("std/child-process::Command", V::Record(Shared::new(fields)))
@@ -21,7 +21,7 @@ fn native_child_with(value: &V, name: &str, field: V) -> V {
 fn native_child_environment(name: &V, value: V, command: &V) -> V {
     let fields = native_child_command(command);
     let mut environment = fields["environment"].record_fields().clone();
-    environment.insert(native_text(name).into(), value);
+    environment.insert(native_text(name).to_owned().into(), value);
     native_right(native_child_with(
         command,
         "environment",
@@ -87,7 +87,7 @@ pub fn native_child_command_for_provider(command: &V) -> NativeProviderCommand {
             .iter()
             .map(|(name, value)| {
                 (
-                    name.clone(),
+                    name.to_string(),
                     match value {
                         V::Unit => None,
                         value => Some(native_text(value).to_owned()),
@@ -151,7 +151,7 @@ pub fn native_child_process_operation(name: &str, args: Vec<V>) -> V {
                     ("arguments", V::Array(Shared::new(vec![]))),
                     ("directory", V::Unit),
                     ("clear", V::Bool(false)),
-                    ("environment", V::Record(Shared::new(BTreeMap::new()))),
+                    ("environment", V::Record(Shared::new(Fields::new()))),
                     ("grace", V::Int(5000)),
                     ("buffer", V::Int(16)),
                 ]),

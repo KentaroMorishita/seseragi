@@ -1,6 +1,6 @@
-fn native_stdin_failure(tag: &'static str, field: Option<(&str, u64)>) -> NativeExit {
+fn native_stdin_failure(tag: &'static str, field: Option<(&'static str, u64)>) -> NativeExit {
     let payload = match field {
-        Some((name, value)) => V::Record(Shared::new(BTreeMap::from([(
+        Some((name, value)) => V::Record(Shared::new(Fields::from([(
             name.into(),
             V::Int(value as i64),
         )]))),

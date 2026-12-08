@@ -6,7 +6,7 @@ fn native_int_invalid_digit(offset: usize, radix: i64) -> V {
     let offset = checked_int_value(i64::try_from(offset).expect("Int parse offset overflow"));
     native_int_parse_error(
         "std/int::InvalidIntDigit",
-        V::Record(Shared::new(BTreeMap::from([
+        V::Record(Shared::new(Fields::from([
             ("offset".into(), V::Int(offset)),
             ("radix".into(), V::Int(radix)),
         ]))),

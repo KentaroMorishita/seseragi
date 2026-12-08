@@ -186,9 +186,9 @@ fn program_decode(input: &mut &[u8], codec: usize, codes: &[ProgramCode]) -> Pro
             V::list_from_values(program_decode_items(input, *element, codes)?)
         }
         ProgramCode::Record(fields) => {
-            let mut values = BTreeMap::new();
+            let mut values = Fields::new();
             for (name, codec) in fields {
-                values.insert((*name).to_owned(), program_decode(input, *codec, codes)?);
+                values.insert((*name).into(), program_decode(input, *codec, codes)?);
             }
             V::Record(Shared::new(values))
         }
@@ -669,7 +669,7 @@ pub extern "C" fn ssrg_runs() -> u32 {
 
 // Each source callback and each cold invocation shares this managed marker.
 // A weak lease never keeps a host reference alive by itself.
-type ProgramHostLease = Weak<Node<BTreeMap<String, V>>>;
+type ProgramHostLease = Weak<Node<Fields>>;
 struct ProgramHostRequest {
     token: u32,
     codec: usize,
@@ -696,7 +696,7 @@ fn program_host_decode(token: u32, codec: usize) -> ProgramResult<V> {
     if arity == 0 {
         return Err("program ABI: a host function takes a source argument");
     }
-    let marker = Shared::new(BTreeMap::from([
+    let marker = Shared::new(Fields::from([
         ("token".into(), V::Int(i64::from(token))),
         ("codec".into(), V::Int(codec as i64)),
     ]));
@@ -873,9 +873,10 @@ fn program_console_outcome(kind: u32, bytes: &[u8]) -> ProgramResult<NativeOutco
         2 => {
             let kind = text(&mut input)?;
             let message = text(&mut input)?;
-            Err(NativeExit::failure(V::Record(Shared::new(BTreeMap::from(
-                [("kind".into(), kind), ("message".into(), message)],
-            )))))
+            Err(NativeExit::failure(V::Record(Shared::new(Fields::from([
+                ("kind".into(), kind),
+                ("message".into(), message),
+            ])))))
         }
         3 | 4 => return program_host_outcome(kind, bytes, None),
         _ => return Err("invalid Console provider response tag"),

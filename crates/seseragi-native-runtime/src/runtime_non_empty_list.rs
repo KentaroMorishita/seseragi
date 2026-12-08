@@ -1,5 +1,5 @@
 fn native_non_empty_list_parts(head: V, tail: V) -> V {
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         ("head".into(), head),
         ("tail".into(), tail),
     ])))

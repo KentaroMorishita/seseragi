@@ -1,5 +1,5 @@
 fn native_transformer_wrap(run: V) -> V {
-    V::Record(Shared::new(BTreeMap::from([("run".into(), run)])))
+    V::Record(Shared::new(Fields::from([("run".into(), run)])))
 }
 
 pub fn native_writer_transformer_callable(name: &str, dictionaries: Vec<V>) -> V {

@@ -158,7 +158,7 @@ fn native_file_metadata(metadata: std::fs::Metadata) -> V {
             std::time::UNIX_EPOCH + duration
         })
     });
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         ("fileType".into(), V::adt(file_type, V::Unit)),
         (
             "sizeBytes".into(),
@@ -477,7 +477,7 @@ fn native_file_error_from_code(
             V::Unit
         },
     );
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         ("operation".into(), V::adt(operation, V::Unit)),
         ("path".into(), path),
         ("otherPath".into(), native_maybe(other)),
@@ -580,7 +580,7 @@ pub fn native_filesystem_provider_metadata(
             Some(text) => Err(format!("invalid timestamp {text}")),
         }
     };
-    Ok(V::Record(Shared::new(BTreeMap::from([
+    Ok(V::Record(Shared::new(Fields::from([
         ("fileType".into(), V::adt(file_type, V::Unit)),
         ("sizeBytes".into(), V::Int(size_bytes)),
         ("modified".into(), instant(modified)?),
@@ -606,7 +606,7 @@ pub fn native_filesystem_directory_step(
         Some("other") => Some("std/fs::OtherFileType"),
         Some(other) => return Err(format!("unknown file type {other}")),
     };
-    Ok(stream_item(V::Record(Shared::new(BTreeMap::from([
+    Ok(stream_item(V::Record(Shared::new(Fields::from([
         ("name".into(), V::text(&name)),
         ("path".into(), native_path_from_provider(&path)?),
         (

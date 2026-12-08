@@ -590,7 +590,7 @@ fn native_http_exchange_close(c: &[V]) -> V {
 // The body cursor as the body Fiber and the scope share it: `closed` makes
 // whichever closes it first the only one that does.
 fn native_http_body_cursor(cursor: V, closed: V) -> V {
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         (
             "pull".into(),
             V::fun(vec![cursor.clone()], |c, _| stream_pull(&c[0])),

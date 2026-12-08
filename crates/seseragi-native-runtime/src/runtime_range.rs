@@ -3,7 +3,7 @@ pub fn native_range(start: V, end: V, inclusive: bool) -> V {
         matches!((&start, &end), (V::Int(_), V::Int(_))),
         "Rust ABI: Range Int bounds"
     );
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         ("start".into(), start),
         ("end".into(), end),
         ("inclusive".into(), V::Bool(inclusive)),

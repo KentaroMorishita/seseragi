@@ -1,5 +1,5 @@
 fn native_json_decode_error(kind: &'static str, message: &str) -> V {
-    native_left(V::Record(Shared::new(BTreeMap::from([
+    native_left(V::Record(Shared::new(Fields::from([
         ("path".into(), V::Array(Shared::new(vec![]))),
         ("kind".into(), V::adt(kind, V::text(message))),
     ]))))

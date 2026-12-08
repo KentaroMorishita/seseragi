@@ -164,7 +164,7 @@ pub fn native_postgres_cursor_id(value: &V) -> Option<u64> {
 
 pub fn native_postgres_driver_error(tag_id: i64, operation: &str, code: &str, message: &str) -> V {
     let tags = native_postgres_tags_by_id(tag_id);
-    let record = V::Record(Shared::new(BTreeMap::from([
+    let record = V::Record(Shared::new(Fields::from([
         ("operation".into(), V::text(operation)),
         ("code".into(), V::text(code)),
         ("message".into(), V::text(message)),
@@ -414,7 +414,7 @@ fn native_postgres_decode_query_effect(tag_id: i64, raw_effect: V, decoder: V) -
                     .cloned()
                     .expect("Rust ABI: missing command");
                 let decoded = native_postgres_decode_rows(tags, decoder, rows.get())?;
-                Ok(V::Record(Shared::new(BTreeMap::from([
+                Ok(V::Record(Shared::new(Fields::from([
                     ("rows".into(), V::Array(Shared::new(decoded))),
                     ("rowCount".into(), row_count),
                     ("command".into(), command),

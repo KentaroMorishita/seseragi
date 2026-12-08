@@ -1623,15 +1623,20 @@ impl<'a> Backend<'a> {
             .contains(&html_flow::origin(origin));
         let record = self.fresh();
         let builder = if ordered {
-            "NativeStyleRecord"
+            "NativeStyleRecord::new()".to_owned()
+        } else if items
+            .iter()
+            .all(|item| matches!(item, CoreRecordValueItem::Field { .. }))
+        {
+            format!("Fields::with_capacity({})", items.len())
         } else {
-            "BTreeMap"
+            "Fields::new()".to_owned()
         };
-        let mut output = format!("{{ let mut {record} = {builder}::new();");
+        let mut output = format!("{{ let mut {record} = {builder};");
         for item in items {
             match item {
                 CoreRecordValueItem::Field { name, value, .. } => output.push_str(&format!(
-                    "{record}.insert({}.to_owned(), {});",
+                    "{record}.insert({}.into(), {});",
                     quoted(name),
                     self.expr(value, scope)?
                 )),

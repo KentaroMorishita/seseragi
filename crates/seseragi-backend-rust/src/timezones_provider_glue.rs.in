@@ -52,7 +52,7 @@ mod __ssrg_external_timezones {
                 };
                 V::adt(
                     "std/time::TimeZoneDatabaseVersionMismatch",
-                    V::Record(Shared::new(BTreeMap::from([
+                    V::Record(Shared::new(Fields::from([
                         ("required".into(), V::text(required)),
                         ("actual".into(), V::text(actual)),
                     ]))),

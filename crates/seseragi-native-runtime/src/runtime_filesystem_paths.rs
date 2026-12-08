@@ -579,7 +579,7 @@ fn native_directory_entry(entry: NativeDirectoryEntry) -> V {
     } else {
         "std/fs::OtherFileType"
     };
-    V::Record(Shared::new(BTreeMap::from([
+    V::Record(Shared::new(Fields::from([
         ("name".into(), V::text(&entry.name)),
         ("path".into(), native_path(&entry.path)),
         (

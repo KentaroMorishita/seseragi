@@ -835,7 +835,7 @@ mod __ssrg_external_postgres {
     fn encode_rows_to_v(rows: Vec<BTreeMap<String, PgCell>>) -> V {
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            let mut fields = BTreeMap::new();
+            let mut fields = Fields::new();
             for (column, cell) in row {
                 let value = match cell {
                     PgCell::Text(text) => native_postgres_value_text(text),
@@ -845,7 +845,7 @@ mod __ssrg_external_postgres {
                     PgCell::Bytes(bytes) => native_postgres_value_bytes(bytes),
                     PgCell::Null => native_postgres_value_null(),
                 };
-                fields.insert(column, value);
+                fields.insert(column.into(), value);
             }
             out.push(V::Record(Shared::new(fields)));
         }
@@ -861,7 +861,7 @@ mod __ssrg_external_postgres {
                 rows,
                 row_count,
                 command,
-            } => Ok(V::Record(Shared::new(BTreeMap::from([
+            } => Ok(V::Record(Shared::new(Fields::from([
                 ("rows".into(), encode_rows_to_v(rows)),
                 ("rowCount".into(), V::Int(row_count)),
                 ("command".into(), V::text(&command)),
