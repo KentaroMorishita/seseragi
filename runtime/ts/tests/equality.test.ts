@@ -31,6 +31,11 @@ describe("standard Eq dictionaries", () => {
       })
     expect(intParseErrorEq.eq(digit(1))(digit(1))).toBe(true)
     expect(intParseErrorEq.eq(digit(1))(digit(2))).toBe(false)
+    const wider = Object.freeze({
+      tag: "InvalidIntDigit",
+      value: Object.freeze({ offset: 1, radix: 10, extra: 99 }),
+    })
+    expect(intParseErrorEq.eq(wider)(digit(1))).toBe(true)
     expect(
       intParseErrorEq.eq(digit(1))(Object.freeze({ tag: "EmptyInt" }))
     ).toBe(false)

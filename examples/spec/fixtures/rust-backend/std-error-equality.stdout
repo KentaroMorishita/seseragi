@@ -22,3 +22,5 @@ ChildProcessConfigError True False
 HttpBuildError True False
 HttpError True False
 Either True False
+Wider IntParseError True False
+Wider HttpBuildError True False

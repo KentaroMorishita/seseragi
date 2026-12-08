@@ -1,5 +1,7 @@
 // Standard error types that derive Eq in the library surface (10.x) compare
-// by structure: an equal copy is equal, another value is not.
+// by structure: an equal copy is equal, another value is not. A record payload
+// compares only the fields its constructor declares, so the extra field of a
+// wider record passed through width subtyping does not matter.
 import * as int from "std/int"
 import * as bytes from "std/bytes"
 import * as text from "std/text"
@@ -18,6 +20,15 @@ import * as http from "std/http"
 
 fn check<A> label: String -> value: A -> copy: A -> other: A -> String where Eq<A> =
   `${label} ${show (value == copy)} ${show (value == other)}`
+
+fn digit position: { offset: Int, radix: Int } -> int.IntParseError =
+  int.InvalidIntDigit position
+
+fn header name: String -> offset: Int -> extra: Int -> http.HttpBuildError =
+  widerHeader { name: name, offset: offset, extra: extra }
+
+fn widerHeader header: { name: String, offset: Int } -> http.HttpBuildError =
+  http.InvalidHeaderValue header
 
 pub effect fn main = do {
   println (check "IntParseError" (int.InvalidIntDigit { offset: 1, radix: 10 }) (int.InvalidIntDigit { offset: 1, radix: 10 }) (int.InvalidIntDigit { offset: 2, radix: 10 }))
@@ -44,4 +55,6 @@ pub effect fn main = do {
   println (check "HttpBuildError" (http.InvalidHeaderValue { name: "x", offset: 1 }) (http.InvalidHeaderValue { name: "x", offset: 1 }) (http.InvalidHeaderValue { name: "y", offset: 1 }))
   println (check "HttpError" (http.HttpRequestLengthMismatch { declared: 2, actual: 1 }) (http.HttpRequestLengthMismatch { declared: 2, actual: 1 }) http.HttpClientUnavailable)
   println (check "Either" (int.parse "x") (int.parse "x") (int.parse "1"))
+  println (check "Wider IntParseError" (digit { offset: 1, radix: 10, extra: 99 }) (digit { offset: 1, radix: 10 }) (digit { offset: 2, radix: 10, extra: 99 }))
+  println (check "Wider HttpBuildError" (header "a" 1 7) (header "a" 1 8) (header "b" 1 7))
 }
