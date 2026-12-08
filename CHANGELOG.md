@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.106] - 2026-12-08
+
+### Changed
+
+- Optimized the native runtime scheduler and `std/queue`/`std/semaphore` (`runtime_scheduler.rs`, `runtime_clock.rs`, `runtime_queue.rs`) for programs with many blocked Fibers: a turn now polls file, HTTP, WebSocket, timer, stdin, child-process and signal completion only for the tasks that wait on the host (still in task order), instead of every task; tasks are boxed so a turn moves a pointer instead of the whole task; and a cancelled Queue or Semaphore waiter is no longer searched for in the FIFO, but carries a per-wait ticket, leaves when it reaches the front, and is compacted away once cancelled waiters make up half of the FIFO, while `acquire` checks only the front (`25016.16 ms -> 233.65 ms`, `-99.1% / 107.07x`; 8,000 bounded `offer` waiters with 2,000 cancellations `12532.52 ms -> 38.82 ms` / `322.84x`, 8,000 `acquire` waiters with 2,000 cancellations `12230.59 ms -> 38.87 ms` / `314.65x`, 40,000 `offer`/`take` plus `tryOffer`/`tryTake` `236.24 ms -> 155.24 ms` / `1.52x`).
+
 ## [0.62.105] - 2026-12-08
 
 ### Fixed
