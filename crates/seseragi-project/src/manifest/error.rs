@@ -33,6 +33,7 @@ pub enum ManifestError {
     InvalidProviderService(String),
     InvalidProviderSelection(String),
     InvalidForeignTypescript(String),
+    InvalidForeignNative(String),
     InvalidForeignResolver(String),
     UnsupportedForeignResolver(String),
     InvalidManifestFilePath {
@@ -160,6 +161,9 @@ impl fmt::Display for ManifestError {
                     formatter,
                     "invalid foreign.typescript configuration: {message}"
                 )
+            }
+            Self::InvalidForeignNative(message) => {
+                write!(formatter, "invalid foreign.native configuration: {message}")
             }
             Self::InvalidForeignResolver(value) => {
                 write!(
