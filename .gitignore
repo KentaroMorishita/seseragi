@@ -9,6 +9,7 @@ bun.lock
 !apps/playground/bun.lock
 !extensions/seseragi/bun.lock
 !examples/spec/fixtures/projects/**/host/bun.lock
+!examples/spec/fixtures/rust-foreign-bridges/*/bun.lock
 
 # Build outputs
 dist/
