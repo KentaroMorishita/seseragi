@@ -1,10 +1,18 @@
 # Change Log
 
-## [0.62.113] - 2026-12-09
+## [0.62.115] - 2026-12-09
 
 ### Fixed
 
 - A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'`. The struct literal carries the imported type's identity, as the annotation does.
+
+## [0.62.114] - 2026-12-09
+
+### Fixed
+
+- The 23 standard error types that the library surface derives `Eq` for and that hold only tags, `Int`, `String` and records of them now have `Eq`, on TS and native: `IntParseError`, `ByteError`, `BytesSliceError`, `Utf8DecodeError`, `DateTimeError`, `DurationError`, `TimeZoneError`, `RandomConfigError`, `EntropyConfigError`, `EntropyError`, `ScheduleError`, `ParallelismError`, `QueueCreateError`, `QueueClosed`, `SemaphoreCreateError`, `BufferCapacityError`, `StdinConfigError`, `StdinError`, `PathError`, `FileSystemErrorKind`, `ChildProcessConfigError`, `HttpBuildError` and `HttpError`. Comparing them with `==`, or comparing results that hold them such as `int.parse "x" == int.parse "x"`, failed with `SES-T0201`.
+- On native, `Eq` for standard error types compares a record payload by the fields its constructor declares. A wider record passed to the constructor through width subtyping no longer makes equal errors unequal.
+- The standard instance audit now reads every `deriving` in `docs/spec/10-library-surface.md`: each derived instance must be implemented or listed as missing with its tracking issue. The instances still missing are listed there.
 
 ## [0.62.111] - 2026-12-08
 

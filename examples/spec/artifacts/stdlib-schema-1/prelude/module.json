@@ -2405,6 +2405,14 @@
       "identity": "Show<std/prelude::Int>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "IntParseError",
+      "typeConstructorCanonical": "std/int::IntParseError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/int::IntParseError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "IntParseError",
@@ -2501,6 +2509,14 @@
       "identity": "Show<std/prelude::Js.Error>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "StdinError",
+      "typeConstructorCanonical": "std/prelude::StdinError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/prelude::StdinError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "StdinError",
@@ -2555,6 +2571,14 @@
       "typeConstructorCanonical": "std/process::ProcessError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/process::ProcessError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ChildProcessConfigError",
+      "typeConstructorCanonical": "std/child-process::ChildProcessConfigError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::ChildProcessConfigError>"
     },
     {
       "trait": "Show",
@@ -2621,6 +2645,14 @@
       "identity": "Debug<std/random::RandomRangeError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "RandomConfigError",
+      "typeConstructorCanonical": "std/random::RandomConfigError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/random::RandomConfigError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "RandomConfigError",
@@ -2635,6 +2667,14 @@
       "typeConstructorCanonical": "std/random::RandomConfigError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/random::RandomConfigError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "EntropyConfigError",
+      "typeConstructorCanonical": "std/entropy::EntropyConfigError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/entropy::EntropyConfigError>"
     },
     {
       "trait": "Show",
@@ -2653,6 +2693,14 @@
       "identity": "Debug<std/entropy::EntropyConfigError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "EntropyError",
+      "typeConstructorCanonical": "std/entropy::EntropyError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/entropy::EntropyError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "EntropyError",
@@ -2667,6 +2715,14 @@
       "typeConstructorCanonical": "std/entropy::EntropyError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/entropy::EntropyError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "StdinConfigError",
+      "typeConstructorCanonical": "std/stdin::StdinConfigError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stdin::StdinConfigError>"
     },
     {
       "trait": "Show",
@@ -2875,6 +2931,14 @@
       "identity": "Debug<std/bytes/base64::Base64DecodeError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ByteError",
+      "typeConstructorCanonical": "std/bytes::ByteError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/bytes::ByteError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "ByteError",
@@ -2889,6 +2953,14 @@
       "typeConstructorCanonical": "std/bytes::ByteError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/bytes::ByteError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "BytesSliceError",
+      "typeConstructorCanonical": "std/bytes::BytesSliceError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/bytes::BytesSliceError>"
     },
     {
       "trait": "Show",
@@ -2907,6 +2979,14 @@
       "identity": "Debug<std/bytes::BytesSliceError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Utf8DecodeError",
+      "typeConstructorCanonical": "std/text::Utf8DecodeError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/text::Utf8DecodeError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "Utf8DecodeError",
@@ -2921,6 +3001,14 @@
       "typeConstructorCanonical": "std/text::Utf8DecodeError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/text::Utf8DecodeError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ScheduleError",
+      "typeConstructorCanonical": "std/effect::ScheduleError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/effect::ScheduleError>"
     },
     {
       "trait": "Show",
@@ -2939,6 +3027,14 @@
       "identity": "Debug<std/effect::ScheduleError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ParallelismError",
+      "typeConstructorCanonical": "std/effect::ParallelismError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/effect::ParallelismError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "ParallelismError",
@@ -2953,6 +3049,14 @@
       "typeConstructorCanonical": "std/effect::ParallelismError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/effect::ParallelismError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "BufferCapacityError",
+      "typeConstructorCanonical": "std/stream::BufferCapacityError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stream::BufferCapacityError>"
     },
     {
       "trait": "Show",
@@ -2971,6 +3075,14 @@
       "identity": "Debug<std/stream::BufferCapacityError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "QueueCreateError",
+      "typeConstructorCanonical": "std/queue::QueueCreateError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/queue::QueueCreateError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "QueueCreateError",
@@ -2985,6 +3097,14 @@
       "typeConstructorCanonical": "std/queue::QueueCreateError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/queue::QueueCreateError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "QueueClosed",
+      "typeConstructorCanonical": "std/queue::QueueClosed",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/queue::QueueClosed>"
     },
     {
       "trait": "Show",
@@ -3003,6 +3123,14 @@
       "identity": "Debug<std/queue::QueueClosed>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "SemaphoreCreateError",
+      "typeConstructorCanonical": "std/semaphore::SemaphoreCreateError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/semaphore::SemaphoreCreateError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "SemaphoreCreateError",
@@ -3017,6 +3145,14 @@
       "typeConstructorCanonical": "std/semaphore::SemaphoreCreateError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/semaphore::SemaphoreCreateError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DurationError",
+      "typeConstructorCanonical": "std/time::DurationError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::DurationError>"
     },
     {
       "trait": "Show",
@@ -3035,6 +3171,14 @@
       "identity": "Debug<std/time::DurationError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DateTimeError",
+      "typeConstructorCanonical": "std/time::DateTimeError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::DateTimeError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "DateTimeError",
@@ -3051,6 +3195,14 @@
       "identity": "Debug<std/time::DateTimeError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "TimeZoneError",
+      "typeConstructorCanonical": "std/time::TimeZoneError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::TimeZoneError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "TimeZoneError",
@@ -3065,6 +3217,14 @@
       "typeConstructorCanonical": "std/time::TimeZoneError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/time::TimeZoneError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "PathError",
+      "typeConstructorCanonical": "std/path::PathError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/path::PathError>"
     },
     {
       "trait": "Show",
@@ -3113,6 +3273,14 @@
       "typeConstructorCanonical": "std/fs::FileSystemOperation",
       "typeConstructorArity": 0,
       "identity": "Debug<std/fs::FileSystemOperation>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileSystemErrorKind",
+      "typeConstructorCanonical": "std/fs::FileSystemErrorKind",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileSystemErrorKind>"
     },
     {
       "trait": "Show",
@@ -3211,6 +3379,14 @@
       "identity": "Debug<std/fs::FileTextError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HttpBuildError",
+      "typeConstructorCanonical": "std/http::HttpBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::HttpBuildError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "HttpBuildError",
@@ -3225,6 +3401,14 @@
       "typeConstructorCanonical": "std/http::HttpBuildError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/http::HttpBuildError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HttpError",
+      "typeConstructorCanonical": "std/http::HttpError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::HttpError>"
     },
     {
       "trait": "Show",
@@ -5459,10 +5643,106 @@
       },
       {
         "trait": "Eq",
+        "head": "BufferCapacityError",
+        "identity": "Eq<std/stream::BufferCapacityError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "BufferOverflowError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.12",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ByteError",
+        "identity": "Eq<std/bytes::ByteError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "BytesSliceError",
+        "identity": "Eq<std/bytes::BytesSliceError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "CapturedProcess",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
         "head": "Char",
         "identity": "std/char::Eq",
         "status": "specified-and-implemented",
         "classification": "operator-abi-with-dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "ChildEvent",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ChildExitStatus",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ChildInput",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ChildOutputChannel",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ChildProcessConfigError",
+        "identity": "Eq<std/child-process::ChildProcessConfigError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "ChildProcessError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "DateTimeError",
+        "identity": "Eq<std/time::DateTimeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
         "spec": "9.3 / 9.4"
       },
       {
@@ -5507,6 +5787,46 @@
       },
       {
         "trait": "Eq",
+        "head": "DecodeError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "DecodeErrorKind",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "DirectoryEntry",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "DropStrategy",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.12",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "DurationError",
+        "identity": "Eq<std/time::DurationError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "Either",
         "identity": "std/either::Eq",
         "status": "specified-and-implemented",
@@ -5515,10 +5835,98 @@
       },
       {
         "trait": "Eq",
+        "head": "EntropyConfigError",
+        "identity": "Eq<std/entropy::EntropyConfigError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "EntropyError",
+        "identity": "Eq<std/entropy::EntropyError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Executable",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "FileMetadata",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "FileSystemError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "FileSystemErrorKind",
+        "identity": "Eq<std/fs::FileSystemErrorKind>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "FileSystemOperation",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "FileTextError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "FileType",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
         "head": "Float",
         "status": "intentionally-unavailable",
         "classification": "unavailable",
         "spec": "9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "FloatConversionError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "FloatParseError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
       },
       {
         "trait": "Eq",
@@ -5538,6 +5946,38 @@
       },
       {
         "trait": "Eq",
+        "head": "HttpBuildError",
+        "identity": "Eq<std/http::HttpBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "HttpError",
+        "identity": "Eq<std/http::HttpError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "HttpEvent",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "HttpVersion",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
         "head": "Int",
         "identity": "std/int::Eq",
         "status": "specified-and-implemented",
@@ -5546,11 +5986,67 @@
       },
       {
         "trait": "Eq",
+        "head": "IntDivisionError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "IntParseError",
+        "identity": "Eq<std/int::IntParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "IntPowerError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "JsonParseError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "JsonPathSegment",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "JsonReadError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
         "head": "List",
         "identity": "std/list::Eq",
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "LocalResolution",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.10",
+        "trackingIssue": 1627
       },
       {
         "trait": "Eq",
@@ -5583,6 +6079,70 @@
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "ParallelismError",
+        "identity": "Eq<std/effect::ParallelismError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "PathError",
+        "identity": "Eq<std/path::PathError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "ProcessError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ProcessSignal",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "QueueClosed",
+        "identity": "Eq<std/queue::QueueClosed>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "QueueCreateError",
+        "identity": "Eq<std/queue::QueueCreateError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "RandomConfigError",
+        "identity": "Eq<std/random::RandomConfigError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "RandomRangeError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.10",
+        "trackingIssue": 1627
       },
       {
         "trait": "Eq",
@@ -5634,6 +6194,54 @@
       },
       {
         "trait": "Eq",
+        "head": "Response",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ResponseHead",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "RoundingMode",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ScheduleDecision",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.11",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
+        "head": "ScheduleError",
+        "identity": "Eq<std/effect::ScheduleError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "SemaphoreCreateError",
+        "identity": "Eq<std/semaphore::SemaphoreCreateError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "Set",
         "identity": "std/set::Eq",
         "status": "specified-and-implemented",
@@ -5642,8 +6250,32 @@
       },
       {
         "trait": "Eq",
+        "head": "SignalStart",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.12",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
         "head": "SizeError",
         "identity": "std/collection::EqSizeError",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "StdinConfigError",
+        "identity": "Eq<std/stdin::StdinConfigError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "StdinError",
+        "identity": "Eq<std/prelude::StdinError>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -5658,8 +6290,24 @@
       },
       {
         "trait": "Eq",
+        "head": "TestFailure",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.18",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Eq",
         "head": "TextSliceError",
         "identity": "Eq<std/text::TextSliceError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "TimeZoneError",
+        "identity": "Eq<std/time::TimeZoneError>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -5690,11 +6338,27 @@
       },
       {
         "trait": "Eq",
+        "head": "Utf8DecodeError",
+        "identity": "Eq<std/text::Utf8DecodeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "Validation",
         "identity": "std/validation::Eq",
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "WriteMode",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
       },
       {
         "trait": "Eq",
@@ -6487,6 +7151,14 @@
       },
       {
         "trait": "Ord",
+        "head": "ChildOutputChannel",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Ord",
         "head": "Decimal",
         "identity": "std/decimal::Ord",
         "status": "specified-and-implemented",
@@ -6495,10 +7167,34 @@
       },
       {
         "trait": "Ord",
+        "head": "FileSystemOperation",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Ord",
+        "head": "FileType",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Ord",
         "head": "Float",
         "status": "intentionally-unavailable",
         "classification": "unavailable",
         "spec": "9.4"
+      },
+      {
+        "trait": "Ord",
+        "head": "HttpVersion",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
       },
       {
         "trait": "Ord",
@@ -6515,6 +7211,14 @@
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Ord",
+        "head": "ProcessSignal",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
       },
       {
         "trait": "Ord",
@@ -6790,6 +7494,14 @@
       },
       {
         "trait": "Show",
+        "head": "BufferOverflowError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.12",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "ByteError",
         "identity": "Show<std/bytes::ByteError>",
         "status": "specified-and-implemented",
@@ -6806,6 +7518,14 @@
       },
       {
         "trait": "Show",
+        "head": "CapturedProcess",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "Char",
         "identity": "Show<std/prelude::Char>",
         "status": "specified-and-implemented",
@@ -6814,11 +7534,35 @@
       },
       {
         "trait": "Show",
+        "head": "ChildEvent",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "ChildExitStatus",
         "identity": "Show<std/child-process::ChildExitStatus>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "ChildInput",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "ChildOutputChannel",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
       },
       {
         "trait": "Show",
@@ -6894,6 +7638,22 @@
       },
       {
         "trait": "Show",
+        "head": "DecodeError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "DecodeErrorKind",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "DirectoryEntry",
         "identity": "Show<std/fs::DirectoryEntry>",
         "status": "specified-and-implemented",
@@ -6915,6 +7675,14 @@
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "DropStrategy",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.12",
+        "trackingIssue": 1627
       },
       {
         "trait": "Show",
@@ -6947,6 +7715,14 @@
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "Executable",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.14",
+        "trackingIssue": 1627
       },
       {
         "trait": "Show",
@@ -7006,6 +7782,22 @@
       },
       {
         "trait": "Show",
+        "head": "FloatConversionError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "FloatParseError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "GraphemeSliceError",
         "identity": "Show<std/text/grapheme::GraphemeSliceError>",
         "status": "specified-and-implemented",
@@ -7046,11 +7838,35 @@
       },
       {
         "trait": "Show",
+        "head": "HttpEvent",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "HttpVersion",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "Int",
         "identity": "Show<std/prelude::Int>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "IntDivisionError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
       },
       {
         "trait": "Show",
@@ -7062,6 +7878,14 @@
       },
       {
         "trait": "Show",
+        "head": "IntPowerError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "Js.Error",
         "identity": "Show<std/prelude::Js.Error>",
         "status": "specified-and-implemented",
@@ -7070,11 +7894,43 @@
       },
       {
         "trait": "Show",
+        "head": "JsonParseError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "JsonPathSegment",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "JsonReadError",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.9",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "List",
         "identity": "std/list::Show",
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "LocalResolution",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.10",
+        "trackingIssue": 1627
       },
       {
         "trait": "Show",
@@ -7254,6 +8110,38 @@
       },
       {
         "trait": "Show",
+        "head": "Response",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "ResponseHead",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.15",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "RoundingMode",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.8",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
+        "head": "ScheduleDecision",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.11",
+        "trackingIssue": 1627
+      },
+      {
+        "trait": "Show",
         "head": "ScheduleError",
         "identity": "Show<std/effect::ScheduleError>",
         "status": "specified-and-implemented",
@@ -7275,6 +8163,14 @@
         "status": "specified-and-implemented",
         "classification": "conditional",
         "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "SignalStart",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.12",
+        "trackingIssue": 1627
       },
       {
         "trait": "Show",
@@ -7323,6 +8219,14 @@
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "TestFailure",
+        "status": "specified-but-implementation-missing",
+        "classification": "missing",
+        "spec": "10.18",
+        "trackingIssue": 1627
       },
       {
         "trait": "Show",
