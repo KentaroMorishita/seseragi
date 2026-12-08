@@ -1,10 +1,16 @@
 # Change Log
 
-## [0.62.109] - 2026-12-08
+## [0.62.110] - 2026-12-09
 
 ### Fixed
 
 - A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'`. The struct literal carries the imported type's identity, as the annotation does.
+
+## [0.62.109] - 2026-12-08
+
+### Fixed
+
+- The native target now builds the `std/fs` `FileSystemOperation` constructors (`ReadFile`, `WriteFile`, `OpenDirectory`, `ReadMetadata`, `CreateDirectory`, `RemovePath`, `MovePath`, `CanonicalizePath`, `CreateTemporary`) as values, as it already did for `WriteMode` and `FileType`, instead of stopping with `unsupported reference std/fs::ReadFile`. A program that builds a `FileSystemError` to test its error handling now runs on native as it does on process.
 
 ## [0.62.108] - 2026-12-08
 
