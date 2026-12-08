@@ -2,11 +2,15 @@ import { describe, expect, test } from "bun:test"
 import {
   arrayEq,
   boolEq,
+  dateTimeErrorEq,
   eitherEq,
+  httpErrorEq,
   intEq,
   intOrd,
+  intParseErrorEq,
   listEq,
   maybeEq,
+  queueClosedEq,
   recordEq,
   stringEq,
   stringOrd,
@@ -19,6 +23,38 @@ import { fromArray } from "../src/list"
 import { Just, Left, Nothing, Right } from "../src/sum"
 
 describe("standard Eq dictionaries", () => {
+  test("compare plain standard errors by structure", () => {
+    const digit = (offset: number) =>
+      Object.freeze({
+        tag: "InvalidIntDigit",
+        value: Object.freeze({ offset, radix: 10 }),
+      })
+    expect(intParseErrorEq.eq(digit(1))(digit(1))).toBe(true)
+    expect(intParseErrorEq.eq(digit(1))(digit(2))).toBe(false)
+    expect(
+      intParseErrorEq.eq(digit(1))(Object.freeze({ tag: "EmptyInt" }))
+    ).toBe(false)
+    const date = { tag: "InvalidDate", value: { year: 1, month: 2, day: 3 } }
+    expect(
+      dateTimeErrorEq.eq(date)({
+        tag: "InvalidDate",
+        value: { year: 1, month: 2, day: 3 },
+      })
+    ).toBe(true)
+    expect(
+      dateTimeErrorEq.eq(date)({ tag: "InvalidDate", value: { year: 1 } })
+    ).toBe(false)
+    expect(
+      httpErrorEq.eq({ tag: "HttpDnsFailure", value: "a" })({
+        tag: "HttpDnsFailure",
+        value: "b",
+      })
+    ).toBe(false)
+    expect(
+      queueClosedEq.eq({ tag: "QueueClosed" })({ tag: "QueueClosed" })
+    ).toBe(true)
+  })
+
   test("use canonical primitive equality", () => {
     expect(intEq.eq(42)(42)).toBe(true)
     expect(boolEq.eq(true)(false)).toBe(false)

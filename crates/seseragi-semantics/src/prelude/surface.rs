@@ -94,7 +94,77 @@ const STRUCTURAL_INSTANCES: &[StandardInstanceAuditSpec] = &[
 // the corresponding entry here. Every missing row must name a positive local
 // tracking issue; implemented/structural/unavailable rows carry no stale issue.
 // This contract is checked during projection, without contacting GitHub.
-const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[];
+// The library surface (10.x) derives these, but the standard library does not
+// implement them yet.
+const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
+    audit_spec("Eq", "RoundingMode", "10.8", Some(1627)),
+    audit_spec("Show", "RoundingMode", "10.8", Some(1627)),
+    audit_spec("Eq", "IntDivisionError", "10.8", Some(1627)),
+    audit_spec("Show", "IntDivisionError", "10.8", Some(1627)),
+    audit_spec("Eq", "IntPowerError", "10.8", Some(1627)),
+    audit_spec("Show", "IntPowerError", "10.8", Some(1627)),
+    audit_spec("Eq", "FloatParseError", "10.8", Some(1627)),
+    audit_spec("Show", "FloatParseError", "10.8", Some(1627)),
+    audit_spec("Eq", "FloatConversionError", "10.8", Some(1627)),
+    audit_spec("Show", "FloatConversionError", "10.8", Some(1627)),
+    audit_spec("Eq", "JsonPathSegment", "10.9", Some(1627)),
+    audit_spec("Show", "JsonPathSegment", "10.9", Some(1627)),
+    audit_spec("Eq", "DecodeErrorKind", "10.9", Some(1627)),
+    audit_spec("Show", "DecodeErrorKind", "10.9", Some(1627)),
+    audit_spec("Eq", "DecodeError", "10.9", Some(1627)),
+    audit_spec("Show", "DecodeError", "10.9", Some(1627)),
+    audit_spec("Eq", "JsonParseError", "10.9", Some(1627)),
+    audit_spec("Show", "JsonParseError", "10.9", Some(1627)),
+    audit_spec("Eq", "JsonReadError", "10.9", Some(1627)),
+    audit_spec("Show", "JsonReadError", "10.9", Some(1627)),
+    audit_spec("Eq", "LocalResolution", "10.10", Some(1627)),
+    audit_spec("Show", "LocalResolution", "10.10", Some(1627)),
+    audit_spec("Eq", "RandomRangeError", "10.10", Some(1627)),
+    audit_spec("Eq", "ScheduleDecision", "10.11", Some(1627)),
+    audit_spec("Show", "ScheduleDecision", "10.11", Some(1627)),
+    audit_spec("Eq", "DropStrategy", "10.12", Some(1627)),
+    audit_spec("Show", "DropStrategy", "10.12", Some(1627)),
+    audit_spec("Eq", "BufferOverflowError", "10.12", Some(1627)),
+    audit_spec("Show", "BufferOverflowError", "10.12", Some(1627)),
+    audit_spec("Eq", "SignalStart", "10.12", Some(1627)),
+    audit_spec("Show", "SignalStart", "10.12", Some(1627)),
+    audit_spec("Eq", "FileType", "10.14", Some(1627)),
+    audit_spec("Ord", "FileType", "10.14", Some(1627)),
+    audit_spec("Eq", "FileSystemOperation", "10.14", Some(1627)),
+    audit_spec("Ord", "FileSystemOperation", "10.14", Some(1627)),
+    audit_spec("Eq", "FileSystemError", "10.14", Some(1627)),
+    audit_spec("Eq", "FileMetadata", "10.14", Some(1627)),
+    audit_spec("Eq", "DirectoryEntry", "10.14", Some(1627)),
+    audit_spec("Eq", "WriteMode", "10.14", Some(1627)),
+    audit_spec("Eq", "FileTextError", "10.14", Some(1627)),
+    audit_spec("Eq", "ProcessSignal", "10.14", Some(1627)),
+    audit_spec("Ord", "ProcessSignal", "10.14", Some(1627)),
+    audit_spec("Eq", "ProcessError", "10.14", Some(1627)),
+    audit_spec("Eq", "Executable", "10.14", Some(1627)),
+    audit_spec("Show", "Executable", "10.14", Some(1627)),
+    audit_spec("Eq", "ChildOutputChannel", "10.14", Some(1627)),
+    audit_spec("Ord", "ChildOutputChannel", "10.14", Some(1627)),
+    audit_spec("Show", "ChildOutputChannel", "10.14", Some(1627)),
+    audit_spec("Eq", "ChildProcessError", "10.14", Some(1627)),
+    audit_spec("Eq", "ChildExitStatus", "10.14", Some(1627)),
+    audit_spec("Eq", "ChildInput", "10.14", Some(1627)),
+    audit_spec("Show", "ChildInput", "10.14", Some(1627)),
+    audit_spec("Eq", "ChildEvent", "10.14", Some(1627)),
+    audit_spec("Show", "ChildEvent", "10.14", Some(1627)),
+    audit_spec("Eq", "CapturedProcess", "10.14", Some(1627)),
+    audit_spec("Show", "CapturedProcess", "10.14", Some(1627)),
+    audit_spec("Eq", "HttpVersion", "10.15", Some(1627)),
+    audit_spec("Ord", "HttpVersion", "10.15", Some(1627)),
+    audit_spec("Show", "HttpVersion", "10.15", Some(1627)),
+    audit_spec("Eq", "ResponseHead", "10.15", Some(1627)),
+    audit_spec("Show", "ResponseHead", "10.15", Some(1627)),
+    audit_spec("Eq", "Response", "10.15", Some(1627)),
+    audit_spec("Show", "Response", "10.15", Some(1627)),
+    audit_spec("Eq", "HttpEvent", "10.15", Some(1627)),
+    audit_spec("Show", "HttpEvent", "10.15", Some(1627)),
+    audit_spec("Eq", "TestFailure", "10.18", Some(1627)),
+    audit_spec("Show", "TestFailure", "10.18", Some(1627)),
+];
 
 const UNAVAILABLE_INSTANCES: &[StandardInstanceAuditSpec] = &[
     audit_spec("Functor", "Set", "10.5", None),
@@ -440,6 +510,75 @@ pub fn standard_prelude_surface() -> StandardModuleSurface {
 mod tests {
     use super::*;
 
+    // `type Name deriving A, B =` and `struct Name deriving A, B {` in the
+    // library surface chapter, with the section each one is in.
+    fn specified_derivings() -> Vec<(String, &'static str, String)> {
+        let spec = include_str!("../../../../docs/spec/10-library-surface.md");
+        let mut section = String::new();
+        let mut derivings = Vec::new();
+        for line in spec.lines() {
+            if let Some(heading) = line.strip_prefix("## ") {
+                section = heading.split_whitespace().next().unwrap_or("").to_owned();
+                continue;
+            }
+            let Some(rest) = line
+                .strip_prefix("type ")
+                .or_else(|| line.strip_prefix("struct "))
+            else {
+                continue;
+            };
+            let Some((name, traits)) = rest.split_once(" deriving ") else {
+                continue;
+            };
+            let traits = traits.trim_end_matches(['=', '{', ' ']);
+            for trait_name in traits.split(',').map(str::trim) {
+                let trait_name = TRAITS
+                    .iter()
+                    .find(|candidate| candidate.name == trait_name)
+                    .unwrap_or_else(|| panic!("unknown derived trait {trait_name}"))
+                    .name;
+                derivings.push((name.trim().to_owned(), trait_name, section.clone()));
+            }
+        }
+        derivings
+    }
+
+    // Every instance the library surface derives is implemented, or is a
+    // missing row with its tracking issue; a missing row that got
+    // implemented must be removed.
+    #[test]
+    fn specified_derivings_are_implemented_or_tracked() {
+        let audit = standard_instance_audit();
+        let mut untracked = Vec::new();
+        for (head, trait_name, section) in specified_derivings() {
+            let rows = audit
+                .matrix
+                .iter()
+                .filter(|row| row.trait_name == trait_name && row.head == head)
+                .collect::<Vec<_>>();
+            let implemented = rows
+                .iter()
+                .any(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented);
+            let missing = rows.iter().any(|row| {
+                row.status == StandardInstanceAuditStatus::SpecifiedButImplementationMissing
+            });
+            assert!(
+                !(implemented && missing),
+                "{trait_name}<{head}> is implemented; remove its missing row"
+            );
+            if !implemented && !missing {
+                untracked.push(format!(
+                    "    audit_spec(\"{trait_name}\", \"{head}\", \"{section}\", Some(1627)),"
+                ));
+            }
+        }
+        assert!(
+            untracked.is_empty(),
+            "derived in the specification but neither implemented nor tracked:\n{}",
+            untracked.join("\n")
+        );
+    }
+
     #[test]
     fn untracked_missing_instances_fail_the_canonical_projection() {
         for issue in [None, Some(0)] {
@@ -509,7 +648,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 302);
+        assert_eq!(surface.instances.len(), 325);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -564,7 +703,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 302 + 44 + 12);
+        assert_eq!(implemented.len(), 325 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()

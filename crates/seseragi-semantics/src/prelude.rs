@@ -1330,6 +1330,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Show<std/prelude::Int>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "IntParseError",
+        type_canonical: Some("std/int::IntParseError"),
+        type_arity: 0,
+        identity: "Eq<std/int::IntParseError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "IntParseError",
         type_canonical: Some("std/int::IntParseError"),
@@ -1414,6 +1421,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Show<std/prelude::Js.Error>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "StdinError",
+        type_canonical: None,
+        type_arity: 0,
+        identity: "Eq<std/prelude::StdinError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "StdinError",
         type_canonical: None,
@@ -1461,6 +1475,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/process::ProcessError"),
         type_arity: 0,
         identity: "Debug<std/process::ProcessError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ChildProcessConfigError",
+        type_canonical: Some("std/child-process::ChildProcessConfigError"),
+        type_arity: 0,
+        identity: "Eq<std/child-process::ChildProcessConfigError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1519,6 +1540,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/random::RandomRangeError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "RandomConfigError",
+        type_canonical: Some("std/random::RandomConfigError"),
+        type_arity: 0,
+        identity: "Eq<std/random::RandomConfigError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "RandomConfigError",
         type_canonical: Some("std/random::RandomConfigError"),
@@ -1531,6 +1559,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/random::RandomConfigError"),
         type_arity: 0,
         identity: "Debug<std/random::RandomConfigError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "EntropyConfigError",
+        type_canonical: Some("std/entropy::EntropyConfigError"),
+        type_arity: 0,
+        identity: "Eq<std/entropy::EntropyConfigError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1547,6 +1582,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/entropy::EntropyConfigError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "EntropyError",
+        type_canonical: Some("std/entropy::EntropyError"),
+        type_arity: 0,
+        identity: "Eq<std/entropy::EntropyError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "EntropyError",
         type_canonical: Some("std/entropy::EntropyError"),
@@ -1559,6 +1601,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/entropy::EntropyError"),
         type_arity: 0,
         identity: "Debug<std/entropy::EntropyError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "StdinConfigError",
+        type_canonical: Some("std/stdin::StdinConfigError"),
+        type_arity: 0,
+        identity: "Eq<std/stdin::StdinConfigError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1729,6 +1778,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/bytes/base64::Base64DecodeError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ByteError",
+        type_canonical: Some("std/bytes::ByteError"),
+        type_arity: 0,
+        identity: "Eq<std/bytes::ByteError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "ByteError",
         type_canonical: Some("std/bytes::ByteError"),
@@ -1741,6 +1797,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/bytes::ByteError"),
         type_arity: 0,
         identity: "Debug<std/bytes::ByteError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "BytesSliceError",
+        type_canonical: Some("std/bytes::BytesSliceError"),
+        type_arity: 0,
+        identity: "Eq<std/bytes::BytesSliceError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1757,6 +1820,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/bytes::BytesSliceError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "Utf8DecodeError",
+        type_canonical: Some("std/text::Utf8DecodeError"),
+        type_arity: 0,
+        identity: "Eq<std/text::Utf8DecodeError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "Utf8DecodeError",
         type_canonical: Some("std/text::Utf8DecodeError"),
@@ -1769,6 +1839,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/text::Utf8DecodeError"),
         type_arity: 0,
         identity: "Debug<std/text::Utf8DecodeError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ScheduleError",
+        type_canonical: Some("std/effect::ScheduleError"),
+        type_arity: 0,
+        identity: "Eq<std/effect::ScheduleError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1785,6 +1862,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/effect::ScheduleError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ParallelismError",
+        type_canonical: Some("std/effect::ParallelismError"),
+        type_arity: 0,
+        identity: "Eq<std/effect::ParallelismError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "ParallelismError",
         type_canonical: Some("std/effect::ParallelismError"),
@@ -1797,6 +1881,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/effect::ParallelismError"),
         type_arity: 0,
         identity: "Debug<std/effect::ParallelismError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "BufferCapacityError",
+        type_canonical: Some("std/stream::BufferCapacityError"),
+        type_arity: 0,
+        identity: "Eq<std/stream::BufferCapacityError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1813,6 +1904,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/stream::BufferCapacityError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "QueueCreateError",
+        type_canonical: Some("std/queue::QueueCreateError"),
+        type_arity: 0,
+        identity: "Eq<std/queue::QueueCreateError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "QueueCreateError",
         type_canonical: Some("std/queue::QueueCreateError"),
@@ -1825,6 +1923,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/queue::QueueCreateError"),
         type_arity: 0,
         identity: "Debug<std/queue::QueueCreateError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "QueueClosed",
+        type_canonical: Some("std/queue::QueueClosed"),
+        type_arity: 0,
+        identity: "Eq<std/queue::QueueClosed>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1841,6 +1946,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/queue::QueueClosed>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "SemaphoreCreateError",
+        type_canonical: Some("std/semaphore::SemaphoreCreateError"),
+        type_arity: 0,
+        identity: "Eq<std/semaphore::SemaphoreCreateError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "SemaphoreCreateError",
         type_canonical: Some("std/semaphore::SemaphoreCreateError"),
@@ -1853,6 +1965,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/semaphore::SemaphoreCreateError"),
         type_arity: 0,
         identity: "Debug<std/semaphore::SemaphoreCreateError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "DurationError",
+        type_canonical: Some("std/time::DurationError"),
+        type_arity: 0,
+        identity: "Eq<std/time::DurationError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1869,6 +1988,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/time::DurationError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "DateTimeError",
+        type_canonical: Some("std/time::DateTimeError"),
+        type_arity: 0,
+        identity: "Eq<std/time::DateTimeError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "DateTimeError",
         type_canonical: Some("std/time::DateTimeError"),
@@ -1883,6 +2009,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/time::DateTimeError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "TimeZoneError",
+        type_canonical: Some("std/time::TimeZoneError"),
+        type_arity: 0,
+        identity: "Eq<std/time::TimeZoneError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "TimeZoneError",
         type_canonical: Some("std/time::TimeZoneError"),
@@ -1895,6 +2028,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/time::TimeZoneError"),
         type_arity: 0,
         identity: "Debug<std/time::TimeZoneError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "PathError",
+        type_canonical: Some("std/path::PathError"),
+        type_arity: 0,
+        identity: "Eq<std/path::PathError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -1937,6 +2077,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/fs::FileSystemOperation"),
         type_arity: 0,
         identity: "Debug<std/fs::FileSystemOperation>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "FileSystemErrorKind",
+        type_canonical: Some("std/fs::FileSystemErrorKind"),
+        type_arity: 0,
+        identity: "Eq<std/fs::FileSystemErrorKind>",
     },
     PreludeStandardInstance {
         trait_name: "Show",
@@ -2023,6 +2170,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Debug<std/fs::FileTextError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "HttpBuildError",
+        type_canonical: Some("std/http::HttpBuildError"),
+        type_arity: 0,
+        identity: "Eq<std/http::HttpBuildError>",
+    },
+    PreludeStandardInstance {
         trait_name: "Show",
         type_name: "HttpBuildError",
         type_canonical: Some("std/http::HttpBuildError"),
@@ -2035,6 +2189,13 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/http::HttpBuildError"),
         type_arity: 0,
         identity: "Debug<std/http::HttpBuildError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "HttpError",
+        type_canonical: Some("std/http::HttpError"),
+        type_arity: 0,
+        identity: "Eq<std/http::HttpError>",
     },
     PreludeStandardInstance {
         trait_name: "Show",

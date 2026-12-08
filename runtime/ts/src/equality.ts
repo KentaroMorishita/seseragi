@@ -38,6 +38,111 @@ export const charEq = strictEq<string>()
 /** Standard `Eq<Unit>` dictionary. */
 export const unitEq = strictEq<undefined>()
 
+// Equality of standard values built only from tags, Int, String and records
+// of them, such as most standard error types. It compares their structure, as
+// a derived Eq does.
+const plainDataEqual = (left: unknown, right: unknown): boolean => {
+  if (left === right) return true
+  if (
+    typeof left !== "object" ||
+    typeof right !== "object" ||
+    left === null ||
+    right === null
+  ) {
+    return false
+  }
+  const leftKeys = Object.keys(left)
+  if (leftKeys.length !== Object.keys(right).length) return false
+  for (const key of leftKeys) {
+    if (!Object.hasOwn(right, key)) return false
+    if (
+      !plainDataEqual(
+        (left as Record<string, unknown>)[key],
+        (right as Record<string, unknown>)[key]
+      )
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+const plainDataEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean =>
+      plainDataEqual(left, right),
+})
+
+/** Standard `Eq<IntParseError>` dictionary. */
+export const intParseErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<ByteError>` dictionary. */
+export const byteErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<BytesSliceError>` dictionary. */
+export const bytesSliceErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<Utf8DecodeError>` dictionary. */
+export const utf8DecodeErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<DateTimeError>` dictionary. */
+export const dateTimeErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<DurationError>` dictionary. */
+export const durationErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<TimeZoneError>` dictionary. */
+export const timeZoneErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<RandomConfigError>` dictionary. */
+export const randomConfigErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<EntropyConfigError>` dictionary. */
+export const entropyConfigErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<EntropyError>` dictionary. */
+export const entropyErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<ScheduleError>` dictionary. */
+export const scheduleErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<ParallelismError>` dictionary. */
+export const parallelismErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<QueueCreateError>` dictionary. */
+export const queueCreateErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<QueueClosed>` dictionary. */
+export const queueClosedEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<SemaphoreCreateError>` dictionary. */
+export const semaphoreCreateErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<BufferCapacityError>` dictionary. */
+export const bufferCapacityErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<StdinConfigError>` dictionary. */
+export const stdinConfigErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<StdinError>` dictionary. */
+export const stdinErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<PathError>` dictionary. */
+export const pathErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<FileSystemErrorKind>` dictionary. */
+export const fileSystemErrorKindEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<ChildProcessConfigError>` dictionary. */
+export const childProcessConfigErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<HttpBuildError>` dictionary. */
+export const httpBuildErrorEq: Eq<unknown> = plainDataEq
+
+/** Standard `Eq<HttpError>` dictionary. */
+export const httpErrorEq: Eq<unknown> = plainDataEq
+
 const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
   "seseragi.runtime.ord.le"
 )

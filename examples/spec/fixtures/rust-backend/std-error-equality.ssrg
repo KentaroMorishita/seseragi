@@ -1,0 +1,47 @@
+// Standard error types that derive Eq in the library surface (10.x) compare
+// by structure: an equal copy is equal, another value is not.
+import * as int from "std/int"
+import * as bytes from "std/bytes"
+import * as text from "std/text"
+import * as time from "std/time"
+import * as random from "std/random"
+import * as entropy from "std/entropy"
+import * as eff from "std/effect"
+import * as queue from "std/queue"
+import * as semaphore from "std/semaphore"
+import * as stream from "std/stream"
+import * as stdin from "std/stdin"
+import * as path from "std/path"
+import * as fs from "std/fs"
+import * as child from "std/child-process"
+import * as http from "std/http"
+
+fn check<A> label: String -> value: A -> copy: A -> other: A -> String where Eq<A> =
+  `${label} ${show (value == copy)} ${show (value == other)}`
+
+pub effect fn main = do {
+  println (check "IntParseError" (int.InvalidIntDigit { offset: 1, radix: 10 }) (int.InvalidIntDigit { offset: 1, radix: 10 }) (int.InvalidIntDigit { offset: 2, radix: 10 }))
+  println (check "ByteError" (bytes.ByteOutOfRange 300) (bytes.ByteOutOfRange 300) (bytes.ByteOutOfRange 301))
+  println (check "BytesSliceError" (bytes.InvalidByteRange { start: 1, end: 2, length: 3 }) (bytes.InvalidByteRange { start: 1, end: 2, length: 3 }) (bytes.InvalidByteRange { start: 1, end: 2, length: 4 }))
+  println (check "Utf8DecodeError" (text.InvalidUtf8 { offset: 0 }) (text.InvalidUtf8 { offset: 0 }) (text.InvalidUtf8 { offset: 1 }))
+  println (check "DateTimeError" (time.InvalidDate { year: 2026, month: 2, day: 30 }) (time.InvalidDate { year: 2026, month: 2, day: 30 }) (time.InvalidUtcOffsetSeconds 90000))
+  println (check "DurationError" (time.NegativeDuration (-1)) (time.NegativeDuration (-1)) time.DurationOutsideRange)
+  println (check "TimeZoneError" (time.UnknownTimeZone "Mars/Base") (time.UnknownTimeZone "Mars/Base") (time.UnknownTimeZone "Moon/Base"))
+  println (check "RandomConfigError" (random.NonPositiveRandomSize 0) (random.NonPositiveRandomSize 0) (random.RandomSizeTooLarge 0))
+  println (check "EntropyConfigError" (entropy.NonPositiveEntropySize 0) (entropy.NonPositiveEntropySize 0) (entropy.EntropySizeTooLarge 0))
+  println (check "EntropyError" entropy.EntropyUnavailable entropy.EntropyUnavailable entropy.EntropyReadFailure)
+  println (check "ScheduleError" (eff.NegativeRecurrences (-1)) (eff.NegativeRecurrences (-1)) (eff.NegativeRecurrences (-2)))
+  println (check "ParallelismError" (eff.NonPositiveParallelism 0) (eff.NonPositiveParallelism 0) (eff.NonPositiveParallelism (-1)))
+  println (check "QueueCreateError" (queue.NonPositiveCapacity 0) (queue.NonPositiveCapacity 0) (queue.NonPositiveCapacity (-1)))
+  println (check "QueueClosed" queue.QueueClosed queue.QueueClosed queue.QueueClosed)
+  println (check "SemaphoreCreateError" (semaphore.NonPositivePermits 0) (semaphore.NonPositivePermits 0) (semaphore.NonPositivePermits (-1)))
+  println (check "BufferCapacityError" (stream.NonPositiveBufferCapacity 0) (stream.NonPositiveBufferCapacity 0) (stream.NonPositiveBufferCapacity (-1)))
+  println (check "StdinConfigError" (stdin.NonPositiveReadSize 0) (stdin.NonPositiveReadSize 0) (stdin.LineLimitTooLarge 0))
+  println (check "StdinError" (stdin.StdinLineTooLong { limitBytes: 8 }) (stdin.StdinLineTooLong { limitBytes: 8 }) stdin.StdinUnavailable)
+  println (check "PathError" (path.PathContainsNul { offset: 3 }) (path.PathContainsNul { offset: 3 }) (path.PathContainsBackslash { offset: 3 }))
+  println (check "FileSystemErrorKind" (fs.OtherFileSystemError "busy") (fs.OtherFileSystemError "busy") (fs.OtherFileSystemError "gone"))
+  println (check "ChildProcessConfigError" (child.ArgumentContainsNul { index: 1, offset: 2 }) (child.ArgumentContainsNul { index: 1, offset: 2 }) child.EmptyExecutableName)
+  println (check "HttpBuildError" (http.InvalidHeaderValue { name: "x", offset: 1 }) (http.InvalidHeaderValue { name: "x", offset: 1 }) (http.InvalidHeaderValue { name: "y", offset: 1 }))
+  println (check "HttpError" (http.HttpRequestLengthMismatch { declared: 2, actual: 1 }) (http.HttpRequestLengthMismatch { declared: 2, actual: 1 }) http.HttpClientUnavailable)
+  println (check "Either" (int.parse "x") (int.parse "x") (int.parse "1"))
+}
