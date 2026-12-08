@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.105] - 2026-12-08
+
+### Fixed
+
+- Native programs can apply the Signal Functor and Applicative (`<$>`, `<*>`) to the `MutableSignal` that `signals.make` returns, as TS does; the Signals that `map` and `apply` read are read as the `Signal` a `MutableSignal` also is, as the Signal functions already did, while the argument of `pure` keeps its type. It stopped the build with `local callable constraint type mismatch`, which broke the Tour lessons `signals-combine` and `signals-handler-boundary` on native.
+
 ## [0.62.104] - 2026-12-07
 
 ### Changed
