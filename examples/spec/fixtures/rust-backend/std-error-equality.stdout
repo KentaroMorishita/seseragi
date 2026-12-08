@@ -1,0 +1,26 @@
+IntParseError True False
+ByteError True False
+BytesSliceError True False
+Utf8DecodeError True False
+DateTimeError True False
+DurationError True False
+TimeZoneError True False
+RandomConfigError True False
+EntropyConfigError True False
+EntropyError True False
+ScheduleError True False
+ParallelismError True False
+QueueCreateError True False
+QueueClosed True True
+SemaphoreCreateError True False
+BufferCapacityError True False
+StdinConfigError True False
+StdinError True False
+PathError True False
+FileSystemErrorKind True False
+ChildProcessConfigError True False
+HttpBuildError True False
+HttpError True False
+Either True False
+Wider IntParseError True False
+Wider HttpBuildError True False

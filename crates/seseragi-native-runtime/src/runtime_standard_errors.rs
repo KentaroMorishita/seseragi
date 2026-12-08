@@ -391,6 +391,56 @@ fn native_standard_error_equal(left: &V, right: &V) -> bool {
     }
 }
 
+// A record payload compares only the fields its constructor declares, as a
+// derived Eq does: a wider record passed through width subtyping keeps its
+// extra fields at run time, and they must not decide equality.
+pub fn native_standard_error_eq_dictionary(record_fields: &[(&'static str, &[&'static str])]) -> V {
+    let declared = record_fields
+        .iter()
+        .map(|(tag, fields)| {
+            V::Array(Shared::new(
+                std::iter::once(V::text(tag))
+                    .chain(fields.iter().map(|field| V::text(field)))
+                    .collect(),
+            ))
+        })
+        .collect();
+    V::dict(vec![(
+        "eq",
+        V::fun(vec![V::Array(Shared::new(declared))], |c, left| {
+            V::fun(vec![c[0].clone(), left], |c, right| {
+                V::Bool(native_standard_error_declared_equal(&c[1], &right, &c[0]))
+            })
+        }),
+    )])
+}
+
+fn native_standard_error_declared_equal(left: &V, right: &V, declared: &V) -> bool {
+    let (V::Adt(a), V::Adt(b), V::Array(declared)) = (left, right, declared) else {
+        return native_standard_error_equal(left, right);
+    };
+    let ((tag, x), (other, y)) = (a.get(), b.get());
+    if tag != other {
+        return false;
+    }
+    let fields = declared.get().iter().find_map(|entry| match entry {
+        V::Array(entry) if native_text(&entry.get()[0]) == *tag => Some(entry.get()[1..].to_vec()),
+        _ => None,
+    });
+    let Some(fields) = fields else {
+        return native_standard_error_equal(x, y);
+    };
+    let (x, y) = (x.record_fields(), y.record_fields());
+    fields.iter().all(|field| {
+        let field = native_text(field);
+        match (x.get(field), y.get(field)) {
+            (Some(x), Some(y)) => native_standard_error_equal(x, y),
+            (None, None) => true,
+            _ => false,
+        }
+    })
+}
+
 pub fn native_standard_error_dictionary(
     name: &'static str,
     method: &'static str,

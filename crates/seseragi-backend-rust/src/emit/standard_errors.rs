@@ -104,6 +104,29 @@ fn eq_type(name: &str) -> bool {
             | "std/bytes/hex::HexDecodeError"
             | "std/bytes/base64::Base64DecodeError"
             | "std/collection::SizeError"
+            | "std/int::IntParseError"
+            | "std/bytes::ByteError"
+            | "std/bytes::BytesSliceError"
+            | "std/text::Utf8DecodeError"
+            | "std/time::DateTimeError"
+            | "std/time::DurationError"
+            | "std/time::TimeZoneError"
+            | "std/random::RandomConfigError"
+            | "std/entropy::EntropyConfigError"
+            | "std/entropy::EntropyError"
+            | "std/effect::ScheduleError"
+            | "std/effect::ParallelismError"
+            | "std/queue::QueueCreateError"
+            | "std/queue::QueueClosed"
+            | "std/semaphore::SemaphoreCreateError"
+            | "std/stream::BufferCapacityError"
+            | "std/stdin::StdinConfigError"
+            | "std/prelude::StdinError"
+            | "std/path::PathError"
+            | "std/fs::FileSystemErrorKind"
+            | "std/child-process::ChildProcessConfigError"
+            | "std/http::HttpBuildError"
+            | "std/http::HttpError"
     )
 }
 fn contract(identity: &str) -> Option<(&'static str, &'static str)> {
@@ -228,6 +251,31 @@ pub(super) fn interface_type(
         _ => return None,
     })
 }
+// The constructors of `owner` whose payload is a record, each with the fields
+// it declares, as Rust source for `native_standard_error_eq_dictionary`.
+fn record_payload_fields(owner: &str) -> String {
+    constructors()
+        .iter()
+        .filter_map(|(symbol, (export, ty))| {
+            if export.constructor_of.as_deref() != Some(owner) {
+                return None;
+            }
+            let CoreType::Function { parameter, .. } = ty else {
+                return None;
+            };
+            let CoreType::Record { fields, .. } = parameter.as_ref() else {
+                return None;
+            };
+            let fields = fields
+                .iter()
+                .map(|field| quoted(&field.name))
+                .collect::<Vec<_>>()
+                .join(", ");
+            Some(format!("({}, &[{fields}][..])", quoted(symbol)))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 fn constructors() -> &'static BTreeMap<String, (InterfaceExport, CoreType)> {
     static CONSTRUCTORS: OnceLock<BTreeMap<String, (InterfaceExport, CoreType)>> = OnceLock::new();
     CONSTRUCTORS.get_or_init(|| {
@@ -334,6 +382,12 @@ impl Backend<'_> {
         }
         if class == "Ord" {
             return Ok(Some("native_unicode_category_ord_dictionary()".into()));
+        }
+        if class == "Eq" {
+            return Ok(Some(format!(
+                "native_standard_error_eq_dictionary(&[{}])",
+                record_payload_fields(name)
+            )));
         }
         let children = self.evidence(evidence_arguments, scope)?;
         Ok(Some(format!(

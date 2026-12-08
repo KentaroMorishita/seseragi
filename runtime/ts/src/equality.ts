@@ -38,6 +38,133 @@ export const charEq = strictEq<string>()
 /** Standard `Eq<Unit>` dictionary. */
 export const unitEq = strictEq<undefined>()
 
+// Equality of standard error types whose variants carry nothing, one Int or
+// String, or a record of Int and String fields. It compares the tag, then the
+// payload; for a record payload it compares only the fields the variant
+// declares, as a derived Eq does, so fields a wider record brought along
+// through width subtyping are ignored.
+type PlainErrorValue = { readonly tag: string; readonly value?: unknown }
+
+const plainErrorEq = (
+  recordFields: Readonly<Record<string, readonly string[]>>
+): Eq<unknown> =>
+  Object.freeze({
+    eq:
+      (left: unknown) =>
+      (right: unknown): boolean => {
+        const a = left as PlainErrorValue
+        const b = right as PlainErrorValue
+        if (a.tag !== b.tag) return false
+        const fields = recordFields[a.tag]
+        if (fields === undefined) return a.value === b.value
+        const x = a.value as Readonly<Record<string, unknown>>
+        const y = b.value as Readonly<Record<string, unknown>>
+        return fields.every((field) => x[field] === y[field])
+      },
+  })
+
+/** Standard `Eq<IntParseError>` dictionary. */
+export const intParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidIntDigit: ["offset", "radix"],
+})
+
+/** Standard `Eq<ByteError>` dictionary. */
+export const byteErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<BytesSliceError>` dictionary. */
+export const bytesSliceErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidByteRange: ["start", "end", "length"],
+})
+
+/** Standard `Eq<Utf8DecodeError>` dictionary. */
+export const utf8DecodeErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidUtf8: ["offset"],
+})
+
+/** Standard `Eq<DateTimeError>` dictionary. */
+export const dateTimeErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidDate: ["year", "month", "day"],
+  InvalidTime: ["hour", "minute", "second", "nanosecond"],
+  InvalidDateTimeText: ["offset"],
+})
+
+/** Standard `Eq<DurationError>` dictionary. */
+export const durationErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<TimeZoneError>` dictionary. */
+export const timeZoneErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  TimeZoneDatabaseVersionMismatch: ["required", "actual"],
+})
+
+/** Standard `Eq<RandomConfigError>` dictionary. */
+export const randomConfigErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<EntropyConfigError>` dictionary. */
+export const entropyConfigErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<EntropyError>` dictionary. */
+export const entropyErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<ScheduleError>` dictionary. */
+export const scheduleErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<ParallelismError>` dictionary. */
+export const parallelismErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<QueueCreateError>` dictionary. */
+export const queueCreateErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<QueueClosed>` dictionary. */
+export const queueClosedEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<SemaphoreCreateError>` dictionary. */
+export const semaphoreCreateErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<BufferCapacityError>` dictionary. */
+export const bufferCapacityErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<StdinConfigError>` dictionary. */
+export const stdinConfigErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<StdinError>` dictionary. */
+export const stdinErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidStdinUtf8: ["offset"],
+  StdinLineTooLong: ["limitBytes"],
+})
+
+/** Standard `Eq<PathError>` dictionary. */
+export const pathErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  PathContainsNul: ["offset"],
+  PathContainsBackslash: ["offset"],
+})
+
+/** Standard `Eq<FileSystemErrorKind>` dictionary. */
+export const fileSystemErrorKindEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<ChildProcessConfigError>` dictionary. */
+export const childProcessConfigErrorEq: Eq<unknown> =
+  /* @__PURE__ */ plainErrorEq({ ArgumentContainsNul: ["index", "offset"] })
+
+/** Standard `Eq<HttpBuildError>` dictionary. */
+export const httpBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidHttpUrl: ["offset"],
+  InvalidHeaderValue: ["name", "offset"],
+})
+
+/** Standard `Eq<HttpError>` dictionary. */
+export const httpErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  HttpRequestLengthMismatch: ["declared", "actual"],
+  HttpResponseBodyLimitExceeded: ["limitBytes"],
+})
+
 const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
   "seseragi.runtime.ord.le"
 )
