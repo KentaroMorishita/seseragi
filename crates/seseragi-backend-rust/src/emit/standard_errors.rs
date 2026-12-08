@@ -71,6 +71,14 @@ const RELATED_TYPES: &[&str] = &[
     "std/sse::SseBuildError",
     "std/sse::SseParseError",
 ];
+// The std/regex records share the standard error evidence checks; their
+// dictionaries come from native_regex_record_dictionary.
+const REGEX_RECORDS: &[&str] = &[
+    "std/regex::RegexOptions",
+    "std/regex::RegexSpan",
+    "std/regex::RegexCapture",
+    "std/regex::RegexMatch",
+];
 pub(super) fn constructor_slots(name: &str) -> Option<Vec<u32>> {
     if name == "std/web/dom::DomRuntimeError" {
         return Some(vec![0]);
@@ -105,6 +113,16 @@ fn contract(identity: &str) -> Option<(&'static str, &'static str)> {
     ] {
         for class in ["Eq", "Show", "Debug", "Ord"] {
             if class == "Ord" && name.ends_with("::NormalizationForm") {
+                continue;
+            }
+            if identity == format!("{class}<{name}>") {
+                return Some((class, name));
+            }
+        }
+    }
+    for &name in REGEX_RECORDS {
+        for class in ["Show", "Debug", "Eq", "Ord"] {
+            if class == "Ord" && name != "std/regex::RegexSpan" {
                 continue;
             }
             if identity == format!("{class}<{name}>") {
@@ -302,6 +320,18 @@ impl Backend<'_> {
             unreachable!()
         };
         let (class, name) = contract(identity).unwrap();
+        if REGEX_RECORDS.contains(&name) {
+            return Ok(Some(format!(
+                "native_regex_record_dictionary({}, {})",
+                quoted(name),
+                quoted(match class {
+                    "Show" => "show",
+                    "Debug" => "debug",
+                    "Ord" => "compare",
+                    _ => "eq",
+                })
+            )));
+        }
         if class == "Ord" {
             return Ok(Some("native_unicode_category_ord_dictionary()".into()));
         }

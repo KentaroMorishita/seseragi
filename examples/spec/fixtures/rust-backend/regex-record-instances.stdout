@@ -1,0 +1,25 @@
+RegexSpan { start: 4, end: 9 }
+RegexSpan { start: 4, end: 6 }
+[RegexSpan { start: 4, end: 9 }, RegexSpan { start: 4, end: 6 }]
+Just RegexSpan { start: 4, end: 9 }
+False
+True
+False
+True
+RegexSpan { start: 4, end: 6 }
+True
+RegexOptions { caseInsensitive: True, multiline: False, dotMatchesNewline: False }
+RegexOptions { caseInsensitive: True, multiline: False, dotMatchesNewline: False }
+False
+RegexCapture { span: RegexSpan { start: 4, end: 9 }, text: x
+y }
+RegexCapture { span: RegexSpan { start: 4, end: 9 }, text: "x\ny" }
+True
+Found { label: f, span: RegexSpan { start: 4, end: 9 } }
+False
+Just RegexMatch { span: RegexSpan { start: 3, end: 6 }, text: 12-, captures: [Just RegexCapture { span: RegexSpan { start: 3, end: 5 }, text: 12 }, Nothing], named: Map [(y, Just RegexCapture { span: RegexSpan { start: 3, end: 5 }, text: 12 })] }
+Just RegexMatch { span: RegexSpan { start: 3, end: 6 }, text: "12-", captures: [Just RegexCapture { span: RegexSpan { start: 3, end: 5 }, text: "12" }, Nothing], named: Map [("y", Just RegexCapture { span: RegexSpan { start: 3, end: 5 }, text: "12" })] }
+True
+False
+False
+[RegexMatch { span: RegexSpan { start: 0, end: 1 }, text: a, captures: [Just RegexCapture { span: RegexSpan { start: 0, end: 1 }, text: a }, Nothing], named: Map [(k, Just RegexCapture { span: RegexSpan { start: 0, end: 1 }, text: a }), (j, Nothing)] }, RegexMatch { span: RegexSpan { start: 1, end: 2 }, text: b, captures: [Nothing, Just RegexCapture { span: RegexSpan { start: 1, end: 2 }, text: b }], named: Map [(k, Nothing), (j, Just RegexCapture { span: RegexSpan { start: 1, end: 2 }, text: b })] }]
