@@ -210,6 +210,49 @@ fn rejects_unsupported_foreign_resolvers_and_escaping_host_paths() {
 }
 
 #[test]
+fn parses_the_native_bridge_crate_of_foreign_blocks() {
+    let manifest = parse_manifest(
+        "[package]\nname = \"acme/app\"\nversion = \"1.0.0\"\nlanguage = \"^0.1.0\"\n\n[foreign.native]\ncrate = \"native/bridge\"\n\n[foreign.native.modules]\n\"./host.mjs\" = \"host\"\n\"node:path\" = \"path_bridge\"\n",
+    )
+    .unwrap();
+    assert!(manifest.foreign_typescript.is_none());
+    let native = manifest.foreign_native.expect("foreign native");
+    assert_eq!(native.crate_path.as_str(), "native/bridge");
+    assert_eq!(
+        native.modules.into_iter().collect::<Vec<_>>(),
+        [
+            ("./host.mjs".to_owned(), "host".to_owned()),
+            ("node:path".to_owned(), "path_bridge".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn rejects_escaping_bridge_crates_and_non_rust_bridge_functions() {
+    for (setting, expected) in [
+        (
+            "crate = \"../bridge\"",
+            "foreign.native.crate is not a package-relative file",
+        ),
+        (
+            "crate = \"native\"\nmodules = { \"./host.mjs\" = \"host-bridge\" }",
+            "`host-bridge` for \"./host.mjs\" is not a Rust function name",
+        ),
+        (
+            "crate = \"native\"\nmodules = { \"\" = \"host\" }",
+            "a module specifier is empty",
+        ),
+        ("crate = \"native\"\nbridges = \"x\"", "unknown field"),
+    ] {
+        let source = format!(
+            "[package]\nname = \"acme/app\"\nversion = \"1.0.0\"\nlanguage = \"^0.1.0\"\n\n[foreign.native]\n{setting}\n"
+        );
+        let error = parse_manifest(&source).unwrap_err();
+        assert!(error.to_string().contains(expected), "{error}");
+    }
+}
+
+#[test]
 fn parses_test_settings_and_rejects_non_positive_limits() {
     let manifest = parse_manifest(
         "[package]\nname = \"acme/app\"\nversion = \"1.0.0\"\nlanguage = \"^0.1.0\"\n\n[test]\ntarget = \"node\"\njobs = 4\ntimeout_ms = 250\ncleanup_grace_ms = 10\nseed = -7\n",

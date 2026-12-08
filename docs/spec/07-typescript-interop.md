@@ -482,5 +482,28 @@ native 用のブリッジがあるときだけ native で使えます。
 - native は host module を読み込みません。pure-load の module（7.2）は、TypeScript ターゲットでは初期化のときに
   評価されますが、その評価は外から観測できない約束なので、読み込まないことで結果は変わりません。
 
-ブリッジを用意する仕組みは、まだありません。そのため今は、使われるすべての `foreign` メンバーが上の build error に
-なります。
+### ブリッジ
+
+ブリッジは、package の中の Rust クレートです。`seseragi.toml` の `[foreign.native]`（11.9）で、クレートと、
+specifier ごとのクレートの公開関数を宣言します。
+
+- クレートは、外部 provider のクレート（15.60、15.61）と同じ規則に従います。依存できるのは
+  `seseragi-provider-abi` と、同梱した crates.io のクレートだけです。
+- 公開関数は `seseragi_provider_abi::Provider` を返します。block の関数ごとに、メンバー名で one-shot の操作を
+  登録します。
+- program が使う関数の操作が登録されていなければ、program は `main` の前に終了コード 2 で止まります。
+  block にない名前の登録も同じです。使わない関数は登録しなくてかまいません。
+
+### 呼び出し
+
+- 引数は、宣言の順に一つの `Value::Array` にまとめて、一度だけ渡します（7.4）。引数のない関数には空の
+  array を渡します。
+- `pure` の関数は、呼んだ場所で結果を待ちます。成功以外の結果、または宣言の型に合わない成功値は binding defect
+  です。
+- `task` の関数は、Effect を run したときに呼びます。成功値は宣言の型で検査します。型付きの失敗は
+  `Value::String` の message で返し、phase が SynchronousThrow の `Js.Error` になります。それ以外の失敗や
+  provider の defect は defect です。
+
+ブリッジを通る型は、今は `Unit`、`Bool`、`Int`、`Float`、`String`、`Bytes` と、それらの `Array` です。
+それ以外の型を使う関数、namespace の中のメンバー、constructor・method・property、値のメンバーを program が
+使うと、宣言の位置で build error になります。

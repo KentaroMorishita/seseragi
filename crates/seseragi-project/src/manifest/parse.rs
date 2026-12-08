@@ -1,8 +1,8 @@
 use super::dependency::{parse_dependencies, RawDependency};
 use super::model::{
     DeferredTables, LanguageRequirement, LayoutPath, Manifest, ManifestFilePath,
-    ManifestForeignTypescript, ManifestLayout, ManifestPackage, ManifestRun, ManifestTest,
-    ManifestWeb, RunSeed, SignalMode, TargetId,
+    ManifestForeignNative, ManifestForeignTypescript, ManifestLayout, ManifestPackage, ManifestRun,
+    ManifestTest, ManifestWeb, RunSeed, SignalMode, TargetId,
 };
 use super::ManifestError;
 use crate::{ModulePath, PackageName};
@@ -21,11 +21,16 @@ pub fn parse_manifest(source: &str) -> Result<Manifest, ManifestError> {
     let providers = parse_provider_selections(raw.providers)?;
     let run = raw.run.map(parse_run).transpose()?;
     let test = raw.test.map(parse_test).transpose()?;
-    let foreign_typescript = raw
-        .foreign
-        .and_then(|foreign| foreign.typescript)
-        .map(parse_foreign_typescript)
-        .transpose()?;
+    let (foreign_typescript, foreign_native) = match raw.foreign {
+        Some(foreign) => (
+            foreign
+                .typescript
+                .map(parse_foreign_typescript)
+                .transpose()?,
+            foreign.native.map(parse_foreign_native).transpose()?,
+        ),
+        None => (None, None),
+    };
 
     Ok(Manifest {
         package,
@@ -38,6 +43,7 @@ pub fn parse_manifest(source: &str) -> Result<Manifest, ManifestError> {
         test,
         benchmark: raw.benchmark.map(parse_benchmark).transpose()?,
         foreign_typescript,
+        foreign_native,
         web: raw.web.map(parse_web).transpose()?,
         build_profile: raw.build.and_then(|build| build.profile),
         deferred: DeferredTables {
@@ -174,6 +180,44 @@ fn parse_foreign_typescript(
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawForeignNative {
+    #[serde(rename = "crate")]
+    crate_path: String,
+    #[serde(default)]
+    modules: BTreeMap<String, String>,
+}
+
+fn parse_foreign_native(raw: RawForeignNative) -> Result<ManifestForeignNative, ManifestError> {
+    let crate_path = parse_manifest_file_path("foreign.native.crate", raw.crate_path)?;
+    for (specifier, function) in &raw.modules {
+        if specifier.is_empty() {
+            return Err(ManifestError::InvalidForeignNative(
+                "a module specifier is empty".into(),
+            ));
+        }
+        if !rust_identifier(function) {
+            return Err(ManifestError::InvalidForeignNative(format!(
+                "`{function}` for {specifier:?} is not a Rust function name"
+            )));
+        }
+    }
+    Ok(ManifestForeignNative {
+        crate_path,
+        modules: raw.modules,
+    })
+}
+
+fn rust_identifier(value: &str) -> bool {
+    let mut characters = value.chars();
+    characters
+        .next()
+        .is_some_and(|first| first == '_' || first.is_ascii_alphabetic())
+        && characters.all(|character| character == '_' || character.is_ascii_alphanumeric())
+        && value != "_"
+}
+
 fn parse_foreign_resolver(value: String) -> Result<TargetId, ManifestError> {
     if !valid_target_id(&value) {
         return Err(ManifestError::InvalidForeignResolver(value));
@@ -238,6 +282,8 @@ struct RawManifest {
 struct RawForeign {
     #[serde(default)]
     typescript: Option<RawForeignTypescript>,
+    #[serde(default)]
+    native: Option<RawForeignNative>,
 }
 
 #[derive(Deserialize)]

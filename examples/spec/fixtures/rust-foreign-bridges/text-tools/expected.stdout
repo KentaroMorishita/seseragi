@@ -1,0 +1,7 @@
+42
+NATIVE!
+3.75
+[one, two, three]
+hello from the host
+value of name
+Js.Error(SynchronousThrow): no entry for missing

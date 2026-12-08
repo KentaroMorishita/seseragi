@@ -136,6 +136,53 @@ struct CheckedCrate {
     vendor: super::native_provider_vendor::ProviderVendor,
 }
 
+/// The bridge of each `foreign` block, by declaring Core module and specifier.
+pub(crate) type ForeignBridges =
+    std::collections::BTreeMap<(String, String), seseragi_backend_rust::NativeForeignBridge>;
+
+/// The native bridges of the project's `foreign` blocks (spec 7.16): each
+/// package's `[foreign.native]` crate, checked like a provider crate, and the
+/// crate function of each specifier, for every module of that package.
+pub(crate) fn foreign_bridges(
+    project: &seseragi_project::LoadedLocalProject,
+) -> Result<(ForeignBridges, Vec<ProviderCrate>), String> {
+    let packages = project.packages();
+    let mut bridges = std::collections::BTreeMap::new();
+    let mut crates = Vec::new();
+    let mut libraries = std::collections::BTreeMap::new();
+    for (identity, _) in project.modules() {
+        let Some(package) = packages.package(identity.package()) else {
+            continue;
+        };
+        let Some(native) = &package.manifest().foreign_native else {
+            continue;
+        };
+        let name = identity.package().name().as_str().to_owned();
+        if !libraries.contains_key(&name) {
+            let directory = package.root().join(native.crate_path.as_str());
+            let checked = check_crate(&directory, &format!("{name} foreign.native"))?;
+            libraries.insert(name.clone(), checked.library);
+            crates.push(ProviderCrate {
+                package: checked.package,
+                directory,
+                vendor: checked.vendor,
+            });
+        }
+        let module = seseragi_project::logical_module_id(identity);
+        for (specifier, export) in &native.modules {
+            bridges.insert(
+                (module.clone(), specifier.clone()),
+                seseragi_backend_rust::NativeForeignBridge {
+                    package: name.clone(),
+                    crate_name: libraries[&name].clone(),
+                    export: export.clone(),
+                },
+            );
+        }
+    }
+    Ok((bridges, crates))
+}
+
 /// Checks a provider crate before Cargo runs (spec 15.60, 15.61): it
 /// depends on `seseragi-provider-abi` with the ABI major, on no other
 /// Seseragi crate, and otherwise only on crates.io crates it vendors.

@@ -29,7 +29,13 @@ pub(super) fn package_digests(root: &Path, config: &Manifest) -> Result<PackageD
         &[],
         &mut files,
     )?;
-    for directory in provider_crates(root, config)? {
+    // The native bridge crate of `foreign` blocks (spec 7.16) is content
+    // like a provider crate.
+    let bridge = config
+        .foreign_native
+        .as_ref()
+        .map(|native| root.join(native.crate_path.as_str()));
+    for directory in provider_crates(root, config)?.into_iter().chain(bridge) {
         // Cargo's own output is a build artifact, not content.
         let excluded = [directory.join("target")];
         let mut crate_files = Vec::new();
