@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.116] - 2026-12-09
+
+### Fixed
+
+- `RoundingMode`, `IntDivisionError`, `IntPowerError`, `FloatParseError`, `FloatConversionError` and `TestFailure` now have the `Eq` and `Show` that the library surface derives, and `ChildOutputChannel` and `HttpVersion` have `Eq`, `Ord` and `Show`, on TS and native. Comparing or showing these values, or results that hold them such as `int.checkedDivide 0 1`, failed with `SES-T0201`.
+  - `Show` prints the constructor and its payload as the other standard errors do, with strings quoted: `InvalidFloat { offset: 1 }`, `NegativeIntExponent (-2)`, `AssertionFailed { message: "x", expected: Just "1", actual: Nothing }`.
+  - `Eq` compares a record payload by the fields its constructor declares.
+  - `Ord` follows the declaration order: `ChildStdout < ChildStderr`, `HttpVersionUnknown < Http1_0 < Http1_1 < Http2 < Http3`.
+
 ## [0.62.114] - 2026-12-09
 
 ### Fixed
