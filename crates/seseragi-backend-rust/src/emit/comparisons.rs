@@ -46,7 +46,7 @@ impl Backend<'_> {
     ) -> Result<Option<String>> {
         if !is_comparison(operator)
             || !matches!(evidence, [CoreCallEvidence { evidence: CoreInstanceEvidence::Standard { identity, .. }, .. }]
-                if matches!(identity.as_str(), "std/non-empty-list::Ord" | "std/tuple::Ord" | "std/bool::Ord" | "std/string::Ord" | "std/unit::Ord" | "Ord<std/text/unicode::UnicodeGeneralCategory>"))
+                if matches!(identity.as_str(), "std/non-empty-list::Ord" | "std/tuple::Ord" | "std/bool::Ord" | "std/string::Ord" | "std/unit::Ord" | "Ord<std/text/unicode::UnicodeGeneralCategory>" | "Ord<std/regex::RegexSpan>"))
         {
             return Ok(None);
         }
