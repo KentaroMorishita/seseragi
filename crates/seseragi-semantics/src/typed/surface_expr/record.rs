@@ -170,22 +170,28 @@ pub(super) fn type_member(
                     }
                     // Outside its defining module, an opaque struct's fields
                     // are part of its private representation (spec 6.4).
-                    let private = context
-                        .semantic_types()
-                        .struct_type(*owner)
-                        .filter(|structure| !structure.construction_allowed);
-                    let issue = match private {
-                        Some(structure) => RecordIssue::StructRepresentationPrivate {
-                            structure: field_span,
-                            name: structure.name.clone(),
+                    // Otherwise the struct has no such field, as construction
+                    // reports it.
+                    let structure = context.semantic_types().struct_type(*owner);
+                    let suggestion =
+                        || closest_field_name(field, fields.iter().map(|item| item.name.as_str()));
+                    let issue = match structure {
+                        Some(structure) if !structure.construction_allowed => {
+                            RecordIssue::StructRepresentationPrivate {
+                                structure: field_span,
+                                name: structure.name.clone(),
+                            }
+                        }
+                        Some(structure) => RecordIssue::UnknownStructField {
+                            field: field_span,
+                            name: field.to_owned(),
+                            structure: structure.name.clone(),
+                            suggestion: suggestion(),
                         },
                         None => RecordIssue::MissingField {
                             field: field_span,
                             name: field.to_owned(),
-                            suggestion: closest_field_name(
-                                field,
-                                fields.iter().map(|item| item.name.as_str()),
-                            ),
+                            suggestion: suggestion(),
                         },
                     };
                     (

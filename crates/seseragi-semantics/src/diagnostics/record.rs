@@ -446,4 +446,25 @@ mod tests {
         assert_eq!(diagnostic.fixes.len(), 1);
         assert_eq!(diagnostic.fixes[0].edits[0].replacement, "name");
     }
+
+    #[test]
+    fn reading_a_missing_struct_field_reports_the_struct() {
+        let artifact = semantic_diagnostics(
+            "struct-field-read.ssrg",
+            concat!(
+                "pub struct User { name: String }\n",
+                "pub fn bad user: User -> String = user.nmae\n",
+            ),
+        );
+
+        assert_eq!(artifact.diagnostics.len(), 1, "{artifact:#?}");
+        let diagnostic = &artifact.diagnostics[0];
+        assert_eq!(diagnostic.code, "SES-T0101");
+        assert_eq!(diagnostic.message_key, "struct.field-unresolved");
+        assert!(diagnostic.related[0]
+            .message
+            .contains("struct `User` has no field `nmae`; did you mean `name`?"));
+        assert_eq!(diagnostic.fixes.len(), 1);
+        assert_eq!(diagnostic.fixes[0].edits[0].replacement, "name");
+    }
 }
