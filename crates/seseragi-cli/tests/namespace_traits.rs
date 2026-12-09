@@ -21,6 +21,11 @@ fn package(directory: &Path, frame: &str, main: &str) -> std::path::PathBuf {
         "pub trait Render<A> { fn render value: A -> String }\npub fn shown<A> value: A -> String where Render<A> = render value\n",
     )
     .unwrap();
+    fs::write(
+        src.join("facade.ssrg"),
+        "pub import { Render, shown } from \"./domain\"\n",
+    )
+    .unwrap();
     fs::write(src.join("frame.ssrg"), frame).unwrap();
     fs::write(src.join("main.ssrg"), main).unwrap();
     fs::write(package.join("seseragi.toml"), "[package]\nname = \"fixture/namespace-traits\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n[run]\nentry = \"main\"\ntarget = \"process\"\n").unwrap();
@@ -36,6 +41,7 @@ fn a_public_function_keeps_its_namespace_qualified_trait_constraint() {
     let main = "import * as domain from \"./domain\"\nimport { framed } from \"./frame\"\nstruct Badge { label: String }\ninstance domain.Render<Badge> {\n  fn render value: Badge -> String = value.label\n}\npub effect fn main = println (framed (Badge { label: \"ok\" }))\n";
     for frame in [
         "import * as domain from \"./domain\"\npub fn framed<A> value: A -> String where domain.Render<A> = \"[\" + domain.shown value + \"]\"\n",
+        "import * as api from \"./facade\"\npub fn framed<A> value: A -> String where api.Render<A> = \"[\" + api.shown value + \"]\"\n",
         "import { Render, shown } from \"./domain\"\npub fn framed<A> value: A -> String where Render<A> = \"[\" + shown value + \"]\"\n",
     ] {
         let scratch = tempfile::tempdir().unwrap();

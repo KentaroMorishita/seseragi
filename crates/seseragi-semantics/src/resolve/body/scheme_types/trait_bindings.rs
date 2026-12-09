@@ -50,7 +50,7 @@ fn collect_constraint_bindings<'a>(
                 .values()
                 .flatten()
                 .any(|binding| binding.canonical == *canonical)
-                || names_namespace_trait(provider, &constraint.name, canonical)
+                || names_namespace_trait(provider, &constraint.name)
             {
                 let binding = ExternalTraitBinding {
                     spelling: constraint.name.clone(),
@@ -121,18 +121,17 @@ fn provider_trait_candidates(
 }
 
 /// A constraint spelled through one of the provider's namespace imports, as
-/// `domain.Render`, names a trait of the module that alias imports.
-fn names_namespace_trait(provider: &ModuleInterface, spelling: &str, canonical: &str) -> bool {
+/// `domain.Render`, names a trait that alias reaches. The provider's
+/// interface already carries the resolved identity, which may belong to a
+/// module that a facade re-exports, so only the alias is checked here.
+fn names_namespace_trait(provider: &ModuleInterface, spelling: &str) -> bool {
     let Some((alias, _)) = spelling.split_once('.') else {
         return false;
     };
     provider.dependencies.iter().any(|dependency| {
-        canonical
-            .strip_prefix(dependency.module.as_str())
-            .is_some_and(|rest| rest.starts_with("::"))
-            && dependency.imports.iter().any(|import| {
-                import.namespace == "namespace" && import.local_name.as_deref() == Some(alias)
-            })
+        dependency.imports.iter().any(|import| {
+            import.namespace == "namespace" && import.local_name.as_deref() == Some(alias)
+        })
     })
 }
 
@@ -195,6 +194,7 @@ mod tests {
         );
         assert_eq!(
             super::collect_constraint_bindings(
+                &module(Vec::new()),
                 describe.scheme.constraints.iter(),
                 &super::provider_trait_candidates(&module(Vec::new())),
             ),
