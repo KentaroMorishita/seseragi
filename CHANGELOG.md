@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.121] - 2026-12-09
+
+### Added
+
+- Native foreign bridges take callbacks (#1108). A function parameter of a `pure` foreign function is a callback the program lends to the bridge for that call: its place in the input holds its number, and the bridge calls it through `Call::callback` with `[number, arguments]`. The program runs a callback only when the bridge calls it on the calling thread before the call returns, as the TypeScript host calls it before returning; a later or cross-thread invocation is aborted without running the program. A defect in a callback becomes the defect of its call. A `task` foreign function that takes a callback is still refused at its declaration. Chapter 7 of the spec describes the rules.
+
 ## [0.62.119] - 2026-12-09
 
 ### Added
