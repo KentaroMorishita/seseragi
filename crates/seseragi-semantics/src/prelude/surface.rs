@@ -97,16 +97,6 @@ const STRUCTURAL_INSTANCES: &[StandardInstanceAuditSpec] = &[
 // The library surface (10.x) derives these, but the standard library does not
 // implement them yet.
 const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
-    audit_spec("Eq", "RoundingMode", "10.8", Some(1627)),
-    audit_spec("Show", "RoundingMode", "10.8", Some(1627)),
-    audit_spec("Eq", "IntDivisionError", "10.8", Some(1627)),
-    audit_spec("Show", "IntDivisionError", "10.8", Some(1627)),
-    audit_spec("Eq", "IntPowerError", "10.8", Some(1627)),
-    audit_spec("Show", "IntPowerError", "10.8", Some(1627)),
-    audit_spec("Eq", "FloatParseError", "10.8", Some(1627)),
-    audit_spec("Show", "FloatParseError", "10.8", Some(1627)),
-    audit_spec("Eq", "FloatConversionError", "10.8", Some(1627)),
-    audit_spec("Show", "FloatConversionError", "10.8", Some(1627)),
     audit_spec("Eq", "JsonPathSegment", "10.9", Some(1627)),
     audit_spec("Show", "JsonPathSegment", "10.9", Some(1627)),
     audit_spec("Eq", "DecodeErrorKind", "10.9", Some(1627)),
@@ -142,9 +132,6 @@ const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
     audit_spec("Eq", "ProcessError", "10.14", Some(1627)),
     audit_spec("Eq", "Executable", "10.14", Some(1627)),
     audit_spec("Show", "Executable", "10.14", Some(1627)),
-    audit_spec("Eq", "ChildOutputChannel", "10.14", Some(1627)),
-    audit_spec("Ord", "ChildOutputChannel", "10.14", Some(1627)),
-    audit_spec("Show", "ChildOutputChannel", "10.14", Some(1627)),
     audit_spec("Eq", "ChildProcessError", "10.14", Some(1627)),
     audit_spec("Eq", "ChildExitStatus", "10.14", Some(1627)),
     audit_spec("Eq", "ChildInput", "10.14", Some(1627)),
@@ -153,17 +140,12 @@ const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
     audit_spec("Show", "ChildEvent", "10.14", Some(1627)),
     audit_spec("Eq", "CapturedProcess", "10.14", Some(1627)),
     audit_spec("Show", "CapturedProcess", "10.14", Some(1627)),
-    audit_spec("Eq", "HttpVersion", "10.15", Some(1627)),
-    audit_spec("Ord", "HttpVersion", "10.15", Some(1627)),
-    audit_spec("Show", "HttpVersion", "10.15", Some(1627)),
     audit_spec("Eq", "ResponseHead", "10.15", Some(1627)),
     audit_spec("Show", "ResponseHead", "10.15", Some(1627)),
     audit_spec("Eq", "Response", "10.15", Some(1627)),
     audit_spec("Show", "Response", "10.15", Some(1627)),
     audit_spec("Eq", "HttpEvent", "10.15", Some(1627)),
     audit_spec("Show", "HttpEvent", "10.15", Some(1627)),
-    audit_spec("Eq", "TestFailure", "10.18", Some(1627)),
-    audit_spec("Show", "TestFailure", "10.18", Some(1627)),
 ];
 
 const UNAVAILABLE_INSTANCES: &[StandardInstanceAuditSpec] = &[
@@ -648,7 +630,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 325);
+        assert_eq!(surface.instances.len(), 343);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -703,7 +685,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 325 + 44 + 12);
+        assert_eq!(implemented.len(), 343 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()
