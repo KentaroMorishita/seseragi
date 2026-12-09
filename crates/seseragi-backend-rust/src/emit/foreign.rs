@@ -640,6 +640,8 @@ mod __ssrg_foreign_codec {
     struct Slot {
         reply: std::sync::Mutex<Option<Reply>>,
         ready: std::sync::Condvar,
+        /// The bridge cancelled the invocation; the program skips it.
+        cancelled: std::sync::atomic::AtomicBool,
     }
 
     impl Slot {
@@ -699,7 +701,14 @@ mod __ssrg_foreign_codec {
             Pull::End
         }
         fn finish(&self) {}
-        fn cancel(&self) {}
+        fn cancel(&self) {
+            // The program does not run a cancelled invocation, and a thread
+            // waiting for its reply wakes up.
+            self.0
+                .cancelled
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            self.0.fill(Reply::Aborted);
+        }
     }
 
     /// A task call with lent callbacks.
@@ -715,6 +724,9 @@ mod __ssrg_foreign_codec {
             loop {
                 let next = self.queue.lock().unwrap().waiting.pop_front();
                 let Some((input, slot)) = next else { break };
+                if slot.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+                    continue;
+                }
                 match answer(&self.callbacks, input) {
                     Ok(reply) => slot.fill(reply),
                     Err(payload) => {
