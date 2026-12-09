@@ -9,6 +9,10 @@
   - `bufferFailing capacity stream` reports a failure of `stream` as `Left error`. A value that arrives at a full buffer fails the stream once with `Right (BufferOverflow capacity)`; the waiting values are discarded and the source is closed.
   - `DropStrategy` and `BufferOverflowError` have `Eq` and `Show`.
 
+### Fixed
+
+- `std/stream`'s `mapError` now maps a failure to open the source as well as a failure to pull from it, on TS and native. A stream whose source fails while opening, such as a file stream that cannot open its file, used to report the unmapped error despite its declared failure type.
+
 ## [0.62.135] - 2026-12-10
 
 ### Added

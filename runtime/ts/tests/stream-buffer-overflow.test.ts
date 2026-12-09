@@ -95,6 +95,31 @@ test("a failing buffer reports a source failure as Left", async () => {
   expect(result).toEqual({ kind: "failure", error: Left("boom") })
 })
 
+test("a failing buffer reports a failure to open its source as Left", async () => {
+  const source = streams.fromPull<unknown, string, number>(
+    (environment, context) => fail("open failed")(environment, context)
+  )
+  const result = await run(
+    streams.runCollect(streams.bufferFailing(capacity(2), source)),
+    {}
+  )
+  expect(result).toEqual({ kind: "failure", error: Left("open failed") })
+})
+
+test("a dropping buffer over an endless source lets timers run", async () => {
+  const source = streams.fromPull<unknown, never, number>(() => ({
+    pull: async () => ({ done: false, value: 0 }),
+    close: () => undefined,
+  }))
+  const cursor = await streams
+    .bufferDropping(streams.DropOldest, capacity(2), source)
+    .open({}, createEffectExecution().context)
+  expect(await cursor.next()).toEqual({ done: false, value: 0 })
+  // This timer only fires if filling the buffer yields to the event loop.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await cursor.close()
+})
+
 test("closing a dropping buffer closes its source once", async () => {
   const { source, log } = gatedSource()
   const context = createEffectExecution().context

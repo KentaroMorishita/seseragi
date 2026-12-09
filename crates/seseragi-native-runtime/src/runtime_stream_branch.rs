@@ -206,56 +206,48 @@ fn branch_loop(
                             c[5].clone(),
                             c[6].clone(),
                         );
-                        let offer = branch_offer(&c[3], &c[1], outcome, c[7].clone());
                         if matches!(c[6], V::Unit) {
+                            let offer = branch_offer(&c[3], &c[1], outcome, c[7].clone());
                             return branch_then(offer, next);
                         }
-                        branch_offer_bounded(&c[3], &c[4], &c[6], offer, next)
+                        branch_offer_bounded(&c[3], &c[1], outcome, &c[4], &c[6], next)
                     }),
                 )
             },
         ),
     )
 }
-// Offers an item to a buffer that does not wait for space. The size check
-// and the offer run without a suspension between them, so the consumer
-// cannot take a value meanwhile.
-fn branch_offer_bounded(results: &V, outcome: &V, overflow: &V, offer: V, next: V) -> V {
+// Offers an item to a buffer that does not wait for space. The space check,
+// the drop and the store are one scheduler operation, so the consumer
+// cannot take a value between them.
+fn branch_offer_bounded(results: &V, side: &V, item: V, outcome: &V, overflow: &V, next: V) -> V {
+    let offer = V::effect(
+        Instruction::Concurrent(ConcurrentOperation::QueueOfferBounded),
+        vec![
+            branch_message(side, item, V::Unit),
+            results.clone(),
+            overflow.index(0),
+            overflow.index(1),
+        ],
+    );
     V::bind(
-        native_operation("std/queue::size", vec![results.clone()]),
+        offer,
         V::fun(
-            vec![
-                results.clone(),
-                outcome.clone(),
-                overflow.clone(),
-                offer,
-                next,
-            ],
-            |c, size| {
-                let (V::Int(mode), V::Int(capacity), V::Int(size)) =
-                    (c[2].index(0), c[2].index(1), size)
-                else {
+            vec![results.clone(), outcome.clone(), overflow.clone(), next],
+            |c, full| {
+                let (V::Int(mode), V::Int(capacity)) = (c[2].index(0), c[2].index(1)) else {
                     panic!("Rust ABI: stream buffer overflow")
                 };
-                if size < capacity {
-                    return branch_then(c[3].clone(), c[4].clone());
+                if !full.boolean() || mode != 3 {
+                    return c[3].clone();
                 }
-                match mode {
-                    1 => branch_then(
-                        native_operation("std/queue::tryTake", vec![c[0].clone()]),
-                        branch_then(c[3].clone(), c[4].clone()),
-                    ),
-                    2 => c[4].clone(),
-                    // The failure discards the waiting values at once, before
-                    // the source closes, as TypeScript clears them first.
-                    _ => {
-                        c[1].write_reference(V::adt(
-                            BRANCH_FAIL,
-                            native_right(V::adt("std/stream::BufferOverflow", V::Int(capacity))),
-                        ));
-                        branch_drain(c[0].clone())
-                    }
-                }
+                // The failure discards the waiting values at once, before the
+                // source closes, as TypeScript clears them first.
+                c[1].write_reference(V::adt(
+                    BRANCH_FAIL,
+                    native_right(V::adt("std/stream::BufferOverflow", V::Int(capacity))),
+                ));
+                branch_drain(c[0].clone())
             },
         ),
     )
@@ -1038,6 +1030,26 @@ mod stream_branch_tests {
         }
         assert_eq!(log.read_reference().render(), "1;");
         drop(log);
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn buffer_failing_reports_a_failure_to_open_as_left() {
+        enable_cycle_collection();
+        let unopened = V::fun(vec![], |_, _| {
+            native_operation("effect.fail", vec![V::text("open failed")])
+        });
+        let capacity =
+            native_stream_operation("std/stream::bufferCapacity", vec![V::Int(2)]).payload();
+        let buffered =
+            native_stream_operation("std/stream::bufferFailing", vec![capacity, unopened]);
+        match collect(buffered) {
+            Err(NativeExit::Failure(failure)) => {
+                assert_eq!(failure.value.render(), "std/prelude::Left open failed")
+            }
+            _ => panic!("bufferFailing should fail with Left"),
+        }
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
     }

@@ -378,6 +378,29 @@ impl NativeScheduler {
                 return None;
             }
             ConcurrentOperation::QueueSize => Ok(V::Int(c[0].queue().buffer.borrow().len() as i64)),
+            // `(value, queue, mode, capacity)`: checks for space, drops and
+            // stores in one step, so no consumer runs between them. Mode 1
+            // drops the oldest waiting value, 2 the new one, and 3 stores
+            // nothing. Returns whether the buffer was full.
+            ConcurrentOperation::QueueOfferBounded => {
+                let (value, queue) = (c[0].clone(), &c[1]);
+                let (V::Int(mode), V::Int(capacity)) = (&c[2], &c[3]) else {
+                    panic!("Rust ABI: bounded offer")
+                };
+                let state = queue.queue();
+                if state.buffer.borrow().is_empty() && self.first_taker(queue).is_some() {
+                    self.take_taker(queue, value);
+                    return Some(Ok(V::Bool(false)));
+                }
+                let full = state.buffer.borrow().len() as i64 >= *capacity;
+                if full && *mode == 1 {
+                    state.buffer.borrow_mut().pop_front();
+                }
+                if !full || *mode == 1 {
+                    state.buffer.borrow_mut().push_back(value);
+                }
+                Ok(V::Bool(full))
+            }
             ConcurrentOperation::QueueClose => {
                 if !c[0].queue().closed.replace(true) {
                     self.drain_queue(&c[0]);
