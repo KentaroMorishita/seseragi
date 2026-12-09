@@ -1,0 +1,28 @@
+// Host objects of an opaque type: the native bridge in native/ keeps each
+// counter as a handle, as the TypeScript host keeps an object.
+import * as effects from "std/effect"
+
+foreign "typescript" from "./host.mjs" {
+  opaque type Counter
+  task constructor fn newCounter name: String -> start: Int -> Counter = "Counter"
+  task method fn increment self: Counter -> by: Int -> Int = "increment"
+  pure property fn counterName self: Counter -> String = "name"
+  pure fn names counters: Array<Counter> -> String
+}
+
+effect fn exercise -> String fails Js.Error = do {
+  first <- newCounter "first" 10
+  second <- newCounter "second" 0
+  a <- increment first 5
+  b <- increment second 1
+  c <- increment first 1
+  pure `${a} ${b} ${c} ${counterName second} ${names [first, second]}`
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  result <- effects.attempt (exercise ())
+  match result {
+    Left error -> println (show error)
+    Right line -> println line
+  }
+}
