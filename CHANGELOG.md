@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.125] - 2026-12-09
+
+### Fixed
+
+- On the native target, `std/http/server::serveOnce` waits for the first response to be written before cleaning up its connection (#1647). A normal request could previously fail with `HttpProtocolFailure` if the server closed the connection before the response was written.
+
 ## [0.62.123] - 2026-12-09
 
 ### Added
