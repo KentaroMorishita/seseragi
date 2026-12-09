@@ -1,0 +1,40 @@
+import * as html from "std/web/html"
+
+type Action =
+  | Clicked
+
+// Aliases keep both functions generic; calls through them match direct calls.
+let element = html.custom
+let tagOf = html.customTag
+
+fn describe name: String -> String = match tagOf name {
+  Right _ -> name + ": ok"
+  Left error -> name + ": " + show error
+}
+
+fn page tag: html.Tag -> html.Html<Action> = html.custom tag {
+  id: "main",
+  class: "card",
+  hidden: False,
+  children: [html.text "雪 <&>", html.span { children: "inner" }]
+}
+
+pub effect fn main = do {
+  let render: html.Html<Action> -> String = html.renderToString
+  println (describe "x-card")
+  println (describe "my-element-2")
+  println (describe "card")
+  println (describe "X-card")
+  println (describe "1-card")
+  println (describe "x_card-a")
+  println (describe "")
+  match (html.customTag "x-card", tagOf "x-list") {
+    (Right card, Right list) -> do {
+      println (render (page card))
+      println (render (element list { children: [element card { children: "one" }, element card { children: "two" }] }))
+      println (render (html.custom card { children: html.text "single" }))
+      println (render (html.div { children: [element card { class: "nested", children: "deep" }] }))
+    }
+    _ -> println "unexpected"
+  }
+}

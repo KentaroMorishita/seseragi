@@ -1,0 +1,11 @@
+x-card: ok
+my-element-2: ok
+card: InvalidTagName card
+X-card: InvalidTagName X-card
+1-card: InvalidTagName 1-card
+x_card-a: InvalidTagName x_card-a
+: InvalidTagName 
+<x-card id="main" class="card">雪 &lt;&amp;&gt;<span>inner</span></x-card>
+<x-list><x-card>one</x-card><x-card>two</x-card></x-list>
+<x-card>single</x-card>
+<div><x-card class="nested">deep</x-card></div>

@@ -6,6 +6,12 @@
 
 - The native target supports source traits with parents (#1650), such as `trait Greeter<A> where Named<A>`. As on the TypeScript target, an instance's dictionary carries the members of its parent dictionaries, so a function constrained by the child trait can call parent methods and pass its dictionary on to a function that needs only a parent. Parents may be source or standard traits, may be reached through other parents, and may take different arguments from the child. A source trait named `Monad` also drives `do` on native. Native used to stop with `unproven canonical Ord supertrait`. Typed HIR and Core IR list each source trait's direct parents in `traitSupertraits`. An instance written in another module than its imported trait still misses its parents on both targets (#1651).
 
+## [0.62.126] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles `std/web/html`'s `customTag` and `custom`, called directly or bound to a `let`, and renders them as process does (#1641). `customTag` accepts the same names as the TypeScript runtime: a lowercase letter first, then lowercase letters, digits and `-`, with at least one `-`; any other name gives `InvalidTagName`. Native used to stop with `unproven HTML argument/result type`. Passing only the tag to `html.custom` is still unsupported (#1645).
+
 ## [0.62.125] - 2026-12-09
 
 ### Fixed
