@@ -1212,6 +1212,10 @@ impl Inference<'_, '_> {
                         .parse::<usize>()
                         .ok()
                         .and_then(|index| elements.get(index).cloned()),
+                    // This solver does not model the fields of a nominal
+                    // type. The checker types the access; here it only
+                    // costs the field's evidence, not the rest of the call.
+                    TypedType::Named { .. } | TypedType::ExternalNamed { .. } => Some(self.fresh()),
                     _ => None,
                 }
             }

@@ -252,6 +252,26 @@ compilerが自動生成することはありません。
 
 `recover` はfailure channelだけを扱います。defectとcancellationは捕捉しません。
 
+### 決まらない `R` と `E` の既定値
+
+generic関数の呼び出しで、値引数からも期待型からもEffectやStreamの `R`・`E` が決まらない
+場合は、2.12の手順5により、`R` は `{}`、`E` は `Never` に決まります。どちらも5.5と5.6の
+wideningで任意のrequirementとfailureへ広げられる最小の型なので、決めた後のEffectやStreamは、
+serviceやfailureを必要とする他のEffectと同じdo blockで合成できます。
+
+```seseragi
+import * as stream from "std/stream"
+
+pub effect fn main = do {
+  // fromArray の R・E は {}・Never に、runFold の結果は Effect<{}, Never, Int> になる
+  total <- stream.runFold 0 (\a: Int -> \b: Int -> a + b) (stream.fromArray [1, 2])
+  println (show total)
+}
+```
+
+success型 `A` にはこの既定値はありません。`A` が決まらない呼び出しは、2.12の曖昧な呼び出しです。
+同じ型変数が `R` や `E` の位置と、success型などwideningしない位置の両方に現れる場合も同じです。
+
 ## 5.7 Task
 
 環境serviceを要求しないEffectをTaskと呼びます。

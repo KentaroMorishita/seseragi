@@ -128,6 +128,9 @@ impl Diagnostic {
             "call.argument-type-mismatch" => {
                 "Argument type does not match the parameter type".to_owned()
             }
+            "call.type-arguments-unresolved" => {
+                "Generic call type arguments could not be inferred".to_owned()
+            }
             "call.value-type-unresolved" => {
                 "Generic callable value type could not be inferred".to_owned()
             }

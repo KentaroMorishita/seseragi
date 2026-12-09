@@ -127,6 +127,16 @@ pub(crate) fn instantiated_application_indexed(
             &mut substitutions,
         );
     }
+    // Every value argument is known, so nothing later can fix a parameter
+    // that is still open. Spec 2.12 gives it its widening minimum, if any.
+    let defaults = if (0..signature.parameters.len())
+        .all(|index| arguments.iter().any(|(argument, _)| *argument == index))
+    {
+        widening_minimum_defaults(signature, &substitutions)
+    } else {
+        BTreeMap::new()
+    };
+    substitutions.extend(defaults.clone());
     let semantic_parameters = semantic
         .parameters
         .iter()
@@ -212,6 +222,9 @@ pub(crate) fn instantiated_application_indexed(
             &mut instantiated_type_arguments,
         );
     }
+    for (name, default) in defaults {
+        instantiated_type_arguments.entry(name).or_insert(default);
+    }
     let mut application = InstantiatedApplication {
         instantiated_type_arguments,
         parameters: parameter_types
@@ -239,6 +252,136 @@ pub(crate) fn instantiated_application_indexed(
         application.result = result;
     }
     application
+}
+
+/// The least type a type-parameter position widens from, or `None` when the
+/// position does not widen. Only the services (`{}`) and the failure
+/// (`Never`) of an Effect or a Stream widen (spec 5.5, 5.6).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum WideningMinimum {
+    EmptyRequirement,
+    Never,
+}
+
+impl WideningMinimum {
+    fn type_ref(self) -> TypedType {
+        match self {
+            Self::EmptyRequirement => TypedType::Record {
+                fields: Vec::new(),
+                closed: true,
+            },
+            Self::Never => TypedType::Named {
+                name: "Never".to_owned(),
+                arguments: Vec::new(),
+            },
+        }
+    }
+}
+
+/// Picks a default for each type parameter left open by the arguments and
+/// the expected type. A parameter gets one only when every occurrence in the
+/// signature is a position with the same widening minimum; any other open
+/// parameter stays open, and the call is ambiguous.
+fn widening_minimum_defaults(
+    signature: &TopLevelPureFunction,
+    substitutions: &BTreeMap<String, TypedType>,
+) -> BTreeMap<String, TypedType> {
+    let mut positions = BTreeMap::<String, Vec<Option<WideningMinimum>>>::new();
+    let types = signature
+        .parameters
+        .iter()
+        .chain(std::iter::once(&signature.result))
+        .chain(
+            signature
+                .constraints
+                .iter()
+                .flat_map(|constraint| &constraint.arguments),
+        );
+    for type_ref in types {
+        collect_parameter_positions(type_ref, None, &mut positions);
+    }
+    signature
+        .type_parameters
+        .iter()
+        .filter(|parameter| parameter.arity == 0 && !substitutions.contains_key(&parameter.name))
+        .filter_map(|parameter| {
+            let occurrences = positions.get(&parameter.name)?;
+            let first = (*occurrences.first()?)?;
+            occurrences
+                .iter()
+                .all(|occurrence| *occurrence == Some(first))
+                .then(|| (parameter.name.clone(), first.type_ref()))
+        })
+        .collect()
+}
+
+fn collect_parameter_positions(
+    type_ref: &TypedType,
+    position: Option<WideningMinimum>,
+    positions: &mut BTreeMap<String, Vec<Option<WideningMinimum>>>,
+) {
+    let mut child = |type_ref: &TypedType, position: Option<WideningMinimum>| {
+        collect_parameter_positions(type_ref, position, positions)
+    };
+    match type_ref {
+        TypedType::Named { name, arguments } if arguments.is_empty() => {
+            positions.entry(name.clone()).or_default().push(position);
+        }
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            let widens = is_effect_or_stream(type_ref);
+            for (index, argument) in arguments.iter().enumerate() {
+                let position = match index {
+                    0 if widens => Some(WideningMinimum::EmptyRequirement),
+                    1 if widens => Some(WideningMinimum::Never),
+                    _ => None,
+                };
+                child(argument, position);
+            }
+        }
+        // `R & { service: S }` needs at least what `R` needs, so `R` keeps
+        // the requirement position of the merge.
+        TypedType::RequirementMerge { operands } => {
+            for operand in operands {
+                child(
+                    operand,
+                    position.filter(|position| *position == WideningMinimum::EmptyRequirement),
+                );
+            }
+        }
+        TypedType::TypeFunction { body, .. } => child(body, None),
+        TypedType::Record { fields, .. } => {
+            for field in fields {
+                child(&field.type_ref, None);
+            }
+        }
+        TypedType::Tuple { elements } => {
+            for element in elements {
+                child(element, None);
+            }
+        }
+        TypedType::Function { parameter, result } => {
+            child(parameter, None);
+            child(result, None);
+        }
+        TypedType::TypeFunctionParameter { .. } | TypedType::Hole => {}
+    }
+}
+
+fn is_effect_or_stream(type_ref: &TypedType) -> bool {
+    match type_ref {
+        TypedType::Named { name, arguments } => name == "Effect" && arguments.len() == 3,
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } => {
+            matches!(
+                canonical.as_str(),
+                "std/prelude::Effect" | "std/stream::Stream"
+            ) && arguments.len() == 3
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn evidence_type(value: &SemanticValueType) -> TypedType {
