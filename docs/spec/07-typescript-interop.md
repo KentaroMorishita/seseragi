@@ -490,7 +490,7 @@ specifier ごとのクレートの公開関数を宣言します。
 - クレートは、外部 provider のクレート（15.60、15.61）と同じ規則に従います。依存できるのは
   `seseragi-provider-abi` と、同梱した crates.io のクレートだけです。
 - 公開関数は `seseragi_provider_abi::Provider` を返します。block の関数ごとに、メンバー名で one-shot の操作を
-  登録します。
+  登録します。constructor・method・property（7.10）も関数と同じく一つの操作です。
 - program が使う関数の操作が登録されていなければ、program は `main` の前に終了コード 2 で止まります。
   そのブリッジを指すどの block にもない名前の登録も同じです。使わない関数は登録しなくてかまいません。
 - いくつかの block（別の module の block も含みます）が、同じブリッジを指してかまいません。
@@ -498,13 +498,25 @@ specifier ごとのクレートの公開関数を宣言します。
 ### 呼び出し
 
 - 引数は、宣言の順に一つの `Value::Array` にまとめて、一度だけ渡します（7.4）。引数のない関数には空の
-  array を渡します。
+  array を渡します。method と property では、受け手が最初の引数です。
 - `pure` の関数は、呼んだ場所で結果を待ちます。成功以外の結果、または宣言の型に合わない成功値は binding defect
   です。
 - `task` の関数は、Effect を run したときに呼びます。成功値は宣言の型で検査します。型付きの失敗は
   `Value::String` の message で返し、phase が SynchronousThrow の `Js.Error` になります。それ以外の失敗や
   provider の defect は defect です。
 
-ブリッジを通る型は、今は `Unit`、`Bool`、`Int`、`Float`、`String`、`Bytes` と、それらの `Array` です。
-それ以外の型を使う関数、namespace の中のメンバー、constructor・method・property、値のメンバーを program が
-使うと、宣言の位置で build error になります。
+ブリッジを通る型は、今は `Unit`、`Bool`、`Int`、`Float`、`String`、`Bytes`、opaque type と、それらの
+`Array` です。それ以外の型を使う関数、namespace の中のメンバー、値のメンバーを program が使うと、宣言の位置で
+build error になります。
+
+### opaque type の値
+
+型引数のない opaque type（7.10）の値は、ブリッジでは `Value::Handle` です。
+
+- ブリッジは、自分が作った `HandleToken` を返します。program はそれを、その opaque type の値として持ちます。
+- program がその値を引数に渡すと、ブリッジには同じ token が戻ります。複製ではありません。
+- opaque type の値を受け渡せるのは、その型を宣言した block のブリッジとの間だけです。ほかのブリッジの関数の
+  型に使うと、宣言の位置で build error になります。
+- program がその値をどこからも参照しなくなると、runtime は token を手放します。ブリッジは、token が包んだ値の
+  `Drop` で、その値が持つものを解放できます。TypeScript ターゲットで host object が回収されるのに当たります。
+  手放す時点は、TypeScript の回収と同じく Seseragi のコードからは決まりません。

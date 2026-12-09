@@ -15,6 +15,7 @@ mod process;
 use process::{bounded, successful};
 
 const FIXTURE: &str = "examples/spec/fixtures/rust-foreign-bridges/text-tools";
+const HANDLES: &str = "examples/spec/fixtures/rust-foreign-bridges/counters";
 
 fn cli() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_seseragi"));
@@ -36,11 +37,15 @@ fn copy(from: &Path, to: &Path) {
 }
 
 fn fixture(root: &Path) -> PathBuf {
+    fixture_of(root, FIXTURE)
+}
+
+fn fixture_of(root: &Path, fixture: &str) -> PathBuf {
     let package = root.join("app");
     copy(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
-            .join(FIXTURE),
+            .join(fixture),
         &package,
     );
     package
@@ -248,4 +253,109 @@ fn a_bridge_crate_change_makes_the_lock_stale() {
     assert!(!result.status.success(), "{result:?}");
     let stderr = String::from_utf8_lossy(&result.stderr);
     assert!(stderr.contains("SES-K0102"), "{stderr}");
+}
+
+// Objects of an opaque type cross the bridge as handles: the constructor
+// makes one, and methods and properties take it as their receiver.
+#[test]
+fn host_objects_cross_the_native_bridge_as_handles() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), HANDLES);
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+#[test]
+fn the_typescript_target_keeps_the_same_host_objects() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), HANDLES);
+    lock(&package);
+    let run = successful(bounded(cli().arg("run").arg(&package), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+// When the program no longer refers to a host object, its handle goes back
+// to the bridge, which can then free what the object holds.
+#[test]
+fn a_host_object_the_program_drops_is_handed_back_to_its_bridge() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), HANDLES);
+    let library = package.join("native/src/lib.rs");
+    edit(
+        &library,
+        "use std::sync::Mutex;\n",
+        "use std::sync::Mutex;\nuse std::sync::atomic::{AtomicI64, Ordering};\n\nstatic LIVE: AtomicI64 = AtomicI64::new(0);\n\nimpl Drop for Counter {\n    fn drop(&mut self) {\n        LIVE.fetch_sub(1, Ordering::SeqCst);\n    }\n}\n",
+    );
+    edit(
+        &library,
+        "    fn new(name: String, start: i64) -> Self {\n",
+        "    fn new(name: String, start: i64) -> Self {\n        LIVE.fetch_add(1, Ordering::SeqCst);\n",
+    );
+    edit(
+        &library,
+        "        .one_shot(\"increment\",",
+        "        .one_shot(\"live\", |_, _| done(Value::Int(LIVE.load(Ordering::SeqCst))))\n        .one_shot(\"increment\",",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "  pure fn names counters: Array<Counter> -> String\n",
+        "  pure fn names counters: Array<Counter> -> String\n  pure fn live -> Int\n",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "    Right line -> println line\n  }\n",
+        "    Right line -> println line\n  }\n  println (show (live ()))\n",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "15 1 16 second first,second\n0\n"
+    );
+}
+
+// A handle goes back only to the bridge that made it, so another bridge's
+// function cannot take an opaque type of this block.
+#[test]
+fn an_opaque_type_of_another_bridge_is_refused_at_the_declaration() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), HANDLES);
+    fs::write(
+        package.join("src/other.mjs"),
+        "export const describe = (counter) => counter.name\n",
+    )
+    .unwrap();
+    edit(
+        &package.join("src/main.ssrg"),
+        "effect fn exercise",
+        "foreign \"typescript\" from \"./other.mjs\" {\n  pure fn describe counter: Counter -> String\n}\n\neffect fn exercise",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "${counterName second}",
+        "${describe second}",
+    );
+    edit(
+        &package.join("seseragi.toml"),
+        "\"./host.mjs\" = \"host\"",
+        "\"./host.mjs\" = \"host\"\n\"./other.mjs\" = \"other\"",
+    );
+    let library = package.join("native/src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap()
+        + "\npub fn other() -> Provider {\n    Provider::new()\n}\n";
+    fs::write(&library, text).unwrap();
+    let stderr = refused(&package);
+    assert!(
+        stderr.contains("foreign member `describe` from \"./other.mjs\" uses a type that does not cross a native bridge yet"),
+        "{stderr}"
+    );
 }

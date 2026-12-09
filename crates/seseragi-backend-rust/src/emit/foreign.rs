@@ -1,6 +1,6 @@
 use super::*;
 use seseragi_lowering::{CoreForeignMember, CoreForeignModule, SourceSpan};
-use seseragi_syntax::{ForeignCallKind, ForeignCallMode};
+use seseragi_syntax::ForeignCallMode;
 
 // A `foreign` member runs on the native target only through a native bridge
 // (spec 7.16). Without one, a member that the program uses is refused at its
@@ -63,16 +63,35 @@ pub(crate) fn member_symbols(members: &[CoreForeignMember], symbols: &mut Vec<St
     }
 }
 
-/// The top-level functions of a block, which its bridge can register.
+/// The top-level functions of a block, which its bridge can register:
+/// plain functions, constructors, methods, and properties. A bridge takes
+/// a method's or property's receiver as its first argument.
 fn functions(block: &CoreForeignModule) -> impl Iterator<Item = &String> {
     block.members.iter().filter_map(|member| match member {
-        CoreForeignMember::Function {
-            call_kind: ForeignCallKind::Function,
-            name,
-            ..
-        } => Some(name),
+        CoreForeignMember::Function { name, .. } => Some(name),
         _ => None,
     })
+}
+
+/// The opaque types of a block without type parameters, whose values a
+/// bridge passes as handles.
+fn handle_types(block: &CoreForeignModule) -> impl Iterator<Item = &String> {
+    fn collect<'m>(members: &'m [CoreForeignMember], found: &mut Vec<&'m String>) {
+        for member in members {
+            match member {
+                CoreForeignMember::OpaqueType {
+                    type_parameters,
+                    symbol,
+                    ..
+                } if type_parameters.is_empty() => found.push(symbol),
+                CoreForeignMember::Namespace { members, .. } => collect(members, found),
+                _ => {}
+            }
+        }
+    }
+    let mut found = Vec::new();
+    collect(&block.members, &mut found);
+    found.into_iter()
 }
 
 /// The program's uses of one bridged `foreign` block.
@@ -86,7 +105,11 @@ pub(super) struct ForeignUse {
 }
 
 /// How a value of a supported type crosses a bridge, as the glue's `Shape`.
-fn shape(type_ref: &CoreType) -> Option<String> {
+/// `handle` names the opaque type of the bridge that a type denotes, if any.
+fn shape(type_ref: &CoreType, handle: &dyn Fn(&CoreType) -> Option<String>) -> Option<String> {
+    if let Some(symbol) = handle(type_ref) {
+        return Some(format!("Shape::Handle({symbol:?})"));
+    }
     let (name, arguments) = match type_ref {
         CoreType::Named { name, arguments } => (name.as_str(), arguments),
         CoreType::ExternalNamed {
@@ -104,7 +127,7 @@ fn shape(type_ref: &CoreType) -> Option<String> {
         ("Float", []) => Some("Shape::Float".into()),
         ("String", []) => Some("Shape::String".into()),
         ("Bytes", []) => Some("Shape::Bytes".into()),
-        ("Array", [element]) => Some(format!("Shape::Array(&{})", shape(element)?)),
+        ("Array", [element]) => Some(format!("Shape::Array(&{})", shape(element, handle)?)),
         _ => None,
     }
 }
@@ -117,8 +140,18 @@ impl Backend<'_> {
     /// The functions a bridge may register: those of every block it bridges,
     /// since several blocks, even in several modules, can name one bridge.
     fn bridge_operations(&self, bridge: &crate::NativeForeignBridge) -> BTreeSet<String> {
-        let mut operations = BTreeSet::new();
-        for block in &self.module.foreign_modules {
+        self.bridged_blocks(bridge)
+            .flat_map(functions)
+            .cloned()
+            .collect()
+    }
+
+    /// The blocks, of every module, that name `bridge`.
+    fn bridged_blocks<'b>(
+        &'b self,
+        bridge: &'b crate::NativeForeignBridge,
+    ) -> impl Iterator<Item = &'b CoreForeignModule> + 'b {
+        self.module.foreign_modules.iter().filter(move |block| {
             let mut symbols = Vec::new();
             member_symbols(&block.members, &mut symbols);
             let owner = symbols
@@ -126,11 +159,34 @@ impl Backend<'_> {
                 .and_then(|symbol| self.owners.get(symbol))
                 .unwrap_or(&self.module.module);
             let key = (owner.clone(), block.specifier.clone());
-            if self.options.foreign_bridges.get(&key) == Some(bridge) {
-                operations.extend(functions(block).cloned());
-            }
-        }
-        operations
+            self.options.foreign_bridges.get(&key) == Some(bridge)
+        })
+    }
+
+    /// The opaque type that `type_ref`, written in `owner`, denotes, when it
+    /// is one whose values `bridge` passes as handles. A handle goes back
+    /// only to the bridge that made it.
+    fn handle_type(
+        &self,
+        owner: &str,
+        bridge: &crate::NativeForeignBridge,
+        type_ref: &CoreType,
+    ) -> Option<String> {
+        let symbol = match type_ref {
+            CoreType::Named { name, arguments } if arguments.is_empty() => self
+                .type_names
+                .get(&(owner.to_owned(), name.clone()))?
+                .clone(),
+            CoreType::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            } if arguments.is_empty() => canonical.clone(),
+            _ => return None,
+        };
+        self.bridged_blocks(bridge)
+            .any(|block| handle_types(block).any(|candidate| *candidate == symbol))
+            .then_some(symbol)
     }
 
     /// A use of a `foreign` member, when `symbol` is one: its bridged value,
@@ -165,7 +221,6 @@ impl Backend<'_> {
             CoreForeignMember::Function {
                 type_parameters,
                 mode,
-                call_kind: ForeignCallKind::Function,
                 symbol: candidate,
                 parameters,
                 return_type,
@@ -176,7 +231,7 @@ impl Backend<'_> {
         let Some((mode, type_parameters, parameters, return_type)) = function else {
             return refuse("is not a top-level function; native bridges call only those so far");
         };
-        let unsupported_type = "uses a type that does not cross a native bridge yet; bridges take Unit, Bool, Int, Float, String, Bytes, and Arrays of them";
+        let unsupported_type = "uses a type that does not cross a native bridge yet; bridges take Unit, Bool, Int, Float, String, Bytes, the opaque types of their blocks, and Arrays of them";
         // A type parameter is not one of the types a bridge carries.
         if !type_parameters.is_empty() {
             return refuse(unsupported_type);
@@ -187,7 +242,9 @@ impl Backend<'_> {
             .map(|parameter| &parameter.type_ref)
             .chain([return_type])
         {
-            match shape(type_ref) {
+            match shape(type_ref, &|type_ref| {
+                self.handle_type(&owner, bridge, type_ref)
+            }) {
                 Some(shape) => shapes.push(shape),
                 None => return refuse(unsupported_type),
             }
@@ -338,7 +395,7 @@ fn member_glue(
 const FOREIGN_CODEC: &str = r#"
 mod __ssrg_foreign_codec {
     use seseragi_native_runtime::{native_text, Fields, Shared, V};
-    use seseragi_provider_abi::Value;
+    use seseragi_provider_abi::{HandleToken, Value};
 
     #[allow(dead_code)]
     pub enum Shape {
@@ -348,6 +405,8 @@ mod __ssrg_foreign_codec {
         Float,
         String,
         Bytes,
+        /// A value of an opaque type, by its symbol.
+        Handle(&'static str),
         Array(&'static Shape),
     }
 
@@ -360,6 +419,7 @@ mod __ssrg_foreign_codec {
                 Self::Float => "a Float",
                 Self::String => "a String",
                 Self::Bytes => "Bytes",
+                Self::Handle(_) => "a handle",
                 Self::Array(_) => "an Array",
             }
         }
@@ -373,6 +433,13 @@ mod __ssrg_foreign_codec {
             (Shape::Float, V::Float(value)) => Value::Float(*value),
             (Shape::String, V::Text(_)) => Value::String(native_text(value).to_owned()),
             (Shape::Bytes, V::Bytes(bytes)) => Value::Bytes(bytes.get().clone()),
+            (Shape::Handle(name), V::HostObject(object)) if object.get().type_name == *name => {
+                match object.get().value.downcast_ref::<HandleToken>() {
+                    // The same handle, not a copy (spec 15.59).
+                    Some(token) => Value::Handle(seseragi_provider_abi::bridge::lend(token)),
+                    None => panic!("native bridge: a host object has no handle"),
+                }
+            }
             (Shape::Array(element), V::Array(values)) => {
                 Value::Array(values.get().iter().map(|value| encode(element, value)).collect())
             }
@@ -391,6 +458,7 @@ mod __ssrg_foreign_codec {
             (Shape::Float, Value::Float(value)) => Ok(V::Float(value)),
             (Shape::String, Value::String(text)) => Ok(V::text(&text)),
             (Shape::Bytes, Value::Bytes(bytes)) => Ok(V::Bytes(Shared::new(bytes))),
+            (Shape::Handle(name), Value::Handle(token)) => Ok(V::host_object(name, Box::new(token))),
             (Shape::Array(element), Value::Array(values)) => values
                 .into_iter()
                 .map(|value| decode(element, value))

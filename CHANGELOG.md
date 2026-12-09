@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.119] - 2026-12-09
+
+### Added
+
+- Native foreign bridges carry host objects (#1108). A value of an `opaque type` without type parameters crosses a bridge as a `seseragi_provider_abi::Value::Handle`: the program holds the bridge's `HandleToken`, passes the same token back when the value is an argument, and drops it once nothing refers to the value, so the bridge can free what it holds. Constructors, methods, and properties of a `foreign` block are bridge operations like functions, with the receiver as the first argument. An opaque type crosses only the bridge of the block that declares it. Chapter 7 of the spec describes the rules.
+
 ## [0.62.118] - 2026-12-09
 
 ### Fixed
