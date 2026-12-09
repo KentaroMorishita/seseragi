@@ -158,7 +158,17 @@ pub(crate) fn infer(
     while let SurfaceExpr::Grouped { value, .. } = ungrouped {
         ungrouped = value;
     }
-    if !matches!(ungrouped, SurfaceExpr::Lambda { .. }) {
+    // `(<)` or `(+)` generalizes as `\left right -> left < right` does.
+    let operator_reference = match ungrouped {
+        SurfaceExpr::Name {
+            name,
+            type_arguments: None,
+            span,
+        } => seseragi_syntax::standard_operator(name)
+            .filter(|_| context.operator_target(*span).is_some()),
+        _ => None,
+    };
+    if operator_reference.is_none() && !matches!(ungrouped, SurfaceExpr::Lambda { .. }) {
         if matches!(
             ungrouped,
             SurfaceExpr::Name {
@@ -267,7 +277,16 @@ pub(crate) fn infer(
         context,
     };
     let environment = inference_environment(context);
-    let value = inference.expression(expression, &environment)?;
+    let value = match operator_reference {
+        Some(operator) => {
+            arity = 2;
+            let left = inference.fresh();
+            let right = inference.fresh();
+            let result = inference.standard_binary(operator, left.clone(), right.clone())?;
+            function(left, function(right, result))
+        }
+        None => inference.expression(expression, &environment)?,
+    };
     inference.solve_outputs()?;
     let value = inference.resolve(&value);
     let mut quantified = inference.generalize(&value, &environment);
@@ -768,6 +787,34 @@ impl Inference<'_, '_> {
     }
 
     // The question-mark prefix cannot name a source type or type parameter.
+    fn standard_binary(
+        &mut self,
+        standard: &seseragi_syntax::StandardOperator,
+        left: TypedType,
+        right: TypedType,
+    ) -> Option<TypedType> {
+        let arithmetic = standard.kind == seseragi_syntax::StandardOperatorKind::Arithmetic;
+        let result = if arithmetic {
+            self.fresh()
+        } else {
+            self.unify(&left, &right)?;
+            named("Bool")
+        };
+        let arguments = if arithmetic {
+            vec![left, right, result.clone()]
+        } else {
+            vec![left]
+        };
+        self.obligations.push((
+            TypedConstraint {
+                name: standard.trait_name.to_owned(),
+                arguments,
+            },
+            self.context.trait_identity(standard.trait_name),
+        ));
+        Some(result)
+    }
+
     fn fresh(&mut self) -> TypedType {
         let value = named(&format!("?let{}_{}", self.prefix, self.next));
         self.next += 1;
@@ -1301,27 +1348,7 @@ impl Inference<'_, '_> {
                 if let Some(standard) = seseragi_syntax::standard_operator(operator) {
                     let left = self.expression(left, environment)?;
                     let right = self.expression(right, environment)?;
-                    let arithmetic =
-                        standard.kind == seseragi_syntax::StandardOperatorKind::Arithmetic;
-                    let result = if arithmetic {
-                        self.fresh()
-                    } else {
-                        self.unify(&left, &right)?;
-                        named("Bool")
-                    };
-                    let arguments = if arithmetic {
-                        vec![left, right, result.clone()]
-                    } else {
-                        vec![left]
-                    };
-                    self.obligations.push((
-                        TypedConstraint {
-                            name: standard.trait_name.to_owned(),
-                            arguments,
-                        },
-                        self.context.trait_identity(standard.trait_name),
-                    ));
-                    return Some(result);
+                    return self.standard_binary(standard, left, right);
                 }
                 let signature = self
                     .context

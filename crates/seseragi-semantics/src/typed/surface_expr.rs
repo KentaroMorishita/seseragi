@@ -1577,14 +1577,19 @@ fn type_standard_operator_reference(
     } else {
         (TypedType::Hole, Vec::new())
     };
-    let mut result = SurfaceExpressionAnalysis::valid_with_semantic_type(
+    let value = if context.deferred_let_evidence && missing_instance.is_none() {
+        generalized_operator_reference(operator, evidence, type_ref, span)
+    } else {
         TypedExpr::Variable {
             callable_signature: None,
             name: operator.spelling.to_owned(),
             evidence,
             type_ref,
             origin: span,
-        },
+        }
+    };
+    let mut result = SurfaceExpressionAnalysis::valid_with_semantic_type(
+        value,
         if valid && missing_instance.is_none() {
             SemanticTypeKey::Other
         } else {
@@ -1593,6 +1598,66 @@ fn type_standard_operator_reference(
     );
     result.pure_call_issue = missing_instance;
     result
+}
+
+/// A generalized `let lt = (<)` receives its dictionaries after its two
+/// operands, as `\left right -> left < right` does. Expanding the reference to
+/// that lambda keeps the definition and every call on one convention.
+fn generalized_operator_reference(
+    operator: &StandardOperator,
+    evidence: Vec<crate::TypedCallEvidence>,
+    type_ref: TypedType,
+    span: ByteSpan,
+) -> TypedExpr {
+    let Some((left, right, output)) = curried_binary_parts(&type_ref) else {
+        return TypedExpr::Variable {
+            callable_signature: None,
+            name: operator.spelling.to_owned(),
+            evidence,
+            type_ref,
+            origin: span,
+        };
+    };
+    let operand = |name: &str, type_ref: &TypedType| TypedExpr::Variable {
+        callable_signature: None,
+        name: name.to_owned(),
+        evidence: Vec::new(),
+        type_ref: type_ref.clone(),
+        origin: span,
+    };
+    let left_name = "__ssrg$operator$left";
+    let right_name = "__ssrg$operator$right";
+    let body = TypedExpr::Binary {
+        operator: operator.spelling.to_owned(),
+        left: Box::new(operand(left_name, &left)),
+        right: Box::new(operand(right_name, &right)),
+        evidence,
+        type_ref: output.clone(),
+        origin: span,
+    };
+    let inner = TypedExpr::Lambda {
+        parameter: crate::TypedParameter::Named {
+            name: right_name.to_owned(),
+            type_ref: right.clone(),
+            origin: span,
+        },
+        body: Box::new(body),
+        type_ref: TypedType::Function {
+            parameter: Box::new(right),
+            result: Box::new(output),
+        },
+        origin: span,
+    };
+    TypedExpr::Lambda {
+        parameter: crate::TypedParameter::Named {
+            name: left_name.to_owned(),
+            type_ref: left,
+            origin: span,
+        },
+        body: Box::new(inner),
+        type_ref,
+        origin: span,
+    }
 }
 
 fn curried_binary_type_with_parameters(

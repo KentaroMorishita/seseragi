@@ -302,3 +302,32 @@ fn polymorphic_values_preserve_surrounding_initializer_defects_and_order() {
         }
     }
 }
+
+#[test]
+fn generalized_standard_operator_references_run_and_typecheck_on_both_targets() {
+    let scratch = tempfile::Builder::new()
+        .prefix("seseragi-operator-let-")
+        .tempdir()
+        .unwrap();
+    let source =
+        root().join("examples/spec/fixtures/compile/standard-operator-let-polymorphism.ssrg");
+    let expected = std::fs::read(source.with_extension("stdout")).unwrap();
+    for target in ["process", "native"] {
+        check_output(
+            process::bounded(
+                Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                    .args(["run", "--target", target])
+                    .arg(&source),
+                scratch.path(),
+            ),
+            &expected,
+        );
+    }
+    let node = process::runtime("node", scratch.path());
+    check_generated_typescript(
+        &source,
+        seseragi_driver::BuildProfile::Development,
+        &scratch.path().join("typescript"),
+        &node,
+    );
+}
