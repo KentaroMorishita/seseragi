@@ -13,7 +13,7 @@ pub effect fn main = do {
   let localDiv = html.div
   let render = html.renderToString
   println (render node)
-  println (html.renderToString (html.div { style: directAccent, children: "Hello" }))
+  println (html.renderToString<Unit> (html.div { style: directAccent, children: "Hello" }))
   let declarations = { zIndex: "2", color: "blue", variables: { accentColor: "<&>" } }
   let local: html.Html<Unit> = localDiv {
     style: localStyle declarations,
