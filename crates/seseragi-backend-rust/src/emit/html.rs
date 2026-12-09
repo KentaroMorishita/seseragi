@@ -461,9 +461,22 @@ impl Backend<'_> {
         } else {
             1
         };
+        // A partial such as `html.custom tag` defers its evidence after the
+        // remaining source parameters. Native HTML evidence carries no
+        // methods, so that placement is accepted only when the deferred
+        // parameters are exactly the parameters still to come.
+        let mut remaining = Vec::new();
+        let mut stage = type_ref;
+        while let CoreType::Function { parameter, result } = stage {
+            remaining.push(parameter.as_ref().clone());
+            stage = result;
+        }
+        let deferred_in_order = deferred_evidence_parameters.is_empty()
+            || (arguments.len() + remaining.len() == arity
+                && *deferred_evidence_parameters == remaining);
         if arguments.len() > arity
             || trait_dispatch.is_some()
-            || !deferred_evidence_parameters.is_empty()
+            || !deferred_in_order
             || !deferred_evidence_type_constructor_parameters.is_empty()
             || evidence_argument_index.is_some()
         {
