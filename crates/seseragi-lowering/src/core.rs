@@ -50,6 +50,8 @@ pub struct CoreModule {
     pub instances: Vec<CoreInstance>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trait_methods: Vec<CoreTraitMethodDeclaration>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trait_supertraits: Vec<CoreTraitSupertraits>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bindings: Vec<CoreBinding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -257,6 +259,17 @@ pub struct CoreTraitMethodDeclaration {
     pub trait_parameters: Vec<TypeParameter>,
     pub signature: CoreCallSignature,
     pub constraints: Vec<CoreInstanceConstraint>,
+    pub origin: SourceSpan,
+}
+
+/// A source trait's direct parents, written over its own type parameters.
+/// A child dictionary carries the members of every parent dictionary.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreTraitSupertraits {
+    pub trait_identity: String,
+    pub trait_parameters: Vec<TypeParameter>,
+    pub supertraits: Vec<CoreInstanceConstraint>,
     pub origin: SourceSpan,
 }
 
@@ -767,6 +780,23 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
             origin: source_span(&module.source, method.origin),
         })
         .collect();
+    let trait_supertraits = module
+        .trait_supertraits
+        .into_iter()
+        .map(|declaration| CoreTraitSupertraits {
+            trait_identity: declaration.trait_identity,
+            trait_parameters: declaration.trait_parameters,
+            supertraits: declaration
+                .supertraits
+                .into_iter()
+                .zip(declaration.supertrait_identities)
+                .map(|(constraint, identity)| {
+                    instances::lower_constraint_with_identity(constraint, Some(identity))
+                })
+                .collect(),
+            origin: source_span(&module.source, declaration.origin),
+        })
+        .collect();
     let mut adts = Vec::new();
     let mut aliases = Vec::new();
     let mut structs = Vec::new();
@@ -1027,6 +1057,7 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
         structs,
         instances,
         trait_methods,
+        trait_supertraits,
         bindings,
         functions,
     })

@@ -1027,6 +1027,35 @@
       }
     }
   ],
+  "traitSupertraits": [
+    {
+      "traitIdentity": "artifact/applicative-maybe::trait(Applicative)",
+      "traitParameters": [
+        {
+          "name": "F",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Functor",
+          "traitIdentity": "artifact/applicative-maybe::trait(Functor)",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "F",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "origin": {
+        "source": "main.ssrg",
+        "start": 260,
+        "end": 271
+      }
+    }
+  ],
   "functions": [
     {
       "symbol": "artifact/applicative-maybe::mapped",

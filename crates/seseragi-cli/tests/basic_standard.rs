@@ -1876,6 +1876,26 @@ fn constrained_std_functions_alias_in_lets_in_strict_ts_and_native() {
 }
 
 #[test]
+fn source_trait_parents_reach_child_dictionaries_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/user-supertraits.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/user-supertraits.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn imported_source_trait_parents_keep_strict_ts_and_native_results() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/user-supertraits"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/user-supertraits/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn html_element_functions_alias_in_lets_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/html-element-aliases.ssrg"),

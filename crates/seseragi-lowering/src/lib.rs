@@ -56,7 +56,8 @@ pub use core::{
     CoreListPrefixPlan, CoreModule, CoreModuleDependency, CoreModuleImport, CoreMonadDoStatement,
     CoreParameter, CorePattern, CoreRecordField, CoreRecordPatternField, CoreRecordValueItem,
     CoreShowPayloadEvidence, CoreStatement, CoreStruct, CoreStructField, CoreTemplatePart,
-    CoreTraitDispatch, CoreTraitMethodContract, CoreTraitMethodDeclaration, CoreType,
+    CoreTraitDispatch, CoreTraitMethodContract, CoreTraitMethodDeclaration, CoreTraitSupertraits,
+    CoreType,
 };
 pub use emit::{
     emit_typescript_module, emit_typescript_module_with_output_paths, GeneratedBundle,
@@ -289,6 +290,7 @@ mod tests {
             }],
             instances: Vec::new(),
             trait_methods: Vec::new(),
+            trait_supertraits: Vec::new(),
             declarations: Vec::new(),
         };
 
@@ -1304,6 +1306,7 @@ pub fn outer n: Int -> Int = {
             structs: Vec::new(),
             instances: Vec::new(),
             trait_methods: Vec::new(),
+            trait_supertraits: Vec::new(),
             bindings: Vec::new(),
             functions: vec![CoreFunction {
                 symbol: "artifact/calls::invoke".to_owned(),

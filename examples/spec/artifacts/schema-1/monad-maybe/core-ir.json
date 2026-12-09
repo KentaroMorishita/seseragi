@@ -1346,6 +1346,62 @@
       }
     }
   ],
+  "traitSupertraits": [
+    {
+      "traitIdentity": "artifact/monad-maybe::trait(Applicative)",
+      "traitParameters": [
+        {
+          "name": "F",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Functor",
+          "traitIdentity": "artifact/monad-maybe::trait(Functor)",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "F",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "origin": {
+        "source": "main.ssrg",
+        "start": 260,
+        "end": 271
+      }
+    },
+    {
+      "traitIdentity": "artifact/monad-maybe::trait(Monad)",
+      "traitParameters": [
+        {
+          "name": "M",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Applicative",
+          "traitIdentity": "artifact/monad-maybe::trait(Applicative)",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "M",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "origin": {
+        "source": "main.ssrg",
+        "start": 664,
+        "end": 669
+      }
+    }
+  ],
   "functions": [
     {
       "symbol": "artifact/monad-maybe::bind",

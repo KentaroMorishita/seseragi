@@ -2186,6 +2186,36 @@
       }
     }
   ],
+  "traitSupertraits": [
+    {
+      "traitIdentity": "artifact/applicative-validation::trait(Applicative)",
+      "traitParameters": [
+        {
+          "name": "F",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Functor",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "F",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "supertraitIdentities": [
+        "artifact/applicative-validation::trait(Functor)"
+      ],
+      "origin": {
+        "start": 427,
+        "end": 438
+      }
+    }
+  ],
   "declarations": [
     {
       "kind": "adt",

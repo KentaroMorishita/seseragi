@@ -1281,6 +1281,62 @@
       }
     }
   ],
+  "traitSupertraits": [
+    {
+      "traitIdentity": "fixture/imported-generic-adt-monad::domain::trait(Applicative)",
+      "traitParameters": [
+        {
+          "name": "F",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Functor",
+          "traitIdentity": "fixture/imported-generic-adt-monad::domain::trait(Functor)",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "F",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "origin": {
+        "source": "domain.ssrg",
+        "start": 308,
+        "end": 319
+      }
+    },
+    {
+      "traitIdentity": "fixture/imported-generic-adt-monad::domain::trait(Monad)",
+      "traitParameters": [
+        {
+          "name": "M",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Applicative",
+          "traitIdentity": "fixture/imported-generic-adt-monad::domain::trait(Applicative)",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "M",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "origin": {
+        "source": "domain.ssrg",
+        "start": 687,
+        "end": 692
+      }
+    }
+  ],
   "functions": [
     {
       "symbol": "fixture/imported-generic-adt-monad::domain::bind",

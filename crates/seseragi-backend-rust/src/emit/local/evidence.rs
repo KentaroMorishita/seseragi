@@ -15,6 +15,109 @@ impl Backend<'_> {
         selected: &CoreInstanceConstraint,
         scope: &Scope,
     ) -> bool {
+        self.standard_parameter_constraint(declared, selected, scope)
+            || self.user_supertrait_constraint(declared, selected, scope)
+    }
+
+    /// A source trait's dictionary carries the members of every parent
+    /// dictionary, as its instances are built. A parent constraint may use
+    /// it when the checked declarations reach the parent, with the same
+    /// arguments, from the declared constraint.
+    pub(in crate::emit) fn user_supertrait_constraint(
+        &self,
+        declared: &CoreInstanceConstraint,
+        selected: &CoreInstanceConstraint,
+        scope: &Scope,
+    ) -> bool {
+        let (Some(start), Some(target)) = (
+            declared.trait_identity.as_deref(),
+            selected.trait_identity.as_deref(),
+        ) else {
+            return false;
+        };
+        if !self.valid_constraint_label(declared) || !self.valid_constraint_label(selected) {
+            return false;
+        }
+        let canonical = |arguments: &[CoreType]| {
+            arguments
+                .iter()
+                .map(|ty| self.local_canonical_type(ty, scope).ok())
+                .collect::<Option<Vec<_>>>()
+        };
+        let (Some(start_arguments), Some(target_arguments)) = (
+            canonical(&declared.arguments),
+            canonical(&selected.arguments),
+        ) else {
+            return false;
+        };
+        let mut pending = vec![(start.to_owned(), start_arguments)];
+        let mut visited = Vec::new();
+        while let Some(node) = pending.pop() {
+            if visited.contains(&node) {
+                continue;
+            }
+            visited.push(node.clone());
+            let (identity, arguments) = node;
+            let Some(declaration) = self
+                .module
+                .trait_supertraits
+                .iter()
+                .find(|declaration| declaration.trait_identity == identity)
+            else {
+                continue;
+            };
+            let Some((owner, _)) = identity.rsplit_once("::") else {
+                return false;
+            };
+            if declaration.trait_parameters.len() != arguments.len() {
+                return false;
+            }
+            let substitutions = declaration
+                .trait_parameters
+                .iter()
+                .map(|parameter| parameter.name.clone())
+                .zip(arguments)
+                .collect::<BTreeMap<_, _>>();
+            for parent in &declaration.supertraits {
+                let Some(parent_identity) = parent.trait_identity.clone() else {
+                    return false;
+                };
+                let Some(parent_arguments) = parent
+                    .arguments
+                    .iter()
+                    .map(|ty| {
+                        display::canonical_type(ty, owner, &substitutions, self.type_names, true)
+                    })
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    return false;
+                };
+                if parent_arguments == target_arguments
+                    && (parent_identity == target
+                        || self.standard_parameter_constraint(
+                            &CoreInstanceConstraint {
+                                name: parent.name.clone(),
+                                trait_identity: Some(parent_identity.clone()),
+                                arguments: parent_arguments.clone(),
+                            },
+                            selected,
+                            scope,
+                        ))
+                {
+                    return true;
+                }
+                pending.push((parent_identity, parent_arguments));
+            }
+        }
+        false
+    }
+
+    fn standard_parameter_constraint(
+        &self,
+        declared: &CoreInstanceConstraint,
+        selected: &CoreInstanceConstraint,
+        scope: &Scope,
+    ) -> bool {
         if declared.trait_identity.as_deref() == Some("std/prelude::Reducible")
             && selected.trait_identity.as_deref() == Some("std/prelude::Iterable")
         {
@@ -87,10 +190,14 @@ impl Backend<'_> {
             .iter()
             .map(|ty| self.local_canonical_type(ty, scope))
             .collect::<Result<Vec<_>>>()?;
-        let inherited = self.inherited_parameter_constraint(declared, &selected.constraint, scope);
+        // A user parent's arguments follow its declaration, so they may differ
+        // from the child constraint's; that path compares them itself.
+        let user = self.user_supertrait_constraint(declared, &selected.constraint, scope);
+        let inherited = self.standard_parameter_constraint(declared, &selected.constraint, scope);
         if !self.valid_constraint_label(declared)
-            || declared_arguments != selected_arguments
-            || (!inherited
+            || (!user && declared_arguments != selected_arguments)
+            || (!user
+                && !inherited
                 && (!label_matches(declared, &selected.constraint.name)
                     || selected
                         .constraint
