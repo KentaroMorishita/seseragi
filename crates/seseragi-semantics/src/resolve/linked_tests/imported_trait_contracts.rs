@@ -403,3 +403,29 @@ fn a_namespace_alias_reports_a_missing_trait_export() {
         "{diagnostics:#?}"
     );
 }
+
+#[test]
+fn a_namespace_qualified_instance_checks_the_imported_method_contract() {
+    let domain = "pub trait Labeled<A> { fn label value: A -> String }\npub trait Render<A> { fn render<B> value: A -> other: B -> String where Labeled<B> }\n";
+    for (import, head) in [
+        ("import * as domain from \"./domain\"\n", "domain.Render"),
+        ("import { Render } from \"./domain\"\n", "Render"),
+    ] {
+        let source = format!("{import}struct Score {{ value: Int }}\ninstance {head}<Score> {{ fn render<B> value: Score -> other: B -> Int = value.value }}\n");
+        let linked = linked_program(&source, [("./domain", "fixture/game::domain", domain)]);
+        let diagnostics = analyze_linked_module(
+            seseragi_syntax::parse_diagnostics("main.ssrg", &source),
+            linked,
+            &source,
+        )
+        .unwrap_err();
+        assert!(
+            diagnostics
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message_key
+                    == "trait.instance-method-signature-mismatch"),
+            "{source}\n{diagnostics:#?}"
+        );
+    }
+}
