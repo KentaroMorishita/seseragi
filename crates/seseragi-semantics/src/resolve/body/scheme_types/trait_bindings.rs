@@ -13,6 +13,7 @@ pub(crate) fn export_contract_trait_bindings(
     }
     let candidates = provider_trait_candidates(provider);
     collect_constraint_bindings(
+        provider,
         export.scheme.constraints.iter().chain(
             export
                 .methods
@@ -31,11 +32,12 @@ pub(crate) fn export_scheme_trait_bindings(
         return None;
     }
     let candidates = provider_trait_candidates(provider);
-    let bindings = collect_constraint_bindings(&export.scheme.constraints, &candidates)?;
+    let bindings = collect_constraint_bindings(provider, &export.scheme.constraints, &candidates)?;
     (!bindings.is_empty()).then_some(bindings)
 }
 
 fn collect_constraint_bindings<'a>(
+    provider: &ModuleInterface,
     constraints: impl IntoIterator<Item = &'a seseragi_syntax::InterfaceConstraint>,
     candidates: &BTreeMap<String, Vec<ExternalTraitBinding>>,
 ) -> Option<Vec<ExternalTraitBinding>> {
@@ -48,6 +50,7 @@ fn collect_constraint_bindings<'a>(
                 .values()
                 .flatten()
                 .any(|binding| binding.canonical == *canonical)
+                || names_namespace_trait(provider, &constraint.name, canonical)
             {
                 let binding = ExternalTraitBinding {
                     spelling: constraint.name.clone(),
@@ -115,6 +118,22 @@ fn provider_trait_candidates(
         }
     }
     candidates
+}
+
+/// A constraint spelled through one of the provider's namespace imports, as
+/// `domain.Render`, names a trait of the module that alias imports.
+fn names_namespace_trait(provider: &ModuleInterface, spelling: &str, canonical: &str) -> bool {
+    let Some((alias, _)) = spelling.split_once('.') else {
+        return false;
+    };
+    provider.dependencies.iter().any(|dependency| {
+        canonical
+            .strip_prefix(dependency.module.as_str())
+            .is_some_and(|rest| rest.starts_with("::"))
+            && dependency.imports.iter().any(|import| {
+                import.namespace == "namespace" && import.local_name.as_deref() == Some(alias)
+            })
+    })
 }
 
 fn push_candidate(

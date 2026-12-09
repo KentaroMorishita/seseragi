@@ -100,7 +100,25 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             primary: byte_range(*primary),
             related: vec![RelatedDiagnostic {
                 source: None,
-                message: format!("{trait_name} cannot be derived; deriving accepts only Eq, Ord, Show, Debug, Hash, JsonEncode and JsonDecode"),
+                message: format!("deriving trait {trait_name} is not defined"),
+                primary: byte_range(*declaration),
+            }],
+            fixes: Vec::new(),
+        },
+        DerivedInstanceIssue::NonDerivableTrait {
+            trait_name,
+            primary,
+            declaration,
+        } => Diagnostic {
+            type_difference: None,
+            id: String::new(),
+            code: "SES-T0201".to_owned(),
+            severity: DiagnosticSeverity::Error,
+            message_key: "deriving.trait-not-derivable".to_owned(),
+            primary: byte_range(*primary),
+            related: vec![RelatedDiagnostic {
+                source: None,
+                message: format!("{trait_name} cannot be derived; deriving accepts only Eq, Ord, Show, Debug, Hash, JsonEncode and JsonDecode, so write an instance instead"),
                 primary: byte_range(*declaration),
             }],
             fixes: Vec::new(),

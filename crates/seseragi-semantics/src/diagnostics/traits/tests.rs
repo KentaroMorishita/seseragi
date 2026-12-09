@@ -18,8 +18,27 @@ fn reports_unknown_deriving_trait_with_registered_name_code() {
     assert_eq!(artifact.diagnostics[0].message_key, "name.unresolved");
     assert_eq!(
         artifact.diagnostics[0].related[0].message,
-        "Shwo cannot be derived; deriving accepts only Eq, Ord, Show, Debug, Hash, JsonEncode and JsonDecode"
+        "deriving trait Shwo is not defined"
     );
+}
+
+#[test]
+fn reports_a_defined_trait_outside_the_derivable_set_as_not_derivable() {
+    for (name, source) in [
+        (
+            "user-trait",
+            "trait Named<A> { fn name value: A -> String }\nstruct Cat deriving Named { n: String, }\n",
+        ),
+        ("standard-trait", "type Hand deriving Semigroup = | Rock\n"),
+    ] {
+        let artifact = semantic_diagnostics(format!("artifact/{name}/main.ssrg"), source);
+        assert_eq!(artifact.diagnostics.len(), 1, "{artifact:#?}");
+        let diagnostic = &artifact.diagnostics[0];
+        assert_eq!(diagnostic.code, "SES-T0201");
+        assert_eq!(diagnostic.message_key, "deriving.trait-not-derivable");
+        assert_eq!(diagnostic.message(), "This trait cannot be derived");
+        assert!(diagnostic.related[0].message.ends_with("so write an instance instead"));
+    }
 }
 
 #[test]
