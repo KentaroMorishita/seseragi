@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.130] - 2026-12-09
+## [0.62.134] - 2026-12-09
 
 ### Fixed
 
@@ -8,6 +8,18 @@
   - `Show` prints the constructor and its payload as the other standard errors do, with strings quoted: `InvalidFloat { offset: 1 }`, `NegativeIntExponent (-2)`, `AssertionFailed { message: "x", expected: Just "1", actual: Nothing }`.
   - `Eq` compares a record payload by the fields its constructor declares.
   - `Ord` follows the declaration order: `ChildStdout < ChildStderr`, `HttpVersionUnknown < Http1_0 < Http1_1 < Http2 < Http3`.
+
+## [0.62.132] - 2026-12-09
+
+### Fixed
+
+- An unannotated `let` bound to a standard operator reference now generalizes as spec 2.13 requires, as `\left right -> left < right` already did (#1657). `let lt = (<)` used to stop process with the defect `__ssrg$evidence$0.compare is not a function` and native with `unproven dictionary-only method factory` (or `unproven global method factory value` at the top level), because the binding took its `Ord` dictionary before its operands while each call passed it after them. `let add = (+)` and `let eq = (==)` used to be fixed to `Int` by their first use, so `add 1.5 2.0` or `eq "a" "a"` failed with `SES-T0101`. All comparison, equality and arithmetic operators now work at several types in block, function and top-level bindings, in partial application and when passed to a higher-order function. A generalized binding compares only once both operands arrive; an annotated binding such as `let lt: Int -> Int -> Bool = (<)` still runs `compare`'s first stage when given its first operand.
+
+## [0.62.131] - 2026-12-09
+
+### Fixed
+
+- An instance of a trait imported from another module now carries the parent dictionaries of that trait (#1651), on process and native. The type checker used to look up a trait's parents only among traits declared in the same module, so an instance of an imported child trait had no parent members, and calling a parent method through the child constraint failed at run time with a Defect (`__ssrg$evidence$0.name is not a function` on process, `Rust ABI: missing field` on native). The parents are now read from the imported trait's module interface. An instance whose parent instance is missing is rejected with `SES-T0201` at the instance.
 
 ## [0.62.128] - 2026-12-09
 
