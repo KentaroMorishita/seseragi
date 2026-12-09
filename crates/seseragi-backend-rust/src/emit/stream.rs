@@ -21,8 +21,9 @@ fn arity(name: &str) -> Option<usize> {
         | "std/stream::zip"
         | "std/stream::merge"
         | "std/stream::buffer"
+        | "std/stream::bufferFailing"
         | "std/stream::runForEach" => 2,
-        "std/stream::runFold" => 3,
+        "std/stream::runFold" | "std/stream::bufferDropping" => 3,
         _ => return None,
     })
 }
@@ -124,6 +125,31 @@ impl Backend<'_> {
                     stream(a.clone()),
                 ],
                 stream(a.clone()),
+            ),
+            "std/stream::bufferDropping" => (
+                vec![
+                    named("std/stream::DropStrategy", vec![]),
+                    named("std/stream::BufferCapacity", vec![]),
+                    stream(a.clone()),
+                ],
+                stream(a.clone()),
+            ),
+            "std/stream::bufferFailing" => (
+                vec![
+                    named("std/stream::BufferCapacity", vec![]),
+                    stream(a.clone()),
+                ],
+                named(
+                    "std/stream::Stream",
+                    vec![
+                        r.clone(),
+                        named(
+                            "std/prelude::Either",
+                            vec![e.clone(), named("std/stream::BufferOverflowError", vec![])],
+                        ),
+                        a.clone(),
+                    ],
+                ),
             ),
             "std/stream::singleton" => (vec![a.clone()], stream(a.clone())),
             "std/stream::fromArray" => (vec![array(a.clone())], stream(a.clone())),

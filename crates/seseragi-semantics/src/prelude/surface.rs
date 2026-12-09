@@ -112,10 +112,6 @@ const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
     audit_spec("Eq", "RandomRangeError", "10.10", Some(1627)),
     audit_spec("Eq", "ScheduleDecision", "10.11", Some(1627)),
     audit_spec("Show", "ScheduleDecision", "10.11", Some(1627)),
-    audit_spec("Eq", "DropStrategy", "10.12", Some(1627)),
-    audit_spec("Show", "DropStrategy", "10.12", Some(1627)),
-    audit_spec("Eq", "BufferOverflowError", "10.12", Some(1627)),
-    audit_spec("Show", "BufferOverflowError", "10.12", Some(1627)),
     audit_spec("Eq", "SignalStart", "10.12", Some(1627)),
     audit_spec("Show", "SignalStart", "10.12", Some(1627)),
     audit_spec("Eq", "FileType", "10.14", Some(1627)),
@@ -630,7 +626,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 343);
+        assert_eq!(surface.instances.len(), 347);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -685,7 +681,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 343 + 44 + 12);
+        assert_eq!(implemented.len(), 347 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()
@@ -756,6 +752,8 @@ mod tests {
             "Debug<std/effect::ParallelismError>",
             "Show<std/stream::BufferCapacityError>",
             "Debug<std/stream::BufferCapacityError>",
+            "Show<std/stream::DropStrategy>",
+            "Show<std/stream::BufferOverflowError>",
             "Show<std/queue::QueueCreateError>",
             "Debug<std/queue::QueueCreateError>",
             "Show<std/queue::QueueClosed>",

@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.62.140] - 2026-12-10
+
+### Added
+
+- `std/stream` now has `bufferDropping` and `bufferFailing`, with the `DropStrategy` (`DropOldest`, `DropLatest`) and `BufferOverflowError` (`BufferOverflow Int`) types, as spec 10.12 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `bufferDropping strategy capacity stream` never makes the source wait. When the buffer is full, `DropOldest` drops the oldest waiting value to make room for the new one, and `DropLatest` drops the new value.
+  - `bufferFailing capacity stream` reports a failure of `stream` as `Left error`. A value that arrives at a full buffer fails the stream once with `Right (BufferOverflow capacity)`; the waiting values are discarded and the source is closed.
+  - `DropStrategy` and `BufferOverflowError` have `Eq` and `Show`.
+
+### Fixed
+
+- `std/stream`'s `mapError` now maps a failure to open the source as well as a failure to pull from it, on TS and native. A stream whose source fails while opening, such as a file stream that cannot open its file, used to report the unmapped error despite its declared failure type.
+
 ## [0.62.139] - 2026-12-10
 
 ### Changed

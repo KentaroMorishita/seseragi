@@ -742,6 +742,8 @@
     {"id":"effect.queue.create-error.eq","kind":"runtime-binding","typescript":"Eq<QueueCreateError> dictionary","boundary":"derived structural Eq<QueueCreateError>","instanceIdentity":"Eq<std/queue::QueueCreateError>","import":{"module":"@seseragi/runtime/equality","export":"queueCreateErrorEq"}},
     {"id":"effect.queue.closed.eq","kind":"runtime-binding","typescript":"Eq<QueueClosed> dictionary","boundary":"derived structural Eq<QueueClosed>","instanceIdentity":"Eq<std/queue::QueueClosed>","import":{"module":"@seseragi/runtime/equality","export":"queueClosedEq"}},
     {"id":"effect.semaphore.create-error.eq","kind":"runtime-binding","typescript":"Eq<SemaphoreCreateError> dictionary","boundary":"derived structural Eq<SemaphoreCreateError>","instanceIdentity":"Eq<std/semaphore::SemaphoreCreateError>","import":{"module":"@seseragi/runtime/equality","export":"semaphoreCreateErrorEq"}},
+    {"id":"stream.buffer.drop-strategy.eq","kind":"runtime-binding","typescript":"Eq<DropStrategy> dictionary","boundary":"derived structural Eq<DropStrategy>","instanceIdentity":"Eq<std/stream::DropStrategy>","import":{"module":"@seseragi/runtime/equality","export":"dropStrategyEq"}},
+    {"id":"stream.buffer.overflow-error.eq","kind":"runtime-binding","typescript":"Eq<BufferOverflowError> dictionary","boundary":"derived structural Eq<BufferOverflowError>","instanceIdentity":"Eq<std/stream::BufferOverflowError>","import":{"module":"@seseragi/runtime/equality","export":"bufferOverflowErrorEq"}},
     {"id":"stream.buffer.capacity-error.eq","kind":"runtime-binding","typescript":"Eq<BufferCapacityError> dictionary","boundary":"derived structural Eq<BufferCapacityError>","instanceIdentity":"Eq<std/stream::BufferCapacityError>","import":{"module":"@seseragi/runtime/equality","export":"bufferCapacityErrorEq"}},
     {"id":"stdin.config-error.eq","kind":"runtime-binding","typescript":"Eq<StdinConfigError> dictionary","boundary":"derived structural Eq<StdinConfigError>","instanceIdentity":"Eq<std/stdin::StdinConfigError>","import":{"module":"@seseragi/runtime/equality","export":"stdinConfigErrorEq"}},
     {"id":"effect.stdin.error.eq","kind":"runtime-binding","typescript":"Eq<StdinError> dictionary","boundary":"derived structural Eq<StdinError>","instanceIdentity":"Eq<std/prelude::StdinError>","import":{"module":"@seseragi/runtime/equality","export":"stdinErrorEq"}},
@@ -5806,6 +5808,80 @@
       }
     },
     {
+      "id": "stream.buffer.drop-strategy-type",
+      "kind": "value-representation",
+      "typescript": "type DropStrategy",
+      "boundary": "tagged choice of which value a full buffer drops",
+      "typeIdentity": "std/stream::DropStrategy",
+      "typeImport": {
+        "module": "@seseragi/runtime/stream",
+        "export": "DropStrategy"
+      },
+      "import": null
+    },
+    {
+      "id": "stream.buffer.overflow-error-type",
+      "kind": "value-representation",
+      "typescript": "type BufferOverflowError",
+      "boundary": "tagged overflow of a failing buffer with its capacity",
+      "typeIdentity": "std/stream::BufferOverflowError",
+      "typeImport": {
+        "module": "@seseragi/runtime/stream",
+        "export": "BufferOverflowError"
+      },
+      "import": null
+    },
+    {
+      "id": "stream.buffer.drop-oldest",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical DropOldest strategy value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "DropOldest"
+      }
+    },
+    {
+      "id": "stream.buffer.drop-latest",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical DropLatest strategy value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "DropLatest"
+      }
+    },
+    {
+      "id": "stream.buffer.overflow",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "BufferOverflow tagged constructor",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "BufferOverflow"
+      }
+    },
+    {
+      "id": "stream.buffer.dropping",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "bounded FIFO that drops by strategy instead of waiting",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "bufferDropping"
+      }
+    },
+    {
+      "id": "stream.buffer.failing",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "bounded FIFO that fails once on overflow",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "bufferFailing"
+      }
+    },
+    {
       "id": "stream.terminal.collect",
       "kind": "runtime-helper",
       "typescript": "function",
@@ -6531,6 +6607,26 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "timeZoneErrorShow"
+      }
+    },
+    {
+      "id": "stream.buffer.drop-strategy.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DropStrategy>",
+      "boundary": "canonical DropStrategy rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "dropStrategyShow"
+      }
+    },
+    {
+      "id": "stream.buffer.overflow-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<BufferOverflowError>",
+      "boundary": "canonical BufferOverflowError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "bufferOverflowErrorShow"
       }
     },
     {

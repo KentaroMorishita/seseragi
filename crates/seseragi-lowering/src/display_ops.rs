@@ -797,6 +797,22 @@ const RUNTIME_DISPLAY_DICTIONARIES: &[RuntimeDisplayDictionary] = &[
         source_map_name: "bufferCapacityErrorDebug",
     },
     RuntimeDisplayDictionary {
+        semantic_identity: "Show<std/stream::DropStrategy>",
+        runtime_feature: "stream.buffer.drop-strategy.show",
+        local_name: "_ssrg_show_dropStrategyShow",
+        module: "@seseragi/runtime/show",
+        export_name: "dropStrategyShow",
+        source_map_name: "dropStrategyShow",
+    },
+    RuntimeDisplayDictionary {
+        semantic_identity: "Show<std/stream::BufferOverflowError>",
+        runtime_feature: "stream.buffer.overflow-error.show",
+        local_name: "_ssrg_show_bufferOverflowErrorShow",
+        module: "@seseragi/runtime/show",
+        export_name: "bufferOverflowErrorShow",
+        source_map_name: "bufferOverflowErrorShow",
+    },
+    RuntimeDisplayDictionary {
         semantic_identity: "Show<std/queue::QueueCreateError>",
         runtime_feature: "effect.queue.create-error.show",
         local_name: "_ssrg_show_queueCreateErrorShow",

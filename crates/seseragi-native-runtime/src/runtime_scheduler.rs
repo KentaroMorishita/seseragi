@@ -28,6 +28,8 @@ enum ConcurrentOperation {
     QueueTryTake,
     QueueSize,
     QueueClose,
+    // Offers to a buffer that does not wait for space; see `offer_bounded`.
+    QueueOfferBounded,
     SemaphoreMake,
     SemaphoreAcquire,
     SemaphoreRelease,
@@ -1088,6 +1090,7 @@ impl NativeScheduler {
             | ConcurrentOperation::QueueTryTake
             | ConcurrentOperation::QueueSize
             | ConcurrentOperation::QueueClose
+            | ConcurrentOperation::QueueOfferBounded
             | ConcurrentOperation::SemaphoreMake
             | ConcurrentOperation::SemaphoreAcquire
             | ConcurrentOperation::SemaphoreRelease
