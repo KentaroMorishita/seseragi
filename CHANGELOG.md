@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.122] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles a `std/web/html` element function bound to a `let` without a type annotation, such as `let box = html.div` or `let styled = html.style`, and calls through that alias render as on process. Native used to stop with `unproven HTML argument/result type`. The method-less `IntoChildren` and `StyleRecord` instances are passed as empty dictionaries, as the TypeScript target does. `html.custom` and `html.customTag` are still unsupported on native, called or aliased (#1641).
+
 ## [0.62.121] - 2026-12-09
 
 ### Added

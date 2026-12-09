@@ -48,6 +48,13 @@ fn children(ty: &CoreType, action: &CoreType) -> bool {
         && matches!(arguments.as_slice(), [html] if html_action(html).is_ok_and(|a| a == action)))
 }
 
+// A let that aliases an element function keeps its children or style record
+// type generic, as the let's own binder.
+fn scoped_binder(ty: &CoreType) -> bool {
+    matches!(ty, CoreType::Named { name, arguments }
+        if arguments.is_empty() && name.starts_with("\0type_parameter::"))
+}
+
 fn style_record(ty: &CoreType, variables: bool) -> bool {
     let CoreType::Record {
         closed: true,
@@ -109,9 +116,19 @@ impl Backend<'_> {
             return Ok(());
         }
         let string = named("std/prelude::String", vec![]);
+        // Such a binder is admitted only with the let's own dictionary, which
+        // is checked against the expected instance below.
+        let generic = matches!(
+            evidence,
+            [CoreCallEvidence {
+                evidence: CoreInstanceEvidence::Parameter { .. },
+                ..
+            }]
+        );
         let valid = match name {
             "style" => {
-                style_record(parameter, false) && **result == named("std/web/html::Style", vec![])
+                (style_record(parameter, false) || (generic && scoped_binder(parameter)))
+                    && **result == named("std/web/html::Style", vec![])
             }
             "attribute" => {
                 **parameter == string
@@ -142,7 +159,9 @@ impl Backend<'_> {
                 html_action(parameter).is_ok() && **result == string
             }
             "text" => **parameter == string && html_action(result).is_ok(),
-            "fragment" => html_action(result).is_ok_and(|action| children(parameter, action)),
+            "fragment" => html_action(result).is_ok_and(|action| {
+                children(parameter, action) || (generic && scoped_binder(parameter))
+            }),
             tag => {
                 let action = html_action(result)?;
                 let CoreType::Record {
@@ -165,7 +184,8 @@ impl Backend<'_> {
                         return false;
                     }
                     if field.name == "children" {
-                        return children(&field.type_ref, action);
+                        return children(&field.type_ref, action)
+                            || (generic && scoped_binder(&field.type_ref));
                     }
                     let Some(expected) = standard_errors::interface_type(
                         &expected.type_ref,
@@ -228,6 +248,28 @@ impl Backend<'_> {
         };
         match (expected, evidence) {
             (None, []) => {}
+            (
+                Some((class, _, arguments)),
+                [selected @ CoreCallEvidence {
+                    evidence: CoreInstanceEvidence::Parameter { .. },
+                    ..
+                }],
+            ) => {
+                if selected.constraint.name != class
+                    || selected.constraint.trait_identity.as_deref()
+                        != Some(format!("std/web/html::trait({class})").as_str())
+                    || selected
+                        .constraint
+                        .arguments
+                        .iter()
+                        .map(|a| self.local_canonical_type(a, scope))
+                        .collect::<Result<Vec<_>>>()?
+                        != arguments
+                {
+                    return Err("Rust backend: HTML dictionary parameter mismatch".into());
+                }
+                self.validate_parameter_evidence(selected, scope)?;
+            }
             (Some((class, identity, arguments)), [selected]) => {
                 let CoreInstanceEvidence::Standard {
                     identity: actual_identity,
@@ -257,6 +299,69 @@ impl Backend<'_> {
             _ => return Err("Rust backend: HTML evidence arity mismatch".into()),
         }
         Ok(())
+    }
+
+    /// The dictionary a let that aliases an element function receives. The
+    /// HTML runtime reads children and style records by value, so the
+    /// dictionary carries no methods; its instance is checked as a direct
+    /// call checks it.
+    pub(super) fn html_dictionary(
+        &self,
+        selected: &CoreCallEvidence,
+        scope: &Scope,
+    ) -> Result<Option<String>> {
+        let CoreInstanceEvidence::Standard {
+            identity,
+            type_arguments,
+            evidence_arguments,
+        } = &selected.evidence
+        else {
+            return Ok(None);
+        };
+        let class = match identity.as_str() {
+            "std/web/html::StyleRecord<Record>" => "StyleRecord",
+            "std/web/html::IntoChildren<String>"
+            | "std/web/html::IntoChildren<Html>"
+            | "std/web/html::IntoChildren<Array>"
+            | "std/web/html::IntoChildren<List>" => "IntoChildren",
+            _ => return Ok(None),
+        };
+        if self.program_wasm_library {
+            return Err("program WASM: native HTML requires a target-specific ABI proof".into());
+        }
+        let arguments = selected
+            .constraint
+            .arguments
+            .iter()
+            .map(|a| self.local_canonical_type(a, scope))
+            .collect::<Result<Vec<_>>>()?;
+        // The traits declare no methods; TS passes the same instances as `{}`.
+        let valid = seseragi_semantics::standard_instance_has_empty_dictionary(identity)
+            && selected.constraint.name == class
+            && selected.constraint.trait_identity.as_deref()
+                == Some(format!("std/web/html::trait({class})").as_str())
+            && type_arguments.is_empty()
+            && evidence_arguments.is_empty()
+            && match (class, arguments.as_slice()) {
+                ("StyleRecord", [record]) => style_record(record, false),
+                ("IntoChildren", [child, action]) => {
+                    let kind = identity.trim_start_matches("std/web/html::IntoChildren<");
+                    children(child, action)
+                        && match kind {
+                            "String>" => *child == named("std/prelude::String", vec![]),
+                            "Html>" => html_action(child).is_ok(),
+                            "Array>" => matches!(child, CoreType::Named { name, .. }
+                                if name == "std/prelude::Array"),
+                            _ => matches!(child, CoreType::Named { name, .. }
+                                if name == "std/prelude::List"),
+                        }
+                }
+                _ => false,
+            };
+        if !valid {
+            return Err("Rust backend: unproven HTML dictionary".into());
+        }
+        Ok(Some("V::dict(vec![])".into()))
     }
 
     pub(super) fn html_reference(
