@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.62.135] - 2026-12-10
+
+### Fixed
+
+- Traits and Html components now follow spec 4 and 13 in five places (#1661).
+  - A constructor inside a tuple or record argument takes its type argument from another element. `Node (Leaf, 1, Leaf)` and `pair (Nothing, Just 3)` used to fail with `SES-T0101` (`expected Int, actual A`) unless the binding was annotated.
+  - A user instance whose head is an anonymous record, a tuple or a function type, directly or through an alias, is rejected with `SES-T0202` (`trait.instance-structural-head`), as spec 4.6 requires. An instance that pairs a named type with a structural argument, or that covers a newtype around a record, is still allowed.
+  - Html children fix a component's `Action`: `html.div { children: buttons }` with `buttons: Array<Html<Msg>>` is an `Html<Msg>` without an expected type. It used to fail with `no IntoChildren instance matches the inferred call arguments`.
+  - A namespace alias may name a trait in `where` and in an instance head, as in `where html.IntoChildren<C, Action>` or `instance domain.Render<Badge>`. Both used to fail with `SES-N0001`. A renamed import such as `IntoChildren as Kids` now selects the same Html children instances.
+  - Deriving a trait outside the derivable set says which traits `deriving` accepts, instead of claiming the trait is not defined.
+- The spec 13.1 `card` example writes `html.div { children, }`, since `{ children }` is a block under spec 3.7.
+
 ## [0.62.134] - 2026-12-09
 
 ### Fixed
