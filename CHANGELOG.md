@@ -9,6 +9,12 @@
   - `Eq` compares a record payload by the fields its constructor declares.
   - `Ord` follows the declaration order: `ChildStdout < ChildStderr`, `HttpVersionUnknown < Http1_0 < Http1_1 < Http2 < Http3`.
 
+## [0.62.128] - 2026-12-09
+
+### Added
+
+- The native target supports source traits with parents (#1650), such as `trait Greeter<A> where Named<A>`. As on the TypeScript target, an instance's dictionary carries the members of its parent dictionaries, so a function constrained by the child trait can call parent methods and pass its dictionary on to a function that needs only a parent. Parents may be source or standard traits, may be reached through other parents, and may take different arguments from the child. A source trait named `Monad` also drives `do` on native. Native used to stop with `unproven canonical Ord supertrait`. Typed HIR and Core IR list each source trait's direct parents in `traitSupertraits`. An instance written in another module than its imported trait still misses its parents on both targets (#1651).
+
 ## [0.62.127] - 2026-12-09
 
 ### Fixed
