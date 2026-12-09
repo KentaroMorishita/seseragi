@@ -1,0 +1,15 @@
+RoundingMode: HalfEven True False
+IntDivisionError: Left IntDivisionByZero True False
+IntPowerError: NegativeIntExponent (-2) True False
+IntPowerError result: Left (NegativeIntExponent (-1)) True False
+FloatParseError: Just (InvalidFloat { offset: 1 }) True False
+FloatParseError wider: InvalidFloat { offset: 1 } True False
+FloatConversionError: Just FloatNotFinite True False
+ChildOutputChannel: ChildStdout True False
+ChildOutputChannel: True False True
+HttpVersion: Http1_1 True False
+HttpVersion: True False True
+HttpVersion 1.0: True False True
+TestFailure: AssertionFailed { message: "differ \"x\"", expected: Just "1", actual: Nothing } True False
+TestFailure text: ExplicitTestFailure "stop" True False
+Just (NegativeIntExponent 3)
