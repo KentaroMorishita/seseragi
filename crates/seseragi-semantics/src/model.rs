@@ -36,7 +36,23 @@ pub struct TypedModule {
     /// primary dictionary. A call-site contract alone cannot prove membership.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trait_methods: Vec<TypedTraitMethodDeclaration>,
+    /// The direct parents of each source trait that declares any. A child
+    /// dictionary carries its parents' members, so a later stage can accept
+    /// a parent constraint from a child dictionary only along these edges.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trait_supertraits: Vec<TypedTraitSupertraits>,
     pub declarations: Vec<TypedDecl>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypedTraitSupertraits {
+    pub trait_identity: String,
+    pub trait_parameters: Vec<seseragi_syntax::TypeParameter>,
+    /// Each parent's arguments are written over `trait_parameters`.
+    pub supertraits: Vec<TypedConstraint>,
+    pub supertrait_identities: Vec<String>,
+    pub origin: ByteSpan,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

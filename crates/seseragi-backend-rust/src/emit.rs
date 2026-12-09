@@ -642,7 +642,14 @@ impl<'a> Backend<'a> {
         self.validate_hash_instance(instance, &scope)
             .map_err(|error| crate::project::at(&error.message, &instance.origin, self.owner))?;
         let mut values = Vec::new();
-        if let Some(fields) = self
+        let inherited = self
+            .user_supertraits(instance)
+            .map_err(|error| crate::project::at(&error.message, &instance.origin, self.owner))?;
+        if inherited > 0 {
+            // A user trait's dictionary carries every member of its parent
+            // dictionaries, as the TS target spreads them, so a parent method
+            // or a parent constraint can use the child dictionary directly.
+        } else if let Some(fields) = self
             .monad_supertrait(instance, &scope)
             .map_err(|error| crate::project::at(&error.message, &instance.origin, self.owner))?
         {
@@ -718,12 +725,57 @@ impl<'a> Backend<'a> {
                 ));
             }
         }
+        let dictionary = if inherited == 0 {
+            format!("V::dict(vec![{}])", values.join(","))
+        } else {
+            let parents = (0..inherited)
+                .map(|index| format!("&{}", id(&format!("\0dictionary_{index}"))))
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(
+                "{{ let mut fields = Fields::new(); \
+                 for parent in [{parents}] {{ let V::Dict(parent) = parent else {{ panic!(\"Rust ABI: expected dictionary\") }}; \
+                 fields.extend(parent.get().iter().map(|(name, value)| (name.clone(), value.clone()))); }} \
+                 fields.extend(vec![{}].into_iter().map(|(name, value): (&'static str, V)| (name.into(), value))); \
+                 V::Dict(Shared::new(fields)) }}",
+                values.join(",")
+            )
+        };
         output.push_str(&format!(
-            "\nfn {}(dicts: Vec<V>) -> V {{ {setup} V::dict(vec![{}]) }}\n",
-            id(&instance.identity),
-            values.join(",")
+            "\nfn {}(dicts: Vec<V>) -> V {{ {setup} {dictionary} }}\n",
+            id(&instance.identity)
         ));
         Ok(output)
+    }
+
+    /// The number of parent dictionaries a user-defined trait's instance
+    /// inherits. Standard traits keep their own checked parent layouts.
+    fn user_supertraits(&self, instance: &seseragi_lowering::CoreInstance) -> Result<usize> {
+        if instance.supertrait_count == 0 || instance.identity.starts_with("std/") {
+            return Ok(0);
+        }
+        let Some(parents) = instance.constraints.get(..instance.supertrait_count) else {
+            return Err("Rust backend: missing user supertrait evidence".into());
+        };
+        let Some(declaration) = self.module.trait_supertraits.iter().find(|declaration| {
+            instance
+                .identity
+                .starts_with(&format!("{}<", declaration.trait_identity))
+        }) else {
+            return Err("Rust backend: undeclared user supertrait".into());
+        };
+        if parents.len() != declaration.supertraits.len()
+            || parents
+                .iter()
+                .zip(&declaration.supertraits)
+                .any(|(parent, declared)| {
+                    parent.trait_identity.is_none()
+                        || parent.trait_identity != declared.trait_identity
+                })
+        {
+            return Err("Rust backend: unproven user supertrait identity".into());
+        }
+        Ok(instance.supertrait_count)
     }
 
     fn function_definition(

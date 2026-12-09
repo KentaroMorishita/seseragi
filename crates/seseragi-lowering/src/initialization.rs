@@ -102,6 +102,7 @@ mod tests {
             structs: vec![],
             instances: vec![],
             trait_methods: vec![],
+            trait_supertraits: vec![],
             bindings: vec![],
             functions: vec![],
         }

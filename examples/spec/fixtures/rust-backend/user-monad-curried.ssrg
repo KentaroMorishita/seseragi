@@ -1,0 +1,26 @@
+// A source Monad whose flatMap names one parameter and returns the
+// second stage. `do` calls it as `flatMap f value`, as for two parameters.
+trait Monad<M<_>> {
+  fn pure<A> value: A -> M<A>
+  fn flatMap<A, B> f: (A -> M<B>) -> (M<A> -> M<B>)
+}
+
+type Box<A> = | Box A
+
+instance Monad<Box> {
+  fn pure<A> value: A -> Box<A> = Box value
+  fn flatMap<A, B> f: (A -> Box<B>) -> (Box<A> -> Box<B>) =
+    \value: Box<A> -> match value { Box item -> f item }
+}
+
+fn added left: Box<Int> -> right: Box<Int> -> Box<Int> = do {
+  first <- left
+  second <- right
+  pure (first * second)
+}
+
+fn unbox value: Box<Int> -> Int = match value { Box item -> item }
+
+pub effect fn main = do {
+  println (show (unbox (added (Box 6) (Box 7))))
+}
