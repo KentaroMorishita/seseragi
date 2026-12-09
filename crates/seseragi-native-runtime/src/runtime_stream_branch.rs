@@ -241,13 +241,13 @@ fn branch_offer_bounded(results: &V, side: &V, item: V, outcome: &V, overflow: &
                 if !full.boolean() || mode != 3 {
                     return c[3].clone();
                 }
-                // The failure discards the waiting values at once, before the
-                // source closes, as TypeScript clears them first.
+                // The offer has already discarded the waiting values, before
+                // the source closes, as TypeScript clears them first.
                 c[1].write_reference(V::adt(
                     BRANCH_FAIL,
                     native_right(V::adt("std/stream::BufferOverflow", V::Int(capacity))),
                 ));
-                branch_drain(c[0].clone())
+                branch_succeed(V::Unit)
             },
         ),
     )
