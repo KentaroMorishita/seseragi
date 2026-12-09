@@ -16,6 +16,7 @@ use process::{bounded, successful};
 
 const FIXTURE: &str = "examples/spec/fixtures/rust-foreign-bridges/text-tools";
 const HANDLES: &str = "examples/spec/fixtures/rust-foreign-bridges/counters";
+const CALLBACKS: &str = "examples/spec/fixtures/rust-foreign-bridges/callbacks";
 
 fn cli() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_seseragi"));
@@ -358,4 +359,111 @@ fn an_opaque_type_of_another_bridge_is_refused_at_the_declaration() {
         stderr.contains("foreign member `describe` from \"./other.mjs\" uses a type that does not cross a native bridge yet"),
         "{stderr}"
     );
+}
+
+fn run_native(package: &Path) -> String {
+    lock(package);
+    successful(build(package));
+    let run = successful(bounded(&mut Command::new(program(package)), package));
+    String::from_utf8_lossy(&run.stdout).into_owned()
+}
+
+// A pure function takes the program's functions as callbacks, which the
+// bridge calls before it returns, also with a callback that calls the host
+// again and with several callbacks in one call.
+#[test]
+fn callbacks_run_through_the_native_bridge() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), CALLBACKS);
+    assert_eq!(
+        run_native(&package),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+#[test]
+fn the_typescript_target_calls_the_same_callbacks() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), CALLBACKS);
+    lock(&package);
+    let run = successful(bounded(cli().arg("run").arg(&package), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+// The program lends a callback only until the call returns; the bridge's
+// later invocation is aborted without running the program's function.
+#[test]
+fn a_callback_kept_past_its_call_does_not_run() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), CALLBACKS);
+    edit(
+        &package.join("src/main.ssrg"),
+        "  println (mapWords (\\word -> shout word) \"nested host calls\")\n",
+        "  println (mapWords (\\word -> shout word) \"nested host calls\")\n  println (later ())\n",
+    );
+    let expected = fs::read_to_string(package.join("expected.stdout"))
+        .unwrap()
+        .replacen("CALLS!\n", "CALLS!\naborted\n", 1);
+    assert_eq!(run_native(&package), expected);
+}
+
+// Only the calling thread runs a callback, as the host would before it
+// returns; an invocation from another thread is aborted.
+#[test]
+fn a_callback_from_another_thread_does_not_run() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), CALLBACKS);
+    edit(
+        &package.join("src/main.ssrg"),
+        "  println (both",
+        "  println (fromThread (\\text -> shout text))\n  println (both",
+    );
+    let expected = fs::read_to_string(package.join("expected.stdout"))
+        .unwrap()
+        .replacen("14\n", "14\naborted\n", 1);
+    assert_eq!(run_native(&package), expected);
+}
+
+#[test]
+fn a_task_function_with_a_callback_is_refused_at_its_declaration() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), CALLBACKS);
+    edit(
+        &package.join("src/main.ssrg"),
+        "  pure fn later -> String\n",
+        "  pure fn later -> String\n  task fn eventually callback: (String -> String) -> String\n",
+    );
+    edit(
+        &package.join("src/main.ssrg"),
+        "  println (both",
+        "  let pending = eventually (\\text -> text)\n  println (both",
+    );
+    let stderr = refused(&package);
+    assert!(
+        stderr.contains("foreign member `eventually` from \"./host.mjs\" takes a callback"),
+        "{stderr}"
+    );
+}
+
+// A defect in a callback is the defect of its call, not the bridge's error
+// about the aborted invocation.
+#[test]
+fn a_defect_in_a_callback_is_the_defect_of_its_call() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), CALLBACKS);
+    edit(
+        &package.join("src/main.ssrg"),
+        "  println (both",
+        "  println (show (fold (\\total -> \\value -> total + value) 9007199254740991 [1]))\n  println (both",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(70), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("Int overflow"), "{stderr}");
+    assert!(!stderr.contains("a callback was aborted"), "{stderr}");
 }
