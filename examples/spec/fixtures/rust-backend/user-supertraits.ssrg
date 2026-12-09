@@ -47,6 +47,9 @@ instance Ranked<Int> {
 
 fn onlyName<A> value: A -> String where Named<A> = name value
 
+// A parent's dictionary also shows the child's type inside other values.
+fn nested<A> value: A -> String where Loud<A> = show (Just value) + " " + show [value, value]
+
 fn viaLoud<A> value: A -> String where Loud<A> =
   shout value + " | " + greet value + " | " + name value + " | " + onlyName value + " | " + show value
 
@@ -96,6 +99,7 @@ fn unbox value: Box<Int> -> Int = match value { Box item -> item }
 pub effect fn main = do {
   println (greet Cat)
   println (viaLoud Cat)
+  println (nested Cat)
   println (viaPair 3 Cat)
   println (best 1 2)
   println (best 3 3)
