@@ -224,7 +224,13 @@ fn branch_offer_bounded(results: &V, outcome: &V, overflow: &V, offer: V, next: 
     V::bind(
         native_operation("std/queue::size", vec![results.clone()]),
         V::fun(
-            vec![results.clone(), outcome.clone(), overflow.clone(), offer, next],
+            vec![
+                results.clone(),
+                outcome.clone(),
+                overflow.clone(),
+                offer,
+                next,
+            ],
             |c, size| {
                 let (V::Int(mode), V::Int(capacity), V::Int(size)) =
                     (c[2].index(0), c[2].index(1), size)
@@ -245,10 +251,7 @@ fn branch_offer_bounded(results: &V, outcome: &V, overflow: &V, offer: V, next: 
                     _ => {
                         c[1].write_reference(V::adt(
                             BRANCH_FAIL,
-                            native_right(V::adt(
-                                "std/stream::BufferOverflow",
-                                V::Int(capacity),
-                            )),
+                            native_right(V::adt("std/stream::BufferOverflow", V::Int(capacity))),
                         ));
                         branch_drain(c[0].clone())
                     }
