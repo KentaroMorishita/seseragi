@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.128] - 2026-12-09
+## [0.62.130] - 2026-12-09
 
 ### Fixed
 
@@ -8,6 +8,12 @@
   - `Show` prints the constructor and its payload as the other standard errors do, with strings quoted: `InvalidFloat { offset: 1 }`, `NegativeIntExponent (-2)`, `AssertionFailed { message: "x", expected: Just "1", actual: Nothing }`.
   - `Eq` compares a record payload by the fields its constructor declares.
   - `Ord` follows the declaration order: `ChildStdout < ChildStderr`, `HttpVersionUnknown < Http1_0 < Http1_1 < Http2 < Http3`.
+
+## [0.62.127] - 2026-12-09
+
+### Fixed
+
+- `html.custom` and `html.attribute` can now be applied to their first argument alone, such as `wrap (html.custom tag)`, on process and native (#1645). Process used to stop with the defect `HTML tag props must be a record` (or `make is not a function` for `attribute`), because the runtime function takes both arguments at once; native stopped with `unproven HTML source application`, or with `local callable standard trait identity mismatch` through a `let` alias such as `let element = html.custom`. A partial now waits for the remaining argument.
 
 ## [0.62.126] - 2026-12-09
 
@@ -57,7 +63,7 @@
 
 - The native target now compiles a constrained standard function aliased in a `let` without a type annotation, such as `let single = map.singleton` or `let same = test.equal`, at the top level and inside a function, as process does. A `let` that generalizes a lambda calling one, such as `let tagged = \key -> map.singleton key "a"`, also compiles. Native used to stop with `dictionary parameter constraint mismatch`, `unproven local callable trait identity` or `std/test requires proven type arguments`. All of the 58 affected functions in `std/array`, `std/list`, `std/map`, `std/set`, `std/maybe`, `std/either`, `std/effect`, `std/json`, `std/test`, `std/transformer/*` and others now build. Aliasing a `std/web/html` element function is still unsupported on native (#1635).
 
-## [0.62.128] - 2026-12-09
+## [0.62.116] - 2026-12-09
 
 ### Added
 

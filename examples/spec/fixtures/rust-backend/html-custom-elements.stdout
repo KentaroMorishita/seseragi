@@ -9,3 +9,7 @@ x_card-a: InvalidTagName x_card-a
 <x-list><x-card>one</x-card><x-card>two</x-card></x-list>
 <x-card>single</x-card>
 <div><x-card class="nested">deep</x-card></div>
+<x-card>partial</x-card>
+<x-list>partial</x-list>
+attribute: ok
+attribute: ReservedAttributeName onclick

@@ -12,6 +12,16 @@ fn describe name: String -> String = match tagOf name {
   Left error -> name + ": " + show error
 }
 
+// A partial waits for the props, as a function value.
+fn wrap make: ({ children: String } -> html.Html<Action>) -> html.Html<Action> = make { children: "partial" }
+
+fn check make: (String -> Either<html.HtmlBuildError, html.Attribute>) -> String = match make "v" {
+  Right _ -> "attribute: ok"
+  Left error -> "attribute: " + show error
+}
+
+let attributeOf = html.attribute
+
 fn page tag: html.Tag -> html.Html<Action> = html.custom tag {
   id: "main",
   class: "card",
@@ -34,6 +44,10 @@ pub effect fn main = do {
       println (render (element list { children: [element card { children: "one" }, element card { children: "two" }] }))
       println (render (html.custom card { children: html.text "single" }))
       println (render (html.div { children: [element card { class: "nested", children: "deep" }] }))
+      println (render (wrap (html.custom card)))
+      println (render (wrap (element list)))
+      println (check (html.attribute "data-k"))
+      println (check (attributeOf "onclick"))
     }
     _ -> println "unexpected"
   }
