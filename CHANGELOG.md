@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.135] - 2026-12-10
+## [0.62.136] - 2026-12-10
 
 ### Fixed
 
@@ -11,6 +11,24 @@
   - A namespace alias may name a trait in `where` and in an instance head, as in `where html.IntoChildren<C, Action>` or `instance domain.Render<Badge>`. Both used to fail with `SES-N0001`. A renamed import such as `IntoChildren as Kids` now selects the same Html children instances.
   - Deriving a trait outside the derivable set says which traits `deriving` accepts, instead of claiming the trait is not defined.
 - The spec 13.1 `card` example writes `html.div { children, }`, since `{ children }` is a block under spec 3.7.
+
+## [0.62.134] - 2026-12-09
+
+### Fixed
+
+- `RoundingMode`, `IntDivisionError`, `IntPowerError`, `FloatParseError`, `FloatConversionError` and `TestFailure` now have the `Eq` and `Show` that the library surface derives, and `ChildOutputChannel` and `HttpVersion` have `Eq`, `Ord` and `Show`, on TS and native. Comparing or showing these values, or results that hold them such as `int.checkedDivide 0 1`, failed with `SES-T0201`.
+  - `Show` prints the constructor and its payload as the other standard errors do, with strings quoted: `InvalidFloat { offset: 1 }`, `NegativeIntExponent (-2)`, `AssertionFailed { message: "x", expected: Just "1", actual: Nothing }`.
+  - `Eq` compares a record payload by the fields its constructor declares.
+  - `Ord` follows the declaration order: `ChildStdout < ChildStderr`, `HttpVersionUnknown < Http1_0 < Http1_1 < Http2 < Http3`.
+
+## [0.62.135] - 2026-12-10
+
+### Added
+
+- `std/effect` now has `bracket`, `ensuring` and `onCancel`, and the `EffectExit` type with `EffectSucceeded`, `EffectFailed` and `EffectCancelled`, as spec 10.11 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `bracket acquire use release` runs `release` once when `acquire` succeeded, after `use` ends, and passes how `use` ended. It then returns the success, failure or cancellation of `use`.
+  - `ensuring finalizer effect` runs `finalizer` after every end of `effect`; `onCancel finalizer effect` runs it only when `effect` is cancelled.
+  - A defect in `use` reaches `release` as `EffectCancelled`, since `EffectExit` has no defect, and is raised again after the release. Spec 10.11 now states this, and that `onCancel` does not run on a defect.
 
 ## [0.62.134] - 2026-12-09
 

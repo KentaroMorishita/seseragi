@@ -4951,6 +4951,62 @@
       "constraints": []
     },
     {
+      "identity": "std/effect::EffectCancelled",
+      "name": "EffectCancelled",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "constructor",
+      "signature": "EffectExit<E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::EffectExit",
+      "name": "EffectExit",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "opaque-type",
+      "signature": "EffectExit<_, _>",
+      "description": "Type from the standard Effect control surface.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::EffectFailed",
+      "name": "EffectFailed",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "constructor",
+      "signature": "EffectFailed<E, A> arg1: E -> EffectExit<E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::EffectSucceeded",
+      "name": "EffectSucceeded",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "constructor",
+      "signature": "EffectSucceeded<E, A> arg1: A -> EffectExit<E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/effect::Fiber",
       "name": "Fiber",
       "module": "std/effect",
@@ -5190,6 +5246,22 @@
       "constraints": []
     },
     {
+      "identity": "std/effect::bracket",
+      "name": "bracket",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "effect-function",
+      "signature": "bracket<R, E, A, B> arg1: Effect<R, E, A> -> arg2: (A -> Effect<R, E, B>) -> arg3: (A -> EffectExit<E, B> -> Effect<R, Never, Unit>) -> Effect<R, E, B>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "R",
+        "E",
+        "A",
+        "B"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/effect::defer",
       "name": "defer",
       "module": "std/effect",
@@ -5213,6 +5285,21 @@
       "signature": "die arg1: String -> Effect<{}, Never, Never>",
       "description": "Builds or transforms a cold standard Effect value.",
       "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::ensuring",
+      "name": "ensuring",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "effect-function",
+      "signature": "ensuring<R, E, A> arg1: Effect<R, Never, Unit> -> arg2: Effect<R, E, A> -> Effect<R, E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "R",
+        "E",
+        "A"
+      ],
       "constraints": []
     },
     {
@@ -5390,6 +5477,21 @@
         "R",
         "E",
         "F",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::onCancel",
+      "name": "onCancel",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "effect-function",
+      "signature": "onCancel<R, E, A> arg1: Effect<R, Never, Unit> -> arg2: Effect<R, E, A> -> Effect<R, E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "R",
+        "E",
         "A"
       ],
       "constraints": []

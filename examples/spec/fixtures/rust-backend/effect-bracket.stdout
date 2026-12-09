@@ -1,0 +1,10 @@
+release a: succeeded 1
+Right 1
+release b: failed boom
+Left boom
+Left no resource
+release c: cancelled
+ensuring ran
+Left late
+Right 7
+onCancel on cancel

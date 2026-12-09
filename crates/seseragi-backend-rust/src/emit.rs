@@ -2183,6 +2183,8 @@ fn operation_arity(name: &str) -> Option<usize> {
         | "std/console::errorLine"
         | "std/console::flush" => 1,
         "std/effect::acquireRelease"
+        | "std/effect::ensuring"
+        | "std/effect::onCancel"
         | "std/effect::recover"
         | "std/effect::flatMap"
         | "std/effect::provide"
@@ -2192,6 +2194,7 @@ fn operation_arity(name: &str) -> Option<usize> {
         | "std/ref::set"
         | "std/ref::update"
         | "std/ref::modify" => 2,
+        "std/effect::bracket" => 3,
         _ => return None,
     })
 }

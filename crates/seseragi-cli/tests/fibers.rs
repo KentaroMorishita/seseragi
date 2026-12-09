@@ -197,6 +197,26 @@ fn fiber_results_and_generic_join_preserve_all_exit_channels() {
     );
 }
 #[test]
+fn bracket_ensuring_and_on_cancel_observe_every_exit_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn bracket_releases_a_defect_as_cancelled_and_on_cancel_skips_it() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket-defect.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket-defect.stdout"),
+        None,
+        70,
+        Some("use crashed"),
+    );
+}
+#[test]
 fn queue_and_semaphore_keep_fifo_waiters_close_and_cancellation_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/queue-semaphore.ssrg"),
@@ -267,6 +287,8 @@ fn fiber_generated_typescript_is_strict_in_both_profiles() {
     for name in [
         "fiber-finalizer",
         "fiber-results",
+        "effect-bracket",
+        "effect-bracket-defect",
         "deferred-order",
         "fiber-cleanup-outcome",
         "queue-semaphore",

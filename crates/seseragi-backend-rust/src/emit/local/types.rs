@@ -408,6 +408,7 @@ impl Backend<'_> {
                 "std/prelude::Either"
                 | "std/effect::Fiber"
                 | "std/effect::FiberExit"
+                | "std/effect::EffectExit"
                 | "std/deferred::Deferred" => Some(2),
                 _ => None,
             })
