@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.135] - 2026-12-10
+
+### Added
+
+- `std/effect` now has `bracket`, `ensuring` and `onCancel`, and the `EffectExit` type with `EffectSucceeded`, `EffectFailed` and `EffectCancelled`, as spec 10.11 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `bracket acquire use release` runs `release` once when `acquire` succeeded, after `use` ends, and passes how `use` ended. It then returns the success, failure or cancellation of `use`.
+  - `ensuring finalizer effect` runs `finalizer` after every end of `effect`; `onCancel finalizer effect` runs it only when `effect` is cancelled.
+  - A defect in `use` reaches `release` as `EffectCancelled`, since `EffectExit` has no defect, and is raised again after the release. Spec 10.11 now states this, and that `onCancel` does not run on a defect.
+
 ## [0.62.134] - 2026-12-09
 
 ### Fixed
