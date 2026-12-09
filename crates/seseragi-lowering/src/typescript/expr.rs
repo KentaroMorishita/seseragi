@@ -901,8 +901,20 @@ fn lower_variable(
             })
         })
         .or_else(|| {
-            runtime_web_html_operation(&name).map(|operation| TypeScriptExpr::RuntimeReference {
-                name: operation.local_name.to_owned(),
+            runtime_web_html_operation(&name).map(|operation| {
+                // No HTML or DOM export returns a function, so every stage of
+                // the checked type is a parameter of the uncurried export.
+                let arity = core_function_arity(&type_ref);
+                if arity > 1 {
+                    TypeScriptExpr::CurriedRuntimeReference {
+                        name: operation.local_name.to_owned(),
+                        arity,
+                    }
+                } else {
+                    TypeScriptExpr::RuntimeReference {
+                        name: operation.local_name.to_owned(),
+                    }
+                }
             })
         })
         .or_else(|| {
@@ -1440,9 +1452,27 @@ fn lower_call(
                     });
                 }
             }
-            TypeScriptExpr::RuntimeCall {
-                callee: operation.local_name.to_owned(),
-                arguments,
+            // A runtime export takes every source parameter at once, and no
+            // HTML or DOM export returns a function. A call whose checked
+            // result is a function is a partial such as `html.custom tag`.
+            if matches!(type_ref, CoreType::Function { .. }) {
+                lower_uncurried_runtime_call(
+                    operation.local_name.to_owned(),
+                    arguments,
+                    Vec::new(),
+                    &type_ref,
+                    imported_types,
+                    "html",
+                    Vec::new(),
+                    None,
+                    checked_argument_types.iter().cloned().enumerate().collect(),
+                    origin,
+                )?
+            } else {
+                TypeScriptExpr::RuntimeCall {
+                    callee: operation.local_name.to_owned(),
+                    arguments,
+                }
             }
         } else if let Some(operation) = runtime_provider_service_operation(&callee) {
             if let Some(source_arity) = operation.source_arity {

@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.127] - 2026-12-09
+
+### Fixed
+
+- `html.custom` and `html.attribute` can now be applied to their first argument alone, such as `wrap (html.custom tag)`, on process and native (#1645). Process used to stop with the defect `HTML tag props must be a record` (or `make is not a function` for `attribute`), because the runtime function takes both arguments at once; native stopped with `unproven HTML source application`, or with `local callable standard trait identity mismatch` through a `let` alias such as `let element = html.custom`. A partial now waits for the remaining argument.
+
 ## [0.62.126] - 2026-12-09
 
 ### Fixed
