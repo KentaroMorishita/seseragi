@@ -89,13 +89,12 @@ fn a_local_alias_without_arguments_reports_only_the_arity() {
 fn a_newtype_cannot_contain_itself() {
     for (declarations, names) in [
         ("newtype Loop = Loop\n", vec!["Loop"]),
-        ("newtype Wrap = Maybe<Wrap>\n", vec!["Wrap"]),
         (
             "alias Inner = Outer\nnewtype Outer = Inner\n",
             vec!["Outer"],
         ),
         (
-            "newtype Left = (Int, Right)\nnewtype Right = Array<Left>\n",
+            "newtype Left = Right\nnewtype Right = Left\n",
             vec!["Left", "Right"],
         ),
     ] {
@@ -111,10 +110,11 @@ fn a_newtype_cannot_contain_itself() {
 }
 
 #[test]
-fn a_newtype_may_refer_to_itself_through_a_struct_or_an_adt() {
+fn a_newtype_may_refer_to_itself_inside_another_type() {
     let source = format!(
         "struct Node {{ next: Maybe<Tree> }}\nnewtype Tree = Node\n\
-         type List = | Nil | Cons (Int, Chain)\nnewtype Chain = List\n{MAIN}"
+         type List = | Nil | Cons (Int, Chain)\nnewtype Chain = List\n\
+         newtype Deep = Maybe<Deep>\nnewtype Pairs = (Int, Array<Pairs>)\n{MAIN}"
     );
     compile_module(CompileInput::new("main.ssrg", "main.ssrg", &source)).unwrap();
 }

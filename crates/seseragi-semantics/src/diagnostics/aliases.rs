@@ -188,9 +188,9 @@ fn collect_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Di
 }
 
 /// A newtype is erasable, so its representation must not contain the newtype
-/// again, directly or through an alias or another newtype (spec 2.18). Type
-/// arguments written in the representation count, as in `Maybe<Wrap>`; the
-/// fields of a struct or ADT declaration do not, so naming one breaks the cycle.
+/// again, directly or through an alias or another newtype (spec 2.18). Any
+/// other type around it, such as `Maybe<Chain>`, a tuple, a struct or an ADT,
+/// is a real layer and breaks the cycle.
 fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Diagnostic>) {
     let owner_of = |name_span: &ByteSpan| {
         resolved
@@ -228,16 +228,15 @@ fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mu
     let graph = layers
         .iter()
         .map(|(owner, _, representation)| {
-            let mut edges = BTreeSet::new();
-            walk_type(representation, &mut |type_ref: &TypeRef| {
-                if let TypeRef::Named { span, .. } = type_ref {
-                    if let Some(target) =
-                        type_target(resolved, *span).filter(|target| owners.contains(target))
-                    {
-                        edges.insert(target);
-                    }
-                }
-            });
+            // Only the outermost type counts: `newtype Chain = Maybe<Chain>`
+            // keeps the `Maybe` layer, so it is not a cycle.
+            let edges = match representation {
+                TypeRef::Named { span, .. } => type_target(resolved, *span)
+                    .filter(|target| owners.contains(target))
+                    .into_iter()
+                    .collect::<BTreeSet<_>>(),
+                _ => BTreeSet::new(),
+            };
             (*owner, edges)
         })
         .collect::<BTreeMap<_, _>>();
