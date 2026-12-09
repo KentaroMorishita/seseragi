@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.142] - 2026-12-10
+
+### Added
+
+- The `std/json` errors `JsonPathSegment`, `DecodeErrorKind`, `DecodeError`, `JsonParseError` and `JsonReadError` now have the `Eq` and `Show` instances that spec 10.9 derives, on TS and native (#1627). Comparing or showing them used to fail with `SES-T0201`.
+  - `Show` quotes strings as the other standard errors do, and puts a negative index and a constructor payload in parentheses: `JsonSyntaxFailure (InvalidJsonSyntax { offset: 0, message: "expected null" })`, `DecodeError { path: [JsonField "items", JsonIndex (-1)], kind: ExpectedJsonType "number" }`. `DecodeError` is a struct, so `JsonDecodeFailure DecodeError { ... }` has no parentheses.
+  - `Eq` compares a path element by element, and a record payload only by the fields its constructor declares, also inside `JsonReadError`.
+
 ## [0.62.140] - 2026-12-10
 
 ### Added
