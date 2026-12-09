@@ -1,8 +1,10 @@
 import { defectWithSuppressed } from "./cleanup-defect"
+import { type Duration, durationNanoseconds } from "./clock-value"
 import { type Iterable, NonPositiveSize, type SizeError } from "./collection"
 import {
   awaitEffectValue,
   awaitTurnEnd,
+  type ClockRequirement,
   createEffectExecution,
   type Effect,
   type EffectContext,
@@ -677,6 +679,109 @@ function bufferWith<Environment, Failure, Value>(
       },
       close,
     })
+  })
+}
+
+/*
+ * `debounce` keeps the newest value and passes it on once `duration` has
+ * passed without another one. The source is pulled in a branch, so a pull
+ * still running when the timer fires carries over to the next pull. When
+ * the source ends, the waiting value comes out at once.
+ */
+export function debounce<Environment, Failure, Value>(
+  duration: Duration,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment & ClockRequirement, Failure, Value> {
+  if (durationNanoseconds(duration) === 0n) {
+    return source as Stream<Environment & ClockRequirement, Failure, Value>
+  }
+  return makeStream(async (environment, context) => {
+    const branch = await openBranch(source, environment, context)
+    let running: Promise<IteratorResult<Value>> | undefined
+    let waiting: { readonly value: Value } | undefined
+    let ended = false
+    const pullSource = (): Promise<IteratorResult<Value>> => {
+      if (running === undefined) {
+        running = pullBranch(branch)
+        running.catch(() => undefined)
+      }
+      return running
+    }
+    const take = (): Value => {
+      const value = (waiting as { readonly value: Value }).value
+      waiting = undefined
+      return value
+    }
+    return Object.freeze({
+      async next(pull = context) {
+        while (true) {
+          if (ended) return waiting === undefined ? done() : item(take())
+          if (waiting === undefined) {
+            const result = await awaitEffectValue(pullSource(), pull)
+            running = undefined
+            if (result.done) ended = true
+            else waiting = { value: result.value }
+            continue
+          }
+          const timer = createEffectExecution(context)
+          const expired = environment.clock
+            .sleep(duration, timer.context)
+            .then(() => undefined)
+          expired.catch(() => undefined)
+          try {
+            // A value that is already there wins over the timer.
+            const result = await awaitEffectValue(
+              Promise.race([pullSource(), expired]),
+              pull
+            )
+            if (result === undefined) return item(take())
+            running = undefined
+            if (result.done) ended = true
+            else waiting = { value: result.value }
+          } finally {
+            await timer.cancel()
+          }
+        }
+      },
+      close: () => closeBranch(branch),
+    })
+  })
+}
+
+/*
+ * `throttleFirst` passes a value on and then drops the values it pulls
+ * until `duration` has passed.
+ */
+export function throttleFirst<Environment, Failure, Value>(
+  duration: Duration,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment & ClockRequirement, Failure, Value> {
+  if (durationNanoseconds(duration) === 0n) {
+    return source as Stream<Environment & ClockRequirement, Failure, Value>
+  }
+  return makeStream(async (environment, context) => {
+    const sourceCursor = await source.open(environment, context)
+    let window: EffectExecution | undefined
+    const close = async (): Promise<void> => {
+      await runCleanups([() => window?.cancel(), () => sourceCursor.close()])
+    }
+    return cursor(async (pull = context) => {
+      while (true) {
+        const result = await sourceCursor.next(pull)
+        if (result.done) return result
+        if (window !== undefined) continue
+        const opened = createEffectExecution(context)
+        window = opened
+        environment.clock.sleep(duration, opened.context).then(
+          () => {
+            if (window === opened) window = undefined
+            void opened.close()
+          },
+          () => undefined
+        )
+        return result
+      }
+    }, close)
   })
 }
 

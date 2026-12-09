@@ -448,6 +448,17 @@ pub fn native_stream_operation(name: &'static str, arguments: Vec<V>) -> V {
             };
             native_stream_buffer_bounded(mode, capacity.payload(), source.clone())
         }
+        ("std/stream::debounce" | "std/stream::throttleFirst", [duration, source])
+            if native_duration_nanoseconds(duration) == Ok(0) =>
+        {
+            source.clone()
+        }
+        ("std/stream::debounce", [duration, source]) => {
+            native_stream_debounce(duration.clone(), source.clone())
+        }
+        ("std/stream::throttleFirst", [duration, source]) => {
+            native_stream_throttle_first(duration.clone(), source.clone())
+        }
         ("std/stream::bufferFailing", [capacity, source]) => native_stream_buffer_bounded(
             3,
             capacity.payload(),

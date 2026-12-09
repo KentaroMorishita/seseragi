@@ -794,6 +794,213 @@ fn native_stream_buffer_pull(state: V) -> V {
     )
 }
 
+// `debounce` pulls its source in a branch. A timer Fiber reports to the same
+// results Queue as the branch, as side 1 with its generation as the token,
+// so one take waits for whichever comes first. A pull still running when the
+// timer fires carries over to the next pull. A timer that an item overtook
+// is interrupted; if it had already reported, its stale generation is
+// ignored.
+// State: [branch, results, duration, waiting, ended, demanded, timer,
+// generation, closed]. `waiting` is Unit or `Just value`; `timer` is Unit or
+// the timer Fiber.
+fn native_stream_debounce(duration: V, source: V) -> V {
+    V::fun(vec![duration, source], |c, _| {
+        V::bind(
+            native_operation("std/queue::unbounded", vec![V::Unit]),
+            V::fun(c.to_vec(), |c, results| {
+                V::bind(
+                    branch_open(c[1].clone(), 0, results.clone(), None, V::Unit),
+                    V::fun(vec![c[0].clone(), results], |c, branch| {
+                        let state = V::Tuple(Shared::new(vec![
+                            branch,
+                            c[1].clone(),
+                            c[0].clone(),
+                            stream_cell(V::Unit),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Unit),
+                            stream_cell(V::Int(0)),
+                            stream_cell(V::Bool(false)),
+                        ]));
+                        let close = V::fun(vec![state.clone()], |c, _| {
+                            V::effect(
+                                Instruction::Defer,
+                                vec![V::fun(c.to_vec(), |c, _| {
+                                    c[0].index(8).write_reference(V::Bool(true));
+                                    branch_then(
+                                        native_timer_stop(&c[0].index(6)),
+                                        branch_close(&c[0].index(0)),
+                                    )
+                                })],
+                            )
+                        });
+                        let pull = V::fun(vec![state], |c, _| {
+                            native_stream_debounce_pull(c[0].clone())
+                        });
+                        stream_pure(stream_cursor(pull, close))
+                    }),
+                )
+            }),
+        )
+    })
+}
+// Interrupts the timer Fiber in `cell`, if there is one.
+fn native_timer_stop(cell: &V) -> V {
+    let timer = cell.read_reference();
+    cell.write_reference(V::Unit);
+    if matches!(timer, V::Unit) {
+        branch_succeed(V::Unit)
+    } else {
+        native_operation("std/effect::interrupt", vec![timer])
+    }
+}
+fn native_stream_debounce_pull(state: V) -> V {
+    V::effect(
+        Instruction::Defer,
+        vec![V::fun(vec![state], |c, _| {
+            let state = &c[0];
+            if state.index(8).read_reference().boolean() {
+                return stream_pure(stream_done());
+            }
+            let waiting = state.index(3).read_reference();
+            if state.index(4).read_reference().boolean() {
+                state.index(3).write_reference(V::Unit);
+                return stream_pure(if matches!(waiting, V::Unit) {
+                    stream_done()
+                } else {
+                    waiting
+                });
+            }
+            let mut steps = Vec::new();
+            if !state.index(5).read_reference().boolean() {
+                state.index(5).write_reference(V::Bool(true));
+                steps.push(branch_demand(&state.index(0)));
+            }
+            if !matches!(waiting, V::Unit) && matches!(state.index(6).read_reference(), V::Unit) {
+                let V::Int(generation) = state.index(7).read_reference() else {
+                    unreachable!()
+                };
+                state.index(7).write_reference(V::Int(generation + 1));
+                let report =
+                    branch_offer(&state.index(1), &V::Int(1), V::Unit, V::Int(generation + 1));
+                let timer = native_effect_then(
+                    native_clock_operation("std/clock::sleep", vec![state.index(2)]),
+                    report,
+                );
+                steps.push(V::bind(
+                    native_operation("std/effect::fork", vec![timer]),
+                    V::fun(vec![state.index(6)], |c, fiber| {
+                        c[0].write_reference(fiber);
+                        branch_succeed(V::Unit)
+                    }),
+                ));
+            }
+            let take = V::bind(
+                native_operation("std/queue::take", vec![state.index(1)]),
+                V::fun(vec![state.clone()], |c, message| {
+                    native_stream_debounce_message(c[0].clone(), message)
+                }),
+            );
+            steps
+                .into_iter()
+                .rev()
+                .fold(take, |next, step| branch_then(step, next))
+        })],
+    )
+}
+fn native_stream_debounce_message(state: V, message: V) -> V {
+    if branch_side(&message) == 1 {
+        let current = state.index(7).read_reference();
+        let fresh = matches!((message.index(2), current), (V::Int(a), V::Int(b)) if a == b);
+        let waiting = state.index(3).read_reference();
+        if fresh && !matches!(waiting, V::Unit) {
+            state.index(6).write_reference(V::Unit);
+            state.index(3).write_reference(V::Unit);
+            return stream_pure(waiting);
+        }
+        return native_stream_debounce_pull(state);
+    }
+    state.index(5).write_reference(V::Bool(false));
+    let outcome = message.index(1);
+    let stop = native_timer_stop(&state.index(6));
+    if outcome.tagged(BRANCH_ITEM) {
+        state
+            .index(3)
+            .write_reference(stream_item(outcome.payload()));
+        return branch_then(stop, native_stream_debounce_pull(state));
+    }
+    if outcome.tagged(BRANCH_DONE) {
+        state.index(4).write_reference(V::Bool(true));
+        return branch_then(stop, native_stream_debounce_pull(state));
+    }
+    // A failure or Defect ends the stream; the waiting value is dropped.
+    state.index(3).write_reference(V::Unit);
+    branch_then(stop, branch_result(&state.index(0), outcome))
+}
+// `throttleFirst` passes a value on, then drops what it pulls until a timer
+// Fiber reopens the window. State: [cursor, duration, timer, open].
+fn native_stream_throttle_first(duration: V, source: V) -> V {
+    V::fun(vec![duration, source], |c, _| {
+        V::bind(
+            stream_open(&c[1]),
+            V::fun(vec![c[0].clone()], |c, cursor| {
+                let state = V::Tuple(Shared::new(vec![
+                    cursor,
+                    c[0].clone(),
+                    stream_cell(V::Unit),
+                    stream_cell(V::Bool(true)),
+                ]));
+                let close = V::fun(vec![state.clone()], |c, _| {
+                    V::effect(
+                        Instruction::Defer,
+                        vec![V::fun(c.to_vec(), |c, _| {
+                            branch_then(
+                                native_timer_stop(&c[0].index(2)),
+                                stream_close(&c[0].index(0)),
+                            )
+                        })],
+                    )
+                });
+                let pull = V::fun(vec![state], |c, _| {
+                    native_stream_throttle_pull(c[0].clone())
+                });
+                stream_pure(stream_cursor(pull, close))
+            }),
+        )
+    })
+}
+fn native_stream_throttle_pull(state: V) -> V {
+    V::bind(
+        stream_pull(&state.index(0)),
+        V::fun(vec![state], |c, pulled| {
+            let state = &c[0];
+            if pulled.tagged("std/prelude::Nothing") {
+                return stream_pure(pulled);
+            }
+            if !state.index(3).read_reference().boolean() {
+                return native_stream_throttle_pull(state.clone());
+            }
+            state.index(3).write_reference(V::Bool(false));
+            let reopen = V::leaf(vec![state.index(3), state.index(2)], |c, _| {
+                c[0].write_reference(V::Bool(true));
+                c[1].write_reference(V::Unit);
+                Ok(V::Unit)
+            });
+            let timer = native_effect_then(
+                native_clock_operation("std/clock::sleep", vec![state.index(1)]),
+                reopen,
+            );
+            V::bind(
+                native_operation("std/effect::fork", vec![timer]),
+                V::fun(vec![state.index(2), pulled], |c, fiber| {
+                    c[0].write_reference(fiber);
+                    stream_pure(c[1].clone())
+                }),
+            )
+        }),
+    )
+}
+
 #[cfg(test)]
 mod stream_branch_tests {
     use super::*;

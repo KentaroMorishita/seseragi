@@ -13484,6 +13484,21 @@
       "constraints": []
     },
     {
+      "identity": "std/stream::debounce",
+      "name": "debounce",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "debounce<R, E, A> arg1: Duration -> arg2: Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [
+        "R",
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/sse::decodeLimit",
       "name": "decodeLimit",
       "module": "std/sse",
@@ -16884,6 +16899,21 @@
       "signature": "textResponse arg1: Int -> arg2: Array<{ name: String, value: String }> -> arg3: String -> HttpServerResponse",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/stream::throttleFirst",
+      "name": "throttleFirst",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "throttleFirst<R, E, A> arg1: Duration -> arg2: Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [
+        "R",
+        "E",
+        "A"
+      ],
       "constraints": []
     },
     {
