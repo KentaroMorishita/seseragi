@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.137] - 2026-12-10
+## [0.62.140] - 2026-12-10
 
 ### Added
 
@@ -12,6 +12,12 @@
 ### Fixed
 
 - `std/stream`'s `mapError` now maps a failure to open the source as well as a failure to pull from it, on TS and native. A stream whose source fails while opening, such as a file stream that cannot open its file, used to report the unmapped error despite its declared failure type.
+
+## [0.62.139] - 2026-12-10
+
+### Changed
+
+- `examples/spec/COVERAGE.md` now marks two rows as done that the implementation had already caught up with. Comparison operators (`(<)`, `(<=)`, `(>)`, `(>=)`) and list cons `(:)` can be referenced and partially applied as functions, including with a user `Ord` instance from another module. Top-level and block `rec` groups run mutually recursive functions and effect functions. The rows now list the fixtures that check this. Constant stack for mutual recursion stays out of scope, because spec 2.9 does not promise it.
 
 ## [0.62.136] - 2026-12-10
 
