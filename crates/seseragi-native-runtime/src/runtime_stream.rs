@@ -440,6 +440,25 @@ pub fn native_stream_operation(name: &'static str, arguments: Vec<V>) -> V {
         ("std/stream::buffer", [capacity, source]) => {
             native_stream_buffer(capacity.payload(), source.clone())
         }
+        ("std/stream::bufferDropping", [strategy, capacity, source]) => {
+            let mode = if strategy.tagged("std/stream::DropOldest") {
+                1
+            } else {
+                2
+            };
+            native_stream_buffer_bounded(mode, capacity.payload(), source.clone())
+        }
+        ("std/stream::bufferFailing", [capacity, source]) => native_stream_buffer_bounded(
+            3,
+            capacity.payload(),
+            native_stream_operation(
+                "std/stream::mapError",
+                vec![
+                    V::fun(vec![], |_, error| native_left(error)),
+                    source.clone(),
+                ],
+            ),
+        ),
         ("std/stream::singleton", [value]) => native_stream_singleton(value.clone()),
         ("std/stream::fromArray", [values]) => V::fun(vec![values.clone()], |captures, _| {
             V::fun(

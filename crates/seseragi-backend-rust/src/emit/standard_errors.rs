@@ -70,6 +70,8 @@ const RELATED_TYPES: &[&str] = &[
     "std/http::HttpEvent",
     "std/sse::SseBuildError",
     "std/sse::SseParseError",
+    "std/stream::DropStrategy",
+    "std/stream::BufferOverflowError",
 ];
 // The std/regex records share the standard error evidence checks; their
 // dictionaries come from native_regex_record_dictionary.
@@ -84,6 +86,8 @@ const REGEX_RECORDS: &[&str] = &[
 // listed here, which is their declaration order.
 const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
     ("std/number::RoundingMode", &["Eq", "Show"], &[]),
+    ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
+    ("std/stream::BufferOverflowError", &["Eq", "Show"], &[]),
     ("std/int::IntDivisionError", &["Eq", "Show"], &[]),
     ("std/int::IntPowerError", &["Eq", "Show"], &[]),
     ("std/float::FloatParseError", &["Eq", "Show"], &[]),

@@ -1208,6 +1208,18 @@ const RUNTIME_TYPE_IMPORTS: &[RuntimeTypeImport] = &[
         export_name: "BufferCapacityError",
     },
     RuntimeTypeImport {
+        canonical: "std/stream::DropStrategy",
+        runtime_feature: "stream.buffer.drop-strategy-type",
+        module: "@seseragi/runtime/stream",
+        export_name: "DropStrategy",
+    },
+    RuntimeTypeImport {
+        canonical: "std/stream::BufferOverflowError",
+        runtime_feature: "stream.buffer.overflow-error-type",
+        module: "@seseragi/runtime/stream",
+        export_name: "BufferOverflowError",
+    },
+    RuntimeTypeImport {
         canonical: "std/deferred::Deferred",
         runtime_feature: "effect.deferred.type",
         module: "@seseragi/runtime/deferred",

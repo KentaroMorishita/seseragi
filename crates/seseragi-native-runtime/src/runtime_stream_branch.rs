@@ -57,7 +57,7 @@ fn branch_on_error(effect: V, cleanup: V) -> V {
 // result travels with an item as the token. `buffered` branches stop after
 // the source ends or fails; other branches stay open until their consumer
 // closes them.
-fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool) -> V {
+fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool, overflow: V) -> V {
     let outcome = stream_cell(V::Unit);
     let finish = V::fun(
         vec![
@@ -85,7 +85,14 @@ fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool) -> V {
     let body = V::bind(
         V::effect(Instruction::Attempt, vec![stream_open(&source)]),
         V::fun(
-            vec![side, demand, results.clone(), outcome, V::Bool(buffered)],
+            vec![
+                side,
+                demand,
+                results.clone(),
+                outcome,
+                V::Bool(buffered),
+                overflow,
+            ],
             |c, opened| {
                 if opened.tagged("std/prelude::Left") {
                     c[3].write_reference(V::adt(BRANCH_FAIL, opened.payload()));
@@ -107,6 +114,7 @@ fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool) -> V {
                             c[2].clone(),
                             c[3].clone(),
                             c[4].clone(),
+                            c[5].clone(),
                         ),
                     ),
                 )
@@ -148,11 +156,22 @@ fn branch_drain(results: V) -> V {
         }),
     )
 }
-fn branch_loop(cursor: V, side: V, demand: V, results: V, outcome: V, buffered: V) -> V {
+// `overflow` is Unit, or `(mode, capacity)` for a buffer that does not wait
+// for space: mode 1 drops the oldest waiting value, 2 drops the new one and 3
+// fails with `Right (BufferOverflow capacity)`.
+fn branch_loop(
+    cursor: V,
+    side: V,
+    demand: V,
+    results: V,
+    outcome: V,
+    buffered: V,
+    overflow: V,
+) -> V {
     V::bind(
         demand.clone(),
         V::fun(
-            vec![cursor, side, demand, results, outcome, buffered],
+            vec![cursor, side, demand, results, outcome, buffered, overflow],
             |c, token| {
                 // A buffered failure or Defect discards the waiting values as
                 // soon as the pull ends, before the branch's cleanup runs.
@@ -161,45 +180,79 @@ fn branch_loop(cursor: V, side: V, demand: V, results: V, outcome: V, buffered: 
                 } else {
                     stream_pull(&c[0])
                 };
+                let mut captures = c.to_vec();
+                captures.push(token);
                 V::bind(
                     V::effect(Instruction::Attempt, vec![pull]),
-                    V::fun(
-                        vec![
+                    V::fun(captures, |c, pulled| {
+                        let buffered = c[5].boolean();
+                        let outcome = if pulled.tagged("std/prelude::Left") {
+                            V::adt(BRANCH_FAIL, pulled.payload())
+                        } else if pulled.payload().tagged("std/prelude::Nothing") {
+                            V::adt(BRANCH_DONE, V::Unit)
+                        } else {
+                            V::adt(BRANCH_ITEM, pulled.payload().payload())
+                        };
+                        if buffered && !outcome.tagged(BRANCH_ITEM) {
+                            c[4].write_reference(outcome);
+                            return branch_succeed(V::Unit);
+                        }
+                        let next = branch_loop(
                             c[0].clone(),
                             c[1].clone(),
                             c[2].clone(),
                             c[3].clone(),
                             c[4].clone(),
                             c[5].clone(),
-                            token,
-                        ],
-                        |c, pulled| {
-                            let buffered = c[5].boolean();
-                            let outcome = if pulled.tagged("std/prelude::Left") {
-                                V::adt(BRANCH_FAIL, pulled.payload())
-                            } else if pulled.payload().tagged("std/prelude::Nothing") {
-                                V::adt(BRANCH_DONE, V::Unit)
-                            } else {
-                                V::adt(BRANCH_ITEM, pulled.payload().payload())
-                            };
-                            if buffered && !outcome.tagged(BRANCH_ITEM) {
-                                c[4].write_reference(outcome);
-                                return branch_succeed(V::Unit);
-                            }
-                            branch_then(
-                                branch_offer(&c[3], &c[1], outcome, c[6].clone()),
-                                branch_loop(
-                                    c[0].clone(),
-                                    c[1].clone(),
-                                    c[2].clone(),
-                                    c[3].clone(),
-                                    c[4].clone(),
-                                    c[5].clone(),
-                                ),
-                            )
-                        },
-                    ),
+                            c[6].clone(),
+                        );
+                        let offer = branch_offer(&c[3], &c[1], outcome, c[7].clone());
+                        if matches!(c[6], V::Unit) {
+                            return branch_then(offer, next);
+                        }
+                        branch_offer_bounded(&c[3], &c[4], &c[6], offer, next)
+                    }),
                 )
+            },
+        ),
+    )
+}
+// Offers an item to a buffer that does not wait for space. The size check
+// and the offer run without a suspension between them, so the consumer
+// cannot take a value meanwhile.
+fn branch_offer_bounded(results: &V, outcome: &V, overflow: &V, offer: V, next: V) -> V {
+    V::bind(
+        native_operation("std/queue::size", vec![results.clone()]),
+        V::fun(
+            vec![results.clone(), outcome.clone(), overflow.clone(), offer, next],
+            |c, size| {
+                let (V::Int(mode), V::Int(capacity), V::Int(size)) =
+                    (c[2].index(0), c[2].index(1), size)
+                else {
+                    panic!("Rust ABI: stream buffer overflow")
+                };
+                if size < capacity {
+                    return branch_then(c[3].clone(), c[4].clone());
+                }
+                match mode {
+                    1 => branch_then(
+                        native_operation("std/queue::tryTake", vec![c[0].clone()]),
+                        branch_then(c[3].clone(), c[4].clone()),
+                    ),
+                    2 => c[4].clone(),
+                    // The failure discards the waiting values at once, before
+                    // the source closes, as TypeScript clears them first.
+                    _ => {
+                        c[1].write_reference(V::adt(
+                            BRANCH_FAIL,
+                            native_right(V::adt(
+                                "std/stream::BufferOverflow",
+                                V::Int(capacity),
+                            )),
+                        ));
+                        branch_drain(c[0].clone())
+                    }
+                }
             },
         ),
     )
@@ -246,11 +299,17 @@ fn branch_result(branch: &V, outcome: V) -> V {
 }
 // Forks a branch and waits until it has opened its source. An open failure
 // or Defect is raised here, after the branch has ended.
-fn branch_open(source: V, side: i64, results: V, demand: Option<V>) -> V {
+fn branch_open(source: V, side: i64, results: V, demand: Option<V>, overflow: V) -> V {
     V::bind(
         native_operation("std/queue::unbounded", vec![V::Unit]),
         V::fun(
-            vec![source, V::Int(side), results, demand.unwrap_or(V::Unit)],
+            vec![
+                source,
+                V::Int(side),
+                results,
+                demand.unwrap_or(V::Unit),
+                overflow,
+            ],
             |c, demands| {
                 let buffered = !matches!(c[3], V::Unit);
                 let demand = if buffered {
@@ -258,7 +317,14 @@ fn branch_open(source: V, side: i64, results: V, demand: Option<V>) -> V {
                 } else {
                     native_operation("std/queue::take", vec![demands.clone()])
                 };
-                let body = branch_body(c[0].clone(), c[1].clone(), demand, c[2].clone(), buffered);
+                let body = branch_body(
+                    c[0].clone(),
+                    c[1].clone(),
+                    demand,
+                    c[2].clone(),
+                    buffered,
+                    c[4].clone(),
+                );
                 V::bind(
                     native_operation("std/effect::fork", vec![body]),
                     V::fun(vec![c[2].clone(), demands], |c, fiber| {
@@ -300,11 +366,11 @@ fn branch_open_pair(kind: i64, left: V, right: V) -> V {
         native_operation("std/queue::unbounded", vec![V::Unit]),
         V::fun(vec![left, right, V::Int(kind)], |c, results| {
             V::bind(
-                branch_open(c[0].clone(), 0, results.clone(), None),
+                branch_open(c[0].clone(), 0, results.clone(), None, V::Unit),
                 V::fun(vec![c[1].clone(), results, c[2].clone()], |c, left| {
                     V::bind(
                         branch_on_error(
-                            branch_open(c[0].clone(), 1, c[1].clone(), None),
+                            branch_open(c[0].clone(), 1, c[1].clone(), None, V::Unit),
                             branch_close(&left),
                         ),
                         V::fun(vec![left, c[1].clone(), c[2].clone()], |c, right| {
@@ -623,11 +689,31 @@ fn native_stream_buffer(capacity: V, source: V) -> V {
                     V::fun(vec![c[0].clone(), space], |c, results| {
                         let demand = native_operation("std/semaphore::acquire", vec![c[1].clone()]);
                         V::bind(
-                            branch_open(c[0].clone(), 0, results.clone(), Some(demand)),
+                            branch_open(c[0].clone(), 0, results.clone(), Some(demand), V::Unit),
                             V::fun(vec![results], |c, branch| {
                                 stream_pure(native_stream_buffer_cursor(branch, c[0].clone()))
                             }),
                         )
+                    }),
+                )
+            }),
+        )
+    })
+}
+// `bufferDropping` and `bufferFailing` never wait for space: the branch
+// yields before each pull, so the consumer can run, and a full buffer drops
+// a value or fails. `mode` is as in `branch_loop`.
+fn native_stream_buffer_bounded(mode: i64, capacity: V, source: V) -> V {
+    V::fun(vec![V::Int(mode), capacity, source], |c, _| {
+        V::bind(
+            native_operation("std/queue::unbounded", vec![V::Unit]),
+            V::fun(c.to_vec(), |c, results| {
+                let demand = native_operation("std/effect::yieldNow", vec![V::Unit]);
+                let overflow = V::Tuple(Shared::new(vec![c[0].clone(), c[1].clone()]));
+                V::bind(
+                    branch_open(c[2].clone(), 0, results.clone(), Some(demand), overflow),
+                    V::fun(vec![results], |c, branch| {
+                        stream_pure(native_stream_buffer_cursor(branch, c[0].clone()))
                     }),
                 )
             }),
@@ -685,8 +771,13 @@ fn native_stream_buffer_pull(state: V) -> V {
                 V::fun(vec![state.clone()], |c, message| {
                     let outcome = message.index(1);
                     if outcome.tagged(BRANCH_ITEM) {
+                        // Only a waiting buffer hands out permits.
+                        let token = message.index(2);
+                        if matches!(token, V::Unit) {
+                            return branch_result(&c[0].index(0), outcome);
+                        }
                         return branch_then(
-                            native_operation("std/semaphore::release", vec![message.index(2)]),
+                            native_operation("std/semaphore::release", vec![token]),
                             branch_result(&c[0].index(0), outcome),
                         );
                     }
