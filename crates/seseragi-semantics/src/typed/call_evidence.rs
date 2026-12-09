@@ -350,18 +350,22 @@ fn direct_supertrait_constraints_inner(
             ));
         }
     }
-    let (parameters, constraints) = resolution.resolved().declarations.iter().find_map(|decl| {
-        let SurfaceDecl::Trait {
-            name_span,
-            type_parameters,
-            constraints,
-            ..
-        } = decl
-        else {
-            return None;
-        };
-        (*name_span == symbol.origin).then_some((type_parameters, constraints))
-    })?;
+    let Some((parameters, constraints)) =
+        resolution.resolved().declarations.iter().find_map(|decl| {
+            let SurfaceDecl::Trait {
+                name_span,
+                type_parameters,
+                constraints,
+                ..
+            } = decl
+            else {
+                return None;
+            };
+            (*name_span == symbol.origin).then_some((type_parameters, constraints))
+        })
+    else {
+        return imported_supertrait_constraints(symbol.id, arguments, resolution);
+    };
     if parameters.len() != arguments.len() {
         return None;
     }
@@ -396,6 +400,71 @@ fn direct_supertrait_constraints_inner(
             })
             .collect(),
     )
+}
+
+/// The parents of an imported trait, read from the `where` clause its
+/// provider published in the module interface.
+fn imported_supertrait_constraints(
+    symbol: crate::SymbolId,
+    arguments: &[TypedType],
+    resolution: &TypedResolution<'_>,
+) -> Option<Vec<ResolvedCallConstraint>> {
+    let import = resolution.resolved().imports.iter().find(|import| {
+        import.symbol == symbol
+            && import.export.namespace == "trait"
+            && import.export.declaration_kind.as_deref() == Some("trait")
+    })?;
+    let scheme = &import.export.scheme;
+    if scheme.type_parameters.len() != arguments.len() {
+        return None;
+    }
+    let substitutions = scheme
+        .type_parameters
+        .iter()
+        .zip(arguments)
+        .map(|(parameter, argument)| (parameter.name.clone(), argument.clone()))
+        .collect::<BTreeMap<_, _>>();
+    scheme
+        .constraints
+        .iter()
+        .map(|constraint| {
+            let trait_identity = constraint
+                .trait_identity
+                .clone()
+                .or_else(|| {
+                    import
+                        .contract_trait_bindings
+                        .iter()
+                        .flatten()
+                        .find(|binding| binding.spelling == constraint.name)
+                        .map(|binding| binding.canonical.clone())
+                })
+                .or_else(|| {
+                    crate::prelude::trait_by_name(&constraint.name)
+                        .map(|declaration| declaration.canonical.to_owned())
+                })?;
+            Some(ResolvedCallConstraint {
+                trait_identity,
+                constraint: TypedConstraint {
+                    name: constraint.name.clone(),
+                    arguments: constraint
+                        .arguments
+                        .iter()
+                        .cloned()
+                        .map(super::type_ref::typed_type_from_interface_type)
+                        .map(|argument| {
+                            argument.map(|argument| {
+                                super::functions::substitute_type_parameters(
+                                    &argument,
+                                    &substitutions,
+                                )
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()?,
+                },
+            })
+        })
+        .collect()
 }
 
 fn direct_supertrait_constraints_for_identity(

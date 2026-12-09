@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.131] - 2026-12-09
+
+### Fixed
+
+- An instance of a trait imported from another module now carries the parent dictionaries of that trait (#1651), on process and native. The type checker used to look up a trait's parents only among traits declared in the same module, so an instance of an imported child trait had no parent members, and calling a parent method through the child constraint failed at run time with a Defect (`__ssrg$evidence$0.name is not a function` on process, `Rust ABI: missing field` on native). The parents are now read from the imported trait's module interface. An instance whose parent instance is missing is rejected with `SES-T0201` at the instance.
+
 ## [0.62.128] - 2026-12-09
 
 ### Added
