@@ -188,6 +188,14 @@ pub fn standard_html_tag_props(name: &str) -> Option<(StandardHtmlTag, Vec<Inter
     Some((tag, fields))
 }
 
+/// The fields of `html.custom`'s props record: those of an ordinary element.
+pub fn standard_html_custom_props() -> Vec<InterfaceRecordField> {
+    let InterfaceType::Record { fields, .. } = element_props() else {
+        unreachable!("HTML element props must be a record")
+    };
+    fields
+}
+
 /// The fields of a standard `std/web/svg` tag's props record, for checking record literals.
 pub fn standard_svg_tag_props(name: &str) -> Option<Vec<InterfaceRecordField>> {
     let InterfaceType::Record { fields, .. } = web_svg::svg_tag_props(name)? else {

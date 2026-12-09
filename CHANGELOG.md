@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.126] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles `std/web/html`'s `customTag` and `custom`, called directly or bound to a `let`, and renders them as process does (#1641). `customTag` accepts the same names as the TypeScript runtime: a lowercase letter first, then lowercase letters, digits and `-`, with at least one `-`; any other name gives `InvalidTagName`. Native used to stop with `unproven HTML argument/result type`. Passing only the tag to `html.custom` is still unsupported (#1645).
+
 ## [0.62.125] - 2026-12-09
 
 ### Fixed
