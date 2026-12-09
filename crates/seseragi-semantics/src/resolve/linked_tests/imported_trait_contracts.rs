@@ -348,3 +348,25 @@ fn rejects_a_missing_imported_trait_method() {
         diagnostic.code == "SES-T0101" && diagnostic.message_key == "trait.instance-method-missing"
     }));
 }
+
+#[test]
+fn rejects_an_imported_trait_instance_without_its_parent_instance() {
+    let domain_source = "pub trait Named<A> {\n  fn name value: A -> String\n}\n\npub trait Greeter<A> where Named<A> {\n  fn greet value: A -> String\n}\n";
+    let main_source = "import { Named, Greeter } from \"./domain\"\n\ntype Cat = | Cat\n\ninstance Greeter<Cat> {\n  fn greet value: Cat -> String = \"meow\"\n}\n";
+    let linked = linked_program(
+        main_source,
+        [("./domain", "fixture/game::domain", domain_source)],
+    );
+
+    let diagnostics = analyze_linked_module(
+        seseragi_syntax::parse_diagnostics("main.ssrg", main_source),
+        linked,
+        main_source,
+    )
+    .unwrap_err();
+
+    assert!(diagnostics
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == "SES-T0201"));
+}

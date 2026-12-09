@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/native-imported-trait-instances@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/native-imported-trait-instances@0.0.0#workspace:."
+name = "fixture/native-imported-trait-instances"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:03de04f8c7b267bf6a8220a8085ee60f7d2781123775f0a688a74fe6eb5dcc48"
+content_digest = "sha256:f0da666d7e081efeea51eb545732975f962a3122235a1e710063d440eecb72b7"
+dependencies = []
