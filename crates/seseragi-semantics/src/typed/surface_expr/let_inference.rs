@@ -275,6 +275,7 @@ pub(crate) fn infer(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let environment = inference_environment(context);
     let value = match operator_reference {
@@ -425,6 +426,7 @@ pub(super) fn infer_call_arguments(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: true,
     };
     let mut result = inference.signature(signature);
     let mut inferred = Vec::new();
@@ -477,6 +479,7 @@ pub(crate) fn infer_do_bindings(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let mut initializers = Vec::new();
     for item in items {
@@ -567,6 +570,7 @@ pub(super) fn infer_branch_result(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let yes = inference.expression(then_branch, &environment)?;
     let no = inference.expression(else_branch, &environment)?;
@@ -591,6 +595,7 @@ pub(super) fn infer_collection_element(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let element = inference.fresh();
     for expression in elements {
@@ -654,6 +659,10 @@ struct Inference<'a, 'b> {
     substitutions: BTreeMap<String, TypedType>,
     obligations: Vec<(TypedConstraint, Option<String>)>,
     context: &'a PureExpressionContext<'b>,
+    /// Whether a field of a still-unknown receiver may stand for a fresh
+    /// variable. Only call arguments allow it: their unsolved types are
+    /// dropped, while a let scheme would generalize the guess.
+    open_field_receivers: bool,
 }
 impl Inference<'_, '_> {
     fn instance_heads(
@@ -1273,9 +1282,13 @@ impl Inference<'_, '_> {
                         .ok()
                         .and_then(|index| elements.get(index).cloned()),
                     // This solver does not model the fields of a nominal
-                    // type. The checker types the access; here it only
-                    // costs the field's evidence, not the rest of the call.
-                    TypedType::Named { name, .. } if !name.starts_with("?let") => {
+                    // type, nor of an unannotated lambda parameter such as
+                    // `\event -> Picked event.value` in call arguments. The
+                    // checker types the access; here it only costs the
+                    // field's evidence, not the rest of the call.
+                    TypedType::Named { name, .. }
+                        if !name.starts_with("?let") || self.open_field_receivers =>
+                    {
                         Some(self.fresh())
                     }
                     TypedType::ExternalNamed { .. } => Some(self.fresh()),

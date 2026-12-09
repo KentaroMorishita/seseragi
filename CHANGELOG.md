@@ -10,7 +10,7 @@
 
 - An HTML element without events now takes its Action from the surrounding page in more programs, whatever the program's action type is called. Before, some of these programs worked only when that type was also named `Action`, the name of the library's own type parameter, and failed with `A required trait instance is not available` or a type mismatch under any other name. The fixed cases are:
   - `let page = html.main { children: [...] }` with no annotation: the Action comes from the children through `IntoChildren`;
-  - a child next to a lambda that reads an event field, such as `\event: html.ChangeEvent -> Changed event.value`;
+  - a child next to a lambda that reads an event field, such as `\event -> Changed event.value`, with or without a parameter annotation;
   - an array of children with one wrong element, such as `[html.h1 {...}, 42]`, which now reports only that element.
 ## [0.62.139] - 2026-12-10
 

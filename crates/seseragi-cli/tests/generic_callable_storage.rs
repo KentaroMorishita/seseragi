@@ -146,8 +146,8 @@ fn open_generic_call_arguments_agree_on_ts_and_native() {
 }
 
 /// The children of `form` share its Action through IntoChildren (spec 13.2).
-/// A sibling lambda that reads a field of a nominal event must not stop that
-/// inference and leave `label` with an open Action.
+/// A sibling lambda that reads a field of its event, annotated or not, must
+/// not stop that inference and leave `label` with an open Action.
 #[test]
 fn infers_an_event_free_child_from_the_surrounding_html_action() {
     let temporary = Temporary(temporary_support::temporary_directory(
@@ -166,7 +166,8 @@ fn infers_an_event_free_child_from_the_surrounding_html_action() {
            onSubmit: Submitted,\n  \
            children: [\n    \
              html.label { htmlFor: \"draft\", children: \"Draft\" },\n    \
-             html.input { onChange: \\event: html.ChangeEvent -> Changed event.value }\n  \
+             html.input { onChange: \\event: html.ChangeEvent -> Changed event.value },\n    \
+             html.input { onInput: \\event -> Changed event.value }\n  \
            ]\n\
          }\n",
     )
