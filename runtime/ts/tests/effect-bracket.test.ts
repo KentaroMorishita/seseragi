@@ -90,6 +90,36 @@ test("an interrupted bracket releases once with EffectCancelled", async () => {
   await execution.close()
 })
 
+test("interrupting a running release waits for that release", async () => {
+  const execution = createEffectExecution()
+  const started = gate<void>()
+  const finish = gate<void>()
+  const trace: string[] = []
+  const finalizer: Effect<unknown, never, undefined> = async () => {
+    started.resolve()
+    await finish.promise
+    trace.push("released")
+    return undefined
+  }
+  const fiber = await fork(ensuring(finalizer, succeed(1)))(
+    {},
+    execution.context
+  )
+  await started.promise
+  const stopped = Promise.resolve(interrupt(fiber)({}, execution.context)).then(
+    () => {
+      trace.push("interrupted")
+    }
+  )
+  await yieldNow()({}, execution.context)
+  await yieldNow()({}, execution.context)
+  expect(trace).toEqual([])
+  finish.resolve()
+  await stopped
+  expect(trace).toEqual(["released", "interrupted"])
+  await execution.close()
+})
+
 test("a defect reaches release as EffectCancelled and keeps the release defect", async () => {
   const exits: EffectExit<string, number>[] = []
   const work = bracket(

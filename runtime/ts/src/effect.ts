@@ -891,7 +891,6 @@ function guarded<Environment, Failure, Resource, Success>(
         error instanceof TypedFailureSignal
           ? EffectFailed(error.error as Failure)
           : guardedDefect
-      registration.unregister()
       try {
         await runResourceFinalizer(() => releaseOnce(resource))
       } catch (releaseDefect) {
@@ -899,12 +898,19 @@ function guarded<Environment, Failure, Resource, Success>(
         throw exit === guardedDefect
           ? defectWithSuppressed([error, releaseDefect])
           : releaseDefect
+      } finally {
+        registration.unregister()
       }
       throw error
     }
     exit = EffectSucceeded(value)
-    registration.unregister()
-    await runResourceFinalizer(() => releaseOnce(resource))
+    // The release stays registered while it runs, so a cancellation that
+    // closes the scope meanwhile waits for this same release.
+    try {
+      await runResourceFinalizer(() => releaseOnce(resource))
+    } finally {
+      registration.unregister()
+    }
     throwIfCancelled(activeContext)
     return value
   }
