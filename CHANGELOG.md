@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.132] - 2026-12-09
+
+### Fixed
+
+- An unannotated `let` bound to a standard operator reference now generalizes as spec 2.13 requires, as `\left right -> left < right` already did (#1657). `let lt = (<)` used to stop process with the defect `__ssrg$evidence$0.compare is not a function` and native with `unproven dictionary-only method factory` (or `unproven global method factory value` at the top level), because the binding took its `Ord` dictionary before its operands while each call passed it after them. `let add = (+)` and `let eq = (==)` used to be fixed to `Int` by their first use, so `add 1.5 2.0` or `eq "a" "a"` failed with `SES-T0101`. All comparison, equality and arithmetic operators now work at several types in block, function and top-level bindings, in partial application and when passed to a higher-order function. A generalized binding compares only once both operands arrive; an annotated binding such as `let lt: Int -> Int -> Bool = (<)` still runs `compare`'s first stage when given its first operand.
+
 ## [0.62.131] - 2026-12-09
 
 ### Fixed
