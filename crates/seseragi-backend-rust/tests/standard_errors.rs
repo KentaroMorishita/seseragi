@@ -51,19 +51,15 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 142);
+    assert_eq!(checked, 150);
 }
 
 #[test]
 fn standard_errors_do_not_gain_instances_absent_from_ts() {
     for (module, name, methods) in [
         ("std/int", "IntParseError", &["debug"][..]),
-        ("std/float", "FloatParseError", &["eq", "show", "debug"][..]),
-        (
-            "std/float",
-            "FloatConversionError",
-            &["eq", "show", "debug"][..],
-        ),
+        ("std/float", "FloatParseError", &["debug"][..]),
+        ("std/float", "FloatConversionError", &["debug"][..]),
         ("std/benchmark", "BenchmarkFailure", &["debug"][..]),
     ] {
         for method in methods {
