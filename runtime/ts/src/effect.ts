@@ -802,6 +802,161 @@ export function acquireRelease<Environment, Failure, Resource>(
   }
 }
 
+export type EffectSucceeded<Success> = Readonly<{
+  tag: "EffectSucceeded"
+  value: Success
+}>
+
+export type EffectFailed<Failure> = Readonly<{
+  tag: "EffectFailed"
+  value: Failure
+}>
+
+export type EffectCancelled = Readonly<{ tag: "EffectCancelled" }>
+
+/** How the `use` of a `bracket` ended, as its release observes it. */
+export type EffectExit<Failure, Success> =
+  | EffectSucceeded<Success>
+  | EffectFailed<Failure>
+  | EffectCancelled
+
+export function EffectSucceeded<Success>(
+  value: Success
+): EffectSucceeded<Success> {
+  return Object.freeze({ tag: "EffectSucceeded", value })
+}
+
+export function EffectFailed<Failure>(value: Failure): EffectFailed<Failure> {
+  return Object.freeze({ tag: "EffectFailed", value })
+}
+
+export const EffectCancelled: EffectCancelled = /* @__PURE__ */ Object.freeze({
+  tag: "EffectCancelled",
+})
+
+// A defect is not an EffectExit value; only these helpers tell it apart.
+type GuardedExit<Failure, Success> =
+  | EffectExit<Failure, Success>
+  | Readonly<{ tag: "EffectDefect" }>
+
+const guardedDefect: GuardedExit<never, never> = Object.freeze({
+  tag: "EffectDefect",
+})
+
+/**
+ * Acquires without cancellation, registers the release in the current scope
+ * before any checkpoint, and runs it masked exactly once after `use` ends.
+ * Cancellation leaves the release to the scope that observes it; every other
+ * end runs the release here, then repeats how `use` ended.
+ */
+function guarded<Environment, Failure, Resource, Success>(
+  acquire: Effect<Environment, Failure, Resource>,
+  use: (resource: Resource) => Effect<Environment, Failure, Success>,
+  release: (
+    resource: Resource,
+    exit: GuardedExit<Failure, Success>
+  ) => Effect<Environment, never, Unit>
+): Effect<Environment, Failure, Success> {
+  return async (environment, context) => {
+    const activeContext = context ?? createEffectExecution().context
+    throwIfCancelled(activeContext)
+    const scope = resourceScopeOf(activeContext)
+    let exit: GuardedExit<Failure, Success> = EffectCancelled
+    let released: Promise<void> | undefined
+    const releaseOnce = (resource: Resource): Promise<void> => {
+      released ??= (async () => {
+        await release(resource, exit)(environment, maskedContext(scope))
+      })()
+      return released
+    }
+    const { resource, registration } = await withResourceAcquisition(
+      activeContext,
+      async () => {
+        const resource = await acquire(environment, activeContext)
+        const registration = scope.register(() => releaseOnce(resource))
+        await registration.ready
+        return { resource, registration }
+      }
+    )
+    throwIfCancelled(activeContext)
+    let value: Success
+    try {
+      value = await awaitWithCancellation(
+        use(resource)(environment, activeContext),
+        activeContext
+      )
+    } catch (error) {
+      if (isEffectCancellation(error)) throw error
+      exit =
+        error instanceof TypedFailureSignal
+          ? EffectFailed(error.error as Failure)
+          : guardedDefect
+      try {
+        await runResourceFinalizer(() => releaseOnce(resource))
+      } catch (releaseDefect) {
+        // A release defect wins over a typed failure, and follows a defect.
+        throw exit === guardedDefect
+          ? defectWithSuppressed([error, releaseDefect])
+          : releaseDefect
+      } finally {
+        registration.unregister()
+      }
+      throw error
+    }
+    exit = EffectSucceeded(value)
+    // The release stays registered while it runs, so a cancellation that
+    // closes the scope meanwhile waits for this same release.
+    try {
+      await runResourceFinalizer(() => releaseOnce(resource))
+    } finally {
+      registration.unregister()
+    }
+    throwIfCancelled(activeContext)
+    return value
+  }
+}
+
+/**
+ * Runs `release` once after `use` ends in any way, with how it ended. A
+ * defect in `use` reaches the release as `EffectCancelled`.
+ */
+export function bracket<Environment, Failure, Resource, Success>(
+  acquire: Effect<Environment, Failure, Resource>,
+  use: (resource: Resource) => Effect<Environment, Failure, Success>,
+  release: (
+    resource: Resource
+  ) => (exit: EffectExit<Failure, Success>) => Effect<Environment, never, Unit>
+): Effect<Environment, Failure, Success> {
+  return guarded(acquire, use, (resource, exit) =>
+    release(resource)(exit.tag === "EffectDefect" ? EffectCancelled : exit)
+  )
+}
+
+/** Runs `finalizer` after `effect` ends in any way. */
+export function ensuring<Environment, Failure, Success>(
+  finalizer: Effect<Environment, never, Unit>,
+  effect: Effect<Environment, Failure, Success>
+): Effect<Environment, Failure, Success> {
+  return guarded(
+    succeed(unit),
+    () => effect,
+    () => finalizer
+  )
+}
+
+/** Runs `finalizer` only when `effect` is cancelled. */
+export function onCancel<Environment, Failure, Success>(
+  finalizer: Effect<Environment, never, Unit>,
+  effect: Effect<Environment, Failure, Success>
+): Effect<Environment, Failure, Success> {
+  return guarded(
+    succeed(unit),
+    () => effect,
+    (_resource, exit) =>
+      exit.tag === "EffectCancelled" ? finalizer : succeed(unit)
+  )
+}
+
 export function scoped<Environment, Failure, Success>(
   effect: Effect<Environment, Failure, Success>
 ): Effect<Environment, Failure, Success> {

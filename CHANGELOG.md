@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.129] - 2026-12-09
+## [0.62.137] - 2026-12-10
 
 ### Changed
 
@@ -12,6 +12,47 @@
   - `let page = html.main { children: [...] }` with no annotation: the Action comes from the children through `IntoChildren`;
   - a child next to a lambda that reads an event field, such as `\event: html.ChangeEvent -> Changed event.value`;
   - an array of children with one wrong element, such as `[html.h1 {...}, 42]`, which now reports only that element.
+## [0.62.136] - 2026-12-10
+
+### Fixed
+
+- Traits and Html components now follow spec 4 and 13 in five places (#1661).
+  - A constructor inside a tuple or record argument takes its type argument from another element. `Node (Leaf, 1, Leaf)` and `pair (Nothing, Just 3)` used to fail with `SES-T0101` (`expected Int, actual A`) unless the binding was annotated.
+  - A user instance whose head is an anonymous record, a tuple or a function type, directly or through an alias, or paired only with type parameters as in `Tag<{ label: String }, B>`, is rejected with `SES-T0202` (`trait.instance-structural-head`), as spec 4.6 requires. An instance that pairs a named type with a structural argument, or that covers a newtype around a record, is still allowed.
+  - Html children fix a component's `Action`: `html.div { children: buttons }` with `buttons: Array<Html<Msg>>` is an `Html<Msg>` without an expected type. It used to fail with `no IntoChildren instance matches the inferred call arguments`.
+  - A namespace alias may name a trait in `where` and in an instance head, as in `where html.IntoChildren<C, Action>` or `instance domain.Render<Badge>`. Both used to fail with `SES-N0001`. A renamed import such as `IntoChildren as Kids` now selects the same Html children instances. A public function constrained as `where domain.Render<A>` keeps that constraint for callers in other modules, and an instance written as `instance domain.Render<Badge>` is checked against the trait's method contracts like one written through a named import.
+  - Deriving a defined trait outside the derivable set reports `SES-T0201` with the headline `This trait cannot be derived` (`deriving.trait-not-derivable`) and lists the traits `deriving` accepts. It used to report `Name could not be resolved` for a trait that exists. A misspelled trait still reports `SES-N0001`.
+- The spec 13.1 `card` example writes `html.div { children, }`, since `{ children }` is a block under spec 3.7.
+
+## [0.62.135] - 2026-12-10
+
+### Added
+
+- `std/effect` now has `bracket`, `ensuring` and `onCancel`, and the `EffectExit` type with `EffectSucceeded`, `EffectFailed` and `EffectCancelled`, as spec 10.11 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `bracket acquire use release` runs `release` once when `acquire` succeeded, after `use` ends, and passes how `use` ended. It then returns the success, failure or cancellation of `use`.
+  - `ensuring finalizer effect` runs `finalizer` after every end of `effect`; `onCancel finalizer effect` runs it only when `effect` is cancelled.
+  - A defect in `use` reaches `release` as `EffectCancelled`, since `EffectExit` has no defect, and is raised again after the release. Spec 10.11 now states this, and that `onCancel` does not run on a defect.
+
+## [0.62.134] - 2026-12-09
+
+### Fixed
+
+- `RoundingMode`, `IntDivisionError`, `IntPowerError`, `FloatParseError`, `FloatConversionError` and `TestFailure` now have the `Eq` and `Show` that the library surface derives, and `ChildOutputChannel` and `HttpVersion` have `Eq`, `Ord` and `Show`, on TS and native. Comparing or showing these values, or results that hold them such as `int.checkedDivide 0 1`, failed with `SES-T0201`.
+  - `Show` prints the constructor and its payload as the other standard errors do, with strings quoted: `InvalidFloat { offset: 1 }`, `NegativeIntExponent (-2)`, `AssertionFailed { message: "x", expected: Just "1", actual: Nothing }`.
+  - `Eq` compares a record payload by the fields its constructor declares.
+  - `Ord` follows the declaration order: `ChildStdout < ChildStderr`, `HttpVersionUnknown < Http1_0 < Http1_1 < Http2 < Http3`.
+
+## [0.62.132] - 2026-12-09
+
+### Fixed
+
+- An unannotated `let` bound to a standard operator reference now generalizes as spec 2.13 requires, as `\left right -> left < right` already did (#1657). `let lt = (<)` used to stop process with the defect `__ssrg$evidence$0.compare is not a function` and native with `unproven dictionary-only method factory` (or `unproven global method factory value` at the top level), because the binding took its `Ord` dictionary before its operands while each call passed it after them. `let add = (+)` and `let eq = (==)` used to be fixed to `Int` by their first use, so `add 1.5 2.0` or `eq "a" "a"` failed with `SES-T0101`. All comparison, equality and arithmetic operators now work at several types in block, function and top-level bindings, in partial application and when passed to a higher-order function. A generalized binding compares only once both operands arrive; an annotated binding such as `let lt: Int -> Int -> Bool = (<)` still runs `compare`'s first stage when given its first operand.
+
+## [0.62.131] - 2026-12-09
+
+### Fixed
+
+- An instance of a trait imported from another module now carries the parent dictionaries of that trait (#1651), on process and native. The type checker used to look up a trait's parents only among traits declared in the same module, so an instance of an imported child trait had no parent members, and calling a parent method through the child constraint failed at run time with a Defect (`__ssrg$evidence$0.name is not a function` on process, `Rust ABI: missing field` on native). The parents are now read from the imported trait's module interface. An instance whose parent instance is missing is rejected with `SES-T0201` at the instance.
 
 ## [0.62.128] - 2026-12-09
 

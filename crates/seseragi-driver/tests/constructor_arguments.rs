@@ -57,3 +57,15 @@ fn an_earlier_constructor_argument_that_conflicts_with_a_later_argument_is_still
     let source = "fn same<A> expected: A -> actual: A -> Bool where Eq<A> = expected == actual\nfn parse text: String -> Either<String, Int> = Right 1\n\npub effect fn main = do {\n  println (show (same (Right \"text\") (parse \"x\")))\n}\n";
     assert!(!diagnostics(source).is_empty());
 }
+
+#[test]
+fn a_constructor_inside_a_tuple_or_record_argument_takes_its_type_from_another_element() {
+    let source = "type Tree<A> =\n  | Leaf\n  | Node (Tree<A>, A, Tree<A>)\n\nfn pair<A> value: (Maybe<A>, Maybe<A>) -> Int = 0\nfn fields<A> value: { first: Maybe<A>, second: Maybe<A> } -> Int = 0\n\npub effect fn main = do {\n  let tree = Node (Node (Leaf, 1, Leaf), 2, Leaf)\n  println (show (pair (Nothing, Just 3)))\n  println (show (fields { first: Nothing, second: Just 3 }))\n  println (show (match tree { Leaf -> 0\n Node (_, value, _) -> value }))\n}\n";
+    assert_eq!(diagnostics(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_tuple_argument_whose_elements_disagree_is_still_refused() {
+    let source = "type Tree<A> =\n  | Leaf\n  | Node (Tree<A>, A, Tree<A>)\n\npub effect fn main = do {\n  let tree = Node (Leaf, 1, Node (Leaf, \"x\", Leaf))\n  println \"unreachable\"\n}\n";
+    assert!(!diagnostics(source).is_empty());
+}

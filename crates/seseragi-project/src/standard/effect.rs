@@ -32,6 +32,9 @@ pub(super) fn effect_interface() -> ModuleInterface {
     let fiber_exit = |failure: InterfaceType, success: InterfaceType| {
         named_with("FiberExit", vec![failure, success])
     };
+    let effect_exit = |failure: InterfaceType, success: InterfaceType| {
+        named_with("EffectExit", vec![failure, success])
+    };
     let mut exports = vec![
         opaque_adt_type_export(module, "LoopControl", []),
         constructor_export(module, "LoopControl", "Continue", [], None),
@@ -216,6 +219,59 @@ pub(super) fn effect_interface() -> ModuleInterface {
                     vec![named("A")],
                     effect(named("R"), named("Never"), named("Unit")),
                 ),
+            ],
+            source(named("A")),
+        ),
+        opaque_adt_type_export(module, "EffectExit", ["E", "A"]),
+        constructor_export(
+            module,
+            "EffectExit",
+            "EffectSucceeded",
+            ["E", "A"],
+            Some(named("A")),
+        ),
+        constructor_export(
+            module,
+            "EffectExit",
+            "EffectFailed",
+            ["E", "A"],
+            Some(named("E")),
+        ),
+        constructor_export(module, "EffectExit", "EffectCancelled", ["E", "A"], None),
+        effect_function_export(
+            module,
+            "bracket",
+            ["R", "E", "A", "B"],
+            Vec::new(),
+            vec![
+                source(named("A")),
+                function_type(vec![named("A")], source(named("B"))),
+                function_type(
+                    vec![named("A"), effect_exit(named("E"), named("B"))],
+                    effect(named("R"), named("Never"), named("Unit")),
+                ),
+            ],
+            source(named("B")),
+        ),
+        effect_function_export(
+            module,
+            "ensuring",
+            ["R", "E", "A"],
+            Vec::new(),
+            vec![
+                effect(named("R"), named("Never"), named("Unit")),
+                source(named("A")),
+            ],
+            source(named("A")),
+        ),
+        effect_function_export(
+            module,
+            "onCancel",
+            ["R", "E", "A"],
+            Vec::new(),
+            vec![
+                effect(named("R"), named("Never"), named("Unit")),
+                source(named("A")),
             ],
             source(named("A")),
         ),

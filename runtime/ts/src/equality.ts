@@ -165,6 +165,84 @@ export const httpErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
   HttpResponseBodyLimitExceeded: ["limitBytes"],
 })
 
+/** Standard `Eq<RoundingMode>` dictionary. */
+export const roundingModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<IntDivisionError>` dictionary. */
+export const intDivisionErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<IntPowerError>` dictionary. */
+export const intPowerErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<FloatParseError>` dictionary. */
+export const floatParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidFloat: ["offset"],
+})
+
+/** Standard `Eq<FloatConversionError>` dictionary. */
+export const floatConversionErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<ChildOutputChannel>` dictionary. */
+export const childOutputChannelEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<HttpVersion>` dictionary. */
+export const httpVersionEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+type AssertionFields = Readonly<{
+  message: string
+  expected: Maybe<string>
+  actual: Maybe<string>
+}>
+
+/** Standard `Eq<TestFailure>` dictionary. */
+export const testFailureEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      if (a.tag !== "AssertionFailed") return a.value === b.value
+      const x = a.value as AssertionFields
+      const y = b.value as AssertionFields
+      const text = maybeEq(stringEq)
+      return (
+        x.message === y.message &&
+        text.eq(x.expected)(y.expected) &&
+        text.eq(x.actual)(y.actual)
+      )
+    },
+})
+
+// Ord of an enumeration: constructors compare in their declaration order.
+const declarationOrd = (tags: readonly string[]): Ord<unknown> & Eq<unknown> =>
+  Object.freeze({
+    ...plainErrorEq({}),
+    compare: (left: unknown) => (right: unknown) => {
+      const a = tags.indexOf((left as PlainErrorValue).tag)
+      const b = tags.indexOf((right as PlainErrorValue).tag)
+      return a < b ? Less : a > b ? Greater : Equal
+    },
+  })
+
+/** Standard `Ord<ChildOutputChannel>` dictionary. */
+export const childOutputChannelOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd(["ChildStdout", "ChildStderr"])
+
+/** Standard `Ord<HttpVersion>` dictionary. */
+export const httpVersionOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "HttpVersionUnknown",
+    "Http1_0",
+    "Http1_1",
+    "Http2",
+    "Http3",
+  ])
+
 const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
   "seseragi.runtime.ord.le"
 )

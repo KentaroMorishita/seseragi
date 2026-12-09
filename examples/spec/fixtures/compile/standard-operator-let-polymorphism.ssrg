@@ -1,0 +1,41 @@
+// An unannotated let that names a standard operator generalizes like
+// `\left right -> left < right`, so one binding works at several types.
+type Size deriving Eq, Ord = | Small | Large
+
+let lessThan = (<)
+let plus = (+)
+let same = (==)
+let differs = (!=)
+let atMost = (<=)
+let greater = (>)
+let atLeast = (>=)
+let minus = (-)
+let times = (*)
+let divide = (/)
+let remainder = (%)
+let grouped = ((<))
+let nested = \x -> (<) x
+
+fn pick compare: (Int -> Int -> Bool) -> Bool = compare 1 2
+
+fn block -> Bool = {
+  let equal = (==)
+  equal 1 1 && equal "x" "y"
+}
+
+pub effect fn main = do {
+  println (show [lessThan 1 2, lessThan "b" "a", lessThan Small Large])
+  println (show [atMost 2 2, greater 3 1, atLeast "a" "b"])
+  println (show [same 1 1, same 'x' 'y', differs "a" "a"])
+  println (show (plus 1 2))
+  println (plus "a" "b")
+  println (show [minus 5 2, times 3 4, divide 9 2, remainder 9 4])
+  println (show [minus 5.5 0.5, times 1.5 2.0])
+  println (show (pick lessThan))
+  println (show (block ()))
+  println (show [grouped 1 2, grouped "b" "a", nested 1 2, nested 'b' 'a'])
+  let below = (<)
+  let belowThree = below 3
+  println (show [belowThree 1, below 'b' 'a'])
+  println (show (map (below 0) [1, -1]))
+}

@@ -32,6 +32,7 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
     let task = |a| effect(row.clone(), primitive("Never"), a);
     let fiber = || named("std/effect::Fiber", vec![e.clone(), a.clone()]);
     let exit = || named("std/effect::FiberExit", vec![e.clone(), a.clone()]);
+    let effect_exit = || named("std/effect::EffectExit", vec![e.clone(), a.clone()]);
     let deferred = || named("std/deferred::Deferred", vec![e.clone(), a.clone()]);
     let either = || named("std/prelude::Either", vec![e.clone(), a.clone()]);
     let maybe = |a| named("std/prelude::Maybe", vec![a]);
@@ -46,6 +47,9 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType)> {
         "std/effect::FiberSucceeded" => (vec![a.clone()], exit()),
         "std/effect::FiberFailed" => (vec![e.clone()], exit()),
         "std/effect::FiberCancelled" => (vec![], exit()),
+        "std/effect::EffectSucceeded" => (vec![a.clone()], effect_exit()),
+        "std/effect::EffectFailed" => (vec![e.clone()], effect_exit()),
+        "std/effect::EffectCancelled" => (vec![], effect_exit()),
         "std/effect::fork" => (
             vec![effect(variable("R"), e.clone(), a.clone())],
             effect(variable("R"), primitive("Never"), fiber()),
@@ -191,6 +195,9 @@ impl Backend<'_> {
                 | "std/effect::FiberSucceeded"
                 | "std/effect::FiberFailed"
                 | "std/effect::FiberCancelled"
+                | "std/effect::EffectSucceeded"
+                | "std/effect::EffectFailed"
+                | "std/effect::EffectCancelled"
         );
         if !constructor {
             self.capabilities.insert("effect-sync".into());

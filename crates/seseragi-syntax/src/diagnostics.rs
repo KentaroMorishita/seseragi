@@ -155,6 +155,10 @@ impl Diagnostic {
             "trait.instance-orphan" => {
                 "The instance module does not own the trait or a head type".to_owned()
             }
+            "deriving.trait-not-derivable" => "This trait cannot be derived".to_owned(),
+            "trait.instance-structural-head" => {
+                "Only the compiler provides instances for records, tuples and functions".to_owned()
+            }
             "trait.instance-head-unresolved" => {
                 "The expanded instance head cannot preserve its type parameters".to_owned()
             }

@@ -325,6 +325,38 @@ fn native_standard_error_text(
             }
             _ => tag.into(),
         },
+        "std/number::RoundingMode"
+        | "std/int::IntDivisionError"
+        | "std/float::FloatConversionError"
+        | "std/child-process::ChildOutputChannel"
+        | "std/http::HttpVersion" => tag.into(),
+        "std/int::IntPowerError" => match tag {
+            "NegativeIntExponent" => format!("{tag} {}", native_error_payload(payload, false)),
+            _ => tag.into(),
+        },
+        "std/float::FloatParseError" => match tag {
+            "InvalidFloat" => native_error_record(tag, &payload, &[("offset", false)]),
+            _ => tag.into(),
+        },
+        "std/test::TestFailure" => match tag {
+            "AssertionFailed" => {
+                let maybe = |value: V| {
+                    if value.tagged("std/prelude::Just") {
+                        format!("Just {}", native_json_string(native_text(&value.payload())))
+                    } else {
+                        "Nothing".to_owned()
+                    }
+                };
+                format!(
+                    "{tag} {{ message: {}, expected: {}, actual: {} }}",
+                    native_json_string(native_text(&payload.field("message"))),
+                    maybe(payload.field("expected")),
+                    maybe(payload.field("actual"))
+                )
+            }
+            "ExpectedTypedFailure" => tag.into(),
+            _ => format!("{tag} {}", native_json_string(native_text(&payload))),
+        },
         "std/web/html::HtmlBuildError" => format!("{tag} {}", native_error_payload(payload, debug)),
         "std/web/dom::DomError" => match tag {
             "DomTargetAlreadyMounted" | "DomTargetRemoved" => tag.into(),
@@ -439,6 +471,46 @@ fn native_standard_error_declared_equal(left: &V, right: &V, declared: &V) -> bo
             _ => false,
         }
     })
+}
+
+// Ord of a standard enumeration: constructors compare in declaration order.
+pub fn native_standard_declaration_ord_dictionary(tags: &[&'static str]) -> V {
+    fn index(order: &V, value: &V) -> usize {
+        let (V::Array(order), V::Adt(value)) = (order, value) else {
+            panic!("Rust ABI: expected a standard enumeration")
+        };
+        order
+            .get()
+            .iter()
+            .position(|tag| native_text(tag) == value.get().0)
+            .expect("Rust ABI: expected a declared constructor")
+    }
+    let order = V::Array(Shared::new(tags.iter().map(|tag| V::text(tag)).collect()));
+    V::dict(vec![
+        (
+            "eq",
+            V::fun(vec![order.clone()], |c, left| {
+                V::fun(vec![c[0].clone(), left], |c, right| {
+                    V::Bool(index(&c[0], &c[1]) == index(&c[0], &right))
+                })
+            }),
+        ),
+        (
+            "compare",
+            V::fun(vec![order], |c, left| {
+                V::fun(vec![c[0].clone(), left], |c, right| {
+                    V::adt(
+                        match index(&c[0], &c[1]).cmp(&index(&c[0], &right)) {
+                            std::cmp::Ordering::Less => "std/prelude::Less",
+                            std::cmp::Ordering::Equal => "std/prelude::Equal",
+                            std::cmp::Ordering::Greater => "std/prelude::Greater",
+                        },
+                        V::Unit,
+                    )
+                })
+            }),
+        ),
+    ])
 }
 
 pub fn native_standard_error_dictionary(
