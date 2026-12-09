@@ -1148,7 +1148,7 @@ pub(crate) fn type_known_application_with_explicit(
             .get(index)
             .cloned()
             .filter(|expected| {
-                waits_for_expected_type(argument_nodes[index], context)
+                retypes_against_expected(argument_nodes[index], context)
                     && !is_unresolved_parameter_expectation(
                         &expected.type_ref,
                         &signature.type_parameters,
@@ -1164,7 +1164,7 @@ pub(crate) fn type_known_application_with_explicit(
         let Some((index, expected)) = retype_mismatched.or_else(|| {
             (0..argument_nodes.len())
                 .filter(|other| *other != index)
-                .filter(|other| waits_for_expected_type(argument_nodes[*other], context))
+                .filter(|other| retypes_against_expected(argument_nodes[*other], context))
                 .find_map(|other| {
                     let others = semantic_arguments
                         .iter()
@@ -1789,6 +1789,34 @@ fn refine_collection_parameters(
             &mut substitutions,
         );
     }
+    // Html children already fix the event type: `html.div { children }` with
+    // `children: Array<Html<Msg>>` builds an `Html<Msg>`. Only the Html,
+    // Array and List instances name the Action, so String and Unit children
+    // leave it open.
+    for (constraint, identity) in application
+        .constraints
+        .iter()
+        .zip(&application.constraint_identities)
+    {
+        if identity.as_deref() != Some("std/web/html::trait(IntoChildren)") {
+            continue;
+        }
+        let [children, action] = constraint.arguments.as_slice() else {
+            continue;
+        };
+        let Some(actual) = html_children_action(children) else {
+            continue;
+        };
+        if contains_type_parameter(actual, &signature.type_parameters) {
+            continue;
+        }
+        infer_type_parameters(
+            action,
+            actual,
+            &signature.type_parameters,
+            &mut substitutions,
+        );
+    }
     if substitutions.is_empty() {
         return;
     }
@@ -1820,6 +1848,43 @@ fn refine_collection_parameters(
     application
         .resolved_type_parameters
         .extend(substitutions.into_keys());
+}
+
+/// The Action of `Html<Action>`, `Array<Html<Action>>` or
+/// `List<Html<Action>>` children.
+fn html_children_action(children: &TypedType) -> Option<&TypedType> {
+    fn html_action(value: &TypedType) -> Option<&TypedType> {
+        match value {
+            TypedType::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            } if canonical == "std/web/html::Html" => match arguments.as_slice() {
+                [action] => Some(action),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    match children {
+        TypedType::Named { name, arguments } if name == "Array" || name == "List" => {
+            match arguments.as_slice() {
+                [element] => html_action(element),
+                _ => None,
+            }
+        }
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } if canonical == "std/prelude::Array" || canonical == "std/prelude::List" => {
+            match arguments.as_slice() {
+                [element] => html_action(element),
+                _ => None,
+            }
+        }
+        _ => html_action(children),
+    }
 }
 
 fn instantiate_explicit_signature(
@@ -1926,6 +1991,23 @@ fn waits_for_expected_type(expression: &SurfaceExpr, context: &PureExpressionCon
         && context
             .target(head.span())
             .is_some_and(|target| context.semantic_types().constructor(target).is_some())
+}
+
+/// An argument that a retype against the whole call's parameter can fix: a
+/// constructor application, or a tuple or record literal holding one, as the
+/// `Leaf` in `Node (Leaf, 1, Leaf)` whose type argument only the later `1`
+/// decides.
+fn retypes_against_expected(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => retypes_against_expected(value, context),
+        SurfaceExpr::Tuple { elements, .. } => elements
+            .iter()
+            .any(|element| retypes_against_expected(element, context)),
+        SurfaceExpr::Record { items, .. } => items
+            .iter()
+            .any(|item| retypes_against_expected(item.value(), context)),
+        _ => waits_for_expected_type(expression, context),
+    }
 }
 
 fn requires_callable_context(

@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.136] - 2026-12-10
+## [0.62.137] - 2026-12-10
 
 ### Added
 
@@ -12,6 +12,18 @@
 ### Fixed
 
 - `std/stream`'s `mapError` now maps a failure to open the source as well as a failure to pull from it, on TS and native. A stream whose source fails while opening, such as a file stream that cannot open its file, used to report the unmapped error despite its declared failure type.
+
+## [0.62.136] - 2026-12-10
+
+### Fixed
+
+- Traits and Html components now follow spec 4 and 13 in five places (#1661).
+  - A constructor inside a tuple or record argument takes its type argument from another element. `Node (Leaf, 1, Leaf)` and `pair (Nothing, Just 3)` used to fail with `SES-T0101` (`expected Int, actual A`) unless the binding was annotated.
+  - A user instance whose head is an anonymous record, a tuple or a function type, directly or through an alias, or paired only with type parameters as in `Tag<{ label: String }, B>`, is rejected with `SES-T0202` (`trait.instance-structural-head`), as spec 4.6 requires. An instance that pairs a named type with a structural argument, or that covers a newtype around a record, is still allowed.
+  - Html children fix a component's `Action`: `html.div { children: buttons }` with `buttons: Array<Html<Msg>>` is an `Html<Msg>` without an expected type. It used to fail with `no IntoChildren instance matches the inferred call arguments`.
+  - A namespace alias may name a trait in `where` and in an instance head, as in `where html.IntoChildren<C, Action>` or `instance domain.Render<Badge>`. Both used to fail with `SES-N0001`. A renamed import such as `IntoChildren as Kids` now selects the same Html children instances. A public function constrained as `where domain.Render<A>` keeps that constraint for callers in other modules, and an instance written as `instance domain.Render<Badge>` is checked against the trait's method contracts like one written through a named import.
+  - Deriving a defined trait outside the derivable set reports `SES-T0201` with the headline `This trait cannot be derived` (`deriving.trait-not-derivable`) and lists the traits `deriving` accepts. It used to report `Name could not be resolved` for a trait that exists. A misspelled trait still reports `SES-N0001`.
+- The spec 13.1 `card` example writes `html.div { children, }`, since `{ children }` is a block under spec 3.7.
 
 ## [0.62.135] - 2026-12-10
 
