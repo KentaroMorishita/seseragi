@@ -11,6 +11,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         if !owner.contains("Error")
             && !owner.ends_with("::QueueClosed")
             && !owner.ends_with("::BenchmarkFailure")
+            && owner != "std/json::JsonPathSegment"
         {
             continue;
         }
@@ -51,7 +52,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 152);
+    assert_eq!(checked, 162);
 }
 
 #[test]

@@ -97,16 +97,6 @@ const STRUCTURAL_INSTANCES: &[StandardInstanceAuditSpec] = &[
 // The library surface (10.x) derives these, but the standard library does not
 // implement them yet.
 const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
-    audit_spec("Eq", "JsonPathSegment", "10.9", Some(1627)),
-    audit_spec("Show", "JsonPathSegment", "10.9", Some(1627)),
-    audit_spec("Eq", "DecodeErrorKind", "10.9", Some(1627)),
-    audit_spec("Show", "DecodeErrorKind", "10.9", Some(1627)),
-    audit_spec("Eq", "DecodeError", "10.9", Some(1627)),
-    audit_spec("Show", "DecodeError", "10.9", Some(1627)),
-    audit_spec("Eq", "JsonParseError", "10.9", Some(1627)),
-    audit_spec("Show", "JsonParseError", "10.9", Some(1627)),
-    audit_spec("Eq", "JsonReadError", "10.9", Some(1627)),
-    audit_spec("Show", "JsonReadError", "10.9", Some(1627)),
     audit_spec("Eq", "LocalResolution", "10.10", Some(1627)),
     audit_spec("Show", "LocalResolution", "10.10", Some(1627)),
     audit_spec("Eq", "RandomRangeError", "10.10", Some(1627)),
@@ -626,7 +616,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 347);
+        assert_eq!(surface.instances.len(), 357);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -681,7 +671,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 347 + 44 + 12);
+        assert_eq!(implemented.len(), 357 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()

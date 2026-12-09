@@ -2565,6 +2565,86 @@
       "identity": "Show<std/test::TestFailure>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "JsonPathSegment",
+      "typeConstructorCanonical": "std/json::JsonPathSegment",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::JsonPathSegment>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "JsonPathSegment",
+      "typeConstructorCanonical": "std/json::JsonPathSegment",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::JsonPathSegment>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DecodeErrorKind",
+      "typeConstructorCanonical": "std/json::DecodeErrorKind",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::DecodeErrorKind>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DecodeErrorKind",
+      "typeConstructorCanonical": "std/json::DecodeErrorKind",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::DecodeErrorKind>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DecodeError",
+      "typeConstructorCanonical": "std/json::DecodeError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::DecodeError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DecodeError",
+      "typeConstructorCanonical": "std/json::DecodeError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::DecodeError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "JsonParseError",
+      "typeConstructorCanonical": "std/json::JsonParseError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::JsonParseError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "JsonParseError",
+      "typeConstructorCanonical": "std/json::JsonParseError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::JsonParseError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "JsonReadError",
+      "typeConstructorCanonical": "std/json::JsonReadError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::JsonReadError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "JsonReadError",
+      "typeConstructorCanonical": "std/json::JsonReadError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::JsonReadError>"
+    },
+    {
       "trait": "Debug",
       "traitCanonical": "std/prelude::Debug",
       "typeConstructor": "Int",
@@ -5964,18 +6044,18 @@
       {
         "trait": "Eq",
         "head": "DecodeError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::DecodeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "DecodeErrorKind",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::DecodeErrorKind>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6187,26 +6267,26 @@
       {
         "trait": "Eq",
         "head": "JsonParseError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::JsonParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "JsonPathSegment",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::JsonPathSegment>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "JsonReadError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::JsonReadError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -7815,18 +7895,18 @@
       {
         "trait": "Show",
         "head": "DecodeError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::DecodeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "DecodeErrorKind",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::DecodeErrorKind>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8071,26 +8151,26 @@
       {
         "trait": "Show",
         "head": "JsonParseError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::JsonParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "JsonPathSegment",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::JsonPathSegment>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "JsonReadError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::JsonReadError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",

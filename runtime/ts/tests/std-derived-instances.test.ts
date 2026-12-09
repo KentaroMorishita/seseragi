@@ -1,14 +1,19 @@
 import { describe, expect, test } from "bun:test"
 import {
   childOutputChannelOrd,
+  decodeErrorEq,
   floatParseErrorEq,
   httpVersionOrd,
+  jsonParseErrorEq,
+  jsonReadErrorEq,
   testFailureEq,
 } from "../src/equality"
 import {
+  decodeErrorShow,
   floatParseErrorShow,
   httpVersionShow,
   intPowerErrorShow,
+  jsonReadErrorShow,
   roundingModeShow,
   testFailureShow,
 } from "../src/show"
@@ -58,5 +63,60 @@ describe("derived standard instances", () => {
       httpVersionOrd.compare({ tag: "Http3" })({ tag: "Http1_0" }).tag
     ).toBe("Greater")
     expect(httpVersionOrd.eq({ tag: "Http2" })({ tag: "Http2" })).toBe(true)
+  })
+})
+
+describe("std/json error instances", () => {
+  const path = [
+    { tag: "JsonField", value: "items" },
+    { tag: "JsonIndex", value: -1 },
+  ] as const
+  const decode = (index: number) => ({
+    path: [{ tag: "JsonIndex", value: index }],
+    kind: { tag: "ExpectedJsonType", value: "number" },
+  })
+
+  test("show nested paths and payloads", () => {
+    expect(
+      decodeErrorShow.show({
+        path,
+        kind: { tag: "UnknownJsonTag", value: 'a "b"' },
+      })
+    ).toBe(
+      'DecodeError { path: [JsonField "items", JsonIndex (-1)], kind: UnknownJsonTag "a \\"b\\"" }'
+    )
+    expect(
+      jsonReadErrorShow.show({
+        tag: "JsonSyntaxFailure",
+        value: {
+          tag: "DuplicateJsonField",
+          value: { path: [], field: "a" },
+        },
+      })
+    ).toBe('JsonSyntaxFailure (DuplicateJsonField { path: [], field: "a" })')
+    expect(
+      jsonReadErrorShow.show({ tag: "JsonDecodeFailure", value: decode(0) })
+    ).toBe(
+      'JsonDecodeFailure DecodeError { path: [JsonIndex 0], kind: ExpectedJsonType "number" }'
+    )
+  })
+
+  test("compare paths element by element and only declared fields", () => {
+    expect(decodeErrorEq.eq(decode(0))(decode(0))).toBe(true)
+    expect(decodeErrorEq.eq(decode(0))(decode(1))).toBe(false)
+    const syntax = (extra: object) => ({
+      tag: "JsonSyntaxFailure",
+      value: {
+        tag: "InvalidJsonSyntax",
+        value: { offset: 3, message: "m", ...extra },
+      },
+    })
+    expect(jsonReadErrorEq.eq(syntax({ extra: 9 }))(syntax({}))).toBe(true)
+    expect(
+      jsonParseErrorEq.eq({
+        tag: "DuplicateJsonField",
+        value: { path, field: "a" },
+      })({ tag: "DuplicateJsonField", value: { path: [...path], field: "a" } })
+    ).toBe(true)
   })
 })

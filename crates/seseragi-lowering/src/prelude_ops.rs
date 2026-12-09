@@ -1785,6 +1785,46 @@ const RUNTIME_PRELUDE_DICTIONARIES: &[RuntimePreludeDictionary] = &[
         export_name: "testFailureEq",
         source_map_name: "testFailureEq",
     },
+    RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/json::JsonPathSegment>",
+        runtime_feature: "json.path-segment.eq",
+        local_name: "_ssrg_jsonPathSegmentEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "jsonPathSegmentEq",
+        source_map_name: "jsonPathSegmentEq",
+    },
+    RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/json::DecodeErrorKind>",
+        runtime_feature: "json.decode-error-kind.eq",
+        local_name: "_ssrg_decodeErrorKindEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "decodeErrorKindEq",
+        source_map_name: "decodeErrorKindEq",
+    },
+    RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/json::DecodeError>",
+        runtime_feature: "json.decode-error.eq",
+        local_name: "_ssrg_decodeErrorEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "decodeErrorEq",
+        source_map_name: "decodeErrorEq",
+    },
+    RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/json::JsonParseError>",
+        runtime_feature: "json.parse-error.eq",
+        local_name: "_ssrg_jsonParseErrorEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "jsonParseErrorEq",
+        source_map_name: "jsonParseErrorEq",
+    },
+    RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/json::JsonReadError>",
+        runtime_feature: "json.read-error.eq",
+        local_name: "_ssrg_jsonReadErrorEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "jsonReadErrorEq",
+        source_map_name: "jsonReadErrorEq",
+    },
 ];
 
 pub(crate) fn runtime_prelude_dictionary_for_feature(

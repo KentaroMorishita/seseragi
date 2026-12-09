@@ -762,6 +762,11 @@
     {"id":"http-client.version.eq","kind":"runtime-binding","typescript":"Eq<HttpVersion> dictionary","boundary":"derived structural Eq<HttpVersion>","instanceIdentity":"Eq<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionEq"}},
     {"id":"http-client.version.ord","kind":"runtime-binding","typescript":"Ord<HttpVersion> dictionary","boundary":"derived structural Ord<HttpVersion>","instanceIdentity":"Ord<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionOrd"}},
     {"id":"test.failure.eq","kind":"runtime-binding","typescript":"Eq<TestFailure> dictionary","boundary":"derived structural Eq<TestFailure>","instanceIdentity":"Eq<std/test::TestFailure>","import":{"module":"@seseragi/runtime/equality","export":"testFailureEq"}},
+    {"id":"json.path-segment.eq","kind":"runtime-binding","typescript":"Eq<JsonPathSegment> dictionary","boundary":"derived structural Eq<JsonPathSegment>","instanceIdentity":"Eq<std/json::JsonPathSegment>","import":{"module":"@seseragi/runtime/equality","export":"jsonPathSegmentEq"}},
+    {"id":"json.decode-error-kind.eq","kind":"runtime-binding","typescript":"Eq<DecodeErrorKind> dictionary","boundary":"derived structural Eq<DecodeErrorKind>","instanceIdentity":"Eq<std/json::DecodeErrorKind>","import":{"module":"@seseragi/runtime/equality","export":"decodeErrorKindEq"}},
+    {"id":"json.decode-error.eq","kind":"runtime-binding","typescript":"Eq<DecodeError> dictionary","boundary":"derived structural Eq<DecodeError>","instanceIdentity":"Eq<std/json::DecodeError>","import":{"module":"@seseragi/runtime/equality","export":"decodeErrorEq"}},
+    {"id":"json.parse-error.eq","kind":"runtime-binding","typescript":"Eq<JsonParseError> dictionary","boundary":"derived structural Eq<JsonParseError>","instanceIdentity":"Eq<std/json::JsonParseError>","import":{"module":"@seseragi/runtime/equality","export":"jsonParseErrorEq"}},
+    {"id":"json.read-error.eq","kind":"runtime-binding","typescript":"Eq<JsonReadError> dictionary","boundary":"derived structural Eq<JsonReadError>","instanceIdentity":"Eq<std/json::JsonReadError>","import":{"module":"@seseragi/runtime/equality","export":"jsonReadErrorEq"}},
     {"id":"core.string.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"Unicode scalar total order","import":{"module":"@seseragi/runtime/equality","export":"stringOrd"}},
     {"id":"core.unit.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"unique value compares Equal","import":{"module":"@seseragi/runtime/equality","export":"unitOrd"}},
     {
@@ -6707,6 +6712,56 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "testFailureShow"
+      }
+    },
+    {
+      "id": "json.path-segment.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonPathSegment>",
+      "boundary": "canonical JsonPathSegment rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonPathSegmentShow"
+      }
+    },
+    {
+      "id": "json.decode-error-kind.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DecodeErrorKind>",
+      "boundary": "canonical DecodeErrorKind rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "decodeErrorKindShow"
+      }
+    },
+    {
+      "id": "json.decode-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DecodeError>",
+      "boundary": "canonical DecodeError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "decodeErrorShow"
+      }
+    },
+    {
+      "id": "json.parse-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonParseError>",
+      "boundary": "canonical JsonParseError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonParseErrorShow"
+      }
+    },
+    {
+      "id": "json.read-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonReadError>",
+      "boundary": "canonical JsonReadError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonReadErrorShow"
       }
     },
     {

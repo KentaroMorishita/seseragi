@@ -28,7 +28,11 @@ fn standard_derived_instances_match_bun_node_and_native() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    for name in ["std-error-equality", "std-derived-instances"] {
+    for name in [
+        "std-error-equality",
+        "std-derived-instances",
+        "std-json-instances",
+    ] {
         let input = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
         let expected = fs::read(input.with_extension("stdout")).unwrap();
         let directory = &scratch.0.join(name);

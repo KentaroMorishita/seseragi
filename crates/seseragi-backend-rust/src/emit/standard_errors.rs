@@ -112,6 +112,11 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
         ],
     ),
     ("std/test::TestFailure", &["Eq", "Show"], &[]),
+    ("std/json::JsonPathSegment", &["Eq", "Show"], &[]),
+    ("std/json::DecodeErrorKind", &["Eq", "Show"], &[]),
+    ("std/json::DecodeError", &["Eq", "Show"], &[]),
+    ("std/json::JsonParseError", &["Eq", "Show"], &[]),
+    ("std/json::JsonReadError", &["Eq", "Show"], &[]),
 ];
 pub(super) fn constructor_slots(name: &str) -> Option<Vec<u32>> {
     if name == "std/web/dom::DomRuntimeError" {
@@ -445,6 +450,12 @@ impl Backend<'_> {
         }
         if class == "Ord" {
             return Ok(Some("native_unicode_category_ord_dictionary()".into()));
+        }
+        if class == "Eq" && name.starts_with("std/json::") {
+            return Ok(Some(format!(
+                "native_json_error_eq_dictionary({})",
+                quoted(name)
+            )));
         }
         if class == "Eq" {
             return Ok(Some(format!(

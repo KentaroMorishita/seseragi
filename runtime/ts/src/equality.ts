@@ -226,6 +226,85 @@ export const testFailureEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
     },
 })
 
+/** Standard `Eq<JsonPathSegment>` dictionary. */
+export const jsonPathSegmentEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<DecodeErrorKind>` dictionary. */
+export const decodeErrorKindEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+type JsonPath = readonly PlainErrorValue[]
+
+const jsonPathEqual = (left: JsonPath, right: JsonPath): boolean =>
+  left.length === right.length &&
+  left.every((segment, index) => jsonPathSegmentEq.eq(segment)(right[index]))
+
+type DecodeErrorFields = Readonly<{
+  path: JsonPath
+  kind: PlainErrorValue
+}>
+
+const decodeErrorEqual = (
+  left: DecodeErrorFields,
+  right: DecodeErrorFields
+): boolean =>
+  jsonPathEqual(left.path, right.path) &&
+  decodeErrorKindEq.eq(left.kind)(right.kind)
+
+/** Standard `Eq<DecodeError>` dictionary. It compares the declared fields. */
+export const decodeErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean =>
+      decodeErrorEqual(left as DecodeErrorFields, right as DecodeErrorFields),
+})
+
+type JsonParseErrorFields = Readonly<{
+  offset: number
+  message: string
+  path: JsonPath
+  field: string
+}>
+
+const jsonParseErrorEqual = (
+  left: PlainErrorValue,
+  right: PlainErrorValue
+): boolean => {
+  if (left.tag !== right.tag) return false
+  const x = left.value as JsonParseErrorFields
+  const y = right.value as JsonParseErrorFields
+  return left.tag === "InvalidJsonSyntax"
+    ? x.offset === y.offset && x.message === y.message
+    : jsonPathEqual(x.path, y.path) && x.field === y.field
+}
+
+/** Standard `Eq<JsonParseError>` dictionary. */
+export const jsonParseErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean =>
+      jsonParseErrorEqual(left as PlainErrorValue, right as PlainErrorValue),
+})
+
+/** Standard `Eq<JsonReadError>` dictionary. */
+export const jsonReadErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      return a.tag === "JsonSyntaxFailure"
+        ? jsonParseErrorEqual(
+            a.value as PlainErrorValue,
+            b.value as PlainErrorValue
+          )
+        : decodeErrorEqual(
+            a.value as DecodeErrorFields,
+            b.value as DecodeErrorFields
+          )
+    },
+})
+
 // Ord of an enumeration: constructors compare in their declaration order.
 const declarationOrd = (tags: readonly string[]): Ord<unknown> & Eq<unknown> =>
   Object.freeze({
