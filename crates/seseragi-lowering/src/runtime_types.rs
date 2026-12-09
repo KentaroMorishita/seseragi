@@ -1166,6 +1166,12 @@ const RUNTIME_TYPE_IMPORTS: &[RuntimeTypeImport] = &[
         export_name: "FiberExit",
     },
     RuntimeTypeImport {
+        canonical: "std/effect::EffectExit",
+        runtime_feature: "effect.resource.exit-type",
+        module: "@seseragi/runtime/effect",
+        export_name: "EffectExit",
+    },
+    RuntimeTypeImport {
         canonical: "std/effect::LoopControl",
         runtime_feature: "effect.iterable.control-type",
         module: "@seseragi/runtime/effect",

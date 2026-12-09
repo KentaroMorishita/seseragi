@@ -4848,6 +4848,69 @@
       }
     },
     {
+      "id": "effect.resource.bracket",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "atomic acquire, then a masked release that observes how use ended",
+      "import": { "module": "@seseragi/runtime/effect", "export": "bracket" }
+    },
+    {
+      "id": "effect.resource.ensuring",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "masked finalizer after every Effect exit",
+      "import": { "module": "@seseragi/runtime/effect", "export": "ensuring" }
+    },
+    {
+      "id": "effect.resource.on-cancel",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "masked finalizer after cancellation only",
+      "import": { "module": "@seseragi/runtime/effect", "export": "onCancel" }
+    },
+    {
+      "id": "effect.resource.exit-type",
+      "kind": "value-representation",
+      "typescript": "type EffectExit<E, A>",
+      "boundary": "tagged success, typed failure, or cancellation of a bracket use",
+      "typeIdentity": "std/effect::EffectExit",
+      "typeImport": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectExit"
+      },
+      "import": null
+    },
+    {
+      "id": "effect.resource.exit.succeeded",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "EffectSucceeded tagged result constructor",
+      "import": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectSucceeded"
+      }
+    },
+    {
+      "id": "effect.resource.exit.failed",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "EffectFailed tagged result constructor",
+      "import": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectFailed"
+      }
+    },
+    {
+      "id": "effect.resource.exit.cancelled",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical EffectCancelled result value",
+      "import": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectCancelled"
+      }
+    },
+    {
       "id": "effect.resource.scoped",
       "kind": "runtime-helper",
       "typescript": "function",

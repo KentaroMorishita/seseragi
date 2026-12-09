@@ -564,7 +564,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 90,
+              "symbol": 96,
               "name": "url",
               "type": {
                 "kind": "external-named",
@@ -913,7 +913,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 94,
+              "symbol": 100,
               "name": "request",
               "type": {
                 "kind": "external-named",
@@ -1319,7 +1319,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 96,
+              "symbol": 102,
               "name": "body",
               "type": {
                 "kind": "external-named",
@@ -1779,7 +1779,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 99,
+              "symbol": 105,
               "name": "response",
               "type": {
                 "kind": "external-named",
