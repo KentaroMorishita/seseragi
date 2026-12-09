@@ -231,25 +231,47 @@ impl Backend<'_> {
         let Some((mode, type_parameters, parameters, return_type)) = function else {
             return refuse("is not a top-level function; native bridges call only those so far");
         };
-        let unsupported_type = "uses a type that does not cross a native bridge yet; bridges take Unit, Bool, Int, Float, String, Bytes, the opaque types of their blocks, and Arrays of them";
+        let unsupported_type = "uses a type that does not cross a native bridge yet; bridges take Unit, Bool, Int, Float, String, Bytes, the opaque types of their blocks, and Arrays of them; a pure function also takes callbacks over them";
         // A type parameter is not one of the types a bridge carries.
         if !type_parameters.is_empty() {
             return refuse(unsupported_type);
         }
+        let handle = |type_ref: &CoreType| self.handle_type(&owner, bridge, type_ref);
         let mut shapes = Vec::new();
-        for type_ref in parameters
-            .iter()
-            .map(|parameter| &parameter.type_ref)
-            .chain([return_type])
-        {
-            match shape(type_ref, &|type_ref| {
-                self.handle_type(&owner, bridge, type_ref)
-            }) {
-                Some(shape) => shapes.push(shape),
+        for parameter in parameters {
+            // A parameter of a function type is a callback (spec 7.11).
+            if let CoreType::Function { .. } = &parameter.type_ref {
+                if matches!(mode, ForeignCallMode::Task) {
+                    return refuse(
+                        "takes a callback; native bridges lend callbacks only to pure functions so far",
+                    );
+                }
+                let mut callback_parameters = Vec::new();
+                let mut current = &parameter.type_ref;
+                while let CoreType::Function { parameter, result } = current {
+                    match shape(parameter, &handle) {
+                        Some(shape) => callback_parameters.push(shape),
+                        None => return refuse(unsupported_type),
+                    }
+                    current = result;
+                }
+                let Some(result) = shape(current, &handle) else {
+                    return refuse(unsupported_type);
+                };
+                shapes.push(Parameter::Callback {
+                    parameters: callback_parameters,
+                    result,
+                });
+                continue;
+            }
+            match shape(&parameter.type_ref, &handle) {
+                Some(shape) => shapes.push(Parameter::Value(shape)),
                 None => return refuse(unsupported_type),
             }
         }
-        let result = shapes.pop().expect("the return type has a shape");
+        let Some(result) = shape(return_type, &handle) else {
+            return refuse(unsupported_type);
+        };
         let module_name = module_name(&owner, &block.specifier);
         let function_name = id(name);
         let arity = parameters.len();
@@ -319,7 +341,7 @@ impl Backend<'_> {
                 .collect::<Vec<_>>()
                 .join(", ");
             glue.push_str(&format!(
-                "\nmod {module_name} {{\n    #[allow(unused_imports)]\n    use super::__ssrg_foreign_codec::{{decode, encode, js_error, Shape}};\n    #[allow(unused_imports)]\n    use super::__ssrg_provider_bridge::{{Blocking, External, Flight}};\n    #[allow(unused_imports)]\n    use seseragi_native_runtime::{{NativeExit, NativeExternalTask, NativeWaker, V}};\n    use seseragi_provider_abi::{{OperationKind, Value}};\n\n    static EXTERNAL: External = External::new({package:?}, {service:?});\n\n    pub fn register() {{\n        EXTERNAL.register({crate_name}::{export}, &[{contract}], &[{used}]);\n    }}\n{members}}}\n",
+                "\nmod {module_name} {{\n    #[allow(unused_imports)]\n    use super::__ssrg_foreign_codec::{{call_lending, decode, encode, js_error, CallbackShape, Shape}};\n    #[allow(unused_imports)]\n    use super::__ssrg_provider_bridge::{{Blocking, External, Flight}};\n    #[allow(unused_imports)]\n    use seseragi_native_runtime::{{NativeExit, NativeExternalTask, NativeWaker, V}};\n    use seseragi_provider_abi::{{OperationKind, Value}};\n\n    static EXTERNAL: External = External::new({package:?}, {service:?});\n\n    pub fn register() {{\n        EXTERNAL.register({crate_name}::{export}, &[{contract}], &[{used}]);\n    }}\n{members}}}\n",
                 package = use_.bridge.package,
                 service = format!("foreign {:?}", use_.specifier),
                 crate_name = use_.bridge.crate_name,
@@ -332,25 +354,74 @@ impl Backend<'_> {
     }
 }
 
+/// How one parameter of a bridged function crosses the bridge.
+enum Parameter {
+    /// A value, by its glue `Shape`.
+    Value(String),
+    /// A function the program lends for the call (spec 7.11), by the shapes
+    /// of its parameters and result.
+    Callback {
+        parameters: Vec<String>,
+        result: String,
+    },
+}
+
 /// The glue of one bridged function: a pure one is called and awaited in
 /// place; a task one starts when its Effect runs.
 fn member_glue(
     name: &str,
     function: &str,
     mode: ForeignCallMode,
-    parameters: &[String],
+    parameters: &[Parameter],
     result: &str,
 ) -> String {
     let source = match mode {
         ForeignCallMode::Pure => "arguments",
         ForeignCallMode::Task => "captures",
     };
+    // A callback's place in the input holds its number among the call's
+    // callbacks; the bridge passes the number back when it calls it.
+    let mut callbacks = Vec::new();
     let input = parameters
         .iter()
         .enumerate()
-        .map(|(index, shape)| format!("encode(&{shape}, &{source}[{index}])"))
+        .map(|(index, parameter)| match parameter {
+            Parameter::Value(shape) => format!("encode(&{shape}, &{source}[{index}])"),
+            Parameter::Callback { parameters, result } => {
+                let number = callbacks.len();
+                callbacks.push((
+                    index,
+                    format!(
+                        "CallbackShape {{ parameters: &[{}], result: {result} }}",
+                        parameters.join(", ")
+                    ),
+                ));
+                format!("Value::Int({number})")
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ");
+    let call = if callbacks.is_empty() {
+        format!("EXTERNAL.call_blocking({name:?}, input, &Flight::default(), false)")
+    } else {
+        let shapes = callbacks
+            .iter()
+            .map(|(_, shape)| shape.clone())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let lent = callbacks
+            .iter()
+            .enumerate()
+            .map(|(number, (index, _))| {
+                format!("({source}[{index}].clone(), &CALLBACKS[{number}])")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "{{\n            static CALLBACKS: [CallbackShape; {}] = [{shapes}];\n            call_lending(&EXTERNAL, {name:?}, input, vec![{lent}])\n        }}",
+            callbacks.len()
+        )
+    };
     match mode {
         ForeignCallMode::Pure => format!(
             r#"
@@ -359,7 +430,7 @@ fn member_glue(
         let defect = |stage: &str, message: &str| -> ! {{
             panic!("{{}}", EXTERNAL.message({name:?}, stage, message))
         }};
-        match EXTERNAL.call_blocking({name:?}, input, &Flight::default(), false) {{
+        match {call} {{
             Blocking::Success(value) => decode(&{result}, value)
                 .unwrap_or_else(|message| defect("result", &message)),
             Blocking::Failure(_) => defect("result", "a pure foreign function failed"),
@@ -394,8 +465,12 @@ fn member_glue(
 /// bridge (spec 7.6, 7.7).
 const FOREIGN_CODEC: &str = r#"
 mod __ssrg_foreign_codec {
-    use seseragi_native_runtime::{native_text, Fields, Shared, V};
-    use seseragi_provider_abi::{HandleToken, Value};
+    use super::__ssrg_provider_bridge::{Blocking, External, Flight};
+    use seseragi_native_runtime::{apply, native_text, Fields, Shared, V};
+    use seseragi_provider_abi::bridge::{lend_callback, CallbackTarget, InvocationTarget};
+    use seseragi_provider_abi::{HandleToken, Pull, Reply, Value};
+    use std::cell::{Cell, RefCell};
+    use std::collections::BTreeMap;
 
     #[allow(dead_code)]
     pub enum Shape {
@@ -466,6 +541,123 @@ mod __ssrg_foreign_codec {
                 .map(|values| V::Array(Shared::new(values))),
             (shape, _) => Err(format!("expected {}", shape.name())),
         }
+    }
+
+    /// The parameters and result of a callback the program lends.
+    pub struct CallbackShape {
+        pub parameters: &'static [Shape],
+        pub result: Shape,
+    }
+
+    type Lent = Vec<(V, &'static CallbackShape)>;
+
+    thread_local! {
+        /// The callbacks of the calls in progress on this thread, by call.
+        static LENT: RefCell<BTreeMap<u64, Lent>> = const { RefCell::new(BTreeMap::new()) };
+        static NEXT_CALL: Cell<u64> = const { Cell::new(0) };
+        /// A defect a callback raised, raised again once its call returns.
+        static DEFECT: RefCell<Option<Box<dyn std::any::Any + Send>>> = const { RefCell::new(None) };
+    }
+
+    /// The callbacks of one call. They run only on the calling thread and
+    /// only while the call is in progress, as the host would call them
+    /// before it returns (spec 7.11).
+    struct Callbacks {
+        owner: std::thread::ThreadId,
+        call: u64,
+    }
+
+    impl Callbacks {
+        fn answer(&self, input: Value) -> Reply {
+            if std::thread::current().id() != self.owner {
+                return Reply::Aborted;
+            }
+            let Value::Array(mut items) = input else {
+                return Reply::Aborted;
+            };
+            let (Some(Value::Array(arguments)), Some(number)) = (items.pop(), items.pop()) else {
+                return Reply::Aborted;
+            };
+            let Some(number) = number.as_int().and_then(|number| usize::try_from(number).ok()) else {
+                return Reply::Aborted;
+            };
+            let lent = LENT.with(|lent| {
+                lent.borrow()
+                    .get(&self.call)
+                    .and_then(|callbacks| callbacks.get(number))
+                    .map(|(function, shape)| (function.clone(), *shape))
+            });
+            let Some((function, shape)) = lent else {
+                return Reply::Aborted;
+            };
+            if arguments.len() != shape.parameters.len() {
+                return Reply::Aborted;
+            }
+            let mut values = Vec::new();
+            for (parameter, argument) in shape.parameters.iter().zip(arguments) {
+                match decode(parameter, argument) {
+                    Ok(value) => values.push(value),
+                    Err(_) => return Reply::Aborted,
+                }
+            }
+            let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| apply(function, values)));
+            match ran {
+                Ok(value) => Reply::Value(encode(&shape.result, &value)),
+                Err(payload) => {
+                    DEFECT.with(|defect| {
+                        defect.borrow_mut().get_or_insert(payload);
+                    });
+                    Reply::Aborted
+                }
+            }
+        }
+    }
+
+    impl CallbackTarget for Callbacks {
+        fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
+            Box::new(Answered(std::sync::Mutex::new(Some(self.answer(input)))))
+        }
+    }
+
+    /// An invocation that was answered when it started.
+    struct Answered(std::sync::Mutex<Option<Reply>>);
+
+    impl InvocationTarget for Answered {
+        fn reply(&self) -> Reply {
+            self.0.lock().unwrap().take().unwrap_or(Reply::Aborted)
+        }
+        fn pull(&self) -> Pull {
+            Pull::End
+        }
+        fn finish(&self) {}
+        fn cancel(&self) {}
+    }
+
+    /// Calls a pure bridge function, lending `callbacks` until it returns.
+    pub fn call_lending(
+        external: &External,
+        operation: &'static str,
+        input: Value,
+        callbacks: Lent,
+    ) -> Blocking {
+        let call = NEXT_CALL.with(|next| {
+            let call = next.get();
+            next.set(call + 1);
+            call
+        });
+        LENT.with(|lent| lent.borrow_mut().insert(call, callbacks));
+        let (callback, lease) = lend_callback(Callbacks {
+            owner: std::thread::current().id(),
+            call,
+        });
+        let outcome = external.call_lending(operation, input, &Flight::default(), false, Some(callback));
+        // A later invocation does not reach the program.
+        lease.revoke();
+        LENT.with(|lent| lent.borrow_mut().remove(&call));
+        if let Some(payload) = DEFECT.with(|defect| defect.borrow_mut().take()) {
+            std::panic::resume_unwind(payload);
+        }
+        outcome
     }
 
     /// The failure of a task function: the bridge's message as a
