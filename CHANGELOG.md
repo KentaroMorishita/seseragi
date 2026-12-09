@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.140] - 2026-12-10
+## [0.62.141] - 2026-12-10
 
 ### Changed
 
@@ -12,6 +12,9 @@
   - `let page = html.main { children: [...] }` with no annotation: the Action comes from the children through `IntoChildren`;
   - a child next to a lambda that reads an event field, such as `\event -> Changed event.value`, with or without a parameter annotation;
   - an array of children with one wrong element, such as `[html.h1 {...}, 42]`, which now reports only that element.
+
+## [0.62.140] - 2026-12-10
+
 ### Added
 
 - `std/stream` now has `bufferDropping` and `bufferFailing`, with the `DropStrategy` (`DropOldest`, `DropLatest`) and `BufferOverflowError` (`BufferOverflow Int`) types, as spec 10.12 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
