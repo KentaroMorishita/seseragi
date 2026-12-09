@@ -241,6 +241,7 @@ fn link(modules: &[&CoreModule], entry_module: &str) -> Result<LinkedProject, Ru
     linked.functions.clear();
     linked.bindings.clear();
     linked.module_dependencies.clear();
+    linked.foreign_modules.clear();
     let mut seen = BTreeSet::new();
     let mut owners = BTreeMap::new();
     let mut symbols = BTreeSet::new();
@@ -278,12 +279,15 @@ fn link(modules: &[&CoreModule], entry_module: &str) -> Result<LinkedProject, Ru
                 ));
             }
         }
-        if let Some(foreign) = module.foreign_modules.first() {
-            return Err(at(
-                "Rust backend: foreign modules are unsupported",
-                &foreign.origin,
-                &module.module,
-            ));
+        // Foreign members stay with their owner, so a use without a native
+        // bridge is reported where the member is declared.
+        for block in &module.foreign_modules {
+            let mut members = Vec::new();
+            crate::emit::foreign_member_symbols(&block.members, &mut members);
+            for symbol in members {
+                owners.insert(symbol, module.module.clone());
+            }
+            linked.foreign_modules.push(block.clone());
         }
         for (symbol, origin, owner) in module
             .functions
@@ -383,21 +387,7 @@ pub(crate) fn diagnose(
     options: &crate::RustTargetOptions,
 ) -> Vec<RustBackendError> {
     let mut diagnostics = Vec::new();
-    let modules = modules
-        .iter()
-        .map(|module| {
-            let mut module = (*module).clone();
-            for foreign in module.foreign_modules.drain(..) {
-                diagnostics.push(at(
-                    "Rust backend: foreign modules are unsupported",
-                    &foreign.origin,
-                    &module.module,
-                ));
-            }
-            module
-        })
-        .collect::<Vec<_>>();
-    match link(&modules.iter().collect::<Vec<_>>(), entry_module) {
+    match link(modules, entry_module) {
         Ok(project) => diagnostics.extend(emit::diagnose(
             &project.linked,
             &project.owners,

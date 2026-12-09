@@ -1,10 +1,76 @@
 # Change Log
 
-## [0.62.115] - 2026-12-09
+## [0.62.129] - 2026-12-09
 
 ### Fixed
 
 - A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'`. The struct literal carries the imported type's identity, as the annotation does.
+
+## [0.62.127] - 2026-12-09
+
+### Fixed
+
+- `html.custom` and `html.attribute` can now be applied to their first argument alone, such as `wrap (html.custom tag)`, on process and native (#1645). Process used to stop with the defect `HTML tag props must be a record` (or `make is not a function` for `attribute`), because the runtime function takes both arguments at once; native stopped with `unproven HTML source application`, or with `local callable standard trait identity mismatch` through a `let` alias such as `let element = html.custom`. A partial now waits for the remaining argument.
+
+## [0.62.126] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles `std/web/html`'s `customTag` and `custom`, called directly or bound to a `let`, and renders them as process does (#1641). `customTag` accepts the same names as the TypeScript runtime: a lowercase letter first, then lowercase letters, digits and `-`, with at least one `-`; any other name gives `InvalidTagName`. Native used to stop with `unproven HTML argument/result type`. Passing only the tag to `html.custom` is still unsupported (#1645).
+
+## [0.62.125] - 2026-12-09
+
+### Fixed
+
+- On the native target, `std/http/server::serveOnce` waits for the first response to be written before cleaning up its connection (#1647). A normal request could previously fail with `HttpProtocolFailure` if the server closed the connection before the response was written.
+
+## [0.62.123] - 2026-12-09
+
+### Added
+
+- Native foreign bridges lend callbacks to `task` functions too (#1108), the form `.d.ts` conversion generates for a `during-call` callback. A task function's handler runs on a provider worker thread; each callback invocation it makes waits for the program, which runs the callback on its own thread when the scheduler polls the task. Once the handler returns, later invocations are aborted without running the program. A defect in a callback becomes the task's defect. Chapter 7 of the spec describes the rules.
+
+## [0.62.122] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles a `std/web/html` element function bound to a `let` without a type annotation, such as `let box = html.div` or `let styled = html.style`, and calls through that alias render as on process. Native used to stop with `unproven HTML argument/result type`. The method-less `IntoChildren` and `StyleRecord` instances are passed as empty dictionaries, as the TypeScript target does. `html.custom` and `html.customTag` are still unsupported on native, called or aliased (#1641).
+
+## [0.62.121] - 2026-12-09
+
+### Added
+
+- Native foreign bridges take callbacks (#1108). A function parameter of a `pure` foreign function is a callback the program lends to the bridge for that call: its place in the input holds its number, and the bridge calls it through `Call::callback` with `[number, arguments]`. The program runs a callback only when the bridge calls it on the calling thread before the call returns, as the TypeScript host calls it before returning; a later or cross-thread invocation is aborted without running the program. A defect in a callback becomes the defect of its call. A `task` foreign function that takes a callback is still refused at its declaration. Chapter 7 of the spec describes the rules.
+
+## [0.62.119] - 2026-12-09
+
+### Added
+
+- Native foreign bridges carry host objects (#1108). A value of an `opaque type` without type parameters crosses a bridge as a `seseragi_provider_abi::Value::Handle`: the program holds the bridge's `HandleToken`, passes the same token back when the value is an argument, and drops it once nothing refers to the value, so the bridge can free what it holds. Constructors, methods, and properties of a `foreign` block are bridge operations like functions, with the receiver as the first argument. An opaque type crosses only the bridge of the block that declares it. Chapter 7 of the spec describes the rules.
+
+## [0.62.118] - 2026-12-09
+
+### Fixed
+
+- `std/effect`'s `timeout`, `timeoutFail`, `retry`, `repeat` and `fork`, `std/semaphore`'s `withPermit` and `std/websocket`'s `connect` can now be used as values on the native target, such as `let limited = effects.timeout` called later through the alias, as on process. Native used to stop with `Effect control requires value-kind source/result`, `concurrent canonical callable contract mismatch` or `unproven native std/http reference contract`. The TypeScript output of such a `let` now also passes strict `tsc`; it used to name the let's type parameters outside their scope (`TS2304`).
+
+## [0.62.117] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles a constrained standard function aliased in a `let` without a type annotation, such as `let single = map.singleton` or `let same = test.equal`, at the top level and inside a function, as process does. A `let` that generalizes a lambda calling one, such as `let tagged = \key -> map.singleton key "a"`, also compiles. Native used to stop with `dictionary parameter constraint mismatch`, `unproven local callable trait identity` or `std/test requires proven type arguments`. All of the 58 affected functions in `std/array`, `std/list`, `std/map`, `std/set`, `std/maybe`, `std/either`, `std/effect`, `std/json`, `std/test`, `std/transformer/*` and others now build. Aliasing a `std/web/html` element function is still unsupported on native (#1635).
+
+## [0.62.116] - 2026-12-09
+
+### Added
+
+- Native foreign bridges (#1107). A package can name a Rust crate under `[foreign.native]` in `seseragi.toml` and map each `foreign` specifier to a function of that crate that returns a `seseragi_provider_abi::Provider`. On the native target, the program then calls the top-level `foreign` functions through that bridge: a `pure` function's call returns its value, and a `task` function's failure becomes the same `Js.Error` the TypeScript target produces. Arguments and results may be Unit, Bool, Int, Float, String, Bytes, and Arrays of them. A bridge that lacks a used function stops the program before `main` with exit code 2, and the bridge crate's files are part of the lock's content digest. Chapters 7 and 11 of the spec describe the bridge.
+
+## [0.62.115] - 2026-12-09
+
+### Changed
+
+- On the native target, a module with a `foreign` block is no longer refused as a whole (#1107). Foreign members run natively only through a native bridge; a member the program uses without one is refused at its own declaration, naming its specifier, and members nothing uses need no bridge, so their module builds and runs natively. Chapter 7 of the spec states the rule. There is no way to supply a bridge yet.
 
 ## [0.62.114] - 2026-12-09
 

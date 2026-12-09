@@ -215,10 +215,14 @@ fn wasm_diagnostics_match_batch_api_refusals_at_calls_and_saved_references() {
     }
 }
 
+// A foreign member runs on the native target only through a native bridge.
+// Members that nothing uses need none; each used member is refused at its own
+// declaration.
 #[test]
-fn foreign_declaration_diagnostics_keep_their_source_locations() {
-    let source = "pub foreign \"typescript\" from \"./host.mjs\" { pure fn first -> Int }\npub foreign \"typescript\" from \"./other.mjs\" { pure fn second -> Int }\npub fn main -> Int = 42\n";
-    let core = compile_core_module(CompileInput::new("foreign.ssrg", "target/main", source))
+fn foreign_members_without_native_bridges_are_refused_only_where_used() {
+    let declarations = "pub foreign \"typescript\" from \"./host.mjs\" { pure fn first -> Int }\npub foreign \"typescript\" from \"./other.mjs\" { pure fn second -> Int\n  task fn third -> Int }\n";
+    let unused = format!("{declarations}pub fn main -> Int = 42\n");
+    let core = compile_core_module(CompileInput::new("foreign.ssrg", "target/main", &unused))
         .unwrap()
         .core_ir;
     let diagnostics = diagnose_rust_project(
@@ -227,13 +231,39 @@ fn foreign_declaration_diagnostics_keep_their_source_locations() {
         RustDiagnosticTarget::Native,
         &RustTargetOptions::default(),
     );
-    assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
-    for (diagnostic, foreign) in diagnostics.iter().zip(&core.foreign_modules) {
-        assert_eq!(diagnostic.origin.as_ref(), Some(&foreign.origin));
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    emit_rust_module(&core, "main").unwrap();
+
+    let used = format!("{declarations}pub fn main -> Int = first () + second ()\n");
+    let core = compile_core_module(CompileInput::new("foreign.ssrg", "target/main", &used))
+        .unwrap()
+        .core_ir;
+    let diagnostics = diagnose_rust_project(
+        &[&core],
+        &core.module,
+        RustDiagnosticTarget::Native,
+        &RustTargetOptions::default(),
+    );
+    let expected = [
+        ("first", "./host.mjs", "pure fn first -> Int"),
+        ("second", "./other.mjs", "pure fn second -> Int"),
+    ];
+    assert_eq!(diagnostics.len(), expected.len(), "{diagnostics:?}");
+    for (diagnostic, (name, specifier, declaration)) in diagnostics.iter().zip(expected) {
+        let start = used.find(declaration).unwrap();
+        let origin = diagnostic.origin.as_ref().unwrap();
+        assert_eq!(
+            (origin.start, origin.end),
+            (start, start + declaration.len()),
+            "{name}"
+        );
+        assert_eq!(diagnostic.module.as_deref(), Some("target/main"));
         assert_eq!(
             diagnostic.message,
-            "Rust backend: foreign modules are unsupported"
+            format!(
+                "Rust backend: foreign member `{name}` from \"{specifier}\" has no native bridge"
+            )
         );
     }
-    assert!(emit_rust_module(&core, "main").is_err());
+    assert_eq!(emit_rust_module(&core, "main").unwrap_err(), diagnostics[0]);
 }

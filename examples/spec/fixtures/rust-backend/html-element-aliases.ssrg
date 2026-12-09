@@ -1,0 +1,27 @@
+import * as html from "std/web/html"
+
+type Action =
+  | Clicked
+
+// Element functions bound to lets without a type annotation keep their
+// children and style record types generic, with the let's own dictionaries.
+let box = html.div
+let label = html.span
+let items = html.ul
+let item = html.li
+let group = html.fragment
+let styled = html.style
+
+fn card title: String -> html.Html<Action> = box {
+  class: "card",
+  style: styled { color: "red", fontWeight: "bold" },
+  children: [label { children: title }, label { children: html.text "!" }]
+}
+
+pub effect fn main = do {
+  let render: html.Html<Action> -> String = html.renderToString
+  println (render (card "雪 <&>"))
+  println (render (group [card "a", card "b"]))
+  println (render (items { children: [item { children: "one" }, item { children: "two" }] }))
+  println (render (box { children: html.text "plain" }))
+}

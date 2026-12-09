@@ -951,9 +951,20 @@ fn native_http_server_tasks_to_cancel() -> Vec<usize> {
 
 fn native_http_server_drained(id: i64) -> bool {
     native_http_server_host(|host| {
-        host.servers
-            .get(&id)
-            .map_or(true, |entry| entry.running == 0)
+        host.servers.get(&id).is_none_or(|entry| {
+            // A whole response can still be on its way to the socket after
+            // the handler exits. The connection worker wakes the runtime
+            // after writing the response and removing its connection.
+            entry.running == 0
+                && entry
+                    .shared
+                    .queue
+                    .lock()
+                    .unwrap()
+                    .connections
+                    .values()
+                    .all(|(_, handed)| !handed)
+        })
     })
 }
 
@@ -967,7 +978,7 @@ enum NativeHttpServerWait {
     Accept(i64, V),
     // The connection to write what the request was sent.
     Acknowledge(i64),
-    // Every request Fiber of the server to end.
+    // Every request Fiber and its socket response to finish.
     Drained(i64),
     // serveOnce's first request.
     Claimed(i64),
@@ -1107,7 +1118,7 @@ fn native_http_server_request_plan(rid: i64, request: V, handler: V) -> V {
 
 // The dispatcher Fiber: each request starts a Fiber it owns, so cancelling
 // the dispatcher cancels them. Once the server closes, it waits for the
-// running requests to end.
+// running requests and their socket responses to finish.
 fn native_http_server_dispatch(id: V, handler: V) -> V {
     V::bind(
         native_http_server_wait(NATIVE_HTTP_SERVER_ACCEPT, id.clone(), handler.clone()),
@@ -1594,6 +1605,32 @@ mod http_server_tests {
         );
         assert_eq!(native_http_server_method("get".into()), "GET");
         assert_eq!(native_http_server_method("patch".into()), "patch");
+    }
+
+    #[test]
+    fn serve_once_waits_for_the_connection_after_the_handler_exits() {
+        use std::net::{TcpListener, TcpStream};
+
+        let (server, inlet) = native_http_server_external_open(true);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let _client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (socket, _) = listener.accept().unwrap();
+
+        // The handler sent its response and exited, but the connection still
+        // has to write the response before the scope forcibly closes it.
+        inlet
+            .shared
+            .queue
+            .lock()
+            .unwrap()
+            .connections
+            .insert(0, (socket, true));
+        native_http_server_close(server, false);
+        assert!(!native_http_server_drained(server));
+
+        inlet.shared.forget_connection(0);
+        assert!(native_http_server_drained(server));
+        native_http_server_forget(server);
     }
 
     #[test]

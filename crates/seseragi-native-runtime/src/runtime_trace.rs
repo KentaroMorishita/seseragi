@@ -119,6 +119,7 @@ impl V {
             Self::Queue(v) => v.id(),
             Self::Semaphore(v) => v.id(),
             Self::Permit(v) => v.id(),
+            Self::HostObject(v) => v.id(),
         })
     }
     pub fn reference(value: V) -> V {

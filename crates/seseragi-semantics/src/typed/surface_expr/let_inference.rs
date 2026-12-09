@@ -13,6 +13,25 @@ use seseragi_syntax::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+// A standard export leaves a prelude trait's identity implicit. A let that
+// aliases or generalizes it declares its own dictionary parameters, so it
+// names the prelude trait explicitly, as a written constraint does.
+fn canonical_identities(
+    constraints: &[TypedConstraint],
+    identities: &[Option<String>],
+) -> Vec<Option<String>> {
+    constraints
+        .iter()
+        .enumerate()
+        .map(|(index, constraint)| {
+            identities.get(index).cloned().flatten().or_else(|| {
+                crate::prelude::trait_by_name(&constraint.name)
+                    .map(|_| format!("std/prelude::{}", constraint.name))
+            })
+        })
+        .collect()
+}
+
 #[derive(Clone)]
 struct Scheme {
     value: TypedType,
@@ -217,9 +236,12 @@ pub(crate) fn infer(
                     } else {
                         signature.parameters.len()
                     },
+                    identities: canonical_identities(
+                        &signature.constraints,
+                        &signature.constraint_identities,
+                    ),
                     parameters: signature.type_parameters,
                     constraints: signature.constraints,
-                    identities: signature.constraint_identities,
                 });
             }
         }
@@ -944,6 +966,8 @@ impl Inference<'_, '_> {
             .iter()
             .map(|parameter| (parameter.name.clone(), self.fresh()))
             .collect::<BTreeMap<_, _>>();
+        let identities =
+            canonical_identities(&signature.constraints, &signature.constraint_identities);
         for (index, constraint) in signature.constraints.iter().enumerate() {
             self.obligations.push((
                 TypedConstraint {
@@ -954,11 +978,7 @@ impl Inference<'_, '_> {
                         .map(|value| substitute_type_parameters(value, &substitutions))
                         .collect(),
                 },
-                signature
-                    .constraint_identities
-                    .get(index)
-                    .cloned()
-                    .flatten(),
+                identities.get(index).cloned().flatten(),
             ));
         }
         signature.parameters.iter().rev().fold(

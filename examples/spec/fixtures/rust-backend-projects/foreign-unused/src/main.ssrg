@@ -1,0 +1,6 @@
+// Imports the foreign type and function without using them.
+import { greet, Handle, open } from "./lib"
+
+pub fn probe -> String = greet "native"
+
+pub effect fn main -> Unit with Console fails ConsoleError = println (probe ())

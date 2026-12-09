@@ -672,6 +672,7 @@ fn closed_method_type(ty: &TypedType, context: &PureExpressionContext<'_>) -> bo
 fn abstract_callable_value(mut value: TypedExpr, arity: usize) -> TypedExpr {
     let TypedExpr::Call {
         arguments,
+        callee_signature,
         deferred_evidence_parameters,
         deferred_evidence_type_constructor_parameters,
         evidence_argument_index,
@@ -684,6 +685,43 @@ fn abstract_callable_value(mut value: TypedExpr, arity: usize) -> TypedExpr {
     };
     let origin = *origin;
     let mut parameters = Vec::new();
+    // The abstracted parameters carry the alias's own binders. Record the
+    // instantiation they prove, as an applied call does, so a backend can
+    // check the referenced declaration against it.
+    if let Some(signature) = callee_signature.as_mut().filter(|signature| {
+        signature.instantiated_type_arguments.is_empty()
+            && !signature.type_parameters.is_empty()
+            && signature.parameters.len() == arity
+    }) {
+        let mut instantiated = BTreeMap::new();
+        let mut actual = type_ref.clone();
+        for template in &signature.parameters {
+            let TypedType::Function { parameter, result } = actual else {
+                break;
+            };
+            crate::typed::functions::infer_type_parameters(
+                template,
+                &parameter,
+                &signature.type_parameters,
+                &mut instantiated,
+            );
+            actual = *result;
+        }
+        crate::typed::functions::infer_type_parameters(
+            &signature.result,
+            &actual,
+            &signature.type_parameters,
+            &mut instantiated,
+        );
+        if let Some(selected) = signature
+            .type_parameters
+            .iter()
+            .map(|parameter| instantiated.get(&parameter.name).cloned())
+            .collect::<Option<Vec<_>>>()
+        {
+            signature.instantiated_type_arguments = selected;
+        }
+    }
     for index in 0..arity {
         let TypedType::Function { parameter, result } = type_ref.clone() else {
             return value;

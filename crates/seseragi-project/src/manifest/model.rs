@@ -14,6 +14,7 @@ pub struct Manifest {
     pub test: Option<ManifestTest>,
     pub benchmark: Option<ManifestBenchmark>,
     pub foreign_typescript: Option<ManifestForeignTypescript>,
+    pub foreign_native: Option<ManifestForeignNative>,
     pub web: Option<ManifestWeb>,
     pub build_profile: Option<crate::BuildProfile>,
     pub(crate) deferred: DeferredTables,
@@ -38,6 +39,16 @@ pub struct ManifestForeignTypescript {
     pub manifest: ManifestFilePath,
     pub lockfile: ManifestFilePath,
     pub bindings: Option<ManifestFilePath>,
+}
+
+/// `[foreign.native]`: the Rust crate in the package that bridges `foreign`
+/// blocks on the native target (spec 7.16), and the crate function that
+/// returns the bridge of each specifier.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ManifestForeignNative {
+    pub crate_path: ManifestFilePath,
+    /// A `foreign` specifier as written, to the crate's public function.
+    pub modules: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

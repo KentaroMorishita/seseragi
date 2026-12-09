@@ -313,6 +313,22 @@ host lockfileがない、manifestと不一致、同じspecifierが複数の実�
 foreign moduleのexact identityとdeclaration digestも `seseragi.lock` へ記録します。これにより
 `.d.ts` binding生成時とbuild時が同じhost moduleを参照していることを検証できます。
 
+native ターゲットで `foreign` block のメンバーを使う package は、ブリッジ（7.16）を宣言します。
+
+```toml
+[foreign.native]
+crate = "native"
+
+[foreign.native.modules]
+"./host.mjs" = "host"
+```
+
+- `crate` は、ブリッジの Rust クレートのディレクトリです。package root 内になければなりません。
+- `modules` は、`foreign` block の specifier（書いたとおり）から、そのブリッジを返すクレートの公開関数への
+  対応です。関数名は ASCII の Rust の識別子で、`fn` などの Rust のキーワードは使えません。
+- クレートのファイルは package の content digest（11.11）に含まれます。Cargo の出力である `target/` は
+  含みません。
+
 runtime load cacheのkeyもこのexact identityです。specifierのaliasやre-export pathは別moduleを作りません。
 generated binding metadataに記録したmodule evaluation modeと現在のconverter設定が違う場合はstale bindingとして
 buildを拒否します。pure-load / task-loadの意味と同一identityを複数blockから参照する規則は7.2に従います。

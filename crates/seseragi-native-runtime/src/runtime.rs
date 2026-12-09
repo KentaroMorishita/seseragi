@@ -303,6 +303,7 @@ pub enum V {
     Queue(Shared<NativeQueue>),
     Semaphore(Shared<NativeSemaphore>),
     Permit(Shared<NativePermit>),
+    HostObject(Shared<NativeHostObject>),
 }
 
 // Most clones copy a scalar. Keep that path small enough to inline at every
@@ -354,6 +355,7 @@ impl V {
             Self::Queue(value) => Self::Queue(value.clone()),
             Self::Semaphore(value) => Self::Semaphore(value.clone()),
             Self::Permit(value) => Self::Permit(value.clone()),
+            Self::HostObject(value) => Self::HostObject(value.clone()),
             Self::Adt(value) => Self::Adt(value.clone()),
             Self::Unit
             | Self::Int(_)
@@ -618,6 +620,7 @@ impl V {
                 V::Queue(_) => output.push_str("<Queue>"),
                 V::Semaphore(_) => output.push_str("<Semaphore>"),
                 V::Permit(_) => output.push_str("<Permit>"),
+                V::HostObject(_) => output.push_str("<host object>"),
                 V::Effect(_) => output.push_str("<effect>"),
             }
         }

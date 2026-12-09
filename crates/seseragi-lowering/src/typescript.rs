@@ -1038,14 +1038,17 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                         .with_parameters(&binding.type_parameters)
                         .with_origin(&binding.origin),
                 )?,
-                initializer: lower_core_expr_to_typescript(
-                    binding.value,
-                    &binding_value_names,
-                    &module_imports
-                        .type_names
-                        .with_parameters(&binding.type_parameters)
-                        .with_origin(&binding.origin),
-                )?,
+                initializer: generic_initializer(
+                    !binding.type_parameters.is_empty(),
+                    lower_core_expr_to_typescript(
+                        binding.value,
+                        &binding_value_names,
+                        &module_imports
+                            .type_names
+                            .with_parameters(&binding.type_parameters)
+                            .with_origin(&binding.origin),
+                    )?,
+                ),
                 origin: binding.origin,
             })
         })
@@ -1739,6 +1742,21 @@ fn default_runtime_edge() -> bool {
 
 fn is_true(value: &bool) -> bool {
     *value
+}
+
+/// A generic `let` that aliases a runtime function (`let limited =
+/// effects.timeout`) lowers to a curried wrapper. Its checked type names the
+/// let's binders, which only the const's own annotation declares, so keep the
+/// wrapper bare and let that annotation type it contextually.
+fn generic_initializer(generic: bool, initializer: TypeScriptExpr) -> TypeScriptExpr {
+    match initializer {
+        TypeScriptExpr::CheckedResult { value, .. }
+            if generic && matches!(*value, TypeScriptExpr::CurriedRuntimeReference { .. }) =>
+        {
+            *value
+        }
+        initializer => initializer,
+    }
 }
 
 #[cfg(test)]
