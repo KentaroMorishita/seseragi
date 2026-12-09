@@ -1,0 +1,62 @@
+import * as effects from "std/effect"
+import * as deferred from "std/deferred"
+import * as refs from "std/ref"
+import * as arrays from "std/array"
+import { Ref } from "std/ref"
+import { EffectExit, EffectSucceeded, EffectFailed, EffectCancelled } from "std/effect"
+
+fn describe exit: EffectExit<String, Int> -> String = match exit {
+  EffectSucceeded value -> `succeeded ${value}`
+  EffectFailed error -> `failed ${error}`
+  EffectCancelled -> "cancelled"
+}
+
+fn note log: Ref<Array<String>> -> line: String -> Task<Unit> =
+  refs.update (\lines: Array<String> -> arrays.append [line] lines) log
+
+fn outcome result: Either<String, Int> -> String = match result {
+  Left error -> `Left ${error}`
+  Right value -> `Right ${value}`
+}
+
+effect fn useOk name: String -> Int fails String = effects.succeed 1
+effect fn useFail name: String -> Int fails String = effects.fail "boom"
+effect fn acquireName name: String -> String fails String = effects.succeed name
+effect fn acquireNone -> String fails String = effects.fail "no resource"
+effect fn late -> Int fails String = effects.fail "late"
+effect fn seven -> Int fails String = effects.succeed 7
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  log <- refs.make<Array<String>> []
+  let release = \name: String -> \exit: EffectExit<String, Int> -> note log `release ${name}: ${describe exit}`
+  ok <- effects.attempt (effects.bracket (acquireName "a") useOk release)
+  note log (outcome ok)
+  failed <- effects.attempt (effects.bracket (acquireName "b") useFail release)
+  note log (outcome failed)
+  notAcquired <- effects.attempt (effects.bracket (acquireNone ()) useOk release)
+  note log (outcome notAcquired)
+  gate <- deferred.make<Never, Unit> ()
+  never <- deferred.make<String, Int> ()
+  worker <- effects.fork $ effects.bracket (acquireName "c") (\name: String -> do {
+    deferred.succeed () gate
+    deferred.await never
+  }) release
+  deferred.await gate
+  effects.interrupt worker
+  ensured <- effects.attempt (effects.ensuring (note log "ensuring ran") (late ()))
+  note log (outcome ensured)
+  kept <- effects.attempt (effects.onCancel (note log "onCancel ran") (seven ()))
+  note log (outcome kept)
+  gate2 <- deferred.make<Never, Unit> ()
+  never2 <- deferred.make<Never, Unit> ()
+  worker2 <- effects.fork $ effects.onCancel (note log "onCancel on cancel") (do {
+    deferred.succeed () gate2
+    deferred.await never2
+  })
+  deferred.await gate2
+  effects.interrupt worker2
+  lines <- refs.get log
+  for line <- lines {
+    println line
+  }
+}

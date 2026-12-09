@@ -579,6 +579,7 @@ impl Backend<'_> {
             | "std/map::Map"
             | "std/effect::Fiber"
             | "std/effect::FiberExit"
+            | "std/effect::EffectExit"
             | "std/deferred::Deferred"
             | "std/http::Body"
             | "std/http/multipart::Multipart" => Some(vec![0, 0]),

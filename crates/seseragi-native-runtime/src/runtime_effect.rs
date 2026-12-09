@@ -23,6 +23,9 @@ enum Instruction {
     Provide,
     // acquire, use, release: release runs masked after use ends in any way.
     Bracket,
+    // Like Bracket for std/effect's bracket, ensuring and onCancel: the
+    // release also learns how use ended, or runs only on cancellation.
+    ExitBracket(ReleaseExit),
     Concurrent(ConcurrentOperation),
     FileSystem(NativeFileOperation),
     Stdin(NativeStdinOperation),
@@ -45,6 +48,17 @@ enum Instruction {
     // An operation that progresses outside the scheduler; see
     // runtime_external.rs. The captures go to its start function.
     External(NativeExternalStart),
+}
+/// What a bracket's release receives besides the resource.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ReleaseExit {
+    // Only the resource.
+    Ignore,
+    // The resource, then an std/effect::EffectExit. A defect in use reaches
+    // the release as EffectCancelled, since EffectExit has no defect.
+    Pass,
+    // The resource, and the release runs only if use was cancelled.
+    CancelOnly,
 }
 #[derive(Clone)]
 pub struct EffectPlan {
@@ -100,8 +114,8 @@ enum NativeFrame {
     MapError(V, Option<&'static NativeSource>),
     Attempt,
     Environment(V),
-    Bracket(V, V, Option<&'static NativeSource>),
-    Ensure(V, V, Option<&'static NativeSource>),
+    Bracket(V, V, ReleaseExit, Option<&'static NativeSource>),
+    Ensure(V, V, ReleaseExit, Option<&'static NativeSource>),
     Ensured {
         original: NativeOutcome,
         previous_mask: bool,
@@ -459,7 +473,21 @@ impl NativeMachine {
                             Err(exit) => NativeState::Return(Err(exit.at(source))),
                         },
                         Instruction::Bracket => {
-                            stack.push(NativeFrame::Bracket(c[1].clone(), c[2].clone(), source));
+                            stack.push(NativeFrame::Bracket(
+                                c[1].clone(),
+                                c[2].clone(),
+                                ReleaseExit::Ignore,
+                                source,
+                            ));
+                            NativeState::Evaluate(c[0].clone())
+                        }
+                        Instruction::ExitBracket(exit) => {
+                            stack.push(NativeFrame::Bracket(
+                                c[1].clone(),
+                                c[2].clone(),
+                                exit,
+                                source,
+                            ));
                             NativeState::Evaluate(c[0].clone())
                         }
                         Instruction::Release => match catch_native(|| Ok(c[0].apply(c[1].clone())))
@@ -507,9 +535,14 @@ impl NativeMachine {
                         },
                         // An acquired resource owns its release before any
                         // cancellation checkpoint can run.
-                        NativeFrame::Bracket(using, release, source) => match result {
+                        NativeFrame::Bracket(using, release, exit, source) => match result {
                             Ok(resource) => {
-                                stack.push(NativeFrame::Ensure(release, resource.clone(), source));
+                                stack.push(NativeFrame::Ensure(
+                                    release,
+                                    resource.clone(),
+                                    exit,
+                                    source,
+                                ));
                                 match catch_native(|| Ok(using.apply(resource))) {
                                     Ok(plan) => NativeState::Evaluate(plan),
                                     Err(exit) => NativeState::Return(Err(exit.at(source))),
@@ -518,15 +551,38 @@ impl NativeMachine {
                             error => NativeState::Return(error),
                         },
                         // The release is built only after `use` has ended.
-                        NativeFrame::Ensure(release, resource, source) => {
-                            let previous_mask = std::mem::replace(&mut context.masked, true);
-                            stack.push(NativeFrame::Ensured {
-                                original: result,
-                                previous_mask,
-                            });
-                            match catch_native(|| Ok(release.apply(resource))) {
-                                Ok(plan) => NativeState::Evaluate(plan),
-                                Err(exit) => NativeState::Return(Err(exit.at(source))),
+                        NativeFrame::Ensure(release, resource, exit, source) => {
+                            if exit == ReleaseExit::CancelOnly
+                                && !matches!(result, Err(NativeExit::Cancelled))
+                            {
+                                NativeState::Return(result)
+                            } else {
+                                let observed = (exit == ReleaseExit::Pass).then(|| match &result {
+                                    Ok(value) => {
+                                        V::adt("std/effect::EffectSucceeded", value.clone())
+                                    }
+                                    Err(NativeExit::Failure(error)) => {
+                                        V::adt("std/effect::EffectFailed", error.value.clone())
+                                    }
+                                    Err(NativeExit::Cancelled | NativeExit::Defect(_)) => {
+                                        V::adt("std/effect::EffectCancelled", V::Unit)
+                                    }
+                                });
+                                let previous_mask = std::mem::replace(&mut context.masked, true);
+                                stack.push(NativeFrame::Ensured {
+                                    original: result,
+                                    previous_mask,
+                                });
+                                match catch_native(|| {
+                                    let plan = release.apply(resource);
+                                    Ok(match observed {
+                                        Some(observed) => plan.apply(observed),
+                                        None => plan,
+                                    })
+                                }) {
+                                    Ok(plan) => NativeState::Evaluate(plan),
+                                    Err(exit) => NativeState::Return(Err(exit.at(source))),
+                                }
                             }
                         }
                         NativeFrame::Ensured {
@@ -538,7 +594,14 @@ impl NativeMachine {
                                 Ok(_) => {
                                     original.and_then(|value| context.checkpoint().map(|_| value))
                                 }
-                                Err(NativeExit::Defect(errors)) => Err(NativeExit::Defect(errors)),
+                                // A release defect follows a defect of use.
+                                Err(NativeExit::Defect(errors)) => match original {
+                                    Err(NativeExit::Defect(mut first)) => {
+                                        first.extend(errors);
+                                        Err(NativeExit::Defect(first))
+                                    }
+                                    _ => Err(NativeExit::Defect(errors)),
+                                },
                                 Err(NativeExit::Failure(_)) => Err(NativeExit::defects(vec![
                                     "Effect finalizer produced a typed failure".into(),
                                 ])),
@@ -668,6 +731,25 @@ pub fn native_operation(name: &str, args: Vec<V>) -> V {
         "std/effect::defer" => V::effect(Instruction::Defer, args),
         "std/effect::scoped" => V::effect(Instruction::Scoped, args),
         "std/effect::acquireRelease" => V::effect(Instruction::AcquireRelease, args),
+        "std/effect::bracket" => V::effect(Instruction::ExitBracket(ReleaseExit::Pass), args),
+        // finalizer, effect: a bracket around a Unit resource.
+        "std/effect::ensuring" | "std/effect::onCancel" => {
+            let [finalizer, effect]: [V; 2] = args
+                .try_into()
+                .unwrap_or_else(|_| panic!("Rust ABI: {name} arity"));
+            V::effect(
+                Instruction::ExitBracket(if name == "std/effect::ensuring" {
+                    ReleaseExit::Ignore
+                } else {
+                    ReleaseExit::CancelOnly
+                }),
+                vec![
+                    native_operation("effect.succeed", vec![V::Unit]),
+                    V::fun(vec![effect], |c, _| c[0].clone()),
+                    V::fun(vec![finalizer], |c, _| c[0].clone()),
+                ],
+            )
+        }
         "std/effect::recover" => V::effect(Instruction::Recover, args),
         "std/effect::mapError" | "effect.mapError" => V::effect(Instruction::MapError, args),
         "std/effect::flatMap" => V::bind(args[0].clone(), args[1].clone()),

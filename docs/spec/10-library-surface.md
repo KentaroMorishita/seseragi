@@ -1874,9 +1874,10 @@ fn scoped<R, E, A> effect: Effect<R, E, A> -> Effect<R, E, A>
 ```
 
 `bracket` はacquireが成功した場合だけreleaseを一度実行し、useの終了状態を `EffectExit` で渡します。
-release完了後にuseのsuccess、failure、cancellationを再現します。`acquireRelease` はacquireした値を現在の
-scopeへ登録して返し、そのscope終了時にreleaseします。`ensuring` はすべての終了状態でfinalizerを実行し、
-`onCancel` はcancellation時だけ実行します。
+release完了後にuseのsuccess、failure、cancellationを再現します。`EffectExit` はdefectを表す値を持たないため、
+useがdefectで止まった場合もreleaseを一度実行して `EffectCancelled` を渡し、release完了後にdefectを再送出します。
+`acquireRelease` はacquireした値を現在のscopeへ登録して返し、そのscope終了時にreleaseします。`ensuring` はすべての終了状態でfinalizerを実行し、
+`onCancel` はcancellation時だけ実行し、success、failure、defectでは実行しません。
 
 `scoped` は内側scopeを作り、登録resourceとchild Fiberを5.11の規則で閉じます。同じscopeのfinalizerは
 登録と逆順です。inner scopeを閉じ終わるまでouter scopeの次のfinalizerへ進みません。finalizerのtyped

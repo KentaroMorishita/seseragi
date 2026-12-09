@@ -576,6 +576,118 @@
     },
     {
       "id": 33,
+      "identity": "std/effect::EffectExit::E",
+      "name": "E",
+      "module": "std/effect",
+      "namespace": "type",
+      "kind": "type-parameter",
+      "definition": {
+        "start": 0,
+        "end": 0
+      }
+    },
+    {
+      "id": 34,
+      "identity": "std/effect::EffectExit::A",
+      "name": "A",
+      "module": "std/effect",
+      "namespace": "type",
+      "kind": "type-parameter",
+      "definition": {
+        "start": 0,
+        "end": 0
+      }
+    },
+    {
+      "id": 35,
+      "identity": "std/effect::EffectExit",
+      "name": "EffectExit",
+      "module": "std/effect",
+      "namespace": "type",
+      "kind": "type",
+      "definition": {
+        "start": 0,
+        "end": 0
+      }
+    },
+    {
+      "id": 36,
+      "identity": "std/effect::EffectSucceeded",
+      "name": "EffectSucceeded",
+      "module": "std/effect",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "typeName": "A -> EffectExit<E, A>",
+      "callable": {
+        "identity": "std/effect::EffectSucceeded",
+        "name": "EffectSucceeded",
+        "module": "std/effect",
+        "typeParameters": [
+          "E",
+          "A"
+        ],
+        "parameters": [
+          {
+            "name": "arg1",
+            "type": "A"
+          }
+        ],
+        "result": "EffectExit<E, A>",
+        "constraints": [],
+        "signature": "EffectSucceeded<E, A> arg1: A -> EffectExit<E, A>",
+        "remainingParameters": []
+      }
+    },
+    {
+      "id": 37,
+      "identity": "std/effect::EffectFailed",
+      "name": "EffectFailed",
+      "module": "std/effect",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "typeName": "E -> EffectExit<E, A>",
+      "callable": {
+        "identity": "std/effect::EffectFailed",
+        "name": "EffectFailed",
+        "module": "std/effect",
+        "typeParameters": [
+          "E",
+          "A"
+        ],
+        "parameters": [
+          {
+            "name": "arg1",
+            "type": "E"
+          }
+        ],
+        "result": "EffectExit<E, A>",
+        "constraints": [],
+        "signature": "EffectFailed<E, A> arg1: E -> EffectExit<E, A>",
+        "remainingParameters": []
+      }
+    },
+    {
+      "id": 38,
+      "identity": "std/effect::EffectCancelled",
+      "name": "EffectCancelled",
+      "module": "std/effect",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      }
+    },
+    {
+      "id": 39,
       "identity": "std/collection::reduceUntil",
       "name": "reduceUntil",
       "module": "std/collection",
@@ -619,8 +731,8 @@
       "description": "Folds an Iterable in source order until Done; does not pull the remaining elements."
     },
     {
-      "id": 34,
-      "identity": "artifact/effect-until::local(34)",
+      "id": 40,
+      "identity": "artifact/effect-until::local(40)",
       "name": "total",
       "module": "artifact/effect-until",
       "namespace": "value",
@@ -631,8 +743,8 @@
       }
     },
     {
-      "id": 35,
-      "identity": "artifact/effect-until::local(35)",
+      "id": 41,
+      "identity": "artifact/effect-until::local(41)",
       "name": "value",
       "module": "artifact/effect-until",
       "namespace": "value",
@@ -643,7 +755,7 @@
       }
     },
     {
-      "id": 36,
+      "id": 42,
       "identity": "std/prelude::<",
       "name": "<",
       "module": "std/prelude",
@@ -655,7 +767,7 @@
       }
     },
     {
-      "id": 37,
+      "id": 43,
       "identity": "std/prelude::+",
       "name": "+",
       "module": "std/prelude",
@@ -667,7 +779,7 @@
       }
     },
     {
-      "id": 38,
+      "id": 44,
       "identity": "std/prelude::Int",
       "name": "Int",
       "module": "std/prelude",
@@ -679,8 +791,8 @@
       }
     },
     {
-      "id": 39,
-      "identity": "artifact/effect-until::local(39)",
+      "id": 45,
+      "identity": "artifact/effect-until::local(45)",
       "name": "value",
       "module": "artifact/effect-until",
       "namespace": "value",
@@ -692,7 +804,7 @@
       "typeName": "Int"
     },
     {
-      "id": 40,
+      "id": 46,
       "identity": "std/prelude::Effect",
       "name": "Effect",
       "module": "std/prelude",
@@ -704,7 +816,7 @@
       }
     },
     {
-      "id": 41,
+      "id": 47,
       "identity": "std/prelude::Never",
       "name": "Never",
       "module": "std/prelude",
@@ -716,7 +828,7 @@
       }
     },
     {
-      "id": 42,
+      "id": 48,
       "identity": "std/effect::succeed",
       "name": "succeed",
       "module": "std/effect",
@@ -748,7 +860,7 @@
       "description": "Creates an Effect that succeeds with a value."
     },
     {
-      "id": 43,
+      "id": 49,
       "identity": "std/prelude::==",
       "name": "==",
       "module": "std/prelude",
@@ -760,7 +872,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 50,
       "identity": "std/effect::forEachUntil",
       "name": "forEachUntil",
       "module": "std/effect",
@@ -842,42 +954,42 @@
         "start": 175,
         "end": 180
       },
-      "symbol": 34
+      "symbol": 40
     },
     {
       "range": {
         "start": 181,
         "end": 186
       },
-      "symbol": 35
+      "symbol": 41
     },
     {
       "range": {
         "start": 305,
         "end": 310
       },
-      "symbol": 39
+      "symbol": 45
     },
     {
       "range": {
         "start": 142,
         "end": 165
       },
-      "symbol": 33
+      "symbol": 39
     },
     {
       "range": {
         "start": 193,
         "end": 198
       },
-      "symbol": 35
+      "symbol": 41
     },
     {
       "range": {
         "start": 199,
         "end": 200
       },
-      "symbol": 36
+      "symbol": 42
     },
     {
       "range": {
@@ -891,7 +1003,7 @@
         "start": 231,
         "end": 236
       },
-      "symbol": 34
+      "symbol": 40
     },
     {
       "range": {
@@ -905,42 +1017,42 @@
         "start": 270,
         "end": 275
       },
-      "symbol": 34
+      "symbol": 40
     },
     {
       "range": {
         "start": 276,
         "end": 277
       },
-      "symbol": 37
+      "symbol": 43
     },
     {
       "range": {
         "start": 278,
         "end": 283
       },
-      "symbol": 35
+      "symbol": 41
     },
     {
       "range": {
         "start": 312,
         "end": 315
       },
-      "symbol": 38
+      "symbol": 44
     },
     {
       "range": {
         "start": 319,
         "end": 357
       },
-      "symbol": 40
+      "symbol": 46
     },
     {
       "range": {
         "start": 330,
         "end": 335
       },
-      "symbol": 41
+      "symbol": 47
     },
     {
       "range": {
@@ -954,21 +1066,21 @@
         "start": 362,
         "end": 377
       },
-      "symbol": 42
+      "symbol": 48
     },
     {
       "range": {
         "start": 385,
         "end": 390
       },
-      "symbol": 39
+      "symbol": 45
     },
     {
       "range": {
         "start": 391,
         "end": 393
       },
-      "symbol": 43
+      "symbol": 49
     },
     {
       "range": {
@@ -989,7 +1101,7 @@
         "start": 462,
         "end": 482
       },
-      "symbol": 44
+      "symbol": 50
     },
     {
       "range": {
@@ -1678,6 +1790,18 @@
     {
       "binding": 32,
       "owner": "std/effect::ScheduleError"
+    },
+    {
+      "binding": 36,
+      "owner": "std/effect::EffectExit"
+    },
+    {
+      "binding": 37,
+      "owner": "std/effect::EffectExit"
+    },
+    {
+      "binding": 38,
+      "owner": "std/effect::EffectExit"
     }
   ],
   "standardLibrary": [
@@ -4060,6 +4184,62 @@
       "constraints": []
     },
     {
+      "identity": "std/effect::EffectCancelled",
+      "name": "EffectCancelled",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "constructor",
+      "signature": "EffectExit<E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::EffectExit",
+      "name": "EffectExit",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "opaque-type",
+      "signature": "EffectExit<_, _>",
+      "description": "Type from the standard Effect control surface.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::EffectFailed",
+      "name": "EffectFailed",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "constructor",
+      "signature": "EffectFailed<E, A> arg1: E -> EffectExit<E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::EffectSucceeded",
+      "name": "EffectSucceeded",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "constructor",
+      "signature": "EffectSucceeded<E, A> arg1: A -> EffectExit<E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "E",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/effect::Fiber",
       "name": "Fiber",
       "module": "std/effect",
@@ -4299,6 +4479,22 @@
       "constraints": []
     },
     {
+      "identity": "std/effect::bracket",
+      "name": "bracket",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "effect-function",
+      "signature": "bracket<R, E, A, B> arg1: Effect<R, E, A> -> arg2: (A -> Effect<R, E, B>) -> arg3: (A -> EffectExit<E, B> -> Effect<R, Never, Unit>) -> Effect<R, E, B>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "R",
+        "E",
+        "A",
+        "B"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/effect::defer",
       "name": "defer",
       "module": "std/effect",
@@ -4322,6 +4518,21 @@
       "signature": "die arg1: String -> Effect<{}, Never, Never>",
       "description": "Builds or transforms a cold standard Effect value.",
       "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::ensuring",
+      "name": "ensuring",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "effect-function",
+      "signature": "ensuring<R, E, A> arg1: Effect<R, Never, Unit> -> arg2: Effect<R, E, A> -> Effect<R, E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "R",
+        "E",
+        "A"
+      ],
       "constraints": []
     },
     {
@@ -4499,6 +4710,21 @@
         "R",
         "E",
         "F",
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/effect::onCancel",
+      "name": "onCancel",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "effect-function",
+      "signature": "onCancel<R, E, A> arg1: Effect<R, Never, Unit> -> arg2: Effect<R, E, A> -> Effect<R, E, A>",
+      "description": "Builds or transforms a cold standard Effect value.",
+      "typeParameters": [
+        "R",
+        "E",
         "A"
       ],
       "constraints": []

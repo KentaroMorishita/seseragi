@@ -131,6 +131,7 @@ fn runtime_constructor(canonical: &str) -> Option<TypeScriptKindConstructor> {
         | "std/prelude::Js.MutableArray" => &[0],
         "std/effect::Fiber"
         | "std/effect::FiberExit"
+        | "std/effect::EffectExit"
         | "std/deferred::Deferred"
         | "std/validation::Validation"
         | "std/map::Map"
@@ -190,6 +191,7 @@ mod tests {
             "std/signal::MutableSignal",
             "std/effect::Fiber",
             "std/effect::FiberExit",
+            "std/effect::EffectExit",
             "std/deferred::Deferred",
             "std/stream::Stream",
             "std/validation::Validation",
