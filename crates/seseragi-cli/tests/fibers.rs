@@ -227,6 +227,16 @@ fn queue_and_semaphore_keep_fifo_waiters_close_and_cancellation_on_native_bun_an
     );
 }
 #[test]
+fn stream_buffers_drop_or_fail_when_full_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-buffer-overflow.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-buffer-overflow.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
 fn stream_zip_merge_and_buffer_release_sources_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/stream-combinators.ssrg"),
@@ -293,6 +303,7 @@ fn fiber_generated_typescript_is_strict_in_both_profiles() {
         "fiber-cleanup-outcome",
         "queue-semaphore",
         "stream-combinators",
+        "stream-buffer-overflow",
         "../rust-backend-regressions/concurrency-saved-functions",
         "../rust-backend-regressions/stream-saved-functions",
     ] {

@@ -99,6 +99,26 @@ const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
         operation!("buffer", "stream.buffer.lossless", "buffer"),
     ),
     (
+        "std/stream::DropOldest",
+        operation!("DropOldest", "stream.buffer.drop-oldest", "DropOldest"),
+    ),
+    (
+        "std/stream::DropLatest",
+        operation!("DropLatest", "stream.buffer.drop-latest", "DropLatest"),
+    ),
+    (
+        "std/stream::BufferOverflow",
+        operation!("BufferOverflow", "stream.buffer.overflow", "BufferOverflow"),
+    ),
+    (
+        "std/stream::bufferDropping",
+        operation!("bufferDropping", "stream.buffer.dropping", "bufferDropping"),
+    ),
+    (
+        "std/stream::bufferFailing",
+        operation!("bufferFailing", "stream.buffer.failing", "bufferFailing"),
+    ),
+    (
         "std/stream::runCollect",
         operation!("runCollect", "stream.terminal.collect", "runCollect"),
     ),

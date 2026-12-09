@@ -18238,6 +18238,66 @@
           "namespace": "type"
         },
         {
+          "identity": "std/stream::BufferOverflow",
+          "name": "BufferOverflow",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "BufferOverflow arg1: Int -> BufferOverflowError",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::BufferOverflowError",
+          "name": "BufferOverflowError",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "opaque-type",
+          "signature": "BufferOverflowError",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "type"
+        },
+        {
+          "identity": "std/stream::DropLatest",
+          "name": "DropLatest",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "DropStrategy",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::DropOldest",
+          "name": "DropOldest",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "DropStrategy",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::DropStrategy",
+          "name": "DropStrategy",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "opaque-type",
+          "signature": "DropStrategy",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "type"
+        },
+        {
           "identity": "std/stream::NonPositiveBufferCapacity",
           "name": "NonPositiveBufferCapacity",
           "module": "std/stream",
@@ -18290,6 +18350,38 @@
           "signature": "bufferCapacity arg1: Int -> Either<BufferCapacityError, BufferCapacity>",
           "description": "Compiler-owned standard library symbol.",
           "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::bufferDropping",
+          "name": "bufferDropping",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "bufferDropping<R, E, A> arg1: DropStrategy -> arg2: BufferCapacity -> arg3: Stream<R, E, A> -> Stream<R, E, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::bufferFailing",
+          "name": "bufferFailing",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "bufferFailing<R, E, A> arg1: BufferCapacity -> arg2: Stream<R, E, A> -> Stream<R, Either<E, BufferOverflowError>, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
           "constraints": [],
           "namespace": "value"
         },
