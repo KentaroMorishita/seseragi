@@ -679,6 +679,20 @@
           "namespace": "operator"
         },
         {
+          "identity": "std/prelude::todo",
+          "name": "todo",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "todo<A> arg1: String -> A",
+          "description": "Placeholder for an unfinished expression; a module that uses it does not build.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/prelude::Add",
           "name": "Add",
           "module": "std/prelude",

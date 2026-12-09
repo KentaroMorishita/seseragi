@@ -2327,6 +2327,9 @@ fn standard_description(identity: &str) -> Option<&'static str> {
         }
         "std/prelude::unfold" => "Builds a lazy Iterator from an initial state and step function.",
         "std/prelude::next" => "Reads the next Iterator value and its remaining Iterator.",
+        "std/prelude::todo" => {
+            "Placeholder for an unfinished expression; a module that uses it does not build."
+        }
         "std/prelude::Functor::map" => {
             "Transforms the value inside a Functor without changing its shape."
         }

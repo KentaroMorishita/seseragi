@@ -1037,6 +1037,9 @@ fn collect_callables(
             Some("std/prelude::unfold") => {
                 callables.insert(symbol.id, standard_unfold_callable());
             }
+            Some("std/prelude::todo") => {
+                callables.insert(symbol.id, standard_todo_callable());
+            }
             Some("std/prelude::next") => {
                 callables.insert(symbol.id, standard_next_callable(resolved, semantic_types));
             }
@@ -1909,6 +1912,25 @@ fn standard_for_each_callable() -> TopLevelPureFunction {
     }
 }
 
+/// `todo : forall A. String -> A` (spec 9.1). It satisfies any expected type
+/// so the rest of the module still type-checks; every reference is reported
+/// as `SES-T0001`, so a module that uses it never builds.
+fn standard_todo_callable() -> TopLevelPureFunction {
+    let result = scheme_value("A");
+    TopLevelPureFunction {
+        symbol: "std/prelude::todo".to_owned(),
+        trait_identity: None,
+        trait_method: None,
+        type_parameters: vec![seseragi_syntax::TypeParameter::value("A")],
+        constraints: Vec::new(),
+        constraint_identities: Vec::new(),
+        parameters: vec![named_type("String")],
+        semantic_parameters: vec![SemanticTypeKey::Other],
+        semantic_result: result.key,
+        result: result.type_ref,
+    }
+}
+
 fn standard_unfold_callable() -> TopLevelPureFunction {
     let state = named_type("S");
     let element = named_type("A");
@@ -2010,6 +2032,7 @@ pub(crate) fn standard_reference_callables() -> Vec<(&'static str, TopLevelPureF
                     "any" | "all" => standard_predicate_aggregate_callable(name),
                     "forEach" => standard_for_each_callable(),
                     "unfold" => standard_unfold_callable(),
+                    "todo" => standard_todo_callable(),
                     "next" => standard_next_reference_callable(),
                     _ => return None,
                 };
