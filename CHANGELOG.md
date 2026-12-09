@@ -1,10 +1,22 @@
 # Change Log
 
-## [0.62.124] - 2026-12-09
+## [0.62.126] - 2026-12-09
 
 ### Fixed
 
 - The native target now compiles `std/web/html`'s `customTag` and `custom`, called directly or bound to a `let`, and renders them as process does (#1641). `customTag` accepts the same names as the TypeScript runtime: a lowercase letter first, then lowercase letters, digits and `-`, with at least one `-`; any other name gives `InvalidTagName`. Native used to stop with `unproven HTML argument/result type`. Passing only the tag to `html.custom` is still unsupported (#1645).
+
+## [0.62.125] - 2026-12-09
+
+### Fixed
+
+- On the native target, `std/http/server::serveOnce` waits for the first response to be written before cleaning up its connection (#1647). A normal request could previously fail with `HttpProtocolFailure` if the server closed the connection before the response was written.
+
+## [0.62.123] - 2026-12-09
+
+### Added
+
+- Native foreign bridges lend callbacks to `task` functions too (#1108), the form `.d.ts` conversion generates for a `during-call` callback. A task function's handler runs on a provider worker thread; each callback invocation it makes waits for the program, which runs the callback on its own thread when the scheduler polls the task. Once the handler returns, later invocations are aborted without running the program. A defect in a callback becomes the task's defect. Chapter 7 of the spec describes the rules.
 
 ## [0.62.122] - 2026-12-09
 
