@@ -1,6 +1,18 @@
 import type { Unit } from "./effect"
 import type { RuntimeDictionary } from "./traversable"
 
+// Built-in collection dictionaries share these markers with the collection
+// fast paths. Keep them with the sum values the dictionaries already import.
+export const arrayIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.ArrayIterable"
+)
+export const listIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.ListIterable"
+)
+export const rangeIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.RangeIterable"
+)
+
 export type Nothing = {
   readonly tag: "Nothing"
 }
