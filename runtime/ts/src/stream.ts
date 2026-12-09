@@ -17,6 +17,7 @@ import {
   type Unit,
   unit,
   withResourceAcquisition,
+  yieldNow,
 } from "./effect"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import { type Either, Left, type Maybe, Right } from "./sum"
@@ -204,7 +205,15 @@ export function mapError<Environment, Failure, NextFailure, Value>(
   source: Stream<Environment, Failure, Value>
 ): Stream<Environment, NextFailure, Value> {
   return makeStream(async (environment, context) => {
-    const sourceCursor = await source.open(environment, context)
+    // A failure to open the source is mapped too.
+    const sourceCursor = await mapEffectError(mapper, ((
+      openEnvironment: Environment,
+      openContext: EffectContext
+    ) => source.open(openEnvironment, openContext)) as Effect<
+      Environment,
+      Failure,
+      StreamCursor<Value>
+    >)(environment, context)
     return Object.freeze({
       next: async (pull = context) =>
         await mapEffectError(mapper, ((_environment, pullContext) =>
@@ -619,6 +628,12 @@ function bufferWith<Environment, Failure, Value>(
             await awaitEffectValue(space.promise, branch.execution.context)
           }
           if (closed) return
+          // A buffer that does not wait still lets the event loop run once
+          // it is full, so an endless source cannot starve its consumer.
+          if (overflow !== "wait" && values.length >= capacity.value) {
+            await yieldNow()(environment, branch.execution.context)
+            if (closed) return
+          }
           const result = await awaitEffectValue(
             pullBranch(branch),
             branch.execution.context

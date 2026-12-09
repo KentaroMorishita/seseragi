@@ -157,7 +157,11 @@ fn stream_flat_cursor(callback: V, outer: V, inner: V) -> V {
 }
 fn stream_transform(name: &'static str, callback: V, source: V) -> V {
     V::fun(vec![V::text(name), callback, source], |captures, _| {
-        let opening = stream_open(&captures[2]);
+        let mut opening = stream_open(&captures[2]);
+        // `mapError` maps a failure to open the source too.
+        if captures[0].render() == "std/stream::mapError" {
+            opening = V::effect(Instruction::MapError, vec![captures[1].clone(), opening]);
+        }
         V::bind(
             opening,
             V::fun(captures[..2].to_vec(), |captures, source| {

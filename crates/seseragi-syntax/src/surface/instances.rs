@@ -12,13 +12,12 @@ impl SurfaceParser<'_> {
         let (type_parameters, after_type_parameters) =
             self.parse_optional_type_parameters(decl_start + 1, end);
         let trait_index = self.next_significant_token(after_type_parameters, end)?;
-        let trait_name = self.identifier_name_at(trait_index)?;
-        let trait_name_span = self.tokens.get(trait_index).map(|token| crate::ByteSpan {
-            start: token.start,
-            end: token.end,
-        })?;
+        // A namespace alias may qualify the trait, as in
+        // `instance domain.Render<Badge>`.
+        let (trait_name, trait_name_span, after_name) =
+            self.parse_qualified_type_name(trait_index, end)?;
         let mut arguments = Vec::new();
-        let mut after_head = trait_index + 1;
+        let mut after_head = after_name;
         let next = self.next_significant_token(after_head, end);
         if next.is_some_and(|index| self.is_angle_left(index)) {
             let (parsed, closing_angle) = self.parse_type_arguments(next? + 1, end)?;
