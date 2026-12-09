@@ -45,6 +45,20 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             }],
             fixes: Vec::new(),
         },
+        DerivedInstanceIssue::StructuralInstanceHead { identity, primary } => Diagnostic {
+            type_difference: None,
+            id: String::new(),
+            code: "SES-T0202".to_owned(),
+            severity: DiagnosticSeverity::Error,
+            message_key: "trait.instance-structural-head".to_owned(),
+            primary: byte_range(*primary),
+            related: vec![RelatedDiagnostic {
+                source: None,
+                message: format!("{identity} has no nominal head type; only the compiler provides instances for records, tuples and functions, so wrap the value in a struct or newtype"),
+                primary: byte_range(*primary),
+            }],
+            fixes: Vec::new(),
+        },
         DerivedInstanceIssue::UnresolvedInstanceHead { primary } => Diagnostic {
             type_difference: None,
             id: String::new(),
@@ -86,7 +100,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             primary: byte_range(*primary),
             related: vec![RelatedDiagnostic {
                 source: None,
-                message: format!("deriving trait {trait_name} is not defined"),
+                message: format!("{trait_name} cannot be derived; deriving accepts only Eq, Ord, Show, Debug, Hash, JsonEncode and JsonDecode"),
                 primary: byte_range(*declaration),
             }],
             fixes: Vec::new(),

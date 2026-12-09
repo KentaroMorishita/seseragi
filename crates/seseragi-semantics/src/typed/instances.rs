@@ -72,6 +72,13 @@ pub(crate) enum DerivedInstanceIssue {
         identity: String,
         primary: ByteSpan,
     },
+    /// A user instance whose head names no nominal type, such as
+    /// `instance Tag<{ name: String }>`: only the compiler provides
+    /// instances for records, tuples and functions.
+    StructuralInstanceHead {
+        identity: String,
+        primary: ByteSpan,
+    },
     UnresolvedInstanceHead {
         primary: ByteSpan,
     },
@@ -111,6 +118,14 @@ pub(crate) fn analyze_instances(
         });
         if erased_parameter || instance.arguments.iter().any(|argument| matches!(argument, TypedType::Hole)) {
             issues.push(DerivedInstanceIssue::UnresolvedInstanceHead { primary: instance.origin });
+        } else if !instance.arguments.is_empty()
+            && instance.arguments.iter().all(is_structural_head)
+            && !issues.iter().any(|issue| matches!(issue,
+                DerivedInstanceIssue::OverlappingStandardInstance { primary, .. } if *primary == instance.origin))
+        {
+            issues.push(DerivedInstanceIssue::StructuralInstanceHead {
+                identity: instance.identity.clone(), primary: instance.origin,
+            });
         } else if !owns_instance_head(resolved, instance)
             && !issues.iter().any(|issue| matches!(issue,
                 DerivedInstanceIssue::OverlappingStandardInstance { primary, .. } if *primary == instance.origin))
@@ -121,6 +136,15 @@ pub(crate) fn analyze_instances(
         }
     }
     InstanceAnalysis { instances, issues }
+}
+
+/// A record, tuple or function type: a structure without a name that only
+/// the compiler's standard instances may cover.
+fn is_structural_head(argument: &TypedType) -> bool {
+    matches!(
+        argument,
+        TypedType::Record { .. } | TypedType::Tuple { .. } | TypedType::Function { .. }
+    )
 }
 
 fn owns_instance_head(resolved: &ResolvedModule, instance: &TypedInstance) -> bool {

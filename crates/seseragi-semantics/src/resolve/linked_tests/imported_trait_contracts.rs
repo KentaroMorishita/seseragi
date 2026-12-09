@@ -370,3 +370,36 @@ fn rejects_an_imported_trait_instance_without_its_parent_instance() {
         .iter()
         .any(|diagnostic| diagnostic.code == "SES-T0201"));
 }
+
+#[test]
+fn a_namespace_alias_names_an_imported_trait_in_constraints_and_instances() {
+    let domain = "pub trait Render<A> { fn render value: A -> String }\npub fn shown<A> value: A -> String where Render<A> = render value\n";
+    let source = "import * as domain from \"./domain\"\nstruct Badge { label: String }\ninstance domain.Render<Badge> { fn render value: Badge -> String = value.label }\nfn framed<A> value: A -> String where domain.Render<A> = \"[\" + domain.shown value + \"]\"\npub fn probe -> String = framed (Badge { label: \"ok\" })\n";
+    let linked = linked_program(source, [("./domain", "fixture/game::domain", domain)]);
+    analyze_linked_module(
+        seseragi_syntax::parse_diagnostics("main.ssrg", source),
+        linked,
+        source,
+    )
+    .unwrap_or_else(|error| panic!("{source}\n{error:#?}"));
+}
+
+#[test]
+fn a_namespace_alias_reports_a_missing_trait_export() {
+    let domain = "pub trait Render<A> { fn render value: A -> String }\n";
+    let source = "import * as domain from \"./domain\"\nfn framed<A> value: A -> String where domain.Paint<A> = \"x\"\n";
+    let linked = linked_program(source, [("./domain", "fixture/game::domain", domain)]);
+    let diagnostics = analyze_linked_module(
+        seseragi_syntax::parse_diagnostics("main.ssrg", source),
+        linked,
+        source,
+    )
+    .unwrap_err();
+    assert!(
+        diagnostics
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "SES-N0104"),
+        "{diagnostics:#?}"
+    );
+}

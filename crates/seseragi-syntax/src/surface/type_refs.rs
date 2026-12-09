@@ -133,7 +133,7 @@ impl SurfaceParser<'_> {
         }
     }
 
-    fn parse_qualified_type_name(
+    pub(super) fn parse_qualified_type_name(
         &self,
         start: usize,
         end: usize,

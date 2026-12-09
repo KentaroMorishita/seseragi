@@ -22,7 +22,7 @@ where html.IntoChildren<C, Action> =
     class: "card",
     children: [
       html.h2 { children: title },
-      html.div { children }
+      html.div { children, }
     ]
   }
 ```

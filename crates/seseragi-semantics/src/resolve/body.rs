@@ -451,7 +451,12 @@ impl Resolver {
         let mut target = self.lookup(scope, namespace, spelling);
         let mut candidates = Vec::new();
         let mut namespace_issue = None;
-        if target.is_none() && matches!(namespace, SymbolNamespace::Type | SymbolNamespace::Value) {
+        if target.is_none()
+            && matches!(
+                namespace,
+                SymbolNamespace::Type | SymbolNamespace::Value | SymbolNamespace::Trait
+            )
+        {
             match self.resolve_namespace_member(scope, namespace, spelling, origin) {
                 Ok(resolved) => target = resolved,
                 Err(issue) => namespace_issue = Some(issue),

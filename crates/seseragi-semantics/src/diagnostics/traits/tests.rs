@@ -18,7 +18,7 @@ fn reports_unknown_deriving_trait_with_registered_name_code() {
     assert_eq!(artifact.diagnostics[0].message_key, "name.unresolved");
     assert_eq!(
         artifact.diagnostics[0].related[0].message,
-        "deriving trait Shwo is not defined"
+        "Shwo cannot be derived; deriving accepts only Eq, Ord, Show, Debug, Hash, JsonEncode and JsonDecode"
     );
 }
 

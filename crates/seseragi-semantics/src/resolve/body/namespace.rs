@@ -50,7 +50,7 @@ impl NamespaceImports {
         let exports = interface
             .exports
             .iter()
-            .filter(|export| matches!(export.namespace.as_str(), "type" | "value"))
+            .filter(|export| matches!(export.namespace.as_str(), "type" | "value" | "trait"))
             .map(|export| {
                 (
                     (export.namespace.clone(), export.name.clone()),
@@ -82,7 +82,7 @@ impl NamespaceImports {
             .into_iter()
             .flat_map(|header| &header.names)
             .filter(|name| {
-                matches!(name.namespace.as_str(), "type" | "value")
+                matches!(name.namespace.as_str(), "type" | "value" | "trait")
                     && name.visibility == Visibility::Private
             })
             .map(|name| (name.namespace.clone(), name.name.clone()))
@@ -263,6 +263,7 @@ fn namespace_name(namespace: SymbolNamespace) -> Option<&'static str> {
     match namespace {
         SymbolNamespace::Type => Some("type"),
         SymbolNamespace::Value => Some("value"),
+        SymbolNamespace::Trait => Some("trait"),
         _ => None,
     }
 }
@@ -270,6 +271,7 @@ fn namespace_name(namespace: SymbolNamespace) -> Option<&'static str> {
 fn symbol_kind(namespace: SymbolNamespace, declaration_kind: Option<&str>) -> SymbolKind {
     match (namespace, declaration_kind) {
         (SymbolNamespace::Type, _) => SymbolKind::Type,
+        (SymbolNamespace::Trait, _) => SymbolKind::Trait,
         (SymbolNamespace::Value, Some("constructor")) => SymbolKind::Constructor,
         _ => SymbolKind::Imported,
     }

@@ -254,3 +254,38 @@ fn an_opaque_alias_and_hkt_opaque_alias_register_the_expanded_owner() {
         "artifact/opaque-hkt-alias::trait(Tag)<artifact/opaque-hkt-alias::Token>"
     );
 }
+
+#[test]
+fn a_user_instance_cannot_cover_a_record_tuple_or_function_head() {
+    for (name, head, parameter, prelude) in [
+        ("record-head", "{ name: String }", "{ name: String }", ""),
+        (
+            "alias-record-head",
+            "Named",
+            "Named",
+            "alias Named = { name: String }\n",
+        ),
+        ("tuple-head", "(Int, Int)", "(Int, Int)", ""),
+        ("function-head", "Int -> Int", "(Int -> Int)", ""),
+    ] {
+        let source = format!(
+            "{prelude}trait Tag<A> {{ fn tag value: A -> String }}\ninstance Tag<{head}> {{ fn tag value: {parameter} -> String = \"tag\" }}\n"
+        );
+        let artifact = diagnostics(name, &source);
+        assert_eq!(artifact.diagnostics.len(), 1, "{name}: {artifact:#?}");
+        assert_at(
+            &artifact,
+            &source,
+            "SES-T0202",
+            "trait.instance-structural-head",
+            &format!("instance Tag<{head}>"),
+        );
+    }
+}
+
+#[test]
+fn a_user_instance_may_pair_a_nominal_head_with_a_structural_argument() {
+    let source = "struct Point { x: Int }\ntrait Shift<A, B> { fn shift value: A -> by: B -> A }\ninstance Shift<Point, (Int, Int)> { fn shift value: Point -> by: (Int, Int) -> Point = value }\nnewtype Labels = { name: String }\ntrait Tag<A> { fn tag value: A -> String }\ninstance Tag<Labels> { fn tag value: Labels -> String = \"labels\" }\n";
+    let artifact = diagnostics("nominal-with-structural", source);
+    assert!(artifact.diagnostics.is_empty(), "{artifact:#?}");
+}
