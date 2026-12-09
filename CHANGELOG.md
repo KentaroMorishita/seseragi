@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.62.129] - 2026-12-09
+
+### Changed
+
+- A generic call whose type arguments are fixed by neither its value arguments nor its expected type now follows one rule on process and native (#1649). An open Effect or Stream requirement `R` becomes `{}`, and an open failure `E` becomes `Never`: the least types those positions widen from. So `effects.attempt (stream.runCollect (stream.fromArray [1, 2, 3]))` now runs on native too; it used to stop with `SES-RUST-0001`. Any other open type argument, such as the element type of `queue.unbounded ()`, is now `SES-T0101` "Generic call type arguments could not be inferred" at that call. Add explicit type arguments or a type annotation. Before, the declared parameter name (`A`, `E`) stayed in the type and surfaced in unrelated later errors. Spec 2.12 and chapter 5 describe the rule.
+
+### Fixed
+
+- An HTML element without events now takes its Action from the surrounding page in more programs, whatever the program's action type is called. Before, some of these programs worked only when that type was also named `Action`, the name of the library's own type parameter, and failed with `A required trait instance is not available` or a type mismatch under any other name. The fixed cases are:
+  - `let page = html.main { children: [...] }` with no annotation: the Action comes from the children through `IntoChildren`;
+  - a child next to a lambda that reads an event field, such as `\event: html.ChangeEvent -> Changed event.value`;
+  - an array of children with one wrong element, such as `[html.h1 {...}, 42]`, which now reports only that element.
+
 ## [0.62.128] - 2026-12-09
 
 ### Added
