@@ -187,3 +187,43 @@ fn infers_an_event_free_child_from_the_surrounding_html_action() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// `html.main`'s Action is only related to its children through
+/// `IntoChildren<C, Action>`. Without an expected type, solving that
+/// constraint fixes it (spec 2.12, step 4); the name of the program's action
+/// type must not matter.
+#[test]
+fn fixes_a_constraint_only_type_argument_without_an_expected_type() {
+    let temporary = Temporary(temporary_support::temporary_directory(
+        "seseragi-generic-constraint-output",
+    ));
+    let source = temporary.0.join("main.ssrg");
+    fs::write(
+        &source,
+        "import * as html from \"std/web/html\"\n\
+         \n\
+         type Msg =\n  \
+           | NoMsg\n\
+         \n\
+         fn card title: String -> html.Html<Msg> = html.article { children: [html.h2 { children: title }] }\n\
+         \n\
+         let page = html.main { children: [card \"Welcome\", card \"Tour\"] }\n\
+         \n\
+         pub effect fn main = html.renderToString page |> println\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+        .arg("run")
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "<main><article><h2>Welcome</h2></article><article><h2>Tour</h2></article></main>\n"
+    );
+}

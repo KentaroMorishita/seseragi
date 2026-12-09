@@ -1018,19 +1018,49 @@ pub(crate) fn type_known_application_with_explicit(
         signature.result = *result;
         signature.semantic_result = result_key;
     }
-    let expected_application = context.expected();
     let mut analyses = (0..argument_nodes.len())
         .map(|_| None)
         .collect::<Vec<Option<SurfaceExpressionAnalysis>>>();
     let mut semantic_arguments = (0..argument_nodes.len())
         .map(|_| None)
         .collect::<Vec<Option<SemanticValueType>>>();
-    let inferred_arguments = super::let_inference::infer_call_arguments(
+    let inferred_call = super::let_inference::infer_call_arguments(
         &signature,
         argument_nodes,
-        expected_application,
+        context.expected(),
         context,
     );
+    // A type parameter the argument types leave open, such as the Action of
+    // `html.main<Action, C>` that only `IntoChildren<C, Action>` relates to
+    // the children, is fixed by solving the constraints (spec 2.12, step 4).
+    // Without an expected type, that solved result stands in for one.
+    let solved_result = inferred_call
+        .as_ref()
+        .filter(|_| context.expected().is_none())
+        .and_then(|call| {
+            let result = call.result.clone()?;
+            let arguments = call
+                .arguments
+                .iter()
+                .cloned()
+                .enumerate()
+                .map(|(index, argument)| argument.map(|argument| (index, argument)))
+                .collect::<Option<Vec<_>>>()?;
+            let probe = instantiated_application_indexed(
+                &signature,
+                None,
+                argument_nodes.len(),
+                &arguments,
+                &|value| context.evidence_type(value),
+            );
+            signature
+                .type_parameters
+                .iter()
+                .any(|parameter| !probe.resolved_type_parameters.contains(&parameter.name))
+                .then_some(result)
+        });
+    let expected_application = context.expected().or(solved_result.as_ref());
+    let inferred_arguments = inferred_call.map(|call| call.arguments);
     let argument_order = argument_nodes
         .iter()
         .enumerate()

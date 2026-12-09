@@ -365,12 +365,18 @@ pub(crate) fn infer(
 /// commits to a callback expectation. These variables are never generalized:
 /// lambda parameters and captured values remain monomorphic, while each named
 /// scheme reference receives its own fresh instantiation.
+/// The solved argument types and, when fully solved, the call's result.
+pub(super) struct InferredCall {
+    pub(super) arguments: Vec<Option<SemanticValueType>>,
+    pub(super) result: Option<SemanticValueType>,
+}
+
 pub(super) fn infer_call_arguments(
     signature: &TopLevelPureFunction,
     arguments: &[&SurfaceExpr],
     expected: Option<&crate::typed::semantic_types::SemanticValueType>,
     context: &PureExpressionContext<'_>,
-) -> Option<Vec<Option<crate::typed::semantic_types::SemanticValueType>>> {
+) -> Option<InferredCall> {
     if !arguments.iter().any(|argument| {
         let mut argument = *argument;
         while let SurfaceExpr::Grouped { value, .. } = argument {
@@ -416,16 +422,15 @@ pub(super) fn infer_call_arguments(
         inference.unify(&result, &expected.type_ref)?;
     }
     inference.solve_outputs()?;
-    Some(
-        inferred
-            .into_iter()
-            .map(|value| {
-                let value = inference.resolve(&value);
-                (variables(&value).is_empty() && !typed_type_contains_hole(&value))
-                    .then(|| context.semantic_value_from_typed_type(&value))
-            })
-            .collect(),
-    )
+    let mut solved = |value: &TypedType| {
+        let value = inference.resolve(value);
+        (!mentions_inference_variable(&value) && !typed_type_contains_hole(&value))
+            .then(|| context.semantic_value_from_typed_type(&value))
+    };
+    Some(InferredCall {
+        arguments: inferred.iter().map(&mut solved).collect(),
+        result: solved(&result),
+    })
 }
 
 /// Effect binds share monomorphic variables with later statements. Supply
@@ -1121,8 +1126,16 @@ impl Inference<'_, '_> {
             SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
                 let element = self.fresh();
                 for value in elements {
+                    // An element whose type does not fit is the checker's
+                    // error to report. Skip it, so its siblings still give the
+                    // rest of the call its expectations: `[html.h1 {...}, 42]`
+                    // still gives `h1` the surrounding Action.
                     let value = self.expression(value, environment)?;
-                    self.unify(&element, &value)?;
+                    let before = (self.substitutions.clone(), self.obligations.len());
+                    if self.unify(&element, &value).is_none() {
+                        self.substitutions = before.0;
+                        self.obligations.truncate(before.1);
+                    }
                 }
                 let name = if matches!(expression, SurfaceExpr::Array { .. }) {
                     "Array"
@@ -1381,6 +1394,17 @@ fn function(parameter: TypedType, result: TypedType) -> TypedType {
         result: Box::new(result),
     }
 }
+/// Also sees a variable applied as a type constructor, such as `?let1_0<A>`,
+/// which `variables` leaves out.
+fn mentions_inference_variable(value: &TypedType) -> bool {
+    let mut found = matches!(value, TypedType::Named { name, .. } if name.starts_with("?let"));
+    map_children(value, |child| {
+        found |= mentions_inference_variable(child);
+        child.clone()
+    });
+    found
+}
+
 fn variable(value: &TypedType) -> Option<&str> {
     match value {
         TypedType::Named { name, arguments }
