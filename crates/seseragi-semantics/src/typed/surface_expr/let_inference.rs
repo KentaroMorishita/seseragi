@@ -361,16 +361,16 @@ pub(crate) fn infer(
             .collect(),
     })
 }
-/// Solve all argument equations together before the bidirectional checker
-/// commits to a callback expectation. These variables are never generalized:
-/// lambda parameters and captured values remain monomorphic, while each named
-/// scheme reference receives its own fresh instantiation.
 /// The solved argument types and, when fully solved, the call's result.
 pub(super) struct InferredCall {
     pub(super) arguments: Vec<Option<SemanticValueType>>,
     pub(super) result: Option<SemanticValueType>,
 }
 
+/// Solve all argument equations together before the bidirectional checker
+/// commits to a callback expectation. These variables are never generalized:
+/// lambda parameters and captured values remain monomorphic, while each named
+/// scheme reference receives its own fresh instantiation.
 pub(super) fn infer_call_arguments(
     signature: &TopLevelPureFunction,
     arguments: &[&SurfaceExpr],
@@ -1228,7 +1228,10 @@ impl Inference<'_, '_> {
                     // This solver does not model the fields of a nominal
                     // type. The checker types the access; here it only
                     // costs the field's evidence, not the rest of the call.
-                    TypedType::Named { .. } | TypedType::ExternalNamed { .. } => Some(self.fresh()),
+                    TypedType::Named { name, .. } if !name.starts_with("?let") => {
+                        Some(self.fresh())
+                    }
+                    TypedType::ExternalNamed { .. } => Some(self.fresh()),
                     _ => None,
                 }
             }
