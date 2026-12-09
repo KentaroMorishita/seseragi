@@ -687,6 +687,32 @@ pub fn native_html_custom_attribute(name: V, value: V) -> V {
     ))
 }
 
+/// `html.customTag name`: a lowercase name that starts with a letter and
+/// contains a hyphen, checked as on TS.
+fn native_html_custom_tag(name: V) -> V {
+    let text = native_text(&name);
+    let mut chars = text.chars();
+    let valid = chars.next().is_some_and(|ch| ch.is_ascii_lowercase())
+        && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+        && text.contains('-');
+    if !valid {
+        return native_left(V::adt("std/web/html::InvalidTagName", name));
+    }
+    native_right(V::adt("\0html.tag", name))
+}
+
+/// `html.custom tag props`: an ordinary element named by a checked Tag.
+pub fn native_html_custom(tag: V, props: V) -> V {
+    let V::Adt(adt) = &tag else {
+        panic!("custom HTML tags must be created with html.customTag")
+    };
+    let (kind, name) = adt.get();
+    if *kind != "\0html.tag" {
+        panic!("custom HTML tags must be created with html.customTag")
+    }
+    native_html_element(native_text(name), props, false)
+}
+
 pub fn native_html_operation(name: &str, value: V, void: bool) -> V {
     match name {
         "std/web/svg::toHtml" => match native_html_tree(&value, "\0svg.node") {
@@ -698,6 +724,7 @@ pub fn native_html_operation(name: &str, value: V, void: bool) -> V {
         }
         "style" => native_html_style(value),
         "parseWebUrl" => native_html_parse_url(value),
+        "customTag" => native_html_custom_tag(value),
         "text" => V::adt("\0html.node", native_html_text_tree(native_text(&value))),
         "fragment" => V::adt(
             "\0html.node",

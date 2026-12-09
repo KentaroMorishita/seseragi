@@ -458,6 +458,13 @@ fn compare_clock_fixture(name: &str, provider: &str, defect: bool) {
 }
 
 #[test]
+fn effect_control_concurrency_and_websocket_functions_are_values_like_the_ts_target() {
+    // timeout, timeoutFail, retry, repeat, fork, withPermit and
+    // websocket.connect bound to lets and applied through those aliases.
+    compare_clock_fixture("effect-control-values", CLOCK_PROVIDER, false);
+}
+
+#[test]
 fn race_timeout_retry_and_repeat_match_the_ts_target() {
     // Includes the loser's finalizer, a timer tie and Schedule decisions.
     compare_clock_fixture("effect-race-timeout-schedule", CLOCK_PROVIDER, false);

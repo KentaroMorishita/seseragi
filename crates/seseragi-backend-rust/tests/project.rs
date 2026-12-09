@@ -426,3 +426,30 @@ fn method_owned_constraints_keep_their_package_contract_and_frames() {
         }
     }
 }
+
+// A dependency's foreign opaque type and function, imported but never used,
+// do not need a native bridge: the type still has a declared owner.
+#[test]
+fn unused_foreign_imports_need_no_native_bridge() {
+    let loaded = seseragi_project::load_local_project(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/spec/fixtures/rust-backend-projects/foreign-unused"
+    ))
+    .unwrap();
+    let core = seseragi_driver::compile_core_local_project(&loaded).unwrap();
+    let modules = core
+        .compiled
+        .order
+        .iter()
+        .map(|id| core.compiled.modules[id].core_ir.clone())
+        .collect::<Vec<_>>();
+    let refs = modules.iter().collect::<Vec<_>>();
+    emit_rust_project(&refs, &core.entry_module, "main").unwrap();
+    let diagnostics = seseragi_backend_rust::diagnose_rust_project(
+        &refs,
+        &core.entry_module,
+        seseragi_backend_rust::RustDiagnosticTarget::Native,
+        &seseragi_backend_rust::RustTargetOptions::default(),
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

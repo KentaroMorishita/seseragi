@@ -43,6 +43,8 @@ mod environment;
 mod equality;
 mod filesystem;
 mod floats;
+mod foreign;
+pub(crate) use foreign::member_symbols as foreign_member_symbols;
 mod hashing;
 mod html;
 mod html_flow;
@@ -217,9 +219,6 @@ fn emit_body(
     options: &crate::RustTargetOptions,
     tests: Option<(&[(String, String)], bool)>,
 ) -> Result<RustArtifact> {
-    if !module.foreign_modules.is_empty() {
-        return Err("Rust backend: foreign modules are unsupported".into());
-    }
     let mut backend = Backend::new(
         module,
         owners,
@@ -291,6 +290,13 @@ fn emit_body(
     for function in &module.functions {
         output.push_str(&backend.function_definition(function)?);
     }
+    // Bridged `foreign` blocks register before the program starts, like
+    // external providers (spec 7.16).
+    let (foreign_glue, foreign_startup) = backend.foreign_glue();
+    if !foreign_glue.is_empty() {
+        output.push_str(crate::clock_provider::BRIDGE_GLUE);
+        output.push_str(&foreign_glue);
+    }
     if let Some((tests, benchmark)) = tests {
         let kind = if benchmark { "Benchmark" } else { "Test" };
         let runner = if benchmark {
@@ -330,7 +336,7 @@ fn emit_body(
                 backend.globals[symbol]
             ));
         }
-        output.push_str(&format!("\nfn main() {{ std::process::exit(run_native_main(|| {runner}(|| {{ initialize_globals(); vec![{}] }}))); }}\n", values.join(",")));
+        output.push_str(&format!("\nfn main() {{ std::process::exit(run_native_main(|| {runner}(|| {{ {foreign_startup}initialize_globals(); vec![{}] }}))); }}\n", values.join(",")));
     }
     if let Some(entry) = entry {
         backend.owner = &owners[&entry.symbol];
@@ -395,8 +401,11 @@ fn emit_body(
                 }
             }
         }
+        process_startup.push_str(&foreign_startup);
         if !glue.is_empty() {
-            output.push_str(crate::clock_provider::BRIDGE_GLUE);
+            if foreign_glue.is_empty() {
+                output.push_str(crate::clock_provider::BRIDGE_GLUE);
+            }
             for glue in glue {
                 output.push_str(&glue);
             }
@@ -531,6 +540,8 @@ struct Backend<'a> {
     /// The Contract operations the program calls, by service, for an
     /// external provider's registration check.
     provider_operations: BTreeMap<&'static str, BTreeSet<&'static str>>,
+    /// The bridged `foreign` blocks the program uses (spec 7.16).
+    foreign_uses: BTreeMap<(String, String), foreign::ForeignUse>,
     options: &'a crate::RustTargetOptions,
     clock_origins: Vec<seseragi_lowering::SourceSpan>,
     diagnostics: Option<Vec<RustBackendError>>,
@@ -583,6 +594,7 @@ impl<'a> Backend<'a> {
             closed_dictionary_sites: 0,
             capabilities: BTreeSet::new(),
             provider_operations: BTreeMap::new(),
+            foreign_uses: BTreeMap::new(),
         }
     }
 
@@ -957,6 +969,10 @@ impl<'a> Backend<'a> {
                 values.push(self.closed_display(selected, scope, dictionary));
                 continue;
             }
+            if let Some(dictionary) = self.html_dictionary(selected, scope)? {
+                values.push(dictionary);
+                continue;
+            }
             if let Some(dictionary) = self.filesystem_display_dictionary(selected, scope)? {
                 values.push(dictionary);
                 continue;
@@ -1208,6 +1224,8 @@ impl<'a> Backend<'a> {
                 body = Self::closure(&names[i], &body, &names[..i].iter().cloned().collect());
             }
             Ok(body)
+        } else if let Some(reference) = self.foreign_reference(name) {
+            reference
         } else {
             Err(format!("Rust backend: unsupported reference {name}").into())
         }

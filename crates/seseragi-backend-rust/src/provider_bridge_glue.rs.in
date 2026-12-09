@@ -67,6 +67,33 @@ mod __ssrg_provider_bridge {
             decode: Decode,
             waker: NativeWaker,
         ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+            self.start_with(operation, input, decode, waker, None, Box::new(|| {}))
+        }
+
+        /// Starts a call like `start`, lending `callback` to the handler;
+        /// `returned` runs on the worker once the handler returned.
+        #[allow(dead_code)]
+        pub fn start_lending(
+            &'static self,
+            operation: &'static str,
+            input: Value,
+            decode: Decode,
+            waker: NativeWaker,
+            callback: seseragi_provider_abi::Callback,
+            returned: Box<dyn FnOnce() + Send>,
+        ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+            self.start_with(operation, input, decode, waker, Some(callback), returned)
+        }
+
+        fn start_with(
+            &'static self,
+            operation: &'static str,
+            input: Value,
+            decode: Decode,
+            waker: NativeWaker,
+            callback: Option<seseragi_provider_abi::Callback>,
+            returned: Box<dyn FnOnce() + Send>,
+        ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
             let provider = self
                 .provider
                 .get()
@@ -74,9 +101,16 @@ mod __ssrg_provider_bridge {
             let (pending, runner) = bridge::prepare_call(provider, operation)
                 .map_err(|error| self.defect(operation, "call", format!("{error:?}")))?;
             pending.set_waker(move || waker.wake());
+            let runner = match callback {
+                Some(callback) => runner.with_callback(callback),
+                None => runner,
+            };
             std::thread::Builder::new()
                 .name("seseragi-provider".into())
-                .spawn(move || runner.run(input))
+                .spawn(move || {
+                    runner.run(input);
+                    returned();
+                })
                 .map_err(|error| self.defect(operation, "call", error))?;
             Ok(Box::new(Task {
                 external: self,

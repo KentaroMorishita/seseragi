@@ -343,6 +343,8 @@ fn compile_project(
         options.process.forward_signals = run.signal_mode == seseragi_project::SignalMode::Forward;
         options.process.shutdown_grace_ms = run.shutdown_grace_ms.unwrap_or(10_000);
     }
+    let (foreign_bridges, bridge_crates) = native_provider_crates::foreign_bridges(&project)?;
+    options.foreign_bridges = foreign_bridges;
     options.sources = project
         .modules()
         .map(|(identity, module)| {
@@ -402,7 +404,15 @@ fn compile_project(
         .modules()
         .map(|(_, module)| fs::canonicalize(module.source_path()).map_err(|e| e.to_string()))
         .collect::<Result<_, _>>()?;
-    let linked = explicit.linked(&options);
+    let mut linked = explicit.linked(&options);
+    for bridge in bridge_crates {
+        if !linked
+            .iter()
+            .any(|crate_| crate_.directory == bridge.directory)
+        {
+            linked.push(bridge);
+        }
+    }
     Ok((artifact, source_paths, linked))
 }
 

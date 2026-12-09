@@ -9,7 +9,7 @@ mod project;
 pub mod provider_abi_source;
 mod type_names;
 pub use clock_provider::{
-    NativeClockProvider, NativeExternalProvider, NativeProviderReceipt,
+    NativeClockProvider, NativeExternalProvider, NativeForeignBridge, NativeProviderReceipt,
     NativeProviderSelectionOrigin, RustTargetOptions, CHILD_PROCESSES_SERVICE, ENTROPY_SERVICE,
     FILESYSTEM_SERVICE, HTTP_SERVER_SERVICE, NATIVE_CLOCK_PROVIDER, NATIVE_CLOCK_SLEEP_PROVIDER,
     NATIVE_PROCESS_TARGET, POSTGRES_SERVICE, RANDOM_SERVICE, RUST_ABI_MAJOR, RUST_BACKEND_FAMILY,

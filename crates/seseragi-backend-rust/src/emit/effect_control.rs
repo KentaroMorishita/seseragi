@@ -106,7 +106,7 @@ fn with_clock(requirements: &CoreType) -> Result<CoreType> {
 }
 
 /// `ty` with every record's fields in name order.
-fn records_in_name_order(ty: &CoreType) -> CoreType {
+pub(super) fn records_in_name_order(ty: &CoreType) -> CoreType {
     match ty {
         CoreType::Record { closed, fields } => {
             let mut fields = fields
@@ -152,6 +152,68 @@ fn effect_arguments(ty: &CoreType) -> Result<&[CoreType]> {
 }
 
 impl Backend<'_> {
+    /// A reference that is not applied keeps the declaration's requirement
+    /// row, such as `R & { clock: Clock }`. Each operand of that merge must
+    /// itself be a value-kind row; the merge then stands for a closed record.
+    fn without_requirement_merges(&self, ty: &CoreType, scope: &Scope) -> Option<CoreType> {
+        Some(match ty {
+            CoreType::RequirementMerge { operands } => {
+                for operand in operands {
+                    let operand = self.without_requirement_merges(operand, scope)?;
+                    if self.declared_method_type_kind(&operand, scope) != Some(0) {
+                        return None;
+                    }
+                }
+                CoreType::Record {
+                    closed: true,
+                    fields: vec![],
+                }
+            }
+            CoreType::Named { name, arguments } => CoreType::Named {
+                name: name.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|argument| self.without_requirement_merges(argument, scope))
+                    .collect::<Option<_>>()?,
+            },
+            CoreType::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+            } => CoreType::ExternalNamed {
+                name: name.clone(),
+                canonical: canonical.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|argument| self.without_requirement_merges(argument, scope))
+                    .collect::<Option<_>>()?,
+            },
+            CoreType::Function { parameter, result } => CoreType::Function {
+                parameter: Box::new(self.without_requirement_merges(parameter, scope)?),
+                result: Box::new(self.without_requirement_merges(result, scope)?),
+            },
+            CoreType::Tuple { elements } => CoreType::Tuple {
+                elements: elements
+                    .iter()
+                    .map(|element| self.without_requirement_merges(element, scope))
+                    .collect::<Option<_>>()?,
+            },
+            CoreType::Record { closed, fields } => CoreType::Record {
+                closed: *closed,
+                fields: fields
+                    .iter()
+                    .map(|field| {
+                        Some(seseragi_lowering::CoreRecordField {
+                            type_ref: self.without_requirement_merges(&field.type_ref, scope)?,
+                            ..field.clone()
+                        })
+                    })
+                    .collect::<Option<_>>()?,
+            },
+            other => other.clone(),
+        })
+    }
+
     fn effect_control_type(
         &self,
         name: &str,
@@ -177,7 +239,10 @@ impl Backend<'_> {
             })
             .collect::<Result<Vec<_>>>()?;
         let full = function(&supplied, result.clone());
-        if self.declared_method_type_kind(&full, scope) != Some(0) {
+        if self
+            .without_requirement_merges(&full, scope)
+            .is_none_or(|full| self.declared_method_type_kind(&full, scope) != Some(0))
+        {
             return Err("Rust backend: Effect control requires value-kind source/result".into());
         }
         let full = self.local_canonical_type(&full, scope)?;

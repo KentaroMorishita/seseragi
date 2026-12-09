@@ -1,0 +1,59 @@
+import * as effects from "std/effect"
+import * as refs from "std/ref"
+import * as semaphores from "std/semaphore"
+import * as time from "std/time"
+import * as websocket from "std/websocket"
+
+// Each function is used as a value: bound to a let without a type
+// annotation, then applied through that alias.
+let limited = effects.timeout
+let limitedOr = effects.timeoutFail
+let retrying = effects.retry
+let repeating = effects.repeat
+let started = effects.fork
+let guarded = semaphores.withPermit
+let opening = websocket.connect
+
+effect fn count counter: refs.Ref<Int> -> Int = do {
+  refs.update (\n: Int -> n + 1) counter
+  refs.get counter
+}
+
+effect fn broken counter: refs.Ref<Int> -> Int fails String = do {
+  refs.update (\n: Int -> n + 1) counter
+  effects.fail "typed"
+}
+
+effect fn ignore _error: ConsoleError -> Unit with Clock, Console = effects.succeed ()
+effect fn say message: String -> Unit with Clock, Console = println message |> effects.recover ignore
+
+effect fn run -> Unit fails String with Clock, Console = do {
+  long <- time.seconds 60 |> effects.fromEither |> effects.mapError show
+  quick <- limited long (effects.succeed 1)
+  say (show quick)
+  fallback <- limitedOr "late" long (effects.succeed 2)
+  say (show fallback)
+
+  attempts <- refs.make 0
+  policy <- effects.recurs<String> 2 |> effects.fromEither |> effects.mapError show
+  outcome <- effects.attempt (retrying policy (broken attempts))
+  tried <- refs.get attempts
+  say (show outcome + " after " + show tried)
+
+  runs <- refs.make 0
+  again <- effects.recurs<Int> 2 |> effects.fromEither |> effects.mapError show
+  last <- repeating again (count runs)
+  say ("repeated: " + show last)
+
+  fiber <- started (effects.succeed "forked")
+  joined <- effects.join fiber |> effects.mapError show
+  say joined
+
+  semaphore <- semaphores.make 1 |> effects.mapError show
+  permitted <- guarded semaphore (effects.succeed "permitted")
+  say permitted
+  let _connect = opening
+  say "connect is a value"
+}
+
+pub effect fn main -> Unit with Clock, Console = run () |> effects.recover say
