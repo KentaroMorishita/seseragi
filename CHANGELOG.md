@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.128] - 2026-12-09
+
+### Fixed
+
+- TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
+
 ## [0.62.127] - 2026-12-09
 
 ### Fixed
