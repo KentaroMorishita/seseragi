@@ -368,16 +368,11 @@ impl Backend<'_> {
             if !visited.insert(identity.clone()) {
                 continue;
             }
-            if self
-                .module
-                .trait_methods
-                .iter()
-                .any(|method| {
-                    method.trait_identity == identity
-                        && method.method == "flatMap"
-                        && method.signature.parameters.len() == 2
-                })
-            {
+            if self.module.trait_methods.iter().any(|method| {
+                method.trait_identity == identity
+                    && method.method == "flatMap"
+                    && method.signature.parameters.len() == 2
+            }) {
                 return true;
             }
             pending.extend(
