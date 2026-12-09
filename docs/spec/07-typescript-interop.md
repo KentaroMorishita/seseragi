@@ -506,24 +506,25 @@ specifier ごとのクレートの公開関数を宣言します。
   provider の defect は defect です。
 
 ブリッジを通る型は、今は `Unit`、`Bool`、`Int`、`Float`、`String`、`Bytes`、opaque type と、それらの
-`Array` です。`pure` の関数は、引数と結果がこれらの型の関数（callback）も受け取れます。それ以外の型を使う関数、
-callback を受け取る `task` の関数、namespace の中のメンバー、値のメンバーを program が使うと、宣言の位置で
-build error になります。
+`Array` です。関数は、引数と結果がこれらの型の関数（callback）も受け取れます。それ以外の型を使う関数、
+namespace の中のメンバー、値のメンバーを program が使うと、宣言の位置で build error になります。
 
 ### callback
 
-`pure` の関数の関数型の引数は、その呼び出しの間だけブリッジに貸す callback です（7.11）。
+関数型の引数は、その呼び出しの間だけブリッジに貸す callback です（7.11、8.16 の `during-call`）。
 
 - 引数の `Value::Array` で、callback の位置には、その呼び出しの callback の中での番号（0 から、`Value::Int`）が
   入ります。
 - ブリッジは、`Call::callback` で得た callback を、`[番号, 引数の Value::Array]` の `Value::Array` で呼びます。
   callback の結果は `Reply::Value` で返ります。
-- program は、ブリッジの関数が返るまでに、呼び出したスレッドの上で同期的に呼ばれた callback だけを実行します。
-  TypeScript の host が、関数から返る前に callback を呼ぶのに当たります。callback の中から、別の `foreign` の
-  関数を呼んでもかまいません。
-- 関数が返ったあとの呼び出しと、別のスレッドからの呼び出しは、program の関数を実行せず `Reply::Aborted` に
-  なります。
-- callback の中で起きた defect は、ブリッジの関数が返ったあと、その呼び出しの defect になります。
+- callback を呼べるのは、ブリッジの handler が返るまでです。TypeScript の host が、関数から返る前に callback を
+  呼ぶのに当たります。callback の中から、別の `foreign` の関数を呼んでもかまいません。
+- `pure` の関数では、handler は呼び出したスレッドで動きます。program は、そのスレッドの上で同期的に呼ばれた
+  callback だけを実行します。別のスレッドからの呼び出しは `Reply::Aborted` になります。
+- `task` の関数では、handler は別のスレッドで動きます。program は、callback の呼び出しを受け取ると、自分の
+  スレッドでその callback を実行して答えます。handler はその答えを待ちます。
+- handler が返ったあとの呼び出しは、program の関数を実行せず `Reply::Aborted` になります。
+- callback の中で起きた defect は、その呼び出しが終わったあと、その呼び出しの defect になります。
 
 ### opaque type の値
 

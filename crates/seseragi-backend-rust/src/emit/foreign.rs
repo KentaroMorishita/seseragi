@@ -241,11 +241,6 @@ impl Backend<'_> {
         for parameter in parameters {
             // A parameter of a function type is a callback (spec 7.11).
             if let CoreType::Function { .. } = &parameter.type_ref {
-                if matches!(mode, ForeignCallMode::Task) {
-                    return refuse(
-                        "takes a callback; native bridges lend callbacks only to pure functions so far",
-                    );
-                }
                 let mut callback_parameters = Vec::new();
                 let mut current = &parameter.type_ref;
                 while let CoreType::Function { parameter, result } = current {
@@ -341,7 +336,7 @@ impl Backend<'_> {
                 .collect::<Vec<_>>()
                 .join(", ");
             glue.push_str(&format!(
-                "\nmod {module_name} {{\n    #[allow(unused_imports)]\n    use super::__ssrg_foreign_codec::{{call_lending, decode, encode, js_error, CallbackShape, Shape}};\n    #[allow(unused_imports)]\n    use super::__ssrg_provider_bridge::{{Blocking, External, Flight}};\n    #[allow(unused_imports)]\n    use seseragi_native_runtime::{{NativeExit, NativeExternalTask, NativeWaker, V}};\n    use seseragi_provider_abi::{{OperationKind, Value}};\n\n    static EXTERNAL: External = External::new({package:?}, {service:?});\n\n    pub fn register() {{\n        EXTERNAL.register({crate_name}::{export}, &[{contract}], &[{used}]);\n    }}\n{members}}}\n",
+                "\nmod {module_name} {{\n    #[allow(unused_imports)]\n    use super::__ssrg_foreign_codec::{{call_lending, decode, encode, js_error, start_lending, CallbackShape, Shape}};\n    #[allow(unused_imports)]\n    use super::__ssrg_provider_bridge::{{Blocking, External, Flight}};\n    #[allow(unused_imports)]\n    use seseragi_native_runtime::{{NativeExit, NativeExternalTask, NativeWaker, V}};\n    use seseragi_provider_abi::{{OperationKind, Value}};\n\n    static EXTERNAL: External = External::new({package:?}, {service:?});\n\n    pub fn register() {{\n        EXTERNAL.register({crate_name}::{export}, &[{contract}], &[{used}]);\n    }}\n{members}}}\n",
                 package = use_.bridge.package,
                 service = format!("foreign {:?}", use_.specifier),
                 crate_name = use_.bridge.crate_name,
@@ -401,32 +396,48 @@ fn member_glue(
         })
         .collect::<Vec<_>>()
         .join(", ");
+    let shapes = callbacks
+        .iter()
+        .map(|(_, shape)| shape.clone())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let lent = callbacks
+        .iter()
+        .enumerate()
+        .map(|(number, (index, _))| format!("({source}[{index}].clone(), &CALLBACKS[{number}])"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let statics = if callbacks.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "static CALLBACKS: [CallbackShape; {}] = [{shapes}];\n        ",
+            callbacks.len()
+        )
+    };
     let call = if callbacks.is_empty() {
         format!("EXTERNAL.call_blocking({name:?}, input, &Flight::default(), false)")
     } else {
-        let shapes = callbacks
-            .iter()
-            .map(|(_, shape)| shape.clone())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let lent = callbacks
-            .iter()
-            .enumerate()
-            .map(|(number, (index, _))| {
-                format!("({source}[{index}].clone(), &CALLBACKS[{number}])")
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!(
-            "{{\n            static CALLBACKS: [CallbackShape; {}] = [{shapes}];\n            call_lending(&EXTERNAL, {name:?}, input, vec![{lent}])\n        }}",
-            callbacks.len()
-        )
+        format!("call_lending(&EXTERNAL, {name:?}, input, vec![{lent}])")
+    };
+    let decode = format!(
+        r#"Box::new(|result| match result {{
+                Ok(value) => decode(&{result}, value)
+                    .map_err(|message| EXTERNAL.defect({name:?}, "result", message)),
+                Err(Value::String(message)) => Err(NativeExit::failure(js_error(&message))),
+                Err(_) => Err(EXTERNAL.defect({name:?}, "result", "expected a failure message")),
+            }})"#
+    );
+    let start = if callbacks.is_empty() {
+        format!("EXTERNAL.start({name:?}, input, {decode}, waker)")
+    } else {
+        format!("start_lending(&EXTERNAL, {name:?}, input, {decode}, waker, vec![{lent}])")
     };
     match mode {
         ForeignCallMode::Pure => format!(
             r#"
     pub fn {function}(arguments: Vec<V>) -> V {{
-        let input = Value::Array(vec![{input}]);
+        {statics}let input = Value::Array(vec![{input}]);
         let defect = |stage: &str, message: &str| -> ! {{
             panic!("{{}}", EXTERNAL.message({name:?}, stage, message))
         }};
@@ -443,18 +454,8 @@ fn member_glue(
         ForeignCallMode::Task => format!(
             r#"
     pub fn {function}(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {{
-        let input = Value::Array(vec![{input}]);
-        EXTERNAL.start(
-            {name:?},
-            input,
-            Box::new(|result| match result {{
-                Ok(value) => decode(&{result}, value)
-                    .map_err(|message| EXTERNAL.defect({name:?}, "result", message)),
-                Err(Value::String(message)) => Err(NativeExit::failure(js_error(&message))),
-                Err(_) => Err(EXTERNAL.defect({name:?}, "result", "expected a failure message")),
-            }}),
-            waker,
-        )
+        {statics}let input = Value::Array(vec![{input}]);
+        {start}
     }}
 "#
         ),
@@ -465,8 +466,11 @@ fn member_glue(
 /// bridge (spec 7.6, 7.7).
 const FOREIGN_CODEC: &str = r#"
 mod __ssrg_foreign_codec {
-    use super::__ssrg_provider_bridge::{Blocking, External, Flight};
-    use seseragi_native_runtime::{apply, native_text, Fields, Shared, V};
+    use super::__ssrg_provider_bridge::{Blocking, Decode, External, Flight};
+    use seseragi_native_runtime::{
+        apply, native_text, Fields, NativeExit, NativeExternalTask, NativeOutcome, NativeWaker,
+        Shared, V,
+    };
     use seseragi_provider_abi::bridge::{lend_callback, CallbackTarget, InvocationTarget};
     use seseragi_provider_abi::{HandleToken, Pull, Reply, Value};
     use std::cell::{Cell, RefCell};
@@ -567,56 +571,213 @@ mod __ssrg_foreign_codec {
         call: u64,
     }
 
-    impl Callbacks {
-        fn answer(&self, input: Value) -> Reply {
-            if std::thread::current().id() != self.owner {
-                return Reply::Aborted;
-            }
-            let Value::Array(mut items) = input else {
-                return Reply::Aborted;
-            };
-            let (Some(Value::Array(arguments)), Some(number)) = (items.pop(), items.pop()) else {
-                return Reply::Aborted;
-            };
-            let Some(number) = number.as_int().and_then(|number| usize::try_from(number).ok()) else {
-                return Reply::Aborted;
-            };
-            let lent = LENT.with(|lent| {
-                lent.borrow()
-                    .get(&self.call)
-                    .and_then(|callbacks| callbacks.get(number))
-                    .map(|(function, shape)| (function.clone(), *shape))
-            });
-            let Some((function, shape)) = lent else {
-                return Reply::Aborted;
-            };
-            if arguments.len() != shape.parameters.len() {
-                return Reply::Aborted;
-            }
-            let mut values = Vec::new();
-            for (parameter, argument) in shape.parameters.iter().zip(arguments) {
-                match decode(parameter, argument) {
-                    Ok(value) => values.push(value),
-                    Err(_) => return Reply::Aborted,
-                }
-            }
-            let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| apply(function, values)));
-            match ran {
-                Ok(value) => Reply::Value(encode(&shape.result, &value)),
-                Err(payload) => {
-                    DEFECT.with(|defect| {
-                        defect.borrow_mut().get_or_insert(payload);
-                    });
-                    Reply::Aborted
-                }
+    type Defect = Box<dyn std::any::Any + Send>;
+
+    /// Runs the lent callback that `input` (`[number, arguments]`) names, on
+    /// this thread. A defect in it is returned, for its call to raise.
+    fn answer(lent: &Lent, input: Value) -> Result<Reply, Defect> {
+        let Value::Array(mut items) = input else {
+            return Ok(Reply::Aborted);
+        };
+        let (Some(Value::Array(arguments)), Some(number)) = (items.pop(), items.pop()) else {
+            return Ok(Reply::Aborted);
+        };
+        let Some((function, shape)) = number
+            .as_int()
+            .and_then(|number| usize::try_from(number).ok())
+            .and_then(|number| lent.get(number))
+        else {
+            return Ok(Reply::Aborted);
+        };
+        if arguments.len() != shape.parameters.len() {
+            return Ok(Reply::Aborted);
+        }
+        let mut values = Vec::new();
+        for (parameter, argument) in shape.parameters.iter().zip(arguments) {
+            match decode(parameter, argument) {
+                Ok(value) => values.push(value),
+                Err(_) => return Ok(Reply::Aborted),
             }
         }
+        let function = function.clone();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| apply(function, values)))
+            .map(|value| Reply::Value(encode(&shape.result, &value)))
     }
 
     impl CallbackTarget for Callbacks {
         fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
-            Box::new(Answered(std::sync::Mutex::new(Some(self.answer(input)))))
+            let reply = if std::thread::current().id() != self.owner {
+                Reply::Aborted
+            } else {
+                let lent = LENT.with(|lent| lent.borrow().get(&self.call).cloned());
+                match lent.map(|lent| answer(&lent, input)) {
+                    Some(Ok(reply)) => reply,
+                    Some(Err(payload)) => {
+                        DEFECT.with(|defect| {
+                            defect.borrow_mut().get_or_insert(payload);
+                        });
+                        Reply::Aborted
+                    }
+                    None => Reply::Aborted,
+                }
+            };
+            Box::new(Answered(std::sync::Mutex::new(Some(reply))))
         }
+    }
+
+    /// The invocations of a task call's callbacks, which the bridge makes on
+    /// its worker thread. The program answers them on its own thread when
+    /// the scheduler polls the task; the queue closes when the bridge's
+    /// handler returns.
+    #[derive(Default)]
+    struct Requests {
+        open: bool,
+        waiting: std::collections::VecDeque<(Value, std::sync::Arc<Slot>)>,
+    }
+
+    /// Where the program puts one invocation's reply.
+    #[derive(Default)]
+    struct Slot {
+        reply: std::sync::Mutex<Option<Reply>>,
+        ready: std::sync::Condvar,
+    }
+
+    impl Slot {
+        fn fill(&self, reply: Reply) {
+            *self.reply.lock().unwrap() = Some(reply);
+            self.ready.notify_all();
+        }
+    }
+
+    type Queue = std::sync::Arc<std::sync::Mutex<Requests>>;
+
+    fn close(queue: &Queue) {
+        let waiting = {
+            let mut requests = queue.lock().unwrap();
+            requests.open = false;
+            std::mem::take(&mut requests.waiting)
+        };
+        for (_, slot) in waiting {
+            slot.fill(Reply::Aborted);
+        }
+    }
+
+    struct Queued {
+        queue: Queue,
+        waker: NativeWaker,
+    }
+
+    impl CallbackTarget for Queued {
+        fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
+            let slot = std::sync::Arc::new(Slot::default());
+            {
+                let mut requests = self.queue.lock().unwrap();
+                if !requests.open {
+                    return Box::new(Answered(std::sync::Mutex::new(Some(Reply::Aborted))));
+                }
+                requests.waiting.push_back((input, std::sync::Arc::clone(&slot)));
+            }
+            self.waker.wake();
+            Box::new(Awaited(slot))
+        }
+    }
+
+    /// An invocation the program answers later, on its own thread.
+    struct Awaited(std::sync::Arc<Slot>);
+
+    impl InvocationTarget for Awaited {
+        fn reply(&self) -> Reply {
+            let mut reply = self.0.reply.lock().unwrap();
+            loop {
+                if let Some(reply) = reply.take() {
+                    return reply;
+                }
+                reply = self.0.ready.wait(reply).unwrap();
+            }
+        }
+        fn pull(&self) -> Pull {
+            Pull::End
+        }
+        fn finish(&self) {}
+        fn cancel(&self) {}
+    }
+
+    /// A task call with lent callbacks.
+    struct Lending {
+        task: Box<dyn NativeExternalTask>,
+        queue: Queue,
+        callbacks: Lent,
+        defect: Option<Defect>,
+    }
+
+    impl NativeExternalTask for Lending {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            loop {
+                let next = self.queue.lock().unwrap().waiting.pop_front();
+                let Some((input, slot)) = next else { break };
+                match answer(&self.callbacks, input) {
+                    Ok(reply) => slot.fill(reply),
+                    Err(payload) => {
+                        self.defect.get_or_insert(payload);
+                        slot.fill(Reply::Aborted);
+                    }
+                }
+            }
+            let outcome = self.task.poll()?;
+            // The callback's defect, once the call it belongs to settled.
+            if let Some(payload) = self.defect.take() {
+                std::panic::resume_unwind(payload);
+            }
+            Some(outcome)
+        }
+
+        fn cancel(&mut self) {
+            self.task.cancel();
+        }
+    }
+
+    impl Drop for Lending {
+        fn drop(&mut self) {
+            close(&self.queue);
+        }
+    }
+
+    /// Starts a task bridge function, lending `callbacks` until the bridge's
+    /// handler returns, as the host would call them before it returns.
+    pub fn start_lending(
+        external: &'static External,
+        operation: &'static str,
+        input: Value,
+        decode: Decode,
+        waker: NativeWaker,
+        callbacks: Lent,
+    ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let queue: Queue = std::sync::Arc::new(std::sync::Mutex::new(Requests {
+            open: true,
+            waiting: Default::default(),
+        }));
+        let (callback, lease) = lend_callback(Queued {
+            queue: std::sync::Arc::clone(&queue),
+            waker: waker.clone(),
+        });
+        let closing = std::sync::Arc::clone(&queue);
+        let task = external.start_lending(
+            operation,
+            input,
+            decode,
+            waker,
+            callback,
+            Box::new(move || {
+                lease.revoke();
+                close(&closing);
+            }),
+        )?;
+        Ok(Box::new(Lending {
+            task,
+            queue,
+            callbacks,
+            defect: None,
+        }))
     }
 
     /// An invocation that was answered when it started.
