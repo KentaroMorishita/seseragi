@@ -13,6 +13,8 @@ let minus = (-)
 let times = (*)
 let divide = (/)
 let remainder = (%)
+let grouped = ((<))
+let nested = \x -> (<) x
 
 fn pick compare: (Int -> Int -> Bool) -> Bool = compare 1 2
 
@@ -31,6 +33,7 @@ pub effect fn main = do {
   println (show [minus 5.5 0.5, times 1.5 2.0])
   println (show (pick lessThan))
   println (show (block ()))
+  println (show [grouped 1 2, grouped "b" "a", nested 1 2, nested 'b' 'a'])
   let below = (<)
   let belowThree = below 3
   println (show [belowThree 1, below 'b' 'a'])

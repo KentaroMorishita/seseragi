@@ -786,7 +786,6 @@ impl Inference<'_, '_> {
         Some(())
     }
 
-    // The question-mark prefix cannot name a source type or type parameter.
     fn standard_binary(
         &mut self,
         standard: &seseragi_syntax::StandardOperator,
@@ -815,6 +814,7 @@ impl Inference<'_, '_> {
         Some(result)
     }
 
+    // The question-mark prefix cannot name a source type or type parameter.
     fn fresh(&mut self) -> TypedType {
         let value = named(&format!("?let{}_{}", self.prefix, self.next));
         self.next += 1;

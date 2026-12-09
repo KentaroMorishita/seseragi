@@ -1577,7 +1577,12 @@ fn type_standard_operator_reference(
     } else {
         (TypedType::Hole, Vec::new())
     };
-    let value = if context.deferred_let_evidence && missing_instance.is_none() {
+    // Only the whole initializer is expanded. A nested `(<) x` keeps running
+    // `compare`'s first stage when it receives its first operand.
+    let value = if context.deferred_let_evidence
+        && context.generalized_value_origin == Some(span)
+        && missing_instance.is_none()
+    {
         generalized_operator_reference(operator, evidence, type_ref, span)
     } else {
         TypedExpr::Variable {
