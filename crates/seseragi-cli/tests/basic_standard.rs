@@ -1886,6 +1886,16 @@ fn source_trait_parents_reach_child_dictionaries_in_strict_ts_and_native() {
 }
 
 #[test]
+fn source_monad_with_a_curried_flat_map_runs_do_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/user-monad-curried.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/user-monad-curried.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn imported_source_trait_parents_keep_strict_ts_and_native_results() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-projects/user-supertraits"),
@@ -1911,6 +1921,16 @@ fn html_element_functions_alias_in_lets_in_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend/html-element-aliases.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/html-element-aliases.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn html_custom_elements_render_alike_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/html-custom-elements.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/html-custom-elements.stdout"
         ))],
     );
 }

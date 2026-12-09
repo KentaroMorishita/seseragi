@@ -371,7 +371,7 @@ impl Backend<'_> {
             if self.module.trait_methods.iter().any(|method| {
                 method.trait_identity == identity
                     && method.method == "flatMap"
-                    && method.signature.parameters.len() == 2
+                    && curried_stages(&method.signature) >= 2
             }) {
                 return true;
             }
@@ -614,4 +614,16 @@ impl Backend<'_> {
         }
         Ok(format!("native_monad_do(({dictionary}).remove(0), V::Array(Shared::new(vec![{}])), 0, V::ListEmpty)", steps.join(",")))
     }
+}
+
+/// The number of arguments a checked signature takes one at a time: its
+/// source parameters and the arrows of its result.
+fn curried_stages(signature: &seseragi_lowering::CoreCallSignature) -> usize {
+    let mut stages = signature.parameters.len();
+    let mut result = &signature.result;
+    while let CoreType::Function { result: next, .. } = result {
+        stages += 1;
+        result = next;
+    }
+    stages
 }

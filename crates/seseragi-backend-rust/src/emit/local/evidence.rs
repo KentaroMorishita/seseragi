@@ -349,8 +349,14 @@ impl Backend<'_> {
                     }
                 }
                 CoreInstanceEvidence::Standard { .. } => {
-                    if declared.trait_identity.as_deref()
-                        != Some(format!("std/prelude::{}", selected.constraint.name).as_str())
+                    // An HTML element alias such as `let element = html.custom`
+                    // takes the method-less HTML dictionaries a direct call
+                    // checks.
+                    let html = declared.trait_identity == selected.constraint.trait_identity
+                        && self.html_dictionary(selected, scope)?.is_some();
+                    if !html
+                        && declared.trait_identity.as_deref()
+                            != Some(format!("std/prelude::{}", selected.constraint.name).as_str())
                     {
                         return Err(
                             "Rust backend: local callable standard trait identity mismatch".into(),

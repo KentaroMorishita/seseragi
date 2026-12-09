@@ -1,10 +1,22 @@
 # Change Log
 
-## [0.62.127] - 2026-12-09
+## [0.62.128] - 2026-12-09
 
 ### Added
 
 - The native target supports source traits with parents (#1650), such as `trait Greeter<A> where Named<A>`. As on the TypeScript target, an instance's dictionary carries the members of its parent dictionaries, so a function constrained by the child trait can call parent methods and pass its dictionary on to a function that needs only a parent. Parents may be source or standard traits, may be reached through other parents, and may take different arguments from the child. A source trait named `Monad` also drives `do` on native. Native used to stop with `unproven canonical Ord supertrait`. Typed HIR and Core IR list each source trait's direct parents in `traitSupertraits`. An instance written in another module than its imported trait still misses its parents on both targets (#1651).
+
+## [0.62.127] - 2026-12-09
+
+### Fixed
+
+- `html.custom` and `html.attribute` can now be applied to their first argument alone, such as `wrap (html.custom tag)`, on process and native (#1645). Process used to stop with the defect `HTML tag props must be a record` (or `make is not a function` for `attribute`), because the runtime function takes both arguments at once; native stopped with `unproven HTML source application`, or with `local callable standard trait identity mismatch` through a `let` alias such as `let element = html.custom`. A partial now waits for the remaining argument.
+
+## [0.62.126] - 2026-12-09
+
+### Fixed
+
+- The native target now compiles `std/web/html`'s `customTag` and `custom`, called directly or bound to a `let`, and renders them as process does (#1641). `customTag` accepts the same names as the TypeScript runtime: a lowercase letter first, then lowercase letters, digits and `-`, with at least one `-`; any other name gives `InvalidTagName`. Native used to stop with `unproven HTML argument/result type`. Passing only the tag to `html.custom` is still unsupported (#1645).
 
 ## [0.62.125] - 2026-12-09
 
