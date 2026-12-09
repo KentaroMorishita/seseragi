@@ -8,45 +8,47 @@
       "code": "SES-E0001",
       "severity": "Error",
       "messageKey": "effect.compact-failure-conflict",
-      "message": "Effect compact failure conflict",
+      "message": "This effect function can fail with more than one error type",
       "primary": {
         "start": 41,
         "end": 55
       },
       "related": [
         {
-          "message": "operation can fail with StdinError",
-          "primary": {
-            "start": 28,
-            "end": 39
-          }
-        },
-        {
           "message": "operation can fail with ConsoleError",
           "primary": {
             "start": 41,
             "end": 55
+          }
+        },
+        {
+          "message": "operation can fail with StdinError",
+          "primary": {
+            "start": 28,
+            "end": 39
           }
         }
       ],
       "labels": [
         {
-          "message": "operation can fail with StdinError",
-          "primary": {
-            "start": 28,
-            "end": 39
-          }
-        },
-        {
           "message": "operation can fail with ConsoleError",
           "primary": {
             "start": 41,
             "end": 55
           }
+        },
+        {
+          "message": "operation can fail with StdinError",
+          "primary": {
+            "start": 28,
+            "end": 39
+          }
         }
       ],
       "notes": [],
-      "helps": [],
+      "helps": [
+        "Define one error type for this function and convert each failure with mapError or recover."
+      ],
       "fixes": [],
       "expectedType": null,
       "actualType": null

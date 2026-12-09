@@ -53,15 +53,21 @@ pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSp
             severity: DiagnosticSeverity::Error,
             message_key: "effect.compact-failure-conflict".to_owned(),
             primary: byte_range(primary),
-            related: failures
-                .into_iter()
-                .map(|failure| {
-                    related(
-                        &format!("operation can fail with {}", type_label(&failure.failure)),
-                        failure.origin,
-                    )
-                })
-                .collect(),
+            // The first related entry labels the primary span, so the
+            // operation at the primary span describes its own failure first.
+            related: {
+                let mut failures = failures;
+                failures.sort_by_key(|failure| failure.origin != primary);
+                failures
+            }
+            .into_iter()
+            .map(|failure| {
+                related(
+                    &format!("operation can fail with {}", type_label(&failure.failure)),
+                    failure.origin,
+                )
+            })
+            .collect(),
             fixes: Vec::new(),
         },
         EffectFunctionIssue::ExplicitFailureMismatch {

@@ -1,4 +1,4 @@
-use super::{find_matching_brace, parse_expression_range, ExpressionParser};
+use super::{block, do_block, find_matching_brace, parse_expression_range, ExpressionParser};
 use crate::surface::pattern::parse_pattern_range;
 use crate::surface_model::{ByteSpan, SurfaceExpr};
 use crate::token::{Token, TokenKind};
@@ -21,7 +21,16 @@ pub(super) fn parse(parser: &mut ExpressionParser<'_>, for_token: &Token) -> Opt
     )?;
     let source = parse_expression_range(parser.tokens, bind + 1, body_open)?;
     let body_close = find_matching_brace(parser.tokens, body_open, parser.end)?;
-    let body = parse_expression_range(parser.tokens, body_open + 1, body_close)?;
+    // The body is a block. One expression keeps its plain shape; several
+    // statements parse as a block, so a second expression statement reports
+    // the block error instead of joining the lines into one application.
+    let body = if do_block::split_segments(parser.tokens, body_open + 1, body_close).len() > 1 {
+        let open = parser.tokens[body_open].clone();
+        parser.cursor = body_open + 1;
+        block::parse(parser, &open)?
+    } else {
+        parse_expression_range(parser.tokens, body_open + 1, body_close)?
+    };
     parser.cursor = body_close + 1;
 
     let end = parser.tokens[body_close].end;

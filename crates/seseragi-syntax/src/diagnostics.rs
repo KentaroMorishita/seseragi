@@ -119,6 +119,14 @@ impl Diagnostic {
             "target.unsupported-feature" => "The target cannot compile this code".to_owned(),
             "name.unresolved" => "Name could not be resolved".to_owned(),
             "operator.concatenation-unknown" => "`++` is not an operator".to_owned(),
+            "operator.comparison-chain" => "Comparison operators cannot be chained".to_owned(),
+            "impl.unused-type-parameter" => {
+                "An impl type parameter must appear in the impl target".to_owned()
+            }
+            "newtype.cycle" => "A newtype cannot contain itself".to_owned(),
+            "effect.compact-failure-conflict" => {
+                "This effect function can fail with more than one error type".to_owned()
+            }
             "expression.type-annotation" => {
                 "An expression cannot carry a type annotation".to_owned()
             }
@@ -416,6 +424,18 @@ impl Diagnostic {
             "parser.match-guard-if" => "Write the arm as `pattern when condition -> ...`.",
             "expression.type-annotation" => {
                 "Write the type on a `let`, as in `let value: Maybe<Int> = Nothing`; `:` in an expression adds an element to a List."
+            }
+            "effect.compact-failure-conflict" => {
+                "Define one error type for this function and convert each failure with mapError or recover."
+            }
+            "impl.unused-type-parameter" => {
+                "Remove the parameter, or move it to the method that uses it, as in `fn map<B> self: Box<A> -> ...`."
+            }
+            "newtype.cycle" => {
+                "Wrap the recursive part in a struct or an ADT variant, which may refer to the type."
+            }
+            "operator.comparison-chain" => {
+                "Join the comparisons with `&&`, as in `a < b && b < c`, or add parentheses."
             }
             "operator.concatenation-unknown" => {
                 "Join two values with `append a b`; for strings, a template such as `${a}${b}` also works."

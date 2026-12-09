@@ -15,6 +15,7 @@ pub(super) fn collect_alias_diagnostics(
     collect_arity_diagnostics(resolved, diagnostics);
     argument_kinds::collect_nominal_argument_kind_diagnostics(resolved, diagnostics);
     collect_cycle_diagnostics(resolved, diagnostics);
+    collect_newtype_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, diagnostics);
 }
@@ -182,6 +183,70 @@ fn collect_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Di
     for (owner, declaration) in aliases {
         if reaches(&graph, owner, owner, &mut BTreeSet::new()) {
             diagnostics.push(error("SES-T0602", "alias.cycle", declaration.name_span));
+        }
+    }
+}
+
+/// A newtype is erasable, so its representation must not contain the newtype
+/// again, directly or through an alias or another newtype (spec 2.18). Type
+/// arguments written in the representation count, as in `Maybe<Wrap>`; the
+/// fields of a struct or ADT declaration do not, so naming one breaks the cycle.
+fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Diagnostic>) {
+    let owner_of = |name_span: &ByteSpan| {
+        resolved
+            .symbols
+            .iter()
+            .find(|symbol| symbol.kind == SymbolKind::Type && symbol.origin == *name_span)
+            .map(|symbol| symbol.id)
+    };
+    let mut layers: Vec<(SymbolId, Option<ByteSpan>, &TypeRef)> = Vec::new();
+    for declaration in &resolved.declarations {
+        match declaration {
+            SurfaceDecl::Newtype {
+                name_span,
+                representation,
+                ..
+            } => {
+                if let Some(owner) = owner_of(name_span) {
+                    layers.push((owner, Some(*name_span), representation));
+                }
+            }
+            SurfaceDecl::Alias {
+                name_span, target, ..
+            } => {
+                if let Some(owner) = owner_of(name_span) {
+                    layers.push((owner, None, target));
+                }
+            }
+            _ => {}
+        }
+    }
+    let owners = layers
+        .iter()
+        .map(|(owner, _, _)| *owner)
+        .collect::<BTreeSet<_>>();
+    let graph = layers
+        .iter()
+        .map(|(owner, _, representation)| {
+            let mut edges = BTreeSet::new();
+            walk_type(representation, &mut |type_ref: &TypeRef| {
+                if let TypeRef::Named { span, .. } = type_ref {
+                    if let Some(target) =
+                        type_target(resolved, *span).filter(|target| owners.contains(target))
+                    {
+                        edges.insert(target);
+                    }
+                }
+            });
+            (*owner, edges)
+        })
+        .collect::<BTreeMap<_, _>>();
+    for (owner, newtype_name, _) in &layers {
+        let Some(name_span) = newtype_name else {
+            continue;
+        };
+        if reaches(&graph, *owner, *owner, &mut BTreeSet::new()) {
+            diagnostics.push(error("SES-T0605", "newtype.cycle", *name_span));
         }
     }
 }
