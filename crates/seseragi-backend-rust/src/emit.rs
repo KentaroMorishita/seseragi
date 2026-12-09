@@ -969,6 +969,10 @@ impl<'a> Backend<'a> {
                 values.push(self.closed_display(selected, scope, dictionary));
                 continue;
             }
+            if let Some(dictionary) = self.html_dictionary(selected, scope)? {
+                values.push(dictionary);
+                continue;
+            }
             if let Some(dictionary) = self.filesystem_display_dictionary(selected, scope)? {
                 values.push(dictionary);
                 continue;

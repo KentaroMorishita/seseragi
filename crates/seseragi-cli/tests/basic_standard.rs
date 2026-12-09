@@ -1876,6 +1876,16 @@ fn constrained_std_functions_alias_in_lets_in_strict_ts_and_native() {
 }
 
 #[test]
+fn html_element_functions_alias_in_lets_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/html-element-aliases.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/html-element-aliases.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn regex_records_show_compare_and_order_alike_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/regex-record-instances.ssrg"),
