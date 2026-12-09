@@ -1,0 +1,24 @@
+// The traits, their instances and a constrained function live here; the
+// entry module uses them through an import.
+pub trait Named<A> {
+  fn name value: A -> String
+}
+
+pub trait Greeter<A> where Named<A> {
+  fn greet value: A -> String
+}
+
+pub type Dog = | Dog
+
+instance Named<Dog> {
+  fn name value: Dog -> String = "pochi"
+}
+
+instance Greeter<Dog> {
+  fn greet value: Dog -> String = "hi " + name value
+}
+
+fn onlyName<A> value: A -> String where Named<A> = name value
+
+pub fn both<A> value: A -> String where Greeter<A> =
+  greet value + " / " + name value + " / " + onlyName value

@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/native-user-supertraits@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/native-user-supertraits@0.0.0#workspace:."
+name = "fixture/native-user-supertraits"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:5e038525413f162a4f35dca4bc93333fe48aae97964a81aa7daad7ed15ec090c"
+content_digest = "sha256:a5dcc97030e1804c49aad2e9225c342d0bf27b01b400f9965dfe39d592a52d56"
+dependencies = []

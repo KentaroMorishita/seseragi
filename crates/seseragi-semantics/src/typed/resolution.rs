@@ -314,6 +314,54 @@ impl<'a> TypedResolution<'a> {
         })
     }
 
+    /// The direct parents of each source trait, written over its own type
+    /// parameters. Traits without a `where` clause are omitted.
+    pub(crate) fn trait_supertrait_declarations(&self) -> Vec<crate::TypedTraitSupertraits> {
+        self.resolved
+            .declarations
+            .iter()
+            .filter_map(|declaration| {
+                let SurfaceDecl::Trait {
+                    name_span,
+                    type_parameters,
+                    ..
+                } = declaration
+                else {
+                    return None;
+                };
+                let identity = self
+                    .resolved
+                    .symbols
+                    .iter()
+                    .find(|symbol| symbol.kind == SymbolKind::Trait && symbol.origin == *name_span)?
+                    .canonical
+                    .clone()?;
+                let parameters = type_parameters
+                    .iter()
+                    .map(|parameter| TypedType::Named {
+                        name: parameter.name.clone(),
+                        arguments: Vec::new(),
+                    })
+                    .collect::<Vec<_>>();
+                let supertraits =
+                    super::direct_supertrait_constraints(*name_span, &parameters, self);
+                (!supertraits.is_empty()).then(|| crate::TypedTraitSupertraits {
+                    trait_identity: identity,
+                    trait_parameters: type_parameters.clone(),
+                    supertrait_identities: supertraits
+                        .iter()
+                        .map(|supertrait| supertrait.trait_identity.clone())
+                        .collect(),
+                    supertraits: supertraits
+                        .into_iter()
+                        .map(|supertrait| supertrait.constraint)
+                        .collect(),
+                    origin: *name_span,
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn trait_method_declarations(&self) -> Vec<crate::TypedTraitMethodDeclaration> {
         self.resolved
             .declarations

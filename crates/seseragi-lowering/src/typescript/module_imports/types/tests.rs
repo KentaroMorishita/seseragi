@@ -50,6 +50,7 @@ fn module(bindings: Vec<ExternalTypeBinding>, parameters: Vec<CoreType>) -> Core
         structs: Vec::new(),
         instances: Vec::new(),
         trait_methods: Vec::new(),
+        trait_supertraits: Vec::new(),
         bindings: Vec::new(),
         functions: vec![CoreFunction {
             symbol: "fixture/main::keep".to_owned(),
