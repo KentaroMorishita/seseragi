@@ -1,5 +1,7 @@
 // Functions the program lends to the host for one call; on the native target
 // the bridge in native/ calls them before it returns.
+import * as effects from "std/effect"
+
 foreign "typescript" from "./host.mjs" {
   pure fn mapWords callback: (String -> String) -> text: String -> String
   pure fn fold callback: (Int -> Int -> Int) -> initial: Int -> values: Array<Int> -> Int
@@ -7,10 +9,16 @@ foreign "typescript" from "./host.mjs" {
   pure fn shout text: String -> String
   pure fn later -> String
   pure fn fromThread callback: (String -> String) -> String
+  task fn mapTask callback: (String -> String) -> text: String -> String
 }
 
 pub effect fn main -> Unit with Console fails ConsoleError = do {
   println (mapWords (\word -> shout word) "nested host calls")
   println (show (fold (\total -> \value -> total + value * value) 0 [1, 2, 3]))
   println (both (\value -> show value) (\value -> show (value * 2)) 21)
+  joined <- effects.attempt (mapTask (\word -> shout word) "task with callbacks")
+  match joined {
+    Left error -> println (show error)
+    Right text -> println text
+  }
 }

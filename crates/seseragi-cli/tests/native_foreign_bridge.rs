@@ -427,25 +427,23 @@ fn a_callback_from_another_thread_does_not_run() {
     assert_eq!(run_native(&package), expected);
 }
 
+// A task function's bridge calls the callback on its worker thread; the
+// program runs it on its own thread, and a defect there is the task's.
 #[test]
-fn a_task_function_with_a_callback_is_refused_at_its_declaration() {
+fn a_defect_in_a_task_callback_is_the_defect_of_the_task() {
     let scratch = tempfile::tempdir().unwrap();
     let package = fixture_of(scratch.path(), CALLBACKS);
     edit(
         &package.join("src/main.ssrg"),
-        "  pure fn later -> String\n",
-        "  pure fn later -> String\n  task fn eventually callback: (String -> String) -> String\n",
+        "mapTask (\\word -> shout word)",
+        "mapTask (\\word -> show (9007199254740991 + 1))",
     );
-    edit(
-        &package.join("src/main.ssrg"),
-        "  println (both",
-        "  let pending = eventually (\\text -> text)\n  println (both",
-    );
-    let stderr = refused(&package);
-    assert!(
-        stderr.contains("foreign member `eventually` from \"./host.mjs\" takes a callback"),
-        "{stderr}"
-    );
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(70), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("Int overflow"), "{stderr}");
 }
 
 // A defect in a callback is the defect of its call, not the bridge's error
