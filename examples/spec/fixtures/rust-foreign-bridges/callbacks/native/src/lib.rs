@@ -105,6 +105,23 @@ pub fn host() -> Provider {
                 _ => "aborted".into(),
             }))
         })
+        // The handler of a task function runs on a worker thread; the
+        // program answers the callback on its own thread.
+        .one_shot("mapTask", |input, call: Call| {
+            let (Some(callback), [Value::Int(number), Value::String(text)]) =
+                (call.callback(), arguments(&input))
+            else {
+                return wrong(&input);
+            };
+            let mut words = Vec::new();
+            for word in text.split(' ') {
+                match invoke(&callback, *number, vec![Value::String(word.to_owned())]) {
+                    Some(Value::String(word)) => words.push(word),
+                    _ => return aborted(),
+                }
+            }
+            done(Value::String(words.join("-")))
+        })
         .one_shot("fromThread", |input, call: Call| {
             let (Some(callback), [Value::Int(number)]) = (call.callback(), arguments(&input))
             else {
