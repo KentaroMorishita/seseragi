@@ -1896,6 +1896,16 @@ fn imported_source_trait_parents_keep_strict_ts_and_native_results() {
 }
 
 #[test]
+fn instances_of_imported_traits_carry_parents_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-trait-instances"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-trait-instances/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn html_element_functions_alias_in_lets_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/html-element-aliases.ssrg"),

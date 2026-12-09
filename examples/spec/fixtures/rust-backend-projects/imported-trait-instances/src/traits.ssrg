@@ -1,0 +1,17 @@
+pub trait Named<A> {
+  fn name value: A -> String
+}
+
+pub trait Greeter<A> where Named<A> {
+  fn greet value: A -> String
+}
+
+pub trait Loud<A> where Greeter<A> {
+  fn loud value: A -> String
+}
+
+pub fn onlyName<A> value: A -> String where Named<A> = name value
+
+pub fn both<A> value: A -> String where Greeter<A> = greet value + " / " + name value + " / " + onlyName value
+
+pub fn shout<A> value: A -> String where Loud<A> = loud value + " " + both value
