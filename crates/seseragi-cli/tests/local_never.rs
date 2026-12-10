@@ -16,6 +16,15 @@ fn run_both(source: &str, stdout: &str, directory: &Path) {
 }
 
 fn run_input(input: &Path, stdout: &str, directory: &Path) {
+    for output in outputs(input, directory) {
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), stdout);
+    }
+}
+
+/// Builds `input` for native and TS, runs both programs, and returns their
+/// outputs in that order.
+fn outputs(input: &Path, directory: &Path) -> [std::process::Output; 2] {
     let native = directory.join("native");
     successful(bounded(
         Command::new(env!("CARGO_BIN_EXE_seseragi"))
@@ -31,8 +40,6 @@ fn run_input(input: &Path, stdout: &str, directory: &Path) {
             .env("PATH", ""),
         directory,
     );
-    assert_eq!(native_output.status.code(), Some(0), "{native_output:?}");
-    assert_eq!(String::from_utf8_lossy(&native_output.stdout), stdout);
 
     let ts = directory.join("ts");
     successful(bounded(
@@ -45,15 +52,14 @@ fn run_input(input: &Path, stdout: &str, directory: &Path) {
     ));
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
-    let output = bounded(
+    let ts_output = bounded(
         Command::new(runtime("bun", directory))
             .arg(ts.join(manifest["entry"].as_str().unwrap()))
             .current_dir(directory)
             .env("PATH", ""),
         directory,
     );
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), stdout);
+    [native_output, ts_output]
 }
 
 #[test]
@@ -158,6 +164,35 @@ pub effect fn main = do {{
             scratch.path(),
         ));
         run_input(&project, "Right 1\n1\n", scratch.path());
+    }
+}
+
+#[test]
+fn main_shows_a_failure_that_holds_the_prelude_never() {
+    let scratch = tempfile::tempdir().unwrap();
+    let input = scratch.path().join("main.ssrg");
+    fs::write(
+        &input,
+        r#"import * as effects from "std/effect"
+
+fn identity<Never> value: Never -> Never = value
+
+effect fn ready -> Int = pure 1
+
+pub effect fn main = do {
+  r <- effects.attempt (ready ())
+  effects.fail r
+  pure ()
+}
+"#,
+    )
+    .unwrap();
+    for output in outputs(&input, scratch.path()) {
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).ends_with("Right 1\n"),
+            "{output:?}"
+        );
     }
 }
 
