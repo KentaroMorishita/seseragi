@@ -140,6 +140,7 @@ pub fn type_module_interface(interface: ModuleInterface) -> TypedModule {
         module_dependencies: Vec::new(),
         instances: Vec::new(),
         trait_methods: Vec::new(),
+        trait_supertraits: Vec::new(),
         declarations,
     }
 }
@@ -175,6 +176,7 @@ fn typed_module_with_bindings(
     let module_dependencies = resolution.module_dependencies();
     let instances = instances::analyze_instances(&resolved, &resolution).instances;
     let trait_methods = resolution.trait_method_declarations();
+    let trait_supertraits = resolution.trait_supertrait_declarations();
     let nominal_bindings = resolution.nominal_bindings();
     drop(resolution);
 
@@ -188,6 +190,7 @@ fn typed_module_with_bindings(
         module_dependencies,
         instances,
         trait_methods,
+        trait_supertraits,
         declarations,
     };
     (typed, nominal_bindings)

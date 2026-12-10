@@ -1,10 +1,196 @@
 # Change Log
 
-## [0.62.128] - 2026-12-09
+## [0.62.156] - 2026-12-11
 
 ### Fixed
 
 - TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
+
+## [0.62.152] - 2026-12-11
+
+### Fixed
+
+- A module that declares or imports its own type named `Never` can now bind an Effect that cannot fail, on TS and native (#1670). Before, the `Never` failure of a std operation such as `effects.succeed 1`, of an `effect fn` without `fails`, and of an open failure `E` that a generic call defaults to `Never` was read as the module's own `Never` type. Binding such an Effect next to `println` then stopped with `SES-E0001` "Effect compact failure conflict" (`operation can fail with Never`). The module's own `Never` stays an ordinary failure type.
+
+## [0.62.151] - 2026-12-11
+
+### Fixed
+
+- A `do` statement whose value nothing uses, and whose type nothing fixes, now compiles for native (#1678). This covers `_ <- Nothing`, `x <- Nothing` with `x` unused, an expression statement `Nothing`, `_ <- []`, `_ <- Left "stop"`, and the same inside a transformer, as in `_ <- maybeT.fromMaybe Nothing`. Native used to stop with `SES-RUST-0001` (`unproven ... kinds` or `unproven local callable type`). Both targets now short-circuit the same way.
+- In the TypeScript output, the parameter that receives such a bound value no longer has the constructor's own type parameter as its type, such as the `A` of `Maybe<A>`, which names no type there. It has `unknown`, as the element of `[]` does.
+- A local `let` whose value is generic but not a function, as in `let none = Nothing` inside a block, now runs on TS (#1678). The generated TypeScript wrote a type parameter in front of a non-function type and failed to parse (`Seseragi Defect: undefined`). Native already ran it.
+
+## [0.62.150] - 2026-12-11
+
+### Added
+
+- `std/stream` now converts between Signals and Streams, as spec 10.12 describes, on TS and native (#1660). These names used to fail with `SES-N0104` (Module export unresolved).
+  - `SignalStart` chooses where the stream starts: `EmitCurrent` starts with the current value, `ChangesOnly` with the next change. It has `Eq` and `Show`.
+  - `fromSignalBuffered start capacity signal` keeps every value. When the buffer is full, the transaction that changed the Signal waits until the consumer pulls.
+  - `fromSignalDropping start strategy capacity signal` drops the oldest waiting value or the new one when the buffer is full, as `bufferDropping` does.
+  - `fromSignalLatest start signal` keeps only the newest value that the consumer has not pulled yet.
+  - `runIntoSignal target stream` sets each value on the `MutableSignal` in a transaction of its own and returns when the stream ends. If the stream fails, the target keeps the last value set.
+  - Each stream subscribes when it opens and unsubscribes when it closes. A `MutableSignal` can be passed where a `Signal` is expected.
+  - When a terminal such as `runForEach` or `runCollect` fails or is cancelled, it closes the stream before waiting for the Fibers it started, so a transaction waiting for a full buffer ends too.
+- `std/effect` now exports `forEach`, the same function as the prelude's, as spec 10.11 lists.
+
+### Fixed
+
+- A Signal subscription made while a transaction is still notifying other observers no longer receives that transaction's change later, on TS and native. The value it started from already includes the change, so the observer used to see it twice.
+
+## [0.62.149] - 2026-12-10
+
+### Added
+
+- The constructors of the Prelude's `StdinError` need no import, as spec 9.1 requires (#1666): `StdinUnavailable`, `StdinReadFailure`, `ConcurrentStdinRead`, `InvalidStdinUtf8`, `StdinLineTooLong` and `StdinPositionOverflow`. They are the same constructors that `std/stdin` exports, so values built either way compare equal. A local declaration or an explicit import of the same name still takes precedence.
+
+### Fixed
+
+- A `match` on a value of type `StdinError` now accepts its constructors (#1666). Before, every arm failed with `SES-T0101` (`constructor ... does not belong to the matched type`), even when the constructors were imported from `std/stdin` or written as `stdin.StdinUnavailable`. A `match` that leaves out a constructor now reports the missing one with `SES-T0301`.
+
+## [0.62.148] - 2026-12-10
+
+### Fixed
+
+- Four type inference gaps found while trying the partly covered rows of `examples/spec/COVERAGE.md` now follow the spec (#1666).
+  - `succeed` and `fail` work in an ordinary `fn` body and in any other expression position, with the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`. The expected type fixes the other type arguments. `fn one -> Task<Int> = succeed 1` used to fail with `Expression invalid`. A branch such as `if n < 0 then fail "negative" else succeed ()` takes the type the other branch fixes.
+  - A `do` block without an expected type takes its monad from its first bind, or from its final expression, as spec 4.13 says. `let mx = do { a <- Just 1; pure (a + 1) }` used to fail with `Do result type not monadic`. Inside an effect function, the same block and one annotated as `Maybe<Int>` now run in `Maybe` instead of being read as an Effect.
+  - The function given to `mapError` receives the failure type of its Effect, so `readLine () |> mapError (\e -> StdinFailed e)` no longer needs an annotation on `e`.
+  - An Effect widens to a requirement that adds services to a generic one, as in `Effect<R & { clock: Clock }, E, A>` (spec 5.5). `flatMap (\t -> eff) (now ())` in a function with that result type used to fail with an argument type mismatch.
+
+## [0.62.147] - 2026-12-10
+
+### Added
+
+- The Prelude now has the names that spec 9.1 lists but were missing (#1666). Each needs no import, and a local binding or an explicit import of the same name still takes precedence.
+  - `identity`, `const`, `compose` and `flip`: `compose f g x` is `f (g x)`, and `flip f b a` is `f a b`. They work fully applied, partially applied (`const 0`, `flip sub 1`), with extra arguments (`identity add 2 3`) and as function values (`map identity xs`), on TS and native.
+  - `todo : forall A. String -> A` fits any expected type, so the rest of the module still type-checks, and every reference to it stops the build with `SES-T0001`.
+  - The types `Random`, `Entropy`, `Signal` and `MutableSignal` can be written without importing `std/random`, `std/entropy` or `std/signal`.
+- `Byte` and `Bytes` now have the `Eq`, `Ord` and `Hash` instances of spec 10.8, on TS and native (#1666). `==`, `<`, `compare`, `Set` and `Map` keys and `where Ord<A>` constraints accept them; they used to fail with `SES-T0201`. Equality and order follow the content, with unsigned bytes compared from the first byte, so a shorter prefix comes first. `hash` of a `Byte` is its value, and `hash` of a `Bytes` is the same 32-bit FNV-1a value on both targets.
+
+## [0.62.146] - 2026-12-10
+
+### Fixed
+
+- A type written with the wrong number of type arguments is now rejected with `SES-T0601` and the headline `Type was used with the wrong number of type arguments`, as spec 2.10 requires (#1672). This covers types written without their arguments (`Array`, `Maybe`, a user-defined `Tree`), with too few (`Either<Int>`, `Pair<Int>`) and with too many (`Array<Int, Int>`). Before, only type aliases were checked, so these annotations compiled and later surfaced as unrelated type mismatches such as `requires Array, received Array<Int>`. A partly applied constructor such as `Maybe` or `Either<String, _>` is still accepted where a type constructor is expected: an argument for an `F<_>` parameter or a constraint argument such as `Functor<F>`.
+- Spec 12 describes `SES-T0601` as a wrong number of type arguments for any type, not only for a type alias.
+
+## [0.62.145] - 2026-12-10
+
+### Added
+
+- `std/stream` now has the time operators `debounce` and `throttleFirst`, as spec 10.12 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `debounce duration stream` passes on the newest value once `duration` has passed without another one. When the source ends, the waiting value comes out at once.
+  - `throttleFirst duration stream` passes a value on, then drops the values it pulls until `duration` has passed.
+  - With a zero duration, both pass every value on in source order.
+  - Both add `{ clock: Clock }` to the stream's requirements. Closing the stream, for example through `take`, stops the timer and the source.
+
+## [0.62.144] - 2026-12-10
+
+### Fixed
+
+- Seven checks found while trying the partly covered rows of `examples/spec/COVERAGE.md` now follow the spec (#1666).
+  - Chained comparisons such as `1 < 2 < 3` or `a == b == True` report `SES-P0102` with the headline `Comparison operators cannot be chained` and suggest joining them with `&&`. `1 == 1 == True` used to print `True`, and `1 < 2 < 3` stopped only with a type mismatch.
+  - A `for` body is a block. Two statements on separate lines in it used to be joined into one function application and report the wrong number of arguments. They now report `A { } block ends with one expression`, as a `{ }` block elsewhere does. Two statements in `then { ... }` or `else { ... }` of an effect function now get the same guidance toward `do { ... }`.
+  - The terminal output of `SES-E0001` (`This effect function can fail with more than one error type`) labels the highlighted operation with its own error type, lists the other operation with its line and column, and suggests one error type with `mapError` or `recover`. Its headline used to be `Effect compact failure conflict`, the highlighted operation carried the other operation's error type, and the second location was not shown.
+  - Using a local type alias without its type arguments reports only `SES-T0601`. It used to add a second error that showed an internal type such as `typefn<T0>`.
+  - A newtype that is itself, directly (`newtype Loop = Loop`), through an alias or through another newtype, is rejected with the new code `SES-T0605`, as spec 2.18 requires. Any other type around it, as in `newtype Chain = Maybe<Chain>`, still breaks the cycle.
+  - An `impl` type parameter that does not appear in the impl target, as `B` in `impl<A, B> Box<A>`, is rejected with `SES-T0503`, as spec 2.16 requires.
+  - A struct pattern written through a namespace import, as in `match p { users.Profile { name } -> name }`, resolves to the struct. It used to fail with `SES-N0104`.
+- Spec 12 lists `SES-T0605` in the diagnostic code table.
+
+## [0.62.143] - 2026-12-10
+
+### Changed
+
+- A generic call whose type arguments are fixed by neither its value arguments nor its expected type now follows one rule on process and native (#1649). An open Effect or Stream requirement `R` becomes `{}`, and an open failure `E` becomes `Never`: the least types those positions widen from. So `effects.attempt (stream.runCollect (stream.fromArray [1, 2, 3]))` now runs on native too; it used to stop with `SES-RUST-0001`. Any other open type argument, such as the element type of `queue.unbounded ()`, is now `SES-T0101` "Generic call type arguments could not be inferred" at that call. Add explicit type arguments or a type annotation. Before, the declared parameter name (`A`, `E`) stayed in the type and surfaced in unrelated later errors. Spec 2.12 and chapter 5 describe the rule.
+
+### Fixed
+
+- An HTML element without events now takes its Action from the surrounding page in more programs, whatever the program's action type is called. Before, some of these programs worked only when that type was also named `Action`, the name of the library's own type parameter, and failed with `A required trait instance is not available` or a type mismatch under any other name. The fixed cases are:
+  - `let page = html.main { children: [...] }` with no annotation: the Action comes from the children through `IntoChildren`;
+  - a child next to a lambda that reads an event field, such as `\event -> Changed event.value`, with or without a parameter annotation;
+  - an array of children with one wrong element, such as `[html.h1 {...}, 42]`, which now reports only that element.
+
+## [0.62.142] - 2026-12-10
+
+### Added
+
+- The `std/json` errors `JsonPathSegment`, `DecodeErrorKind`, `DecodeError`, `JsonParseError` and `JsonReadError` now have the `Eq` and `Show` instances that spec 10.9 derives, on TS and native (#1627). Comparing or showing them used to fail with `SES-T0201`.
+  - `Show` quotes strings as the other standard errors do, and puts a negative index and a constructor payload in parentheses: `JsonSyntaxFailure (InvalidJsonSyntax { offset: 0, message: "expected null" })`, `DecodeError { path: [JsonField "items", JsonIndex (-1)], kind: ExpectedJsonType "number" }`. `DecodeError` is a struct, so `JsonDecodeFailure DecodeError { ... }` has no parentheses.
+  - `Eq` compares a path element by element, and a record payload only by the fields its constructor declares, also inside `JsonReadError`.
+- `FileType`, `FileSystemOperation` and `ProcessSignal` now have `Eq` and `Ord`, `WriteMode` has `Eq`, and `ProcessError` and `ChildExitStatus` have `Eq`, as spec 10.14 derives, on TS and native (#1627). `Ord` follows the order the constructors are declared in, so `RegularFile < OtherFileType` and `Interrupt < User2`.
+
+### Fixed
+
+- Native builds now support `debug` on a `ProcessSignal`, as TS does. It used to fail with `SES-RUST-0001` (unsupported dictionary `Debug<std/process::ProcessSignal>`).
+
+## [0.62.140] - 2026-12-10
+
+### Added
+
+- `std/stream` now has `bufferDropping` and `bufferFailing`, with the `DropStrategy` (`DropOldest`, `DropLatest`) and `BufferOverflowError` (`BufferOverflow Int`) types, as spec 10.12 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `bufferDropping strategy capacity stream` never makes the source wait. When the buffer is full, `DropOldest` drops the oldest waiting value to make room for the new one, and `DropLatest` drops the new value.
+  - `bufferFailing capacity stream` reports a failure of `stream` as `Left error`. A value that arrives at a full buffer fails the stream once with `Right (BufferOverflow capacity)`; the waiting values are discarded and the source is closed.
+  - `DropStrategy` and `BufferOverflowError` have `Eq` and `Show`.
+
+### Fixed
+
+- `std/stream`'s `mapError` now maps a failure to open the source as well as a failure to pull from it, on TS and native. A stream whose source fails while opening, such as a file stream that cannot open its file, used to report the unmapped error despite its declared failure type.
+
+## [0.62.139] - 2026-12-10
+
+### Changed
+
+- `examples/spec/COVERAGE.md` now marks two rows as done that the implementation had already caught up with. Comparison operators (`(<)`, `(<=)`, `(>)`, `(>=)`) and list cons `(:)` can be referenced and partially applied as functions, including with a user `Ord` instance from another module. Top-level and block `rec` groups run mutually recursive functions and effect functions. The rows now list the fixtures that check this. Constant stack for mutual recursion stays out of scope, because spec 2.9 does not promise it.
+
+## [0.62.136] - 2026-12-10
+
+### Fixed
+
+- Traits and Html components now follow spec 4 and 13 in five places (#1661).
+  - A constructor inside a tuple or record argument takes its type argument from another element. `Node (Leaf, 1, Leaf)` and `pair (Nothing, Just 3)` used to fail with `SES-T0101` (`expected Int, actual A`) unless the binding was annotated.
+  - A user instance whose head is an anonymous record, a tuple or a function type, directly or through an alias, or paired only with type parameters as in `Tag<{ label: String }, B>`, is rejected with `SES-T0202` (`trait.instance-structural-head`), as spec 4.6 requires. An instance that pairs a named type with a structural argument, or that covers a newtype around a record, is still allowed.
+  - Html children fix a component's `Action`: `html.div { children: buttons }` with `buttons: Array<Html<Msg>>` is an `Html<Msg>` without an expected type. It used to fail with `no IntoChildren instance matches the inferred call arguments`.
+  - A namespace alias may name a trait in `where` and in an instance head, as in `where html.IntoChildren<C, Action>` or `instance domain.Render<Badge>`. Both used to fail with `SES-N0001`. A renamed import such as `IntoChildren as Kids` now selects the same Html children instances. A public function constrained as `where domain.Render<A>` keeps that constraint for callers in other modules, and an instance written as `instance domain.Render<Badge>` is checked against the trait's method contracts like one written through a named import.
+  - Deriving a defined trait outside the derivable set reports `SES-T0201` with the headline `This trait cannot be derived` (`deriving.trait-not-derivable`) and lists the traits `deriving` accepts. It used to report `Name could not be resolved` for a trait that exists. A misspelled trait still reports `SES-N0001`.
+- The spec 13.1 `card` example writes `html.div { children, }`, since `{ children }` is a block under spec 3.7.
+
+## [0.62.135] - 2026-12-10
+
+### Added
+
+- `std/effect` now has `bracket`, `ensuring` and `onCancel`, and the `EffectExit` type with `EffectSucceeded`, `EffectFailed` and `EffectCancelled`, as spec 10.11 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `bracket acquire use release` runs `release` once when `acquire` succeeded, after `use` ends, and passes how `use` ended. It then returns the success, failure or cancellation of `use`.
+  - `ensuring finalizer effect` runs `finalizer` after every end of `effect`; `onCancel finalizer effect` runs it only when `effect` is cancelled.
+  - A defect in `use` reaches `release` as `EffectCancelled`, since `EffectExit` has no defect, and is raised again after the release. Spec 10.11 now states this, and that `onCancel` does not run on a defect.
+
+## [0.62.134] - 2026-12-09
+
+### Fixed
+
+- `RoundingMode`, `IntDivisionError`, `IntPowerError`, `FloatParseError`, `FloatConversionError` and `TestFailure` now have the `Eq` and `Show` that the library surface derives, and `ChildOutputChannel` and `HttpVersion` have `Eq`, `Ord` and `Show`, on TS and native. Comparing or showing these values, or results that hold them such as `int.checkedDivide 0 1`, failed with `SES-T0201`.
+  - `Show` prints the constructor and its payload as the other standard errors do, with strings quoted: `InvalidFloat { offset: 1 }`, `NegativeIntExponent (-2)`, `AssertionFailed { message: "x", expected: Just "1", actual: Nothing }`.
+  - `Eq` compares a record payload by the fields its constructor declares.
+  - `Ord` follows the declaration order: `ChildStdout < ChildStderr`, `HttpVersionUnknown < Http1_0 < Http1_1 < Http2 < Http3`.
+
+## [0.62.132] - 2026-12-09
+
+### Fixed
+
+- An unannotated `let` bound to a standard operator reference now generalizes as spec 2.13 requires, as `\left right -> left < right` already did (#1657). `let lt = (<)` used to stop process with the defect `__ssrg$evidence$0.compare is not a function` and native with `unproven dictionary-only method factory` (or `unproven global method factory value` at the top level), because the binding took its `Ord` dictionary before its operands while each call passed it after them. `let add = (+)` and `let eq = (==)` used to be fixed to `Int` by their first use, so `add 1.5 2.0` or `eq "a" "a"` failed with `SES-T0101`. All comparison, equality and arithmetic operators now work at several types in block, function and top-level bindings, in partial application and when passed to a higher-order function. A generalized binding compares only once both operands arrive; an annotated binding such as `let lt: Int -> Int -> Bool = (<)` still runs `compare`'s first stage when given its first operand.
+
+## [0.62.131] - 2026-12-09
+
+### Fixed
+
+- An instance of a trait imported from another module now carries the parent dictionaries of that trait (#1651), on process and native. The type checker used to look up a trait's parents only among traits declared in the same module, so an instance of an imported child trait had no parent members, and calling a parent method through the child constraint failed at run time with a Defect (`__ssrg$evidence$0.name is not a function` on process, `Rust ABI: missing field` on native). The parents are now read from the imported trait's module interface. An instance whose parent instance is missing is rejected with `SES-T0201` at the instance.
+
+## [0.62.128] - 2026-12-09
+
+### Added
+
+- The native target supports source traits with parents (#1650), such as `trait Greeter<A> where Named<A>`. As on the TypeScript target, an instance's dictionary carries the members of its parent dictionaries, so a function constrained by the child trait can call parent methods and pass its dictionary on to a function that needs only a parent. Parents may be source or standard traits, may be reached through other parents, and may take different arguments from the child. A source trait named `Monad` also drives `do` on native. Native used to stop with `unproven canonical Ord supertrait`. Typed HIR and Core IR list each source trait's direct parents in `traitSupertraits`. An instance written in another module than its imported trait still misses its parents on both targets (#1651).
 
 ## [0.62.127] - 2026-12-09
 

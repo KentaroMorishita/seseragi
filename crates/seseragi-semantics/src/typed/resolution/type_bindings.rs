@@ -85,7 +85,7 @@ pub(super) fn collect_external_type_bindings(
                 export: provider.export.into(),
             });
         let binding = ExternalTypeBinding {
-            arity: provider.as_ref().map(|_| 0),
+            arity: prelude_provider.as_ref().map(|provider| provider.arity),
             spelling: reference.spelling.clone(),
             canonical: prelude_provider
                 .map_or_else(|| canonical.clone(), |provider| provider.canonical.into()),

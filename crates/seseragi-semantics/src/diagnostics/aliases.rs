@@ -14,7 +14,9 @@ pub(super) fn collect_alias_diagnostics(
 ) {
     collect_arity_diagnostics(resolved, diagnostics);
     argument_kinds::collect_nominal_argument_kind_diagnostics(resolved, diagnostics);
+    argument_kinds::collect_type_arity_diagnostics(resolved, diagnostics);
     collect_cycle_diagnostics(resolved, diagnostics);
+    collect_newtype_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, diagnostics);
 }
@@ -182,6 +184,69 @@ fn collect_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Di
     for (owner, declaration) in aliases {
         if reaches(&graph, owner, owner, &mut BTreeSet::new()) {
             diagnostics.push(error("SES-T0602", "alias.cycle", declaration.name_span));
+        }
+    }
+}
+
+/// A newtype is erasable, so its representation must not contain the newtype
+/// again, directly or through an alias or another newtype (spec 2.18). Any
+/// other type around it, such as `Maybe<Chain>`, a tuple, a struct or an ADT,
+/// is a real layer and breaks the cycle.
+fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Diagnostic>) {
+    let owner_of = |name_span: &ByteSpan| {
+        resolved
+            .symbols
+            .iter()
+            .find(|symbol| symbol.kind == SymbolKind::Type && symbol.origin == *name_span)
+            .map(|symbol| symbol.id)
+    };
+    let mut layers: Vec<(SymbolId, Option<ByteSpan>, &TypeRef)> = Vec::new();
+    for declaration in &resolved.declarations {
+        match declaration {
+            SurfaceDecl::Newtype {
+                name_span,
+                representation,
+                ..
+            } => {
+                if let Some(owner) = owner_of(name_span) {
+                    layers.push((owner, Some(*name_span), representation));
+                }
+            }
+            SurfaceDecl::Alias {
+                name_span, target, ..
+            } => {
+                if let Some(owner) = owner_of(name_span) {
+                    layers.push((owner, None, target));
+                }
+            }
+            _ => {}
+        }
+    }
+    let owners = layers
+        .iter()
+        .map(|(owner, _, _)| *owner)
+        .collect::<BTreeSet<_>>();
+    let graph = layers
+        .iter()
+        .map(|(owner, _, representation)| {
+            // Only the outermost type counts: `newtype Chain = Maybe<Chain>`
+            // keeps the `Maybe` layer, so it is not a cycle.
+            let edges = match representation {
+                TypeRef::Named { span, .. } => type_target(resolved, *span)
+                    .filter(|target| owners.contains(target))
+                    .into_iter()
+                    .collect::<BTreeSet<_>>(),
+                _ => BTreeSet::new(),
+            };
+            (*owner, edges)
+        })
+        .collect::<BTreeMap<_, _>>();
+    for (owner, newtype_name, _) in &layers {
+        let Some(name_span) = newtype_name else {
+            continue;
+        };
+        if reaches(&graph, *owner, *owner, &mut BTreeSet::new()) {
+            diagnostics.push(error("SES-T0605", "newtype.cycle", *name_span));
         }
     }
 }
@@ -511,6 +576,11 @@ trait TypeAnnotationVisitor {
         _origin: ByteSpan,
     ) {
     }
+
+    /// A position that names a type constructor rather than a value type:
+    /// a constraint argument, an impl target or a struct literal's explicit
+    /// type argument. `walk_type` visits the same node afterwards.
+    fn visit_constructor_position(&mut self, _type_ref: &TypeRef) {}
 }
 
 impl<F: FnMut(&TypeRef)> TypeAnnotationVisitor for F {
@@ -553,7 +623,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                     .for_each(|type_ref| walk_type(type_ref, visit));
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
             }
@@ -575,7 +645,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                 walk_type(return_type, visit);
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
             }
@@ -606,7 +676,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
             } => {
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
                 for method in methods {
@@ -617,7 +687,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                     walk_type(&method.return_type, visit);
                     for constraint in &method.constraints {
                         for argument in &constraint.arguments {
-                            walk_type(argument, visit);
+                            walk_constructor_position(argument, visit);
                         }
                     }
                 }
@@ -628,10 +698,10 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                 members,
                 ..
             } => {
-                walk_type(target, visit);
+                walk_constructor_position(target, visit);
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
                 for member in members {
@@ -644,7 +714,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                             walk_type(&method.return_type, visit);
                             for constraint in &method.constraints {
                                 for argument in &constraint.arguments {
-                                    walk_type(argument, visit);
+                                    walk_constructor_position(argument, visit);
                                 }
                             }
                         }
@@ -772,7 +842,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
         } => {
             if let Some(type_arguments) = type_arguments {
                 for type_argument in type_arguments {
-                    walk_type(type_argument, visit);
+                    walk_constructor_position(type_argument, visit);
                 }
             }
             for item in items {
@@ -851,7 +921,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         walk_type(return_type, visit);
                         for constraint in constraints {
                             for argument in &constraint.arguments {
-                                walk_type(argument, visit);
+                                walk_constructor_position(argument, visit);
                             }
                         }
                         walk_expression_types(value, visit);
@@ -889,6 +959,11 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
         | SurfaceExpr::Name { .. }
         | SurfaceExpr::Error { .. } => {}
     }
+}
+
+fn walk_constructor_position(type_ref: &TypeRef, visit: &mut impl TypeAnnotationVisitor) {
+    visit.visit_constructor_position(type_ref);
+    walk_type(type_ref, visit);
 }
 
 fn walk_type(type_ref: &TypeRef, visit: &mut impl TypeAnnotationVisitor) {

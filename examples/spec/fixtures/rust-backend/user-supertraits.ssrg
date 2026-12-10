@@ -1,0 +1,108 @@
+// Source traits with parents. A child dictionary carries its parents'
+// members, so a child constraint reaches every ancestor method.
+trait Named<A> {
+  fn name value: A -> String
+}
+
+trait Greeter<A> where Named<A> {
+  fn greet value: A -> String
+}
+
+// Two parents: a source trait, which has its own parent, and a standard one.
+trait Loud<A> where Greeter<A>, Show<A> {
+  fn shout value: A -> String
+}
+
+// The parent's argument differs from the child's arguments.
+trait Pair<A, B> where Named<B> {
+  fn pair left: A -> right: B -> String
+}
+
+// A standard parent that has its own parent, Eq.
+trait Ranked<A> where Ord<A> {
+  fn rank value: A -> Int
+}
+
+type Cat deriving Show = | Cat
+
+instance Named<Cat> {
+  fn name value: Cat -> String = "tama"
+}
+
+instance Greeter<Cat> {
+  fn greet value: Cat -> String = "hello " + name value
+}
+
+instance Loud<Cat> {
+  fn shout value: Cat -> String = greet value + "!! " + show value
+}
+
+instance Pair<Int, Cat> {
+  fn pair left: Int -> right: Cat -> String = show left + ":" + name right
+}
+
+instance Ranked<Int> {
+  fn rank value: Int -> Int = value * 10
+}
+
+fn onlyName<A> value: A -> String where Named<A> = name value
+
+// A parent's dictionary also shows the child's type inside other values.
+fn nested<A> value: A -> String where Loud<A> = show (Just value) + " " + show [value, value]
+
+fn viaLoud<A> value: A -> String where Loud<A> =
+  shout value + " | " + greet value + " | " + name value + " | " + onlyName value + " | " + show value
+
+fn viaPair<A, B> left: A -> right: B -> String where Pair<A, B> =
+  pair left right + " / " + name right + " / " + onlyName right
+
+fn best<A> left: A -> right: A -> String where Ranked<A> =
+  if left == right then "same" else if left < right then show (rank right) else show (rank left)
+
+// A source Monad, chosen by `do`, whose `pure` comes from its parent.
+trait Functor<F<_>> {
+  fn map<A, B> f: (A -> B) -> value: F<A> -> F<B>
+}
+
+trait Applicative<F<_>> where Functor<F> {
+  fn pure<A> value: A -> F<A>
+}
+
+trait Monad<M<_>> where Applicative<M> {
+  fn flatMap<A, B> f: (A -> M<B>) -> value: M<A> -> M<B>
+}
+
+type Box<A> = | Box A
+
+instance Functor<Box> {
+  fn map<A, B> f: (A -> B) -> value: Box<A> -> Box<B> = match value { Box item -> Box (f item) }
+}
+
+instance Applicative<Box> {
+  fn pure<A> value: A -> Box<A> = Box value
+}
+
+instance Monad<Box> {
+  fn flatMap<A, B> f: (A -> Box<B>) -> value: Box<A> -> Box<B> = match value { Box item -> f item }
+}
+
+fn added left: Box<Int> -> right: Box<Int> -> Box<Int> = do {
+  first <- left
+  second <- right
+  pure (first + second)
+}
+
+fn lifted<M<_>, A> value: A -> M<A> where Monad<M> = map (\item: A -> item) (pure value)
+
+fn unbox value: Box<Int> -> Int = match value { Box item -> item }
+
+pub effect fn main = do {
+  println (greet Cat)
+  println (viaLoud Cat)
+  println (nested Cat)
+  println (viaPair 3 Cat)
+  println (best 1 2)
+  println (best 3 3)
+  println (show (unbox (added (Box 40) (Box 2))))
+  println (show (unbox (lifted 7)))
+}

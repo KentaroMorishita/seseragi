@@ -37,3 +37,96 @@ fn reports_explicit_call_site_type_argument_arity() {
         "call.type-argument-arity-mismatch"
     );
 }
+
+#[test]
+fn diagnoses_an_uninferred_generic_result_at_the_call() {
+    let source = "fn empty<A> marker: Unit -> Array<A> = []\n\
+                  let inferred = empty ()\n\
+                  let annotated: Array<Int> = empty ()\n\
+                  let explicit = empty<Int> ()\n";
+    let diagnostics = semantic_diagnostics("artifact/generic-call-inference/main.ssrg", source);
+
+    assert_eq!(diagnostics.diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics.diagnostics[0];
+    assert_eq!(diagnostic.code, "SES-T0101");
+    assert_eq!(diagnostic.message_key, "call.type-arguments-unresolved");
+    assert_eq!(
+        &source[diagnostic.primary.start as usize..diagnostic.primary.end as usize],
+        "empty ()"
+    );
+}
+
+#[test]
+fn defaults_open_effect_services_and_failure_to_their_widening_minimum() {
+    let typed = type_module(
+        "artifact/generic-call-widening-default/main.ssrg",
+        "fn ready<R, E> value: Int -> Effect<R, E, Int> = pure value\n\
+         pub let answer = ready 1\n",
+    );
+
+    let TypedDecl::Let { value, .. } = &typed.declarations[1] else {
+        panic!("expected typed let declaration");
+    };
+    let TypedExpr::Call { type_ref, .. } = value else {
+        panic!("expected a call, got {value:?}");
+    };
+    let TypedType::Named { name, arguments } = type_ref else {
+        panic!("expected an Effect, got {type_ref:?}");
+    };
+    assert_eq!(name, "Effect");
+    assert_eq!(
+        arguments[0],
+        TypedType::Record {
+            fields: Vec::new(),
+            closed: true,
+        }
+    );
+    assert!(
+        matches!(&arguments[1], TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty()),
+        "{type_ref:?}"
+    );
+}
+
+#[test]
+fn defaults_through_tuples_but_not_other_constructors() {
+    let source = "fn paired<E> marker: Unit -> (Effect<{}, E, Int>, Int) = (pure 1, 2)\n\
+                  fn boxed<E> marker: Unit -> Maybe<Effect<{}, E, Int>> = Nothing\n\
+                  let pair = paired ()\n\
+                  let box = boxed ()\n";
+    let diagnostics =
+        semantic_diagnostics("artifact/generic-call-nested-default/main.ssrg", source);
+
+    assert_eq!(diagnostics.diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics.diagnostics[0];
+    assert_eq!(diagnostic.message_key, "call.type-arguments-unresolved");
+    assert_eq!(
+        &source[diagnostic.primary.start as usize..diagnostic.primary.end as usize],
+        "boxed ()"
+    );
+}
+
+#[test]
+fn a_let_bound_accessor_keeps_its_nominal_field_type() {
+    let source = "struct Box {\n  value: Int\n}\n\
+                  let get = \\box: Box -> box.value\n\
+                  let answer: Int = get (Box { value: 1 })\n";
+    let diagnostics = semantic_diagnostics("artifact/let-nominal-accessor/main.ssrg", source);
+
+    assert!(diagnostics.diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
+fn keeps_a_parameter_ambiguous_when_one_occurrence_does_not_widen() {
+    let source = "fn mixed<E> value: Int -> Effect<{}, E, Maybe<E>> = pure Nothing\n\
+                  let ambiguous = mixed 1\n\
+                  let explicit = mixed<String> 1\n";
+    let diagnostics = semantic_diagnostics("artifact/generic-call-mixed-default/main.ssrg", source);
+
+    assert_eq!(diagnostics.diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics.diagnostics[0];
+    assert_eq!(diagnostic.message_key, "call.type-arguments-unresolved");
+    assert_eq!(
+        &source[diagnostic.primary.start as usize..diagnostic.primary.end as usize],
+        "mixed 1"
+    );
+}

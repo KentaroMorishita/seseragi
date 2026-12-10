@@ -1,5 +1,7 @@
 use super::{
-    scheme_types::{export_scheme_trait_bindings, export_scheme_type_bindings},
+    scheme_types::{
+        export_contract_trait_bindings, export_scheme_trait_bindings, export_scheme_type_bindings,
+    },
     Resolver,
 };
 use crate::{ResolveIssue, ResolvedImport, ScopeId, SymbolId, SymbolKind, SymbolNamespace};
@@ -19,6 +21,7 @@ struct NamespaceImport {
     exports: BTreeMap<(String, String), InterfaceExport>,
     scheme_type_bindings: BTreeMap<(String, String), Option<Vec<crate::ExternalTypeBinding>>>,
     scheme_trait_bindings: BTreeMap<(String, String), Option<Vec<crate::ExternalTraitBinding>>>,
+    contract_trait_bindings: BTreeMap<(String, String), Option<Vec<crate::ExternalTraitBinding>>>,
     private_names: BTreeSet<(String, String)>,
 }
 
@@ -29,6 +32,7 @@ struct NamespaceMember {
     export: InterfaceExport,
     scheme_type_bindings: Option<Vec<crate::ExternalTypeBinding>>,
     scheme_trait_bindings: Option<Vec<crate::ExternalTraitBinding>>,
+    contract_trait_bindings: Option<Vec<crate::ExternalTraitBinding>>,
 }
 
 enum NamespaceMemberLookup {
@@ -50,7 +54,7 @@ impl NamespaceImports {
         let exports = interface
             .exports
             .iter()
-            .filter(|export| matches!(export.namespace.as_str(), "type" | "value"))
+            .filter(|export| matches!(export.namespace.as_str(), "type" | "value" | "trait"))
             .map(|export| {
                 (
                     (export.namespace.clone(), export.name.clone()),
@@ -78,11 +82,23 @@ impl NamespaceImports {
                 )
             })
             .collect();
+        // A trait reached through the namespace checks its instances against
+        // the same method contracts as a named import of that trait.
+        let contract_trait_bindings = interface
+            .exports
+            .iter()
+            .map(|export| {
+                (
+                    (export.namespace.clone(), export.name.clone()),
+                    export_contract_trait_bindings(interface, export),
+                )
+            })
+            .collect();
         let private_names = header
             .into_iter()
             .flat_map(|header| &header.names)
             .filter(|name| {
-                matches!(name.namespace.as_str(), "type" | "value")
+                matches!(name.namespace.as_str(), "type" | "value" | "trait")
                     && name.visibility == Visibility::Private
             })
             .map(|name| (name.namespace.clone(), name.name.clone()))
@@ -96,6 +112,7 @@ impl NamespaceImports {
                 exports,
                 scheme_type_bindings,
                 scheme_trait_bindings,
+                contract_trait_bindings,
                 private_names,
             },
         );
@@ -118,6 +135,11 @@ impl NamespaceImports {
                 export: export.clone(),
                 scheme_type_bindings: binding.scheme_type_bindings.get(&key).cloned().flatten(),
                 scheme_trait_bindings: binding.scheme_trait_bindings.get(&key).cloned().flatten(),
+                contract_trait_bindings: binding
+                    .contract_trait_bindings
+                    .get(&key)
+                    .cloned()
+                    .flatten(),
             })));
         }
         if binding.private_names.contains(&key) {
@@ -191,6 +213,25 @@ impl Resolver {
             .register(local_name, specifier, module, origin, interface, header);
     }
 
+    /// Whether `alias.Name { ... }` in a pattern names a struct of the aliased
+    /// module rather than a constructor. The parser cannot tell the two apart
+    /// without the module's exports, so it reads both as a constructor.
+    pub(super) fn is_qualified_struct_pattern(&self, scope: ScopeId, spelling: &str) -> bool {
+        let Some((alias, member)) = spelling.split_once('.') else {
+            return false;
+        };
+        if self.lookup(scope, SymbolNamespace::Module, alias).is_none() {
+            return false;
+        }
+        let is_member = |namespace| {
+            matches!(
+                self.namespace_imports.member(alias, namespace, member),
+                Some(NamespaceMemberLookup::Member(_))
+            )
+        };
+        !is_member(SymbolNamespace::Value) && is_member(SymbolNamespace::Type)
+    }
+
     pub(super) fn resolve_namespace_member(
         &mut self,
         scope: ScopeId,
@@ -253,7 +294,7 @@ impl Resolver {
             member_owner: None,
             scheme_type_bindings: member.scheme_type_bindings,
             scheme_trait_bindings: member.scheme_trait_bindings,
-            contract_trait_bindings: None,
+            contract_trait_bindings: member.contract_trait_bindings,
         });
         Ok(Some(symbol))
     }
@@ -263,6 +304,7 @@ fn namespace_name(namespace: SymbolNamespace) -> Option<&'static str> {
     match namespace {
         SymbolNamespace::Type => Some("type"),
         SymbolNamespace::Value => Some("value"),
+        SymbolNamespace::Trait => Some("trait"),
         _ => None,
     }
 }
@@ -270,6 +312,7 @@ fn namespace_name(namespace: SymbolNamespace) -> Option<&'static str> {
 fn symbol_kind(namespace: SymbolNamespace, declaration_kind: Option<&str>) -> SymbolKind {
     match (namespace, declaration_kind) {
         (SymbolNamespace::Type, _) => SymbolKind::Type,
+        (SymbolNamespace::Trait, _) => SymbolKind::Trait,
         (SymbolNamespace::Value, Some("constructor")) => SymbolKind::Constructor,
         _ => SymbolKind::Imported,
     }

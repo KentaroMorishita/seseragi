@@ -15,10 +15,10 @@ impl Drop for Scratch {
     }
 }
 
-// The standard error types that derive Eq compare the same way on native,
-// Bun and Node.
+// The standard errors and enumerations that derive Eq, Show and Ord compare
+// and render the same way on native, Bun and Node.
 #[test]
-fn standard_error_equality_matches_bun_node_and_native() {
+fn standard_derived_instances_match_bun_node_and_native() {
     let scratch = Scratch(std::env::temp_dir().join(format!(
         "seseragi-std-error-equality-{}",
         std::process::id()
@@ -28,58 +28,66 @@ fn standard_error_equality_matches_bun_node_and_native() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    let input = root.join("examples/spec/fixtures/rust-backend/std-error-equality.ssrg");
-    let expected = fs::read(input.with_extension("stdout")).unwrap();
-    let directory = &scratch.0;
-    let input = process::copy_input(&input, directory);
-    let native = directory.join("native");
-    successful(bounded(
-        Command::new(env!("CARGO_BIN_EXE_seseragi"))
-            .args(["experimental", "build-native"])
-            .arg(&input)
-            .args(["--entry", "main", "--out-dir"])
-            .arg(&native),
-        directory,
-    ));
-    let output = successful(bounded(
-        Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
-            .env("PATH", "")
-            .env("SESERAGI_NATIVE_METRICS", "1"),
-        directory,
-    ));
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&expected),
-        "native"
-    );
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("managed-live=0"),
-        "native: {output:?}"
-    );
-    let ts = directory.join("ts");
-    successful(bounded(
-        Command::new(env!("CARGO_BIN_EXE_seseragi"))
-            .arg("build")
-            .arg(&input)
-            .args(["--target", "process", "--out-dir"])
-            .arg(&ts),
-        directory,
-    ));
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
-    let entry = ts.join(manifest["entry"].as_str().unwrap());
-    for engine in ["bun", "node"] {
+    for name in [
+        "std-error-equality",
+        "std-derived-instances",
+        "std-json-instances",
+        "std-fs-process-instances",
+    ] {
+        let input = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
+        let expected = fs::read(input.with_extension("stdout")).unwrap();
+        let directory = &scratch.0.join(name);
+        fs::create_dir(directory).unwrap();
+        let input = process::copy_input(&input, directory);
+        let native = directory.join("native");
+        successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["experimental", "build-native"])
+                .arg(&input)
+                .args(["--entry", "main", "--out-dir"])
+                .arg(&native),
+            directory,
+        ));
         let output = successful(bounded(
-            Command::new(runtime(engine, directory))
-                .arg(&entry)
-                .env("PATH", ""),
+            Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
+                .env("PATH", "")
+                .env("SESERAGI_NATIVE_METRICS", "1"),
             directory,
         ));
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&expected),
-            "{engine}"
+            "{name} native"
         );
-        assert!(output.stderr.is_empty(), "{engine}: {output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("managed-live=0"),
+            "{name} native: {output:?}"
+        );
+        let ts = directory.join("ts");
+        successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .arg("build")
+                .arg(&input)
+                .args(["--target", "process", "--out-dir"])
+                .arg(&ts),
+            directory,
+        ));
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
+        let entry = ts.join(manifest["entry"].as_str().unwrap());
+        for engine in ["bun", "node"] {
+            let output = successful(bounded(
+                Command::new(runtime(engine, directory))
+                    .arg(&entry)
+                    .env("PATH", ""),
+                directory,
+            ));
+            assert_eq!(
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&expected),
+                "{name} {engine}"
+            );
+            assert!(output.stderr.is_empty(), "{name} {engine}: {output:?}");
+        }
     }
 }

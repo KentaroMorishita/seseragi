@@ -382,8 +382,13 @@ fn readonly_signal_parameters(
             if argument_canonical != canonical
                 || argument_payload != arguments
                 || !argument_evidence.is_empty()
-                || !crate::standard::standard_signal_read_call(argument_type)
-                    .is_some_and(|read| &read.result == result_type)
+                || !crate::standard::standard_signal_read_call(argument_type).is_some_and(|read| {
+                    read.result
+                        == crate::standard::signal_task_with_failure(
+                            result_type.clone(),
+                            &read_failure(&read.result),
+                        )
+                })
             {
                 return;
             }
@@ -529,5 +534,15 @@ fn inspect_expression(expr: &TypedExpr, used: &BTreeSet<SymbolId>, facts: &mut V
             }
         }
         _ => {}
+    }
+}
+
+/// The failure of a standard signal task, which uses the plain `Never`.
+fn read_failure(task: &TypedType) -> TypedType {
+    match task {
+        TypedType::Named { name, arguments } if name == "Effect" && arguments.len() == 3 => {
+            arguments[1].clone()
+        }
+        _ => TypedType::Hole,
     }
 }

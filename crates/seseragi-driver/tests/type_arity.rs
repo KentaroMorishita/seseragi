@@ -1,0 +1,105 @@
+//! Spec 2.10: a value type applies every type argument its constructor
+//! declares. Only a position that takes a type constructor may leave some out.
+use seseragi_driver::{compile_module, BuildProfile, CompileInput};
+
+const DATA: &str = "type Tree<A> =\n  | Leaf\n  | Node A\n\
+                    struct Pair<A, B> { first: A, second: B }\n\
+                    newtype Tagged<A> = A\n";
+const MAIN: &str = "pub effect fn main -> Unit with Console fails ConsoleError = println \"ok\"\n";
+
+fn arity_errors(source: &str) -> Vec<String> {
+    let error = compile_module(CompileInput::new(
+        "arity.ssrg",
+        "fixture/type-arity",
+        source,
+    ))
+    .expect_err("a wrong number of type arguments must stop the build");
+    error
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "SES-T0601" && d.message_key == "type.arity-mismatch")
+        .inspect(|d| {
+            assert_ne!(d.message(), d.message_key);
+            assert!(!d.helps().is_empty());
+        })
+        .map(|d| source[d.primary.start..d.primary.end].to_owned())
+        .collect()
+}
+
+#[test]
+fn value_positions_reject_a_wrong_number_of_type_arguments() {
+    for (declaration, written) in [
+        ("fn bare xs: Array -> Int = 0", "Array"),
+        ("fn bare m: Maybe -> Int = 0", "Maybe"),
+        ("fn bare i: Iterator -> Int = 0", "Iterator"),
+        ("fn bare t: Tree -> Int = 0", "Tree"),
+        ("fn bare t: Tagged -> Int = 0", "Tagged"),
+        ("fn tooFew e: Either<Int> -> Int = 0", "Either<Int>"),
+        ("fn tooFew p: Pair<Int> -> Int = 0", "Pair<Int>"),
+        ("fn hole e: Either<Int, _> -> Int = 0", "Either<Int, _>"),
+        (
+            "fn tooMany xs: Array<Int, Int> -> Int = 0",
+            "Array<Int, Int>",
+        ),
+        ("fn tooMany t: Tree<Int, Int> -> Int = 0", "Tree<Int, Int>"),
+        ("fn result -> Maybe = Nothing", "Maybe"),
+        ("fn nested xs: Array<Maybe> -> Int = 0", "Maybe"),
+        ("fn inRecord r: { items: Array } -> Int = 0", "Array"),
+        ("fn inTuple t: (Int, Array) -> Int = 0", "Array"),
+        ("fn inFunction f: (Array -> Int) -> Int = 0", "Array"),
+        ("fn generic<M<_>> m: M -> Int = 0", "M"),
+        ("struct Box { items: Array }", "Array"),
+        ("type Shape = | Shape Maybe", "Maybe"),
+        ("alias Bare = Maybe", "Maybe"),
+        ("newtype Wrap = Either", "Either"),
+        (
+            "fn local -> Int = {\n  let xs: Array = [1]\n  0\n}",
+            "Array",
+        ),
+        ("let pick = \\xs: Array -> 0", "Array"),
+    ] {
+        let source = format!("{DATA}{declaration}\n{MAIN}");
+        assert_eq!(arity_errors(&source), vec![written], "{source}");
+    }
+}
+
+#[test]
+fn constructor_positions_and_full_applications_remain_valid() {
+    let source = format!(
+        "{DATA}\
+         alias Apply<F<_>, A> = F<A>\n\
+         alias Partial<A> = Apply<Either<String, _>, A>\n\
+         fn full t: Tree<Int> -> p: Pair<Int, String> -> g: Tagged<Int> -> Int = 0\n\
+         fn applied value: Apply<Maybe, Int> -> Int = 0\n\
+         fn partial value: Partial<Int> -> Int = 0\n\
+         fn generic<M<_>> m: M<Int> -> Int = 0\n\
+         fn mapped<F<_>> value: F<Int> -> F<String> where Functor<F> =\n  \
+           map (\\n -> show n) value\n\
+         fn computation -> Effect<{{}}, Never, Int> = pure 1\n\
+         {MAIN}"
+    );
+    for profile in [BuildProfile::Development, BuildProfile::Release] {
+        compile_module(
+            CompileInput::new("valid.ssrg", "fixture/type-arity", &source).with_profile(profile),
+        )
+        .unwrap_or_else(|error| panic!("{source}\n{error:#?}"));
+    }
+}
+
+#[test]
+fn an_alias_keeps_its_own_arity_diagnostic() {
+    let source = format!("alias Two<A> = (A, A)\nfn f value: Two -> Int = 0\n{MAIN}");
+    let error = compile_module(CompileInput::new(
+        "alias.ssrg",
+        "fixture/type-arity",
+        &source,
+    ))
+    .unwrap_err();
+    let arity = error
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "SES-T0601")
+        .map(|d| d.message_key.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(arity, vec!["alias.arity-mismatch"]);
+}

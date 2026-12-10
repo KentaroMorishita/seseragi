@@ -1510,19 +1510,21 @@ pub effect fn main =
         assert_eq!(diagnostic.code, "SES-E0001");
         assert_eq!(diagnostic.message_key, "effect.compact-failure-conflict");
         assert_eq!(diagnostic.related.len(), 2);
+        // The first related entry labels the primary span; the other failure
+        // follows it.
         assert_eq!(
             diagnostic.related[0].message,
-            "operation can fail with DomError"
+            "operation can fail with DomRuntimeError<Never>"
         );
         assert_eq!(
             diagnostic.related[1].message,
-            "operation can fail with DomRuntimeError<Never>"
+            "operation can fail with DomError"
         );
         let query_start = source.find("dom.query").expect("query origin");
         let run_start = source.find("dom.run").expect("run origin");
-        assert_eq!(diagnostic.related[0].primary.start, query_start);
-        assert_eq!(diagnostic.related[1].primary.start, run_start);
-        assert_eq!(diagnostic.primary, diagnostic.related[1].primary);
+        assert_eq!(diagnostic.related[0].primary.start, run_start);
+        assert_eq!(diagnostic.related[1].primary.start, query_start);
+        assert_eq!(diagnostic.primary, diagnostic.related[0].primary);
     }
 
     #[test]

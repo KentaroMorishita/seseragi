@@ -742,6 +742,9 @@
     {"id":"effect.queue.create-error.eq","kind":"runtime-binding","typescript":"Eq<QueueCreateError> dictionary","boundary":"derived structural Eq<QueueCreateError>","instanceIdentity":"Eq<std/queue::QueueCreateError>","import":{"module":"@seseragi/runtime/equality","export":"queueCreateErrorEq"}},
     {"id":"effect.queue.closed.eq","kind":"runtime-binding","typescript":"Eq<QueueClosed> dictionary","boundary":"derived structural Eq<QueueClosed>","instanceIdentity":"Eq<std/queue::QueueClosed>","import":{"module":"@seseragi/runtime/equality","export":"queueClosedEq"}},
     {"id":"effect.semaphore.create-error.eq","kind":"runtime-binding","typescript":"Eq<SemaphoreCreateError> dictionary","boundary":"derived structural Eq<SemaphoreCreateError>","instanceIdentity":"Eq<std/semaphore::SemaphoreCreateError>","import":{"module":"@seseragi/runtime/equality","export":"semaphoreCreateErrorEq"}},
+    {"id":"stream.buffer.drop-strategy.eq","kind":"runtime-binding","typescript":"Eq<DropStrategy> dictionary","boundary":"derived structural Eq<DropStrategy>","instanceIdentity":"Eq<std/stream::DropStrategy>","import":{"module":"@seseragi/runtime/equality","export":"dropStrategyEq"}},
+    {"id":"stream.buffer.overflow-error.eq","kind":"runtime-binding","typescript":"Eq<BufferOverflowError> dictionary","boundary":"derived structural Eq<BufferOverflowError>","instanceIdentity":"Eq<std/stream::BufferOverflowError>","import":{"module":"@seseragi/runtime/equality","export":"bufferOverflowErrorEq"}},
+    {"id":"stream.signal.start.eq","kind":"runtime-binding","typescript":"Eq<SignalStart> dictionary","boundary":"derived structural Eq<SignalStart>","instanceIdentity":"Eq<std/stream::SignalStart>","import":{"module":"@seseragi/runtime/equality","export":"signalStartEq"}},
     {"id":"stream.buffer.capacity-error.eq","kind":"runtime-binding","typescript":"Eq<BufferCapacityError> dictionary","boundary":"derived structural Eq<BufferCapacityError>","instanceIdentity":"Eq<std/stream::BufferCapacityError>","import":{"module":"@seseragi/runtime/equality","export":"bufferCapacityErrorEq"}},
     {"id":"stdin.config-error.eq","kind":"runtime-binding","typescript":"Eq<StdinConfigError> dictionary","boundary":"derived structural Eq<StdinConfigError>","instanceIdentity":"Eq<std/stdin::StdinConfigError>","import":{"module":"@seseragi/runtime/equality","export":"stdinConfigErrorEq"}},
     {"id":"effect.stdin.error.eq","kind":"runtime-binding","typescript":"Eq<StdinError> dictionary","boundary":"derived structural Eq<StdinError>","instanceIdentity":"Eq<std/prelude::StdinError>","import":{"module":"@seseragi/runtime/equality","export":"stdinErrorEq"}},
@@ -750,6 +753,30 @@
     {"id":"child-process.config-error.eq","kind":"runtime-binding","typescript":"Eq<ChildProcessConfigError> dictionary","boundary":"derived structural Eq<ChildProcessConfigError>","instanceIdentity":"Eq<std/child-process::ChildProcessConfigError>","import":{"module":"@seseragi/runtime/equality","export":"childProcessConfigErrorEq"}},
     {"id":"http-client.build-error.eq","kind":"runtime-binding","typescript":"Eq<HttpBuildError> dictionary","boundary":"derived structural Eq<HttpBuildError>","instanceIdentity":"Eq<std/http::HttpBuildError>","import":{"module":"@seseragi/runtime/equality","export":"httpBuildErrorEq"}},
     {"id":"http-client.error.eq","kind":"runtime-binding","typescript":"Eq<HttpError> dictionary","boundary":"derived structural Eq<HttpError>","instanceIdentity":"Eq<std/http::HttpError>","import":{"module":"@seseragi/runtime/equality","export":"httpErrorEq"}},
+    {"id":"core.number.rounding-mode.eq","kind":"runtime-binding","typescript":"Eq<RoundingMode> dictionary","boundary":"derived structural Eq<RoundingMode>","instanceIdentity":"Eq<std/number::RoundingMode>","import":{"module":"@seseragi/runtime/equality","export":"roundingModeEq"}},
+    {"id":"core.int.division-error.eq","kind":"runtime-binding","typescript":"Eq<IntDivisionError> dictionary","boundary":"derived structural Eq<IntDivisionError>","instanceIdentity":"Eq<std/int::IntDivisionError>","import":{"module":"@seseragi/runtime/equality","export":"intDivisionErrorEq"}},
+    {"id":"core.int.power-error.eq","kind":"runtime-binding","typescript":"Eq<IntPowerError> dictionary","boundary":"derived structural Eq<IntPowerError>","instanceIdentity":"Eq<std/int::IntPowerError>","import":{"module":"@seseragi/runtime/equality","export":"intPowerErrorEq"}},
+    {"id":"core.float64.parse-error.eq","kind":"runtime-binding","typescript":"Eq<FloatParseError> dictionary","boundary":"derived structural Eq<FloatParseError>","instanceIdentity":"Eq<std/float::FloatParseError>","import":{"module":"@seseragi/runtime/equality","export":"floatParseErrorEq"}},
+    {"id":"core.float64.conversion-error.eq","kind":"runtime-binding","typescript":"Eq<FloatConversionError> dictionary","boundary":"derived structural Eq<FloatConversionError>","instanceIdentity":"Eq<std/float::FloatConversionError>","import":{"module":"@seseragi/runtime/equality","export":"floatConversionErrorEq"}},
+    {"id":"child-process.output-channel.eq","kind":"runtime-binding","typescript":"Eq<ChildOutputChannel> dictionary","boundary":"derived structural Eq<ChildOutputChannel>","instanceIdentity":"Eq<std/child-process::ChildOutputChannel>","import":{"module":"@seseragi/runtime/equality","export":"childOutputChannelEq"}},
+    {"id":"child-process.output-channel.ord","kind":"runtime-binding","typescript":"Ord<ChildOutputChannel> dictionary","boundary":"derived structural Ord<ChildOutputChannel>","instanceIdentity":"Ord<std/child-process::ChildOutputChannel>","import":{"module":"@seseragi/runtime/equality","export":"childOutputChannelOrd"}},
+    {"id":"http-client.version.eq","kind":"runtime-binding","typescript":"Eq<HttpVersion> dictionary","boundary":"derived structural Eq<HttpVersion>","instanceIdentity":"Eq<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionEq"}},
+    {"id":"http-client.version.ord","kind":"runtime-binding","typescript":"Ord<HttpVersion> dictionary","boundary":"derived structural Ord<HttpVersion>","instanceIdentity":"Ord<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionOrd"}},
+    {"id":"test.failure.eq","kind":"runtime-binding","typescript":"Eq<TestFailure> dictionary","boundary":"derived structural Eq<TestFailure>","instanceIdentity":"Eq<std/test::TestFailure>","import":{"module":"@seseragi/runtime/equality","export":"testFailureEq"}},
+    {"id":"json.path-segment.eq","kind":"runtime-binding","typescript":"Eq<JsonPathSegment> dictionary","boundary":"derived structural Eq<JsonPathSegment>","instanceIdentity":"Eq<std/json::JsonPathSegment>","import":{"module":"@seseragi/runtime/equality","export":"jsonPathSegmentEq"}},
+    {"id":"json.decode-error-kind.eq","kind":"runtime-binding","typescript":"Eq<DecodeErrorKind> dictionary","boundary":"derived structural Eq<DecodeErrorKind>","instanceIdentity":"Eq<std/json::DecodeErrorKind>","import":{"module":"@seseragi/runtime/equality","export":"decodeErrorKindEq"}},
+    {"id":"json.decode-error.eq","kind":"runtime-binding","typescript":"Eq<DecodeError> dictionary","boundary":"derived structural Eq<DecodeError>","instanceIdentity":"Eq<std/json::DecodeError>","import":{"module":"@seseragi/runtime/equality","export":"decodeErrorEq"}},
+    {"id":"json.parse-error.eq","kind":"runtime-binding","typescript":"Eq<JsonParseError> dictionary","boundary":"derived structural Eq<JsonParseError>","instanceIdentity":"Eq<std/json::JsonParseError>","import":{"module":"@seseragi/runtime/equality","export":"jsonParseErrorEq"}},
+    {"id":"json.read-error.eq","kind":"runtime-binding","typescript":"Eq<JsonReadError> dictionary","boundary":"derived structural Eq<JsonReadError>","instanceIdentity":"Eq<std/json::JsonReadError>","import":{"module":"@seseragi/runtime/equality","export":"jsonReadErrorEq"}},
+    {"id":"filesystem.file-type.eq","kind":"runtime-binding","typescript":"Eq<FileType> dictionary","boundary":"derived structural Eq<FileType>","instanceIdentity":"Eq<std/fs::FileType>","import":{"module":"@seseragi/runtime/equality","export":"fileTypeEq"}},
+    {"id":"filesystem.file-type.ord","kind":"runtime-binding","typescript":"Ord<FileType> dictionary","boundary":"derived structural Ord<FileType>","instanceIdentity":"Ord<std/fs::FileType>","import":{"module":"@seseragi/runtime/equality","export":"fileTypeOrd"}},
+    {"id":"filesystem.operation.eq","kind":"runtime-binding","typescript":"Eq<FileSystemOperation> dictionary","boundary":"derived structural Eq<FileSystemOperation>","instanceIdentity":"Eq<std/fs::FileSystemOperation>","import":{"module":"@seseragi/runtime/equality","export":"fileSystemOperationEq"}},
+    {"id":"filesystem.operation.ord","kind":"runtime-binding","typescript":"Ord<FileSystemOperation> dictionary","boundary":"derived structural Ord<FileSystemOperation>","instanceIdentity":"Ord<std/fs::FileSystemOperation>","import":{"module":"@seseragi/runtime/equality","export":"fileSystemOperationOrd"}},
+    {"id":"filesystem.write-mode.eq","kind":"runtime-binding","typescript":"Eq<WriteMode> dictionary","boundary":"derived structural Eq<WriteMode>","instanceIdentity":"Eq<std/fs::WriteMode>","import":{"module":"@seseragi/runtime/equality","export":"writeModeEq"}},
+    {"id":"process.signal.eq","kind":"runtime-binding","typescript":"Eq<ProcessSignal> dictionary","boundary":"derived structural Eq<ProcessSignal>","instanceIdentity":"Eq<std/process::ProcessSignal>","import":{"module":"@seseragi/runtime/equality","export":"processSignalEq"}},
+    {"id":"process.signal.ord","kind":"runtime-binding","typescript":"Ord<ProcessSignal> dictionary","boundary":"derived structural Ord<ProcessSignal>","instanceIdentity":"Ord<std/process::ProcessSignal>","import":{"module":"@seseragi/runtime/equality","export":"processSignalOrd"}},
+    {"id":"process.error.eq","kind":"runtime-binding","typescript":"Eq<ProcessError> dictionary","boundary":"derived structural Eq<ProcessError>","instanceIdentity":"Eq<std/process::ProcessError>","import":{"module":"@seseragi/runtime/equality","export":"processErrorEq"}},
+    {"id":"child-process.exit-status.eq","kind":"runtime-binding","typescript":"Eq<ChildExitStatus> dictionary","boundary":"derived structural Eq<ChildExitStatus>","instanceIdentity":"Eq<std/child-process::ChildExitStatus>","import":{"module":"@seseragi/runtime/equality","export":"childExitStatusEq"}},
     {"id":"core.string.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"Unicode scalar total order","import":{"module":"@seseragi/runtime/equality","export":"stringOrd"}},
     {"id":"core.unit.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"unique value compares Equal","import":{"module":"@seseragi/runtime/equality","export":"unitOrd"}},
     {
@@ -1036,6 +1063,54 @@
       "typescript": "function",
       "boundary": "BigInt -> Int in -1, 0, 1",
       "import": { "module": "@seseragi/runtime/big-int", "export": "sign" }
+    },
+    {
+      "id": "core.bytes.byte-eq-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Eq<Byte> dictionary",
+      "boundary": "standard value Eq<Byte>",
+      "instanceIdentity": "std/byte::Eq",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "byteEq" }
+    },
+    {
+      "id": "core.bytes.byte-ord-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Ord<Byte> dictionary",
+      "boundary": "standard unsigned byte order Ord<Byte>",
+      "instanceIdentity": "std/byte::Ord",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "byteOrd" }
+    },
+    {
+      "id": "core.bytes.byte-hash-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Hash<Byte> dictionary",
+      "boundary": "standard deterministic Hash<Byte>",
+      "instanceIdentity": "std/byte::Hash",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "byteHash" }
+    },
+    {
+      "id": "core.bytes.bytes-eq-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Eq<Bytes> dictionary",
+      "boundary": "standard value Eq<Bytes>",
+      "instanceIdentity": "std/bytes::Eq",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "bytesEq" }
+    },
+    {
+      "id": "core.bytes.bytes-ord-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Ord<Bytes> dictionary",
+      "boundary": "standard unsigned lexicographic order Ord<Bytes>",
+      "instanceIdentity": "std/bytes::Ord",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "bytesOrd" }
+    },
+    {
+      "id": "core.bytes.bytes-hash-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Hash<Bytes> dictionary",
+      "boundary": "standard deterministic Hash<Bytes>",
+      "instanceIdentity": "std/bytes::Hash",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "bytesHash" }
     },
     {
       "id": "core.big-int.eq-dictionary",
@@ -4848,6 +4923,69 @@
       }
     },
     {
+      "id": "effect.resource.bracket",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "atomic acquire, then a masked release that observes how use ended",
+      "import": { "module": "@seseragi/runtime/effect", "export": "bracket" }
+    },
+    {
+      "id": "effect.resource.ensuring",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "masked finalizer after every Effect exit",
+      "import": { "module": "@seseragi/runtime/effect", "export": "ensuring" }
+    },
+    {
+      "id": "effect.resource.on-cancel",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "masked finalizer after cancellation only",
+      "import": { "module": "@seseragi/runtime/effect", "export": "onCancel" }
+    },
+    {
+      "id": "effect.resource.exit-type",
+      "kind": "value-representation",
+      "typescript": "type EffectExit<E, A>",
+      "boundary": "tagged success, typed failure, or cancellation of a bracket use",
+      "typeIdentity": "std/effect::EffectExit",
+      "typeImport": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectExit"
+      },
+      "import": null
+    },
+    {
+      "id": "effect.resource.exit.succeeded",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "EffectSucceeded tagged result constructor",
+      "import": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectSucceeded"
+      }
+    },
+    {
+      "id": "effect.resource.exit.failed",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "EffectFailed tagged result constructor",
+      "import": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectFailed"
+      }
+    },
+    {
+      "id": "effect.resource.exit.cancelled",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical EffectCancelled result value",
+      "import": {
+        "module": "@seseragi/runtime/effect",
+        "export": "EffectCancelled"
+      }
+    },
+    {
       "id": "effect.resource.scoped",
       "kind": "runtime-helper",
       "typescript": "function",
@@ -5733,6 +5871,172 @@
       }
     },
     {
+      "id": "stream.buffer.drop-strategy-type",
+      "kind": "value-representation",
+      "typescript": "type DropStrategy",
+      "boundary": "tagged choice of which value a full buffer drops",
+      "typeIdentity": "std/stream::DropStrategy",
+      "typeImport": {
+        "module": "@seseragi/runtime/stream",
+        "export": "DropStrategy"
+      },
+      "import": null
+    },
+    {
+      "id": "stream.buffer.overflow-error-type",
+      "kind": "value-representation",
+      "typescript": "type BufferOverflowError",
+      "boundary": "tagged overflow of a failing buffer with its capacity",
+      "typeIdentity": "std/stream::BufferOverflowError",
+      "typeImport": {
+        "module": "@seseragi/runtime/stream",
+        "export": "BufferOverflowError"
+      },
+      "import": null
+    },
+    {
+      "id": "stream.signal.start-type",
+      "kind": "value-representation",
+      "typescript": "type SignalStart",
+      "boundary": "tagged choice of whether a Signal stream starts with the current value",
+      "typeIdentity": "std/stream::SignalStart",
+      "typeImport": {
+        "module": "@seseragi/runtime/stream",
+        "export": "SignalStart"
+      },
+      "import": null
+    },
+    {
+      "id": "stream.buffer.drop-oldest",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical DropOldest strategy value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "DropOldest"
+      }
+    },
+    {
+      "id": "stream.buffer.drop-latest",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical DropLatest strategy value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "DropLatest"
+      }
+    },
+    {
+      "id": "stream.signal.emit-current",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical EmitCurrent start value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "EmitCurrent"
+      }
+    },
+    {
+      "id": "stream.signal.changes-only",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical ChangesOnly start value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "ChangesOnly"
+      }
+    },
+    {
+      "id": "stream.buffer.overflow",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "BufferOverflow tagged constructor",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "BufferOverflow"
+      }
+    },
+    {
+      "id": "stream.buffer.dropping",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "bounded FIFO that drops by strategy instead of waiting",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "bufferDropping"
+      }
+    },
+    {
+      "id": "stream.signal.buffered",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Signal subscription whose observer waits while the buffer is full",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "fromSignalBuffered"
+      }
+    },
+    {
+      "id": "stream.signal.dropping",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Signal subscription whose full buffer drops by strategy",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "fromSignalDropping"
+      }
+    },
+    {
+      "id": "stream.signal.latest",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Signal subscription that keeps only the newest unconsumed value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "fromSignalLatest"
+      }
+    },
+    {
+      "id": "stream.signal.run-into",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "terminal that sets each value on a MutableSignal in its own transaction",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "runIntoSignal"
+      }
+    },
+    {
+      "id": "stream.time.debounce",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Clock timer that passes on the newest value after a quiet duration",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "debounce"
+      }
+    },
+    {
+      "id": "stream.time.throttle-first",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Clock timer that drops values for a duration after each passed value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "throttleFirst"
+      }
+    },
+    {
+      "id": "stream.buffer.failing",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "bounded FIFO that fails once on overflow",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "bufferFailing"
+      }
+    },
+    {
       "id": "stream.terminal.collect",
       "kind": "runtime-helper",
       "typescript": "function",
@@ -6458,6 +6762,166 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "timeZoneErrorShow"
+      }
+    },
+    {
+      "id": "stream.buffer.drop-strategy.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DropStrategy>",
+      "boundary": "canonical DropStrategy rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "dropStrategyShow"
+      }
+    },
+    {
+      "id": "stream.buffer.overflow-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<BufferOverflowError>",
+      "boundary": "canonical BufferOverflowError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "bufferOverflowErrorShow"
+      }
+    },
+    {
+      "id": "stream.signal.start.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<SignalStart>",
+      "boundary": "canonical SignalStart rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "signalStartShow"
+      }
+    },
+    {
+      "id": "core.number.rounding-mode.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<RoundingMode>",
+      "boundary": "canonical RoundingMode rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "roundingModeShow"
+      }
+    },
+    {
+      "id": "core.int.division-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<IntDivisionError>",
+      "boundary": "canonical IntDivisionError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "intDivisionErrorShow"
+      }
+    },
+    {
+      "id": "core.int.power-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<IntPowerError>",
+      "boundary": "canonical IntPowerError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "intPowerErrorShow"
+      }
+    },
+    {
+      "id": "core.float64.parse-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<FloatParseError>",
+      "boundary": "canonical FloatParseError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "floatParseErrorShow"
+      }
+    },
+    {
+      "id": "core.float64.conversion-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<FloatConversionError>",
+      "boundary": "canonical FloatConversionError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "floatConversionErrorShow"
+      }
+    },
+    {
+      "id": "child-process.output-channel.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<ChildOutputChannel>",
+      "boundary": "canonical ChildOutputChannel rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "childOutputChannelShow"
+      }
+    },
+    {
+      "id": "http-client.version.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<HttpVersion>",
+      "boundary": "canonical HttpVersion rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "httpVersionShow"
+      }
+    },
+    {
+      "id": "test.failure.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<TestFailure>",
+      "boundary": "canonical TestFailure rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "testFailureShow"
+      }
+    },
+    {
+      "id": "json.path-segment.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonPathSegment>",
+      "boundary": "canonical JsonPathSegment rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonPathSegmentShow"
+      }
+    },
+    {
+      "id": "json.decode-error-kind.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DecodeErrorKind>",
+      "boundary": "canonical DecodeErrorKind rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "decodeErrorKindShow"
+      }
+    },
+    {
+      "id": "json.decode-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DecodeError>",
+      "boundary": "canonical DecodeError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "decodeErrorShow"
+      }
+    },
+    {
+      "id": "json.parse-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonParseError>",
+      "boundary": "canonical JsonParseError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonParseErrorShow"
+      }
+    },
+    {
+      "id": "json.read-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonReadError>",
+      "boundary": "canonical JsonReadError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonReadErrorShow"
       }
     },
     {

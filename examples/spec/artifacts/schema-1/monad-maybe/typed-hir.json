@@ -1454,6 +1454,64 @@
       }
     }
   ],
+  "traitSupertraits": [
+    {
+      "traitIdentity": "artifact/monad-maybe::trait(Applicative)",
+      "traitParameters": [
+        {
+          "name": "F",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Functor",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "F",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "supertraitIdentities": [
+        "artifact/monad-maybe::trait(Functor)"
+      ],
+      "origin": {
+        "start": 260,
+        "end": 271
+      }
+    },
+    {
+      "traitIdentity": "artifact/monad-maybe::trait(Monad)",
+      "traitParameters": [
+        {
+          "name": "M",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Applicative",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "M",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "supertraitIdentities": [
+        "artifact/monad-maybe::trait(Applicative)"
+      ],
+      "origin": {
+        "start": 664,
+        "end": 669
+      }
+    }
+  ],
   "declarations": [
     {
       "kind": "fn",

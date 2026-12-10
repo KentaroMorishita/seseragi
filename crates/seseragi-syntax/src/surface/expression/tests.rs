@@ -346,17 +346,18 @@ fn parses_explicit_call_site_type_arguments_on_names_and_members() {
 fn keeps_uppercase_comparisons_when_type_arguments_are_not_followed_by_a_struct_body() {
     let body = first_body("pub let compared = Left < Right > Value\n");
 
-    assert!(matches!(
-        body,
-        SurfaceExpr::Binary {
-            operator,
-            left,
-            right,
-            ..
-        } if operator == ">"
-            && matches!(left.as_ref(), SurfaceExpr::Binary { operator, .. } if operator == "<")
-            && matches!(right.as_ref(), SurfaceExpr::Name { name, .. } if name == "Value")
-    ));
+    // Chained comparisons stay an unassociated chain; name resolution reports
+    // them as `operator.comparison-chain`.
+    assert!(
+        matches!(
+            &body,
+            SurfaceExpr::InfixChain { first, steps, .. }
+                if matches!(first.as_ref(), SurfaceExpr::Name { name, .. } if name == "Left")
+                    && steps.iter().map(|step| step.operator.as_str()).eq(["<", ">"])
+                    && matches!(&steps[1].operand, SurfaceExpr::Name { name, .. } if name == "Value")
+        ),
+        "{body:#?}"
+    );
 }
 
 #[test]

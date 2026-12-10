@@ -325,6 +325,48 @@ const RUNTIME_EFFECT_OPERATIONS: &[RuntimeEffectOperation] = &[
         "acquireRelease"
     ),
     surface_operation!(
+        "std/effect::bracket",
+        "effect.resource.bracket",
+        "_ssrg_effect_bracket",
+        "@seseragi/runtime/effect",
+        "bracket"
+    ),
+    surface_operation!(
+        "std/effect::ensuring",
+        "effect.resource.ensuring",
+        "_ssrg_effect_ensuring",
+        "@seseragi/runtime/effect",
+        "ensuring"
+    ),
+    surface_operation!(
+        "std/effect::onCancel",
+        "effect.resource.on-cancel",
+        "_ssrg_effect_onCancel",
+        "@seseragi/runtime/effect",
+        "onCancel"
+    ),
+    surface_operation!(
+        "std/effect::EffectSucceeded",
+        "effect.resource.exit.succeeded",
+        "_ssrg_effect_EffectSucceeded",
+        "@seseragi/runtime/effect",
+        "EffectSucceeded"
+    ),
+    surface_operation!(
+        "std/effect::EffectFailed",
+        "effect.resource.exit.failed",
+        "_ssrg_effect_EffectFailed",
+        "@seseragi/runtime/effect",
+        "EffectFailed"
+    ),
+    surface_operation!(
+        "std/effect::EffectCancelled",
+        "effect.resource.exit.cancelled",
+        "_ssrg_effect_EffectCancelled",
+        "@seseragi/runtime/effect",
+        "EffectCancelled"
+    ),
+    surface_operation!(
         "std/effect::scoped",
         "effect.resource.scoped",
         "_ssrg_effect_scoped",

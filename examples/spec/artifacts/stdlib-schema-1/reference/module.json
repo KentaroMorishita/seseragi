@@ -679,6 +679,81 @@
           "namespace": "operator"
         },
         {
+          "identity": "std/prelude::compose",
+          "name": "compose",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "compose<A, B, C> arg1: (B -> C) -> arg2: (A -> B) -> arg3: A -> C",
+          "description": "Composes two functions: `compose f g x` is `f (g x)`.",
+          "typeParameters": [
+            "A",
+            "B",
+            "C"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::const",
+          "name": "const",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "const<A, B> arg1: A -> arg2: B -> A",
+          "description": "Returns the first argument and ignores the second.",
+          "typeParameters": [
+            "A",
+            "B"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::flip",
+          "name": "flip",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "flip<A, B, C> arg1: (A -> B -> C) -> arg2: B -> arg3: A -> C",
+          "description": "Calls a two-argument function with its arguments swapped.",
+          "typeParameters": [
+            "A",
+            "B",
+            "C"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::identity",
+          "name": "identity",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "identity<A> arg1: A -> A",
+          "description": "Returns its argument unchanged.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::todo",
+          "name": "todo",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "todo<A> arg1: String -> A",
+          "description": "Placeholder for an unfinished expression; a module that uses it does not build.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/prelude::Add",
           "name": "Add",
           "module": "std/prelude",
@@ -12721,6 +12796,66 @@
           "namespace": "value"
         },
         {
+          "identity": "std/effect::EffectCancelled",
+          "name": "EffectCancelled",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "constructor",
+          "signature": "EffectExit<E, A>",
+          "description": "Builds or transforms a cold standard Effect value.",
+          "typeParameters": [
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/effect::EffectExit",
+          "name": "EffectExit",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "opaque-type",
+          "signature": "EffectExit<_, _>",
+          "description": "Type from the standard Effect control surface.",
+          "typeParameters": [
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "type"
+        },
+        {
+          "identity": "std/effect::EffectFailed",
+          "name": "EffectFailed",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "constructor",
+          "signature": "EffectFailed<E, A> arg1: E -> EffectExit<E, A>",
+          "description": "Builds or transforms a cold standard Effect value.",
+          "typeParameters": [
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/effect::EffectSucceeded",
+          "name": "EffectSucceeded",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "constructor",
+          "signature": "EffectSucceeded<E, A> arg1: A -> EffectExit<E, A>",
+          "description": "Builds or transforms a cold standard Effect value.",
+          "typeParameters": [
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/effect::Fiber",
           "name": "Fiber",
           "module": "std/effect",
@@ -12965,6 +13100,23 @@
           "namespace": "value"
         },
         {
+          "identity": "std/effect::bracket",
+          "name": "bracket",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "effect-function",
+          "signature": "bracket<R, E, A, B> arg1: Effect<R, E, A> -> arg2: (A -> Effect<R, E, B>) -> arg3: (A -> EffectExit<E, B> -> Effect<R, Never, Unit>) -> Effect<R, E, B>",
+          "description": "Builds or transforms a cold standard Effect value.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A",
+            "B"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/effect::defer",
           "name": "defer",
           "module": "std/effect",
@@ -12993,6 +13145,22 @@
           "namespace": "value"
         },
         {
+          "identity": "std/effect::ensuring",
+          "name": "ensuring",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "effect-function",
+          "signature": "ensuring<R, E, A> arg1: Effect<R, Never, Unit> -> arg2: Effect<R, E, A> -> Effect<R, E, A>",
+          "description": "Builds or transforms a cold standard Effect value.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/effect::fail",
           "name": "fail",
           "module": "std/effect",
@@ -13004,6 +13172,25 @@
             "E"
           ],
           "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::forEach",
+          "name": "forEach",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "function",
+          "signature": "forEach<C, R, E, A> arg1: (A -> Effect<R, E, Unit>) -> arg2: C -> Effect<R, E, Unit> where Iterable<C, A>",
+          "description": "Runs one Effect for every value exposed by an Iterable instance.",
+          "typeParameters": [
+            "C",
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [
+            "Iterable<C, A>"
+          ],
           "namespace": "value"
         },
         {
@@ -13132,6 +13319,22 @@
             "R",
             "E",
             "F",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/effect::onCancel",
+          "name": "onCancel",
+          "module": "std/effect",
+          "category": "Effect",
+          "kind": "effect-function",
+          "signature": "onCancel<R, E, A> arg1: Effect<R, Never, Unit> -> arg2: Effect<R, E, A> -> Effect<R, E, A>",
+          "description": "Builds or transforms a cold standard Effect value.",
+          "typeParameters": [
+            "R",
+            "E",
             "A"
           ],
           "constraints": [],
@@ -18129,6 +18332,90 @@
           "namespace": "type"
         },
         {
+          "identity": "std/stream::BufferOverflow",
+          "name": "BufferOverflow",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "BufferOverflow arg1: Int -> BufferOverflowError",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::BufferOverflowError",
+          "name": "BufferOverflowError",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "opaque-type",
+          "signature": "BufferOverflowError",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "type"
+        },
+        {
+          "identity": "std/stream::ChangesOnly",
+          "name": "ChangesOnly",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "SignalStart",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::DropLatest",
+          "name": "DropLatest",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "DropStrategy",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::DropOldest",
+          "name": "DropOldest",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "DropStrategy",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::DropStrategy",
+          "name": "DropStrategy",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "opaque-type",
+          "signature": "DropStrategy",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "type"
+        },
+        {
+          "identity": "std/stream::EmitCurrent",
+          "name": "EmitCurrent",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "constructor",
+          "signature": "SignalStart",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/stream::NonPositiveBufferCapacity",
           "name": "NonPositiveBufferCapacity",
           "module": "std/stream",
@@ -18139,6 +18426,18 @@
           "typeParameters": [],
           "constraints": [],
           "namespace": "value"
+        },
+        {
+          "identity": "std/stream::SignalStart",
+          "name": "SignalStart",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "opaque-type",
+          "signature": "SignalStart",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "type"
         },
         {
           "identity": "std/stream::Stream",
@@ -18185,6 +18484,38 @@
           "namespace": "value"
         },
         {
+          "identity": "std/stream::bufferDropping",
+          "name": "bufferDropping",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "bufferDropping<R, E, A> arg1: DropStrategy -> arg2: BufferCapacity -> arg3: Stream<R, E, A> -> Stream<R, E, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::bufferFailing",
+          "name": "bufferFailing",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "bufferFailing<R, E, A> arg1: BufferCapacity -> arg2: Stream<R, E, A> -> Stream<R, Either<E, BufferOverflowError>, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/stream::chunk",
           "name": "chunk",
           "module": "std/stream",
@@ -18208,6 +18539,22 @@
           "kind": "function",
           "signature": "concat<R, E, A> arg1: Stream<R, E, A> -> arg2: Stream<R, E, A> -> Stream<R, E, A>",
           "description": "Flattens one level of nested collections in source order.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::debounce",
+          "name": "debounce",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "debounce<R, E, A> arg1: Duration -> arg2: Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>",
+          "description": "Compiler-owned standard library symbol.",
           "typeParameters": [
             "R",
             "E",
@@ -18350,6 +18697,48 @@
           "namespace": "value"
         },
         {
+          "identity": "std/stream::fromSignalBuffered",
+          "name": "fromSignalBuffered",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "fromSignalBuffered<A> arg1: SignalStart -> arg2: BufferCapacity -> arg3: Signal<A> -> Stream<{}, Never, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::fromSignalDropping",
+          "name": "fromSignalDropping",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "fromSignalDropping<A> arg1: SignalStart -> arg2: DropStrategy -> arg3: BufferCapacity -> arg4: Signal<A> -> Stream<{}, Never, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::fromSignalLatest",
+          "name": "fromSignalLatest",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "fromSignalLatest<A> arg1: SignalStart -> arg2: Signal<A> -> Stream<{}, Never, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/stream::map",
           "name": "map",
           "module": "std/stream",
@@ -18449,6 +18838,22 @@
           "namespace": "value"
         },
         {
+          "identity": "std/stream::runIntoSignal",
+          "name": "runIntoSignal",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "effect-function",
+          "signature": "runIntoSignal<R, E, A> arg1: MutableSignal<A> -> arg2: Stream<R, E, A> -> Effect<R, E, Unit>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/stream::singleton",
           "name": "singleton",
           "module": "std/stream",
@@ -18472,6 +18877,22 @@
           "kind": "function",
           "signature": "take<R, E, A> arg1: Int -> arg2: Stream<R, E, A> -> Stream<R, E, A>",
           "description": "Returns at most the requested number of leading elements.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::throttleFirst",
+          "name": "throttleFirst",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "throttleFirst<R, E, A> arg1: Duration -> arg2: Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>",
+          "description": "Compiler-owned standard library symbol.",
           "typeParameters": [
             "R",
             "E",

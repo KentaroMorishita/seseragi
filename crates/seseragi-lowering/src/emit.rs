@@ -1943,11 +1943,24 @@ fn render_pure_let(
     initializer_in_outer_scope: bool,
     continuation: &str,
 ) -> String {
-    let annotation = format!(
-        "{}{}",
-        render_type_parameters(type_parameters),
-        render_typescript_type(type_ref)
-    );
+    let annotation = if type_parameters.is_empty()
+        || matches!(type_ref, crate::TypeScriptType::Function { .. })
+    {
+        format!(
+            "{}{}",
+            render_type_parameters(type_parameters),
+            render_typescript_type(type_ref)
+        )
+    } else {
+        // Only a function type can carry type parameters. A generic value
+        // such as `let unused = Nothing` takes the type a top-level generic
+        // value gets: its type with each parameter left as `unknown`.
+        format!(
+            "ReturnType<{}() => {}>",
+            render_arrow_type_parameters(type_parameters),
+            render_typescript_type(type_ref)
+        )
+    };
     let value = render_generic_initializer(initializer, type_parameters);
     if initializer_in_outer_scope {
         // Arguments are evaluated in the outer lexical environment. The new

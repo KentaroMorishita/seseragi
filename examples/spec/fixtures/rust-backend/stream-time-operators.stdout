@@ -1,0 +1,7 @@
+debounce: [2, 4]
+throttleFirst: [1, 3]
+debounce zero: [1, 2, 3, 4]
+throttleFirst zero: [1, 2, 3, 4]
+debounce failure: failed boom
+debounce take: [4]
+throttleFirst take: [1]

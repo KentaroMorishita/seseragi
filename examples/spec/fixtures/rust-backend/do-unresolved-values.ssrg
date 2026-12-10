@@ -1,0 +1,52 @@
+// A do statement whose value nothing uses can keep a type that nothing
+// fixes, such as the Maybe<A> of `_ <- Nothing`. It still short-circuits on
+// both targets. A local let of such a value, like `let none = Nothing`, can
+// be used at more than one type.
+fn skipMaybe -> Maybe<Int> = do {
+  _ <- Nothing
+  Just 1
+}
+
+fn unusedName -> Maybe<Int> = do {
+  x <- Nothing
+  Just 1
+}
+
+fn statement -> Maybe<Int> = do {
+  Nothing
+  Just 1
+}
+
+fn reached -> Maybe<Int> = do {
+  _ <- Just "ignored"
+  Just 2
+}
+
+fn skipArray -> Array<Int> = do {
+  _ <- []
+  [1]
+}
+
+fn orZero m: Maybe<Int> -> Int = match m {
+  Just n -> n
+  Nothing -> 0
+}
+
+fn size m: Maybe<String> -> Int = match m {
+  Just _ -> 1
+  Nothing -> 10
+}
+
+fn localNone -> Int = {
+  let none = Nothing
+  orZero none + size none
+}
+
+pub effect fn main = do {
+  println $ show (skipMaybe ())
+  println $ show (unusedName ())
+  println $ show (statement ())
+  println $ show (reached ())
+  println $ show (skipArray ())
+  println $ show (localNone ())
+}

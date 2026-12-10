@@ -157,7 +157,11 @@ fn stream_flat_cursor(callback: V, outer: V, inner: V) -> V {
 }
 fn stream_transform(name: &'static str, callback: V, source: V) -> V {
     V::fun(vec![V::text(name), callback, source], |captures, _| {
-        let opening = stream_open(&captures[2]);
+        let mut opening = stream_open(&captures[2]);
+        // `mapError` maps a failure to open the source too.
+        if captures[0].render() == "std/stream::mapError" {
+            opening = V::effect(Instruction::MapError, vec![captures[1].clone(), opening]);
+        }
         V::bind(
             opening,
             V::fun(captures[..2].to_vec(), |captures, source| {
@@ -440,6 +444,56 @@ pub fn native_stream_operation(name: &'static str, arguments: Vec<V>) -> V {
         ("std/stream::buffer", [capacity, source]) => {
             native_stream_buffer(capacity.payload(), source.clone())
         }
+        ("std/stream::bufferDropping", [strategy, capacity, source]) => {
+            let mode = if strategy.tagged("std/stream::DropOldest") {
+                1
+            } else {
+                2
+            };
+            native_stream_buffer_bounded(mode, capacity.payload(), source.clone())
+        }
+        ("std/stream::fromSignalBuffered", [start, capacity, signal]) => {
+            native_stream_from_signal(start, 0, capacity.payload(), signal.clone())
+        }
+        ("std/stream::fromSignalDropping", [start, strategy, capacity, signal]) => {
+            let mode = if strategy.tagged("std/stream::DropOldest") {
+                1
+            } else {
+                2
+            };
+            native_stream_from_signal(start, mode, capacity.payload(), signal.clone())
+        }
+        ("std/stream::fromSignalLatest", [start, signal]) => {
+            native_stream_from_signal(start, 1, V::Int(1), signal.clone())
+        }
+        ("std/stream::runIntoSignal", [target, source]) => {
+            let set = V::fun(vec![target.clone()], |c, value| {
+                native_signal_operation("std/signal::set", vec![value, c[0].clone()])
+            });
+            stream_terminal(2, source.clone(), V::Unit, set)
+        }
+        ("std/stream::debounce" | "std/stream::throttleFirst", [duration, source])
+            if native_duration_nanoseconds(duration) == Ok(0) =>
+        {
+            source.clone()
+        }
+        ("std/stream::debounce", [duration, source]) => {
+            native_stream_debounce(duration.clone(), source.clone())
+        }
+        ("std/stream::throttleFirst", [duration, source]) => {
+            native_stream_throttle_first(duration.clone(), source.clone())
+        }
+        ("std/stream::bufferFailing", [capacity, source]) => native_stream_buffer_bounded(
+            3,
+            capacity.payload(),
+            native_stream_operation(
+                "std/stream::mapError",
+                vec![
+                    V::fun(vec![], |_, error| native_left(error)),
+                    source.clone(),
+                ],
+            ),
+        ),
         ("std/stream::singleton", [value]) => native_stream_singleton(value.clone()),
         ("std/stream::fromArray", [values]) => V::fun(vec![values.clone()], |captures, _| {
             V::fun(
@@ -572,6 +626,24 @@ pub fn native_stream_operation(name: &'static str, arguments: Vec<V>) -> V {
         _ => panic!("Rust ABI: unsupported Stream operation"),
     }
 }
+// Closes a cursor as cleanup. A close that fails becomes a Defect that keeps
+// its message, as a failing finalizer does.
+fn stream_cleanup_close(cursor: &V) -> V {
+    V::effect(
+        Instruction::Recover,
+        vec![
+            V::fun(vec![], |_, error| {
+                V::leaf(vec![error], |captures, _| {
+                    Err(NativeExit::defects(vec![format!(
+                        "Stream cleanup failed: {}",
+                        captures[0].render()
+                    )]))
+                })
+            }),
+            stream_close(cursor),
+        ],
+    )
+}
 fn stream_terminal(mode: i64, source: V, initial: V, step: V) -> V {
     V::effect(
         Instruction::Scoped,
@@ -594,11 +666,19 @@ fn stream_terminal(mode: i64, source: V, initial: V, step: V) -> V {
                             let V::Int(mode) = captures[0] else {
                                 unreachable!()
                             };
-                            stream_terminal_loop(
-                                mode,
-                                cursor,
-                                stream_cell(captures[1].clone()),
-                                captures[2].clone(),
+                            // When a pull or the step fails, or the terminal is
+                            // cancelled, the cursor closes before the scope
+                            // waits for Fibers the step started: one of them
+                            // may wait for the stream, as a transaction that
+                            // sets a Signal waits for a full buffer.
+                            branch_on_error(
+                                stream_terminal_loop(
+                                    mode,
+                                    cursor.clone(),
+                                    stream_cell(captures[1].clone()),
+                                    captures[2].clone(),
+                                ),
+                                stream_cleanup_close(&cursor),
                             )
                         },
                     ),

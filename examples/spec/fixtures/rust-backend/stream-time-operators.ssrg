@@ -1,0 +1,48 @@
+import * as clock from "std/clock"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as time from "std/time"
+import { Duration } from "std/time"
+import { Clock } from "std/clock"
+
+fn millis value: Int -> Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> time.zeroDuration ()
+}
+
+effect fn after delay: Int -> value: Int -> Int with Clock fails String = do {
+  clock.sleep (millis delay)
+  effects.succeed value
+}
+
+fn andThen first: streams.Stream<{ clock: Clock }, String, Int> -> second: streams.Stream<{ clock: Clock }, String, Int> -> streams.Stream<{ clock: Clock }, String, Int> =
+  streams.concat second first
+
+// 1 and 2 at once, 3 a second later, then 4 at once.
+fn burst -> streams.Stream<{ clock: Clock }, String, Int> =
+  andThen (andThen (streams.fromArray [1, 2]) (streams.fromEffect (after 1000 3))) (streams.fromArray [4])
+
+effect fn broken -> Int with Clock fails String = effects.fail "boom"
+
+fn failing -> streams.Stream<{ clock: Clock }, String, Int> =
+  andThen (streams.fromArray [1]) (streams.fromEffect (broken ()))
+
+effect fn collect label: String -> stream: streams.Stream<{ clock: Clock }, String, Int> -> Unit with Console, Clock fails String = do {
+  result <- effects.attempt (streams.runCollect stream)
+  let text = match result {
+    Right values -> show values
+    Left error -> `failed ${error}`
+  }
+  println `${label}: ${text}` |> effects.mapError (\error: ConsoleError -> "console")
+}
+
+pub effect fn main -> Unit with Console, Clock fails String = do {
+  collect "debounce" (streams.debounce (millis 100) (burst ()))
+  collect "throttleFirst" (streams.throttleFirst (millis 100) (burst ()))
+  collect "debounce zero" (streams.debounce (time.zeroDuration ()) (burst ()))
+  collect "throttleFirst zero" (streams.throttleFirst (time.zeroDuration ()) (burst ()))
+  collect "debounce failure" (streams.debounce (millis 100) (failing ()))
+  // Closing the stream stops a long timer, so these return at once.
+  collect "debounce take" (streams.take 1 (streams.debounce (millis 30000) (burst ())))
+  collect "throttleFirst take" (streams.take 1 (streams.throttleFirst (millis 30000) (burst ())))
+}

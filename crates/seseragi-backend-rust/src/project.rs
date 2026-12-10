@@ -107,6 +107,7 @@ fn emit_tool(
         structs: vec![],
         instances: vec![],
         trait_methods: vec![],
+        trait_supertraits: vec![],
         bindings: vec![],
         functions: vec![],
     };
@@ -238,6 +239,7 @@ fn link(modules: &[&CoreModule], entry_module: &str) -> Result<LinkedProject, Ru
     linked.structs.clear();
     linked.instances.clear();
     linked.trait_methods.clear();
+    linked.trait_supertraits.clear();
     linked.functions.clear();
     linked.bindings.clear();
     linked.module_dependencies.clear();
@@ -352,6 +354,25 @@ fn link(modules: &[&CoreModule], entry_module: &str) -> Result<LinkedProject, Ru
                 ));
             }
             linked.trait_methods.push(method.clone());
+        }
+        for declaration in &module.trait_supertraits {
+            if declaration
+                .trait_identity
+                .rsplit_once("::")
+                .map(|(owner, _)| owner)
+                != Some(module.module.as_str())
+                || linked
+                    .trait_supertraits
+                    .iter()
+                    .any(|linked| linked.trait_identity == declaration.trait_identity)
+            {
+                return Err(at(
+                    "Rust backend: invalid or duplicate trait supertrait declaration owner",
+                    &declaration.origin,
+                    &module.module,
+                ));
+            }
+            linked.trait_supertraits.push(declaration.clone());
         }
         linked.functions.extend(module.functions.clone());
     }

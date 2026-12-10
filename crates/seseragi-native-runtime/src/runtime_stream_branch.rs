@@ -57,7 +57,7 @@ fn branch_on_error(effect: V, cleanup: V) -> V {
 // result travels with an item as the token. `buffered` branches stop after
 // the source ends or fails; other branches stay open until their consumer
 // closes them.
-fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool) -> V {
+fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool, overflow: V) -> V {
     let outcome = stream_cell(V::Unit);
     let finish = V::fun(
         vec![
@@ -85,7 +85,14 @@ fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool) -> V {
     let body = V::bind(
         V::effect(Instruction::Attempt, vec![stream_open(&source)]),
         V::fun(
-            vec![side, demand, results.clone(), outcome, V::Bool(buffered)],
+            vec![
+                side,
+                demand,
+                results.clone(),
+                outcome,
+                V::Bool(buffered),
+                overflow,
+            ],
             |c, opened| {
                 if opened.tagged("std/prelude::Left") {
                     c[3].write_reference(V::adt(BRANCH_FAIL, opened.payload()));
@@ -107,6 +114,7 @@ fn branch_body(source: V, side: V, demand: V, results: V, buffered: bool) -> V {
                             c[2].clone(),
                             c[3].clone(),
                             c[4].clone(),
+                            c[5].clone(),
                         ),
                     ),
                 )
@@ -148,11 +156,22 @@ fn branch_drain(results: V) -> V {
         }),
     )
 }
-fn branch_loop(cursor: V, side: V, demand: V, results: V, outcome: V, buffered: V) -> V {
+// `overflow` is Unit, or `(mode, capacity)` for a buffer that does not wait
+// for space: mode 1 drops the oldest waiting value, 2 drops the new one and 3
+// fails with `Right (BufferOverflow capacity)`.
+fn branch_loop(
+    cursor: V,
+    side: V,
+    demand: V,
+    results: V,
+    outcome: V,
+    buffered: V,
+    overflow: V,
+) -> V {
     V::bind(
         demand.clone(),
         V::fun(
-            vec![cursor, side, demand, results, outcome, buffered],
+            vec![cursor, side, demand, results, outcome, buffered, overflow],
             |c, token| {
                 // A buffered failure or Defect discards the waiting values as
                 // soon as the pull ends, before the branch's cleanup runs.
@@ -161,45 +180,74 @@ fn branch_loop(cursor: V, side: V, demand: V, results: V, outcome: V, buffered: 
                 } else {
                     stream_pull(&c[0])
                 };
+                let mut captures = c.to_vec();
+                captures.push(token);
                 V::bind(
                     V::effect(Instruction::Attempt, vec![pull]),
-                    V::fun(
-                        vec![
+                    V::fun(captures, |c, pulled| {
+                        let buffered = c[5].boolean();
+                        let outcome = if pulled.tagged("std/prelude::Left") {
+                            V::adt(BRANCH_FAIL, pulled.payload())
+                        } else if pulled.payload().tagged("std/prelude::Nothing") {
+                            V::adt(BRANCH_DONE, V::Unit)
+                        } else {
+                            V::adt(BRANCH_ITEM, pulled.payload().payload())
+                        };
+                        if buffered && !outcome.tagged(BRANCH_ITEM) {
+                            c[4].write_reference(outcome);
+                            return branch_succeed(V::Unit);
+                        }
+                        let next = branch_loop(
                             c[0].clone(),
                             c[1].clone(),
                             c[2].clone(),
                             c[3].clone(),
                             c[4].clone(),
                             c[5].clone(),
-                            token,
-                        ],
-                        |c, pulled| {
-                            let buffered = c[5].boolean();
-                            let outcome = if pulled.tagged("std/prelude::Left") {
-                                V::adt(BRANCH_FAIL, pulled.payload())
-                            } else if pulled.payload().tagged("std/prelude::Nothing") {
-                                V::adt(BRANCH_DONE, V::Unit)
-                            } else {
-                                V::adt(BRANCH_ITEM, pulled.payload().payload())
-                            };
-                            if buffered && !outcome.tagged(BRANCH_ITEM) {
-                                c[4].write_reference(outcome);
-                                return branch_succeed(V::Unit);
-                            }
-                            branch_then(
-                                branch_offer(&c[3], &c[1], outcome, c[6].clone()),
-                                branch_loop(
-                                    c[0].clone(),
-                                    c[1].clone(),
-                                    c[2].clone(),
-                                    c[3].clone(),
-                                    c[4].clone(),
-                                    c[5].clone(),
-                                ),
-                            )
-                        },
-                    ),
+                            c[6].clone(),
+                        );
+                        if matches!(c[6], V::Unit) {
+                            let offer = branch_offer(&c[3], &c[1], outcome, c[7].clone());
+                            return branch_then(offer, next);
+                        }
+                        branch_offer_bounded(&c[3], &c[1], outcome, &c[4], &c[6], next)
+                    }),
                 )
+            },
+        ),
+    )
+}
+// Offers an item to a buffer that does not wait for space. The space check,
+// the drop and the store are one scheduler operation, so the consumer
+// cannot take a value between them.
+fn branch_offer_bounded(results: &V, side: &V, item: V, outcome: &V, overflow: &V, next: V) -> V {
+    let offer = V::effect(
+        Instruction::Concurrent(ConcurrentOperation::QueueOfferBounded),
+        vec![
+            branch_message(side, item, V::Unit),
+            results.clone(),
+            overflow.index(0),
+            overflow.index(1),
+        ],
+    );
+    V::bind(
+        offer,
+        V::fun(
+            vec![results.clone(), outcome.clone(), overflow.clone(), next],
+            |c, full| {
+                let (V::Int(mode), V::Int(capacity)) = (c[2].index(0), c[2].index(1)) else {
+                    panic!("Rust ABI: stream buffer overflow")
+                };
+                if !full.boolean() || mode != 3 {
+                    return c[3].clone();
+                }
+                // The offer has already discarded the waiting values, before
+                // the source closes, as TypeScript clears them first.
+                c[1].write_reference(V::adt(
+                    BRANCH_FAIL,
+                    native_right(V::adt("std/stream::BufferOverflow", V::Int(capacity))),
+                ));
+                branch_succeed(V::Unit)
             },
         ),
     )
@@ -246,11 +294,17 @@ fn branch_result(branch: &V, outcome: V) -> V {
 }
 // Forks a branch and waits until it has opened its source. An open failure
 // or Defect is raised here, after the branch has ended.
-fn branch_open(source: V, side: i64, results: V, demand: Option<V>) -> V {
+fn branch_open(source: V, side: i64, results: V, demand: Option<V>, overflow: V) -> V {
     V::bind(
         native_operation("std/queue::unbounded", vec![V::Unit]),
         V::fun(
-            vec![source, V::Int(side), results, demand.unwrap_or(V::Unit)],
+            vec![
+                source,
+                V::Int(side),
+                results,
+                demand.unwrap_or(V::Unit),
+                overflow,
+            ],
             |c, demands| {
                 let buffered = !matches!(c[3], V::Unit);
                 let demand = if buffered {
@@ -258,7 +312,14 @@ fn branch_open(source: V, side: i64, results: V, demand: Option<V>) -> V {
                 } else {
                     native_operation("std/queue::take", vec![demands.clone()])
                 };
-                let body = branch_body(c[0].clone(), c[1].clone(), demand, c[2].clone(), buffered);
+                let body = branch_body(
+                    c[0].clone(),
+                    c[1].clone(),
+                    demand,
+                    c[2].clone(),
+                    buffered,
+                    c[4].clone(),
+                );
                 V::bind(
                     native_operation("std/effect::fork", vec![body]),
                     V::fun(vec![c[2].clone(), demands], |c, fiber| {
@@ -300,11 +361,11 @@ fn branch_open_pair(kind: i64, left: V, right: V) -> V {
         native_operation("std/queue::unbounded", vec![V::Unit]),
         V::fun(vec![left, right, V::Int(kind)], |c, results| {
             V::bind(
-                branch_open(c[0].clone(), 0, results.clone(), None),
+                branch_open(c[0].clone(), 0, results.clone(), None, V::Unit),
                 V::fun(vec![c[1].clone(), results, c[2].clone()], |c, left| {
                     V::bind(
                         branch_on_error(
-                            branch_open(c[0].clone(), 1, c[1].clone(), None),
+                            branch_open(c[0].clone(), 1, c[1].clone(), None, V::Unit),
                             branch_close(&left),
                         ),
                         V::fun(vec![left, c[1].clone(), c[2].clone()], |c, right| {
@@ -623,11 +684,31 @@ fn native_stream_buffer(capacity: V, source: V) -> V {
                     V::fun(vec![c[0].clone(), space], |c, results| {
                         let demand = native_operation("std/semaphore::acquire", vec![c[1].clone()]);
                         V::bind(
-                            branch_open(c[0].clone(), 0, results.clone(), Some(demand)),
+                            branch_open(c[0].clone(), 0, results.clone(), Some(demand), V::Unit),
                             V::fun(vec![results], |c, branch| {
                                 stream_pure(native_stream_buffer_cursor(branch, c[0].clone()))
                             }),
                         )
+                    }),
+                )
+            }),
+        )
+    })
+}
+// `bufferDropping` and `bufferFailing` never wait for space: the branch
+// yields before each pull, so the consumer can run, and a full buffer drops
+// a value or fails. `mode` is as in `branch_loop`.
+fn native_stream_buffer_bounded(mode: i64, capacity: V, source: V) -> V {
+    V::fun(vec![V::Int(mode), capacity, source], |c, _| {
+        V::bind(
+            native_operation("std/queue::unbounded", vec![V::Unit]),
+            V::fun(c.to_vec(), |c, results| {
+                let demand = native_operation("std/effect::yieldNow", vec![V::Unit]);
+                let overflow = V::Tuple(Shared::new(vec![c[0].clone(), c[1].clone()]));
+                V::bind(
+                    branch_open(c[2].clone(), 0, results.clone(), Some(demand), overflow),
+                    V::fun(vec![results], |c, branch| {
+                        stream_pure(native_stream_buffer_cursor(branch, c[0].clone()))
                     }),
                 )
             }),
@@ -685,8 +766,13 @@ fn native_stream_buffer_pull(state: V) -> V {
                 V::fun(vec![state.clone()], |c, message| {
                     let outcome = message.index(1);
                     if outcome.tagged(BRANCH_ITEM) {
+                        // Only a waiting buffer hands out permits.
+                        let token = message.index(2);
+                        if matches!(token, V::Unit) {
+                            return branch_result(&c[0].index(0), outcome);
+                        }
                         return branch_then(
-                            native_operation("std/semaphore::release", vec![message.index(2)]),
+                            native_operation("std/semaphore::release", vec![token]),
                             branch_result(&c[0].index(0), outcome),
                         );
                     }
@@ -697,6 +783,372 @@ fn native_stream_buffer_pull(state: V) -> V {
                 }),
             )
         })],
+    )
+}
+
+// `debounce` pulls its source in a branch. A timer Fiber reports to the same
+// results Queue as the branch, as side 1 with its generation as the token,
+// so one take waits for whichever comes first. A pull still running when the
+// timer fires carries over to the next pull. A timer that an item overtook
+// is interrupted, and its stale generation is ignored. A timer that ends
+// with a Defect from the Clock reports too, and joining it raises the
+// Defect.
+// State: [branch, results, duration, waiting, ended, demanded, timer,
+// generation, closed]. `waiting` is Unit or `Just value`; `timer` is Unit or
+// the timer Fiber.
+fn native_stream_debounce(duration: V, source: V) -> V {
+    V::fun(vec![duration, source], |c, _| {
+        V::bind(
+            native_operation("std/queue::unbounded", vec![V::Unit]),
+            V::fun(c.to_vec(), |c, results| {
+                V::bind(
+                    branch_open(c[1].clone(), 0, results.clone(), None, V::Unit),
+                    V::fun(vec![c[0].clone(), results], |c, branch| {
+                        let state = V::Tuple(Shared::new(vec![
+                            branch,
+                            c[1].clone(),
+                            c[0].clone(),
+                            stream_cell(V::Unit),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Unit),
+                            stream_cell(V::Int(0)),
+                            stream_cell(V::Bool(false)),
+                        ]));
+                        let close = V::fun(vec![state.clone()], |c, _| {
+                            V::effect(
+                                Instruction::Defer,
+                                vec![V::fun(c.to_vec(), |c, _| {
+                                    c[0].index(8).write_reference(V::Bool(true));
+                                    branch_then(
+                                        native_timer_stop(&c[0].index(6)),
+                                        branch_close(&c[0].index(0)),
+                                    )
+                                })],
+                            )
+                        });
+                        let pull = V::fun(vec![state], |c, _| {
+                            native_stream_debounce_pull(c[0].clone())
+                        });
+                        stream_pure(stream_cursor(pull, close))
+                    }),
+                )
+            }),
+        )
+    })
+}
+// A timer Fiber's plan: sleeps for `duration`, then reports `(1, Unit,
+// token)` to `results`. It reports however it ends, so a consumer waiting on
+// `results` also learns about a Clock Defect; joining the Fiber raises it.
+fn native_timer(duration: V, results: V, token: V) -> V {
+    let report = V::fun(vec![results, token], |c, _| {
+        branch_offer(&c[0], &V::Int(1), V::Unit, c[1].clone())
+    });
+    V::effect(
+        Instruction::Scoped,
+        vec![branch_then(
+            V::effect(
+                Instruction::AcquireRelease,
+                vec![branch_succeed(V::Unit), report],
+            ),
+            native_clock_operation("std/clock::sleep", vec![duration]),
+        )],
+    )
+}
+// Removes the timer in `cell`, which has reported, from the caller's scope,
+// then joins it: a timer that ended with a Defect raises it here.
+fn native_timer_finished(cell: &V) -> V {
+    let timer = cell.read_reference();
+    cell.write_reference(V::Unit);
+    branch_then(
+        V::effect(
+            Instruction::Concurrent(ConcurrentOperation::Retire),
+            vec![timer.clone()],
+        ),
+        native_operation("std/effect::join", vec![timer]),
+    )
+}
+// Interrupts the timer Fiber in `cell`, if there is one, waits for it to
+// end and removes it from the caller's scope. A timer that already ended
+// is only removed. Without the removal, the scope would keep one entry per
+// timer until the stream's consumer finishes.
+fn native_timer_stop(cell: &V) -> V {
+    let timer = cell.read_reference();
+    cell.write_reference(V::Unit);
+    if matches!(timer, V::Unit) {
+        branch_succeed(V::Unit)
+    } else {
+        branch_then(
+            native_operation("std/effect::interrupt", vec![timer.clone()]),
+            V::effect(
+                Instruction::Concurrent(ConcurrentOperation::Retire),
+                vec![timer],
+            ),
+        )
+    }
+}
+fn native_stream_debounce_pull(state: V) -> V {
+    V::effect(
+        Instruction::Defer,
+        vec![V::fun(vec![state], |c, _| {
+            let state = &c[0];
+            if state.index(8).read_reference().boolean() {
+                return stream_pure(stream_done());
+            }
+            let waiting = state.index(3).read_reference();
+            if state.index(4).read_reference().boolean() {
+                state.index(3).write_reference(V::Unit);
+                return stream_pure(if matches!(waiting, V::Unit) {
+                    stream_done()
+                } else {
+                    waiting
+                });
+            }
+            let mut steps = Vec::new();
+            if !state.index(5).read_reference().boolean() {
+                state.index(5).write_reference(V::Bool(true));
+                steps.push(branch_demand(&state.index(0)));
+            }
+            if !matches!(waiting, V::Unit) && matches!(state.index(6).read_reference(), V::Unit) {
+                let V::Int(generation) = state.index(7).read_reference() else {
+                    unreachable!()
+                };
+                state.index(7).write_reference(V::Int(generation + 1));
+                let timer = native_timer(state.index(2), state.index(1), V::Int(generation + 1));
+                steps.push(V::bind(
+                    native_operation("std/effect::fork", vec![timer]),
+                    V::fun(vec![state.index(6)], |c, fiber| {
+                        c[0].write_reference(fiber);
+                        branch_succeed(V::Unit)
+                    }),
+                ));
+            }
+            let take = V::bind(
+                native_operation("std/queue::take", vec![state.index(1)]),
+                V::fun(vec![state.clone()], |c, message| {
+                    native_stream_debounce_message(c[0].clone(), message)
+                }),
+            );
+            steps
+                .into_iter()
+                .rev()
+                .fold(take, |next, step| branch_then(step, next))
+        })],
+    )
+}
+fn native_stream_debounce_message(state: V, message: V) -> V {
+    if branch_side(&message) == 1 {
+        let current = state.index(7).read_reference();
+        let fresh = matches!((message.index(2), current), (V::Int(a), V::Int(b)) if a == b);
+        let waiting = state.index(3).read_reference();
+        if fresh && !matches!(waiting, V::Unit) {
+            state.index(3).write_reference(V::Unit);
+            return branch_then(native_timer_finished(&state.index(6)), stream_pure(waiting));
+        }
+        return native_stream_debounce_pull(state);
+    }
+    state.index(5).write_reference(V::Bool(false));
+    let outcome = message.index(1);
+    let stop = native_timer_stop(&state.index(6));
+    if outcome.tagged(BRANCH_ITEM) {
+        state
+            .index(3)
+            .write_reference(stream_item(outcome.payload()));
+        return branch_then(stop, native_stream_debounce_pull(state));
+    }
+    if outcome.tagged(BRANCH_DONE) {
+        state.index(4).write_reference(V::Bool(true));
+        return branch_then(stop, native_stream_debounce_pull(state));
+    }
+    // A failure or Defect ends the stream; the waiting value is dropped.
+    state.index(3).write_reference(V::Unit);
+    branch_then(stop, branch_result(&state.index(0), outcome))
+}
+// `throttleFirst` pulls its source in a branch, as `debounce` does. It
+// passes a value on, then drops what it pulls until the window's timer
+// reports on the same results Queue as side 1. A timer that ends with a
+// Defect from the Clock fails the stream, even while a pull waits for the
+// source. State: [branch, results, duration, timer, open, demanded, ended,
+// closed]; `timer` is Unit or the window's timer Fiber.
+fn native_stream_throttle_first(duration: V, source: V) -> V {
+    V::fun(vec![duration, source], |c, _| {
+        V::bind(
+            native_operation("std/queue::unbounded", vec![V::Unit]),
+            V::fun(c.to_vec(), |c, results| {
+                V::bind(
+                    branch_open(c[1].clone(), 0, results.clone(), None, V::Unit),
+                    V::fun(vec![c[0].clone(), results], |c, branch| {
+                        let state = V::Tuple(Shared::new(vec![
+                            branch,
+                            c[1].clone(),
+                            c[0].clone(),
+                            stream_cell(V::Unit),
+                            stream_cell(V::Bool(true)),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Bool(false)),
+                        ]));
+                        let close = V::fun(vec![state.clone()], |c, _| {
+                            V::effect(
+                                Instruction::Defer,
+                                vec![V::fun(c.to_vec(), |c, _| {
+                                    c[0].index(7).write_reference(V::Bool(true));
+                                    branch_then(
+                                        native_timer_stop(&c[0].index(3)),
+                                        branch_close(&c[0].index(0)),
+                                    )
+                                })],
+                            )
+                        });
+                        let pull = V::fun(vec![state], |c, _| {
+                            native_stream_throttle_pull(c[0].clone())
+                        });
+                        stream_pure(stream_cursor(pull, close))
+                    }),
+                )
+            }),
+        )
+    })
+}
+fn native_stream_throttle_pull(state: V) -> V {
+    V::effect(
+        Instruction::Defer,
+        vec![V::fun(vec![state], |c, _| {
+            let state = &c[0];
+            if state.index(7).read_reference().boolean()
+                || state.index(6).read_reference().boolean()
+            {
+                return stream_pure(stream_done());
+            }
+            let take = V::bind(
+                native_operation("std/queue::take", vec![state.index(1)]),
+                V::fun(vec![state.clone()], |c, message| {
+                    native_stream_throttle_message(c[0].clone(), message)
+                }),
+            );
+            if state.index(5).read_reference().boolean() {
+                return take;
+            }
+            state.index(5).write_reference(V::Bool(true));
+            branch_then(branch_demand(&state.index(0)), take)
+        })],
+    )
+}
+fn native_stream_throttle_message(state: V, message: V) -> V {
+    if branch_side(&message) == 1 {
+        // The window's timer ended: reopen the window and keep waiting.
+        state.index(4).write_reference(V::Bool(true));
+        return branch_then(
+            native_timer_finished(&state.index(3)),
+            native_stream_throttle_pull(state),
+        );
+    }
+    state.index(5).write_reference(V::Bool(false));
+    let outcome = message.index(1);
+    if outcome.tagged(BRANCH_ITEM) {
+        if !state.index(4).read_reference().boolean() {
+            return native_stream_throttle_pull(state);
+        }
+        state.index(4).write_reference(V::Bool(false));
+        let timer = native_timer(state.index(2), state.index(1), V::Unit);
+        return V::bind(
+            native_operation("std/effect::fork", vec![timer]),
+            V::fun(vec![state.index(3), outcome], |c, fiber| {
+                c[0].write_reference(fiber);
+                stream_pure(stream_item(c[1].payload()))
+            }),
+        );
+    }
+    if outcome.tagged(BRANCH_DONE) {
+        state.index(6).write_reference(V::Bool(true));
+    }
+    branch_then(
+        native_timer_stop(&state.index(3)),
+        branch_result(&state.index(0), outcome),
+    )
+}
+
+// `fromSignalBuffered`, `fromSignalDropping` and `fromSignalLatest`. Opening
+// the stream subscribes to the Signal; `subscribe` passes the current value
+// first and registers the observer in the same step. The observer puts each
+// value in a Queue. Mode 0 waits for space, so the transaction that set the
+// value waits too; modes 1 and 2 drop the oldest or the new value, as
+// `bufferDropping` does. `ChangesOnly` skips the first value. Closing the
+// stream unsubscribes and closes the Queue, which lets a waiting observer go
+// on.
+fn native_stream_from_signal(start: &V, mode: i64, capacity: V, signal: V) -> V {
+    let emit_current = V::Bool(start.tagged("std/stream::EmitCurrent"));
+    V::fun(
+        vec![emit_current, V::Int(mode), capacity, signal],
+        |c, _| {
+            let queue = if matches!(c[1], V::Int(0)) {
+                native_operation("std/queue::bounded", vec![c[2].clone()])
+            } else {
+                native_operation("std/queue::unbounded", vec![V::Unit])
+            };
+            V::bind(
+                queue,
+                V::fun(c.to_vec(), |c, queue| {
+                    let observer = V::fun(
+                        vec![queue.clone(), c[1].clone(), c[2].clone()],
+                        |c, value| {
+                            let offer = if matches!(c[1], V::Int(0)) {
+                                // A closed Queue refuses the value; the stream
+                                // has ended, so it is dropped.
+                                V::effect(
+                                    Instruction::Attempt,
+                                    vec![native_operation(
+                                        "std/queue::offer",
+                                        vec![value, c[0].clone()],
+                                    )],
+                                )
+                            } else {
+                                V::effect(
+                                    Instruction::Concurrent(ConcurrentOperation::QueueOfferBounded),
+                                    vec![value, c[0].clone(), c[1].clone(), c[2].clone()],
+                                )
+                            };
+                            branch_then(offer, branch_succeed(V::Unit))
+                        },
+                    );
+                    // Reads the current value and registers the observer in
+                    // one step, with no Fiber switch between them, so no
+                    // change is lost or seen twice. The Queue is new and
+                    // empty, so the current value fits without waiting.
+                    let open = V::leaf(
+                        vec![queue.clone(), observer, c[3].clone(), c[0].clone()],
+                        |c, context| {
+                            if c[3].boolean() {
+                                let current = signal_current(&c[2]);
+                                c[0].queue().buffer.borrow_mut().push_back(current);
+                            }
+                            Ok(signal_subscribe(c[2].clone(), c[1].clone(), context))
+                        },
+                    );
+                    V::bind(
+                        open,
+                        V::fun(vec![queue], |c, subscription| {
+                            let pull = V::fun(vec![c[0].clone()], |c, _| {
+                                V::bind(
+                                    native_operation("std/queue::take", vec![c[0].clone()]),
+                                    V::fun(vec![], |_, value| stream_pure(stream_item(value))),
+                                )
+                            });
+                            let close = V::fun(vec![c[0].clone(), subscription], |c, _| {
+                                branch_then(
+                                    native_signal_operation(
+                                        "std/signal::unsubscribe",
+                                        vec![c[1].clone()],
+                                    ),
+                                    native_operation("std/queue::close", vec![c[0].clone()]),
+                                )
+                            });
+                            stream_pure(stream_cursor(pull, close))
+                        }),
+                    )
+                }),
+            )
+        },
     )
 }
 
@@ -732,6 +1184,84 @@ mod stream_branch_tests {
                 errors.iter().map(|e| e.value.clone()).collect::<Vec<_>>()
             ),
             Err(NativeExit::Failure(_)) => panic!("failure"),
+        }
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    // Every value that reaches `debounce` restarts its timer. The stopped
+    // timers must leave the consumer's scope, or a long stream keeps one
+    // Fiber and one finalizer per value until it ends.
+    #[test]
+    fn debounce_removes_stopped_timers_from_the_consumer_scope() {
+        enable_cycle_collection();
+        let values: Vec<i64> = (1..=40).collect();
+        let debounced = native_stream_operation(
+            "std/stream::debounce",
+            vec![native_duration(3_600_000_000_000), array(&values)],
+        );
+        let entries = V::reference(V::Int(-1));
+        let plan = V::bind(
+            stream_open(&debounced),
+            V::fun(vec![entries.clone()], |c, cursor| {
+                let count = V::leaf(vec![c[0].clone()], |c, context| {
+                    let count: usize = context
+                        .scopes
+                        .iter()
+                        .map(|scope| scope.children.len() + scope.finalizers.len())
+                        .sum();
+                    c[0].write_reference(V::Int(count as i64));
+                    Ok(V::Unit)
+                });
+                V::bind(
+                    stream_pull(&cursor),
+                    V::fun(vec![cursor, count], |c, pulled| {
+                        branch_then(
+                            c[1].clone(),
+                            branch_then(stream_close(&c[0]), branch_succeed(pulled)),
+                        )
+                    }),
+                )
+            }),
+        );
+        match NativeContext::default().root(plan) {
+            Ok(value) => assert_eq!(value.render(), "std/prelude::Just 40"),
+            _ => panic!("debounce should succeed"),
+        }
+        let V::Int(count) = entries.read_reference() else {
+            unreachable!()
+        };
+        assert!(count < 10, "scope kept {count} entries");
+        drop((debounced, entries));
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    // A Clock that fails must fail the stream, even while a pull waits for
+    // a source that has nothing more. A Duration the native Clock cannot
+    // read makes `sleep` end with a Defect.
+    #[test]
+    fn a_timer_defect_fails_a_stream_that_waits_for_its_source() {
+        enable_cycle_collection();
+        for operator in ["std/stream::debounce", "std/stream::throttleFirst"] {
+            let never = V::Deferred(Shared::new(NativeDeferred::default()));
+            let waits = native_stream_operation(
+                "std/stream::fromEffect",
+                vec![native_operation("std/deferred::await", vec![never])],
+            );
+            let source = native_stream_operation("std/stream::concat", vec![waits, array(&[1])]);
+            let unreadable = V::adt("std/time::Duration", V::Unit);
+            match collect(native_stream_operation(operator, vec![unreadable, source])) {
+                Err(NativeExit::Defect(errors)) => assert!(
+                    errors
+                        .iter()
+                        .any(|error| format!("{:?}", error.value).contains("Duration")),
+                    "{operator}: unexpected defects"
+                ),
+                Ok(value) => panic!("{operator}: succeeded with {}", value.render()),
+                Err(NativeExit::Cancelled) => panic!("{operator}: cancelled"),
+                Err(NativeExit::Failure(_)) => panic!("{operator}: failure"),
+            }
         }
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
@@ -944,6 +1474,26 @@ mod stream_branch_tests {
         }
         assert_eq!(log.read_reference().render(), "1;");
         drop(log);
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn buffer_failing_reports_a_failure_to_open_as_left() {
+        enable_cycle_collection();
+        let unopened = V::fun(vec![], |_, _| {
+            native_operation("effect.fail", vec![V::text("open failed")])
+        });
+        let capacity =
+            native_stream_operation("std/stream::bufferCapacity", vec![V::Int(2)]).payload();
+        let buffered =
+            native_stream_operation("std/stream::bufferFailing", vec![capacity, unopened]);
+        match collect(buffered) {
+            Err(NativeExit::Failure(failure)) => {
+                assert_eq!(failure.value.render(), "std/prelude::Left open failed")
+            }
+            _ => panic!("bufferFailing should fail with Left"),
+        }
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
     }

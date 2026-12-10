@@ -27,6 +27,7 @@ pub(crate) fn instantiated_application(
     application_argument_count: usize,
     arguments: &[SemanticValueType],
     evidence_type: &impl Fn(&SemanticValueType) -> TypedType,
+    prelude_never: &TypedType,
 ) -> InstantiatedApplication {
     let indexed_arguments = arguments.iter().cloned().enumerate().collect::<Vec<_>>();
     instantiated_application_indexed(
@@ -35,6 +36,7 @@ pub(crate) fn instantiated_application(
         application_argument_count,
         &indexed_arguments,
         evidence_type,
+        prelude_never,
     )
 }
 
@@ -44,6 +46,9 @@ pub(crate) fn instantiated_application_indexed(
     application_argument_count: usize,
     arguments: &[(usize, SemanticValueType)],
     evidence_type: &impl Fn(&SemanticValueType) -> TypedType,
+    // The Prelude Never in the calling module's encoding (see
+    // `resolution::prelude_never_type`); a defaulted failure takes it.
+    prelude_never: &TypedType,
 ) -> InstantiatedApplication {
     // A generic result may become callable only after its source arguments
     // have been inferred. The context describes the result of the *whole*
@@ -127,6 +132,16 @@ pub(crate) fn instantiated_application_indexed(
             &mut substitutions,
         );
     }
+    // Every value argument is known, so nothing later can fix a parameter
+    // that is still open. Spec 2.12 gives it its widening minimum, if any.
+    let defaults = if (0..signature.parameters.len())
+        .all(|index| arguments.iter().any(|(argument, _)| *argument == index))
+    {
+        widening_minimum_defaults(signature, &substitutions, prelude_never)
+    } else {
+        BTreeMap::new()
+    };
+    substitutions.extend(defaults.clone());
     let semantic_parameters = semantic
         .parameters
         .iter()
@@ -212,6 +227,9 @@ pub(crate) fn instantiated_application_indexed(
             &mut instantiated_type_arguments,
         );
     }
+    for (name, default) in defaults {
+        instantiated_type_arguments.entry(name).or_insert(default);
+    }
     let mut application = InstantiatedApplication {
         instantiated_type_arguments,
         parameters: parameter_types
@@ -239,6 +257,144 @@ pub(crate) fn instantiated_application_indexed(
         application.result = result;
     }
     application
+}
+
+/// The least type a type-parameter position widens from, or `None` when the
+/// position does not widen. Only the services (`{}`) and the failure
+/// (`Never`) of an Effect or a Stream widen (spec 5.5, 5.6).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum WideningMinimum {
+    EmptyRequirement,
+    Never,
+}
+
+impl WideningMinimum {
+    fn type_ref(self, prelude_never: &TypedType) -> TypedType {
+        match self {
+            Self::EmptyRequirement => TypedType::Record {
+                fields: Vec::new(),
+                closed: true,
+            },
+            Self::Never => prelude_never.clone(),
+        }
+    }
+}
+
+/// Picks a default for each type parameter left open by the arguments and
+/// the expected type. A parameter gets one only when every occurrence in the
+/// signature is a position with the same widening minimum; any other open
+/// parameter stays open, and the call is ambiguous.
+fn widening_minimum_defaults(
+    signature: &TopLevelPureFunction,
+    substitutions: &BTreeMap<String, TypedType>,
+    prelude_never: &TypedType,
+) -> BTreeMap<String, TypedType> {
+    let mut positions = BTreeMap::<String, Vec<Option<WideningMinimum>>>::new();
+    for type_ref in signature
+        .parameters
+        .iter()
+        .chain(std::iter::once(&signature.result))
+    {
+        collect_parameter_positions(type_ref, None, false, &mut positions);
+    }
+    // An instance is selected by its exact arguments, so a constraint
+    // argument never widens.
+    for argument in signature
+        .constraints
+        .iter()
+        .flat_map(|constraint| &constraint.arguments)
+    {
+        collect_parameter_positions(argument, None, true, &mut positions);
+    }
+    signature
+        .type_parameters
+        .iter()
+        .filter(|parameter| parameter.arity == 0 && !substitutions.contains_key(&parameter.name))
+        .filter_map(|parameter| {
+            let occurrences = positions.get(&parameter.name)?;
+            let first = (*occurrences.first()?)?;
+            occurrences
+                .iter()
+                .all(|occurrence| *occurrence == Some(first))
+                .then(|| (parameter.name.clone(), first.type_ref(prelude_never)))
+        })
+        .collect()
+}
+
+/// Records where each type parameter occurs. Only a top-level Effect or
+/// Stream, or one reached through tuple elements and function results, gives
+/// its `R` and `E` a widening minimum; under any other constructor, a record
+/// field or a function parameter (`barrier`), a value of the defaulted type
+/// could not widen later, so every occurrence there has no minimum.
+fn collect_parameter_positions(
+    type_ref: &TypedType,
+    position: Option<WideningMinimum>,
+    barrier: bool,
+    positions: &mut BTreeMap<String, Vec<Option<WideningMinimum>>>,
+) {
+    let mut child = |type_ref: &TypedType, position: Option<WideningMinimum>, barrier: bool| {
+        collect_parameter_positions(type_ref, position, barrier, positions)
+    };
+    match type_ref {
+        TypedType::Named { name, arguments } if arguments.is_empty() => {
+            positions.entry(name.clone()).or_default().push(position);
+        }
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            let widens = !barrier && is_effect_or_stream(type_ref);
+            for (index, argument) in arguments.iter().enumerate() {
+                let position = match index {
+                    0 if widens => Some(WideningMinimum::EmptyRequirement),
+                    1 if widens => Some(WideningMinimum::Never),
+                    _ => None,
+                };
+                child(argument, position, true);
+            }
+        }
+        // `R & { service: S }` needs at least what `R` needs, so `R` keeps
+        // the requirement position of the merge.
+        TypedType::RequirementMerge { operands } => {
+            for operand in operands {
+                child(
+                    operand,
+                    position.filter(|position| *position == WideningMinimum::EmptyRequirement),
+                    barrier,
+                );
+            }
+        }
+        TypedType::TypeFunction { body, .. } => child(body, None, true),
+        TypedType::Record { fields, .. } => {
+            for field in fields {
+                child(&field.type_ref, None, true);
+            }
+        }
+        TypedType::Tuple { elements } => {
+            for element in elements {
+                child(element, None, barrier);
+            }
+        }
+        TypedType::Function { parameter, result } => {
+            child(parameter, None, true);
+            child(result, None, barrier);
+        }
+        TypedType::TypeFunctionParameter { .. } | TypedType::Hole => {}
+    }
+}
+
+fn is_effect_or_stream(type_ref: &TypedType) -> bool {
+    match type_ref {
+        TypedType::Named { name, arguments } => name == "Effect" && arguments.len() == 3,
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } => {
+            matches!(
+                canonical.as_str(),
+                "std/prelude::Effect" | "std/stream::Stream"
+            ) && arguments.len() == 3
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn evidence_type(value: &SemanticValueType) -> TypedType {
@@ -773,6 +929,10 @@ mod tests {
     use super::*;
     use crate::typed::semantic_types::instantiate_callable_indexed;
 
+    fn named_never() -> TypedType {
+        named("Never", Vec::new())
+    }
+
     fn named(name: &str, arguments: Vec<TypedType>) -> TypedType {
         TypedType::Named {
             name: name.to_owned(),
@@ -815,7 +975,8 @@ mod tests {
             }],
             constraint_identities: vec![Some("std/prelude::Show".into())],
         };
-        let empty = instantiated_application(&signature, None, 0, &[], &evidence_type);
+        let empty =
+            instantiated_application(&signature, None, 0, &[], &evidence_type, &named_never());
         assert!(empty.resolved_type_parameters.is_empty());
         let unchanged = SemanticValueType {
             type_ref: signature.result.clone(),
@@ -829,7 +990,14 @@ mod tests {
         };
         let semantic = instantiate_callable_indexed(&[], Some(&uninstantiated), &[], &unchanged);
         assert!(semantic.parameter_bindings.is_empty());
-        let empty = instantiated_application(&signature, Some(&unchanged), 0, &[], &evidence_type);
+        let empty = instantiated_application(
+            &signature,
+            Some(&unchanged),
+            0,
+            &[],
+            &evidence_type,
+            &named_never(),
+        );
         assert!(empty.resolved_type_parameters.is_empty());
         for owner in [SymbolId(1), SymbolId(2)] {
             let actual = SemanticValueType {
@@ -842,8 +1010,14 @@ mod tests {
                     }],
                 },
             };
-            let application =
-                instantiated_application(&signature, None, 1, &[actual.clone()], &evidence_type);
+            let application = instantiated_application(
+                &signature,
+                None,
+                1,
+                &[actual.clone()],
+                &evidence_type,
+                &named_never(),
+            );
             if owner == SymbolId(1) {
                 assert_eq!(
                     application.parameters[0].type_ref,
@@ -1123,8 +1297,14 @@ mod tests {
             key: crate::typed::semantic_types::SemanticTypeKey::Other,
         };
 
-        let application =
-            instantiated_application(&signature, Some(&expected), 1, &[increment], &evidence_type);
+        let application = instantiated_application(
+            &signature,
+            Some(&expected),
+            1,
+            &[increment],
+            &evidence_type,
+            &named_never(),
+        );
 
         assert_eq!(application.parameters[1].type_ref, maybe_int.clone());
         assert_eq!(application.result.type_ref, maybe_int);

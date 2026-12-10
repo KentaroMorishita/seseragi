@@ -1,0 +1,42 @@
+// Standard enumerations and errors that derive Eq, Show and Ord in the
+// library surface (10.x): Show prints the constructor with its payload, Eq
+// compares by structure and Ord follows the declaration order.
+import * as int from "std/int"
+import * as float from "std/float"
+import * as number from "std/number"
+import * as child from "std/child-process"
+import * as http from "std/http"
+import * as test from "std/test"
+
+fn check<A> label: String -> value: A -> copy: A -> other: A -> String where Eq<A>, Show<A> =
+  `${label}: ${show value} ${show (value == copy)} ${show (value == other)}`
+
+fn order<A> label: String -> low: A -> high: A -> String where Ord<A> =
+  `${label}: ${show (low < high)} ${show (high < low)} ${show (low <= low)}`
+
+fn parseFailure text: String -> Maybe<float.FloatParseError> =
+  match float.parse text { Left error -> Just error; Right _ -> Nothing }
+
+fn conversionFailure value: Float -> Maybe<float.FloatConversionError> =
+  match float.toInt number.Floor value { Left error -> Just error; Right _ -> Nothing }
+
+fn digit position: { offset: Int } -> float.FloatParseError =
+  float.InvalidFloat position
+
+pub effect fn main = do {
+  println (check "RoundingMode" number.HalfEven number.HalfEven number.Ceiling)
+  println (check "IntDivisionError" (int.checkedDivide 0 1) (int.checkedDivide 0 7) (int.checkedDivide 1 7))
+  println (check "IntPowerError" (int.NegativeIntExponent (-2)) (int.NegativeIntExponent (-2)) int.IntPowerOverflow)
+  println (check "IntPowerError result" (int.checkedPower (-1) 2) (int.checkedPower (-1) 2) (int.checkedPower 64 2))
+  println (check "FloatParseError" (parseFailure "1x") (parseFailure "2x") (parseFailure ""))
+  println (check "FloatParseError wider" (digit { offset: 1, extra: 9 }) (digit { offset: 1 }) float.FloatParseOverflow)
+  println (check "FloatConversionError" (conversionFailure (float.nan ())) (conversionFailure (float.positiveInfinity ())) (conversionFailure 1.0e300))
+  println (check "ChildOutputChannel" child.ChildStdout child.ChildStdout child.ChildStderr)
+  println (order "ChildOutputChannel" child.ChildStdout child.ChildStderr)
+  println (check "HttpVersion" http.Http1_1 http.Http1_1 http.Http2)
+  println (order "HttpVersion" http.HttpVersionUnknown http.Http3)
+  println (order "HttpVersion 1.0" http.Http1_0 http.Http1_1)
+  println (check "TestFailure" (test.AssertionFailed { message: "differ \"x\"", expected: Just "1", actual: Nothing }) (test.AssertionFailed { message: "differ \"x\"", expected: Just "1", actual: Nothing }) (test.AssertionFailed { message: "differ \"x\"", expected: Just "2", actual: Nothing }))
+  println (check "TestFailure text" (test.ExplicitTestFailure "stop") (test.ExplicitTestFailure "stop") test.ExpectedTypedFailure)
+  println (show (Just (int.NegativeIntExponent 3)))
+}

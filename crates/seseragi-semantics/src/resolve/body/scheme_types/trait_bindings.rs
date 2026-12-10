@@ -13,6 +13,7 @@ pub(crate) fn export_contract_trait_bindings(
     }
     let candidates = provider_trait_candidates(provider);
     collect_constraint_bindings(
+        provider,
         export.scheme.constraints.iter().chain(
             export
                 .methods
@@ -31,11 +32,12 @@ pub(crate) fn export_scheme_trait_bindings(
         return None;
     }
     let candidates = provider_trait_candidates(provider);
-    let bindings = collect_constraint_bindings(&export.scheme.constraints, &candidates)?;
+    let bindings = collect_constraint_bindings(provider, &export.scheme.constraints, &candidates)?;
     (!bindings.is_empty()).then_some(bindings)
 }
 
 fn collect_constraint_bindings<'a>(
+    provider: &ModuleInterface,
     constraints: impl IntoIterator<Item = &'a seseragi_syntax::InterfaceConstraint>,
     candidates: &BTreeMap<String, Vec<ExternalTraitBinding>>,
 ) -> Option<Vec<ExternalTraitBinding>> {
@@ -48,6 +50,7 @@ fn collect_constraint_bindings<'a>(
                 .values()
                 .flatten()
                 .any(|binding| binding.canonical == *canonical)
+                || names_namespace_trait(provider, &constraint.name)
             {
                 let binding = ExternalTraitBinding {
                     spelling: constraint.name.clone(),
@@ -117,6 +120,21 @@ fn provider_trait_candidates(
     candidates
 }
 
+/// A constraint spelled through one of the provider's namespace imports, as
+/// `domain.Render`, names a trait that alias reaches. The provider's
+/// interface already carries the resolved identity, which may belong to a
+/// module that a facade re-exports, so only the alias is checked here.
+fn names_namespace_trait(provider: &ModuleInterface, spelling: &str) -> bool {
+    let Some((alias, _)) = spelling.split_once('.') else {
+        return false;
+    };
+    provider.dependencies.iter().any(|dependency| {
+        dependency.imports.iter().any(|import| {
+            import.namespace == "namespace" && import.local_name.as_deref() == Some(alias)
+        })
+    })
+}
+
 fn push_candidate(
     candidates: &mut BTreeMap<String, Vec<ExternalTraitBinding>>,
     candidate: ExternalTraitBinding,
@@ -176,6 +194,7 @@ mod tests {
         );
         assert_eq!(
             super::collect_constraint_bindings(
+                &module(Vec::new()),
                 describe.scheme.constraints.iter(),
                 &super::provider_trait_candidates(&module(Vec::new())),
             ),

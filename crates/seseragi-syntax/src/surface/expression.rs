@@ -251,7 +251,7 @@ impl ExpressionParser<'_> {
             steps.push((operator.token, operand, operator_span));
         }
 
-        if !contains_unresolved {
+        if !contains_unresolved && !chains_non_associative_operators(&steps) {
             return associate_known_infix(first, steps);
         }
         let steps = steps
@@ -669,6 +669,37 @@ fn associate_known_infix(
         reduce_operator(&mut operands, operator)?;
     }
     operands.pop()
+}
+
+/// Reports whether two comparison operators meet at the same precedence
+/// level, as in `a < b < c` or `a == b == c`. Comparisons do not associate,
+/// so such a chain stays a flat infix chain and module semantics rejects it
+/// with the diagnostic it uses for any non-associative operator.
+fn chains_non_associative_operators(steps: &[(Token, SurfaceExpr, ByteSpan)]) -> bool {
+    let mut pending: Vec<&Token> = Vec::new();
+    for (operator, _, _) in steps {
+        let Some((left_bp, _, _)) = binary_binding_power(operator) else {
+            return false;
+        };
+        while let Some(previous) = pending.last() {
+            if is_comparison_operator(previous) && is_comparison_operator(operator) {
+                return true;
+            }
+            let Some((_, right_bp, _)) = binary_binding_power(previous) else {
+                return false;
+            };
+            if left_bp >= right_bp {
+                break;
+            }
+            pending.pop();
+        }
+        pending.push(operator);
+    }
+    false
+}
+
+fn is_comparison_operator(token: &Token) -> bool {
+    token.kind == TokenKind::OperatorComparison
 }
 
 fn reduce_operator(operands: &mut Vec<SurfaceExpr>, operator: Token) -> Option<()> {

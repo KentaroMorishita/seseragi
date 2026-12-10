@@ -1,0 +1,23 @@
+import { Named, Greeter, Loud, onlyName, both, shout } from "./traits"
+
+type Dog = | Dog
+
+instance Named<Dog> {
+  fn name value: Dog -> String = "pochi"
+}
+
+instance Greeter<Dog> {
+  fn greet value: Dog -> String = "hi"
+}
+
+instance Loud<Dog> {
+  fn loud value: Dog -> String = "WOOF"
+}
+
+fn local<A> value: A -> String where Greeter<A> = onlyName value + "! " + both value
+
+pub effect fn main = do {
+  println (both Dog)
+  println (local Dog)
+  println (shout Dog)
+}

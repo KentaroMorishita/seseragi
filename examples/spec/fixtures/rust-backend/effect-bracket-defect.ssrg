@@ -1,0 +1,24 @@
+import * as effects from "std/effect"
+import { EffectExit, EffectSucceeded, EffectFailed, EffectCancelled } from "std/effect"
+
+fn describe exit: EffectExit<String, Int> -> String = match exit {
+  EffectSucceeded value -> `succeeded ${value}`
+  EffectFailed error -> `failed ${error}`
+  EffectCancelled -> "cancelled"
+}
+
+effect fn say text: String -> Unit with Console = do {
+  _ <- effects.attempt (println text)
+  effects.succeed ()
+}
+effect fn acquireName name: String -> String with Console fails String = effects.succeed name
+effect fn crash name: String -> Int with Console fails String = effects.die "use crashed"
+effect fn report name: String -> exit: EffectExit<String, Int> -> Unit with Console =
+  say `release ${name}: ${describe exit}`
+effect fn guarded -> Int with Console fails String =
+  effects.onCancel (say "should not run") (effects.bracket (acquireName "d") crash report)
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  r <- effects.attempt (guarded ())
+  println "unreachable"
+}

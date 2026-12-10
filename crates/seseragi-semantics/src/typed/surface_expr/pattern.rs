@@ -89,7 +89,10 @@ pub(crate) fn type_pattern_binding(
         key: expression.semantic_type.clone(),
     };
     let mismatch = expected.as_ref().and_then(|expected| {
+        // An alias used without its type arguments is a type function, not a
+        // value type. Its arity error is reported where the alias is written.
         (!typed_type_contains_hole(&expected.type_ref)
+            && !matches!(expected.type_ref, TypedType::TypeFunction { .. })
             && !typed_type_contains_hole(&actual.type_ref)
             && !semantic_values_are_compatible(expected, &actual))
         .then(|| PureCallIssue::LocalBindingTypeMismatch {
@@ -197,11 +200,20 @@ pub(crate) fn type_pattern(
             }
         }
         SurfacePattern::Constructor {
+            name,
             name_span,
             argument,
             span,
-            ..
-        } => type_constructor_pattern(*name_span, argument.as_deref(), *span, expected, context),
+        } => match argument.as_deref() {
+            // `alias.Profile { ... }` resolved to a struct type of the aliased
+            // module (see the resolver); it is a struct pattern.
+            Some(SurfacePattern::Record { fields, .. })
+                if name.contains('.') && context.type_target(*name_span).is_some() =>
+            {
+                type_struct_pattern(name, *name_span, fields, *span, expected, context)
+            }
+            argument => type_constructor_pattern(*name_span, argument, *span, expected, context),
+        },
         SurfacePattern::Tuple { elements, span } => {
             type_tuple_pattern(elements, *span, expected, context)
         }
@@ -365,10 +377,7 @@ fn type_constructor_pattern(
     let Some((owner, variant)) = context.semantic_types().constructor(target) else {
         return invalid(span, "constructor does not belong to a closed local ADT");
     };
-    let SemanticTypeKey::Adt {
-        owner: expected_owner,
-        arguments,
-    } = &expected.key
+    let Some((expected_owner, arguments)) = context.semantic_types().closed_adt(&expected.key)
     else {
         return invalid(
             span,
@@ -378,7 +387,7 @@ fn type_constructor_pattern(
             ),
         );
     };
-    if *expected_owner != owner {
+    if expected_owner != owner {
         return invalid(
             span,
             format!(

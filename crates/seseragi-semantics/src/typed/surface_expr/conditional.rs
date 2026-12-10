@@ -48,25 +48,45 @@ pub(crate) fn type_if_with(
         .then(|| super::let_inference::infer_branch_result(then_branch, else_branch, context))
         .flatten();
     let branch_context = context.with_expected(inferred.or_else(|| context.expected().cloned()));
-    let then_branch = type_body(then_branch, &branch_context);
-    let else_branch = type_body(else_branch, &branch_context);
+    let then_surface = then_branch;
+    let else_surface = else_branch;
+    let mut then_branch = type_body(then_surface, &branch_context);
+    let mut else_branch = type_body(else_surface, &branch_context);
+    // A branch such as `fail "neg"` or `Left "x"` leaves a type argument open
+    // that only the other branch fixes; type it again against that branch.
+    if let Some(retyped) = retype_against_sibling(
+        then_surface,
+        &then_branch,
+        &else_branch,
+        &branch_context,
+        &mut type_body,
+    ) {
+        then_branch = retyped;
+    } else if let Some(retyped) = retype_against_sibling(
+        else_surface,
+        &else_branch,
+        &then_branch,
+        &branch_context,
+        &mut type_body,
+    ) {
+        else_branch = retyped;
+    }
     let condition_type = inferred_type_from_expr(&condition.value);
     let then_type = application_argument_type_from_expr(&then_branch.value);
     let else_type = application_argument_type_from_expr(&else_branch.value);
-    let same_identity = semantic_values_have_same_identity(
-        &SemanticValueType {
-            type_ref: then_type.clone(),
-            key: then_branch.semantic_type.clone(),
-        },
-        &SemanticValueType {
-            type_ref: else_type.clone(),
-            key: else_branch.semantic_type.clone(),
-        },
-    );
+    let then_value = SemanticValueType {
+        type_ref: then_type.clone(),
+        key: then_branch.semantic_type.clone(),
+    };
+    let else_value = SemanticValueType {
+        type_ref: else_type.clone(),
+        key: else_branch.semantic_type.clone(),
+    };
+    let same_identity = semantic_values_have_same_identity(&then_value, &else_value);
     let joined_type = if same_identity {
         Some(then_type.clone())
     } else {
-        crate::typed::effect::join_branch_types(&then_type, &else_type)
+        crate::typed::effect::join_branch_types(&then_value, &else_value)
     };
     let has_unresolved_type = typed_type_contains_hole(&condition_type)
         || typed_type_contains_hole(&then_type)
@@ -123,4 +143,27 @@ pub(crate) fn type_if_with(
     result.merge_issues_from(then_branch);
     result.merge_issues_from(else_branch);
     result
+}
+
+fn retype_against_sibling(
+    surface: &SurfaceExpr,
+    branch: &SurfaceExpressionAnalysis,
+    sibling: &SurfaceExpressionAnalysis,
+    context: &PureExpressionContext<'_>,
+    type_body: &mut impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
+) -> Option<SurfaceExpressionAnalysis> {
+    let sibling_type = application_argument_type_from_expr(&sibling.value);
+    let open = branch.pure_call_issue.is_some()
+        || typed_type_contains_hole(&application_argument_type_from_expr(&branch.value));
+    if !open || sibling.pure_call_issue.is_some() || typed_type_contains_hole(&sibling_type) {
+        return None;
+    }
+    let retyped = type_body(
+        surface,
+        &context.with_expected(Some(SemanticValueType {
+            type_ref: sibling_type,
+            key: sibling.semantic_type.clone(),
+        })),
+    );
+    retyped.pure_call_issue.is_none().then_some(retyped)
 }

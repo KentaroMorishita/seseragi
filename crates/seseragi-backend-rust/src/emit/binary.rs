@@ -131,6 +131,11 @@ impl Backend<'_> {
                 return Ok(value);
             }
             if let Some(value) =
+                self.bytes_comparison_binary(operator, left, right, evidence, type_ref, scope)?
+            {
+                return Ok(value);
+            }
+            if let Some(value) =
                 self.standard_comparison_binary(operator, left, right, evidence, type_ref, scope)?
             {
                 return Ok(value);

@@ -750,6 +750,48 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
     },
     PreludeStandardInstance {
         trait_name: "Eq",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Eq",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Ord",
+    },
+    PreludeStandardInstance {
+        trait_name: "Hash",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Hash",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Eq",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Ord",
+    },
+    PreludeStandardInstance {
+        trait_name: "Hash",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Hash",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
         type_name: "BigInt",
         type_canonical: Some("std/big-int::BigInt"),
         type_arity: 0,
@@ -1344,6 +1386,265 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         identity: "Show<std/int::IntParseError>",
     },
     PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "RoundingMode",
+        type_canonical: Some("std/number::RoundingMode"),
+        type_arity: 0,
+        identity: "Eq<std/number::RoundingMode>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "RoundingMode",
+        type_canonical: Some("std/number::RoundingMode"),
+        type_arity: 0,
+        identity: "Show<std/number::RoundingMode>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "IntDivisionError",
+        type_canonical: Some("std/int::IntDivisionError"),
+        type_arity: 0,
+        identity: "Eq<std/int::IntDivisionError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "IntDivisionError",
+        type_canonical: Some("std/int::IntDivisionError"),
+        type_arity: 0,
+        identity: "Show<std/int::IntDivisionError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "IntPowerError",
+        type_canonical: Some("std/int::IntPowerError"),
+        type_arity: 0,
+        identity: "Eq<std/int::IntPowerError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "IntPowerError",
+        type_canonical: Some("std/int::IntPowerError"),
+        type_arity: 0,
+        identity: "Show<std/int::IntPowerError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "FloatParseError",
+        type_canonical: Some("std/float::FloatParseError"),
+        type_arity: 0,
+        identity: "Eq<std/float::FloatParseError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "FloatParseError",
+        type_canonical: Some("std/float::FloatParseError"),
+        type_arity: 0,
+        identity: "Show<std/float::FloatParseError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "FloatConversionError",
+        type_canonical: Some("std/float::FloatConversionError"),
+        type_arity: 0,
+        identity: "Eq<std/float::FloatConversionError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "FloatConversionError",
+        type_canonical: Some("std/float::FloatConversionError"),
+        type_arity: 0,
+        identity: "Show<std/float::FloatConversionError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ChildOutputChannel",
+        type_canonical: Some("std/child-process::ChildOutputChannel"),
+        type_arity: 0,
+        identity: "Eq<std/child-process::ChildOutputChannel>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "ChildOutputChannel",
+        type_canonical: Some("std/child-process::ChildOutputChannel"),
+        type_arity: 0,
+        identity: "Ord<std/child-process::ChildOutputChannel>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "ChildOutputChannel",
+        type_canonical: Some("std/child-process::ChildOutputChannel"),
+        type_arity: 0,
+        identity: "Show<std/child-process::ChildOutputChannel>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "HttpVersion",
+        type_canonical: Some("std/http::HttpVersion"),
+        type_arity: 0,
+        identity: "Eq<std/http::HttpVersion>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "HttpVersion",
+        type_canonical: Some("std/http::HttpVersion"),
+        type_arity: 0,
+        identity: "Ord<std/http::HttpVersion>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "HttpVersion",
+        type_canonical: Some("std/http::HttpVersion"),
+        type_arity: 0,
+        identity: "Show<std/http::HttpVersion>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "TestFailure",
+        type_canonical: Some("std/test::TestFailure"),
+        type_arity: 0,
+        identity: "Eq<std/test::TestFailure>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "TestFailure",
+        type_canonical: Some("std/test::TestFailure"),
+        type_arity: 0,
+        identity: "Show<std/test::TestFailure>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "JsonPathSegment",
+        type_canonical: Some("std/json::JsonPathSegment"),
+        type_arity: 0,
+        identity: "Eq<std/json::JsonPathSegment>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "JsonPathSegment",
+        type_canonical: Some("std/json::JsonPathSegment"),
+        type_arity: 0,
+        identity: "Show<std/json::JsonPathSegment>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "DecodeErrorKind",
+        type_canonical: Some("std/json::DecodeErrorKind"),
+        type_arity: 0,
+        identity: "Eq<std/json::DecodeErrorKind>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "DecodeErrorKind",
+        type_canonical: Some("std/json::DecodeErrorKind"),
+        type_arity: 0,
+        identity: "Show<std/json::DecodeErrorKind>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "DecodeError",
+        type_canonical: Some("std/json::DecodeError"),
+        type_arity: 0,
+        identity: "Eq<std/json::DecodeError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "DecodeError",
+        type_canonical: Some("std/json::DecodeError"),
+        type_arity: 0,
+        identity: "Show<std/json::DecodeError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "JsonParseError",
+        type_canonical: Some("std/json::JsonParseError"),
+        type_arity: 0,
+        identity: "Eq<std/json::JsonParseError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "JsonParseError",
+        type_canonical: Some("std/json::JsonParseError"),
+        type_arity: 0,
+        identity: "Show<std/json::JsonParseError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "JsonReadError",
+        type_canonical: Some("std/json::JsonReadError"),
+        type_arity: 0,
+        identity: "Eq<std/json::JsonReadError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "JsonReadError",
+        type_canonical: Some("std/json::JsonReadError"),
+        type_arity: 0,
+        identity: "Show<std/json::JsonReadError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "FileType",
+        type_canonical: Some("std/fs::FileType"),
+        type_arity: 0,
+        identity: "Eq<std/fs::FileType>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "FileType",
+        type_canonical: Some("std/fs::FileType"),
+        type_arity: 0,
+        identity: "Ord<std/fs::FileType>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "FileSystemOperation",
+        type_canonical: Some("std/fs::FileSystemOperation"),
+        type_arity: 0,
+        identity: "Eq<std/fs::FileSystemOperation>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "FileSystemOperation",
+        type_canonical: Some("std/fs::FileSystemOperation"),
+        type_arity: 0,
+        identity: "Ord<std/fs::FileSystemOperation>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "WriteMode",
+        type_canonical: Some("std/fs::WriteMode"),
+        type_arity: 0,
+        identity: "Eq<std/fs::WriteMode>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ProcessSignal",
+        type_canonical: Some("std/process::ProcessSignal"),
+        type_arity: 0,
+        identity: "Eq<std/process::ProcessSignal>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "ProcessSignal",
+        type_canonical: Some("std/process::ProcessSignal"),
+        type_arity: 0,
+        identity: "Ord<std/process::ProcessSignal>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ProcessError",
+        type_canonical: Some("std/process::ProcessError"),
+        type_arity: 0,
+        identity: "Eq<std/process::ProcessError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "ChildExitStatus",
+        type_canonical: Some("std/child-process::ChildExitStatus"),
+        type_arity: 0,
+        identity: "Eq<std/child-process::ChildExitStatus>",
+    },
+    PreludeStandardInstance {
         trait_name: "Debug",
         type_name: "Int",
         type_canonical: None,
@@ -1902,6 +2203,48 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
         type_canonical: Some("std/stream::BufferCapacityError"),
         type_arity: 0,
         identity: "Debug<std/stream::BufferCapacityError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "DropStrategy",
+        type_canonical: Some("std/stream::DropStrategy"),
+        type_arity: 0,
+        identity: "Eq<std/stream::DropStrategy>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "DropStrategy",
+        type_canonical: Some("std/stream::DropStrategy"),
+        type_arity: 0,
+        identity: "Show<std/stream::DropStrategy>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "BufferOverflowError",
+        type_canonical: Some("std/stream::BufferOverflowError"),
+        type_arity: 0,
+        identity: "Eq<std/stream::BufferOverflowError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "BufferOverflowError",
+        type_canonical: Some("std/stream::BufferOverflowError"),
+        type_arity: 0,
+        identity: "Show<std/stream::BufferOverflowError>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "SignalStart",
+        type_canonical: Some("std/stream::SignalStart"),
+        type_arity: 0,
+        identity: "Eq<std/stream::SignalStart>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "SignalStart",
+        type_canonical: Some("std/stream::SignalStart"),
+        type_arity: 0,
+        identity: "Show<std/stream::SignalStart>",
     },
     PreludeStandardInstance {
         trait_name: "Eq",
@@ -3233,8 +3576,43 @@ pub(crate) const SUM_TYPES: &[PreludeSumType] = &[
     },
 ];
 
+/// A Prelude type whose constructors a standard module exports.
+pub(crate) struct PreludeProvidedConstructors {
+    /// The canonical identity of the Prelude type that owns the constructors.
+    pub(crate) owner: &'static str,
+    /// The standard module that exports the type and its constructors.
+    pub(crate) module: &'static str,
+    pub(crate) constructors: &'static [&'static str],
+}
+
+/// The public constructors of Prelude types are in scope without an import
+/// (spec 9.1). The type and its constructors stay owned by the module that
+/// exports them, as if they were selected through a namespace import.
+pub(crate) const PROVIDED_CONSTRUCTORS: &[PreludeProvidedConstructors] =
+    &[PreludeProvidedConstructors {
+        owner: "std/prelude::StdinError",
+        module: "std/stdin",
+        constructors: &[
+            "StdinUnavailable",
+            "StdinReadFailure",
+            "ConcurrentStdinRead",
+            "InvalidStdinUtf8",
+            "StdinLineTooLong",
+            "StdinPositionOverflow",
+        ],
+    }];
+
+pub(crate) fn provided_constructors_for(
+    spelling: &str,
+) -> Option<&'static PreludeProvidedConstructors> {
+    PROVIDED_CONSTRUCTORS
+        .iter()
+        .find(|provided| provided.constructors.contains(&spelling))
+}
+
 pub(crate) const PURE_FUNCTION_NAMES: &[&str] = &[
     "reduce", "join", "sum", "product", "combine", "any", "all", "forEach", "unfold", "next",
+    "todo", "identity", "const", "compose", "flip",
 ];
 
 pub(crate) fn sum_type_for_symbol(
@@ -3271,6 +3649,10 @@ pub(crate) const STANDALONE_TYPE_NAMES: &[&str] = &[
     "Stdin",
     "StdinError",
     "FileSystem",
+    "Random",
+    "Entropy",
+    "Signal",
+    "MutableSignal",
     "Js.Error",
     "Js.Unknown",
     "Js.NullOr",
@@ -3308,8 +3690,10 @@ pub fn type_constructor_arity(spelling: &str) -> Option<u32> {
         return Some(sum_type.type_parameters.len() as u32);
     }
     match spelling {
-        "Array" | "List" | "Range" | "Iterator" | "Task" | "Js.NullOr" | "Js.Nullable"
-        | "Js.UndefinedOr" | "Js.Promise" | "Js.MutableArray" => Some(1),
+        "Array" | "List" | "Range" | "Iterator" | "Task" | "Signal" | "MutableSignal"
+        | "Js.NullOr" | "Js.Nullable" | "Js.UndefinedOr" | "Js.Promise" | "Js.MutableArray" => {
+            Some(1)
+        }
         "Js.Callback" => Some(2),
         "Effect" => Some(3),
         name if is_standalone_symbol(SymbolNamespace::Type, name) => Some(0),
@@ -3321,24 +3705,40 @@ pub(crate) struct PreludeProviderType {
     pub(crate) canonical: &'static str,
     pub(crate) module: &'static str,
     pub(crate) export: &'static str,
+    pub(crate) arity: u32,
 }
 
 /// The selected implicit Prelude declaration can denote a service owned by a
 /// standard provider module. Callers must first prove SymbolKind::Prelude;
 /// source names, local aliases and scoped parameters cannot establish this map.
 pub(crate) fn provider_type_for_prelude(canonical: &str) -> Option<PreludeProviderType> {
-    let (canonical, module, export) = match canonical {
-        "std/prelude::Console" => ("std/prelude::Console", "std/console", "Console"),
-        "std/prelude::ConsoleError" => ("std/prelude::ConsoleError", "std/console", "ConsoleError"),
-        "std/prelude::Stdin" => ("std/prelude::Stdin", "std/stdin", "Stdin"),
-        "std/prelude::StdinError" => ("std/prelude::StdinError", "std/stdin", "StdinError"),
-        "std/prelude::FileSystem" => ("std/fs::FileSystem", "std/fs", "FileSystem"),
+    let (canonical, module, export, arity) = match canonical {
+        "std/prelude::Console" => ("std/prelude::Console", "std/console", "Console", 0),
+        "std/prelude::ConsoleError" => (
+            "std/prelude::ConsoleError",
+            "std/console",
+            "ConsoleError",
+            0,
+        ),
+        "std/prelude::Stdin" => ("std/prelude::Stdin", "std/stdin", "Stdin", 0),
+        "std/prelude::StdinError" => ("std/prelude::StdinError", "std/stdin", "StdinError", 0),
+        "std/prelude::FileSystem" => ("std/fs::FileSystem", "std/fs", "FileSystem", 0),
+        "std/prelude::Random" => ("std/random::Random", "std/random", "Random", 0),
+        "std/prelude::Entropy" => ("std/entropy::Entropy", "std/entropy", "Entropy", 0),
+        "std/prelude::Signal" => ("std/signal::Signal", "std/signal", "Signal", 1),
+        "std/prelude::MutableSignal" => (
+            "std/signal::MutableSignal",
+            "std/signal",
+            "MutableSignal",
+            1,
+        ),
         _ => return None,
     };
     Some(PreludeProviderType {
         canonical,
         module,
         export,
+        arity,
     })
 }
 
@@ -4302,6 +4702,30 @@ fn function(parameter: TypedType, result: TypedType) -> TypedType {
     TypedType::Function {
         parameter: Box::new(parameter),
         result: Box::new(result),
+    }
+}
+
+#[cfg(test)]
+mod provided_constructor_tests {
+    use super::PROVIDED_CONSTRUCTORS;
+
+    #[test]
+    fn provided_constructors_are_exactly_the_module_constructors_of_their_owner() {
+        for provided in PROVIDED_CONSTRUCTORS {
+            let target = seseragi_project::standard_module_target(provided.module)
+                .expect("a provided constructor names a standard module");
+            let mut exported = target
+                .interface()
+                .exports
+                .iter()
+                .filter(|export| export.constructor_of.as_deref() == Some(provided.owner))
+                .map(|export| export.name.as_str())
+                .collect::<Vec<_>>();
+            let mut listed = provided.constructors.to_vec();
+            exported.sort_unstable();
+            listed.sort_unstable();
+            assert_eq!(listed, exported, "{}", provided.owner);
+        }
     }
 }
 

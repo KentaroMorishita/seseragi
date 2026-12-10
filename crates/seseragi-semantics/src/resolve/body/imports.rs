@@ -247,6 +247,49 @@ pub(super) fn register_namespace_re_exports(
     imports
 }
 
+/// Adds the hidden imports behind the Prelude constructors of `owner`, which
+/// `module` exports, and returns each constructor's name and symbol. The
+/// owner type and every constructor are imported the way a namespace import
+/// retains them, so the constructors build and match the module's own type.
+pub(super) fn register_prelude_constructors(
+    resolver: &mut Resolver,
+    owner: &str,
+    module: &str,
+) -> Vec<(String, crate::SymbolId)> {
+    let Some(target) = seseragi_project::standard_module_target(module) else {
+        return Vec::new();
+    };
+    let dependency = LinkedDependency {
+        specifier: module.to_owned(),
+        origin: seseragi_syntax::ByteSpan { start: 0, end: 0 },
+        interface: target.interface().clone(),
+        header: None,
+        imports: Vec::new(),
+    };
+    let mut imported = std::mem::take(&mut resolver.prelude_imports);
+    let members = dependency.interface.exports.iter().filter(|export| {
+        (export.namespace == "type" && export.symbol == owner)
+            || (export.namespace == "value" && export.constructor_of.as_deref() == Some(owner))
+    });
+    let mut constructors = Vec::new();
+    for export in members {
+        ensure_dependency_member(resolver, &dependency, export, &mut imported);
+        if export.namespace == "value" {
+            constructors.push((
+                export.name.clone(),
+                resolver.dependency_symbol(
+                    SymbolNamespace::Value,
+                    SymbolKind::Constructor,
+                    &export.name,
+                    export.symbol.clone(),
+                ),
+            ));
+        }
+    }
+    resolver.prelude_imports = imported;
+    constructors
+}
+
 fn ensure_dependency_member(
     resolver: &mut Resolver,
     dependency: &LinkedDependency,

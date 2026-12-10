@@ -10,7 +10,6 @@ const SIGNAL_SET: &str = "std/signal::set";
 
 struct StandardModuleTrait {
     identity: &'static str,
-    name: &'static str,
     heads: fn() -> Vec<(StandardInstanceHead, &'static str)>,
     structural_instance: Option<StandardStructuralInstance>,
 }
@@ -23,13 +22,11 @@ struct StandardStructuralInstance {
 const STANDARD_MODULE_TRAITS: &[StandardModuleTrait] = &[
     StandardModuleTrait {
         identity: INTO_CHILDREN,
-        name: "IntoChildren",
         heads: into_children_instance_heads,
         structural_instance: None,
     },
     StandardModuleTrait {
         identity: STYLE_RECORD,
-        name: "StyleRecord",
         heads: Vec::new,
         structural_instance: Some(StandardStructuralInstance {
             identity: "std/web/html::StyleRecord<Record>",
@@ -52,13 +49,16 @@ pub(crate) fn standard_module_instance_heads(
         .unwrap_or_default()
 }
 
+/// The standard trait a resolved identity selects. The source may spell it
+/// through a namespace (`html.IntoChildren`) or a renamed import, so the
+/// identity alone decides.
 fn standard_module_trait(
     identity: Option<&str>,
-    name: &str,
+    _spelling: &str,
 ) -> Option<&'static StandardModuleTrait> {
     STANDARD_MODULE_TRAITS
         .iter()
-        .find(|trait_spec| Some(trait_spec.identity) == identity && trait_spec.name == name)
+        .find(|trait_spec| Some(trait_spec.identity) == identity)
 }
 
 fn into_children_instance_heads() -> Vec<(StandardInstanceHead, &'static str)> {
@@ -223,6 +223,25 @@ fn signal_value_type(type_ref: &TypedType, mutable_only: bool) -> Option<&TypedT
     ((!mutable_only && matches!(canonical.as_str(), SIGNAL | MUTABLE_SIGNAL))
         || (mutable_only && canonical == MUTABLE_SIGNAL))
         .then_some(value)
+}
+
+/// Replaces the failure of a signal task with `failure`. A module that shadows
+/// the `Never` spelling passes its canonical Prelude `Never` here.
+pub(crate) fn signal_task_with_failure(task: TypedType, failure: &TypedType) -> TypedType {
+    match task {
+        TypedType::Named {
+            name,
+            mut arguments,
+        } if name == "Effect" && arguments.len() == 3 => {
+            if matches!(&arguments[1], TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty())
+                || matches!(&arguments[1], TypedType::ExternalNamed { canonical, arguments, .. } if canonical == "std/prelude::Never" && arguments.is_empty())
+            {
+                arguments[1] = failure.clone();
+            }
+            TypedType::Named { name, arguments }
+        }
+        other => other,
+    }
 }
 
 fn signal_task(success: TypedType) -> TypedType {
@@ -435,8 +454,13 @@ mod tests {
                 .unwrap();
             let empty = module_trait_has_empty_dictionary(export);
             for (head, identity) in (trait_spec.heads)() {
+                let name = trait_spec
+                    .identity
+                    .split_once("::trait(")
+                    .and_then(|(_, name)| name.strip_suffix(')'))
+                    .unwrap();
                 let constraint = TypedConstraint {
-                    name: trait_spec.name.to_owned(),
+                    name: name.to_owned(),
                     arguments: head.arguments,
                 };
                 assert_eq!(

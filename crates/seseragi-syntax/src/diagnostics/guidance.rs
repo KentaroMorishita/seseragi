@@ -217,6 +217,38 @@ fn type_atom(tokens: &[(usize, &Token)], start: usize) -> Option<usize> {
     Some(index)
 }
 
+/// Whether the brace at `open` starts the body of `for pattern <- source`.
+fn is_for_body(tokens: &[&Token], open: usize) -> bool {
+    let mut depth = 0usize;
+    for token in tokens[..open].iter().rev() {
+        if closes(token) {
+            depth += 1;
+            continue;
+        }
+        if opens(token) {
+            if depth == 0 {
+                return false;
+            }
+            depth -= 1;
+            continue;
+        }
+        if depth > 0 {
+            continue;
+        }
+        match token.kind {
+            TokenKind::KeywordFor => return true,
+            TokenKind::OperatorEquals
+            | TokenKind::PunctuationSemicolon
+            | TokenKind::KeywordDo
+            | TokenKind::KeywordLet
+            | TokenKind::KeywordThen
+            | TokenKind::KeywordElse => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
 fn source_between(tokens: &[&Token], start: usize, end: usize) -> String {
     let mut text = String::new();
     let mut previous_end = None;
@@ -233,8 +265,9 @@ fn source_between(tokens: &[&Token], start: usize, end: usize) -> String {
     text
 }
 
-/// An `effect fn` body `= { a \n b }` sequences statements, which `do`
-/// does; a `{ }` block ends with one expression.
+/// An `effect fn` body `= { a \n b }`, an `if` branch, or a `for` body
+/// sequences statements, which `do` does; a `{ }` block ends with one
+/// expression.
 fn block_sequence(
     tokens: &[&Token],
     primary: ByteRange,
@@ -270,7 +303,17 @@ fn block_sequence(
         .iter()
         .rev()
         .find(|token| token.kind != TokenKind::TriviaNewline)?;
-    if brace.kind != TokenKind::PunctuationBraceLeft || before.kind != TokenKind::OperatorEquals {
+    if brace.kind != TokenKind::PunctuationBraceLeft {
+        return None;
+    }
+    // `= {`, `then {` and `else {` can take `do` in front of the brace. A
+    // `for` body is a block too, but `do` there would read as part of the
+    // source, so it gets the message without an edit.
+    let prefixable = matches!(
+        before.kind,
+        TokenKind::OperatorEquals | TokenKind::KeywordThen | TokenKind::KeywordElse
+    );
+    if !prefixable && !is_for_body(tokens, open) {
         return None;
     }
     // Count the lines inside the braces that start a statement at their top.
@@ -302,7 +345,7 @@ fn block_sequence(
     (lines >= 2).then(|| Guided {
         message_key: "parser.block-sequence",
         primary,
-        fix: Some(DiagnosticFix {
+        fix: prefixable.then(|| DiagnosticFix {
             title: "Write the body as `do { ... }`".to_owned(),
             edits: vec![DiagnosticEdit {
                 range: ByteRange {

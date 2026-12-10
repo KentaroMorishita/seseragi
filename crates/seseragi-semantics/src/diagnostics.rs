@@ -19,6 +19,7 @@ mod pure_call;
 mod range;
 mod record;
 mod resolution;
+mod todo;
 mod top_level_initialization;
 mod traits;
 mod type_difference;
@@ -60,6 +61,7 @@ pub(crate) fn semantic_diagnostics_from_resolved(
     traits::collect_trait_diagnostics(resolved, &resolution, &mut diagnostics);
     impl_blocks::collect_impl_diagnostics(resolved, &resolution, &mut diagnostics);
     aliases::collect_alias_diagnostics(resolved, &mut diagnostics);
+    todo::collect_todo_diagnostics(resolved, &mut diagnostics);
     top_level_initialization::collect_top_level_initialization_diagnostics(
         resolved,
         &mut diagnostics,
@@ -456,13 +458,14 @@ mod tests {
             "effect.compact-failure-conflict"
         );
         assert_eq!(diagnostics.diagnostics[0].related.len(), 2);
+        // The first related entry labels the primary span, the later call.
         assert_eq!(
             diagnostics.diagnostics[0].related[0].message,
-            "operation can fail with StdinError"
+            "operation can fail with ConsoleError"
         );
         assert_eq!(
             diagnostics.diagnostics[0].related[1].message,
-            "operation can fail with ConsoleError"
+            "operation can fail with StdinError"
         );
     }
 

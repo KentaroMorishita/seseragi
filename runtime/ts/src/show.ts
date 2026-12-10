@@ -10,6 +10,7 @@ import type { Base64DecodeError } from "./bytes-base64"
 import type { HexDecodeError } from "./bytes-hex"
 import type {
   ChildExitStatus,
+  ChildOutputChannel,
   ChildProcessConfigError,
   ChildProcessError,
 } from "./child-process"
@@ -37,15 +38,24 @@ import type {
   FileType,
   WriteMode,
 } from "./filesystem"
+import type { FloatConversionError, FloatParseError } from "./float"
 import type { JsError } from "./foreign"
 import type { GraphemeSliceError } from "./grapheme"
 import type { HtmlBuildError } from "./html"
-import type { HttpBuildError, HttpError } from "./http-client"
-import type { IntParseError } from "./int"
+import type { HttpBuildError, HttpError, HttpVersion } from "./http-client"
+import type { IntDivisionError, IntParseError, IntPowerError } from "./int"
+import type {
+  DecodeError,
+  DecodeErrorKind,
+  JsonParseError,
+  JsonPathSegment,
+  JsonReadError,
+} from "./json"
 import type { List, NonEmptyList } from "./list"
 import type { LogError } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
 import type { NavigationError, UrlBuildError } from "./navigation"
+import type { RoundingMode } from "./number"
 import { type PathError, render as renderPath } from "./path"
 import type { ProcessError, ProcessSignal } from "./process"
 import type { QueueClosed, QueueCreateError } from "./queue"
@@ -62,8 +72,14 @@ import type { SemaphoreCreateError } from "./semaphore"
 import { type Set as PersistentSet, toArray as setValues } from "./set"
 import type { StdinConfigError, StdinError } from "./stdin-service"
 import type { StorageArea, StorageError } from "./storage"
-import type { BufferCapacityError } from "./stream"
+import type {
+  BufferCapacityError,
+  BufferOverflowError,
+  DropStrategy,
+  SignalStart,
+} from "./stream"
 import type { Either, Maybe } from "./sum"
+import type { TestFailure } from "./test"
 import type { TextSliceError, Utf8DecodeError } from "./text"
 import type { DateTimeError, TimeZoneError } from "./time"
 import type { NormalizationForm, UnicodeGeneralCategory } from "./unicode"
@@ -334,6 +350,144 @@ export const intParseErrorShow = /* @__PURE__ */ defineShow(
         ])
     }
   }
+)
+
+/** A rounding mode shows its constructor, such as `HalfEven`. */
+export const roundingModeShow = /* @__PURE__ */ defineShow(
+  (mode: RoundingMode) => text(mode.tag)
+)
+
+export const intDivisionErrorShow = /* @__PURE__ */ defineShow(
+  (error: IntDivisionError) => text(error.tag)
+)
+
+export const intPowerErrorShow = /* @__PURE__ */ defineShow(
+  (error: IntPowerError) =>
+    error.tag === "NegativeIntExponent"
+      ? constructorDocument(error.tag, showDocument(intShow, error.value))
+      : text(error.tag)
+)
+
+export const floatParseErrorShow = /* @__PURE__ */ defineShow(
+  (error: FloatParseError) =>
+    error.tag === "InvalidFloat"
+      ? recordConstructorDocument(error.tag, [
+          ["offset", String(error.value.offset)],
+        ])
+      : text(error.tag)
+)
+
+export const floatConversionErrorShow = /* @__PURE__ */ defineShow(
+  (error: FloatConversionError) => text(error.tag)
+)
+
+export const childOutputChannelShow = /* @__PURE__ */ defineShow(
+  (channel: ChildOutputChannel) => text(channel.tag)
+)
+
+export const httpVersionShow = /* @__PURE__ */ defineShow(
+  (version: HttpVersion) => text(version.tag)
+)
+
+/** Strings in a test failure are quoted, as in the other standard errors. */
+function maybeQuotedText(value: Maybe<string>): string {
+  return value.tag === "Just"
+    ? `Just ${JSON.stringify(value.value)}`
+    : "Nothing"
+}
+
+export const testFailureShow = /* @__PURE__ */ defineShow(
+  (failure: TestFailure) => {
+    switch (failure.tag) {
+      case "AssertionFailed":
+        return recordConstructorDocument(failure.tag, [
+          ["message", JSON.stringify(failure.value.message)],
+          ["expected", maybeQuotedText(failure.value.expected)],
+          ["actual", maybeQuotedText(failure.value.actual)],
+        ])
+      case "ExpectedTypedFailure":
+        return text(failure.tag)
+      case "TypedFailureDidNotMatch":
+      case "ExplicitTestFailure":
+        return constructorDocument(
+          failure.tag,
+          text(JSON.stringify(failure.value))
+        )
+    }
+  }
+)
+
+// JSON errors quote their strings, as the other standard errors do. A path
+// is an Array, so its segments are not parenthesized; a negative index is.
+const jsonPathSegmentDocument = (segment: JsonPathSegment): RenderDocument =>
+  segment.tag === "JsonField"
+    ? constructorDocument(segment.tag, text(JSON.stringify(segment.value)))
+    : constructorDocument(segment.tag, numberDocument(String(segment.value)))
+
+const jsonPathDocument = (
+  path: ReadonlyArray<JsonPathSegment>
+): RenderDocument => delimited("[", path.map(jsonPathSegmentDocument), "]")
+
+const decodeErrorKindDocument = (kind: DecodeErrorKind): RenderDocument =>
+  constructorDocument(kind.tag, text(JSON.stringify(kind.value)))
+
+// DecodeError is a struct, so it is not parenthesized as a payload.
+const decodeErrorDocument = (error: DecodeError): RenderDocument =>
+  delimited(
+    "DecodeError {",
+    [
+      concat([text("path: "), jsonPathDocument(error.path)]),
+      concat([text("kind: "), decodeErrorKindDocument(error.kind)]),
+    ],
+    "}",
+    ",",
+    true
+  )
+
+const jsonParseErrorDocument = (error: JsonParseError): RenderDocument =>
+  grouped(
+    error.tag === "InvalidJsonSyntax"
+      ? delimited(
+          `${error.tag} {`,
+          [
+            text(`offset: ${error.value.offset}`),
+            text(`message: ${JSON.stringify(error.value.message)}`),
+          ],
+          "}",
+          ",",
+          true
+        )
+      : delimited(
+          `${error.tag} {`,
+          [
+            concat([text("path: "), jsonPathDocument(error.value.path)]),
+            text(`field: ${JSON.stringify(error.value.field)}`),
+          ],
+          "}",
+          ",",
+          true
+        )
+  )
+
+export const jsonPathSegmentShow = /* @__PURE__ */ defineShow(
+  jsonPathSegmentDocument
+)
+
+export const decodeErrorKindShow = /* @__PURE__ */ defineShow(
+  decodeErrorKindDocument
+)
+
+export const decodeErrorShow = /* @__PURE__ */ defineShow(decodeErrorDocument)
+
+export const jsonParseErrorShow = /* @__PURE__ */ defineShow(
+  jsonParseErrorDocument
+)
+
+export const jsonReadErrorShow = /* @__PURE__ */ defineShow(
+  (error: JsonReadError) =>
+    error.tag === "JsonSyntaxFailure"
+      ? constructorDocument(error.tag, jsonParseErrorDocument(error.value))
+      : constructorDocument(error.tag, decodeErrorDocument(error.value))
 )
 
 /** BigInt Show uses the canonical signed base-10 spelling. */
@@ -1229,6 +1383,19 @@ export const bufferCapacityErrorShow = /* @__PURE__ */ defineShow(
 export const bufferCapacityErrorDebug = /* @__PURE__ */ defineDebug(
   (error: BufferCapacityError) =>
     constructorDocument(error.tag, debugDocument(intDebug, error.value))
+)
+
+export const dropStrategyShow = /* @__PURE__ */ defineShow(
+  (strategy: DropStrategy) => text(strategy.tag)
+)
+
+export const signalStartShow = /* @__PURE__ */ defineShow(
+  (start: SignalStart) => text(start.tag)
+)
+
+export const bufferOverflowErrorShow = /* @__PURE__ */ defineShow(
+  (error: BufferOverflowError) =>
+    constructorDocument(error.tag, showDocument(intShow, error.value))
 )
 
 export const queueCreateErrorShow = /* @__PURE__ */ defineShow(

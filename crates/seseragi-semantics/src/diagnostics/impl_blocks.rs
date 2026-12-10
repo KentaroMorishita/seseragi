@@ -18,6 +18,7 @@ pub(super) fn collect_impl_diagnostics(
 
     for declaration in &resolved.declarations {
         let SurfaceDecl::Impl {
+            type_parameters,
             target,
             members,
             span,
@@ -26,6 +27,29 @@ pub(super) fn collect_impl_diagnostics(
         else {
             continue;
         };
+        if let Some(unused) = type_parameters
+            .iter()
+            .find(|parameter| !type_ref_mentions(target, &parameter.name))
+        {
+            diagnostics.push(Diagnostic {
+                type_difference: None,
+                id: String::new(),
+                code: "SES-T0503".to_owned(),
+                severity: DiagnosticSeverity::Error,
+                message_key: "impl.unused-type-parameter".to_owned(),
+                primary: byte_range(type_ref_span(target)),
+                related: vec![RelatedDiagnostic {
+                    source: None,
+                    message: format!(
+                        "impl type parameter {} does not appear in the impl target",
+                        unused.name
+                    ),
+                    primary: byte_range(*span),
+                }],
+                fixes: Vec::new(),
+            });
+            continue;
+        }
         let Some(owner) = resolution.local_nominal_owner(target) else {
             diagnostics.push(Diagnostic {
                 type_difference: None,
@@ -151,6 +175,36 @@ pub(super) fn collect_impl_diagnostics(
                 methods.insert(key, method.name_span);
             }
         }
+    }
+}
+
+/// Whether `name` occurs as a type in `type_ref`. An impl parameter must be
+/// fixed by the receiver type, so it has to appear in the target.
+fn type_ref_mentions(type_ref: &TypeRef, name: &str) -> bool {
+    match type_ref {
+        TypeRef::Named {
+            name: spelling,
+            arguments,
+            ..
+        } => {
+            spelling == name
+                || arguments
+                    .iter()
+                    .any(|argument| type_ref_mentions(argument, name))
+        }
+        TypeRef::Record { fields, .. } => fields
+            .iter()
+            .any(|field| type_ref_mentions(&field.type_ref, name)),
+        TypeRef::Tuple { elements, .. } => elements
+            .iter()
+            .any(|element| type_ref_mentions(element, name)),
+        TypeRef::Function {
+            parameter, result, ..
+        } => type_ref_mentions(parameter, name) || type_ref_mentions(result, name),
+        TypeRef::RequirementMerge { operands, .. } => operands
+            .iter()
+            .any(|operand| type_ref_mentions(operand, name)),
+        TypeRef::Hole { .. } => false,
     }
 }
 
