@@ -1634,6 +1634,22 @@ const RUNTIME_PRELUDE_DICTIONARIES: &[RuntimePreludeDictionary] = &[
         source_map_name: "bufferCapacityErrorEq",
     },
     RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/stream::DropStrategy>",
+        runtime_feature: "stream.buffer.drop-strategy.eq",
+        local_name: "_ssrg_dropStrategyEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "dropStrategyEq",
+        source_map_name: "dropStrategyEq",
+    },
+    RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/stream::BufferOverflowError>",
+        runtime_feature: "stream.buffer.overflow-error.eq",
+        local_name: "_ssrg_bufferOverflowErrorEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "bufferOverflowErrorEq",
+        source_map_name: "bufferOverflowErrorEq",
+    },
+    RuntimePreludeDictionary {
         semantic_identity: "Eq<std/stdin::StdinConfigError>",
         runtime_feature: "stdin.config-error.eq",
         local_name: "_ssrg_stdinConfigErrorEq",

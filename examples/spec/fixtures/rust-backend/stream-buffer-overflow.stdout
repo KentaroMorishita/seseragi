@@ -1,0 +1,15 @@
+DropOldest
+got 1
+got 4
+got 5
+DropLatest
+got 1
+got 2
+got 3
+got 1
+Right BufferOverflow 2
+Left boom
+True
+False
+True
+False

@@ -65,7 +65,11 @@ import type { SemaphoreCreateError } from "./semaphore"
 import { type Set as PersistentSet, toArray as setValues } from "./set"
 import type { StdinConfigError, StdinError } from "./stdin-service"
 import type { StorageArea, StorageError } from "./storage"
-import type { BufferCapacityError } from "./stream"
+import type {
+  BufferCapacityError,
+  BufferOverflowError,
+  DropStrategy,
+} from "./stream"
 import type { Either, Maybe } from "./sum"
 import type { TestFailure } from "./test"
 import type { TextSliceError, Utf8DecodeError } from "./text"
@@ -1298,6 +1302,15 @@ export const bufferCapacityErrorShow = /* @__PURE__ */ defineShow(
 export const bufferCapacityErrorDebug = /* @__PURE__ */ defineDebug(
   (error: BufferCapacityError) =>
     constructorDocument(error.tag, debugDocument(intDebug, error.value))
+)
+
+export const dropStrategyShow = /* @__PURE__ */ defineShow(
+  (strategy: DropStrategy) => text(strategy.tag)
+)
+
+export const bufferOverflowErrorShow = /* @__PURE__ */ defineShow(
+  (error: BufferOverflowError) =>
+    constructorDocument(error.tag, showDocument(intShow, error.value))
 )
 
 export const queueCreateErrorShow = /* @__PURE__ */ defineShow(

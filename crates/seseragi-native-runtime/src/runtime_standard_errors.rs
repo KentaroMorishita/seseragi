@@ -127,6 +127,7 @@ fn native_standard_error_text(
         | "std/effect::ParallelismError"
         | "std/collection::SizeError"
         | "std/stream::BufferCapacityError"
+        | "std/stream::BufferOverflowError"
         | "std/queue::QueueCreateError"
         | "std/semaphore::SemaphoreCreateError" => {
             format!("{tag} {}", native_error_payload(payload, false))
@@ -326,6 +327,7 @@ fn native_standard_error_text(
             _ => tag.into(),
         },
         "std/number::RoundingMode"
+        | "std/stream::DropStrategy"
         | "std/int::IntDivisionError"
         | "std/float::FloatConversionError"
         | "std/child-process::ChildOutputChannel"

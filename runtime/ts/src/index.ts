@@ -1058,15 +1058,22 @@ export {
 export type {
   BufferCapacity,
   BufferCapacityError,
+  BufferOverflowError,
+  DropStrategy,
   PullStreamSource,
   Stream,
   StreamCursor,
 } from "./stream"
 export {
+  BufferOverflow,
   buffer as bufferStream,
   bufferCapacity,
+  bufferDropping as bufferStreamDropping,
+  bufferFailing as bufferStreamFailing,
   chunk as chunkStream,
   concat as concatStream,
+  DropLatest,
+  DropOldest,
   drop as dropStream,
   empty as emptyStream,
   filter as filterStream,

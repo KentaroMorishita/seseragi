@@ -1,0 +1,90 @@
+import * as effects from "std/effect"
+import * as deferred from "std/deferred"
+import * as streams from "std/stream"
+import { Deferred } from "std/deferred"
+import { DropStrategy, DropOldest, DropLatest, BufferOverflowError, BufferOverflow } from "std/stream"
+
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+effect fn say message: String -> Unit with Console = println message |> effects.recover ignore
+
+fn skip _value: Unit -> Maybe<Int> = Nothing
+
+// Emits 1, waits until the consumer holds it, then emits 2 to 5 without
+// waiting. Closing the source completes `closed`, so the consumer knows
+// that every later value has reached the buffer, or overflowed it.
+effect fn wait taken: Deferred<String, Unit> -> Unit with Console fails String = deferred.await taken
+
+fn rest taken: Deferred<String, Unit> -> streams.Stream<{ console: Console }, String, Int> =
+  streams.concat (streams.fromArray [2, 3, 4, 5]) (streams.filterMap skip (streams.fromEffect (wait taken)))
+
+fn values taken: Deferred<String, Unit> -> streams.Stream<{ console: Console }, String, Int> =
+  streams.concat (rest taken) (streams.fromArray [1])
+
+effect fn signal closed: Deferred<Never, Unit> -> Unit = do {
+  deferred.succeed () closed
+  effects.succeed ()
+}
+
+effect fn held closed: Deferred<Never, Unit> -> Unit with Console fails String =
+  effects.acquireRelease (effects.succeed ()) (\_: Unit -> signal closed)
+
+fn source taken: Deferred<String, Unit> -> closed: Deferred<Never, Unit> -> streams.Stream<{ console: Console }, String, Int> =
+  streams.flatMap (\_: Unit -> values taken) (streams.fromEffect (held closed))
+
+fn capacity value: Int -> streams.BufferCapacity = match streams.bufferCapacity value {
+  Right capacity -> capacity
+  Left _ -> capacity 1
+}
+
+effect fn consume<E> taken: Deferred<String, Unit> -> closed: Deferred<Never, Unit> -> value: Int -> Unit with Console fails E = do {
+  say `got ${value}`
+  if value == 1 then do {
+    deferred.succeed () taken
+    deferred.await closed
+  } else effects.succeed ()
+}
+
+effect fn dropping strategy: DropStrategy -> Unit with Console fails String = do {
+  say (show strategy)
+  taken <- deferred.make<String, Unit> ()
+  closed <- deferred.make<Never, Unit> ()
+  streams.runForEach (consume<String> taken closed) (streams.bufferDropping strategy (capacity 2) (source taken closed))
+}
+
+fn overflowText failure: Either<String, BufferOverflowError> -> String = match failure {
+  Left error -> `Left ${error}`
+  Right overflow -> `Right ${show overflow}`
+}
+
+effect fn failing -> Unit with Console = do {
+  taken <- deferred.make<String, Unit> ()
+  closed <- deferred.make<Never, Unit> ()
+  result <- effects.attempt (streams.runForEach (consume<Either<String, BufferOverflowError>> taken closed) (streams.bufferFailing (capacity 2) (source taken closed)))
+  match result {
+    Left failure -> say (overflowText failure)
+    Right _ -> say "no overflow"
+  }
+}
+
+effect fn broken -> Int fails String = effects.fail "boom"
+
+effect fn sourceFailure -> Unit with Console = do {
+  let failingSource: streams.Stream<{}, String, Int> =
+    streams.concat (streams.fromEffect (broken ())) (streams.fromArray [1])
+  result <- effects.attempt (streams.runCollect (streams.bufferFailing (capacity 4) failingSource))
+  match result {
+    Left failure -> say (overflowText failure)
+    Right values -> say (show values)
+  }
+}
+
+pub effect fn main -> Unit with Console fails String = do {
+  dropping DropOldest
+  dropping DropLatest
+  failing ()
+  sourceFailure ()
+  say (show (DropOldest == DropOldest))
+  say (show (DropOldest == DropLatest))
+  say (show (BufferOverflow 2 == BufferOverflow 2))
+  say (show (BufferOverflow 2 == BufferOverflow 3))
+}

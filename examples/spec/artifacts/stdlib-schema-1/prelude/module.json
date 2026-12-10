@@ -3221,6 +3221,38 @@
     {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DropStrategy",
+      "typeConstructorCanonical": "std/stream::DropStrategy",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stream::DropStrategy>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DropStrategy",
+      "typeConstructorCanonical": "std/stream::DropStrategy",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/stream::DropStrategy>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "BufferOverflowError",
+      "typeConstructorCanonical": "std/stream::BufferOverflowError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stream::BufferOverflowError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "BufferOverflowError",
+      "typeConstructorCanonical": "std/stream::BufferOverflowError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/stream::BufferOverflowError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "QueueCreateError",
       "typeConstructorCanonical": "std/queue::QueueCreateError",
       "typeConstructorArity": 0,
@@ -5796,10 +5828,10 @@
       {
         "trait": "Eq",
         "head": "BufferOverflowError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Eq<std/stream::BufferOverflowError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5956,10 +5988,10 @@
       {
         "trait": "Eq",
         "head": "DropStrategy",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Eq<std/stream::DropStrategy>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -7639,10 +7671,10 @@
       {
         "trait": "Show",
         "head": "BufferOverflowError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Show<std/stream::BufferOverflowError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7823,10 +7855,10 @@
       {
         "trait": "Show",
         "head": "DropStrategy",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Show<std/stream::DropStrategy>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",

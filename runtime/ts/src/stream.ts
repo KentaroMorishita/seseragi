@@ -8,12 +8,14 @@ import {
   type EffectContext,
   type EffectExecution,
   executionAcquiring,
+  fail as failEffect,
   handOverExecution,
   mapError as mapEffectError,
   throwIfCancelled,
   type Unit,
   unit,
   withResourceAcquisition,
+  yieldNow,
 } from "./effect"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import { type Either, Left, type Maybe, Right } from "./sum"
@@ -201,7 +203,15 @@ export function mapError<Environment, Failure, NextFailure, Value>(
   source: Stream<Environment, Failure, Value>
 ): Stream<Environment, NextFailure, Value> {
   return makeStream(async (environment, context) => {
-    const sourceCursor = await source.open(environment, context)
+    // A failure to open the source is mapped too.
+    const sourceCursor = await mapEffectError(mapper, ((
+      openEnvironment: Environment,
+      openContext: EffectContext
+    ) => source.open(openEnvironment, openContext)) as Effect<
+      Environment,
+      Failure,
+      StreamCursor<Value>
+    >)(environment, context)
     return Object.freeze({
       next: async (pull = context) =>
         await mapEffectError(mapper, ((_environment, pullContext) =>
@@ -521,9 +531,73 @@ export function bufferCapacity(
     : Left(NonPositiveBufferCapacity(value))
 }
 
+export type DropStrategy =
+  | Readonly<{ tag: "DropOldest" }>
+  | Readonly<{ tag: "DropLatest" }>
+
+export const DropOldest: DropStrategy = /* @__PURE__ */ Object.freeze({
+  tag: "DropOldest",
+})
+
+export const DropLatest: DropStrategy = /* @__PURE__ */ Object.freeze({
+  tag: "DropLatest",
+})
+
+export type BufferOverflowError = Readonly<{
+  tag: "BufferOverflow"
+  value: number
+}>
+
+export function BufferOverflow(value: number): BufferOverflowError {
+  return Object.freeze({ tag: "BufferOverflow", value })
+}
+
+// What a full buffer does with the next value from its source.
+type Overflow = "wait" | "drop-oldest" | "drop-latest" | "fail"
+
 export function buffer<Environment, Failure, Value>(
   capacity: BufferCapacity,
   source: Stream<Environment, Failure, Value>
+): Stream<Environment, Failure, Value> {
+  return bufferWith(capacity, source, "wait")
+}
+
+/** A full buffer drops the oldest waiting value, or the new one. */
+export function bufferDropping<Environment, Failure, Value>(
+  strategy: DropStrategy,
+  capacity: BufferCapacity,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment, Failure, Value> {
+  return bufferWith(
+    capacity,
+    source,
+    strategy.tag === "DropOldest" ? "drop-oldest" : "drop-latest"
+  )
+}
+
+/**
+ * A full buffer fails once with `Right (BufferOverflow capacity)`; a source
+ * failure becomes `Left`.
+ */
+export function bufferFailing<Environment, Failure, Value>(
+  capacity: BufferCapacity,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment, Either<Failure, BufferOverflowError>, Value> {
+  return bufferWith(
+    capacity,
+    mapError((failure: Failure) => Left(failure), source) as Stream<
+      Environment,
+      Either<Failure, BufferOverflowError>,
+      Value
+    >,
+    "fail"
+  )
+}
+
+function bufferWith<Environment, Failure, Value>(
+  capacity: BufferCapacity,
+  source: Stream<Environment, Failure, Value>,
+  overflow: Overflow
 ): Stream<Environment, Failure, Value> {
   return makeStream(async (environment, context) => {
     const branch = await openBranch(source, environment, context)
@@ -544,10 +618,20 @@ export function buffer<Environment, Failure, Value>(
     const producer = (async () => {
       try {
         while (!closed) {
-          while (!closed && values.length >= capacity.value) {
+          while (
+            overflow === "wait" &&
+            !closed &&
+            values.length >= capacity.value
+          ) {
             await awaitEffectValue(space.promise, branch.execution.context)
           }
           if (closed) return
+          // A buffer that does not wait still lets the event loop run once
+          // it is full, so an endless source cannot starve its consumer.
+          if (overflow !== "wait" && values.length >= capacity.value) {
+            await yieldNow()(environment, branch.execution.context)
+            if (closed) return
+          }
           const result = await awaitEffectValue(
             pullBranch(branch),
             branch.execution.context
@@ -557,6 +641,17 @@ export function buffer<Environment, Failure, Value>(
             await settleBranch(branch, "close")
             notifyChange()
             return
+          }
+          if (values.length >= capacity.value) {
+            if (overflow === "drop-latest") continue
+            if (overflow === "drop-oldest") values.shift()
+            if (overflow === "fail") {
+              // Thrown as the typed failure, which stops the source below.
+              failEffect(Right(BufferOverflow(capacity.value)))(
+                environment,
+                branch.execution.context
+              )
+            }
           }
           values.push(result.value)
           notifyChange()
