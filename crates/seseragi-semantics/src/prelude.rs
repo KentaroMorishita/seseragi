@@ -750,6 +750,48 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
     },
     PreludeStandardInstance {
         trait_name: "Eq",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Eq",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Ord",
+    },
+    PreludeStandardInstance {
+        trait_name: "Hash",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Hash",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Eq",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Ord",
+    },
+    PreludeStandardInstance {
+        trait_name: "Hash",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Hash",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
         type_name: "BigInt",
         type_canonical: Some("std/big-int::BigInt"),
         type_arity: 0,
@@ -3522,7 +3564,7 @@ pub(crate) const SUM_TYPES: &[PreludeSumType] = &[
 
 pub(crate) const PURE_FUNCTION_NAMES: &[&str] = &[
     "reduce", "join", "sum", "product", "combine", "any", "all", "forEach", "unfold", "next",
-    "todo",
+    "todo", "identity", "const", "compose", "flip",
 ];
 
 pub(crate) fn sum_type_for_symbol(

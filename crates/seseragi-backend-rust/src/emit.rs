@@ -15,6 +15,7 @@ mod arrays;
 mod benchmark;
 mod big_int;
 mod big_int_traits;
+mod bytes_traits;
 mod binary;
 mod booleans;
 mod bytes;
@@ -974,6 +975,10 @@ impl<'a> Backend<'a> {
                 continue;
             }
             if let Some(dictionary) = self.big_int_trait_dictionary(selected, scope)? {
+                values.push(dictionary);
+                continue;
+            }
+            if let Some(dictionary) = self.bytes_trait_dictionary(selected, scope)? {
                 values.push(dictionary);
                 continue;
             }

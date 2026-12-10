@@ -679,6 +679,67 @@
           "namespace": "operator"
         },
         {
+          "identity": "std/prelude::compose",
+          "name": "compose",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "compose<A, B, C> arg1: (B -> C) -> arg2: (A -> B) -> arg3: A -> C",
+          "description": "Composes two functions: `compose f g x` is `f (g x)`.",
+          "typeParameters": [
+            "A",
+            "B",
+            "C"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::const",
+          "name": "const",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "const<A, B> arg1: A -> arg2: B -> A",
+          "description": "Returns the first argument and ignores the second.",
+          "typeParameters": [
+            "A",
+            "B"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::flip",
+          "name": "flip",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "flip<A, B, C> arg1: (A -> B -> C) -> arg2: B -> arg3: A -> C",
+          "description": "Calls a two-argument function with its arguments swapped.",
+          "typeParameters": [
+            "A",
+            "B",
+            "C"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/prelude::identity",
+          "name": "identity",
+          "module": "std/prelude",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "identity<A> arg1: A -> A",
+          "description": "Returns its argument unchanged.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/prelude::todo",
           "name": "todo",
           "module": "std/prelude",

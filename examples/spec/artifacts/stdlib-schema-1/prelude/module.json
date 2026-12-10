@@ -1582,6 +1582,54 @@
     {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Byte",
+      "typeConstructorCanonical": "std/bytes::Byte",
+      "typeConstructorArity": 0,
+      "identity": "std/byte::Eq"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "Byte",
+      "typeConstructorCanonical": "std/bytes::Byte",
+      "typeConstructorArity": 0,
+      "identity": "std/byte::Ord"
+    },
+    {
+      "trait": "Hash",
+      "traitCanonical": "std/prelude::Hash",
+      "typeConstructor": "Byte",
+      "typeConstructorCanonical": "std/bytes::Byte",
+      "typeConstructorArity": 0,
+      "identity": "std/byte::Hash"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Bytes",
+      "typeConstructorCanonical": "std/bytes::Bytes",
+      "typeConstructorArity": 0,
+      "identity": "std/bytes::Eq"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "Bytes",
+      "typeConstructorCanonical": "std/bytes::Bytes",
+      "typeConstructorArity": 0,
+      "identity": "std/bytes::Ord"
+    },
+    {
+      "trait": "Hash",
+      "traitCanonical": "std/prelude::Hash",
+      "typeConstructor": "Bytes",
+      "typeConstructorCanonical": "std/bytes::Bytes",
+      "typeConstructorArity": 0,
+      "identity": "std/bytes::Hash"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "BigInt",
       "typeConstructorCanonical": "std/big-int::BigInt",
       "typeConstructorArity": 0,
@@ -5987,8 +6035,24 @@
       },
       {
         "trait": "Eq",
+        "head": "Byte",
+        "identity": "std/byte::Eq",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "ByteError",
         "identity": "Eq<std/bytes::ByteError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Bytes",
+        "identity": "std/bytes::Eq",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6848,6 +6912,22 @@
       },
       {
         "trait": "Hash",
+        "head": "Byte",
+        "identity": "std/byte::Hash",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Hash",
+        "head": "Bytes",
+        "identity": "std/bytes::Hash",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Hash",
         "head": "Char",
         "identity": "std/char::Hash",
         "status": "specified-and-implemented",
@@ -7465,6 +7545,22 @@
         "trait": "Ord",
         "head": "Bool",
         "identity": "std/bool::Ord",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Ord",
+        "head": "Byte",
+        "identity": "std/byte::Ord",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Ord",
+        "head": "Bytes",
+        "identity": "std/bytes::Ord",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"

@@ -1,5 +1,5 @@
 use crate::failure::{core_error, Lowered};
-use crate::source_span;
+use crate::{source_span, CoreType};
 use seseragi_semantics::{
     TypedBlockStatement, TypedCallEvidence, TypedComprehensionClause, TypedDoStatement, TypedExpr,
     TypedModulePatternBinding, TypedMonadDoStatement, TypedParameter, TypedPattern,
@@ -16,6 +16,7 @@ use super::{
     CoreParameter, CorePattern, CoreRecordValueItem, CoreStatement, CoreTemplatePart,
 };
 
+mod combinator;
 mod operator;
 
 pub(super) fn lower_effect_body(source: &str, body: TypedExpr) -> Lowered<CoreExpr> {
@@ -152,6 +153,17 @@ pub(super) fn lower_expr(source: &str, expr: TypedExpr) -> Lowered<CoreExpr> {
     // from lower_structural_expr at every recursive step in debug builds.
     match expr {
         expr @ TypedExpr::Call { .. } => lower_call(source, expr),
+        TypedExpr::Variable {
+            name,
+            type_ref,
+            origin,
+            ..
+        } if combinator::combinator_arity(&name).is_some() => combinator::lower_combinator(
+            &name,
+            Vec::new(),
+            lower_typed_type(type_ref),
+            &source_span(source, origin),
+        ),
         expr @ TypedExpr::Binary { .. } => lower_binary(source, expr),
         expr => lower_structural_expr(source, expr),
     }
@@ -455,11 +467,28 @@ fn lower_call(source: &str, expr: TypedExpr) -> Lowered<CoreExpr> {
         // lower_expr calls this helper only for TypedExpr::Call.
         unreachable!("call lowering requires a call expression")
     };
-    let argument_types = arguments
+    let argument_types: Vec<_> = arguments
         .iter()
         .map(super::decision::typed_expr_type)
         .map(lower_typed_type)
         .collect();
+    if combinator::combinator_arity(&callee).is_some() && trait_dispatch.is_none() {
+        let full_type = argument_types
+            .iter()
+            .rev()
+            .fold(lower_typed_type(type_ref), |result, parameter| {
+                CoreType::Function {
+                    parameter: Box::new(parameter.clone()),
+                    result: Box::new(result),
+                }
+            });
+        return combinator::lower_combinator(
+            &callee,
+            lower_exprs(source, arguments)?,
+            full_type,
+            &source_span(source, origin),
+        );
+    }
     let call = CoreExpr::Call {
         callee,
         arguments: lower_exprs(source, arguments)?,

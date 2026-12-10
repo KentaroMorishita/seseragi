@@ -106,6 +106,86 @@ pub fn native_bytes_operation(name: &str, arguments: Vec<V>) -> V {
     }
 }
 
+fn native_byte_value(value: &V) -> u8 {
+    match value {
+        V::Byte(byte) => *byte,
+        _ => panic!("Rust ABI: expected Byte"),
+    }
+}
+
+fn native_bytes_order(left: &V, right: &V, byte: bool) -> std::cmp::Ordering {
+    if byte {
+        native_byte_value(left).cmp(&native_byte_value(right))
+    } else {
+        native_bytes(left).cmp(native_bytes(right))
+    }
+}
+
+/// 32-bit FNV-1a over the bytes, the same value as the TypeScript runtime.
+fn native_bytes_hash(bytes: &[u8]) -> i64 {
+    let mut state: u32 = 0x811c_9dc5;
+    for byte in bytes {
+        state = (state ^ u32::from(*byte)).wrapping_mul(0x0100_0193);
+    }
+    i64::from(state as i32)
+}
+
+/// The standard Eq, Ord and Hash dictionaries of Byte and Bytes: content
+/// equality, unsigned lexicographic order and a content hash.
+pub fn native_bytes_trait_dictionary(identity: &'static str) -> V {
+    cached(identity, || {
+        let byte = identity.starts_with("std/byte::");
+        let eq = if byte {
+            V::fun(vec![], |_, left| {
+                V::fun(vec![left], |captures, right| {
+                    V::Bool(native_bytes_order(&captures[0], &right, true).is_eq())
+                })
+            })
+        } else {
+            V::fun(vec![], |_, left| {
+                V::fun(vec![left], |captures, right| {
+                    V::Bool(native_bytes_order(&captures[0], &right, false).is_eq())
+                })
+            })
+        };
+        let compare = if byte {
+            V::fun(vec![], |_, left| {
+                V::fun(vec![left], |captures, right| {
+                    native_bytes_ordering(native_bytes_order(&captures[0], &right, true))
+                })
+            })
+        } else {
+            V::fun(vec![], |_, left| {
+                V::fun(vec![left], |captures, right| {
+                    native_bytes_ordering(native_bytes_order(&captures[0], &right, false))
+                })
+            })
+        };
+        match identity {
+            "std/byte::Eq" | "std/bytes::Eq" => V::dict(vec![("eq", eq)]),
+            "std/byte::Ord" | "std/bytes::Ord" => V::dict(vec![("eq", eq), ("compare", compare)]),
+            "std/byte::Hash" => V::dict(vec![(
+                "hash",
+                V::fun(vec![], |_, value| V::Int(i64::from(native_byte_value(&value)))),
+            )]),
+            "std/bytes::Hash" => V::dict(vec![(
+                "hash",
+                V::fun(vec![], |_, value| V::Int(native_bytes_hash(native_bytes(&value)))),
+            )]),
+            _ => panic!("Rust ABI: unsupported Bytes dictionary"),
+        }
+    })
+}
+
+fn native_bytes_ordering(order: std::cmp::Ordering) -> V {
+    let tag = match order {
+        std::cmp::Ordering::Less => "std/prelude::Less",
+        std::cmp::Ordering::Equal => "std/prelude::Equal",
+        std::cmp::Ordering::Greater => "std/prelude::Greater",
+    };
+    V::adt(tag, V::Unit)
+}
+
 #[cfg(test)]
 mod bytes_tests {
     use super::*;
@@ -336,6 +416,30 @@ mod bytes_tests {
         );
         drop(empty);
         assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    #[test]
+    fn bytes_order_is_unsigned_lexicographic_and_hash_matches_typescript() {
+        let bytes = |values: &[u8]| V::Bytes(Shared::new(values.to_vec()));
+        let ord = native_bytes_trait_dictionary("std/bytes::Ord");
+        let compare = |left: V, right: V| ord.field("compare").apply(left).apply(right);
+        assert!(compare(bytes(&[1, 2]), bytes(&[1, 2, 0])).tagged("std/prelude::Less"));
+        assert!(compare(bytes(&[200]), bytes(&[100, 255])).tagged("std/prelude::Greater"));
+        assert!(compare(bytes(&[]), bytes(&[])).tagged("std/prelude::Equal"));
+        let eq = ord.field("eq");
+        assert!(eq.apply(bytes(&[0, 255])).apply(bytes(&[0, 255])).boolean());
+        assert!(!eq.apply(bytes(&[0])).apply(bytes(&[0, 0])).boolean());
+        let byte_ord = native_bytes_trait_dictionary("std/byte::Ord");
+        assert!(byte_ord
+            .field("compare")
+            .apply(V::Byte(255))
+            .apply(V::Byte(1))
+            .tagged("std/prelude::Greater"));
+        let hash = native_bytes_trait_dictionary("std/bytes::Hash").field("hash");
+        assert!(matches!(hash.apply(bytes(&[1, 2, 3])), V::Int(1456420779)));
+        assert!(matches!(hash.apply(bytes(&[])), V::Int(-2128831035)));
+        let byte_hash = native_bytes_trait_dictionary("std/byte::Hash").field("hash");
+        assert!(matches!(byte_hash.apply(V::Byte(200)), V::Int(200)));
     }
 
     #[test]

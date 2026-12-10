@@ -2327,6 +2327,12 @@ fn standard_description(identity: &str) -> Option<&'static str> {
         }
         "std/prelude::unfold" => "Builds a lazy Iterator from an initial state and step function.",
         "std/prelude::next" => "Reads the next Iterator value and its remaining Iterator.",
+        "std/prelude::identity" => "Returns its argument unchanged.",
+        "std/prelude::const" => "Returns the first argument and ignores the second.",
+        "std/prelude::compose" => {
+            "Composes two functions: `compose f g x` is `f (g x)`."
+        }
+        "std/prelude::flip" => "Calls a two-argument function with its arguments swapped.",
         "std/prelude::todo" => {
             "Placeholder for an unfinished expression; a module that uses it does not build."
         }

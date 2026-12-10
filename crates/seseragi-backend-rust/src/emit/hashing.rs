@@ -27,6 +27,9 @@ impl Backend<'_> {
         if self.validate_derived_structural_evidence(selected, scope)? {
             return Ok(());
         }
+        if self.validate_bytes_trait_type(selected, scope)? {
+            return Ok(());
+        }
         if let CoreInstanceEvidence::Standard {
             identity,
             type_arguments,

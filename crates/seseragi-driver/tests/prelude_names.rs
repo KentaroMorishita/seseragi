@@ -45,3 +45,39 @@ fn random_entropy_and_signal_types_need_no_import() {
                   }\n";
     assert_eq!(compile(source), Ok(()));
 }
+
+#[test]
+fn function_combinators_type_check_without_an_import() {
+    let source = format!(
+        "fn a -> Int = identity 3\n\
+         fn b -> Int = const 1 \"x\"\n\
+         fn c -> Int = compose (\\x -> x * 2) (\\x -> x + 1) 5\n\
+         fn d -> String = flip (\\n: Int -> \\s: String -> s) \"s\" 1\n\
+         fn e -> Int -> Int = const 0\n{MAIN}"
+    );
+    assert_eq!(compile(&source), Ok(()));
+    let wrong = format!("fn f -> String = identity 1\n{MAIN}");
+    assert!(matches!(compile(&wrong), Err(errors) if errors.iter().all(|(code, _)| code == "SES-T0101")));
+}
+
+#[test]
+fn function_combinators_lower_to_core_without_a_runtime_call() {
+    let source = format!(
+        "fn a -> Int = compose (\\x -> x * 2) identity 5\n\
+         fn b -> Int -> Int = flip const 1\n{MAIN}"
+    );
+    let core = seseragi_driver::compile_core_module(CompileInput::new(
+        "main.ssrg",
+        "main.ssrg",
+        &source,
+    ))
+    .unwrap_or_else(|error| panic!("{error:?}"))
+    .core_ir;
+    let json = serde_json::to_string(&core).unwrap();
+    for name in ["identity", "const", "compose", "flip"] {
+        assert!(
+            !json.contains(&format!("std/prelude::{name}")),
+            "{name} must not reach a backend"
+        );
+    }
+}

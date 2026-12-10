@@ -607,7 +607,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 366);
+        assert_eq!(surface.instances.len(), 372);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -662,7 +662,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 366 + 44 + 12);
+        assert_eq!(implemented.len(), 372 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()
@@ -722,6 +722,12 @@ mod tests {
             "std/big-int::Ord",
             "Show<std/big-int::BigInt>",
             "Eq<std/big-int::BigIntParseError>",
+            "std/byte::Eq",
+            "std/byte::Ord",
+            "std/byte::Hash",
+            "std/bytes::Eq",
+            "std/bytes::Ord",
+            "std/bytes::Hash",
             "Eq<std/bytes/hex::HexDecodeError>",
             "Show<std/bytes/hex::HexDecodeError>",
             "Debug<std/bytes/base64::Base64DecodeError>",

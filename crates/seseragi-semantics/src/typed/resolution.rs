@@ -1040,6 +1040,18 @@ fn collect_callables(
             Some("std/prelude::todo") => {
                 callables.insert(symbol.id, standard_todo_callable());
             }
+            Some(
+                canonical @ ("std/prelude::identity"
+                | "std/prelude::const"
+                | "std/prelude::compose"
+                | "std/prelude::flip"),
+            ) => {
+                let name = canonical.trim_start_matches("std/prelude::");
+                callables.insert(
+                    symbol.id,
+                    standard_combinator_callable(name).expect("standard combinator"),
+                );
+            }
             Some("std/prelude::next") => {
                 callables.insert(symbol.id, standard_next_callable(resolved, semantic_types));
             }
@@ -1931,6 +1943,76 @@ fn standard_todo_callable() -> TopLevelPureFunction {
     }
 }
 
+/// The function combinators of spec 9.1:
+///
+/// ```text
+/// identity : forall A. A -> A
+/// const    : forall A B. A -> B -> A
+/// compose  : forall A B C. (B -> C) -> (A -> B) -> A -> C
+/// flip     : forall A B C. (A -> B -> C) -> B -> A -> C
+/// ```
+///
+/// Lowering expands each use into ordinary Core lets, calls and lambdas, so
+/// no backend needs a runtime entry for them.
+fn standard_combinator_callable(name: &str) -> Option<TopLevelPureFunction> {
+    let function = |parameter: SemanticValueType, result: SemanticValueType| SemanticValueType {
+        type_ref: TypedType::Function {
+            parameter: Box::new(parameter.type_ref.clone()),
+            result: Box::new(result.type_ref.clone()),
+        },
+        key: SemanticTypeKey::Function {
+            parameter: Box::new(parameter),
+            result: Box::new(result),
+        },
+    };
+    let [a, b, c] = ["A", "B", "C"].map(scheme_value);
+    let (type_parameters, parameters, result): (&[&str], Vec<SemanticValueType>, _) = match name
+    {
+        "identity" => (&["A"], vec![a.clone()], a),
+        "const" => (&["A", "B"], vec![a.clone(), b], a),
+        "compose" => (
+            &["A", "B", "C"],
+            vec![
+                function(b.clone(), c.clone()),
+                function(a.clone(), b),
+                a,
+            ],
+            c,
+        ),
+        "flip" => (
+            &["A", "B", "C"],
+            vec![
+                function(a.clone(), function(b.clone(), c.clone())),
+                b,
+                a,
+            ],
+            c,
+        ),
+        _ => return None,
+    };
+    Some(TopLevelPureFunction {
+        symbol: format!("std/prelude::{name}"),
+        trait_identity: None,
+        trait_method: None,
+        type_parameters: type_parameters
+            .iter()
+            .map(|name| seseragi_syntax::TypeParameter::value(*name))
+            .collect(),
+        constraints: Vec::new(),
+        constraint_identities: Vec::new(),
+        parameters: parameters
+            .iter()
+            .map(|parameter| parameter.type_ref.clone())
+            .collect(),
+        semantic_parameters: parameters
+            .into_iter()
+            .map(|parameter| parameter.key)
+            .collect(),
+        semantic_result: result.key,
+        result: result.type_ref,
+    })
+}
+
 fn standard_unfold_callable() -> TopLevelPureFunction {
     let state = named_type("S");
     let element = named_type("A");
@@ -2033,6 +2115,9 @@ pub(crate) fn standard_reference_callables() -> Vec<(&'static str, TopLevelPureF
                     "forEach" => standard_for_each_callable(),
                     "unfold" => standard_unfold_callable(),
                     "todo" => standard_todo_callable(),
+                    "identity" | "const" | "compose" | "flip" => {
+                        standard_combinator_callable(name)?
+                    }
                     "next" => standard_next_reference_callable(),
                     _ => return None,
                 };
