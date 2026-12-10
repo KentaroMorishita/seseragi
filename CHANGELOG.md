@@ -1,10 +1,17 @@
 # Change Log
 
-## [0.62.146] - 2026-12-10
+## [0.62.147] - 2026-12-10
 
 ### Fixed
 
 - A module that declares or imports its own type named `Never` can now bind an Effect that cannot fail, on TS and native (#1670). Before, the `Never` failure of a std operation such as `effects.succeed 1`, of an `effect fn` without `fails`, and of an open failure `E` that a generic call defaults to `Never` was read as the module's own `Never` type. Binding such an Effect next to `println` then stopped with `SES-E0001` "Effect compact failure conflict" (`operation can fail with Never`). The module's own `Never` stays an ordinary failure type.
+
+## [0.62.146] - 2026-12-10
+
+### Fixed
+
+- A type written with the wrong number of type arguments is now rejected with `SES-T0601` and the headline `Type was used with the wrong number of type arguments`, as spec 2.10 requires (#1672). This covers types written without their arguments (`Array`, `Maybe`, a user-defined `Tree`), with too few (`Either<Int>`, `Pair<Int>`) and with too many (`Array<Int, Int>`). Before, only type aliases were checked, so these annotations compiled and later surfaced as unrelated type mismatches such as `requires Array, received Array<Int>`. A partly applied constructor such as `Maybe` or `Either<String, _>` is still accepted where a type constructor is expected: an argument for an `F<_>` parameter or a constraint argument such as `Functor<F>`.
+- Spec 12 describes `SES-T0601` as a wrong number of type arguments for any type, not only for a type alias.
 
 ## [0.62.145] - 2026-12-10
 

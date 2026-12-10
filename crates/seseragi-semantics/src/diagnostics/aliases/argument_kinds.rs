@@ -2,7 +2,7 @@
 use super::{error, type_ref_span, type_target, walk_module_types, TypeAnnotationVisitor};
 use crate::{ResolvedModule, SymbolId, SymbolKind};
 use seseragi_syntax::{ByteSpan, Diagnostic, SurfaceDecl, TypeParameter, TypeRef};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn collect_nominal_argument_kind_diagnostics(
     resolved: &ResolvedModule,
@@ -43,6 +43,128 @@ pub(super) fn collect_nominal_argument_kind_diagnostics(
             }
         }
     });
+}
+
+/// Spec 2.10: a value type applies every type argument its constructor
+/// declares, so `Array`, `Either<Int>` and `Array<Int, Int>` are errors there.
+/// Only a position that takes a type constructor (an `F<_>` argument, a
+/// constraint argument, an impl target) may leave arguments out. Aliases keep
+/// their own `alias.arity-mismatch` check.
+pub(super) fn collect_type_arity_diagnostics(
+    resolved: &ResolvedModule,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut binders = BinderKinds {
+        resolved,
+        arities: BTreeMap::new(),
+    };
+    walk_module_types(&resolved.declarations, &mut binders);
+    let mut positions = Positions {
+        resolved,
+        binders: &binders.arities,
+        constructor: BTreeSet::new(),
+        kind_checked: BTreeSet::new(),
+    };
+    walk_module_types(&resolved.declarations, &mut positions);
+    let Positions {
+        constructor,
+        kind_checked,
+        ..
+    } = positions;
+    walk_module_types(&resolved.declarations, &mut |type_ref: &TypeRef| {
+        let TypeRef::Named {
+            name,
+            arguments,
+            span,
+        } = type_ref
+        else {
+            return;
+        };
+        let key = (span.start, span.end);
+        if kind_checked.contains(&key) {
+            return;
+        }
+        let Some(declared) = declared_arity(resolved, &binders.arities, name, *span) else {
+            return;
+        };
+        let over_applied = arguments.len() > declared;
+        let partial = arguments.len() < declared
+            || arguments
+                .iter()
+                .any(|argument| matches!(argument, TypeRef::Hole { .. }));
+        if over_applied || (partial && !constructor.contains(&key)) {
+            diagnostics.push(error("SES-T0601", "type.arity-mismatch", *span));
+        }
+    });
+}
+
+/// Sorts named type arguments by what their position accepts.
+struct Positions<'a> {
+    resolved: &'a ResolvedModule,
+    binders: &'a BTreeMap<SymbolId, u32>,
+    /// Positions that accept a partly applied type constructor.
+    constructor: BTreeSet<(usize, usize)>,
+    /// Arguments of a nominal type or alias. Their kind check already reports
+    /// a wrong number of arguments, so this check skips them.
+    kind_checked: BTreeSet<(usize, usize)>,
+}
+
+impl TypeAnnotationVisitor for Positions<'_> {
+    fn visit_constructor_position(&mut self, type_ref: &TypeRef) {
+        if let TypeRef::Named { span, .. } = type_ref {
+            self.constructor.insert((span.start, span.end));
+        }
+    }
+
+    fn visit_type(&mut self, type_ref: &TypeRef) {
+        let TypeRef::Named {
+            arguments, span, ..
+        } = type_ref
+        else {
+            return;
+        };
+        if arguments.is_empty() {
+            return;
+        }
+        let target = type_target(self.resolved, *span);
+        let already_checked = target.is_some_and(|target| {
+            nominal_parameters(self.resolved, target).is_some()
+                || super::alias_parameters(self.resolved, target).is_some()
+        });
+        let kinds = target
+            .filter(|_| !already_checked)
+            .and_then(|target| parameter_kinds(self.resolved, self.binders, target))
+            .filter(|kinds| kinds.len() >= arguments.len());
+        for (index, argument) in arguments.iter().enumerate() {
+            let TypeRef::Named { span, .. } = argument else {
+                continue;
+            };
+            let key = (span.start, span.end);
+            if already_checked {
+                self.kind_checked.insert(key);
+            } else if kinds.as_ref().is_none_or(|kinds| kinds[index] > 0) {
+                // An unknown owner may take a type constructor here.
+                self.constructor.insert(key);
+            }
+        }
+    }
+}
+
+fn declared_arity(
+    resolved: &ResolvedModule,
+    binders: &BTreeMap<SymbolId, u32>,
+    name: &str,
+    span: ByteSpan,
+) -> Option<usize> {
+    let target = type_target(resolved, span)?;
+    if super::alias_parameters(resolved, target).is_some() {
+        return None;
+    }
+    let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
+    if symbol.kind == SymbolKind::TypeParameter {
+        return binders.get(&target).map(|arity| *arity as usize);
+    }
+    super::named_type_arity(resolved, name, span).map(|arity| arity as usize)
 }
 
 struct BinderKinds<'a> {

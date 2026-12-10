@@ -388,7 +388,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-T0503 | Error    | inherent `impl`のtargetまたは`self`が不正   |
 | SES-T0504 | Error    | `impl`でoverloadできないoperatorを宣言      |
 | SES-T0505 | Error    | `impl operator`のsignatureが標準traitと不一致 |
-| SES-T0601 | Error    | type aliasの型引数arityが一致しない         |
+| SES-T0601 | Error    | 型またはtype aliasの型引数arityが宣言と一致しない |
 | SES-T0602 | Error    | type aliasが直接または間接に循環            |
 | SES-T0603 | Error    | public aliasがprivate型を公開interfaceへ露出 |
 | SES-T0604 | Error    | 型引数のkindが宣言したparameterと一致しない |
