@@ -454,7 +454,13 @@ impl Backend<'_> {
             })
         };
         let check = |actual: &CoreType, payload: Option<&CoreType>| -> Result<()> {
-            let actual = &widen(actual)?;
+            // A statement whose value nothing uses, such as `_ <- Nothing`,
+            // keeps a type argument that nothing fixed; it is grounded the
+            // same way in the statement's type and in its bound payload.
+            let actual = &widen(&self.ground_unconstrained(actual, scope))?;
+            let payload =
+                payload.map(|payload| self.ground_unconstrained_in_argument(payload, scope));
+            let payload = payload.as_ref();
             let item = "\0monad_do_item".to_owned();
             let argument = CoreType::Named {
                 name: item.clone(),
