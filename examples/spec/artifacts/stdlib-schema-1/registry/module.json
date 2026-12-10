@@ -72858,6 +72858,198 @@
             }
           },
           {
+            "symbol": "std/websocket::InvalidWebSocketUrl",
+            "namespace": "value",
+            "name": "InvalidWebSocketUrl",
+            "constructorOf": "std/websocket::WebSocketError",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "external-named",
+                  "name": "WebSocketError",
+                  "canonical": "std/websocket::WebSocketError",
+                  "providerModule": "std/websocket",
+                  "providerExport": "WebSocketError",
+                  "arguments": []
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/websocket::WebSocketConnectionFailed",
+            "namespace": "value",
+            "name": "WebSocketConnectionFailed",
+            "constructorOf": "std/websocket::WebSocketError",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "external-named",
+                  "name": "WebSocketError",
+                  "canonical": "std/websocket::WebSocketError",
+                  "providerModule": "std/websocket",
+                  "providerExport": "WebSocketError",
+                  "arguments": []
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/websocket::WebSocketProtocolMismatch",
+            "namespace": "value",
+            "name": "WebSocketProtocolMismatch",
+            "constructorOf": "std/websocket::WebSocketError",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "external-named",
+                  "name": "WebSocketError",
+                  "canonical": "std/websocket::WebSocketError",
+                  "providerModule": "std/websocket",
+                  "providerExport": "WebSocketError",
+                  "arguments": []
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/websocket::WebSocketSendFailed",
+            "namespace": "value",
+            "name": "WebSocketSendFailed",
+            "constructorOf": "std/websocket::WebSocketError",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "external-named",
+                  "name": "WebSocketError",
+                  "canonical": "std/websocket::WebSocketError",
+                  "providerModule": "std/websocket",
+                  "providerExport": "WebSocketError",
+                  "arguments": []
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/websocket::WebSocketBufferOverflow",
+            "namespace": "value",
+            "name": "WebSocketBufferOverflow",
+            "constructorOf": "std/websocket::WebSocketError",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "external-named",
+                  "name": "WebSocketError",
+                  "canonical": "std/websocket::WebSocketError",
+                  "providerModule": "std/websocket",
+                  "providerExport": "WebSocketError",
+                  "arguments": []
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/websocket::WebSocketClosed",
+            "namespace": "value",
+            "name": "WebSocketClosed",
+            "constructorOf": "std/websocket::WebSocketError",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "external-named",
+                  "name": "WebSocketError",
+                  "canonical": "std/websocket::WebSocketError",
+                  "providerModule": "std/websocket",
+                  "providerExport": "WebSocketError",
+                  "arguments": []
+                }
+              }
+            }
+          },
+          {
             "symbol": "std/websocket::connect",
             "namespace": "value",
             "name": "connect",

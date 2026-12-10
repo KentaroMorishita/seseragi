@@ -12271,6 +12271,17 @@
       "constraints": []
     },
     {
+      "identity": "std/websocket::InvalidWebSocketUrl",
+      "name": "InvalidWebSocketUrl",
+      "module": "std/websocket",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "InvalidWebSocketUrl arg1: String -> WebSocketError",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/fs::IsADirectory",
       "name": "IsADirectory",
       "module": "std/fs",
@@ -14150,6 +14161,17 @@
       "constraints": []
     },
     {
+      "identity": "std/websocket::WebSocketBufferOverflow",
+      "name": "WebSocketBufferOverflow",
+      "module": "std/websocket",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "WebSocketBufferOverflow arg1: String -> WebSocketError",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/websocket::WebSocketClient",
       "name": "WebSocketClient",
       "module": "std/websocket",
@@ -14172,12 +14194,34 @@
       "constraints": []
     },
     {
+      "identity": "std/websocket::WebSocketClosed",
+      "name": "WebSocketClosed",
+      "module": "std/websocket",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "WebSocketClosed arg1: String -> WebSocketError",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/websocket::WebSocketConnection",
       "name": "WebSocketConnection",
       "module": "std/websocket",
       "category": "Prelude",
       "kind": "opaque-type",
       "signature": "WebSocketConnection",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/websocket::WebSocketConnectionFailed",
+      "name": "WebSocketConnectionFailed",
+      "module": "std/websocket",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "WebSocketConnectionFailed arg1: String -> WebSocketError",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
@@ -14200,6 +14244,28 @@
       "category": "Prelude",
       "kind": "opaque-type",
       "signature": "WebSocketEvent",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/websocket::WebSocketProtocolMismatch",
+      "name": "WebSocketProtocolMismatch",
+      "module": "std/websocket",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "WebSocketProtocolMismatch arg1: String -> WebSocketError",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/websocket::WebSocketSendFailed",
+      "name": "WebSocketSendFailed",
+      "module": "std/websocket",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "WebSocketSendFailed arg1: String -> WebSocketError",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
