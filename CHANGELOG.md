@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.62.147] - 2026-12-10
+
+### Added
+
+- `std/stream` now converts between Signals and Streams, as spec 10.12 describes, on TS and native (#1660). These names used to fail with `SES-N0104` (Module export unresolved).
+  - `SignalStart` chooses where the stream starts: `EmitCurrent` starts with the current value, `ChangesOnly` with the next change. It has `Eq` and `Show`.
+  - `fromSignalBuffered start capacity signal` keeps every value. When the buffer is full, the transaction that changed the Signal waits until the consumer pulls.
+  - `fromSignalDropping start strategy capacity signal` drops the oldest waiting value or the new one when the buffer is full, as `bufferDropping` does.
+  - `fromSignalLatest start signal` keeps only the newest value that the consumer has not pulled yet.
+  - `runIntoSignal target stream` sets each value on the `MutableSignal` in a transaction of its own and returns when the stream ends. If the stream fails, the target keeps the last value set.
+  - Each stream subscribes when it opens and unsubscribes when it closes. A `MutableSignal` can be passed where a `Signal` is expected.
+- `std/effect` now exports `forEach`, the same function as the prelude's, as spec 10.11 lists.
+
 ## [0.62.146] - 2026-12-10
 
 ### Fixed
