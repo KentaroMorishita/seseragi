@@ -442,15 +442,15 @@ import * as svg from "std/web/svg"
 
 pub effect fn main = do {
   match html.parseWebUrl "https://bücher.example/a" {
-    Right url -> println (html.renderToString (html.a { href: url, children: "ok" }))
+    Right url -> println (html.renderToString<Unit> (html.a { href: url, children: "ok" }))
     Left error -> println (show error)
   }
   match html.parseWebUrl "https://xn--bcher-kva.example/a" {
-    Right url -> println (html.renderToString (html.a { href: url, children: "ok" }))
+    Right url -> println (html.renderToString<Unit> (html.a { href: url, children: "ok" }))
     Left error -> println (show error)
   }
   match html.attribute "action" "https://bücher.example/submit" {
-    Right attr -> println (html.renderToString (html.form { attributes: [attr], children: "go" }))
+    Right attr -> println (html.renderToString<Unit> (html.form { attributes: [attr], children: "go" }))
     Left error -> println (show error)
   }
   match html.attribute "xlink:href" "https://日本語.jp/icon" {
@@ -562,7 +562,7 @@ pub effect fn main = match html.attribute "VIEWBOX" "0 0 20 20" {
         &input,
         r#"import * as html from "std/web/html"
 pub effect fn main = match html.attribute "aria-label" "custom" {
-  Right custom -> println (html.renderToString (html.p { attributes: [custom], children: "x" }))
+  Right custom -> println (html.renderToString<Unit> (html.p { attributes: [custom], children: "x" }))
   Left error -> println (show error)
 }
 "#,

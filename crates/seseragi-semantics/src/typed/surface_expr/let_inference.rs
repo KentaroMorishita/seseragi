@@ -275,6 +275,7 @@ pub(crate) fn infer(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let environment = inference_environment(context);
     let value = match operator_reference {
@@ -380,6 +381,12 @@ pub(crate) fn infer(
             .collect(),
     })
 }
+/// The solved argument types and, when fully solved, the call's result.
+pub(super) struct InferredCall {
+    pub(super) arguments: Vec<Option<SemanticValueType>>,
+    pub(super) result: Option<SemanticValueType>,
+}
+
 /// Solve all argument equations together before the bidirectional checker
 /// commits to a callback expectation. These variables are never generalized:
 /// lambda parameters and captured values remain monomorphic, while each named
@@ -389,7 +396,7 @@ pub(super) fn infer_call_arguments(
     arguments: &[&SurfaceExpr],
     expected: Option<&crate::typed::semantic_types::SemanticValueType>,
     context: &PureExpressionContext<'_>,
-) -> Option<Vec<Option<crate::typed::semantic_types::SemanticValueType>>> {
+) -> Option<InferredCall> {
     if !arguments.iter().any(|argument| {
         let mut argument = *argument;
         while let SurfaceExpr::Grouped { value, .. } = argument {
@@ -419,6 +426,7 @@ pub(super) fn infer_call_arguments(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: true,
     };
     let mut result = inference.signature(signature);
     let mut inferred = Vec::new();
@@ -435,16 +443,15 @@ pub(super) fn infer_call_arguments(
         inference.unify(&result, &expected.type_ref)?;
     }
     inference.solve_outputs()?;
-    Some(
-        inferred
-            .into_iter()
-            .map(|value| {
-                let value = inference.resolve(&value);
-                (variables(&value).is_empty() && !typed_type_contains_hole(&value))
-                    .then(|| context.semantic_value_from_typed_type(&value))
-            })
-            .collect(),
-    )
+    let mut solved = |value: &TypedType| {
+        let value = inference.resolve(value);
+        (!mentions_inference_variable(&value) && !typed_type_contains_hole(&value))
+            .then(|| context.semantic_value_from_typed_type(&value))
+    };
+    Some(InferredCall {
+        arguments: inferred.iter().map(&mut solved).collect(),
+        result: solved(&result),
+    })
 }
 
 /// Effect binds share monomorphic variables with later statements. Supply
@@ -472,6 +479,7 @@ pub(crate) fn infer_do_bindings(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let mut initializers = Vec::new();
     for item in items {
@@ -562,6 +570,7 @@ pub(super) fn infer_branch_result(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let yes = inference.expression(then_branch, &environment)?;
     let no = inference.expression(else_branch, &environment)?;
@@ -586,6 +595,7 @@ pub(super) fn infer_collection_element(
         substitutions: BTreeMap::new(),
         obligations: Vec::new(),
         context,
+        open_field_receivers: false,
     };
     let element = inference.fresh();
     for expression in elements {
@@ -649,6 +659,10 @@ struct Inference<'a, 'b> {
     substitutions: BTreeMap<String, TypedType>,
     obligations: Vec<(TypedConstraint, Option<String>)>,
     context: &'a PureExpressionContext<'b>,
+    /// Whether a field the solver cannot type may stand for a fresh
+    /// variable. Only call arguments allow it: their unsolved types are
+    /// dropped, while a let scheme would generalize the guess.
+    open_field_receivers: bool,
 }
 impl Inference<'_, '_> {
     fn instance_heads(
@@ -1168,8 +1182,16 @@ impl Inference<'_, '_> {
             SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
                 let element = self.fresh();
                 for value in elements {
+                    // An element whose type does not fit is the checker's
+                    // error to report. Skip it, so its siblings still give the
+                    // rest of the call its expectations: `[html.h1 {...}, 42]`
+                    // still gives `h1` the surrounding Action.
                     let value = self.expression(value, environment)?;
-                    self.unify(&element, &value)?;
+                    let before = (self.substitutions.clone(), self.obligations.len());
+                    if self.unify(&element, &value).is_none() {
+                        self.substitutions = before.0;
+                        self.obligations.truncate(before.1);
+                    }
                 }
                 let name = if matches!(expression, SurfaceExpr::Array { .. }) {
                     "Array"
@@ -1259,6 +1281,17 @@ impl Inference<'_, '_> {
                         .parse::<usize>()
                         .ok()
                         .and_then(|index| elements.get(index).cloned()),
+                    // This solver does not model the fields of a nominal
+                    // type, nor of an unannotated lambda parameter such as
+                    // `\event -> Picked event.value`. In call arguments the
+                    // checker types the access, so here it only costs the
+                    // field's evidence, not the rest of the call. A let
+                    // scheme would generalize the guess, so it stops there.
+                    TypedType::Named { .. } | TypedType::ExternalNamed { .. }
+                        if self.open_field_receivers =>
+                    {
+                        Some(self.fresh())
+                    }
                     _ => None,
                 }
             }
@@ -1404,6 +1437,17 @@ fn function(parameter: TypedType, result: TypedType) -> TypedType {
         result: Box::new(result),
     }
 }
+/// Also sees a variable applied as a type constructor, such as `?let1_0<A>`,
+/// which `variables` leaves out.
+fn mentions_inference_variable(value: &TypedType) -> bool {
+    let mut found = matches!(value, TypedType::Named { name, .. } if name.starts_with("?let"));
+    map_children(value, |child| {
+        found |= mentions_inference_variable(child);
+        child.clone()
+    });
+    found
+}
+
 fn variable(value: &TypedType) -> Option<&str> {
     match value {
         TypedType::Named { name, arguments }

@@ -54,6 +54,9 @@ pub(crate) enum PureCallIssue {
     CallableTypeUnresolved {
         callee: ByteSpan,
     },
+    AmbiguousTypeArguments {
+        call: ByteSpan,
+    },
     LambdaParameterTypeMismatch {
         parameter: ByteSpan,
         expected: TypedType,
