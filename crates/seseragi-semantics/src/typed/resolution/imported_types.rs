@@ -9,6 +9,9 @@ pub(super) struct ImportedTypeContext {
     // Keep the checked intrinsic owner where localizing to the unqualified Unit
     // spelling would reinterpret it as the caller's source nominal.
     canonical_unit: bool,
+    // Likewise keep the Prelude Never owner when the caller has its own
+    // type spelled Never.
+    canonical_never: bool,
     names: BTreeMap<(String, String), String>,
     canonical_names: BTreeMap<String, String>,
     owners: BTreeMap<(String, String), SymbolId>,
@@ -102,6 +105,7 @@ impl ImportedTypeContext {
                 ) && symbol.spelling == "Unit"
                     && symbol.canonical.as_deref() != Some("std/prelude::Unit")
             }),
+            canonical_never: super::never_is_shadowed(resolved),
             names,
             canonical_names,
             owners,
@@ -181,6 +185,13 @@ impl ImportedTypeContext {
                         && !self.owners.contains_key(&(module.to_owned(), name.clone())) =>
                     {
                         super::canonical_unit_value_type().type_ref
+                    }
+                    None if name == "Never"
+                        && arguments.is_empty()
+                        && self.canonical_never
+                        && !self.owners.contains_key(&(module.to_owned(), name.clone())) =>
+                    {
+                        super::canonical_never_type()
                     }
                     None => TypedType::Named {
                         name: localized_name,

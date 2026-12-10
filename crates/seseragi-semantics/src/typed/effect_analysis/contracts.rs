@@ -282,11 +282,7 @@ fn collect_explicit_failures(expression: &TypedExpr, failures: &mut Vec<Explicit
 
 fn is_standard_never(value: &SemanticValueType) -> bool {
     matches!(value.key, SemanticTypeKey::Other)
-        && matches!(
-            &value.type_ref,
-            TypedType::Named { name, arguments }
-                if name == "Never" && arguments.is_empty()
-        )
+        && crate::typed::type_ref::is_prelude_never(&value.type_ref)
 }
 
 fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {

@@ -721,7 +721,7 @@ fn semantic_effect_arguments_are_compatible(
     // all other failure types and the success type remain invariant.
     semantic_values_are_compatible(actual_environment, expected_environment)
         && ((matches!(actual_failure.key, SemanticTypeKey::Other)
-            && matches!(&actual_failure.type_ref, TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty()))
+            && crate::typed::type_ref::is_prelude_never(&actual_failure.type_ref))
             || semantic_values_have_same_identity(expected_failure, actual_failure))
         && semantic_values_have_same_identity(expected_success, actual_success)
 }
@@ -909,7 +909,7 @@ fn structural_effect_arguments_are_compatible(
         return type_arguments_are_compatible(expected, actual);
     };
     structural_types_are_compatible(actual_environment, expected_environment)
-        && (matches!(actual_failure, TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty())
+        && (crate::typed::type_ref::is_prelude_never(actual_failure)
             || structural_types_have_same_identity(expected_failure, actual_failure))
         && structural_types_have_same_identity(expected_success, actual_success)
 }

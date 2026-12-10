@@ -143,7 +143,7 @@ fn type_effect_expression_analysis(
                     closed: true,
                     fields: Vec::new(),
                 },
-                named_type("Never"),
+                resolution.prelude_never(),
                 crate::TypedType::Hole,
             ],
         });

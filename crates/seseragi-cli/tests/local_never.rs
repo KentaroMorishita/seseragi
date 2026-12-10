@@ -1,0 +1,122 @@
+//! A module may declare its own type spelled `Never`. The Prelude `Never`
+//! that std signatures, generic call defaults and inferred Effect contracts
+//! supply must stay the Prelude type there, and the module's own `Never`
+//! must stay an ordinary failure type.
+
+use std::{fs, path::Path, process::Command};
+
+#[path = "support/generic_impl_process.rs"]
+mod process;
+use process::{bounded, runtime, successful};
+
+fn run_both(source: &str, stdout: &str, directory: &Path) {
+    let input = directory.join("main.ssrg");
+    fs::write(&input, source).unwrap();
+    let native = directory.join("native");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "build-native"])
+            .arg(&input)
+            .args(["--entry", "main", "--profile", "development", "--out-dir"])
+            .arg(&native),
+        directory,
+    ));
+    let native_output = bounded(
+        Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)))
+            .current_dir(directory)
+            .env("PATH", ""),
+        directory,
+    );
+    assert_eq!(native_output.status.code(), Some(0), "{native_output:?}");
+    assert_eq!(String::from_utf8_lossy(&native_output.stdout), stdout);
+
+    let ts = directory.join("ts");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(&input)
+            .args(["--target", "process", "--source-map", "omit", "--out-dir"])
+            .arg(&ts),
+        directory,
+    ));
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(ts.join("artifact-manifest.json")).unwrap()).unwrap();
+    let output = bounded(
+        Command::new(runtime("bun", directory))
+            .arg(ts.join(manifest["entry"].as_str().unwrap()))
+            .current_dir(directory)
+            .env("PATH", ""),
+        directory,
+    );
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), stdout);
+}
+
+#[test]
+fn a_local_never_type_leaves_the_prelude_never_failure_alone() {
+    let scratch = tempfile::tempdir().unwrap();
+    run_both(
+        r#"import * as effects from "std/effect"
+
+type Never deriving Show = | Fake
+
+let imported = effects.succeed 1
+
+fn ready<R, E> value: Int -> Effect<R, E, Int> = pure value
+
+effect fn three -> Int = do {
+  pure 3
+}
+
+effect fn boom -> Int fails Never = effects.fail Fake
+
+pub effect fn main = do {
+  a <- imported
+  println (show a)
+  b <- ready 2
+  println (show b)
+  c <- three ()
+  println (show c)
+  d <- effects.attempt (boom ())
+  println (show d)
+}
+"#,
+        "1\n2\n3\nLeft Fake\n",
+        scratch.path(),
+    );
+}
+
+#[test]
+fn a_local_never_failure_still_conflicts_with_another_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let input = scratch.path().join("main.ssrg");
+    fs::write(
+        &input,
+        r#"import * as effects from "std/effect"
+
+type Never = | Fake
+
+effect fn boom -> Int fails Never = effects.fail Fake
+
+pub effect fn main = do {
+  v <- boom ()
+  println (show v)
+}
+"#,
+    )
+    .unwrap();
+    let output = bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(&input)
+            .args(["--target", "process", "--out-dir"])
+            .arg(scratch.path().join("ts")),
+        scratch.path(),
+    );
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("Effect compact failure conflict"),
+        "{stderr}"
+    );
+}

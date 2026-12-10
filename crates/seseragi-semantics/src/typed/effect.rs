@@ -3,7 +3,7 @@ use seseragi_syntax::{SurfaceRequirement, TypeRef};
 
 use super::type_ref::{
     application_argument_type_from_expr, effect_from_value_type, effect_success_type_from_expr,
-    inferred_type_from_expr,
+    inferred_type_from_expr, is_prelude_never,
 };
 use super::TypedResolution;
 
@@ -37,7 +37,7 @@ fn explicit_effect(
         environment: explicit_environment(requirements, resolution),
         failure: failure
             .map(|type_ref| resolution.semantic_value_from_type_ref(type_ref).type_ref)
-            .unwrap_or_else(|| named_type("Never")),
+            .unwrap_or_else(|| resolution.prelude_never()),
         success,
     }
 }
@@ -185,7 +185,7 @@ fn push_requirement_unique(fields: &mut Vec<TypedRecordField>, candidate: TypedR
 }
 
 fn widen_failure_from_never(current: &mut TypedType, candidate: TypedType) {
-    if named_type_is(current, "Never") {
+    if is_prelude_never(current) {
         *current = candidate;
     }
 }
@@ -204,10 +204,6 @@ fn named_type(name: &str) -> TypedType {
     }
 }
 
-fn named_type_is(type_ref: &TypedType, expected_name: &str) -> bool {
-    matches!(type_ref, TypedType::Named { name, .. } if name == expected_name)
-}
-
 /// Join lazy Effect branch contracts without inventing a union failure type.
 /// Ordinary values retain the existing exact branch-type contract.
 pub(super) fn join_branch_types(left: &TypedType, right: &TypedType) -> Option<TypedType> {
@@ -217,9 +213,9 @@ pub(super) fn join_branch_types(left: &TypedType, right: &TypedType) -> Option<T
     let left_effect = effect_from_value_type(left)?;
     let right_effect = effect_from_value_type(right)?;
     let join_channel = |left: &TypedType, right: &TypedType| {
-        if left == right || named_type_is(right, "Never") {
+        if left == right || is_prelude_never(right) {
             Some(left.clone())
-        } else if named_type_is(left, "Never") {
+        } else if is_prelude_never(left) {
             Some(right.clone())
         } else {
             None

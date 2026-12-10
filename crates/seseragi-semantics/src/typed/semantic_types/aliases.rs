@@ -215,7 +215,7 @@ impl AliasCatalog {
                     .as_deref()
                     == Some("std/prelude::Task")
                 {
-                    return task_type(arguments);
+                    return task_type(arguments, resolved);
                 }
                 if let Some(target) = target {
                     if let Some(definition) = self.definitions.get(&target) {
@@ -607,7 +607,7 @@ pub(crate) fn fill_constructor_holes(
     applied
 }
 
-fn task_type(mut arguments: Vec<TypedType>) -> TypedType {
+fn task_type(mut arguments: Vec<TypedType>, resolved: &ResolvedModule) -> TypedType {
     if arguments.len() != 1 {
         return TypedType::Hole;
     }
@@ -618,10 +618,7 @@ fn task_type(mut arguments: Vec<TypedType>) -> TypedType {
                 closed: true,
                 fields: Vec::new(),
             },
-            TypedType::Named {
-                name: "Never".to_owned(),
-                arguments: Vec::new(),
-            },
+            crate::typed::resolution::prelude_never_type(resolved),
             arguments.remove(0),
         ],
     }

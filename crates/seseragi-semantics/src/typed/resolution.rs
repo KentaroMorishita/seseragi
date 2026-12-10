@@ -33,6 +33,7 @@ pub(crate) struct TypedResolution<'a> {
     semantic_values: BTreeMap<SymbolId, SemanticTypeKey>,
     semantic_types: SemanticTypeCatalog,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
+    prelude_never: TypedType,
 }
 
 impl<'a> TypedResolution<'a> {
@@ -42,6 +43,11 @@ impl<'a> TypedResolution<'a> {
 
     pub(super) fn implicit_unit_value(&self) -> SemanticValueType {
         implicit_unit_value_type(self.resolved)
+    }
+
+    /// The Prelude `Never` in this module's encoding.
+    pub(crate) fn prelude_never(&self) -> TypedType {
+        self.prelude_never.clone()
     }
 
     pub(crate) fn new(resolved: &'a ResolvedModule) -> Self {
@@ -68,6 +74,7 @@ impl<'a> TypedResolution<'a> {
             semantic_values,
             semantic_types,
             binding_facts: std::cell::RefCell::new(None),
+            prelude_never: prelude_never_type(resolved),
         };
         resolution.infer_compact_effect_callables();
         resolution.infer_top_level_pattern_bindings();
@@ -1416,6 +1423,39 @@ fn implicit_unit_value_type(resolved: &ResolvedModule) -> SemanticValueType {
     }
 }
 
+/// A module can declare or import its own type spelled `Never`. There the
+/// bare spelling names that type, so the Prelude `Never` that standard
+/// signatures and compiler defaults supply must keep its canonical owner.
+pub(crate) fn never_is_shadowed(resolved: &ResolvedModule) -> bool {
+    resolved.symbols.iter().any(|symbol| {
+        symbol.spelling == "Never"
+            && matches!(symbol.kind, SymbolKind::Type | SymbolKind::TypeParameter)
+            && symbol.canonical.as_deref() != Some("std/prelude::Never")
+    }) || resolved.imports.iter().any(|import| {
+        import.in_scope
+            && import.local_name == "Never"
+            && import.export.namespace == "type"
+            && import.export.symbol != "std/prelude::Never"
+    })
+}
+
+pub(crate) fn canonical_never_type() -> TypedType {
+    TypedType::ExternalNamed {
+        name: "Never".to_owned(),
+        canonical: "std/prelude::Never".to_owned(),
+        arguments: Vec::new(),
+    }
+}
+
+/// The Prelude `Never` in the given module's own encoding.
+pub(crate) fn prelude_never_type(resolved: &ResolvedModule) -> TypedType {
+    if never_is_shadowed(resolved) {
+        canonical_never_type()
+    } else {
+        named_type("Never")
+    }
+}
+
 pub(super) fn canonical_unit_value_type() -> SemanticValueType {
     SemanticValueType {
         type_ref: TypedType::ExternalNamed {
@@ -1449,10 +1489,7 @@ fn explicit_effect_value_type(
                 fields,
             },
             failure.map_or_else(
-                || TypedType::Named {
-                    name: "Never".to_owned(),
-                    arguments: Vec::new(),
-                },
+                || prelude_never_type(resolved),
                 |failure| semantic_typed_type_from_type_ref(failure, resolved, semantic_types),
             ),
             semantic_typed_type_from_type_ref(return_type, resolved, semantic_types),
