@@ -214,7 +214,7 @@ pub(super) fn explicit_failure_mismatch(
 ) -> Option<EffectFunctionIssue> {
     let declared = declared_failure
         .map(|failure| resolution.semantic_value_from_type_ref(failure))
-        .unwrap_or_else(|| resolution.semantic_value_from_typed_type(&named("Never")));
+        .unwrap_or_else(|| resolution.semantic_value_from_typed_type(&resolution.prelude_never()));
     let mut failures = Vec::new();
     collect_explicit_failures(body, &mut failures);
     failures.retain(|failure| {
@@ -282,11 +282,7 @@ fn collect_explicit_failures(expression: &TypedExpr, failures: &mut Vec<Explicit
 
 fn is_standard_never(value: &SemanticValueType) -> bool {
     matches!(value.key, SemanticTypeKey::Other)
-        && matches!(
-            &value.type_ref,
-            TypedType::Named { name, arguments }
-                if name == "Never" && arguments.is_empty()
-        )
+        && crate::typed::type_ref::is_prelude_never(&value.type_ref)
 }
 
 fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {

@@ -622,6 +622,10 @@ impl<'a> PureExpressionContext<'a> {
         .map(|(element, _)| element)
     }
 
+    pub(super) fn prelude_never(&self) -> TypedType {
+        self.resolution.prelude_never()
+    }
+
     pub(super) fn evidence_type(&self, value: &SemanticValueType) -> TypedType {
         super::call_evidence::preserve_evidence_identity(
             &super::functions::evidence_type(value),

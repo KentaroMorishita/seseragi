@@ -479,6 +479,8 @@ fn standard_show_dictionary(type_ref: &TypedType) -> Option<DisplayDictionary> {
             arguments,
             ..
         } if arguments.is_empty() => match canonical.as_str() {
+            // A module that shadows `Never` keeps the Prelude one canonical.
+            "std/prelude::Never" => Some(dictionary("neverShow")),
             "std/prelude::ConsoleError" => Some(dictionary("consoleErrorShow")),
             "std/prelude::StdinError" => Some(dictionary("stdinErrorShow")),
             "std/prelude::Js.Error" => Some(dictionary("jsErrorShow")),

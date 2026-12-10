@@ -4,20 +4,24 @@ use super::super::type_ref::{
     application_argument_type_from_expr, effect_from_value_type, inferred_type_from_expr,
 };
 
+/// `prelude_never` is the module's spelling of the Prelude `Never`, which the
+/// operation's own failure and success types use.
 pub(super) fn operation_effect(
     operation: KnownEffectOperation,
     arguments: &[TypedExpr],
+    prelude_never: &TypedType,
 ) -> TypedEffect {
     match operation.surface_name {
         "mapError" => map_error_effect(arguments),
         "fromEither" => from_either_effect(arguments),
-        _ => standard_operation_effect(operation, arguments),
+        _ => standard_operation_effect(operation, arguments, prelude_never),
     }
 }
 
 fn standard_operation_effect(
     operation: KnownEffectOperation,
     arguments: &[TypedExpr],
+    prelude_never: &TypedType,
 ) -> TypedEffect {
     let standard_provider = matches!(
         operation.surface_name,
@@ -30,6 +34,8 @@ fn standard_operation_effect(
                 canonical: format!("std/prelude::{name}"),
                 arguments: vec![],
             }
+        } else if name == "Never" {
+            prelude_never.clone()
         } else {
             named_type(name)
         }
@@ -45,6 +51,9 @@ fn standard_operation_effect(
             .first()
             .map(inferred_type_from_expr)
             .unwrap_or_else(unit_type),
+        _ if operation.success_type == "Never" && operation.success_type_arguments.is_empty() => {
+            prelude_never.clone()
+        }
         _ => operation_success_type(operation),
     };
     TypedEffect {
