@@ -3453,6 +3453,22 @@
     {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "SignalStart",
+      "typeConstructorCanonical": "std/stream::SignalStart",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stream::SignalStart>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "SignalStart",
+      "typeConstructorCanonical": "std/stream::SignalStart",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/stream::SignalStart>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "QueueCreateError",
       "typeConstructorCanonical": "std/queue::QueueCreateError",
       "typeConstructorArity": 0,
@@ -6643,10 +6659,10 @@
       {
         "trait": "Eq",
         "head": "SignalStart",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Eq<std/stream::SignalStart>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -8591,10 +8607,10 @@
       {
         "trait": "Show",
         "head": "SignalStart",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Show<std/stream::SignalStart>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",

@@ -210,6 +210,9 @@ fn signal_subscribe(source: V, observer: V, context: &mut NativeContext) -> V {
         ("source", source),
         ("observer", observer),
         ("environment", context.environment.clone()),
+        // The epoch of the last commit the subscriber has already seen. A
+        // publication still notifying when it subscribes skips it.
+        ("since", V::Int(SIGNAL_EPOCH.with(Cell::get))),
     ]));
     let V::Reference(handle) = &subscription else {
         unreachable!()
@@ -303,7 +306,8 @@ fn signal_commit(changes: V, context: &mut NativeContext) -> NativeOutcome {
 }
 
 struct SignalPublication {
-    sources: std::collections::VecDeque<V>,
+    // Each source with the epoch of the commit that changed it.
+    sources: std::collections::VecDeque<(V, i64)>,
     notifications: std::collections::VecDeque<V>,
     current: Option<V>,
     first_error: Option<NativeExit>,
@@ -346,10 +350,12 @@ impl SignalPublication {
                     Err(error) => NativeState::Return(Err(error)),
                 };
             }
-            if let Some(source) = self.sources.pop_front() {
+            if let Some((source, epoch)) = self.sources.pop_front() {
                 let value = signal_current(&source);
                 for subscriber in signal_subscribers() {
-                    if signal_field(&subscriber, "source").node_id() == source.node_id() {
+                    if signal_field(&subscriber, "source").node_id() == source.node_id()
+                        && signal_int(&subscriber, "since") < epoch
+                    {
                         self.notifications
                             .push_back(V::Tuple(Shared::new(vec![subscriber, value.clone()])));
                     }
@@ -363,7 +369,11 @@ impl SignalPublication {
                 return NativeState::Return(self.first_error.map_or(Ok(V::Unit), Err));
             };
             match catch_native(|| signal_commit(changes, context)) {
-                Ok(V::Array(sources)) => self.sources.extend(sources.get().iter().cloned()),
+                Ok(V::Array(sources)) => {
+                    let epoch = SIGNAL_EPOCH.with(Cell::get);
+                    self.sources
+                        .extend(sources.get().iter().map(|source| (source.clone(), epoch)))
+                }
                 Err(error) => {
                     if self.first_error.is_none() {
                         self.first_error = Some(error);
@@ -391,7 +401,14 @@ fn signal_transaction(
             let previous_mask = std::mem::replace(&mut context.masked, true);
             SIGNAL_PUBLICATION.with(|active| active.set(true));
             SignalPublication {
-                sources: sources.get().iter().cloned().collect(),
+                sources: {
+                    let epoch = SIGNAL_EPOCH.with(Cell::get);
+                    sources
+                        .get()
+                        .iter()
+                        .map(|source| (source.clone(), epoch))
+                        .collect()
+                },
                 notifications: std::collections::VecDeque::new(),
                 current: None,
                 first_error: None,
@@ -601,6 +618,47 @@ mod signal_tests {
         assert_eq!(calls.read_reference().render(), "4");
         assert_eq!(signal_current(&sum).render(), "14");
         drop((source, left, right, sum, calls, log, context));
+        clean();
+    }
+
+    // The observer of `first` subscribes to `second` while the transaction
+    // that set both still notifies. The new subscription starts from 1, so
+    // the pending notification of 1 must not reach it.
+    #[test]
+    fn a_subscription_made_during_a_publication_skips_that_commit() {
+        enable_cycle_collection();
+        let first = make(0);
+        let second = make(0);
+        let log = V::reference(changes(vec![]));
+        let unit = || V::leaf(vec![], |_, _| Ok(V::Unit));
+        let late = V::fun(vec![second.clone(), log.clone()], |c, value| {
+            if matches!(value, V::Int(1)) {
+                then(
+                    subscribe(observer(c[1].clone()), c[0].clone()),
+                    V::leaf(vec![], |_, _| Ok(V::Unit)),
+                )
+            } else {
+                V::leaf(vec![], |_, _| Ok(V::Unit))
+            }
+        });
+        let ignore = V::fun(vec![], |_, _| V::leaf(vec![], |_, _| Ok(V::Unit)));
+        let plan = then(
+            subscribe(late, first.clone()),
+            then(
+                subscribe(ignore, second.clone()),
+                then(
+                    transaction(vec![
+                        set(V::Int(1), first.clone()),
+                        set(V::Int(1), second.clone()),
+                    ]),
+                    then(transaction(vec![set(V::Int(2), second.clone())]), unit()),
+                ),
+            ),
+        );
+        let mut context = NativeContext::default();
+        assert!(matches!(context.root(plan), Ok(V::Unit)));
+        assert_eq!(log.read_reference().render(), "[1, 2]");
+        drop((first, second, log, context));
         clean();
     }
 

@@ -237,6 +237,16 @@ fn stream_buffers_drop_or_fail_when_full_on_native_bun_and_node() {
     );
 }
 #[test]
+fn signal_streams_buffer_drop_or_set_signals_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-signal.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-signal.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
 fn stream_zip_merge_and_buffer_release_sources_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/stream-combinators.ssrg"),
@@ -304,6 +314,7 @@ fn fiber_generated_typescript_is_strict_in_both_profiles() {
         "queue-semaphore",
         "stream-combinators",
         "stream-buffer-overflow",
+        "stream-signal",
         "../rust-backend-regressions/concurrency-saved-functions",
         "../rust-backend-regressions/stream-saved-functions",
     ] {

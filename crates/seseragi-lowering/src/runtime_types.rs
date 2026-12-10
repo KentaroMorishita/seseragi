@@ -1220,6 +1220,12 @@ const RUNTIME_TYPE_IMPORTS: &[RuntimeTypeImport] = &[
         export_name: "BufferOverflowError",
     },
     RuntimeTypeImport {
+        canonical: "std/stream::SignalStart",
+        runtime_feature: "stream.signal.start-type",
+        module: "@seseragi/runtime/stream",
+        export_name: "SignalStart",
+    },
+    RuntimeTypeImport {
         canonical: "std/deferred::Deferred",
         runtime_feature: "effect.deferred.type",
         module: "@seseragi/runtime/deferred",
