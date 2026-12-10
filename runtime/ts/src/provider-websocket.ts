@@ -20,8 +20,11 @@ import {
   type WebSocketConnection,
   type WebSocketConnectOptions,
   type WebSocketError,
+  type WebSocketErrorTag,
   type WebSocketEvent,
   type WebSocketMessage,
+  type WebSocketProviderFailure,
+  webSocketErrorFrom,
   webSocketFailure,
 } from "./websocket"
 
@@ -135,7 +138,7 @@ function connectionFor(
           return (await source.pull(context)) as IteratorResult<WebSocketEvent>
         } catch (cause) {
           if (!isWebSocketError(cause)) throw cause
-          return await fail(cause)(undefined, context)
+          return await fail(webSocketErrorFrom(cause))(undefined, context)
         }
       },
       close: source.close,
@@ -292,32 +295,32 @@ function validateEvent(value: unknown, allowClose = true): WebSocketEvent {
   throw new TypeError("WebSocket event is invalid")
 }
 
-function validateError(value: unknown): WebSocketError {
+function validateError(value: unknown): WebSocketProviderFailure {
   if (
     typeof value !== "object" ||
     value === null ||
-    !isWebSocketErrorTag((value as WebSocketError).tag) ||
-    typeof (value as WebSocketError).message !== "string"
+    !isWebSocketErrorTag((value as WebSocketProviderFailure).tag) ||
+    typeof (value as WebSocketProviderFailure).message !== "string"
   ) {
     throw new TypeError("WebSocket failure is invalid")
   }
   return Object.freeze({
-    tag: (value as WebSocketError).tag,
-    message: (value as WebSocketError).message,
+    tag: (value as WebSocketProviderFailure).tag,
+    message: (value as WebSocketProviderFailure).message,
   })
 }
 
-function isWebSocketError(value: unknown): value is WebSocketError {
+function isWebSocketError(value: unknown): value is WebSocketProviderFailure {
   return (
     typeof value === "object" &&
     value !== null &&
     !(value instanceof Error) &&
-    isWebSocketErrorTag((value as WebSocketError).tag) &&
-    typeof (value as WebSocketError).message === "string"
+    isWebSocketErrorTag((value as WebSocketProviderFailure).tag) &&
+    typeof (value as WebSocketProviderFailure).message === "string"
   )
 }
 
-function isWebSocketErrorTag(value: unknown): value is WebSocketError["tag"] {
+function isWebSocketErrorTag(value: unknown): value is WebSocketErrorTag {
   return (
     value === "InvalidWebSocketUrl" ||
     value === "WebSocketConnectionFailed" ||

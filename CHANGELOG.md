@@ -6,6 +6,16 @@
 
 - A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'` (#1626). The struct literal carries the imported type's identity, as the annotation does.
 
+## [0.62.153] - 2026-12-11
+
+### Added
+
+- `std/websocket` now exports the constructors of `WebSocketError`, as spec 10.15 describes, on TS and native (#1660): `InvalidWebSocketUrl`, `WebSocketConnectionFailed`, `WebSocketProtocolMismatch`, `WebSocketSendFailed`, `WebSocketBufferOverflow` and `WebSocketClosed`. Each holds the message as a `String`. A program can `match` on a WebSocket failure to tell the cases apart, and can build one itself. `websocket.errorMessage` still returns the message.
+
+### Changed
+
+- In the TS runtime, a `WebSocketError` value now has the `{ tag, value }` shape of other standard data types. Its message is in `value` instead of `message`.
+
 ## [0.62.152] - 2026-12-11
 
 ### Fixed
