@@ -1068,6 +1068,84 @@ fn native_stream_throttle_message(state: V, message: V) -> V {
     )
 }
 
+// `fromSignalBuffered`, `fromSignalDropping` and `fromSignalLatest`. Opening
+// the stream subscribes to the Signal; `subscribe` passes the current value
+// first and registers the observer in the same step. The observer puts each
+// value in a Queue. Mode 0 waits for space, so the transaction that set the
+// value waits too; modes 1 and 2 drop the oldest or the new value, as
+// `bufferDropping` does. `ChangesOnly` skips the first value. Closing the
+// stream unsubscribes and closes the Queue, which lets a waiting observer go
+// on.
+fn native_stream_from_signal(start: &V, mode: i64, capacity: V, signal: V) -> V {
+    let changes_only = V::Bool(start.tagged("std/stream::ChangesOnly"));
+    V::fun(
+        vec![changes_only, V::Int(mode), capacity, signal],
+        |c, _| {
+            let queue = if matches!(c[1], V::Int(0)) {
+                native_operation("std/queue::bounded", vec![c[2].clone()])
+            } else {
+                native_operation("std/queue::unbounded", vec![V::Unit])
+            };
+            V::bind(
+                queue,
+                V::fun(c.to_vec(), |c, queue| {
+                    let skip = stream_cell(c[0].clone());
+                    let observer = V::fun(
+                        vec![queue.clone(), skip, c[1].clone(), c[2].clone()],
+                        |c, value| {
+                            if c[1].read_reference().boolean() {
+                                c[1].write_reference(V::Bool(false));
+                                return branch_succeed(V::Unit);
+                            }
+                            let offer = if matches!(c[2], V::Int(0)) {
+                                // A closed Queue refuses the value; the stream
+                                // has ended, so it is dropped.
+                                V::effect(
+                                    Instruction::Attempt,
+                                    vec![native_operation(
+                                        "std/queue::offer",
+                                        vec![value, c[0].clone()],
+                                    )],
+                                )
+                            } else {
+                                V::effect(
+                                    Instruction::Concurrent(ConcurrentOperation::QueueOfferBounded),
+                                    vec![value, c[0].clone(), c[2].clone(), c[3].clone()],
+                                )
+                            };
+                            branch_then(offer, branch_succeed(V::Unit))
+                        },
+                    );
+                    V::bind(
+                        native_signal_operation(
+                            "std/signal::subscribe",
+                            vec![observer, c[3].clone()],
+                        ),
+                        V::fun(vec![queue], |c, subscription| {
+                            let pull = V::fun(vec![c[0].clone()], |c, _| {
+                                V::bind(
+                                    native_operation("std/queue::take", vec![c[0].clone()]),
+                                    V::fun(vec![], |_, value| stream_pure(stream_item(value))),
+                                )
+                            });
+                            let close = V::fun(vec![c[0].clone(), subscription], |c, _| {
+                                branch_then(
+                                    native_signal_operation(
+                                        "std/signal::unsubscribe",
+                                        vec![c[1].clone()],
+                                    ),
+                                    native_operation("std/queue::close", vec![c[0].clone()]),
+                                )
+                            });
+                            stream_pure(stream_cursor(pull, close))
+                        }),
+                    )
+                }),
+            )
+        },
+    )
+}
+
 #[cfg(test)]
 mod stream_branch_tests {
     use super::*;

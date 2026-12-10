@@ -1,0 +1,11 @@
+latest: [0, 3]
+drop oldest: [0, 2, 3]
+drop latest: [0, 1, 2]
+buffered: [0, 1, 2, 3, 4]
+changes only: [5]
+runIntoSignal: [0, 1, 2, 3]
+failed boom, kept 7
+EmitCurrent
+ChangesOnly
+True
+False

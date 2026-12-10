@@ -744,6 +744,7 @@
     {"id":"effect.semaphore.create-error.eq","kind":"runtime-binding","typescript":"Eq<SemaphoreCreateError> dictionary","boundary":"derived structural Eq<SemaphoreCreateError>","instanceIdentity":"Eq<std/semaphore::SemaphoreCreateError>","import":{"module":"@seseragi/runtime/equality","export":"semaphoreCreateErrorEq"}},
     {"id":"stream.buffer.drop-strategy.eq","kind":"runtime-binding","typescript":"Eq<DropStrategy> dictionary","boundary":"derived structural Eq<DropStrategy>","instanceIdentity":"Eq<std/stream::DropStrategy>","import":{"module":"@seseragi/runtime/equality","export":"dropStrategyEq"}},
     {"id":"stream.buffer.overflow-error.eq","kind":"runtime-binding","typescript":"Eq<BufferOverflowError> dictionary","boundary":"derived structural Eq<BufferOverflowError>","instanceIdentity":"Eq<std/stream::BufferOverflowError>","import":{"module":"@seseragi/runtime/equality","export":"bufferOverflowErrorEq"}},
+    {"id":"stream.signal.start.eq","kind":"runtime-binding","typescript":"Eq<SignalStart> dictionary","boundary":"derived structural Eq<SignalStart>","instanceIdentity":"Eq<std/stream::SignalStart>","import":{"module":"@seseragi/runtime/equality","export":"signalStartEq"}},
     {"id":"stream.buffer.capacity-error.eq","kind":"runtime-binding","typescript":"Eq<BufferCapacityError> dictionary","boundary":"derived structural Eq<BufferCapacityError>","instanceIdentity":"Eq<std/stream::BufferCapacityError>","import":{"module":"@seseragi/runtime/equality","export":"bufferCapacityErrorEq"}},
     {"id":"stdin.config-error.eq","kind":"runtime-binding","typescript":"Eq<StdinConfigError> dictionary","boundary":"derived structural Eq<StdinConfigError>","instanceIdentity":"Eq<std/stdin::StdinConfigError>","import":{"module":"@seseragi/runtime/equality","export":"stdinConfigErrorEq"}},
     {"id":"effect.stdin.error.eq","kind":"runtime-binding","typescript":"Eq<StdinError> dictionary","boundary":"derived structural Eq<StdinError>","instanceIdentity":"Eq<std/prelude::StdinError>","import":{"module":"@seseragi/runtime/equality","export":"stdinErrorEq"}},
@@ -5846,6 +5847,18 @@
       "import": null
     },
     {
+      "id": "stream.signal.start-type",
+      "kind": "value-representation",
+      "typescript": "type SignalStart",
+      "boundary": "tagged choice of whether a Signal stream starts with the current value",
+      "typeIdentity": "std/stream::SignalStart",
+      "typeImport": {
+        "module": "@seseragi/runtime/stream",
+        "export": "SignalStart"
+      },
+      "import": null
+    },
+    {
       "id": "stream.buffer.drop-oldest",
       "kind": "runtime-binding",
       "typescript": "readonly tagged value",
@@ -5866,6 +5879,26 @@
       }
     },
     {
+      "id": "stream.signal.emit-current",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical EmitCurrent start value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "EmitCurrent"
+      }
+    },
+    {
+      "id": "stream.signal.changes-only",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical ChangesOnly start value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "ChangesOnly"
+      }
+    },
+    {
       "id": "stream.buffer.overflow",
       "kind": "runtime-helper",
       "typescript": "function",
@@ -5883,6 +5916,46 @@
       "import": {
         "module": "@seseragi/runtime/stream",
         "export": "bufferDropping"
+      }
+    },
+    {
+      "id": "stream.signal.buffered",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Signal subscription whose observer waits while the buffer is full",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "fromSignalBuffered"
+      }
+    },
+    {
+      "id": "stream.signal.dropping",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Signal subscription whose full buffer drops by strategy",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "fromSignalDropping"
+      }
+    },
+    {
+      "id": "stream.signal.latest",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Signal subscription that keeps only the newest unconsumed value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "fromSignalLatest"
+      }
+    },
+    {
+      "id": "stream.signal.run-into",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "terminal that sets each value on a MutableSignal in its own transaction",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "runIntoSignal"
       }
     },
     {
@@ -6661,6 +6734,16 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "bufferOverflowErrorShow"
+      }
+    },
+    {
+      "id": "stream.signal.start.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<SignalStart>",
+      "boundary": "canonical SignalStart rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "signalStartShow"
       }
     },
     {

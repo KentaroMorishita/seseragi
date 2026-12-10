@@ -452,6 +452,26 @@ pub fn native_stream_operation(name: &'static str, arguments: Vec<V>) -> V {
             };
             native_stream_buffer_bounded(mode, capacity.payload(), source.clone())
         }
+        ("std/stream::fromSignalBuffered", [start, capacity, signal]) => {
+            native_stream_from_signal(start, 0, capacity.payload(), signal.clone())
+        }
+        ("std/stream::fromSignalDropping", [start, strategy, capacity, signal]) => {
+            let mode = if strategy.tagged("std/stream::DropOldest") {
+                1
+            } else {
+                2
+            };
+            native_stream_from_signal(start, mode, capacity.payload(), signal.clone())
+        }
+        ("std/stream::fromSignalLatest", [start, signal]) => {
+            native_stream_from_signal(start, 1, V::Int(1), signal.clone())
+        }
+        ("std/stream::runIntoSignal", [target, source]) => {
+            let set = V::fun(vec![target.clone()], |c, value| {
+                native_signal_operation("std/signal::set", vec![value, c[0].clone()])
+            });
+            stream_terminal(2, source.clone(), V::Unit, set)
+        }
         ("std/stream::debounce" | "std/stream::throttleFirst", [duration, source])
             if native_duration_nanoseconds(duration) == Ok(0) =>
         {

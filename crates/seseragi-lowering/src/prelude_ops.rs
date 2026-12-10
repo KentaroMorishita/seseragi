@@ -1650,6 +1650,14 @@ const RUNTIME_PRELUDE_DICTIONARIES: &[RuntimePreludeDictionary] = &[
         source_map_name: "bufferOverflowErrorEq",
     },
     RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/stream::SignalStart>",
+        runtime_feature: "stream.signal.start.eq",
+        local_name: "_ssrg_signalStartEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "signalStartEq",
+        source_map_name: "signalStartEq",
+    },
+    RuntimePreludeDictionary {
         semantic_identity: "Eq<std/stdin::StdinConfigError>",
         runtime_feature: "stdin.config-error.eq",
         local_name: "_ssrg_stdinConfigErrorEq",
