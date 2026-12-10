@@ -73,6 +73,7 @@ const RELATED_TYPES: &[&str] = &[
     "std/stream::DropStrategy",
     "std/stream::BufferOverflowError",
     "std/stream::SignalStart",
+    "std/websocket::WebSocketError",
 ];
 // The std/regex records share the standard error evidence checks; their
 // dictionaries come from native_regex_record_dictionary.

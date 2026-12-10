@@ -891,6 +891,48 @@ const OPERATIONS: &[RuntimeProviderServiceOperation] = &[
         "closeWasClean"
     ),
     operation!(
+        "std/websocket::InvalidWebSocketUrl",
+        "websocket.error.invalid-url",
+        "_ssrg_websocket_InvalidWebSocketUrl",
+        "@seseragi/runtime/websocket",
+        "InvalidWebSocketUrl"
+    ),
+    operation!(
+        "std/websocket::WebSocketConnectionFailed",
+        "websocket.error.connection-failed",
+        "_ssrg_websocket_WebSocketConnectionFailed",
+        "@seseragi/runtime/websocket",
+        "WebSocketConnectionFailed"
+    ),
+    operation!(
+        "std/websocket::WebSocketProtocolMismatch",
+        "websocket.error.protocol-mismatch",
+        "_ssrg_websocket_WebSocketProtocolMismatch",
+        "@seseragi/runtime/websocket",
+        "WebSocketProtocolMismatch"
+    ),
+    operation!(
+        "std/websocket::WebSocketSendFailed",
+        "websocket.error.send-failed",
+        "_ssrg_websocket_WebSocketSendFailed",
+        "@seseragi/runtime/websocket",
+        "WebSocketSendFailed"
+    ),
+    operation!(
+        "std/websocket::WebSocketBufferOverflow",
+        "websocket.error.buffer-overflow",
+        "_ssrg_websocket_WebSocketBufferOverflow",
+        "@seseragi/runtime/websocket",
+        "WebSocketBufferOverflow"
+    ),
+    operation!(
+        "std/websocket::WebSocketClosed",
+        "websocket.error.closed",
+        "_ssrg_websocket_WebSocketClosed",
+        "@seseragi/runtime/websocket",
+        "WebSocketClosed"
+    ),
+    operation!(
         "std/websocket::errorMessage",
         "websocket.error-message",
         "_ssrg_websocket_errorMessage",

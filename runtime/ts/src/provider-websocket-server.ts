@@ -15,7 +15,8 @@ import { createProviderWebSocketConnection } from "./provider-websocket"
 import { type ServiceResult, serviceSuccess } from "./service"
 import {
   type ProviderWebSocketServerOptions,
-  type WebSocketError,
+  type WebSocketErrorTag,
+  type WebSocketProviderFailure,
   type WebSocketServer,
   type WebSocketServerHandle,
   webSocketFailure,
@@ -213,22 +214,22 @@ async function closeResult(
   return serviceSuccess(undefined)
 }
 
-function validateError(value: unknown): WebSocketError {
+function validateError(value: unknown): WebSocketProviderFailure {
   if (
     typeof value !== "object" ||
     value === null ||
-    !isWebSocketErrorTag((value as WebSocketError).tag) ||
-    typeof (value as WebSocketError).message !== "string"
+    !isWebSocketErrorTag((value as WebSocketProviderFailure).tag) ||
+    typeof (value as WebSocketProviderFailure).message !== "string"
   ) {
     throw new TypeError("WebSocket failure is invalid")
   }
   return Object.freeze({
-    tag: (value as WebSocketError).tag,
-    message: (value as WebSocketError).message,
+    tag: (value as WebSocketProviderFailure).tag,
+    message: (value as WebSocketProviderFailure).message,
   })
 }
 
-function isWebSocketErrorTag(value: unknown): value is WebSocketError["tag"] {
+function isWebSocketErrorTag(value: unknown): value is WebSocketErrorTag {
   return (
     value === "InvalidWebSocketUrl" ||
     value === "WebSocketConnectionFailed" ||
