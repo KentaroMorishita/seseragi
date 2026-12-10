@@ -731,11 +731,50 @@ fn semantic_effect_arguments_are_compatible(
     // Effects that need fewer services can run in a host that supplies the
     // wider expected environment. Only Never can widen the failure type;
     // all other failure types and the success type remain invariant.
-    semantic_values_are_compatible(actual_environment, expected_environment)
+    environment_widens(actual_environment, expected_environment)
         && ((matches!(actual_failure.key, SemanticTypeKey::Other)
             && crate::typed::type_ref::is_prelude_never(&actual_failure.type_ref))
             || semantic_values_have_same_identity(expected_failure, actual_failure))
         && semantic_values_have_same_identity(expected_success, actual_success)
+}
+
+/// Spec 5.5: an Effect that needs the services of `needed` runs where
+/// `supplied` provides each of them. `supplied` may be a restricted merge such
+/// as `R & { clock: Clock }`, whose operands together supply the services.
+fn environment_widens(needed: &SemanticValueType, supplied: &SemanticValueType) -> bool {
+    if semantic_values_are_compatible(needed, supplied) {
+        return true;
+    }
+    if matches!(&needed.type_ref, TypedType::Record { fields, .. } if fields.is_empty()) {
+        return true;
+    }
+    let SemanticTypeKey::RequirementMerge(operands) = &supplied.key else {
+        // A merge written in a signature may keep only its structural form.
+        return matches!(supplied.type_ref, TypedType::RequirementMerge { .. })
+            && structural_environment_widens(&needed.type_ref, &supplied.type_ref);
+    };
+    if let SemanticTypeKey::RequirementMerge(needed_operands) = &needed.key {
+        return needed_operands
+            .iter()
+            .all(|operand| environment_widens(operand, supplied));
+    }
+    operands
+        .iter()
+        .any(|operand| environment_widens(needed, operand))
+        || matches!(&needed.type_ref, TypedType::Record { fields, .. } if fields.iter().all(|field| {
+            !field.optional
+                && operands.iter().any(|operand| {
+                    matches!(&operand.type_ref, TypedType::Record { fields: supplied, .. }
+                        if supplied.iter().any(|candidate| {
+                            candidate.name == field.name
+                                && !candidate.optional
+                                && structural_types_have_same_identity(
+                                    &candidate.type_ref,
+                                    &field.type_ref,
+                                )
+                        }))
+                })
+        }))
 }
 
 fn record_is_compatible(
@@ -920,10 +959,48 @@ fn structural_effect_arguments_are_compatible(
     else {
         return type_arguments_are_compatible(expected, actual);
     };
-    structural_types_are_compatible(actual_environment, expected_environment)
+    structural_environment_widens(actual_environment, expected_environment)
         && (crate::typed::type_ref::is_prelude_never(actual_failure)
             || structural_types_have_same_identity(expected_failure, actual_failure))
         && structural_types_have_same_identity(expected_success, actual_success)
+}
+
+/// The structural form of [`environment_widens`].
+fn structural_environment_widens(needed: &TypedType, supplied: &TypedType) -> bool {
+    if structural_types_are_compatible(needed, supplied) {
+        return true;
+    }
+    if matches!(needed, TypedType::Record { fields, .. } if fields.is_empty()) {
+        return true;
+    }
+    let TypedType::RequirementMerge { operands } = supplied else {
+        return false;
+    };
+    if let TypedType::RequirementMerge {
+        operands: needed_operands,
+    } = needed
+    {
+        return needed_operands
+            .iter()
+            .all(|operand| structural_environment_widens(operand, supplied));
+    }
+    operands
+        .iter()
+        .any(|operand| structural_environment_widens(needed, operand))
+        || matches!(needed, TypedType::Record { fields, .. } if fields.iter().all(|field| {
+            !field.optional
+                && operands.iter().any(|operand| {
+                    matches!(operand, TypedType::Record { fields: supplied, .. }
+                        if supplied.iter().any(|candidate| {
+                            candidate.name == field.name
+                                && !candidate.optional
+                                && structural_types_have_same_identity(
+                                    &candidate.type_ref,
+                                    &field.type_ref,
+                                )
+                        }))
+                })
+        }))
 }
 
 #[derive(Clone, Debug)]

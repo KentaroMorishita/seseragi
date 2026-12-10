@@ -15,58 +15,41 @@ pub(super) fn type_monad_do(
     origin: ByteSpan,
     base_context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    let Some(expected) = base_context.expected().cloned() else {
-        return invalid_monad_do(
-            origin,
-            MonadDoIssue::ResultTypeNotMonadic {
-                expression: origin,
-                actual: TypedType::Hole,
-            },
-        );
-    };
-    let Some((written, _)) = monad_parts(&expected.type_ref) else {
-        return invalid_monad_do(
-            origin,
-            MonadDoIssue::ResultTypeNotMonadic {
-                expression: origin,
-                actual: expected.type_ref,
-            },
-        );
-    };
-    // `MaybeT<Effect<R, E, _>, A>` names the monad `MaybeT<Effect<R, E>>`;
-    // later stages see the one partly applied spelling.
-    let constructor = partial(&written);
-    let constraint = TypedConstraint {
-        name: "Monad".to_owned(),
-        arguments: vec![constructor.clone()],
-    };
-    let identity = base_context.trait_identity("Monad");
-    let evidence = identity
-        .as_ref()
-        .and_then(|identity| {
-            base_context
-                .select_call_evidence(&[constraint.clone()], &[Some(identity.clone())])
-                .ok()
-        })
-        .and_then(|mut evidence| (evidence.len() == 1).then(|| evidence.remove(0)));
-    let Some(evidence) = evidence else {
-        return invalid_do(
-            origin,
-            PureCallIssue::MissingInstance {
-                callee: origin,
-                constraint,
-            },
-        );
-    };
+    // Spec 4.13: the expected type, the first bind, or the final expression
+    // fixes the monad `M`.
+    let expected = base_context
+        .expected()
+        .cloned()
+        .filter(|expected| expected.type_ref != TypedType::Hole);
+    let mut monad = None;
+    if let Some(expected) = &expected {
+        let Some((written, _)) = monad_parts(&expected.type_ref) else {
+            return invalid_monad_do(
+                origin,
+                MonadDoIssue::ResultTypeNotMonadic {
+                    expression: origin,
+                    actual: expected.type_ref.clone(),
+                },
+            );
+        };
+        // `MaybeT<Effect<R, E, _>, A>` names the monad `MaybeT<Effect<R, E>>`;
+        // later stages see the one partly applied spelling.
+        match DoMonad::select(partial(&written), origin, base_context) {
+            Ok(selected) => monad = Some(selected),
+            Err(invalid) => return invalid,
+        }
+    }
 
     let mut locals = BTreeMap::new();
     let mut inferred_callables = BTreeMap::new();
     let mut statements = Vec::new();
-    let mut merged =
-        SurfaceExpressionAnalysis::valid_with_semantic_type(hole(origin), expected.key.clone());
-    // Intermediate actions share the constructor, but infer their own payload.
-    let intermediate_expected = base_context
-        .semantic_value_from_typed_type(&apply_constructor(&constructor, TypedType::Hole));
+    let mut merged = SurfaceExpressionAnalysis::valid_with_semantic_type(
+        hole(origin),
+        expected
+            .as_ref()
+            .map(|expected| expected.key.clone())
+            .unwrap_or(SemanticTypeKey::Invalid),
+    );
 
     for item in items {
         let context = base_context
@@ -74,17 +57,24 @@ pub(super) fn type_monad_do(
             .with_inferred_callables(inferred_callables.clone())
             .with_expected(match item {
                 SurfaceDoItem::Let { .. } => None,
-                _ => Some(intermediate_expected.clone()),
+                // Intermediate actions share the constructor, but infer their
+                // own payload.
+                _ => monad.as_ref().map(|monad| monad.intermediate.clone()),
             });
         match item {
             SurfaceDoItem::Expression { value, .. } => {
                 let analysis = type_surface_expression(value, &context);
-                if let Some(issue) = monad_type_issue(
-                    value.span(),
-                    &constructor,
-                    &inferred_type_from_expr(&analysis.value),
-                    &context,
-                ) {
+                let actual = inferred_type_from_expr(&analysis.value);
+                if monad.is_none() {
+                    match DoMonad::infer(&actual, value.span(), base_context) {
+                        Ok(selected) => monad = Some(selected),
+                        Err(invalid) => return invalid,
+                    }
+                }
+                let monad = monad.as_ref().expect("the do monad was selected");
+                if let Some(issue) =
+                    monad_type_issue(value.span(), &monad.constructor, &actual, &context)
+                {
                     merged.monad_do_issue = merged.monad_do_issue.take().or(Some(issue));
                 }
                 statements.push(TypedMonadDoStatement::Expression {
@@ -99,11 +89,22 @@ pub(super) fn type_monad_do(
             } => {
                 let analysis = type_surface_expression(value, &context);
                 let actual = inferred_type_from_expr(&analysis.value);
-                let payload = monad_payload(&constructor, &actual, &context);
+                if monad.is_none() {
+                    match DoMonad::infer(&actual, value.span(), base_context) {
+                        Ok(selected) => monad = Some(selected),
+                        Err(invalid) => return invalid,
+                    }
+                }
+                let constructor = &monad
+                    .as_ref()
+                    .expect("the do monad was selected")
+                    .constructor;
+                let payload = monad_payload(constructor, &actual, &context);
                 if payload.is_none() {
-                    merged.monad_do_issue = merged.monad_do_issue.take().or_else(|| {
-                        monad_type_issue(value.span(), &constructor, &actual, &context)
-                    });
+                    merged.monad_do_issue = merged
+                        .monad_do_issue
+                        .take()
+                        .or_else(|| monad_type_issue(value.span(), constructor, &actual, &context));
                 }
                 if let Some(type_ref) = payload {
                     let pattern_input = base_context.semantic_value_from_typed_type(&type_ref);
@@ -191,24 +192,113 @@ pub(super) fn type_monad_do(
     let result_context = base_context
         .with_locals(locals)
         .with_inferred_callables(inferred_callables)
-        .with_expected(Some(expected.clone()));
+        .with_expected(
+            expected
+                .clone()
+                .or_else(|| monad.as_ref().map(|monad| monad.intermediate.clone())),
+        );
     let result_analysis = type_surface_expression(result, &result_context);
     let result_type = inferred_type_from_expr(&result_analysis.value);
+    if monad.is_none() {
+        match DoMonad::infer(&result_type, result.span(), base_context) {
+            Ok(selected) => monad = Some(selected),
+            Err(invalid) => return invalid,
+        }
+    }
+    let DoMonad {
+        constructor,
+        evidence,
+        ..
+    } = monad.expect("the do monad was selected");
     if let Some(issue) =
         monad_type_issue(result.span(), &constructor, &result_type, &result_context)
     {
         merged.monad_do_issue = merged.monad_do_issue.take().or(Some(issue));
     }
+    let (type_ref, key) = match expected {
+        Some(expected) => (expected.type_ref, expected.key),
+        None => (result_type, result_analysis.semantic_type.clone()),
+    };
     let result_value = result_analysis.value.clone();
     merged.merge_issues_from(result_analysis);
+    merged.semantic_type = key;
     merged.value = TypedExpr::MonadDo {
         statements,
         result: Box::new(result_value),
         evidence,
-        type_ref: expected.type_ref,
+        type_ref,
         origin,
     };
     merged
+}
+
+/// The monad a do block runs in, with its `Monad` evidence.
+struct DoMonad {
+    constructor: TypedType,
+    evidence: crate::TypedCallEvidence,
+    intermediate: super::SemanticValueType,
+}
+
+impl DoMonad {
+    /// Selects the monad from the type of the first action or of the final
+    /// expression when the do block has no expected type.
+    fn infer(
+        actual: &TypedType,
+        origin: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> Result<Self, SurfaceExpressionAnalysis> {
+        // An Effect or Stream do block joins the services and failures of
+        // all its actions, which one action cannot fix; the Effect body
+        // checker types those blocks.
+        let Some((constructor, _)) =
+            monad_parts(actual).filter(|(constructor, _)| !widens(&partial(constructor)))
+        else {
+            return Err(invalid_monad_do(
+                origin,
+                MonadDoIssue::ResultTypeNotMonadic {
+                    expression: origin,
+                    actual: actual.clone(),
+                },
+            ));
+        };
+        Self::select(partial(&constructor), origin, context)
+    }
+
+    fn select(
+        constructor: TypedType,
+        origin: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> Result<Self, SurfaceExpressionAnalysis> {
+        let constraint = TypedConstraint {
+            name: "Monad".to_owned(),
+            arguments: vec![constructor.clone()],
+        };
+        let identity = context.trait_identity("Monad");
+        let evidence = identity
+            .as_ref()
+            .and_then(|identity| {
+                context
+                    .select_call_evidence(&[constraint.clone()], &[Some(identity.clone())])
+                    .ok()
+            })
+            .and_then(|mut evidence| (evidence.len() == 1).then(|| evidence.remove(0)));
+        let Some(evidence) = evidence else {
+            return Err(invalid_do(
+                origin,
+                PureCallIssue::MissingInstance {
+                    callee: origin,
+                    constraint,
+                },
+            ));
+        };
+        let intermediate = context
+            .semantic_value_from_typed_type(&apply_constructor(&constructor, TypedType::Hole));
+        Ok(Self {
+            constructor,
+            evidence,
+            intermediate,
+        })
+    }
 }
 
 fn monad_type_issue(

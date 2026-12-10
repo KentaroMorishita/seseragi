@@ -1017,6 +1017,9 @@ fn collect_callables(
                     console::callable(canonical).expect("standard Console declaration"),
                 );
             }
+            Some(canonical @ ("std/prelude::succeed" | "std/prelude::fail")) => {
+                callables.insert(symbol.id, standard_effect_constructor_callable(canonical));
+            }
             Some("std/prelude::reduce") => {
                 callables.insert(symbol.id, standard_reduce_callable());
             }
@@ -1923,6 +1926,37 @@ fn standard_predicate_aggregate_callable(name: &str) -> TopLevelPureFunction {
         ],
         semantic_parameters: vec![SemanticTypeKey::Other; 2],
         result: boolean,
+        semantic_result: SemanticTypeKey::Other,
+    }
+}
+
+/// Spec 9.8: `succeed<R, E, A>: A -> Effect<R, E, A>` and
+/// `fail<R, E, A>: E -> Effect<R, E, A>`. The expected type fixes `R` and the
+/// unused side; without one, generic defaults make them `{}` and `Never`.
+fn standard_effect_constructor_callable(canonical: &str) -> TopLevelPureFunction {
+    let parameter = if canonical == "std/prelude::fail" {
+        named_type("E")
+    } else {
+        named_type("A")
+    };
+    let result = named_type_with(
+        "Effect",
+        vec![named_type("R"), named_type("E"), named_type("A")],
+    );
+    TopLevelPureFunction {
+        symbol: canonical.to_owned(),
+        trait_identity: None,
+        trait_method: None,
+        type_parameters: vec![
+            seseragi_syntax::TypeParameter::value("R"),
+            seseragi_syntax::TypeParameter::value("E"),
+            seseragi_syntax::TypeParameter::value("A"),
+        ],
+        constraints: Vec::new(),
+        constraint_identities: Vec::new(),
+        parameters: vec![parameter],
+        semantic_parameters: vec![SemanticTypeKey::Other],
+        result,
         semantic_result: SemanticTypeKey::Other,
     }
 }
