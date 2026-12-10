@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createEffectExecution, unit } from "../src/effect"
-import { make, read, set, subscribe } from "../src/signal"
+import { make, planSet, read, set, subscribe, transaction } from "../src/signal"
 import * as streams from "../src/stream"
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -93,5 +93,42 @@ test("a change committed while the stream opens is not lost", async () => {
   const cursor = await opening
   await setting
   expect(await cursor.next()).toEqual({ done: false, value: 1 })
+  await cursor.close()
+})
+
+test("a stream opened while a publication notifies skips changes it already holds", async () => {
+  const first = await make(0)({})
+  const second = await make(0)({})
+  let reached!: () => void
+  const reaching = new Promise<void>((resolve) => {
+    reached = resolve
+  })
+  let resume!: () => void
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  await subscribe(
+    (value: number) => async () => {
+      if (value === 1) {
+        reached()
+        await paused
+      }
+      return unit
+    },
+    first
+  )({})
+  await subscribe((_: number) => async () => unit, second)({})
+  const publishing = Promise.resolve(
+    transaction([planSet(1, first), planSet(1, second)])({})
+  )
+  // The observer of `first` waits, so `second` has not been notified yet.
+  await reaching
+  const cursor = await open(
+    streams.fromSignalBuffered(streams.ChangesOnly, capacity(4), second)
+  )
+  resume()
+  await publishing
+  await set(2, second)({})
+  expect(await cursor.next()).toEqual({ done: false, value: 2 })
   await cursor.close()
 })

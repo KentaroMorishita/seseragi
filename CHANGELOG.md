@@ -11,7 +11,12 @@
   - `fromSignalLatest start signal` keeps only the newest value that the consumer has not pulled yet.
   - `runIntoSignal target stream` sets each value on the `MutableSignal` in a transaction of its own and returns when the stream ends. If the stream fails, the target keeps the last value set.
   - Each stream subscribes when it opens and unsubscribes when it closes. A `MutableSignal` can be passed where a `Signal` is expected.
+  - When a terminal such as `runForEach` or `runCollect` fails or is cancelled, it closes the stream before waiting for the Fibers it started, so a transaction waiting for a full buffer ends too.
 - `std/effect` now exports `forEach`, the same function as the prelude's, as spec 10.11 lists.
+
+### Fixed
+
+- A Signal subscription made while a transaction is still notifying other observers no longer receives that transaction's change later, on TS and native. The value it started from already includes the change, so the observer used to see it twice.
 
 ## [0.62.148] - 2026-12-10
 

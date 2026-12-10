@@ -27,6 +27,9 @@ type Subscriber = {
   readonly context: EffectContext
   readonly observer: (value: unknown) => Effect<unknown, never, Unit>
   readonly source: SignalState
+  // The epoch of the last commit the subscriber has already seen. A
+  // publication still notifying when it subscribes skips it.
+  readonly since: number
 }
 
 export type Signal<Value> = {
@@ -299,7 +302,7 @@ function publish(changed: ReadonlySet<SignalState>): Promise<Unit> | undefined {
   publicationActive = true
   publicationSequence += 1
   activePublicationId = publicationSequence
-  return notifySubscribers(signals)
+  return notifySubscribers(signals, signalEpoch)
 }
 
 /** @internal Used only to correlate opt-in runtime instrumentation. */
@@ -327,13 +330,14 @@ function signalWasAffected(
 }
 
 async function notifySubscribers(
-  signals: readonly SignalState[]
+  signals: readonly SignalState[],
+  epoch: number
 ): Promise<Unit> {
   let firstDefect: unknown
   for (const source of signals) {
     const value = source.current()
     for (const subscriber of [...source.subscribers]) {
-      if (!subscriber.active) {
+      if (!subscriber.active || subscriber.since >= epoch) {
         continue
       }
       try {
@@ -630,6 +634,7 @@ function register<Environment, Value>(
     context,
     observer: observer as (value: unknown) => Effect<unknown, never, Unit>,
     source: state,
+    since: signalEpoch,
   }
   state.subscribers.add(subscriber)
   subscribedSignals.add(state)

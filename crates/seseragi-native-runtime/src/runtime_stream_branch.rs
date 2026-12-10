@@ -1077,9 +1077,9 @@ fn native_stream_throttle_message(state: V, message: V) -> V {
 // stream unsubscribes and closes the Queue, which lets a waiting observer go
 // on.
 fn native_stream_from_signal(start: &V, mode: i64, capacity: V, signal: V) -> V {
-    let changes_only = V::Bool(start.tagged("std/stream::ChangesOnly"));
+    let emit_current = V::Bool(start.tagged("std/stream::EmitCurrent"));
     V::fun(
-        vec![changes_only, V::Int(mode), capacity, signal],
+        vec![emit_current, V::Int(mode), capacity, signal],
         |c, _| {
             let queue = if matches!(c[1], V::Int(0)) {
                 native_operation("std/queue::bounded", vec![c[2].clone()])
@@ -1089,15 +1089,10 @@ fn native_stream_from_signal(start: &V, mode: i64, capacity: V, signal: V) -> V 
             V::bind(
                 queue,
                 V::fun(c.to_vec(), |c, queue| {
-                    let skip = stream_cell(c[0].clone());
                     let observer = V::fun(
-                        vec![queue.clone(), skip, c[1].clone(), c[2].clone()],
+                        vec![queue.clone(), c[1].clone(), c[2].clone()],
                         |c, value| {
-                            if c[1].read_reference().boolean() {
-                                c[1].write_reference(V::Bool(false));
-                                return branch_succeed(V::Unit);
-                            }
-                            let offer = if matches!(c[2], V::Int(0)) {
+                            let offer = if matches!(c[1], V::Int(0)) {
                                 // A closed Queue refuses the value; the stream
                                 // has ended, so it is dropped.
                                 V::effect(
@@ -1110,17 +1105,28 @@ fn native_stream_from_signal(start: &V, mode: i64, capacity: V, signal: V) -> V 
                             } else {
                                 V::effect(
                                     Instruction::Concurrent(ConcurrentOperation::QueueOfferBounded),
-                                    vec![value, c[0].clone(), c[2].clone(), c[3].clone()],
+                                    vec![value, c[0].clone(), c[1].clone(), c[2].clone()],
                                 )
                             };
                             branch_then(offer, branch_succeed(V::Unit))
                         },
                     );
+                    // Reads the current value and registers the observer in
+                    // one step, with no Fiber switch between them, so no
+                    // change is lost or seen twice. The Queue is new and
+                    // empty, so the current value fits without waiting.
+                    let open = V::leaf(
+                        vec![queue.clone(), observer, c[3].clone(), c[0].clone()],
+                        |c, context| {
+                            if c[3].boolean() {
+                                let current = signal_current(&c[2]);
+                                c[0].queue().buffer.borrow_mut().push_back(current);
+                            }
+                            Ok(signal_subscribe(c[2].clone(), c[1].clone(), context))
+                        },
+                    );
                     V::bind(
-                        native_signal_operation(
-                            "std/signal::subscribe",
-                            vec![observer, c[3].clone()],
-                        ),
+                        open,
                         V::fun(vec![queue], |c, subscription| {
                             let pull = V::fun(vec![c[0].clone()], |c, _| {
                                 V::bind(
