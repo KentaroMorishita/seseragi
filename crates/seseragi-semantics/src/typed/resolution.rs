@@ -1966,26 +1966,17 @@ fn standard_combinator_callable(name: &str) -> Option<TopLevelPureFunction> {
         },
     };
     let [a, b, c] = ["A", "B", "C"].map(scheme_value);
-    let (type_parameters, parameters, result): (&[&str], Vec<SemanticValueType>, _) = match name
-    {
+    let (type_parameters, parameters, result): (&[&str], Vec<SemanticValueType>, _) = match name {
         "identity" => (&["A"], vec![a.clone()], a),
         "const" => (&["A", "B"], vec![a.clone(), b], a),
         "compose" => (
             &["A", "B", "C"],
-            vec![
-                function(b.clone(), c.clone()),
-                function(a.clone(), b),
-                a,
-            ],
+            vec![function(b.clone(), c.clone()), function(a.clone(), b), a],
             c,
         ),
         "flip" => (
             &["A", "B", "C"],
-            vec![
-                function(a.clone(), function(b.clone(), c.clone())),
-                b,
-                a,
-            ],
+            vec![function(a.clone(), function(b.clone(), c.clone())), b, a],
             c,
         ),
         _ => return None,

@@ -99,7 +99,12 @@ pub(super) fn lower_combinator(
     let mut statements = Vec::new();
     for index in 0..supplied {
         let value = arguments.next().expect("supplied argument");
-        statements.push(binding(&names[index], &parameter_types[index], value, origin));
+        statements.push(binding(
+            &names[index],
+            &parameter_types[index],
+            value,
+            origin,
+        ));
     }
     let extra = arguments.collect::<Vec<_>>();
 

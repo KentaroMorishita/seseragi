@@ -3,9 +3,7 @@ use super::*;
 /// The standard `Eq`, `Ord` and `Hash` instances of `Byte` and `Bytes`
 /// (spec 10.8): content equality, unsigned lexicographic order and a
 /// content hash. Returns the value type, trait identity and method name.
-pub(super) fn bytes_trait(
-    identity: &str,
-) -> Option<(&'static str, &'static str, &'static str)> {
+pub(super) fn bytes_trait(identity: &str) -> Option<(&'static str, &'static str, &'static str)> {
     Some(match identity {
         "std/byte::Eq" => ("std/bytes::Byte", "std/prelude::Eq", "eq"),
         "std/byte::Ord" => ("std/bytes::Byte", "std/prelude::Ord", "compare"),

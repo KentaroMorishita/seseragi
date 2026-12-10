@@ -473,15 +473,16 @@ fn lower_call(source: &str, expr: TypedExpr) -> Lowered<CoreExpr> {
         .map(lower_typed_type)
         .collect();
     if combinator::combinator_arity(&callee).is_some() && trait_dispatch.is_none() {
-        let full_type = argument_types
-            .iter()
-            .rev()
-            .fold(lower_typed_type(type_ref), |result, parameter| {
-                CoreType::Function {
-                    parameter: Box::new(parameter.clone()),
-                    result: Box::new(result),
-                }
-            });
+        let full_type =
+            argument_types
+                .iter()
+                .rev()
+                .fold(lower_typed_type(type_ref), |result, parameter| {
+                    CoreType::Function {
+                        parameter: Box::new(parameter.clone()),
+                        result: Box::new(result),
+                    }
+                });
         return combinator::lower_combinator(
             &callee,
             lower_exprs(source, arguments)?,

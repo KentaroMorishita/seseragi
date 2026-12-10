@@ -57,7 +57,9 @@ fn function_combinators_type_check_without_an_import() {
     );
     assert_eq!(compile(&source), Ok(()));
     let wrong = format!("fn f -> String = identity 1\n{MAIN}");
-    assert!(matches!(compile(&wrong), Err(errors) if errors.iter().all(|(code, _)| code == "SES-T0101")));
+    assert!(
+        matches!(compile(&wrong), Err(errors) if errors.iter().all(|(code, _)| code == "SES-T0101"))
+    );
 }
 
 #[test]
@@ -66,13 +68,10 @@ fn function_combinators_lower_to_core_without_a_runtime_call() {
         "fn a -> Int = compose (\\x -> x * 2) identity 5\n\
          fn b -> Int -> Int = flip const 1\n{MAIN}"
     );
-    let core = seseragi_driver::compile_core_module(CompileInput::new(
-        "main.ssrg",
-        "main.ssrg",
-        &source,
-    ))
-    .unwrap_or_else(|error| panic!("{error:?}"))
-    .core_ir;
+    let core =
+        seseragi_driver::compile_core_module(CompileInput::new("main.ssrg", "main.ssrg", &source))
+            .unwrap_or_else(|error| panic!("{error:?}"))
+            .core_ir;
     let json = serde_json::to_string(&core).unwrap();
     for name in ["identity", "const", "compose", "flip"] {
         assert!(
