@@ -238,6 +238,29 @@ fn specialize(
 }
 
 fn signatures(value: &SemanticValueType, context: &PureExpressionContext<'_>) -> Vec<Signature> {
+    if let Some((owner, arguments)) = context.semantic_types().closed_adt(&value.key) {
+        return context
+            .semantic_types()
+            .adt(owner)
+            .map(|adt| {
+                adt.variants
+                    .iter()
+                    .map(|variant| Signature {
+                        constructor: Constructor::Adt(variant.constructor),
+                        fields: variant
+                            .payload
+                            .iter()
+                            .map(|payload| {
+                                context
+                                    .semantic_types()
+                                    .instantiate_payload(owner, arguments, payload)
+                            })
+                            .collect(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
     match &value.key {
         SemanticTypeKey::NamedGeneric { name, arguments }
             if (name == "Array" || name == "List") && arguments.len() == 1 =>
@@ -253,29 +276,6 @@ fn signatures(value: &SemanticValueType, context: &PureExpressionContext<'_>) ->
                     fields: vec![arguments[0].clone(), value.clone()],
                 },
             ];
-        }
-        SemanticTypeKey::Adt { owner, arguments } => {
-            return context
-                .semantic_types()
-                .adt(*owner)
-                .map(|adt| {
-                    adt.variants
-                        .iter()
-                        .map(|variant| Signature {
-                            constructor: Constructor::Adt(variant.constructor),
-                            fields: variant
-                                .payload
-                                .iter()
-                                .map(|payload| {
-                                    context
-                                        .semantic_types()
-                                        .instantiate_payload(*owner, arguments, payload)
-                                })
-                                .collect(),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
         }
         SemanticTypeKey::Struct { owner, arguments } => {
             let fields = context
