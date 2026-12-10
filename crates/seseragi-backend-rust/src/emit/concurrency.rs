@@ -299,7 +299,7 @@ impl Backend<'_> {
                     .ok_or("Rust backend: missing concurrent argument type")?,
             );
         }
-        let actual = arrow(&input, result);
+        let actual = self.ground_unconstrained(&arrow(&input, result), scope);
         // Check kinds before canonical erasure, including every applied slot.
         if self.declared_method_type_kind(&actual, scope) != Some(0) {
             return Err("Rust backend: unproven concurrent argument/result kinds".into());
