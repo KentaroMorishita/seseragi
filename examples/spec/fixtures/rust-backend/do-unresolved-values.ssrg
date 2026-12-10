@@ -1,7 +1,8 @@
 // A do statement whose value nothing uses can keep a type that nothing
-// fixes, such as the Maybe<A> of `_ <- Nothing`. It still short-circuits on
-// both targets. A local let of such a value, like `let none = Nothing`, can
-// be used at more than one type.
+// fixes, such as the Maybe<A> of `_ <- Nothing` or the Right side of
+// `_ <- Left "stop"`. It still short-circuits on both targets, and the TS
+// output passes the strict type check. A local let of such a value, like
+// `let none = Nothing`, can be used at more than one type.
 fn skipMaybe -> Maybe<Int> = do {
   _ <- Nothing
   Just 1
@@ -20,6 +21,28 @@ fn statement -> Maybe<Int> = do {
 fn reached -> Maybe<Int> = do {
   _ <- Just "ignored"
   Just 2
+}
+
+fn skipEither -> Either<String, Int> = do {
+  _ <- Left "stopped"
+  Right 1
+}
+
+fn eitherStatement -> Either<String, Int> = do {
+  Left "early"
+  Right 2
+}
+
+fn eitherAfterRight -> Either<String, Int> = do {
+  x <- Right 5
+  _ <- Left "late"
+  Right (x + 1)
+}
+
+fn eitherReached -> Either<String, Int> = do {
+  x <- Right 5
+  y <- Right 2
+  Right (x * y)
 }
 
 fn skipArray -> Array<Int> = do {
@@ -47,6 +70,10 @@ pub effect fn main = do {
   println $ show (unusedName ())
   println $ show (statement ())
   println $ show (reached ())
+  println $ show (skipEither ())
+  println $ show (eitherStatement ())
+  println $ show (eitherAfterRight ())
+  println $ show (eitherReached ())
   println $ show (skipArray ())
   println $ show (localNone ())
 }
