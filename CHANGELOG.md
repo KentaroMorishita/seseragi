@@ -9,6 +9,7 @@
   - `todo : forall A. String -> A` fits any expected type, so the rest of the module still type-checks, and every reference to it stops the build with `SES-T0001`.
   - The types `Random`, `Entropy`, `Signal` and `MutableSignal` can be written without importing `std/random`, `std/entropy` or `std/signal`.
 - `Byte` and `Bytes` now have the `Eq`, `Ord` and `Hash` instances of spec 10.8, on TS and native (#1666). `==`, `<`, `compare`, `Set` and `Map` keys and `where Ord<A>` constraints accept them; they used to fail with `SES-T0201`. Equality and order follow the content, with unsigned bytes compared from the first byte, so a shorter prefix comes first. `hash` of a `Byte` is its value, and `hash` of a `Bytes` is the same 32-bit FNV-1a value on both targets.
+
 ## [0.62.146] - 2026-12-10
 
 ### Fixed
