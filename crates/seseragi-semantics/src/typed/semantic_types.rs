@@ -1451,6 +1451,28 @@ impl SemanticTypeCatalog {
         self.adts.get(&owner)
     }
 
+    /// The closed ADT a value of this type belongs to, with its arguments.
+    /// A type that names an imported ADT by its canonical identity, such as
+    /// the Prelude's `StdinError` whose constructors `std/stdin` exports,
+    /// belongs to the same ADT as those constructors.
+    pub(crate) fn closed_adt<'key>(
+        &self,
+        key: &'key SemanticTypeKey,
+    ) -> Option<(SymbolId, &'key [SemanticValueType])> {
+        match key {
+            SemanticTypeKey::Adt { owner, arguments } => Some((*owner, arguments.as_slice())),
+            SemanticTypeKey::ExternalNominal {
+                canonical,
+                arguments,
+            } => self
+                .adts
+                .iter()
+                .find(|(_, adt)| adt.external_canonical.as_deref() == Some(canonical.as_str()))
+                .map(|(owner, _)| (*owner, arguments.as_slice())),
+            _ => None,
+        }
+    }
+
     pub(crate) fn struct_type(&self, owner: SymbolId) -> Option<&SemanticStruct> {
         self.structs.get(&owner)
     }
