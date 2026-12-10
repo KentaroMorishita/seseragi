@@ -55,7 +55,16 @@ pub fn render_terminal_diagnostics(artifact: &DiagnosticArtifact, source: &str) 
         for note in diagnostic.notes() {
             rendered.push_str(&format!("  = note: {note}\n"));
         }
-        for related in &diagnostic.related {
+        for (index, related) in diagnostic.related.iter().enumerate() {
+            if related.source.is_none() && index > 0 {
+                // The first entry labels the primary span above. Later entries
+                // in the same document point at other places in this source.
+                let location = lines.locate(related.primary.start.min(source.len()));
+                rendered.push_str(&format!(
+                    "  = related: {}:{}:{}: {}\n",
+                    artifact.source, location.line, location.column, related.message,
+                ));
+            }
             if let Some(related_source) = &related.source {
                 // This renderer only has the primary document's text. Retain
                 // an external byte location instead of inventing its line.
@@ -122,5 +131,34 @@ mod tests {
 
         assert!(rendered.contains("= diff: score is missing; expected Int"));
         assert!(rendered.contains("= diff: extra is extra; actual type is Bool"));
+    }
+
+    #[test]
+    fn renders_each_failure_of_a_compact_failure_conflict_at_its_own_line() {
+        let source = concat!(
+            "type E1 = | A1\n",
+            "type E2 = | A2\n",
+            "effect fn f1 -> Unit fails E1 = fail A1\n",
+            "effect fn f2 -> Unit fails E2 = fail A2\n",
+            "effect fn both = do {\n",
+            "  f1 ()\n",
+            "  f2 ()\n",
+            "}\n",
+        );
+        let diagnostics = seseragi_semantics::semantic_diagnostics("app.ssrg", source);
+        let rendered = render_terminal_diagnostics(&diagnostics, source);
+
+        assert!(
+            rendered.contains("app.ssrg:7:3: error[SES-E0001]"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("^^^^^ operation can fail with E2"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("= related: app.ssrg:6:3: operation can fail with E1"),
+            "{rendered}"
+        );
     }
 }

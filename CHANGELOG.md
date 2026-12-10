@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.144] - 2026-12-10
+## [0.62.145] - 2026-12-10
 
 ### Added
 
@@ -9,6 +9,20 @@
   - `throttleFirst duration stream` passes a value on, then drops the values it pulls until `duration` has passed.
   - With a zero duration, both pass every value on in source order.
   - Both add `{ clock: Clock }` to the stream's requirements. Closing the stream, for example through `take`, stops the timer and the source.
+
+## [0.62.144] - 2026-12-10
+
+### Fixed
+
+- Seven checks found while trying the partly covered rows of `examples/spec/COVERAGE.md` now follow the spec (#1666).
+  - Chained comparisons such as `1 < 2 < 3` or `a == b == True` report `SES-P0102` with the headline `Comparison operators cannot be chained` and suggest joining them with `&&`. `1 == 1 == True` used to print `True`, and `1 < 2 < 3` stopped only with a type mismatch.
+  - A `for` body is a block. Two statements on separate lines in it used to be joined into one function application and report the wrong number of arguments. They now report `A { } block ends with one expression`, as a `{ }` block elsewhere does. Two statements in `then { ... }` or `else { ... }` of an effect function now get the same guidance toward `do { ... }`.
+  - The terminal output of `SES-E0001` (`This effect function can fail with more than one error type`) labels the highlighted operation with its own error type, lists the other operation with its line and column, and suggests one error type with `mapError` or `recover`. Its headline used to be `Effect compact failure conflict`, the highlighted operation carried the other operation's error type, and the second location was not shown.
+  - Using a local type alias without its type arguments reports only `SES-T0601`. It used to add a second error that showed an internal type such as `typefn<T0>`.
+  - A newtype that is itself, directly (`newtype Loop = Loop`), through an alias or through another newtype, is rejected with the new code `SES-T0605`, as spec 2.18 requires. Any other type around it, as in `newtype Chain = Maybe<Chain>`, still breaks the cycle.
+  - An `impl` type parameter that does not appear in the impl target, as `B` in `impl<A, B> Box<A>`, is rejected with `SES-T0503`, as spec 2.16 requires.
+  - A struct pattern written through a namespace import, as in `match p { users.Profile { name } -> name }`, resolves to the struct. It used to fail with `SES-N0104`.
+- Spec 12 lists `SES-T0605` in the diagnostic code table.
 
 ## [0.62.143] - 2026-12-10
 

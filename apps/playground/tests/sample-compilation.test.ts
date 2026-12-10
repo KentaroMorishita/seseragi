@@ -90,8 +90,8 @@ describe("canonical sample compiler gate", () => {
     expect(diagnostic?.code).toBe("SES-E0001")
     expect(diagnostic?.messageKey).toBe("effect.compact-failure-conflict")
     expect(diagnostic?.related.map(({ message }) => message)).toEqual([
-      "operation can fail with DomError",
       "operation can fail with DomRuntimeError<Never>",
+      "operation can fail with DomError",
     ])
   })
 
