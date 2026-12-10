@@ -765,7 +765,8 @@ export function debounce<Environment, Failure, Value>(
 
 /*
  * `throttleFirst` passes a value on and then drops the values it pulls
- * until `duration` has passed.
+ * until `duration` has passed. The source is pulled in a branch, so a timer
+ * that fails can end a pull that is still waiting for the source.
  */
 export function throttleFirst<Environment, Failure, Value>(
   duration: Duration,
@@ -775,30 +776,73 @@ export function throttleFirst<Environment, Failure, Value>(
     return source as Stream<Environment & ClockRequirement, Failure, Value>
   }
   return makeStream(async (environment, context) => {
-    const sourceCursor = await source.open(environment, context)
+    const branch = await openBranch(source, environment, context)
+    let running: Promise<IteratorResult<Value>> | undefined
     let window: EffectExecution | undefined
+    let closed = false
+    let timerFailure: { readonly error: unknown } | undefined
+    let reportTimerFailure = (_error: unknown): void => undefined
+    const timerFailed = new Promise<never>((_resolve, reject) => {
+      reportTimerFailure = reject
+    })
+    timerFailed.catch(() => undefined)
+    const pullSource = (): Promise<IteratorResult<Value>> => {
+      if (running === undefined) {
+        running = pullBranch(branch)
+        running.catch(() => undefined)
+      }
+      return running
+    }
+    const openWindow = (): void => {
+      const opened = createEffectExecution(context)
+      window = opened
+      environment.clock.sleep(duration, opened.context).then(
+        () => {
+          if (window === opened) window = undefined
+          void opened.close()
+        },
+        (error: unknown) => {
+          // Closing the stream cancels the timer; that is not a failure.
+          // Any other rejection would keep the window shut for good.
+          if (closed || window !== opened) return
+          timerFailure = { error }
+          reportTimerFailure(error)
+        }
+      )
+    }
     const close = async (): Promise<void> => {
-      await runCleanups([() => window?.cancel(), () => sourceCursor.close()])
+      closed = true
+      await runCleanups([() => window?.cancel(), () => closeBranch(branch)])
     }
     return cursor(async (pull = context) => {
+      let resumed = performance.now()
       while (true) {
-        const result = await sourceCursor.next(pull)
-        if (result.done) return result
-        if (window !== undefined) continue
-        const opened = createEffectExecution(context)
-        window = opened
-        environment.clock.sleep(duration, opened.context).then(
-          () => {
-            if (window === opened) window = undefined
-            void opened.close()
-          },
-          () => undefined
+        if (timerFailure !== undefined) throw timerFailure.error
+        const result = await awaitEffectValue(
+          Promise.race([pullSource(), timerFailed]),
+          pull
         )
-        return result
+        running = undefined
+        if (result.done) return result
+        if (window === undefined) {
+          openWindow()
+          return result
+        }
+        // Values that are already there keep this loop on microtasks. Let
+        // the event loop run now and then, so the timer that reopens the
+        // window, and a cancellation, can come through.
+        if (performance.now() - resumed >= DROP_YIELD_MILLISECONDS) {
+          await yieldNow()(environment, pull)
+          resumed = performance.now()
+        }
       }
     }, close)
   })
 }
+
+// How long `throttleFirst` may keep dropping values without letting the
+// event loop run.
+const DROP_YIELD_MILLISECONDS = 8
 
 export function runCollect<Environment, Failure, Value>(
   source: Stream<Environment, Failure, Value>

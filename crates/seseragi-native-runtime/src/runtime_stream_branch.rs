@@ -836,14 +836,23 @@ fn native_stream_debounce(duration: V, source: V) -> V {
         )
     })
 }
-// Interrupts the timer Fiber in `cell`, if there is one.
+// Interrupts the timer Fiber in `cell`, if there is one, waits for it to
+// end and removes it from the caller's scope. A timer that already ended
+// is only removed. Without the removal, the scope would keep one entry per
+// timer until the stream's consumer finishes.
 fn native_timer_stop(cell: &V) -> V {
     let timer = cell.read_reference();
     cell.write_reference(V::Unit);
     if matches!(timer, V::Unit) {
         branch_succeed(V::Unit)
     } else {
-        native_operation("std/effect::interrupt", vec![timer])
+        branch_then(
+            native_operation("std/effect::interrupt", vec![timer.clone()]),
+            V::effect(
+                Instruction::Concurrent(ConcurrentOperation::Retire),
+                vec![timer],
+            ),
+        )
     }
 }
 fn native_stream_debounce_pull(state: V) -> V {
@@ -906,9 +915,8 @@ fn native_stream_debounce_message(state: V, message: V) -> V {
         let fresh = matches!((message.index(2), current), (V::Int(a), V::Int(b)) if a == b);
         let waiting = state.index(3).read_reference();
         if fresh && !matches!(waiting, V::Unit) {
-            state.index(6).write_reference(V::Unit);
             state.index(3).write_reference(V::Unit);
-            return stream_pure(waiting);
+            return branch_then(native_timer_stop(&state.index(6)), stream_pure(waiting));
         }
         return native_stream_debounce_pull(state);
     }
@@ -930,7 +938,8 @@ fn native_stream_debounce_message(state: V, message: V) -> V {
     branch_then(stop, branch_result(&state.index(0), outcome))
 }
 // `throttleFirst` passes a value on, then drops what it pulls until a timer
-// Fiber reopens the window. State: [cursor, duration, timer, open].
+// Fiber reopens the window. State: [cursor, duration, timer, open]; `timer`
+// is Unit or the latest window's Fiber, which may have ended.
 fn native_stream_throttle_first(duration: V, source: V) -> V {
     V::fun(vec![duration, source], |c, _| {
         V::bind(
@@ -973,21 +982,24 @@ fn native_stream_throttle_pull(state: V) -> V {
                 return native_stream_throttle_pull(state.clone());
             }
             state.index(3).write_reference(V::Bool(false));
-            let reopen = V::leaf(vec![state.index(3), state.index(2)], |c, _| {
+            let reopen = V::leaf(vec![state.index(3)], |c, _| {
                 c[0].write_reference(V::Bool(true));
-                c[1].write_reference(V::Unit);
                 Ok(V::Unit)
             });
             let timer = native_effect_then(
                 native_clock_operation("std/clock::sleep", vec![state.index(1)]),
                 reopen,
             );
-            V::bind(
-                native_operation("std/effect::fork", vec![timer]),
-                V::fun(vec![state.index(2), pulled], |c, fiber| {
-                    c[0].write_reference(fiber);
-                    stream_pure(c[1].clone())
-                }),
+            // The previous window's timer has ended; remove it first.
+            branch_then(
+                native_timer_stop(&state.index(2)),
+                V::bind(
+                    native_operation("std/effect::fork", vec![timer]),
+                    V::fun(vec![state.index(2), pulled], |c, fiber| {
+                        c[0].write_reference(fiber);
+                        stream_pure(c[1].clone())
+                    }),
+                ),
             )
         }),
     )
@@ -1026,6 +1038,54 @@ mod stream_branch_tests {
             ),
             Err(NativeExit::Failure(_)) => panic!("failure"),
         }
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    // Every value that reaches `debounce` restarts its timer. The stopped
+    // timers must leave the consumer's scope, or a long stream keeps one
+    // Fiber and one finalizer per value until it ends.
+    #[test]
+    fn debounce_removes_stopped_timers_from_the_consumer_scope() {
+        enable_cycle_collection();
+        let values: Vec<i64> = (1..=40).collect();
+        let debounced = native_stream_operation(
+            "std/stream::debounce",
+            vec![native_duration(3_600_000_000_000), array(&values)],
+        );
+        let entries = V::reference(V::Int(-1));
+        let plan = V::bind(
+            stream_open(&debounced),
+            V::fun(vec![entries.clone()], |c, cursor| {
+                let count = V::leaf(vec![c[0].clone()], |c, context| {
+                    let count: usize = context
+                        .scopes
+                        .iter()
+                        .map(|scope| scope.children.len() + scope.finalizers.len())
+                        .sum();
+                    c[0].write_reference(V::Int(count as i64));
+                    Ok(V::Unit)
+                });
+                V::bind(
+                    stream_pull(&cursor),
+                    V::fun(vec![cursor, count], |c, pulled| {
+                        branch_then(
+                            c[1].clone(),
+                            branch_then(stream_close(&c[0]), branch_succeed(pulled)),
+                        )
+                    }),
+                )
+            }),
+        );
+        match NativeContext::default().root(plan) {
+            Ok(value) => assert_eq!(value.render(), "std/prelude::Just 40"),
+            _ => panic!("debounce should succeed"),
+        }
+        let V::Int(count) = entries.read_reference() else {
+            unreachable!()
+        };
+        assert!(count < 10, "scope kept {count} entries");
+        drop((debounced, entries));
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
     }

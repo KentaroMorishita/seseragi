@@ -140,3 +140,54 @@ test("a zero duration passes every value on", async () => {
     await cursor.close()
   }
 })
+
+test("a throttleFirst timer that fails reaches the waiting pull", async () => {
+  const failure = new Error("clock failed")
+  let failSleep = (_error: unknown): void => undefined
+  const clock = {
+    sleep: () =>
+      new Promise<undefined>((_resolve, reject) => {
+        failSleep = reject
+      }),
+  }
+  const { source, value, closed } = manualSource()
+  const cursor = await streams
+    .throttleFirst(duration, source)
+    .open({ clock }, createEffectExecution().context)
+  value(1)
+  expect(await cursor.next()).toEqual({ done: false, value: 1 })
+  // The source has nothing more, so this pull waits for it.
+  const next = cursor.next()
+  await tick()
+  failSleep(failure)
+  await expect(next).rejects.toBe(failure)
+  await cursor.close()
+  expect(closed()).toBe(true)
+})
+
+test("throttleFirst over an endless source lets its timer run", async () => {
+  // A Clock on host timers, which only run when the event loop does.
+  const clock = {
+    sleep: (_duration: unknown, context: EffectContext) =>
+      new Promise<undefined>((resolve, reject) => {
+        const timer = setTimeout(() => resolve(undefined), 1)
+        context.onCancel(() => {
+          clearTimeout(timer)
+          reject(new Error("cancelled"))
+        })
+      }),
+  }
+  let pulls = 0
+  const source = streams.fromPull<unknown, never, number>(() => ({
+    pull: async () => ({ done: false, value: pulls++ }),
+    close: () => undefined,
+  }))
+  const cursor = await streams
+    .throttleFirst(duration, source)
+    .open({ clock }, createEffectExecution().context)
+  expect(await cursor.next()).toEqual({ done: false, value: 0 })
+  // The second value comes only after the host timer reopens the window.
+  const second = await cursor.next()
+  expect(second.done).toBe(false)
+  await cursor.close()
+})
