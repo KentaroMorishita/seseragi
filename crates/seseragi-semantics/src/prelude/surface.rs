@@ -97,16 +97,6 @@ const STRUCTURAL_INSTANCES: &[StandardInstanceAuditSpec] = &[
 // The library surface (10.x) derives these, but the standard library does not
 // implement them yet.
 const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
-    audit_spec("Eq", "JsonPathSegment", "10.9", Some(1627)),
-    audit_spec("Show", "JsonPathSegment", "10.9", Some(1627)),
-    audit_spec("Eq", "DecodeErrorKind", "10.9", Some(1627)),
-    audit_spec("Show", "DecodeErrorKind", "10.9", Some(1627)),
-    audit_spec("Eq", "DecodeError", "10.9", Some(1627)),
-    audit_spec("Show", "DecodeError", "10.9", Some(1627)),
-    audit_spec("Eq", "JsonParseError", "10.9", Some(1627)),
-    audit_spec("Show", "JsonParseError", "10.9", Some(1627)),
-    audit_spec("Eq", "JsonReadError", "10.9", Some(1627)),
-    audit_spec("Show", "JsonReadError", "10.9", Some(1627)),
     audit_spec("Eq", "LocalResolution", "10.10", Some(1627)),
     audit_spec("Show", "LocalResolution", "10.10", Some(1627)),
     audit_spec("Eq", "RandomRangeError", "10.10", Some(1627)),
@@ -114,22 +104,13 @@ const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
     audit_spec("Show", "ScheduleDecision", "10.11", Some(1627)),
     audit_spec("Eq", "SignalStart", "10.12", Some(1627)),
     audit_spec("Show", "SignalStart", "10.12", Some(1627)),
-    audit_spec("Eq", "FileType", "10.14", Some(1627)),
-    audit_spec("Ord", "FileType", "10.14", Some(1627)),
-    audit_spec("Eq", "FileSystemOperation", "10.14", Some(1627)),
-    audit_spec("Ord", "FileSystemOperation", "10.14", Some(1627)),
     audit_spec("Eq", "FileSystemError", "10.14", Some(1627)),
     audit_spec("Eq", "FileMetadata", "10.14", Some(1627)),
     audit_spec("Eq", "DirectoryEntry", "10.14", Some(1627)),
-    audit_spec("Eq", "WriteMode", "10.14", Some(1627)),
     audit_spec("Eq", "FileTextError", "10.14", Some(1627)),
-    audit_spec("Eq", "ProcessSignal", "10.14", Some(1627)),
-    audit_spec("Ord", "ProcessSignal", "10.14", Some(1627)),
-    audit_spec("Eq", "ProcessError", "10.14", Some(1627)),
     audit_spec("Eq", "Executable", "10.14", Some(1627)),
     audit_spec("Show", "Executable", "10.14", Some(1627)),
     audit_spec("Eq", "ChildProcessError", "10.14", Some(1627)),
-    audit_spec("Eq", "ChildExitStatus", "10.14", Some(1627)),
     audit_spec("Eq", "ChildInput", "10.14", Some(1627)),
     audit_spec("Show", "ChildInput", "10.14", Some(1627)),
     audit_spec("Eq", "ChildEvent", "10.14", Some(1627)),
@@ -626,7 +607,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 347);
+        assert_eq!(surface.instances.len(), 366);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -681,7 +662,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 347 + 44 + 12);
+        assert_eq!(implemented.len(), 366 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()

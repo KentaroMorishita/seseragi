@@ -1,0 +1,39 @@
+// The std/json errors derive Eq and Show in the library surface (10.9).
+// Show quotes their strings and parenthesizes a payload that is a constructor
+// application or a negative number; Eq compares the declared fields, also in
+// a nested path or payload.
+import * as json from "std/json"
+
+fn check<A> label: String -> value: A -> copy: A -> other: A -> String where Eq<A>, Show<A> =
+  `${label}: ${show value} ${show (value == copy)} ${show (value == other)}`
+
+fn parseFailure text: String -> Maybe<json.JsonParseError> =
+  match json.parse text { Left error -> Just error; Right _ -> Nothing }
+
+fn readInt text: String -> Either<json.JsonReadError, Int> =
+  json.decodeString text
+
+fn readFailure text: String -> Maybe<json.JsonReadError> =
+  match readInt text { Left error -> Just error; Right _ -> Nothing }
+
+fn decodeFailure path: Array<json.JsonPathSegment> -> kind: json.DecodeErrorKind -> json.DecodeError =
+  json.DecodeError { path: path, kind: kind }
+
+fn syntax position: { offset: Int, message: String } -> json.JsonParseError =
+  json.InvalidJsonSyntax position
+
+pub effect fn main = do {
+  println (check "JsonPathSegment" (json.JsonField "a \"b\"") (json.JsonField "a \"b\"") (json.JsonIndex 0))
+  println (check "JsonPathSegment index" (json.JsonIndex (-1)) (json.JsonIndex (-1)) (json.JsonIndex 1))
+  println (check "DecodeErrorKind" (json.ExpectedJsonType "number") (json.ExpectedJsonType "number") (json.MissingJsonField "number"))
+  println (check "DecodeError" (decodeFailure [json.JsonField "items", json.JsonIndex 2] (json.UnknownJsonTag "Idle")) (decodeFailure [json.JsonField "items", json.JsonIndex 2] (json.UnknownJsonTag "Idle")) (decodeFailure [json.JsonField "items", json.JsonIndex 3] (json.UnknownJsonTag "Idle")))
+  println (check "DecodeError root" (decodeFailure [] (json.InvalidJsonValue "x")) (decodeFailure [] (json.InvalidJsonValue "x")) (decodeFailure [json.JsonIndex 0] (json.InvalidJsonValue "x")))
+  println (check "JsonParseError duplicate" (parseFailure "{\"a\":[{\"b\":1,\"b\":2}]}") (parseFailure "{\"a\":[{\"b\":3,\"b\":4}]}") (parseFailure "{\"b\":1,\"b\":2}"))
+  println (check "JsonParseError syntax" (parseFailure "[1,") (parseFailure "[1,") (parseFailure "[1,]"))
+  println (check "JsonParseError wider" (syntax { offset: 3, message: "m", extra: 9 }) (syntax { offset: 3, message: "m" }) (syntax { offset: 4, message: "m" }))
+  println (check "JsonReadError syntax" (readFailure "nul") (readFailure "nul") (readFailure "\"x\""))
+  println (check "JsonReadError decode" (readFailure "\"x\"") (readFailure "\"y\"") (readFailure "1.5"))
+  println (check "JsonReadError wider" (json.JsonSyntaxFailure (syntax { offset: 3, message: "m", extra: 9 })) (json.JsonSyntaxFailure (syntax { offset: 3, message: "m" })) (json.JsonDecodeFailure (decodeFailure [] (json.InvalidJsonValue "m"))))
+  println (show (Just (json.JsonIndex (-2))))
+  println (show [json.JsonIndex (-2), json.JsonField "x"])
+}

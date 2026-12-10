@@ -11,6 +11,15 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         if !owner.contains("Error")
             && !owner.ends_with("::QueueClosed")
             && !owner.ends_with("::BenchmarkFailure")
+            && !matches!(
+                owner,
+                "std/json::JsonPathSegment"
+                    | "std/fs::FileType"
+                    | "std/fs::FileSystemOperation"
+                    | "std/fs::WriteMode"
+                    | "std/process::ProcessSignal"
+                    | "std/child-process::ChildExitStatus"
+            )
         {
             continue;
         }
@@ -29,6 +38,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
             "Eq" => ("eq", "Bool", "value value"),
             "Show" => ("show", "String", "value"),
             "Debug" => ("debug", "String", "value"),
+            "Ord" => ("compare", "Ordering", "value value"),
             other => panic!("untested standard error instance: {owner} {other}"),
         };
         let import = if module == "std/prelude" {
@@ -51,7 +61,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 152);
+    assert_eq!(checked, 181);
 }
 
 #[test]
