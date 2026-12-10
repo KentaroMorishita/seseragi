@@ -102,18 +102,18 @@ pub(super) fn effect_interface() -> ModuleInterface {
         effect_function_export(
             module,
             "succeed",
-            ["A"],
+            ["R", "E", "A"],
             Vec::new(),
             vec![named("A")],
-            effect(record([]), named("Never"), named("A")),
+            effect(named("R"), named("E"), named("A")),
         ),
         effect_function_export(
             module,
             "fail",
-            ["E"],
+            ["R", "E", "A"],
             Vec::new(),
             vec![named("E")],
-            effect(record([]), named("E"), named("Never")),
+            effect(named("R"), named("E"), named("A")),
         ),
         effect_function_export(
             module,

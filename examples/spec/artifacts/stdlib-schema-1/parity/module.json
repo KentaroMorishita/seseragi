@@ -620,7 +620,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:3b6fb2e62c3017e0",
+      "interfaceFingerprint": "fnv1a64:53631958fd792d58",
       "implementation": "lowering-runtime",
       "route": "effect-temporal-project"
     },

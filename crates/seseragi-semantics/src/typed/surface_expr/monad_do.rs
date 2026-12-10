@@ -7,7 +7,7 @@ use super::{
     type_surface_expression, PureExpressionContext, SemanticTypeKey, SurfaceExpressionAnalysis,
 };
 use crate::typed::pure_issues::{MonadDoIssue, PureCallIssue};
-use crate::typed::type_ref::inferred_type_from_expr;
+use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
 pub(super) fn type_monad_do(
     items: &[SurfaceDoItem],
@@ -17,10 +17,15 @@ pub(super) fn type_monad_do(
 ) -> SurfaceExpressionAnalysis {
     // Spec 4.13: the expected type, the first bind, or the final expression
     // fixes the monad `M`.
+    // An argument position such as `st.run 5 (do { ... })` expects
+    // `StateT<Int, M, A>` before the call has fixed `M`; the checker masks
+    // that slot to `_`. Such an expectation cannot name the monad, so the
+    // first bind or the final expression does.
     let expected = base_context
         .expected()
         .cloned()
-        .filter(|expected| expected.type_ref != TypedType::Hole);
+        .filter(|expected| expected.type_ref != TypedType::Hole)
+        .filter(|expected| !names_an_open_monad(&expected.type_ref));
     let mut monad = None;
     if let Some(expected) = &expected {
         let Some((written, _)) = monad_parts(&expected.type_ref) else {
@@ -216,7 +221,15 @@ pub(super) fn type_monad_do(
         merged.monad_do_issue = merged.monad_do_issue.take().or(Some(issue));
     }
     let (type_ref, key) = match expected {
-        Some(expected) => (expected.type_ref, expected.key),
+        // `wt.listen (do { ...; pure 1 })` expects `WriterT<W, Maybe, _>`:
+        // the call fixes the monad, and the final expression the payload.
+        Some(expected) => match open_payload_filled(&expected.type_ref, &result_type) {
+            Some(filled) => {
+                let key = base_context.semantic_value_from_typed_type(&filled).key;
+                (filled, key)
+            }
+            None => (expected.type_ref, expected.key),
+        },
         None => (result_type, result_analysis.semantic_type.clone()),
     };
     let result_value = result_analysis.value.clone();
@@ -369,6 +382,49 @@ fn partial(type_ref: &TypedType) -> TypedType {
         },
         other => other.clone(),
     }
+}
+
+// An expected type whose constructor has an unfixed argument, as the
+// `StateT<Int, _, _>` of an argument the call has not fixed yet. A `_`
+// nested inside an argument, as in `MaybeT<Effect<R, E, _>, A>`, is the
+// written spelling of a partly applied base monad instead. Effect and
+// Stream keep their own expectation: the Effect body checker joins their
+// services and failures.
+fn names_an_open_monad(expected: &TypedType) -> bool {
+    let Some((constructor, _)) = monad_parts(expected) else {
+        return false;
+    };
+    let arguments = match &constructor {
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            arguments
+        }
+        _ => return false,
+    };
+    let effect_like = match &constructor {
+        TypedType::Named { name, .. } => name == "Effect",
+        TypedType::ExternalNamed { canonical, .. } => matches!(
+            canonical.as_str(),
+            "std/prelude::Effect" | "std/stream::Stream"
+        ),
+        _ => false,
+    };
+    !effect_like
+        && arguments
+            .iter()
+            .any(|argument| matches!(argument, TypedType::Hole))
+}
+
+// The expected type with its open payload replaced by the payload of the
+// final expression, when both name the same monad.
+fn open_payload_filled(expected: &TypedType, result: &TypedType) -> Option<TypedType> {
+    let (constructor, payload) = monad_parts(expected)?;
+    if !typed_type_contains_hole(&payload) {
+        return None;
+    }
+    let (result_constructor, result_payload) = monad_parts(result)?;
+    (partial(&constructor) == partial(&result_constructor)
+        && !typed_type_contains_hole(&result_payload))
+    .then(|| apply_constructor(&constructor, result_payload))
 }
 
 // Only Effect and Stream widen their services and a Never failure.

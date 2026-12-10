@@ -1620,12 +1620,14 @@
         "start": 12,
         "end": 15
       },
-      "typeName": "A -> Effect<{}, Never, A>",
+      "typeName": "A -> Effect<R, E, A>",
       "callable": {
         "identity": "std/effect::succeed",
         "name": "succeed",
         "module": "std/effect",
         "typeParameters": [
+          "R",
+          "E",
           "A"
         ],
         "parameters": [
@@ -1634,9 +1636,9 @@
             "type": "A"
           }
         ],
-        "result": "Effect<{}, Never, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "succeed<A> arg1: A -> Effect<{}, Never, A>",
+        "signature": "succeed<R, E, A> arg1: A -> Effect<R, E, A>",
         "remainingParameters": []
       },
       "description": "Creates an Effect that succeeds with a value."
@@ -4891,7 +4893,7 @@
         "start": 644,
         "end": 655
       },
-      "type": "A -> Effect<{}, Never, A>"
+      "type": "A -> Effect<R, E, A>"
     },
     {
       "range": {
@@ -7143,6 +7145,8 @@
         "name": "succeed",
         "module": "std/effect",
         "typeParameters": [
+          "R",
+          "E",
           "A"
         ],
         "parameters": [
@@ -7151,9 +7155,9 @@
             "type": "A"
           }
         ],
-        "result": "Effect<{}, Never, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "succeed<A> arg1: A -> Effect<{}, Never, A>",
+        "signature": "succeed<R, E, A> arg1: A -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -9103,6 +9107,8 @@
         "name": "succeed",
         "module": "std/effect",
         "typeParameters": [
+          "R",
+          "E",
           "A"
         ],
         "parameters": [
@@ -9111,9 +9117,9 @@
             "type": "A"
           }
         ],
-        "result": "Effect<{}, Never, A>",
+        "result": "Effect<R, E, A>",
         "constraints": [],
-        "signature": "succeed<A> arg1: A -> Effect<{}, Never, A>",
+        "signature": "succeed<R, E, A> arg1: A -> Effect<R, E, A>",
         "remainingParameters": []
       }
     },
@@ -13844,10 +13850,12 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fail<E> arg1: E -> Effect<{}, E, Never>",
+      "signature": "fail<R, E, A> arg1: E -> Effect<R, E, A>",
       "description": "Creates an Effect that fails with a typed error.",
       "typeParameters": [
-        "E"
+        "R",
+        "E",
+        "A"
       ],
       "constraints": []
     },
@@ -14286,9 +14294,11 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "succeed<A> arg1: A -> Effect<{}, Never, A>",
+      "signature": "succeed<R, E, A> arg1: A -> Effect<R, E, A>",
       "description": "Creates an Effect that succeeds with a value.",
       "typeParameters": [
+        "R",
+        "E",
         "A"
       ],
       "constraints": []

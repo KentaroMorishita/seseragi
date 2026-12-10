@@ -4642,9 +4642,6 @@
                       "kind": "named",
                       "name": "Maybe",
                       "arguments": []
-                    },
-                    {
-                      "kind": "hole"
                     }
                   ]
                 }
@@ -7177,6 +7174,8 @@
           "callee": "std/effect::succeed",
           "calleeSignature": {
             "typeParameters": [
+              "R",
+              "E",
               "A"
             ],
             "parameters": [
@@ -7191,13 +7190,13 @@
               "name": "Effect",
               "arguments": [
                 {
-                  "kind": "record",
-                  "closed": true,
-                  "fields": []
+                  "kind": "named",
+                  "name": "R",
+                  "arguments": []
                 },
                 {
                   "kind": "named",
-                  "name": "Never",
+                  "name": "E",
                   "arguments": []
                 },
                 {
@@ -7215,6 +7214,16 @@
               }
             ],
             "instantiatedTypeArguments": [
+              {
+                "kind": "record",
+                "closed": true,
+                "fields": []
+              },
+              {
+                "kind": "named",
+                "name": "Never",
+                "arguments": []
+              },
               {
                 "kind": "named",
                 "name": "Int",
