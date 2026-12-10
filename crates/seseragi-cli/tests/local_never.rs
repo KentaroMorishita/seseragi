@@ -142,3 +142,37 @@ pub effect fn main = do {
         "{stderr}"
     );
 }
+
+#[test]
+fn an_effect_fn_without_fails_rejects_a_local_never_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let input = scratch.path().join("main.ssrg");
+    fs::write(
+        &input,
+        r#"import * as effects from "std/effect"
+
+type Never = | Fake
+
+effect fn boom -> Int fails Never = effects.fail Fake
+
+effect fn bad -> Int = boom ()
+
+pub effect fn main = do {
+  v <- bad ()
+  println (show v)
+}
+"#,
+    )
+    .unwrap();
+    let output = bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("build")
+            .arg(&input)
+            .args(["--target", "process", "--out-dir"])
+            .arg(scratch.path().join("ts")),
+        scratch.path(),
+    );
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("main.ssrg:7:"), "{stderr}");
+}
