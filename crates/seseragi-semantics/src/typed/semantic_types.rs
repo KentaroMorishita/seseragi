@@ -1566,14 +1566,26 @@ fn semantic_key_from_type_ref(
                     }
                 }
                 Some((_, SymbolKind::Prelude, Some(canonical)))
-                    if arguments.is_empty()
-                        && crate::prelude::provider_type_for_prelude(canonical).is_some() =>
+                    if crate::prelude::provider_type_for_prelude(canonical)
+                        .is_some_and(|provider| provider.arity as usize == arguments.len()) =>
                 {
                     let provider = crate::prelude::provider_type_for_prelude(canonical)
                         .expect("the resolved Prelude provider was checked above");
                     SemanticTypeKey::ExternalNominal {
                         canonical: provider.canonical.into(),
-                        arguments: vec![],
+                        arguments: arguments
+                            .iter()
+                            .map(|argument| SemanticValueType {
+                                type_ref: aliases.expand(resolved, argument),
+                                key: semantic_key_from_type_ref(
+                                    resolved,
+                                    owners,
+                                    struct_owners,
+                                    aliases,
+                                    argument,
+                                ),
+                            })
+                            .collect(),
                     }
                 }
                 Some((target, SymbolKind::Type, Some(canonical)))

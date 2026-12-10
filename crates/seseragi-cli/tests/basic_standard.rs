@@ -389,6 +389,26 @@ fn basic_bytes_match_original_raw_strict_ts_and_native() {
 }
 
 #[test]
+fn bytes_eq_ord_and_hash_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/basic-bytes-traits.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/basic-bytes-traits.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn prelude_combinators_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/prelude-combinators.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/prelude-combinators.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn basic_bytes_operations_match_raw_strict_ts_and_native_for_errors_and_boundaries() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/basic-bytes-operations.ssrg"),
