@@ -727,6 +727,19 @@ export function debounce<Environment, Failure, Value>(
       waiting = undefined
       return value
     }
+    // A timer is cancelled at once when it is no longer needed, but its
+    // cleanup is not awaited per value: that would hold every pull for a
+    // turn of the event loop. Closing the stream awaits what is left, and a
+    // cleanup that failed stays here until then.
+    const stopping = new Set<Promise<void>>()
+    const stop = (timer: EffectExecution): void => {
+      const cancelled = timer.cancel()
+      stopping.add(cancelled)
+      cancelled.then(
+        () => stopping.delete(cancelled),
+        () => undefined
+      )
+    }
     return Object.freeze({
       async next(pull = context) {
         while (true) {
@@ -754,11 +767,17 @@ export function debounce<Environment, Failure, Value>(
             if (result.done) ended = true
             else waiting = { value: result.value }
           } finally {
-            await timer.cancel()
+            stop(timer)
           }
         }
       },
-      close: () => closeBranch(branch),
+      close: () =>
+        runCleanups([
+          async () => {
+            await Promise.all(stopping)
+          },
+          () => closeBranch(branch),
+        ]),
     })
   })
 }
@@ -781,11 +800,8 @@ export function throttleFirst<Environment, Failure, Value>(
     let window: EffectExecution | undefined
     let closed = false
     let timerFailure: { readonly error: unknown } | undefined
-    let reportTimerFailure = (_error: unknown): void => undefined
-    const timerFailed = new Promise<never>((_resolve, reject) => {
-      reportTimerFailure = reject
-    })
-    timerFailed.catch(() => undefined)
+    // Set only while a pull waits, so no waiter outlives its pull.
+    let failWaitingPull: ((error: unknown) => void) | undefined
     const pullSource = (): Promise<IteratorResult<Value>> => {
       if (running === undefined) {
         running = pullBranch(branch)
@@ -806,7 +822,7 @@ export function throttleFirst<Environment, Failure, Value>(
           // Any other rejection would keep the window shut for good.
           if (closed || window !== opened) return
           timerFailure = { error }
-          reportTimerFailure(error)
+          failWaitingPull?.(error)
         }
       )
     }
@@ -818,10 +834,18 @@ export function throttleFirst<Environment, Failure, Value>(
       let resumed = performance.now()
       while (true) {
         if (timerFailure !== undefined) throw timerFailure.error
-        const result = await awaitEffectValue(
-          Promise.race([pullSource(), timerFailed]),
-          pull
-        )
+        const timerFailed = new Promise<never>((_resolve, reject) => {
+          failWaitingPull = reject
+        })
+        let result: IteratorResult<Value>
+        try {
+          result = await awaitEffectValue(
+            Promise.race([pullSource(), timerFailed]),
+            pull
+          )
+        } finally {
+          failWaitingPull = undefined
+        }
         running = undefined
         if (result.done) return result
         if (window === undefined) {

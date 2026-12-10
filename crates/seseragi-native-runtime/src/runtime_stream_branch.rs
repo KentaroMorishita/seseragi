@@ -790,8 +790,9 @@ fn native_stream_buffer_pull(state: V) -> V {
 // results Queue as the branch, as side 1 with its generation as the token,
 // so one take waits for whichever comes first. A pull still running when the
 // timer fires carries over to the next pull. A timer that an item overtook
-// is interrupted; if it had already reported, its stale generation is
-// ignored.
+// is interrupted, and its stale generation is ignored. A timer that ends
+// with a Defect from the Clock reports too, and joining it raises the
+// Defect.
 // State: [branch, results, duration, waiting, ended, demanded, timer,
 // generation, closed]. `waiting` is Unit or `Just value`; `timer` is Unit or
 // the timer Fiber.
@@ -835,6 +836,37 @@ fn native_stream_debounce(duration: V, source: V) -> V {
             }),
         )
     })
+}
+// A timer Fiber's plan: sleeps for `duration`, then reports `(1, Unit,
+// token)` to `results`. It reports however it ends, so a consumer waiting on
+// `results` also learns about a Clock Defect; joining the Fiber raises it.
+fn native_timer(duration: V, results: V, token: V) -> V {
+    let report = V::fun(vec![results, token], |c, _| {
+        branch_offer(&c[0], &V::Int(1), V::Unit, c[1].clone())
+    });
+    V::effect(
+        Instruction::Scoped,
+        vec![branch_then(
+            V::effect(
+                Instruction::AcquireRelease,
+                vec![branch_succeed(V::Unit), report],
+            ),
+            native_clock_operation("std/clock::sleep", vec![duration]),
+        )],
+    )
+}
+// Removes the timer in `cell`, which has reported, from the caller's scope,
+// then joins it: a timer that ended with a Defect raises it here.
+fn native_timer_finished(cell: &V) -> V {
+    let timer = cell.read_reference();
+    cell.write_reference(V::Unit);
+    branch_then(
+        V::effect(
+            Instruction::Concurrent(ConcurrentOperation::Retire),
+            vec![timer.clone()],
+        ),
+        native_operation("std/effect::join", vec![timer]),
+    )
 }
 // Interrupts the timer Fiber in `cell`, if there is one, waits for it to
 // end and removes it from the caller's scope. A timer that already ended
@@ -882,12 +914,7 @@ fn native_stream_debounce_pull(state: V) -> V {
                     unreachable!()
                 };
                 state.index(7).write_reference(V::Int(generation + 1));
-                let report =
-                    branch_offer(&state.index(1), &V::Int(1), V::Unit, V::Int(generation + 1));
-                let timer = native_effect_then(
-                    native_clock_operation("std/clock::sleep", vec![state.index(2)]),
-                    report,
-                );
+                let timer = native_timer(state.index(2), state.index(1), V::Int(generation + 1));
                 steps.push(V::bind(
                     native_operation("std/effect::fork", vec![timer]),
                     V::fun(vec![state.index(6)], |c, fiber| {
@@ -916,7 +943,7 @@ fn native_stream_debounce_message(state: V, message: V) -> V {
         let waiting = state.index(3).read_reference();
         if fresh && !matches!(waiting, V::Unit) {
             state.index(3).write_reference(V::Unit);
-            return branch_then(native_timer_stop(&state.index(6)), stream_pure(waiting));
+            return branch_then(native_timer_finished(&state.index(6)), stream_pure(waiting));
         }
         return native_stream_debounce_pull(state);
     }
@@ -937,71 +964,107 @@ fn native_stream_debounce_message(state: V, message: V) -> V {
     state.index(3).write_reference(V::Unit);
     branch_then(stop, branch_result(&state.index(0), outcome))
 }
-// `throttleFirst` passes a value on, then drops what it pulls until a timer
-// Fiber reopens the window. State: [cursor, duration, timer, open]; `timer`
-// is Unit or the latest window's Fiber, which may have ended.
+// `throttleFirst` pulls its source in a branch, as `debounce` does. It
+// passes a value on, then drops what it pulls until the window's timer
+// reports on the same results Queue as side 1. A timer that ends with a
+// Defect from the Clock fails the stream, even while a pull waits for the
+// source. State: [branch, results, duration, timer, open, demanded, ended,
+// closed]; `timer` is Unit or the window's timer Fiber.
 fn native_stream_throttle_first(duration: V, source: V) -> V {
     V::fun(vec![duration, source], |c, _| {
         V::bind(
-            stream_open(&c[1]),
-            V::fun(vec![c[0].clone()], |c, cursor| {
-                let state = V::Tuple(Shared::new(vec![
-                    cursor,
-                    c[0].clone(),
-                    stream_cell(V::Unit),
-                    stream_cell(V::Bool(true)),
-                ]));
-                let close = V::fun(vec![state.clone()], |c, _| {
-                    V::effect(
-                        Instruction::Defer,
-                        vec![V::fun(c.to_vec(), |c, _| {
-                            branch_then(
-                                native_timer_stop(&c[0].index(2)),
-                                stream_close(&c[0].index(0)),
+            native_operation("std/queue::unbounded", vec![V::Unit]),
+            V::fun(c.to_vec(), |c, results| {
+                V::bind(
+                    branch_open(c[1].clone(), 0, results.clone(), None, V::Unit),
+                    V::fun(vec![c[0].clone(), results], |c, branch| {
+                        let state = V::Tuple(Shared::new(vec![
+                            branch,
+                            c[1].clone(),
+                            c[0].clone(),
+                            stream_cell(V::Unit),
+                            stream_cell(V::Bool(true)),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Bool(false)),
+                            stream_cell(V::Bool(false)),
+                        ]));
+                        let close = V::fun(vec![state.clone()], |c, _| {
+                            V::effect(
+                                Instruction::Defer,
+                                vec![V::fun(c.to_vec(), |c, _| {
+                                    c[0].index(7).write_reference(V::Bool(true));
+                                    branch_then(
+                                        native_timer_stop(&c[0].index(3)),
+                                        branch_close(&c[0].index(0)),
+                                    )
+                                })],
                             )
-                        })],
-                    )
-                });
-                let pull = V::fun(vec![state], |c, _| {
-                    native_stream_throttle_pull(c[0].clone())
-                });
-                stream_pure(stream_cursor(pull, close))
+                        });
+                        let pull = V::fun(vec![state], |c, _| {
+                            native_stream_throttle_pull(c[0].clone())
+                        });
+                        stream_pure(stream_cursor(pull, close))
+                    }),
+                )
             }),
         )
     })
 }
 fn native_stream_throttle_pull(state: V) -> V {
-    V::bind(
-        stream_pull(&state.index(0)),
-        V::fun(vec![state], |c, pulled| {
+    V::effect(
+        Instruction::Defer,
+        vec![V::fun(vec![state], |c, _| {
             let state = &c[0];
-            if pulled.tagged("std/prelude::Nothing") {
-                return stream_pure(pulled);
+            if state.index(7).read_reference().boolean()
+                || state.index(6).read_reference().boolean()
+            {
+                return stream_pure(stream_done());
             }
-            if !state.index(3).read_reference().boolean() {
-                return native_stream_throttle_pull(state.clone());
-            }
-            state.index(3).write_reference(V::Bool(false));
-            let reopen = V::leaf(vec![state.index(3)], |c, _| {
-                c[0].write_reference(V::Bool(true));
-                Ok(V::Unit)
-            });
-            let timer = native_effect_then(
-                native_clock_operation("std/clock::sleep", vec![state.index(1)]),
-                reopen,
+            let take = V::bind(
+                native_operation("std/queue::take", vec![state.index(1)]),
+                V::fun(vec![state.clone()], |c, message| {
+                    native_stream_throttle_message(c[0].clone(), message)
+                }),
             );
-            // The previous window's timer has ended; remove it first.
-            branch_then(
-                native_timer_stop(&state.index(2)),
-                V::bind(
-                    native_operation("std/effect::fork", vec![timer]),
-                    V::fun(vec![state.index(2), pulled], |c, fiber| {
-                        c[0].write_reference(fiber);
-                        stream_pure(c[1].clone())
-                    }),
-                ),
-            )
-        }),
+            if state.index(5).read_reference().boolean() {
+                return take;
+            }
+            state.index(5).write_reference(V::Bool(true));
+            branch_then(branch_demand(&state.index(0)), take)
+        })],
+    )
+}
+fn native_stream_throttle_message(state: V, message: V) -> V {
+    if branch_side(&message) == 1 {
+        // The window's timer ended: reopen the window and keep waiting.
+        state.index(4).write_reference(V::Bool(true));
+        return branch_then(
+            native_timer_finished(&state.index(3)),
+            native_stream_throttle_pull(state),
+        );
+    }
+    state.index(5).write_reference(V::Bool(false));
+    let outcome = message.index(1);
+    if outcome.tagged(BRANCH_ITEM) {
+        if !state.index(4).read_reference().boolean() {
+            return native_stream_throttle_pull(state);
+        }
+        state.index(4).write_reference(V::Bool(false));
+        let timer = native_timer(state.index(2), state.index(1), V::Unit);
+        return V::bind(
+            native_operation("std/effect::fork", vec![timer]),
+            V::fun(vec![state.index(3), outcome], |c, fiber| {
+                c[0].write_reference(fiber);
+                stream_pure(stream_item(c[1].payload()))
+            }),
+        );
+    }
+    if outcome.tagged(BRANCH_DONE) {
+        state.index(6).write_reference(V::Bool(true));
+    }
+    branch_then(
+        native_timer_stop(&state.index(3)),
+        branch_result(&state.index(0), outcome),
     )
 }
 
@@ -1086,6 +1149,36 @@ mod stream_branch_tests {
         };
         assert!(count < 10, "scope kept {count} entries");
         drop((debounced, entries));
+        collect_cycles().unwrap();
+        assert_eq!(LIVE.with(Cell::get), 0);
+    }
+
+    // A Clock that fails must fail the stream, even while a pull waits for
+    // a source that has nothing more. A Duration the native Clock cannot
+    // read makes `sleep` end with a Defect.
+    #[test]
+    fn a_timer_defect_fails_a_stream_that_waits_for_its_source() {
+        enable_cycle_collection();
+        for operator in ["std/stream::debounce", "std/stream::throttleFirst"] {
+            let never = V::Deferred(Shared::new(NativeDeferred::default()));
+            let waits = native_stream_operation(
+                "std/stream::fromEffect",
+                vec![native_operation("std/deferred::await", vec![never])],
+            );
+            let source = native_stream_operation("std/stream::concat", vec![waits, array(&[1])]);
+            let unreadable = V::adt("std/time::Duration", V::Unit);
+            match collect(native_stream_operation(operator, vec![unreadable, source])) {
+                Err(NativeExit::Defect(errors)) => assert!(
+                    errors
+                        .iter()
+                        .any(|error| format!("{:?}", error.value).contains("Duration")),
+                    "{operator}: unexpected defects"
+                ),
+                Ok(value) => panic!("{operator}: succeeded with {}", value.render()),
+                Err(NativeExit::Cancelled) => panic!("{operator}: cancelled"),
+                Err(NativeExit::Failure(_)) => panic!("{operator}: failure"),
+            }
+        }
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
     }

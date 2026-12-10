@@ -191,3 +191,18 @@ test("throttleFirst over an endless source lets its timer run", async () => {
   expect(second.done).toBe(false)
   await cursor.close()
 })
+
+test("debounce does not hold each pull until a stopped timer is cleaned up", async () => {
+  const { environment } = manualClock()
+  const values = Array.from({ length: 2000 }, (_, index) => index)
+  const started = performance.now()
+  const cursor = await streams
+    .debounce(duration, streams.fromArray(values))
+    .open(environment, createEffectExecution().context)
+  // The source ends at once, so only its last value comes out.
+  expect(await cursor.next()).toEqual({ done: false, value: 1999 })
+  expect(await cursor.next()).toEqual({ done: true, value: undefined })
+  await cursor.close()
+  // Waiting for every cleanup took a host timer turn per value.
+  expect(performance.now() - started).toBeLessThan(1000)
+})
