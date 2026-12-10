@@ -10,7 +10,7 @@ import {
 import { createCapturedLogger } from "../src/browser/logger"
 import { run, unit } from "../src/effect"
 import { fromArray } from "../src/list"
-import { log, LogBool, LogInfo, LogInt, LogString } from "../src/logger"
+import { LogBool, LogInfo, LogInt, LogString, log } from "../src/logger"
 import { serviceFailure, serviceSuccess } from "../src/service"
 import { intShow } from "../src/show"
 

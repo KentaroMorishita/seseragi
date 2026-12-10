@@ -30,8 +30,10 @@ for (let index = 0; index < 16; index += 1) {
   HEX_CODES[index] = HEX_DIGITS.charCodeAt(index)
 }
 for (let code = 0x30; code <= 0x39; code += 1) HEX_DECODE[code] = code - 0x30
-for (let code = 0x41; code <= 0x46; code += 1) HEX_DECODE[code] = code - 0x41 + 10
-for (let code = 0x61; code <= 0x66; code += 1) HEX_DECODE[code] = code - 0x61 + 10
+for (let code = 0x41; code <= 0x46; code += 1)
+  HEX_DECODE[code] = code - 0x41 + 10
+for (let code = 0x61; code <= 0x66; code += 1)
+  HEX_DECODE[code] = code - 0x61 + 10
 
 const asciiDecoder = new TextDecoder()
 

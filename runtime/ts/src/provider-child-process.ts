@@ -3,8 +3,8 @@ import {
   type ChildEvent,
   type ChildExitStatus,
   type ChildInput,
-  type ChildProcesses,
   type ChildProcessError,
+  type ChildProcesses,
   ChildStderr,
   ChildStderrChunk,
   ChildStdout,
@@ -13,7 +13,7 @@ import {
   type ProviderCommand,
   type ProviderStreamingFailure,
 } from "./child-process"
-import { fail, mapError, type Effect, type EffectContext } from "./effect"
+import { type Effect, type EffectContext, fail, mapError } from "./effect"
 import { pathFromProvider } from "./path"
 import type { ProcessSignal } from "./process"
 import {

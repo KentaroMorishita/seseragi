@@ -1,11 +1,11 @@
+import { basename, dirname } from "node:path"
 import { createEffectExecution, run } from "@seseragi/runtime/effect"
-import { assertProviderConformanceCase } from "@seseragi/runtime/provider-conformance"
 import { createProviderChildProcesses } from "@seseragi/runtime/provider-child-process"
+import { assertProviderConformanceCase } from "@seseragi/runtime/provider-conformance"
 import { ProviderPackageLoader } from "@seseragi/runtime/provider-package"
 import { runCollect } from "@seseragi/runtime/stream"
 import { provider as bunProvider } from "seseragi/runtime-bun/child-process"
 import { provider as nodeProvider } from "seseragi/runtime-node/child-process"
-import { basename, dirname } from "node:path"
 import {
   cancellableFixture,
   capturedFixture,

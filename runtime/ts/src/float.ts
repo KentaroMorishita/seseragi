@@ -1,19 +1,19 @@
+import type { Unit } from "./effect"
 import { assertInt } from "./int"
 import type { RoundingMode } from "./number"
 import { canonicalFloat } from "./show"
 import {
+  type Either,
   Equal,
   Greater,
   Just,
   Left,
   Less,
-  Nothing,
-  Right,
-  type Either,
   type Maybe,
+  Nothing,
   type Ordering,
+  Right,
 } from "./sum"
-import type { Unit } from "./effect"
 
 export const floatZero = /* @__PURE__ */ Object.freeze({
   zero: (_unit: Unit): number => 0,
@@ -154,19 +154,28 @@ export function clampNumber(
   }
   if (
     lower > upper ||
-    (lower === 0 && upper === 0 && !Object.is(lower, -0) && Object.is(upper, -0))
+    (lower === 0 &&
+      upper === 0 &&
+      !Object.is(lower, -0) &&
+      Object.is(upper, -0))
   ) {
     return Nothing
   }
   if (
     value < lower ||
-    (value === 0 && lower === 0 && Object.is(value, -0) && !Object.is(lower, -0))
+    (value === 0 &&
+      lower === 0 &&
+      Object.is(value, -0) &&
+      !Object.is(lower, -0))
   ) {
     return Just(lower)
   }
   if (
     value > upper ||
-    (value === 0 && upper === 0 && !Object.is(value, -0) && Object.is(upper, -0))
+    (value === 0 &&
+      upper === 0 &&
+      !Object.is(value, -0) &&
+      Object.is(upper, -0))
   ) {
     return Just(upper)
   }

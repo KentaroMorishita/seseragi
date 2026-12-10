@@ -39,9 +39,7 @@ const runDecoder = <Value>(
   return value.value(row)
 }
 
-const decoder = <Value>(
-  run: DecoderFunction<Value>
-): PostgresDecoder<Value> =>
+const decoder = <Value>(run: DecoderFunction<Value>): PostgresDecoder<Value> =>
   Object.freeze({ tag: "Decoder" as const, value: run })
 
 const decoded = <Value>(value: Value): DecodeResult<Value> =>

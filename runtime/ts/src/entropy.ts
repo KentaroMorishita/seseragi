@@ -1,4 +1,4 @@
-import { fromUint8Array, type Bytes } from "./bytes"
+import { type Bytes, fromUint8Array } from "./bytes"
 import type { Effect, EffectContext } from "./effect"
 import {
   serviceEffect,

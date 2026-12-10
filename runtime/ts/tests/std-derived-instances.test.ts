@@ -1,12 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import {
+  childExitStatusEq,
   childOutputChannelOrd,
   decodeErrorEq,
+  fileSystemOperationOrd,
+  fileTypeOrd,
   floatParseErrorEq,
   httpVersionOrd,
   jsonParseErrorEq,
   jsonReadErrorEq,
+  processErrorEq,
+  processSignalOrd,
   testFailureEq,
+  writeModeEq,
 } from "../src/equality"
 import {
   decodeErrorShow,
@@ -117,6 +123,42 @@ describe("std/json error instances", () => {
         tag: "DuplicateJsonField",
         value: { path, field: "a" },
       })({ tag: "DuplicateJsonField", value: { path: [...path], field: "a" } })
+    ).toBe(true)
+  })
+})
+
+describe("filesystem and process instances", () => {
+  test("order enumerations by declaration", () => {
+    expect(
+      fileTypeOrd.compare({ tag: "Directory" })({ tag: "SymbolicLink" }).tag
+    ).toBe("Less")
+    expect(
+      fileSystemOperationOrd.compare({ tag: "CreateTemporary" })({
+        tag: "ReadFile",
+      }).tag
+    ).toBe("Greater")
+    expect(
+      processSignalOrd.compare({ tag: "User1" })({ tag: "User1" }).tag
+    ).toBe("Equal")
+    expect(writeModeEq.eq({ tag: "Append" })({ tag: "CreateNew" })).toBe(false)
+  })
+
+  test("compare a ProcessSignal payload by its constructor", () => {
+    const unsupported = (tag: string) => ({
+      tag: "UnsupportedProcessSignal",
+      value: { tag },
+    })
+    expect(
+      processErrorEq.eq(unsupported("Hangup"))(unsupported("Hangup"))
+    ).toBe(true)
+    expect(processErrorEq.eq(unsupported("Hangup"))(unsupported("Quit"))).toBe(
+      false
+    )
+    expect(
+      childExitStatusEq.eq({ tag: "ChildExited", value: 0 })({
+        tag: "ChildExited",
+        value: 0,
+      })
     ).toBe(true)
   })
 })

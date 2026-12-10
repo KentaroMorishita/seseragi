@@ -1,9 +1,9 @@
 import { length as bytesLength } from "@seseragi/runtime/bytes"
-import { entropySize, secureBytes } from "@seseragi/runtime/entropy"
 import { run } from "@seseragi/runtime/effect"
+import { entropySize, secureBytes } from "@seseragi/runtime/entropy"
 import { createProviderEntropy } from "@seseragi/runtime/provider-entropy"
-import { createProviderRandom } from "@seseragi/runtime/provider-random"
 import { ProviderPackageLoader } from "@seseragi/runtime/provider-package"
+import { createProviderRandom } from "@seseragi/runtime/provider-random"
 import {
   algorithmId,
   intBetween,
@@ -41,7 +41,9 @@ const loader = new ProviderPackageLoader("bun-process", [
 ])
 
 await loader.start()
-const random = createProviderRandom(await loader.load("seseragi/runtime#random"))
+const random = createProviderRandom(
+  await loader.load("seseragi/runtime#random")
+)
 const entropy = createProviderEntropy(
   await loader.load("seseragi/runtime-bun#entropy")
 )
@@ -49,32 +51,51 @@ const randomEnvironment = { random }
 const entropyEnvironment = { entropy }
 
 const id = await run(algorithmId(), randomEnvironment)
-assert(id.kind === "success" && id.value === "seseragi-xoshiro256ss-v1", "algorithm ID drifted")
+assert(
+  id.kind === "success" && id.value === "seseragi-xoshiro256ss-v1",
+  "algorithm ID drifted"
+)
 const first = await run(nextInt(), randomEnvironment)
 const second = await run(nextInt(), randomEnvironment)
-assert(first.kind === "success" && first.value === 755370490430936, "first seed output drifted")
-assert(second.kind === "success" && second.value === 3413550631330343, "second seed output drifted")
+assert(
+  first.kind === "success" && first.value === 755370490430936,
+  "first seed output drifted"
+)
+assert(
+  second.kind === "success" && second.value === 3413550631330343,
+  "second seed output drifted"
+)
 
 for (let index = 0; index < 256; index += 1) {
   const sampled = await run(intBetween(-7, 13), randomEnvironment)
   assert(sampled.kind === "success", "valid range failed")
-  assert(sampled.value >= -7 && sampled.value < 13, "range sample escaped bounds")
+  assert(
+    sampled.value >= -7 && sampled.value < 13,
+    "range sample escaped bounds"
+  )
 }
 const permutation = await run(shuffle([0, 1, 2, 3, 4]), randomEnvironment)
 assert(permutation.kind === "success", "shuffle failed")
 assert(
-  [...permutation.value].sort((left, right) => left - right).join(",") === "0,1,2,3,4",
+  [...permutation.value].sort((left, right) => left - right).join(",") ===
+    "0,1,2,3,4",
   "shuffle did not preserve values"
 )
 const pseudoSize = randomSize(17)
 assert(pseudoSize.tag === "Right", "valid random size failed")
 const pseudo = await run(randomBytes(pseudoSize.value), randomEnvironment)
-assert(pseudo.kind === "success" && bytesLength(pseudo.value) === 17, "random bytes length drifted")
+assert(
+  pseudo.kind === "success" && bytesLength(pseudo.value) === 17,
+  "random bytes length drifted"
+)
 
 const secureSize = entropySize(32)
 assert(secureSize.tag === "Right", "valid entropy size failed")
 const secure = await run(secureBytes(secureSize.value), entropyEnvironment)
-assert(secure.kind === "success" && bytesLength(secure.value) === 32, "secure bytes failed")
+assert(
+  secure.kind === "success" && bytesLength(secure.value) === 32,
+  "secure bytes failed"
+)
 
 const failingEntropy = createProviderEntropy({
   provider: "fixture/runtime#entropy",

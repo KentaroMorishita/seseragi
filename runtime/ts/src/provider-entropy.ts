@@ -1,12 +1,12 @@
 import type { Bytes } from "./bytes"
+import type { EffectContext } from "./effect"
 import {
   bytesFromProvider,
-  EntropyReadFailure,
   type Entropy,
   type EntropyError,
+  EntropyReadFailure,
   EntropyUnavailable,
 } from "./entropy"
-import type { EffectContext } from "./effect"
 import {
   invokeProviderOperation,
   type ProviderBridgeOutcome,

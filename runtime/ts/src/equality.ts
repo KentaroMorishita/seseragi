@@ -330,6 +330,77 @@ export const httpVersionOrd: Ord<unknown> & Eq<unknown> =
     "Http3",
   ])
 
+/** Standard `Ord<FileType>` dictionary. */
+export const fileTypeOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "RegularFile",
+    "Directory",
+    "SymbolicLink",
+    "OtherFileType",
+  ])
+
+/** Standard `Eq<FileType>` dictionary. */
+export const fileTypeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Ord<FileSystemOperation>` dictionary. */
+export const fileSystemOperationOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "ReadFile",
+    "WriteFile",
+    "OpenDirectory",
+    "ReadMetadata",
+    "CreateDirectory",
+    "RemovePath",
+    "MovePath",
+    "CanonicalizePath",
+    "CreateTemporary",
+  ])
+
+/** Standard `Eq<FileSystemOperation>` dictionary. */
+export const fileSystemOperationEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<WriteMode>` dictionary. */
+export const writeModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Ord<ProcessSignal>` dictionary. */
+export const processSignalOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "Interrupt",
+    "Terminate",
+    "Hangup",
+    "Quit",
+    "User1",
+    "User2",
+  ])
+
+/** Standard `Eq<ProcessSignal>` dictionary. */
+export const processSignalEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+// Equality of a variant whose payload is nothing, an Int, a String or a
+// ProcessSignal. A ProcessSignal payload compares by its tag.
+const signalPayloadEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      const x = a.value
+      const y = b.value
+      return typeof x === "object" && x !== null
+        ? processSignalEq.eq(x)(y)
+        : x === y
+    },
+})
+
+/** Standard `Eq<ProcessError>` dictionary. */
+export const processErrorEq: Eq<unknown> = signalPayloadEq
+
+/** Standard `Eq<ChildExitStatus>` dictionary. */
+export const childExitStatusEq: Eq<unknown> = signalPayloadEq
+
 const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
   "seseragi.runtime.ord.le"
 )

@@ -110,7 +110,10 @@ describe("Int, BigInt, and Float numeric edge cases", () => {
       value: 0o77777777777777777777777n as BigIntMod.BigInt,
     })
     expect(
-      BigIntMod.parseRadix(2, "-10101010101010101010101010101010101010101010101010101010")
+      BigIntMod.parseRadix(
+        2,
+        "-10101010101010101010101010101010101010101010101010101010"
+      )
     ).toEqual({
       tag: "Right",
       value:

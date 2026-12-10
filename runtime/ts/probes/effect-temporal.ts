@@ -1,14 +1,26 @@
 import {
+  addDuration,
+  hours,
+  milliseconds,
+  nanoseconds,
+  seconds,
+  toNanoseconds,
+  zeroDuration,
+} from "../src/clock"
+import {
   attempt,
+  type ClockRequirement,
   createEffectExecution,
   defer,
+  type Effect,
   EffectCancellation,
+  type EffectContext,
   fail,
   fromMaybe,
   provide,
   provideSome,
-  recurs,
   recover,
+  recurs,
   repeat,
   retry,
   run,
@@ -18,19 +30,7 @@ import {
   timeout,
   timeoutFail,
   whileInput,
-  type ClockRequirement,
-  type Effect,
-  type EffectContext,
 } from "../src/effect"
-import {
-  addDuration,
-  hours,
-  milliseconds,
-  nanoseconds,
-  seconds,
-  toNanoseconds,
-  zeroDuration,
-} from "../src/clock"
 import { get, make, modify, set, update } from "../src/ref"
 import { Just, Nothing } from "../src/sum"
 
@@ -50,7 +50,10 @@ async function success<Success>(
 const zero = zeroDuration()
 assert(toNanoseconds(zero) === 0, "zeroDuration must be exact")
 assert(nanoseconds(-1).tag === "Left", "negative Duration must fail")
-assert(hours(Number.MAX_SAFE_INTEGER).tag === "Left", "Duration overflow must fail")
+assert(
+  hours(Number.MAX_SAFE_INTEGER).tag === "Left",
+  "Duration overflow must fail"
+)
 const oneSecond = seconds(1)
 const twoMilliseconds = milliseconds(2)
 assert(oneSecond.tag === "Right", "seconds must construct Duration")
@@ -65,28 +68,35 @@ if (oneSecond.tag === "Right" && twoMilliseconds.tag === "Right") {
 
 const reference = await success(make(1))
 let callbackCount = 0
-await success(update((value) => {
-  callbackCount += 1
-  return value + 1
-}, reference))
+await success(
+  update((value) => {
+    callbackCount += 1
+    return value + 1
+  }, reference)
+)
 const previous = await success(modify((value) => [value, value + 3], reference))
 assert(previous === 2, "Ref.modify must return the callback result")
 assert(callbackCount === 1, "Ref.update callback must run once")
 await success(set(9, reference))
-assert(await success(get(reference)) === 9, "Ref.set/get must round trip")
+assert((await success(get(reference))) === 9, "Ref.set/get must round trip")
 let refDefect = false
 try {
-  await success(update(() => {
-    throw new Error("ref-defect")
-  }, reference))
+  await success(
+    update(() => {
+      throw new Error("ref-defect")
+    }, reference)
+  )
 } catch (error) {
   refDefect = error instanceof Error && error.message === "ref-defect"
 }
 assert(refDefect, "Ref callback defect must escape")
-assert(await success(get(reference)) === 9, "Ref defect must not update the cell")
+assert(
+  (await success(get(reference))) === 9,
+  "Ref defect must not update the cell"
+)
 
 assert(
-  await success(fromMaybe("missing", Just(4))) === 4,
+  (await success(fromMaybe("missing", Just(4)))) === 4,
   "fromMaybe Just must succeed"
 )
 const missing = await run(fromMaybe("missing", Nothing), {})
@@ -106,19 +116,21 @@ assert(
 )
 let defectEscaped = false
 try {
-  await run(attempt(() => {
-    throw new Error("defect")
-  }), {})
+  await run(
+    attempt(() => {
+      throw new Error("defect")
+    }),
+    {}
+  )
 } catch (error) {
   defectEscaped = error instanceof Error && error.message === "defect"
 }
 assert(defectEscaped, "attempt must not capture defects")
 
-const pending = (): Effect<unknown, never, never> =>
-  (_environment, context) =>
-    new Promise<never>(() => {
-      context?.onCancel(() => undefined)
-    })
+const pending = (): Effect<unknown, never, never> => (_environment, context) =>
+  new Promise<never>(() => {
+    context?.onCancel(() => undefined)
+  })
 const cancellation = createEffectExecution()
 const cancelledAttempt = run(attempt(pending()), {}, cancellation.context).then(
   () => false,
@@ -134,24 +146,29 @@ const deferred = defer(() => {
   return succeed(deferredRuns)
 })
 assert(deferredRuns === 0, "defer must remain cold")
-assert(await success(deferred) === 1, "defer first run is wrong")
-assert(await success(deferred) === 2, "defer must rebuild each run")
+assert((await success(deferred)) === 1, "defer first run is wrong")
+assert((await success(deferred)) === 2, "defer must rebuild each run")
 assert(
-  await success(recover(() => succeed(8), fail("recoverable"))) === 8,
+  (await success(recover(() => succeed(8), fail("recoverable")))) === 8,
   "recover must handle typed failure"
 )
 assert(
-  await success(provide({ value: 7 }, service((environment: { value: number }) => environment.value))) === 7,
+  (await success(
+    provide(
+      { value: 7 },
+      service((environment: { value: number }) => environment.value)
+    )
+  )) === 7,
   "provide/service must use the supplied environment"
 )
 assert(
-  await success(
+  (await success(
     provideSome(
       (environment: { outer: number }) => ({ value: environment.outer + 1 }),
       service((environment: { value: number }) => environment.value)
     ),
     { outer: 8 }
-  ) === 9,
+  )) === 9,
   "provideSome must project once per run"
 )
 
@@ -173,7 +190,7 @@ if (retryPolicy.tag === "Right") {
     return attempts < 3 ? fail("not-ready") : succeed(attempts)
   })
   assert(
-    await success(retry(retryPolicy.value, flaky), clockEnvironment) === 3,
+    (await success(retry(retryPolicy.value, flaky), clockEnvironment)) === 3,
     "retry must rerun until success"
   )
 }
@@ -194,26 +211,32 @@ assert(repeatPolicy.tag === "Right", "repeat policy must construct")
 if (repeatPolicy.tag === "Right") {
   let repetitions = 0
   assert(
-    await success(
-      repeat(repeatPolicy.value, defer(() => succeed(++repetitions))),
+    (await success(
+      repeat(
+        repeatPolicy.value,
+        defer(() => succeed(++repetitions))
+      ),
       clockEnvironment
-    ) === 3,
+    )) === 3,
     "repeat must return the final run"
   )
 }
 let whileRuns = 0
 assert(
-  await success(
+  (await success(
     repeat(
       whileInput<number>((value) => value < 2),
       defer(() => succeed(++whileRuns))
     ),
     clockEnvironment
-  ) === 2,
+  )) === 2,
   "whileInput must observe each success exactly once"
 )
 
-const immediate = await success(timeout(zero, succeed("ready")), clockEnvironment)
+const immediate = await success(
+  timeout(zero, succeed("ready")),
+  clockEnvironment
+)
 assert(
   immediate.tag === "Just" && immediate.value === "ready",
   "zero timeout must prefer an immediate source"

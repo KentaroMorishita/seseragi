@@ -1,10 +1,10 @@
-import { fromUint8Array, type Bytes } from "./bytes"
+import { type Bytes, fromUint8Array } from "./bytes"
+import type { Clock } from "./clock"
 import {
   createInstant,
-  durationNanoseconds,
   type Duration,
+  durationNanoseconds,
 } from "./clock-value"
-import type { Clock } from "./clock"
 import type { Console } from "./console-service"
 import {
   createEffectExecution,

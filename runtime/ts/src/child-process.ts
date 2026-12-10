@@ -1,5 +1,5 @@
 import { type Bytes, fromUint8Array, toUint8Array } from "./bytes"
-import { durationNanoseconds, type Duration } from "./clock-value"
+import { type Duration, durationNanoseconds } from "./clock-value"
 import { attempt, type Effect, type EffectContext, type Unit } from "./effect"
 import { type Path, render as renderPath } from "./path"
 import type { ProcessSignal } from "./process"

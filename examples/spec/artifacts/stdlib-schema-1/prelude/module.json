@@ -2645,6 +2645,78 @@
       "identity": "Show<std/json::JsonReadError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileType",
+      "typeConstructorCanonical": "std/fs::FileType",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileType>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "FileType",
+      "typeConstructorCanonical": "std/fs::FileType",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/fs::FileType>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileSystemOperation",
+      "typeConstructorCanonical": "std/fs::FileSystemOperation",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileSystemOperation>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "FileSystemOperation",
+      "typeConstructorCanonical": "std/fs::FileSystemOperation",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/fs::FileSystemOperation>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "WriteMode",
+      "typeConstructorCanonical": "std/fs::WriteMode",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::WriteMode>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ProcessSignal",
+      "typeConstructorCanonical": "std/process::ProcessSignal",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/process::ProcessSignal>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "ProcessSignal",
+      "typeConstructorCanonical": "std/process::ProcessSignal",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/process::ProcessSignal>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ProcessError",
+      "typeConstructorCanonical": "std/process::ProcessError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/process::ProcessError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ChildExitStatus",
+      "typeConstructorCanonical": "std/child-process::ChildExitStatus",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::ChildExitStatus>"
+    },
+    {
       "trait": "Debug",
       "traitCanonical": "std/prelude::Debug",
       "typeConstructor": "Int",
@@ -5956,10 +6028,10 @@
       {
         "trait": "Eq",
         "head": "ChildExitStatus",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::ChildExitStatus>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6140,10 +6212,10 @@
       {
         "trait": "Eq",
         "head": "FileSystemOperation",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::FileSystemOperation>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6156,10 +6228,10 @@
       {
         "trait": "Eq",
         "head": "FileType",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::FileType>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6355,18 +6427,18 @@
       {
         "trait": "Eq",
         "head": "ProcessError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/process::ProcessError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "ProcessSignal",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/process::ProcessSignal>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6611,10 +6683,10 @@
       {
         "trait": "Eq",
         "head": "WriteMode",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::WriteMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -7424,18 +7496,18 @@
       {
         "trait": "Ord",
         "head": "FileSystemOperation",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Ord<std/fs::FileSystemOperation>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",
         "head": "FileType",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Ord<std/fs::FileType>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",
@@ -7471,10 +7543,10 @@
       {
         "trait": "Ord",
         "head": "ProcessSignal",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Ord<std/process::ProcessSignal>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",

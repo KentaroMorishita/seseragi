@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { type Bytes, fromUint8Array } from "../src/bytes"
 import {
+  base64DecodeErrorEq,
   decode as decodeBase64,
   decodeUrl,
   encode as encodeBase64,
@@ -8,7 +10,6 @@ import {
   InvalidBase64Length,
   InvalidBase64Padding,
   NonCanonicalBase64Bits,
-  base64DecodeErrorEq,
 } from "../src/bytes-base64"
 import {
   decode as decodeHex,
@@ -17,7 +18,6 @@ import {
   InvalidHexDigit,
   OddHexLength,
 } from "../src/bytes-hex"
-import { fromUint8Array, type Bytes } from "../src/bytes"
 import { Left } from "../src/sum"
 
 const bytes = (...values: number[]): Bytes =>

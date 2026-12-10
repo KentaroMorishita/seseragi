@@ -9,9 +9,9 @@ import {
   bytesResponse,
   close,
   emptyResponse,
-  header,
   type HttpServerEnvironment,
   type HttpServerRequest,
+  header,
   jsonResponse,
   listen,
   recoverHandler,
@@ -73,8 +73,7 @@ const conflict = await run(
   conflictExecution.context
 )
 assert(
-  conflict.kind === "failure" &&
-    conflict.error.tag === "HttpServerUnavailable",
+  conflict.kind === "failure" && conflict.error.tag === "HttpServerUnavailable",
   "listener bind failure must stay a typed provider failure"
 )
 assertProviderConformanceCase({
@@ -266,7 +265,12 @@ async function assertCloseCancelsInFlight(
   )
   const recoveredResult = await run(
     recovered(
-      Object.freeze({ method: "GET", url: "http://local/", headers: [], body: new Uint8Array() })
+      Object.freeze({
+        method: "GET",
+        url: "http://local/",
+        headers: [],
+        body: new Uint8Array(),
+      })
     ),
     {},
     execution.context
@@ -300,14 +304,20 @@ async function assertCloseCancelsInFlight(
   }).catch((error: unknown) => error)
   await handlerStarted
   const closed = await run(close(started.value), environment, execution.context)
-  assert(closed.kind === "success", "close must settle after request cancellation")
+  assert(
+    closed.kind === "success",
+    "close must settle after request cancellation"
+  )
   await cancellationObserved
   const cancelledRequest = await request
   assert(
     cancelledRequest instanceof Error,
     "cancelled request must close its connection without an HTTP response"
   )
-  assert(finalized === 1, "cancelled request resources must finalize exactly once")
+  assert(
+    finalized === 1,
+    "cancelled request resources must finalize exactly once"
+  )
   assertProviderConformanceCase({
     id: "cancellation",
     terminal: "cancellation",
@@ -336,9 +346,7 @@ function requiredEnvironment(name: string): string {
   return value
 }
 
-function httpServerTarget(
-  value: string
-): "bun-process" | "node-process" {
+function httpServerTarget(value: string): "bun-process" | "node-process" {
   if (value === "bun-process" || value === "node-process") return value
   throw new Error(`unsupported HTTP server probe target: ${value}`)
 }

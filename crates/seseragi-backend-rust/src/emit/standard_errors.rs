@@ -117,6 +117,44 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
     ("std/json::DecodeError", &["Eq", "Show"], &[]),
     ("std/json::JsonParseError", &["Eq", "Show"], &[]),
     ("std/json::JsonReadError", &["Eq", "Show"], &[]),
+    (
+        "std/fs::FileType",
+        &["Eq", "Ord"],
+        &[
+            "std/fs::RegularFile",
+            "std/fs::Directory",
+            "std/fs::SymbolicLink",
+            "std/fs::OtherFileType",
+        ],
+    ),
+    (
+        "std/fs::FileSystemOperation",
+        &["Eq", "Ord"],
+        &[
+            "std/fs::ReadFile",
+            "std/fs::WriteFile",
+            "std/fs::OpenDirectory",
+            "std/fs::ReadMetadata",
+            "std/fs::CreateDirectory",
+            "std/fs::RemovePath",
+            "std/fs::MovePath",
+            "std/fs::CanonicalizePath",
+            "std/fs::CreateTemporary",
+        ],
+    ),
+    ("std/fs::WriteMode", &["Eq"], &[]),
+    (
+        "std/process::ProcessSignal",
+        &["Eq", "Ord"],
+        &[
+            "std/process::Interrupt",
+            "std/process::Terminate",
+            "std/process::Hangup",
+            "std/process::Quit",
+            "std/process::User1",
+            "std/process::User2",
+        ],
+    ),
 ];
 pub(super) fn constructor_slots(name: &str) -> Option<Vec<u32>> {
     if name == "std/web/dom::DomRuntimeError" {
@@ -166,6 +204,8 @@ fn eq_type(name: &str) -> bool {
             | "std/child-process::ChildProcessConfigError"
             | "std/http::HttpBuildError"
             | "std/http::HttpError"
+            | "std/process::ProcessError"
+            | "std/child-process::ChildExitStatus"
     )
 }
 fn contract(identity: &str) -> Option<(&'static str, &'static str)> {
@@ -199,8 +239,10 @@ fn contract(identity: &str) -> Option<(&'static str, &'static str)> {
             }
         }
     }
-    if identity == "Show<std/process::ProcessSignal>" {
-        return Some(("Show", "std/process::ProcessSignal"));
+    for class in ["Show", "Debug"] {
+        if identity == format!("{class}<std/process::ProcessSignal>") {
+            return Some((class, "std/process::ProcessSignal"));
+        }
     }
     for &name in ERROR_TYPES {
         for class in ["Show", "Debug", "Eq"] {
