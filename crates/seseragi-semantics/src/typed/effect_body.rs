@@ -288,6 +288,9 @@ fn type_effect_expression_analysis(
         span,
     } = expression
     {
+        if let Some(analysis) = type_non_effect_do(expression, items, context, issues) {
+            return analysis;
+        }
         return type_do_block(items, result.as_deref(), *span, context, resolution, issues);
     }
 
@@ -303,6 +306,45 @@ fn type_effect_expression_analysis(
     }
 
     finish_effect_expression_analysis(analyze_resolved_expression(expression, context), issues)
+}
+
+/// Spec 4.13: a do block inside an Effect body runs in another monad when its
+/// expected type, or else its first action, is a non-Effect monad such as
+/// `Maybe<Int>`.
+fn type_non_effect_do(
+    expression: &SurfaceExpr,
+    items: &[SurfaceDoItem],
+    context: &PureExpressionContext<'_>,
+    issues: &mut EffectBodyIssues<'_>,
+) -> Option<SurfaceExpressionAnalysis> {
+    let is_other_monad = |type_ref: &crate::TypedType| {
+        super::type_ref::effect_from_value_type(type_ref).is_none()
+            && matches!(
+                type_ref,
+                crate::TypedType::Named { arguments, .. }
+                    | crate::TypedType::ExternalNamed { arguments, .. }
+                    if !arguments.is_empty()
+            )
+    };
+    let other_monad = match context.expected() {
+        Some(expected) => is_other_monad(&expected.type_ref),
+        None => match items.first() {
+            Some(SurfaceDoItem::Bind { value, .. } | SurfaceDoItem::Expression { value, .. }) => {
+                let first = analyze_resolved_expression(value, &context.without_expected());
+                first.pure_call_issue.is_none()
+                    && is_other_monad(&inferred_type_from_expr(&first.value))
+            }
+            _ => false,
+        },
+    };
+    if !other_monad {
+        return None;
+    }
+    let analysis = analyze_resolved_expression(expression, context);
+    analysis
+        .monad_do_issue
+        .is_none()
+        .then(|| finish_effect_expression_analysis(analysis, issues))
 }
 
 fn effect_application(
@@ -367,9 +409,26 @@ fn effect_application(
         });
         vec![finish_expression_analysis(analysis, issues)]
     } else if operation.surface_name == "mapError" {
+        // The source Effect fixes the failure the mapping function receives,
+        // as in `readLine () |> mapError (\e -> StdinFailed e)`.
+        let source = type_effect_expression(argument_nodes[1], context, resolution, issues);
+        let mapping_context = operation_contract::expression_effect(&source)
+            .filter(|effect| effect.failure != crate::TypedType::Hole)
+            .map(|effect| {
+                context.with_expected(Some(context.semantic_value_from_typed_type(
+                    &crate::TypedType::Function {
+                        parameter: Box::new(effect.failure),
+                        result: Box::new(crate::TypedType::Hole),
+                    },
+                )))
+            });
         vec![
-            type_pure_expression(argument_nodes[0], context, issues),
-            type_effect_expression(argument_nodes[1], context, resolution, issues),
+            type_pure_expression(
+                argument_nodes[0],
+                mapping_context.as_ref().unwrap_or(context),
+                issues,
+            ),
+            source,
         ]
     } else {
         argument_nodes
