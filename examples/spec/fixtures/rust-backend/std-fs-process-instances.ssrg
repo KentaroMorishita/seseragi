@@ -1,0 +1,34 @@
+// The filesystem and process enumerations derive Eq and Ord, and the process
+// errors derive Eq, in the library surface (10.14). Ord follows the
+// declaration order; a ProcessSignal payload compares by its constructor.
+import * as fs from "std/fs"
+import * as process from "std/process"
+import * as child from "std/child-process"
+
+fn check<A> label: String -> value: A -> copy: A -> other: A -> String where Eq<A>, Show<A> =
+  `${label}: ${show value} ${show (value == copy)} ${show (value == other)}`
+
+fn order<A> label: String -> low: A -> high: A -> String where Ord<A> =
+  `${label}: ${show (low < high)} ${show (high < low)} ${show (low <= low)} ${show (high >= high)}`
+
+pub effect fn main = do {
+  println (check "FileType" fs.Directory fs.Directory fs.SymbolicLink)
+  println (order "FileType" fs.RegularFile fs.OtherFileType)
+  println (order "FileType middle" fs.Directory fs.SymbolicLink)
+  println (check "FileSystemOperation" fs.MovePath fs.MovePath fs.RemovePath)
+  println (order "FileSystemOperation" fs.ReadFile fs.CreateTemporary)
+  println (order "FileSystemOperation middle" fs.CreateDirectory fs.RemovePath)
+  println (check "WriteMode" fs.Append fs.Append fs.CreateNew)
+  println (check "ProcessSignal" process.Hangup process.Hangup process.Quit)
+  println (order "ProcessSignal" process.Interrupt process.User2)
+  println (order "ProcessSignal middle" process.User1 process.User2)
+  println (check "ProcessError signal" (process.UnsupportedProcessSignal process.Hangup) (process.UnsupportedProcessSignal process.Hangup) (process.UnsupportedProcessSignal process.Quit))
+  println (check "ProcessError reserved" (process.ReservedProcessSignal process.Hangup) (process.ReservedProcessSignal process.Hangup) (process.UnsupportedProcessSignal process.Hangup))
+  println (check "ProcessError Int" (process.InvalidArgumentEncoding (-1)) (process.InvalidArgumentEncoding (-1)) (process.InvalidArgumentEncoding 1))
+  println (check "ProcessError String" (process.InvalidEnvironmentName "A=B") (process.InvalidEnvironmentName "A=B") (process.InvalidEnvironmentEncoding "A=B"))
+  println (check "ProcessError unit" process.CurrentDirectoryUnavailable process.CurrentDirectoryUnavailable (process.InvalidArgumentEncoding 0))
+  println (check "ChildExitStatus code" (child.ChildExited 0) (child.ChildExited 0) (child.ChildExited 1))
+  println (check "ChildExitStatus signal" (child.ChildSignaled process.Terminate) (child.ChildSignaled process.Terminate) (child.ChildSignaled process.Interrupt))
+  println (debug [process.Interrupt, process.User1])
+  println (check "ChildExitStatus host" (child.ChildHostTerminated "gone") (child.ChildHostTerminated "gone") (child.ChildExited 0))
+}

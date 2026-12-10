@@ -87,9 +87,21 @@ fn native_standard_error_text(
             value.field("offset").render()
         );
     }
+    if name == "std/json::DecodeError" {
+        return native_json_decode_error_text(value);
+    }
     let tag = native_error_tag(value);
     let payload = value.payload();
     match name {
+        "std/json::JsonPathSegment" => native_json_path_segment_text(value),
+        "std/json::DecodeErrorKind" => {
+            format!("{tag} {}", native_json_string(native_text(&payload)))
+        }
+        "std/json::JsonParseError" => native_json_parse_error_text(value),
+        "std/json::JsonReadError" => match tag {
+            "JsonSyntaxFailure" => format!("{tag} ({})", native_json_parse_error_text(&payload)),
+            _ => format!("{tag} {}", native_json_decode_error_text(&payload)),
+        },
         "std/benchmark::BenchmarkFailure" => format!("{tag} {}", native_text(&payload)),
         "std/prelude::StdinError" => match tag {
             "InvalidStdinUtf8" => native_error_record(tag, &payload, &[("offset", false)]),
@@ -400,6 +412,120 @@ fn native_standard_error_text(
             format!("{tag} {text}")
         }
         _ => panic!("Rust ABI: standard error display type {name}"),
+    }
+}
+
+// JSON errors quote their strings, as the other standard errors do. A path
+// is an Array, so its segments are not parenthesized; a negative index is.
+fn native_json_path_segment_text(segment: &V) -> String {
+    let tag = native_error_tag(segment);
+    let payload = segment.payload();
+    if tag == "JsonField" {
+        format!("{tag} {}", native_json_string(native_text(&payload)))
+    } else {
+        format!("{tag} {}", native_error_payload(payload, false))
+    }
+}
+
+fn native_json_path_text(path: &V) -> String {
+    let V::Array(path) = path else {
+        panic!("Rust ABI: expected a JSON path")
+    };
+    let segments = path
+        .get()
+        .iter()
+        .map(native_json_path_segment_text)
+        .collect::<Vec<_>>();
+    format!("[{}]", segments.join(", "))
+}
+
+// DecodeError is a struct, so it is not parenthesized as a payload.
+fn native_json_decode_error_text(error: &V) -> String {
+    format!(
+        "DecodeError {{ path: {}, kind: {} }}",
+        native_json_path_text(&error.field("path")),
+        native_standard_error_text(
+            "std/json::DecodeErrorKind",
+            &error.field("kind"),
+            false,
+            None
+        )
+    )
+}
+
+fn native_json_parse_error_text(error: &V) -> String {
+    let tag = native_error_tag(error);
+    let payload = error.payload();
+    if tag == "InvalidJsonSyntax" {
+        native_error_record(tag, &payload, &[("offset", false), ("message", true)])
+    } else {
+        format!(
+            "{tag} {{ path: {}, field: {} }}",
+            native_json_path_text(&payload.field("path")),
+            native_json_string(native_text(&payload.field("field")))
+        )
+    }
+}
+
+// Eq of the std/json errors. A record compares only the fields it declares,
+// as a derived Eq does, also inside a nested payload.
+pub fn native_json_error_eq_dictionary(name: &'static str) -> V {
+    V::dict(vec![(
+        "eq",
+        V::fun(vec![V::text(name)], |c, left| {
+            V::fun(vec![c[0].clone(), left], |c, right| {
+                V::Bool(native_json_error_equal(native_text(&c[0]), &c[1], &right))
+            })
+        }),
+    )])
+}
+
+fn native_json_path_equal(left: &V, right: &V) -> bool {
+    let (V::Array(left), V::Array(right)) = (left, right) else {
+        panic!("Rust ABI: expected a JSON path")
+    };
+    let (left, right) = (left.get(), right.get());
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right.iter())
+            .all(|(x, y)| native_standard_error_equal(x, y))
+}
+
+fn native_json_error_equal(name: &str, left: &V, right: &V) -> bool {
+    match name {
+        "std/json::DecodeError" => {
+            native_json_path_equal(&left.field("path"), &right.field("path"))
+                && native_standard_error_equal(&left.field("kind"), &right.field("kind"))
+        }
+        "std/json::JsonParseError" => {
+            let tag = native_error_tag(left);
+            if tag != native_error_tag(right) {
+                return false;
+            }
+            let (x, y) = (left.payload(), right.payload());
+            if tag == "InvalidJsonSyntax" {
+                native_standard_error_equal(&x.field("offset"), &y.field("offset"))
+                    && native_standard_error_equal(&x.field("message"), &y.field("message"))
+            } else {
+                native_json_path_equal(&x.field("path"), &y.field("path"))
+                    && native_standard_error_equal(&x.field("field"), &y.field("field"))
+            }
+        }
+        "std/json::JsonReadError" => {
+            let tag = native_error_tag(left);
+            tag == native_error_tag(right)
+                && native_json_error_equal(
+                    if tag == "JsonSyntaxFailure" {
+                        "std/json::JsonParseError"
+                    } else {
+                        "std/json::DecodeError"
+                    },
+                    &left.payload(),
+                    &right.payload(),
+                )
+        }
+        _ => native_standard_error_equal(left, right),
     }
 }
 
