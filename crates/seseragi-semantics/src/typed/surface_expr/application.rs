@@ -2218,11 +2218,27 @@ fn bind_expected(
 /// `provide { console: "fake", other: 1 }`. Pushed into such a call, the
 /// parameter's wider record would reach the lambda and fail, so the call is
 /// typed on its own when that alone fits.
+///
+/// The probes type the call twice more, so a call nested in one being probed
+/// is not probed again: otherwise each level of `wrap (wrap (...))` would
+/// double the work below it.
 fn needs_fewer_services(
     argument: &SurfaceExpr,
     expected: &SemanticValueType,
     context: &PureExpressionContext<'_>,
 ) -> bool {
+    thread_local! {
+        static PROBING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    struct Probing;
+    impl Drop for Probing {
+        fn drop(&mut self) {
+            PROBING.with(|probing| probing.set(false));
+        }
+    }
+    if PROBING.with(std::cell::Cell::get) {
+        return false;
+    }
     let mut call = argument;
     while let SurfaceExpr::Grouped { value, .. } = call {
         call = value;
@@ -2234,6 +2250,8 @@ fn needs_fewer_services(
     if !offers_services || !matches!(call, SurfaceExpr::Application { .. }) {
         return false;
     }
+    PROBING.with(|probing| probing.set(true));
+    let _probing = Probing;
     let against = type_surface_expression(call, &context.with_expected(Some(expected.clone())));
     if !against.has_issues() {
         return false;
