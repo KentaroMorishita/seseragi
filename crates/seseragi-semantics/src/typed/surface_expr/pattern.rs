@@ -377,10 +377,7 @@ fn type_constructor_pattern(
     let Some((owner, variant)) = context.semantic_types().constructor(target) else {
         return invalid(span, "constructor does not belong to a closed local ADT");
     };
-    let SemanticTypeKey::Adt {
-        owner: expected_owner,
-        arguments,
-    } = &expected.key
+    let Some((expected_owner, arguments)) = context.semantic_types().closed_adt(&expected.key)
     else {
         return invalid(
             span,
@@ -390,7 +387,7 @@ fn type_constructor_pattern(
             ),
         );
     };
-    if *expected_owner != owner {
+    if expected_owner != owner {
         return invalid(
             span,
             format!(

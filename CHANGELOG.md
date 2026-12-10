@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.149] - 2026-12-10
+
+### Added
+
+- The constructors of the Prelude's `StdinError` need no import, as spec 9.1 requires (#1666): `StdinUnavailable`, `StdinReadFailure`, `ConcurrentStdinRead`, `InvalidStdinUtf8`, `StdinLineTooLong` and `StdinPositionOverflow`. They are the same constructors that `std/stdin` exports, so values built either way compare equal. A local declaration or an explicit import of the same name still takes precedence.
+
+### Fixed
+
+- A `match` on a value of type `StdinError` now accepts its constructors (#1666). Before, every arm failed with `SES-T0101` (`constructor ... does not belong to the matched type`), even when the constructors were imported from `std/stdin` or written as `stdin.StdinUnavailable`. A `match` that leaves out a constructor now reports the missing one with `SES-T0301`.
+
 ## [0.62.148] - 2026-12-10
 
 ### Fixed
