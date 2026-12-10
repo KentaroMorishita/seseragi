@@ -80,3 +80,25 @@ fn function_combinators_lower_to_core_without_a_runtime_call() {
         );
     }
 }
+
+#[test]
+fn an_overapplied_combinator_applies_each_stage_before_the_next_argument() {
+    let source = format!(
+        "fn add x: Int -> y: Int -> Int = x + y\n\
+         fn a -> Int = identity add 2 3\n{MAIN}"
+    );
+    let core =
+        seseragi_driver::compile_core_module(CompileInput::new("main.ssrg", "main.ssrg", &source))
+            .unwrap_or_else(|error| panic!("{error:?}"))
+            .core_ir;
+    let json = serde_json::to_string(&core).unwrap();
+    // Each name first appears where it is bound, so the first occurrences
+    // give the evaluation order: `identity add`, then `2`, then `(…) 2`,
+    // then `3`.
+    let first = |suffix: &str| {
+        json.find(&format!("{suffix}\""))
+            .unwrap_or_else(|| panic!("missing {suffix}"))
+    };
+    let order = ["$arg0", "$stage0", "$extra0", "$stage1", "$extra1"].map(first);
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
+}

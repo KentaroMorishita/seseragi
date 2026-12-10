@@ -7,10 +7,11 @@
 //! - `compose f g x` is `f (g x)`
 //! - `flip f b a` is `f a b`
 //!
-//! Supplied arguments are bound in source order before the body runs, so
-//! they are evaluated exactly once, as for any other call. Missing arguments
-//! become lambdas, and arguments past the combinator's own arity are applied
-//! to its result one at a time.
+//! The combinator's own arguments are bound in source order before the body
+//! runs, so each is evaluated exactly once, as for any other call. Missing
+//! arguments become lambdas. Arguments past the combinator's own arity are
+//! applied to its result one stage at a time, and each stage runs before the
+//! next argument is evaluated, as in an ordinary curried call.
 use super::{CoreExpr, CoreParameter, CoreStatement};
 use crate::failure::{core_error, Lowered};
 use crate::{CoreType, SourceSpan};
@@ -128,30 +129,37 @@ pub(super) fn lower_combinator(
         };
     }
 
-    // Apply the arguments past the combinator's arity to its result. Every
-    // argument is bound before the body runs, as in any other call.
-    let mut stages = Vec::with_capacity(extra.len());
+    // Apply the arguments past the combinator's arity to its result, one
+    // stage at a time, as an ordinary curried call does: each stage is
+    // applied before the next source argument is evaluated (spec 3.1).
     let mut stage_type = result_type;
     for (index, value) in extra.into_iter().enumerate() {
-        let CoreType::Function { parameter, result } = &stage_type else {
+        let CoreType::Function { parameter, result } = stage_type else {
             return Err(
                 core_error("checked combinator result takes the extra arguments").at(origin),
             );
         };
-        let argument = format!("{prefix}$extra{index}");
-        statements.push(binding(&argument, parameter, value, origin));
-        let next_type = result.as_ref().clone();
-        stages.push((
-            variable(&argument, parameter, origin),
-            stage_type.clone(),
-            next_type.clone(),
-        ));
-        stage_type = next_type;
-    }
-    for (index, (argument, stage_type, next_type)) in stages.into_iter().enumerate() {
         let stage = format!("{prefix}$stage{index}");
-        statements.push(binding(&stage, &stage_type, expression, origin));
-        expression = call(&stage, argument, next_type, origin);
+        let argument = format!("{prefix}$extra{index}");
+        let parameter = *parameter;
+        let next_type = *result;
+        statements.push(binding(
+            &stage,
+            &CoreType::Function {
+                parameter: Box::new(parameter.clone()),
+                result: Box::new(next_type.clone()),
+            },
+            expression,
+            origin,
+        ));
+        statements.push(binding(&argument, &parameter, value, origin));
+        expression = call(
+            &stage,
+            variable(&argument, &parameter, origin),
+            next_type.clone(),
+            origin,
+        );
+        stage_type = next_type;
     }
 
     Ok(if statements.is_empty() {
