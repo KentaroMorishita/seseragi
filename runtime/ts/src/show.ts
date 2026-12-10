@@ -44,6 +44,13 @@ import type { GraphemeSliceError } from "./grapheme"
 import type { HtmlBuildError } from "./html"
 import type { HttpBuildError, HttpError, HttpVersion } from "./http-client"
 import type { IntDivisionError, IntParseError, IntPowerError } from "./int"
+import type {
+  DecodeError,
+  DecodeErrorKind,
+  JsonParseError,
+  JsonPathSegment,
+  JsonReadError,
+} from "./json"
 import type { List, NonEmptyList } from "./list"
 import type { LogError } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
@@ -407,6 +414,79 @@ export const testFailureShow = /* @__PURE__ */ defineShow(
         )
     }
   }
+)
+
+// JSON errors quote their strings, as the other standard errors do. A path
+// is an Array, so its segments are not parenthesized; a negative index is.
+const jsonPathSegmentDocument = (segment: JsonPathSegment): RenderDocument =>
+  segment.tag === "JsonField"
+    ? constructorDocument(segment.tag, text(JSON.stringify(segment.value)))
+    : constructorDocument(segment.tag, numberDocument(String(segment.value)))
+
+const jsonPathDocument = (
+  path: ReadonlyArray<JsonPathSegment>
+): RenderDocument => delimited("[", path.map(jsonPathSegmentDocument), "]")
+
+const decodeErrorKindDocument = (kind: DecodeErrorKind): RenderDocument =>
+  constructorDocument(kind.tag, text(JSON.stringify(kind.value)))
+
+// DecodeError is a struct, so it is not parenthesized as a payload.
+const decodeErrorDocument = (error: DecodeError): RenderDocument =>
+  delimited(
+    "DecodeError {",
+    [
+      concat([text("path: "), jsonPathDocument(error.path)]),
+      concat([text("kind: "), decodeErrorKindDocument(error.kind)]),
+    ],
+    "}",
+    ",",
+    true
+  )
+
+const jsonParseErrorDocument = (error: JsonParseError): RenderDocument =>
+  grouped(
+    error.tag === "InvalidJsonSyntax"
+      ? delimited(
+          `${error.tag} {`,
+          [
+            text(`offset: ${error.value.offset}`),
+            text(`message: ${JSON.stringify(error.value.message)}`),
+          ],
+          "}",
+          ",",
+          true
+        )
+      : delimited(
+          `${error.tag} {`,
+          [
+            concat([text("path: "), jsonPathDocument(error.value.path)]),
+            text(`field: ${JSON.stringify(error.value.field)}`),
+          ],
+          "}",
+          ",",
+          true
+        )
+  )
+
+export const jsonPathSegmentShow = /* @__PURE__ */ defineShow(
+  jsonPathSegmentDocument
+)
+
+export const decodeErrorKindShow = /* @__PURE__ */ defineShow(
+  decodeErrorKindDocument
+)
+
+export const decodeErrorShow = /* @__PURE__ */ defineShow(decodeErrorDocument)
+
+export const jsonParseErrorShow = /* @__PURE__ */ defineShow(
+  jsonParseErrorDocument
+)
+
+export const jsonReadErrorShow = /* @__PURE__ */ defineShow(
+  (error: JsonReadError) =>
+    error.tag === "JsonSyntaxFailure"
+      ? constructorDocument(error.tag, jsonParseErrorDocument(error.value))
+      : constructorDocument(error.tag, decodeErrorDocument(error.value))
 )
 
 /** BigInt Show uses the canonical signed base-10 spelling. */

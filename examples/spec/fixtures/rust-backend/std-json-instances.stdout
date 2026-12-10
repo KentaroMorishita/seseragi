@@ -1,0 +1,13 @@
+JsonPathSegment: JsonField "a \"b\"" True False
+JsonPathSegment index: JsonIndex (-1) True False
+DecodeErrorKind: ExpectedJsonType "number" True False
+DecodeError: DecodeError { path: [JsonField "items", JsonIndex 2], kind: UnknownJsonTag "Idle" } True False
+DecodeError root: DecodeError { path: [], kind: InvalidJsonValue "x" } True False
+JsonParseError duplicate: Just (DuplicateJsonField { path: [JsonField "a", JsonIndex 0], field: "b" }) True False
+JsonParseError syntax: Just (InvalidJsonSyntax { offset: 3, message: "expected JSON value" }) True False
+JsonParseError wider: InvalidJsonSyntax { offset: 3, message: "m" } True False
+JsonReadError syntax: Just (JsonSyntaxFailure (InvalidJsonSyntax { offset: 0, message: "expected null" })) True False
+JsonReadError decode: Just (JsonDecodeFailure DecodeError { path: [], kind: ExpectedJsonType "number" }) True False
+JsonReadError wider: JsonSyntaxFailure (InvalidJsonSyntax { offset: 3, message: "m" }) True False
+Just (JsonIndex (-2))
+[JsonIndex (-2), JsonField "x"]

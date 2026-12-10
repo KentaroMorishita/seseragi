@@ -762,6 +762,20 @@
     {"id":"http-client.version.eq","kind":"runtime-binding","typescript":"Eq<HttpVersion> dictionary","boundary":"derived structural Eq<HttpVersion>","instanceIdentity":"Eq<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionEq"}},
     {"id":"http-client.version.ord","kind":"runtime-binding","typescript":"Ord<HttpVersion> dictionary","boundary":"derived structural Ord<HttpVersion>","instanceIdentity":"Ord<std/http::HttpVersion>","import":{"module":"@seseragi/runtime/equality","export":"httpVersionOrd"}},
     {"id":"test.failure.eq","kind":"runtime-binding","typescript":"Eq<TestFailure> dictionary","boundary":"derived structural Eq<TestFailure>","instanceIdentity":"Eq<std/test::TestFailure>","import":{"module":"@seseragi/runtime/equality","export":"testFailureEq"}},
+    {"id":"json.path-segment.eq","kind":"runtime-binding","typescript":"Eq<JsonPathSegment> dictionary","boundary":"derived structural Eq<JsonPathSegment>","instanceIdentity":"Eq<std/json::JsonPathSegment>","import":{"module":"@seseragi/runtime/equality","export":"jsonPathSegmentEq"}},
+    {"id":"json.decode-error-kind.eq","kind":"runtime-binding","typescript":"Eq<DecodeErrorKind> dictionary","boundary":"derived structural Eq<DecodeErrorKind>","instanceIdentity":"Eq<std/json::DecodeErrorKind>","import":{"module":"@seseragi/runtime/equality","export":"decodeErrorKindEq"}},
+    {"id":"json.decode-error.eq","kind":"runtime-binding","typescript":"Eq<DecodeError> dictionary","boundary":"derived structural Eq<DecodeError>","instanceIdentity":"Eq<std/json::DecodeError>","import":{"module":"@seseragi/runtime/equality","export":"decodeErrorEq"}},
+    {"id":"json.parse-error.eq","kind":"runtime-binding","typescript":"Eq<JsonParseError> dictionary","boundary":"derived structural Eq<JsonParseError>","instanceIdentity":"Eq<std/json::JsonParseError>","import":{"module":"@seseragi/runtime/equality","export":"jsonParseErrorEq"}},
+    {"id":"json.read-error.eq","kind":"runtime-binding","typescript":"Eq<JsonReadError> dictionary","boundary":"derived structural Eq<JsonReadError>","instanceIdentity":"Eq<std/json::JsonReadError>","import":{"module":"@seseragi/runtime/equality","export":"jsonReadErrorEq"}},
+    {"id":"filesystem.file-type.eq","kind":"runtime-binding","typescript":"Eq<FileType> dictionary","boundary":"derived structural Eq<FileType>","instanceIdentity":"Eq<std/fs::FileType>","import":{"module":"@seseragi/runtime/equality","export":"fileTypeEq"}},
+    {"id":"filesystem.file-type.ord","kind":"runtime-binding","typescript":"Ord<FileType> dictionary","boundary":"derived structural Ord<FileType>","instanceIdentity":"Ord<std/fs::FileType>","import":{"module":"@seseragi/runtime/equality","export":"fileTypeOrd"}},
+    {"id":"filesystem.operation.eq","kind":"runtime-binding","typescript":"Eq<FileSystemOperation> dictionary","boundary":"derived structural Eq<FileSystemOperation>","instanceIdentity":"Eq<std/fs::FileSystemOperation>","import":{"module":"@seseragi/runtime/equality","export":"fileSystemOperationEq"}},
+    {"id":"filesystem.operation.ord","kind":"runtime-binding","typescript":"Ord<FileSystemOperation> dictionary","boundary":"derived structural Ord<FileSystemOperation>","instanceIdentity":"Ord<std/fs::FileSystemOperation>","import":{"module":"@seseragi/runtime/equality","export":"fileSystemOperationOrd"}},
+    {"id":"filesystem.write-mode.eq","kind":"runtime-binding","typescript":"Eq<WriteMode> dictionary","boundary":"derived structural Eq<WriteMode>","instanceIdentity":"Eq<std/fs::WriteMode>","import":{"module":"@seseragi/runtime/equality","export":"writeModeEq"}},
+    {"id":"process.signal.eq","kind":"runtime-binding","typescript":"Eq<ProcessSignal> dictionary","boundary":"derived structural Eq<ProcessSignal>","instanceIdentity":"Eq<std/process::ProcessSignal>","import":{"module":"@seseragi/runtime/equality","export":"processSignalEq"}},
+    {"id":"process.signal.ord","kind":"runtime-binding","typescript":"Ord<ProcessSignal> dictionary","boundary":"derived structural Ord<ProcessSignal>","instanceIdentity":"Ord<std/process::ProcessSignal>","import":{"module":"@seseragi/runtime/equality","export":"processSignalOrd"}},
+    {"id":"process.error.eq","kind":"runtime-binding","typescript":"Eq<ProcessError> dictionary","boundary":"derived structural Eq<ProcessError>","instanceIdentity":"Eq<std/process::ProcessError>","import":{"module":"@seseragi/runtime/equality","export":"processErrorEq"}},
+    {"id":"child-process.exit-status.eq","kind":"runtime-binding","typescript":"Eq<ChildExitStatus> dictionary","boundary":"derived structural Eq<ChildExitStatus>","instanceIdentity":"Eq<std/child-process::ChildExitStatus>","import":{"module":"@seseragi/runtime/equality","export":"childExitStatusEq"}},
     {"id":"core.string.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"Unicode scalar total order","import":{"module":"@seseragi/runtime/equality","export":"stringOrd"}},
     {"id":"core.unit.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"unique value compares Equal","import":{"module":"@seseragi/runtime/equality","export":"unitOrd"}},
     {
@@ -6707,6 +6721,56 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "testFailureShow"
+      }
+    },
+    {
+      "id": "json.path-segment.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonPathSegment>",
+      "boundary": "canonical JsonPathSegment rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonPathSegmentShow"
+      }
+    },
+    {
+      "id": "json.decode-error-kind.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DecodeErrorKind>",
+      "boundary": "canonical DecodeErrorKind rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "decodeErrorKindShow"
+      }
+    },
+    {
+      "id": "json.decode-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<DecodeError>",
+      "boundary": "canonical DecodeError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "decodeErrorShow"
+      }
+    },
+    {
+      "id": "json.parse-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonParseError>",
+      "boundary": "canonical JsonParseError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonParseErrorShow"
+      }
+    },
+    {
+      "id": "json.read-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<JsonReadError>",
+      "boundary": "canonical JsonReadError rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "jsonReadErrorShow"
       }
     },
     {
