@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.147] - 2026-12-10
+
+### Added
+
+- The Prelude now has the names that spec 9.1 lists but were missing (#1666). Each needs no import, and a local binding or an explicit import of the same name still takes precedence.
+  - `identity`, `const`, `compose` and `flip`: `compose f g x` is `f (g x)`, and `flip f b a` is `f a b`. They work fully applied, partially applied (`const 0`, `flip sub 1`), with extra arguments (`identity add 2 3`) and as function values (`map identity xs`), on TS and native.
+  - `todo : forall A. String -> A` fits any expected type, so the rest of the module still type-checks, and every reference to it stops the build with `SES-T0001`.
+  - The types `Random`, `Entropy`, `Signal` and `MutableSignal` can be written without importing `std/random`, `std/entropy` or `std/signal`.
+- `Byte` and `Bytes` now have the `Eq`, `Ord` and `Hash` instances of spec 10.8, on TS and native (#1666). `==`, `<`, `compare`, `Set` and `Map` keys and `where Ord<A>` constraints accept them; they used to fail with `SES-T0201`. Equality and order follow the content, with unsigned bytes compared from the first byte, so a shorter prefix comes first. `hash` of a `Byte` is its value, and `hash` of a `Bytes` is the same 32-bit FNV-1a value on both targets.
+
 ## [0.62.145] - 2026-12-10
 
 ### Added
