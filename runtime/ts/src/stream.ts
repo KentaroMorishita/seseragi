@@ -731,8 +731,11 @@ export function debounce<Environment, Failure, Value>(
     // cleanup is not awaited per value: that would hold every pull for a
     // turn of the event loop. Closing the stream awaits what is left, and a
     // cleanup that failed stays here until then.
+    let active: EffectExecution | undefined
     const stopping = new Set<Promise<void>>()
     const stop = (timer: EffectExecution): void => {
+      if (active !== timer) return
+      active = undefined
       const cancelled = timer.cancel()
       stopping.add(cancelled)
       cancelled.then(
@@ -752,6 +755,7 @@ export function debounce<Environment, Failure, Value>(
             continue
           }
           const timer = createEffectExecution(context)
+          active = timer
           const expired = environment.clock
             .sleep(duration, timer.context)
             .then(() => undefined)
@@ -771,13 +775,17 @@ export function debounce<Environment, Failure, Value>(
           }
         }
       },
-      close: () =>
-        runCleanups([
+      // A pull may still wait with a timer running: stop that timer and the
+      // pull first, then wait for every timer's cleanup.
+      close: () => {
+        if (active !== undefined) stop(active)
+        return runCleanups([
+          () => closeBranch(branch),
           async () => {
             await Promise.all(stopping)
           },
-          () => closeBranch(branch),
-        ]),
+        ])
+      },
     })
   })
 }

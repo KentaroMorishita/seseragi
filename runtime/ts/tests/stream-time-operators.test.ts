@@ -206,3 +206,28 @@ test("debounce does not hold each pull until a stopped timer is cleaned up", asy
   // Waiting for every cleanup took a host timer turn per value.
   expect(performance.now() - started).toBeLessThan(1000)
 })
+
+test("closing debounce waits for the cleanup of a running timer", async () => {
+  let cleaned = false
+  const clock = {
+    sleep: (_duration: unknown, context: EffectContext) =>
+      new Promise<undefined>((_resolve, reject) => {
+        context.onCancel(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          cleaned = true
+          reject(new Error("cancelled"))
+        })
+      }),
+  }
+  const { source, value } = manualSource()
+  const cursor = await streams
+    .debounce(duration, source)
+    .open({ clock }, createEffectExecution().context)
+  value(1)
+  // This pull waits with a timer running and a source pull pending.
+  const next = cursor.next()
+  next.catch(() => undefined)
+  await tick()
+  await cursor.close()
+  expect(cleaned).toBe(true)
+})
