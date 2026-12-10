@@ -131,6 +131,42 @@ const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
         operation!("bufferFailing", "stream.buffer.failing", "bufferFailing"),
     ),
     (
+        "std/stream::EmitCurrent",
+        operation!("EmitCurrent", "stream.signal.emit-current", "EmitCurrent"),
+    ),
+    (
+        "std/stream::ChangesOnly",
+        operation!("ChangesOnly", "stream.signal.changes-only", "ChangesOnly"),
+    ),
+    (
+        "std/stream::fromSignalBuffered",
+        operation!(
+            "fromSignalBuffered",
+            "stream.signal.buffered",
+            "fromSignalBuffered"
+        ),
+    ),
+    (
+        "std/stream::fromSignalDropping",
+        operation!(
+            "fromSignalDropping",
+            "stream.signal.dropping",
+            "fromSignalDropping"
+        ),
+    ),
+    (
+        "std/stream::fromSignalLatest",
+        operation!(
+            "fromSignalLatest",
+            "stream.signal.latest",
+            "fromSignalLatest"
+        ),
+    ),
+    (
+        "std/stream::runIntoSignal",
+        operation!("runIntoSignal", "stream.signal.run-into", "runIntoSignal"),
+    ),
+    (
         "std/stream::runCollect",
         operation!("runCollect", "stream.terminal.collect", "runCollect"),
     ),

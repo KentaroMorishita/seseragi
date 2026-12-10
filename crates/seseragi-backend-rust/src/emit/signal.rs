@@ -405,7 +405,7 @@ impl Backend<'_> {
 
 /// `MutableSignal<A>` as the readable `Signal<A>` it also is; other types
 /// stay as they are.
-fn readable_signal(ty: &CoreType) -> CoreType {
+pub(super) fn readable_signal(ty: &CoreType) -> CoreType {
     match ty {
         CoreType::ExternalNamed {
             canonical,

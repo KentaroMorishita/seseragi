@@ -5744,6 +5744,24 @@
       "constraints": []
     },
     {
+      "identity": "std/prelude::forEach",
+      "name": "forEach",
+      "module": "std/effect",
+      "category": "Effect",
+      "kind": "function",
+      "signature": "forEach<C, R, E, A> arg1: (A -> Effect<R, E, Unit>) -> arg2: C -> Effect<R, E, Unit> where Iterable<C, A>",
+      "description": "Runs one Effect for every value exposed by an Iterable instance.",
+      "typeParameters": [
+        "C",
+        "R",
+        "E",
+        "A"
+      ],
+      "constraints": [
+        "Iterable<C, A>"
+      ]
+    },
+    {
       "identity": "std/effect::forEachParallel",
       "name": "forEachParallel",
       "module": "std/effect",
@@ -10474,6 +10492,17 @@
       "constraints": []
     },
     {
+      "identity": "std/stream::ChangesOnly",
+      "name": "ChangesOnly",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "SignalStart",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/child-process::ChildEvent",
       "name": "ChildEvent",
       "module": "std/child-process",
@@ -11061,6 +11090,17 @@
         "M",
         "A"
       ],
+      "constraints": []
+    },
+    {
+      "identity": "std/stream::EmitCurrent",
+      "name": "EmitCurrent",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "constructor",
+      "signature": "SignalStart",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
       "constraints": []
     },
     {
@@ -13463,6 +13503,17 @@
       "category": "Prelude",
       "kind": "constructor",
       "signature": "SignalChild arg1: ProcessSignal -> ChildInput",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/stream::SignalStart",
+      "name": "SignalStart",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "opaque-type",
+      "signature": "SignalStart",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
       "constraints": []
@@ -15915,6 +15966,45 @@
       ]
     },
     {
+      "identity": "std/stream::fromSignalBuffered",
+      "name": "fromSignalBuffered",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "fromSignalBuffered<A> arg1: SignalStart -> arg2: BufferCapacity -> arg3: Signal<A> -> Stream<{}, Never, A>",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/stream::fromSignalDropping",
+      "name": "fromSignalDropping",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "fromSignalDropping<A> arg1: SignalStart -> arg2: DropStrategy -> arg3: BufferCapacity -> arg4: Signal<A> -> Stream<{}, Never, A>",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [
+        "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/stream::fromSignalLatest",
+      "name": "fromSignalLatest",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "fromSignalLatest<A> arg1: SignalStart -> arg2: Signal<A> -> Stream<{}, Never, A>",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [
+        "A"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/text/unicode::fullCaseFold",
       "name": "fullCaseFold",
       "module": "std/text/unicode",
@@ -17963,6 +18053,21 @@
       "signature": "runInherited arg1: Command -> Effect<{ childProcesses: ChildProcesses }, ChildProcessError, ChildExitStatus>",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/stream::runIntoSignal",
+      "name": "runIntoSignal",
+      "module": "std/stream",
+      "category": "Prelude",
+      "kind": "effect-function",
+      "signature": "runIntoSignal<R, E, A> arg1: MutableSignal<A> -> arg2: Stream<R, E, A> -> Effect<R, E, Unit>",
+      "description": "Compiler-owned standard library symbol.",
+      "typeParameters": [
+        "R",
+        "E",
+        "A"
+      ],
       "constraints": []
     },
     {

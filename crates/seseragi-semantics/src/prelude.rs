@@ -2234,6 +2234,20 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
     },
     PreludeStandardInstance {
         trait_name: "Eq",
+        type_name: "SignalStart",
+        type_canonical: Some("std/stream::SignalStart"),
+        type_arity: 0,
+        identity: "Eq<std/stream::SignalStart>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "SignalStart",
+        type_canonical: Some("std/stream::SignalStart"),
+        type_arity: 0,
+        identity: "Show<std/stream::SignalStart>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
         type_name: "QueueCreateError",
         type_canonical: Some("std/queue::QueueCreateError"),
         type_arity: 0,

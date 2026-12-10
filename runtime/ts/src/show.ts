@@ -76,6 +76,7 @@ import type {
   BufferCapacityError,
   BufferOverflowError,
   DropStrategy,
+  SignalStart,
 } from "./stream"
 import type { Either, Maybe } from "./sum"
 import type { TestFailure } from "./test"
@@ -1386,6 +1387,10 @@ export const bufferCapacityErrorDebug = /* @__PURE__ */ defineDebug(
 
 export const dropStrategyShow = /* @__PURE__ */ defineShow(
   (strategy: DropStrategy) => text(strategy.tag)
+)
+
+export const signalStartShow = /* @__PURE__ */ defineShow(
+  (start: SignalStart) => text(start.tag)
 )
 
 export const bufferOverflowErrorShow = /* @__PURE__ */ defineShow(

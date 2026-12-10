@@ -1,10 +1,28 @@
 # Change Log
 
-## [0.62.150] - 2026-12-10
+## [0.62.151] - 2026-12-11
 
 ### Fixed
 
 - A module that declares or imports its own type named `Never` can now bind an Effect that cannot fail, on TS and native (#1670). Before, the `Never` failure of a std operation such as `effects.succeed 1`, of an `effect fn` without `fails`, and of an open failure `E` that a generic call defaults to `Never` was read as the module's own `Never` type. Binding such an Effect next to `println` then stopped with `SES-E0001` "Effect compact failure conflict" (`operation can fail with Never`). The module's own `Never` stays an ordinary failure type.
+
+## [0.62.150] - 2026-12-11
+
+### Added
+
+- `std/stream` now converts between Signals and Streams, as spec 10.12 describes, on TS and native (#1660). These names used to fail with `SES-N0104` (Module export unresolved).
+  - `SignalStart` chooses where the stream starts: `EmitCurrent` starts with the current value, `ChangesOnly` with the next change. It has `Eq` and `Show`.
+  - `fromSignalBuffered start capacity signal` keeps every value. When the buffer is full, the transaction that changed the Signal waits until the consumer pulls.
+  - `fromSignalDropping start strategy capacity signal` drops the oldest waiting value or the new one when the buffer is full, as `bufferDropping` does.
+  - `fromSignalLatest start signal` keeps only the newest value that the consumer has not pulled yet.
+  - `runIntoSignal target stream` sets each value on the `MutableSignal` in a transaction of its own and returns when the stream ends. If the stream fails, the target keeps the last value set.
+  - Each stream subscribes when it opens and unsubscribes when it closes. A `MutableSignal` can be passed where a `Signal` is expected.
+  - When a terminal such as `runForEach` or `runCollect` fails or is cancelled, it closes the stream before waiting for the Fibers it started, so a transaction waiting for a full buffer ends too.
+- `std/effect` now exports `forEach`, the same function as the prelude's, as spec 10.11 lists.
+
+### Fixed
+
+- A Signal subscription made while a transaction is still notifying other observers no longer receives that transaction's change later, on TS and native. The value it started from already includes the change, so the observer used to see it twice.
 
 ## [0.62.149] - 2026-12-10
 

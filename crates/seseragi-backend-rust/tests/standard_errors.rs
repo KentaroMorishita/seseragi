@@ -19,6 +19,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
                     | "std/fs::WriteMode"
                     | "std/process::ProcessSignal"
                     | "std/child-process::ChildExitStatus"
+                    | "std/stream::SignalStart"
             )
         {
             continue;
@@ -61,7 +62,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 181);
+    assert_eq!(checked, 183);
 }
 
 #[test]
