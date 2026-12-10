@@ -102,3 +102,50 @@ fn an_overapplied_combinator_applies_each_stage_before_the_next_argument() {
     let order = ["$arg0", "$stage0", "$extra0", "$stage1", "$extra1"].map(first);
     assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
 }
+
+#[test]
+fn stdin_error_constructors_need_no_import_and_match_exhaustively() {
+    let describe = "fn describe e: StdinError -> Int = match e {\n\
+                    \x20 StdinUnavailable -> 1\n\
+                    \x20 StdinReadFailure -> 2\n\
+                    \x20 ConcurrentStdinRead -> 3\n\
+                    \x20 InvalidStdinUtf8 ({ offset }) -> offset\n\
+                    \x20 StdinLineTooLong limit -> limit.limitBytes\n";
+    let complete = format!(
+        "{describe}\x20 StdinPositionOverflow -> 6\n}}\n\
+         fn sample -> StdinError = InvalidStdinUtf8 ({{ offset: 3 }})\n{MAIN}"
+    );
+    assert_eq!(compile(&complete), Ok(()));
+    let missing = format!("{describe}}}\n{MAIN}");
+    assert_eq!(
+        compile(&missing),
+        Err(vec![(
+            "SES-T0301".to_owned(),
+            "match.non-exhaustive".to_owned()
+        )])
+    );
+}
+
+#[test]
+fn a_stdin_error_from_std_stdin_matches_against_the_prelude_type() {
+    let source = format!(
+        "import * as stdin from \"std/stdin\"\n\
+         import {{ StdinReadFailure }} from \"std/stdin\"\n\
+         fn code e: StdinError -> Int = match e {{\n\
+         \x20 stdin.StdinUnavailable -> 1\n\
+         \x20 StdinReadFailure -> 2\n\
+         \x20 _ -> 0\n\
+         }}\n\
+         fn sample -> Int = code ConcurrentStdinRead\n{MAIN}"
+    );
+    assert_eq!(compile(&source), Ok(()));
+}
+
+#[test]
+fn a_local_constructor_shadows_a_prelude_stdin_error_constructor() {
+    let source = format!(
+        "type Mine =\n  | StdinUnavailable\n  | Other\n\
+         fn mine -> Mine = StdinUnavailable\n{MAIN}"
+    );
+    assert_eq!(compile(&source), Ok(()));
+}

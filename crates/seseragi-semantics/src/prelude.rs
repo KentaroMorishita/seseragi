@@ -3562,6 +3562,40 @@ pub(crate) const SUM_TYPES: &[PreludeSumType] = &[
     },
 ];
 
+/// A Prelude type whose constructors a standard module exports.
+pub(crate) struct PreludeProvidedConstructors {
+    /// The canonical identity of the Prelude type that owns the constructors.
+    pub(crate) owner: &'static str,
+    /// The standard module that exports the type and its constructors.
+    pub(crate) module: &'static str,
+    pub(crate) constructors: &'static [&'static str],
+}
+
+/// The public constructors of Prelude types are in scope without an import
+/// (spec 9.1). The type and its constructors stay owned by the module that
+/// exports them, as if they were selected through a namespace import.
+pub(crate) const PROVIDED_CONSTRUCTORS: &[PreludeProvidedConstructors] =
+    &[PreludeProvidedConstructors {
+        owner: "std/prelude::StdinError",
+        module: "std/stdin",
+        constructors: &[
+            "StdinUnavailable",
+            "StdinReadFailure",
+            "ConcurrentStdinRead",
+            "InvalidStdinUtf8",
+            "StdinLineTooLong",
+            "StdinPositionOverflow",
+        ],
+    }];
+
+pub(crate) fn provided_constructors_for(
+    spelling: &str,
+) -> Option<&'static PreludeProvidedConstructors> {
+    PROVIDED_CONSTRUCTORS
+        .iter()
+        .find(|provided| provided.constructors.contains(&spelling))
+}
+
 pub(crate) const PURE_FUNCTION_NAMES: &[&str] = &[
     "reduce", "join", "sum", "product", "combine", "any", "all", "forEach", "unfold", "next",
     "todo", "identity", "const", "compose", "flip",
@@ -4654,6 +4688,30 @@ fn function(parameter: TypedType, result: TypedType) -> TypedType {
     TypedType::Function {
         parameter: Box::new(parameter),
         result: Box::new(result),
+    }
+}
+
+#[cfg(test)]
+mod provided_constructor_tests {
+    use super::PROVIDED_CONSTRUCTORS;
+
+    #[test]
+    fn provided_constructors_are_exactly_the_module_constructors_of_their_owner() {
+        for provided in PROVIDED_CONSTRUCTORS {
+            let target = seseragi_project::standard_module_target(provided.module)
+                .expect("a provided constructor names a standard module");
+            let mut exported = target
+                .interface()
+                .exports
+                .iter()
+                .filter(|export| export.constructor_of.as_deref() == Some(provided.owner))
+                .map(|export| export.name.as_str())
+                .collect::<Vec<_>>();
+            let mut listed = provided.constructors.to_vec();
+            exported.sort_unstable();
+            listed.sort_unstable();
+            assert_eq!(listed, exported, "{}", provided.owner);
+        }
     }
 }
 

@@ -1,10 +1,20 @@
 # Change Log
 
-## [0.62.149] - 2026-12-10
+## [0.62.150] - 2026-12-10
 
 ### Fixed
 
 - A module that declares or imports its own type named `Never` can now bind an Effect that cannot fail, on TS and native (#1670). Before, the `Never` failure of a std operation such as `effects.succeed 1`, of an `effect fn` without `fails`, and of an open failure `E` that a generic call defaults to `Never` was read as the module's own `Never` type. Binding such an Effect next to `println` then stopped with `SES-E0001` "Effect compact failure conflict" (`operation can fail with Never`). The module's own `Never` stays an ordinary failure type.
+
+## [0.62.149] - 2026-12-10
+
+### Added
+
+- The constructors of the Prelude's `StdinError` need no import, as spec 9.1 requires (#1666): `StdinUnavailable`, `StdinReadFailure`, `ConcurrentStdinRead`, `InvalidStdinUtf8`, `StdinLineTooLong` and `StdinPositionOverflow`. They are the same constructors that `std/stdin` exports, so values built either way compare equal. A local declaration or an explicit import of the same name still takes precedence.
+
+### Fixed
+
+- A `match` on a value of type `StdinError` now accepts its constructors (#1666). Before, every arm failed with `SES-T0101` (`constructor ... does not belong to the matched type`), even when the constructors were imported from `std/stdin` or written as `stdin.StdinUnavailable`. A `match` that leaves out a constructor now reports the missing one with `SES-T0301`.
 
 ## [0.62.148] - 2026-12-10
 

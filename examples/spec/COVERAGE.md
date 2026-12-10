@@ -78,7 +78,7 @@
 | モナド変換子 | 教材 20 | transformer order fixtures | 一部 |
 | 再試行、繰り返し、時間切れ | 教材 29 | `projects/effect-temporal-control` | 済み |
 | テストの宣言、発見、実行 | テストの説明 | `projects/test-discovery` | 済み |
-| 標準入力、入力の終わり、行の読み取り | 標準入力の説明 | `projects/stdin-lines` | 一部 |
+| 標準入力、入力の終わり、行の読み取り | 標準入力の説明 | `projects/stdin-lines` + `rust-backend/prelude-stdin-error`（`StdinError` の構築子を import なしで作り、`match` で網羅して TS と native で同じ結果にする。`std/stdin` から取った構築子とも混ぜられる） | 一部 |
 | 再現できる Random と、安全な Entropy | 乱数の説明 | compile fixture / `projects/random-seed` / runtime provider probe | 済み |
 | プロセスへのシグナルと、穏やかな終了 | プロセスの説明 | `projects/process-shutdown-*` | 済み |
 | プロセスの今のディレクトリと、どの環境でも同じに扱える Path | 教材 25 | `compile/process-current-directory.ssrg` | 済み |
