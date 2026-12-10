@@ -80,6 +80,7 @@ pub(crate) fn type_match_with(
         let same_identity = result_value
             .as_ref()
             .is_some_and(|expected| semantic_values_have_same_identity(expected, &body_value));
+        let mut joined_effect = None;
         if !typed_type_contains_hole(&body_type) {
             if let Some((expected_type, expected_span)) = &mut result_type {
                 let joined = if same_identity {
@@ -94,6 +95,13 @@ pub(crate) fn type_match_with(
                     crate::typed::effect::join_branch_types(&expected_value, &body_value)
                 };
                 if let Some(joined) = joined {
+                    if !same_identity
+                        && crate::typed::type_ref::effect_from_value_type(&joined).is_some()
+                    {
+                        // Later arms compare their channels with this joined
+                        // Effect, so it keeps a valid key of its own.
+                        joined_effect = Some(context.semantic_value_from_typed_type(&joined));
+                    }
                     *expected_type = joined;
                 } else {
                     issues.push(MatchIssue::BranchTypeMismatch {
@@ -107,7 +115,9 @@ pub(crate) fn type_match_with(
                 result_type = Some((body_type.clone(), arm.body.span()));
             }
         }
-        if body.semantic_type != SemanticTypeKey::Invalid {
+        if let Some(joined) = joined_effect {
+            result_value = Some(joined);
+        } else if body.semantic_type != SemanticTypeKey::Invalid {
             match &result_value {
                 Some(expected) if expected.key != body.semantic_type && !same_identity => {
                     result_value = Some(SemanticValueType {

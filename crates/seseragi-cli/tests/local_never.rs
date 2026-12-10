@@ -218,9 +218,15 @@ pub effect fn main = do {
     False -> attempted ()
   })
   println (show b)
+  c <- effects.attempt (match 2 {
+    0 -> effects.attempt (ready ())
+    1 -> attempted ()
+    _ -> attempted ()
+  })
+  println (show c)
 }
 "#,
-        "Right (Right 1)\nRight (Right 1)\n",
+        "Right (Right 1)\nRight (Right 1)\nRight (Right 1)\n",
         scratch.path(),
     );
 }
