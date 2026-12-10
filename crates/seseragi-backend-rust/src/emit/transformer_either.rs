@@ -58,6 +58,9 @@ impl Backend<'_> {
                 result: Box::new(full),
             };
         }
+        // A value nothing uses, such as `fromMaybe Nothing` bound to `_`,
+        // keeps a type argument that nothing fixed.
+        let full = self.ground_unconstrained(&full, scope);
         if self.declared_method_type_kind(&full, scope) != Some(0) {
             return Err("Rust backend: EitherT source/result must have value kind".into());
         }

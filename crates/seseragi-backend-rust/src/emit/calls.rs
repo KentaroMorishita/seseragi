@@ -232,6 +232,7 @@ impl Backend<'_> {
         }
         self.validate_decimal_dispatch(expr, scope)?;
         self.validate_big_int_dispatch(expr, scope)?;
+        self.validate_bytes_dispatch(expr, scope)?;
         if let Some(dispatch) = trait_dispatch {
             if !self.program_wasm_library {
                 if let [selected] = evidence.as_slice() {

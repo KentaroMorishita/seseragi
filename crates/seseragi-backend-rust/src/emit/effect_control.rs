@@ -60,7 +60,7 @@ fn uses_clock(name: &str) -> bool {
 }
 
 /// `requirements & { clock: Clock }`, merged as the checker merges rows.
-fn with_clock(requirements: &CoreType) -> Result<CoreType> {
+pub(super) fn with_clock(requirements: &CoreType) -> Result<CoreType> {
     let mut operands = match requirements {
         CoreType::RequirementMerge { operands } => operands.clone(),
         other => vec![other.clone()],

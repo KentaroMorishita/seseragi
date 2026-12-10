@@ -1653,30 +1653,35 @@ fn emission_does_not_launch_rustc_and_invalid_targets_write_nothing() {
         assert!(!bad_output.exists());
         assert!(!bad_output.with_extension("rust-backend.json").exists());
     }
-    let non_show_path = scratch.0.join("float-parse-error-show.ssrg");
+    let non_debug_path = scratch.0.join("float-parse-error-debug.ssrg");
     fs::write(
-        &non_show_path,
-        "import * as floats from \"std/float\"\npub fn answer -> String = show floats.EmptyFloat\n",
+        &non_debug_path,
+        "import * as floats from \"std/float\"\npub fn answer -> String = debug floats.EmptyFloat\n",
     )
     .unwrap();
-    let non_show_output = scratch.0.join("float-parse-error-show.rs");
-    let non_show = cli()
+    let non_debug_output = scratch.0.join("float-parse-error-debug.rs");
+    let non_debug = cli()
         .args(["experimental", "emit-rust"])
-        .arg(&non_show_path)
+        .arg(&non_debug_path)
         .args(["--entry", "answer", "--output"])
-        .arg(&non_show_output)
+        .arg(&non_debug_output)
         .output()
         .unwrap();
-    assert_eq!(non_show.status.code(), Some(2));
-    let diagnostic = String::from_utf8_lossy(&non_show.stderr);
+    assert_eq!(non_debug.status.code(), Some(2));
+    let diagnostic = String::from_utf8_lossy(&non_debug.stderr);
     assert!(diagnostic.contains("SES-T0201"), "{diagnostic}");
-    assert!(diagnostic.contains("Show<FloatParseError>"), "{diagnostic}");
     assert!(
-        diagnostic.contains("float-parse-error-show.ssrg:"),
+        diagnostic.contains("Debug<FloatParseError>"),
         "{diagnostic}"
     );
-    assert!(!non_show_output.exists());
-    assert!(!non_show_output.with_extension("rust-backend.json").exists());
+    assert!(
+        diagnostic.contains("float-parse-error-debug.ssrg:"),
+        "{diagnostic}"
+    );
+    assert!(!non_debug_output.exists());
+    assert!(!non_debug_output
+        .with_extension("rust-backend.json")
+        .exists());
     let original = fs::read(&source_path).unwrap();
     let collision = cli()
         .args(["experimental", "emit-rust"])

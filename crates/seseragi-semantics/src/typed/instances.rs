@@ -33,6 +33,13 @@ pub(crate) enum DerivedInstanceIssue {
         primary: ByteSpan,
         declaration: ByteSpan,
     },
+    /// `deriving` names a trait that exists but is not one of Eq, Ord, Show,
+    /// Debug, Hash, JsonEncode and JsonDecode.
+    NonDerivableTrait {
+        trait_name: String,
+        primary: ByteSpan,
+        declaration: ByteSpan,
+    },
     UnsupportedDerivedMember {
         trait_name: String,
         member_type: TypedType,
@@ -72,6 +79,13 @@ pub(crate) enum DerivedInstanceIssue {
         identity: String,
         primary: ByteSpan,
     },
+    /// A user instance whose head names no nominal type, such as
+    /// `instance Tag<{ name: String }>`: only the compiler provides
+    /// instances for records, tuples and functions.
+    StructuralInstanceHead {
+        identity: String,
+        primary: ByteSpan,
+    },
     UnresolvedInstanceHead {
         primary: ByteSpan,
     },
@@ -81,7 +95,7 @@ pub(crate) fn analyze_instances(
     resolved: &ResolvedModule,
     resolution: &TypedResolution<'_>,
 ) -> InstanceAnalysis {
-    let mut issues = traits::unknown_trait_issues(&resolved.declarations);
+    let mut issues = traits::unknown_trait_issues(resolved);
     let show = show::analyze_derived_show(resolved, resolution);
     let mut instances = show.instances;
     instances.extend(user::analyze_user_defined_instances(resolved, resolution));
@@ -111,6 +125,13 @@ pub(crate) fn analyze_instances(
         });
         if erased_parameter || instance.arguments.iter().any(|argument| matches!(argument, TypedType::Hole)) {
             issues.push(DerivedInstanceIssue::UnresolvedInstanceHead { primary: instance.origin });
+        } else if has_structural_head_without_nominal(instance)
+            && !issues.iter().any(|issue| matches!(issue,
+                DerivedInstanceIssue::OverlappingStandardInstance { primary, .. } if *primary == instance.origin))
+        {
+            issues.push(DerivedInstanceIssue::StructuralInstanceHead {
+                identity: instance.identity.clone(), primary: instance.origin,
+            });
         } else if !owns_instance_head(resolved, instance)
             && !issues.iter().any(|issue| matches!(issue,
                 DerivedInstanceIssue::OverlappingStandardInstance { primary, .. } if *primary == instance.origin))
@@ -121,6 +142,31 @@ pub(crate) fn analyze_instances(
         }
     }
     InstanceAnalysis { instances, issues }
+}
+
+/// An instance head that covers a record, tuple or function type without
+/// naming any nominal type: only the compiler's standard instances may cover
+/// such structures. `Tag<{ label: String }, B>` qualifies, since its type
+/// parameter `B` is not a nominal owner; `Shift<Point, (Int, Int)>` does not.
+fn has_structural_head_without_nominal(instance: &TypedInstance) -> bool {
+    let is_parameter = |name: &str| {
+        instance
+            .type_parameters
+            .iter()
+            .any(|parameter| parameter.name == name)
+    };
+    let structural = instance.arguments.iter().any(|argument| {
+        matches!(
+            argument,
+            TypedType::Record { .. } | TypedType::Tuple { .. } | TypedType::Function { .. }
+        )
+    });
+    let nominal = instance.arguments.iter().any(|argument| match argument {
+        TypedType::Named { name, .. } => !is_parameter(name),
+        TypedType::ExternalNamed { .. } => true,
+        _ => false,
+    });
+    structural && !nominal
 }
 
 fn owns_instance_head(resolved: &ResolvedModule, instance: &TypedInstance) -> bool {

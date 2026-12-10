@@ -105,10 +105,14 @@ pub(super) fn type_callable_value(
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    let mut application =
-        instantiated_application(signature, context.expected(), 0, &[], &|value| {
-            context.evidence_type(value)
-        });
+    let mut application = instantiated_application(
+        signature,
+        context.expected(),
+        0,
+        &[],
+        &|value| context.evidence_type(value),
+        &context.prelude_never(),
+    );
     refine_collection_parameters(&mut application, signature, context);
     for parameter in &mut application.parameters {
         *parameter = context.hydrate_callable_parameter(parameter.clone(), span);
@@ -1018,19 +1022,50 @@ pub(crate) fn type_known_application_with_explicit(
         signature.result = *result;
         signature.semantic_result = result_key;
     }
-    let expected_application = context.expected();
     let mut analyses = (0..argument_nodes.len())
         .map(|_| None)
         .collect::<Vec<Option<SurfaceExpressionAnalysis>>>();
     let mut semantic_arguments = (0..argument_nodes.len())
         .map(|_| None)
         .collect::<Vec<Option<SemanticValueType>>>();
-    let inferred_arguments = super::let_inference::infer_call_arguments(
+    let inferred_call = super::let_inference::infer_call_arguments(
         &signature,
         argument_nodes,
-        expected_application,
+        context.expected(),
         context,
     );
+    // A type parameter the argument types leave open, such as the Action of
+    // `html.main<Action, C>` that only `IntoChildren<C, Action>` relates to
+    // the children, is fixed by solving the constraints (spec 2.12, step 4).
+    // Without an expected type, that solved result stands in for one.
+    let solved_result = inferred_call
+        .as_ref()
+        .filter(|_| context.expected().is_none())
+        .and_then(|call| {
+            let result = call.result.clone()?;
+            let arguments = call
+                .arguments
+                .iter()
+                .cloned()
+                .enumerate()
+                .map(|(index, argument)| argument.map(|argument| (index, argument)))
+                .collect::<Option<Vec<_>>>()?;
+            let probe = instantiated_application_indexed(
+                &signature,
+                None,
+                argument_nodes.len(),
+                &arguments,
+                &|value| context.evidence_type(value),
+                &context.prelude_never(),
+            );
+            signature
+                .type_parameters
+                .iter()
+                .any(|parameter| !probe.resolved_type_parameters.contains(&parameter.name))
+                .then_some(result)
+        });
+    let expected_application = context.expected().or(solved_result.as_ref());
+    let inferred_arguments = inferred_call.map(|call| call.arguments);
     let argument_order = argument_nodes
         .iter()
         .enumerate()
@@ -1056,6 +1091,7 @@ pub(crate) fn type_known_application_with_explicit(
             argument_nodes.len(),
             &indexed_arguments,
             &|value| context.evidence_type(value),
+            &context.prelude_never(),
         );
         refine_collection_parameters(&mut partial_application, &signature, context);
         for parameter in &mut partial_application.parameters {
@@ -1114,6 +1150,7 @@ pub(crate) fn type_known_application_with_explicit(
         argument_nodes.len(),
         &indexed_arguments,
         &|value| context.evidence_type(value),
+        &context.prelude_never(),
     );
     refine_collection_parameters(&mut application, &signature, context);
     for parameter in &mut application.parameters {
@@ -1148,7 +1185,7 @@ pub(crate) fn type_known_application_with_explicit(
             .get(index)
             .cloned()
             .filter(|expected| {
-                waits_for_expected_type(argument_nodes[index], context)
+                retypes_against_expected(argument_nodes[index], context)
                     && !is_unresolved_parameter_expectation(
                         &expected.type_ref,
                         &signature.type_parameters,
@@ -1164,7 +1201,7 @@ pub(crate) fn type_known_application_with_explicit(
         let Some((index, expected)) = retype_mismatched.or_else(|| {
             (0..argument_nodes.len())
                 .filter(|other| *other != index)
-                .filter(|other| waits_for_expected_type(argument_nodes[*other], context))
+                .filter(|other| retypes_against_expected(argument_nodes[*other], context))
                 .find_map(|other| {
                     let others = semantic_arguments
                         .iter()
@@ -1180,6 +1217,7 @@ pub(crate) fn type_known_application_with_explicit(
                         argument_nodes.len(),
                         &others,
                         &|value| context.evidence_type(value),
+                        &context.prelude_never(),
                     );
                     refine_collection_parameters(&mut without, &signature, context);
                     let expected = context.hydrate_callable_parameter(
@@ -1222,6 +1260,7 @@ pub(crate) fn type_known_application_with_explicit(
             argument_nodes.len(),
             &indexed_arguments,
             &|value| context.evidence_type(value),
+            &context.prelude_never(),
         );
         refine_collection_parameters(&mut application, &signature, context);
         for parameter in &mut application.parameters {
@@ -1283,6 +1322,7 @@ pub(crate) fn type_known_application_with_explicit(
             argument_nodes.len(),
             &other_arguments,
             &|value| context.evidence_type(value),
+            &context.prelude_never(),
         );
         for (argument, parameter) in argument_nodes.iter().zip(&callback_application.parameters) {
             let mut value = *argument;
@@ -1375,7 +1415,7 @@ pub(crate) fn type_known_application_with_explicit(
         .flatten();
     let invalid_argument = child_analyses.iter().any(|child| child.has_issues())
         || context.resolution.resolved().issues.iter().any(|issue| {
-            issue.code == "SES-N0001"
+            matches!(issue.code.as_str(), "SES-N0001" | "SES-P0101" | "SES-P0102")
                 && expression_span.start <= issue.primary.start
                 && issue.primary.end <= expression_span.end
         });
@@ -1460,6 +1500,37 @@ pub(crate) fn type_known_application_with_explicit(
                 });
             }
         }
+    }
+    // A type argument still open once every value argument is known makes
+    // the call ambiguous (spec 2.12). Constructors keep their payload-based
+    // inference. An argument that is itself an ambiguous call already reports
+    // the cause; its recovery type gives this call no evidence.
+    if issue.is_none()
+        && !invalid_argument
+        && !semantic_arguments
+            .iter()
+            .any(|argument| typed_type_contains_hole(&argument.type_ref))
+        && arguments.len() >= application.parameters.len()
+        && !signature.type_parameters.is_empty()
+        && !context
+            .target(callee_span)
+            .and_then(|target| context.resolution.symbol(target))
+            .is_some_and(|symbol| symbol.kind == crate::SymbolKind::Constructor)
+        && type_contains_unresolved(
+            &application.result.type_ref,
+            &|name| {
+                signature
+                    .type_parameters
+                    .iter()
+                    .any(|parameter| parameter.name == name)
+                    && !application.resolved_type_parameters.contains(name)
+            },
+            false, // A hole in a partial type constructor is not a free type argument.
+        )
+    {
+        issue = Some(PureCallIssue::AmbiguousTypeArguments {
+            call: expression_span,
+        });
     }
     let type_ref = if issue.is_none() {
         instantiated_application_result_type(&application, arguments.len())
@@ -1789,6 +1860,34 @@ fn refine_collection_parameters(
             &mut substitutions,
         );
     }
+    // Html children already fix the event type: `html.div { children }` with
+    // `children: Array<Html<Msg>>` builds an `Html<Msg>`. Only the Html,
+    // Array and List instances name the Action, so String and Unit children
+    // leave it open.
+    for (constraint, identity) in application
+        .constraints
+        .iter()
+        .zip(&application.constraint_identities)
+    {
+        if identity.as_deref() != Some("std/web/html::trait(IntoChildren)") {
+            continue;
+        }
+        let [children, action] = constraint.arguments.as_slice() else {
+            continue;
+        };
+        let Some(actual) = html_children_action(children) else {
+            continue;
+        };
+        if contains_type_parameter(actual, &signature.type_parameters) {
+            continue;
+        }
+        infer_type_parameters(
+            action,
+            actual,
+            &signature.type_parameters,
+            &mut substitutions,
+        );
+    }
     if substitutions.is_empty() {
         return;
     }
@@ -1820,6 +1919,43 @@ fn refine_collection_parameters(
     application
         .resolved_type_parameters
         .extend(substitutions.into_keys());
+}
+
+/// The Action of `Html<Action>`, `Array<Html<Action>>` or
+/// `List<Html<Action>>` children.
+fn html_children_action(children: &TypedType) -> Option<&TypedType> {
+    fn html_action(value: &TypedType) -> Option<&TypedType> {
+        match value {
+            TypedType::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            } if canonical == "std/web/html::Html" => match arguments.as_slice() {
+                [action] => Some(action),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    match children {
+        TypedType::Named { name, arguments } if name == "Array" || name == "List" => {
+            match arguments.as_slice() {
+                [element] => html_action(element),
+                _ => None,
+            }
+        }
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } if canonical == "std/prelude::Array" || canonical == "std/prelude::List" => {
+            match arguments.as_slice() {
+                [element] => html_action(element),
+                _ => None,
+            }
+        }
+        _ => html_action(children),
+    }
 }
 
 fn instantiate_explicit_signature(
@@ -1926,6 +2062,23 @@ fn waits_for_expected_type(expression: &SurfaceExpr, context: &PureExpressionCon
         && context
             .target(head.span())
             .is_some_and(|target| context.semantic_types().constructor(target).is_some())
+}
+
+/// An argument that a retype against the whole call's parameter can fix: a
+/// constructor application, or a tuple or record literal holding one, as the
+/// `Leaf` in `Node (Leaf, 1, Leaf)` whose type argument only the later `1`
+/// decides.
+fn retypes_against_expected(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => retypes_against_expected(value, context),
+        SurfaceExpr::Tuple { elements, .. } => elements
+            .iter()
+            .any(|element| retypes_against_expected(element, context)),
+        SurfaceExpr::Record { items, .. } => items
+            .iter()
+            .any(|item| retypes_against_expected(item.value(), context)),
+        _ => waits_for_expected_type(expression, context),
+    }
 }
 
 fn requires_callable_context(
@@ -2522,34 +2675,34 @@ fn contains_unresolved_type_parameter(
     parameters: &[seseragi_syntax::TypeParameter],
     resolved: &std::collections::BTreeSet<String>,
 ) -> bool {
+    type_contains_unresolved(
+        type_ref,
+        &|name| {
+            parameters.iter().any(|parameter| parameter.name == name) && !resolved.contains(name)
+        },
+        true,
+    )
+}
+
+fn type_contains_unresolved(
+    type_ref: &TypedType,
+    is_unresolved_name: &impl Fn(&str) -> bool,
+    include_holes: bool,
+) -> bool {
+    let contains =
+        |child: &TypedType| type_contains_unresolved(child, is_unresolved_name, include_holes);
     match type_ref {
-        TypedType::TypeFunction { body, .. } => {
-            contains_unresolved_type_parameter(body, parameters, resolved)
-        }
+        TypedType::TypeFunction { body, .. } => contains(body),
         TypedType::TypeFunctionParameter { .. } => false,
         TypedType::Named { name, arguments } => {
-            (parameters.iter().any(|parameter| parameter.name == *name) && !resolved.contains(name))
-                || arguments.iter().any(|argument| {
-                    contains_unresolved_type_parameter(argument, parameters, resolved)
-                })
+            is_unresolved_name(name) || arguments.iter().any(&contains)
         }
-        TypedType::ExternalNamed { arguments, .. } => arguments
-            .iter()
-            .any(|argument| contains_unresolved_type_parameter(argument, parameters, resolved)),
-        TypedType::Record { fields, .. } => fields
-            .iter()
-            .any(|field| contains_unresolved_type_parameter(&field.type_ref, parameters, resolved)),
-        TypedType::Tuple { elements } => elements
-            .iter()
-            .any(|element| contains_unresolved_type_parameter(element, parameters, resolved)),
-        TypedType::Function { parameter, result } => {
-            contains_unresolved_type_parameter(parameter, parameters, resolved)
-                || contains_unresolved_type_parameter(result, parameters, resolved)
-        }
-        TypedType::RequirementMerge { operands } => operands
-            .iter()
-            .any(|operand| contains_unresolved_type_parameter(operand, parameters, resolved)),
-        TypedType::Hole => true,
+        TypedType::ExternalNamed { arguments, .. } => arguments.iter().any(contains),
+        TypedType::Record { fields, .. } => fields.iter().any(|field| contains(&field.type_ref)),
+        TypedType::Tuple { elements } => elements.iter().any(contains),
+        TypedType::Function { parameter, result } => contains(parameter) || contains(result),
+        TypedType::RequirementMerge { operands } => operands.iter().any(contains),
+        TypedType::Hole => include_holes,
     }
 }
 

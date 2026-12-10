@@ -164,3 +164,77 @@ fn incompatible_elements_still_report_the_array_element() {
         assert_eq!(&source[diagnostic.primary.start..diagnostic.primary.end], rejected);
     }
 }
+
+#[test]
+fn html_children_fix_the_action_without_an_expected_type() {
+    compiles(
+        r#"
+import * as html from "std/web/html"
+type Msg =
+  | Go
+pub effect fn main = do {
+  let buttons = [html.button { onClick: Go, children: "go" }]
+  let fromArray = html.div { children: buttons }
+  let fromHtml = html.div { children: html.button { onClick: Go, children: "go" } }
+  let mixed = html.div { children: [html.p { children: "x" }, html.button { onClick: Go, children: "go" }] }
+  println (html.renderToString fromArray)
+  println (html.renderToString fromHtml)
+  println (html.renderToString mixed)
+}
+"#,
+    );
+}
+
+#[test]
+fn html_children_that_disagree_with_an_event_prop_are_refused() {
+    let source = r#"
+import * as html from "std/web/html"
+type Msg =
+  | Go
+type Other =
+  | Stop
+pub effect fn main = do {
+  let buttons = [html.button { onClick: Go, children: "go" }]
+  println (html.renderToString (html.div { onClick: Stop, children: buttons }))
+}
+"#;
+    let analysis = analyze_module(CompileInput::new(
+        "collection-inference.ssrg",
+        "proof/collection-inference",
+        source,
+    ));
+    assert!(analysis
+        .diagnostics
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == "SES-T0201"));
+}
+
+#[test]
+fn a_component_constraint_names_into_children_through_a_namespace_or_rename() {
+    for (imports, constraint) in [
+        ("", "html.IntoChildren"),
+        (
+            "import { IntoChildren as Kids } from \"std/web/html\"\n",
+            "Kids",
+        ),
+    ] {
+        compiles(&format!(
+            r#"
+import * as html from "std/web/html"
+{imports}type Msg =
+  | Go
+fn card<Action, C> title: String -> children: C -> html.Html<Action>
+where {constraint}<C, Action> =
+  html.section {{
+    class: "card",
+    children: [html.h2 {{ children: title }}, html.div {{ children, }}]
+  }}
+pub effect fn main = do {{
+  println (html.renderToString (card "T" [html.button {{ onClick: Go, children: "go" }}]))
+  println (html.renderToString<Msg> (card "S" "plain"))
+}}
+"#
+        ));
+    }
+}

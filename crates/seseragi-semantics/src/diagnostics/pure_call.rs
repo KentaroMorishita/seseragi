@@ -156,6 +156,14 @@ pub(super) fn call_diagnostic(
                 .to_owned(),
             None,
         ),
+        PureCallIssue::AmbiguousTypeArguments { call } => (
+            "SES-T0101",
+            "call.type-arguments-unresolved",
+            call,
+            "add explicit type arguments or a type annotation that fixes the result type"
+                .to_owned(),
+            None,
+        ),
         PureCallIssue::LambdaParameterTypeMismatch {
             parameter,
             expected,

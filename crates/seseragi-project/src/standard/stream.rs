@@ -7,6 +7,37 @@ pub(super) fn stream_interface() -> ModuleInterface {
     };
     let source = |value: InterfaceType| stream(named("R"), named("E"), value);
     let buffer_capacity = named("BufferCapacity");
+    let clock = external_type(
+        "Clock",
+        "std/clock::Clock",
+        "std/clock",
+        "Clock",
+        Vec::new(),
+    );
+    let duration = external_type(
+        "Duration",
+        "std/time::Duration",
+        "std/time",
+        "Duration",
+        Vec::new(),
+    );
+    let signal = |name: &str, value: InterfaceType| {
+        external_type(
+            name,
+            &format!("std/signal::{name}"),
+            "std/signal",
+            name,
+            vec![value],
+        )
+    };
+    // A stream of a Signal's values needs nothing and never fails.
+    let signal_stream = stream(record([]), named("Never"), named("A"));
+    // A time operator keeps the source's requirements and adds `clock`.
+    let timed = stream(
+        requirement_merge(vec![named("R"), record([required("clock", clock)])]),
+        named("E"),
+        named("A"),
+    );
     standard_interface(
         module,
         vec![
@@ -216,8 +247,103 @@ pub(super) fn stream_interface() -> ModuleInterface {
                 "buffer",
                 ["R", "E", "A"],
                 Vec::new(),
-                vec![buffer_capacity, source(named("A"))],
+                vec![buffer_capacity.clone(), source(named("A"))],
                 source(named("A")),
+            ),
+            opaque_adt_type_export(module, "DropStrategy", []),
+            constructor_export(module, "DropStrategy", "DropOldest", [], None),
+            constructor_export(module, "DropStrategy", "DropLatest", [], None),
+            opaque_adt_type_export(module, "BufferOverflowError", []),
+            constructor_export(
+                module,
+                "BufferOverflowError",
+                "BufferOverflow",
+                [],
+                Some(named("Int")),
+            ),
+            function_export(
+                module,
+                "bufferDropping",
+                ["R", "E", "A"],
+                Vec::new(),
+                vec![
+                    named("DropStrategy"),
+                    buffer_capacity.clone(),
+                    source(named("A")),
+                ],
+                source(named("A")),
+            ),
+            function_export(
+                module,
+                "bufferFailing",
+                ["R", "E", "A"],
+                Vec::new(),
+                vec![buffer_capacity.clone(), source(named("A"))],
+                stream(
+                    named("R"),
+                    named_with("Either", vec![named("E"), named("BufferOverflowError")]),
+                    named("A"),
+                ),
+            ),
+            opaque_adt_type_export(module, "SignalStart", []),
+            constructor_export(module, "SignalStart", "EmitCurrent", [], None),
+            constructor_export(module, "SignalStart", "ChangesOnly", [], None),
+            function_export(
+                module,
+                "fromSignalBuffered",
+                ["A"],
+                Vec::new(),
+                vec![
+                    named("SignalStart"),
+                    buffer_capacity.clone(),
+                    signal("Signal", named("A")),
+                ],
+                signal_stream.clone(),
+            ),
+            function_export(
+                module,
+                "fromSignalDropping",
+                ["A"],
+                Vec::new(),
+                vec![
+                    named("SignalStart"),
+                    named("DropStrategy"),
+                    buffer_capacity.clone(),
+                    signal("Signal", named("A")),
+                ],
+                signal_stream.clone(),
+            ),
+            function_export(
+                module,
+                "fromSignalLatest",
+                ["A"],
+                Vec::new(),
+                vec![named("SignalStart"), signal("Signal", named("A"))],
+                signal_stream,
+            ),
+            effect_function_export(
+                module,
+                "runIntoSignal",
+                ["R", "E", "A"],
+                Vec::new(),
+                vec![signal("MutableSignal", named("A")), source(named("A"))],
+                effect(named("R"), named("E"), named("Unit")),
+            ),
+            function_export(
+                module,
+                "debounce",
+                ["R", "E", "A"],
+                Vec::new(),
+                vec![duration.clone(), source(named("A"))],
+                timed.clone(),
+            ),
+            function_export(
+                module,
+                "throttleFirst",
+                ["R", "E", "A"],
+                Vec::new(),
+                vec![duration, source(named("A"))],
+                timed,
             ),
             effect_function_export(
                 module,

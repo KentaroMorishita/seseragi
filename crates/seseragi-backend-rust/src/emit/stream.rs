@@ -21,8 +21,16 @@ fn arity(name: &str) -> Option<usize> {
         | "std/stream::zip"
         | "std/stream::merge"
         | "std/stream::buffer"
+        | "std/stream::bufferFailing"
+        | "std/stream::debounce"
+        | "std/stream::throttleFirst"
+        | "std/stream::fromSignalLatest"
+        | "std/stream::runIntoSignal"
         | "std/stream::runForEach" => 2,
-        "std/stream::runFold" => 3,
+        "std/stream::runFold" | "std/stream::bufferDropping" | "std/stream::fromSignalBuffered" => {
+            3
+        }
+        "std/stream::fromSignalDropping" => 4,
         _ => return None,
     })
 }
@@ -69,10 +77,25 @@ impl Backend<'_> {
         } else {
             None
         };
+        let signal_source = matches!(
+            name,
+            "std/stream::fromSignalBuffered"
+                | "std/stream::fromSignalDropping"
+                | "std/stream::fromSignalLatest"
+        );
         let supplied = arguments
             .iter()
-            .map(|a| {
+            .enumerate()
+            .map(|(index, a)| {
                 local::method_argument_type(a)
+                    // A MutableSignal is read as the Signal it also is.
+                    .map(|ty| {
+                        if signal_source && index + 1 == arity(name).unwrap() {
+                            super::signal::readable_signal(&ty)
+                        } else {
+                            ty
+                        }
+                    })
                     .ok_or_else(|| "Rust backend: missing Stream argument type".into())
             })
             .collect::<Result<Vec<_>>>()?;
@@ -81,6 +104,10 @@ impl Backend<'_> {
             return Err("Rust backend: Stream source/result must have value kind".into());
         }
         let full = self.local_canonical_type(&full, scope)?;
+        if matches!(name, "std/stream::debounce" | "std/stream::throttleFirst") {
+            self.time_operator_type(&full, scope)?;
+            return Ok(arity(name).unwrap());
+        }
         let var = |name| named(name, vec![]);
         let r = var("\0stream_env");
         let e = var("\0stream_error");
@@ -92,6 +119,20 @@ impl Backend<'_> {
         let effect = |a| named("std/prelude::Effect", vec![r.clone(), e.clone(), a]);
         let array = |a| named("std/prelude::Array", vec![a]);
         let maybe = |a| named("std/prelude::Maybe", vec![a]);
+        // A Signal's stream needs nothing and never fails.
+        let signal_stream = |a| {
+            named(
+                "std/stream::Stream",
+                vec![
+                    CoreType::Record {
+                        closed: true,
+                        fields: Vec::new(),
+                    },
+                    named("std/prelude::Never", vec![]),
+                    a,
+                ],
+            )
+        };
         let (parameters, result) = match name {
             "std/stream::bufferCapacity" => (
                 vec![named("std/prelude::Int", vec![])],
@@ -124,6 +165,62 @@ impl Backend<'_> {
                     stream(a.clone()),
                 ],
                 stream(a.clone()),
+            ),
+            "std/stream::bufferDropping" => (
+                vec![
+                    named("std/stream::DropStrategy", vec![]),
+                    named("std/stream::BufferCapacity", vec![]),
+                    stream(a.clone()),
+                ],
+                stream(a.clone()),
+            ),
+            "std/stream::bufferFailing" => (
+                vec![
+                    named("std/stream::BufferCapacity", vec![]),
+                    stream(a.clone()),
+                ],
+                named(
+                    "std/stream::Stream",
+                    vec![
+                        r.clone(),
+                        named(
+                            "std/prelude::Either",
+                            vec![e.clone(), named("std/stream::BufferOverflowError", vec![])],
+                        ),
+                        a.clone(),
+                    ],
+                ),
+            ),
+            "std/stream::fromSignalBuffered" => (
+                vec![
+                    named("std/stream::SignalStart", vec![]),
+                    named("std/stream::BufferCapacity", vec![]),
+                    named("std/signal::Signal", vec![a.clone()]),
+                ],
+                signal_stream(a.clone()),
+            ),
+            "std/stream::fromSignalDropping" => (
+                vec![
+                    named("std/stream::SignalStart", vec![]),
+                    named("std/stream::DropStrategy", vec![]),
+                    named("std/stream::BufferCapacity", vec![]),
+                    named("std/signal::Signal", vec![a.clone()]),
+                ],
+                signal_stream(a.clone()),
+            ),
+            "std/stream::fromSignalLatest" => (
+                vec![
+                    named("std/stream::SignalStart", vec![]),
+                    named("std/signal::Signal", vec![a.clone()]),
+                ],
+                signal_stream(a.clone()),
+            ),
+            "std/stream::runIntoSignal" => (
+                vec![
+                    named("std/signal::MutableSignal", vec![a.clone()]),
+                    stream(a.clone()),
+                ],
+                effect(named("std/prelude::Unit", vec![])),
             ),
             "std/stream::singleton" => (vec![a.clone()], stream(a.clone())),
             "std/stream::fromArray" => (vec![array(a.clone())], stream(a.clone())),
@@ -214,6 +311,42 @@ impl Backend<'_> {
             scope,
         )?;
         Ok(arity(name).unwrap())
+    }
+
+    // `Duration -> Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>`.
+    fn time_operator_type(&self, full: &CoreType, scope: &Scope) -> Result<()> {
+        let mismatch = || "Rust backend: Stream time operator type mismatch".to_owned();
+        let CoreType::Function { parameter, result } = full else {
+            return Err(mismatch().into());
+        };
+        let CoreType::Function {
+            parameter: source,
+            result: timed,
+        } = result.as_ref()
+        else {
+            return Err(mismatch().into());
+        };
+        let stream = |ty: &CoreType| match ty {
+            CoreType::Named { name, arguments }
+                if name == "std/stream::Stream" && arguments.len() == 3 =>
+            {
+                Some(arguments.clone())
+            }
+            _ => None,
+        };
+        let (Some(source), Some(timed)) = (stream(source), stream(timed)) else {
+            return Err(mismatch().into());
+        };
+        let clocked =
+            self.local_canonical_type(&super::effect_control::with_clock(&source[0])?, scope)?;
+        if **parameter != named("std/time::Duration", vec![])
+            || source[1..] != timed[1..]
+            || super::effect_control::records_in_name_order(&clocked)
+                != super::effect_control::records_in_name_order(&timed[0])
+        {
+            return Err(mismatch().into());
+        }
+        Ok(())
     }
 
     fn stream_operation_callable(

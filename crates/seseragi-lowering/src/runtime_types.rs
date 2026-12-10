@@ -1166,6 +1166,12 @@ const RUNTIME_TYPE_IMPORTS: &[RuntimeTypeImport] = &[
         export_name: "FiberExit",
     },
     RuntimeTypeImport {
+        canonical: "std/effect::EffectExit",
+        runtime_feature: "effect.resource.exit-type",
+        module: "@seseragi/runtime/effect",
+        export_name: "EffectExit",
+    },
+    RuntimeTypeImport {
         canonical: "std/effect::LoopControl",
         runtime_feature: "effect.iterable.control-type",
         module: "@seseragi/runtime/effect",
@@ -1200,6 +1206,24 @@ const RUNTIME_TYPE_IMPORTS: &[RuntimeTypeImport] = &[
         runtime_feature: "stream.buffer.capacity-error-type",
         module: "@seseragi/runtime/stream",
         export_name: "BufferCapacityError",
+    },
+    RuntimeTypeImport {
+        canonical: "std/stream::DropStrategy",
+        runtime_feature: "stream.buffer.drop-strategy-type",
+        module: "@seseragi/runtime/stream",
+        export_name: "DropStrategy",
+    },
+    RuntimeTypeImport {
+        canonical: "std/stream::BufferOverflowError",
+        runtime_feature: "stream.buffer.overflow-error-type",
+        module: "@seseragi/runtime/stream",
+        export_name: "BufferOverflowError",
+    },
+    RuntimeTypeImport {
+        canonical: "std/stream::SignalStart",
+        runtime_feature: "stream.signal.start-type",
+        module: "@seseragi/runtime/stream",
+        export_name: "SignalStart",
     },
     RuntimeTypeImport {
         canonical: "std/deferred::Deferred",

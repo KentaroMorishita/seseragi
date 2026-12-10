@@ -1,5 +1,8 @@
 use crate::{
-    prelude::{is_standalone_symbol, sum_type_for_symbol, trait_methods_named, PreludeSumType},
+    prelude::{
+        is_standalone_symbol, provided_constructors_for, sum_type_for_symbol, trait_methods_named,
+        PreludeSumType,
+    },
     ResolveIssue, ResolvedModule, ResolvedReference, ResolvedScope, ResolvedSymbol, ScopeId,
     ScopeKind, SymbolId, SymbolKind, SymbolNamespace,
 };
@@ -164,6 +167,7 @@ fn finish_resolved_module(
     mut resolver: Resolver,
 ) -> ResolvedModule {
     merge_selected_imports(&mut imports, resolver.namespace_imports.take_selected());
+    merge_selected_imports(&mut imports, std::mem::take(&mut resolver.prelude_imports));
     let mut namespaces = seseragi_syntax::namespace_deprecations(&interface.module, &surface, true)
         .into_iter()
         .map(|metadata| crate::ResolvedNamespaceDeprecation {
@@ -243,6 +247,9 @@ pub(super) struct Resolver {
     trait_methods: BTreeMap<(ScopeId, String), Vec<SymbolId>>,
     dependency_symbols: BTreeMap<(SymbolNamespace, String), SymbolId>,
     prelude_names: BTreeMap<(SymbolNamespace, String), SymbolId>,
+    /// Hidden imports behind Prelude constructors that a standard module
+    /// exports, such as `StdinUnavailable` from `std/stdin`.
+    prelude_imports: Vec<crate::ResolvedImport>,
     namespace_imports: namespace::NamespaceImports,
     /// The local names of imported opaque ADTs and newtypes. When such a
     /// name is not also a visible value, its constructor was not exported:
@@ -270,6 +277,7 @@ impl Resolver {
             trait_methods: BTreeMap::new(),
             dependency_symbols: BTreeMap::new(),
             prelude_names: BTreeMap::new(),
+            prelude_imports: Vec::new(),
             namespace_imports: namespace::NamespaceImports::default(),
             opaque_imports: std::collections::BTreeSet::new(),
             namespace_deprecations: Vec::new(),
@@ -451,7 +459,12 @@ impl Resolver {
         let mut target = self.lookup(scope, namespace, spelling);
         let mut candidates = Vec::new();
         let mut namespace_issue = None;
-        if target.is_none() && matches!(namespace, SymbolNamespace::Type | SymbolNamespace::Value) {
+        if target.is_none()
+            && matches!(
+                namespace,
+                SymbolNamespace::Type | SymbolNamespace::Value | SymbolNamespace::Trait
+            )
+        {
             match self.resolve_namespace_member(scope, namespace, spelling, origin) {
                 Ok(resolved) => target = resolved,
                 Err(issue) => namespace_issue = Some(issue),
@@ -573,6 +586,17 @@ impl Resolver {
         if let Some(sum_type) = sum_type_for_symbol(namespace, spelling) {
             self.materialize_prelude_sum_type(sum_type);
             return self.prelude_names.get(&key).copied();
+        }
+        if namespace == SymbolNamespace::Value {
+            if let Some(provided) = provided_constructors_for(spelling) {
+                let names =
+                    imports::register_prelude_constructors(self, provided.owner, provided.module);
+                for (name, symbol) in names {
+                    self.prelude_names
+                        .insert((SymbolNamespace::Value, name), symbol);
+                }
+                return self.prelude_names.get(&key).copied();
+            }
         }
         if !is_standalone_symbol(namespace, spelling) {
             return None;

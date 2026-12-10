@@ -182,6 +182,20 @@ pub(crate) fn effect_success_type_from_expr(expr: &TypedExpr) -> TypedType {
         .unwrap_or_else(|| inferred_type_from_expr(expr))
 }
 
+/// Whether a type is spelled as the Prelude `Never`: the bare name, or the
+/// canonical owner that a module with its own `Never` type uses for it.
+pub(crate) fn is_prelude_never(type_ref: &TypedType) -> bool {
+    match type_ref {
+        TypedType::Named { name, arguments } => name == "Never" && arguments.is_empty(),
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } => canonical == "std/prelude::Never" && arguments.is_empty(),
+        _ => false,
+    }
+}
+
 pub(crate) fn effect_value_type(effect: &TypedEffect) -> TypedType {
     TypedType::Named {
         name: "Effect".to_owned(),

@@ -1,21 +1,32 @@
 import { defectWithSuppressed } from "./cleanup-defect"
+import { type Duration, durationNanoseconds } from "./clock-value"
 import { type Iterable, NonPositiveSize, type SizeError } from "./collection"
 import {
   awaitEffectValue,
   awaitTurnEnd,
+  type ClockRequirement,
   createEffectExecution,
   type Effect,
   type EffectContext,
   type EffectExecution,
   executionAcquiring,
+  fail as failEffect,
   handOverExecution,
   mapError as mapEffectError,
   throwIfCancelled,
   type Unit,
   unit,
   withResourceAcquisition,
+  yieldNow,
 } from "./effect"
 import type { Iterator as SeseragiIterator } from "./iterator"
+import {
+  type MutableSignal,
+  observeChanges,
+  type Signal,
+  set as setSignal,
+  unsubscribe,
+} from "./signal"
 import { type Either, Left, type Maybe, Right } from "./sum"
 import type { RuntimeDictionary } from "./traversable"
 
@@ -43,8 +54,12 @@ export type StreamCursor<Value> = Readonly<{
   close: () => Promise<void>
 }>
 
+// The brand keeps the environment invariant. The failure is covariant, as
+// in Effect, so a Stream that never fails fits where a failure is allowed.
 export type Stream<Environment, Failure, Value> = Readonly<{
-  readonly [streamBrand]: (failure: Failure) => Environment
+  readonly [streamBrand]: (
+    environment: Environment
+  ) => readonly [Environment, Failure]
   readonly open: (
     environment: Environment,
     context: EffectContext
@@ -201,7 +216,15 @@ export function mapError<Environment, Failure, NextFailure, Value>(
   source: Stream<Environment, Failure, Value>
 ): Stream<Environment, NextFailure, Value> {
   return makeStream(async (environment, context) => {
-    const sourceCursor = await source.open(environment, context)
+    // A failure to open the source is mapped too.
+    const sourceCursor = await mapEffectError(mapper, ((
+      openEnvironment: Environment,
+      openContext: EffectContext
+    ) => source.open(openEnvironment, openContext)) as Effect<
+      Environment,
+      Failure,
+      StreamCursor<Value>
+    >)(environment, context)
     return Object.freeze({
       next: async (pull = context) =>
         await mapEffectError(mapper, ((_environment, pullContext) =>
@@ -521,9 +544,195 @@ export function bufferCapacity(
     : Left(NonPositiveBufferCapacity(value))
 }
 
+export type DropStrategy =
+  | Readonly<{ tag: "DropOldest" }>
+  | Readonly<{ tag: "DropLatest" }>
+
+export const DropOldest: DropStrategy = /* @__PURE__ */ Object.freeze({
+  tag: "DropOldest",
+})
+
+export const DropLatest: DropStrategy = /* @__PURE__ */ Object.freeze({
+  tag: "DropLatest",
+})
+
+export type BufferOverflowError = Readonly<{
+  tag: "BufferOverflow"
+  value: number
+}>
+
+export function BufferOverflow(value: number): BufferOverflowError {
+  return Object.freeze({ tag: "BufferOverflow", value })
+}
+
+// What a full buffer does with the next value from its source.
+type Overflow = "wait" | "drop-oldest" | "drop-latest" | "fail"
+
+export type SignalStart =
+  | Readonly<{ tag: "EmitCurrent" }>
+  | Readonly<{ tag: "ChangesOnly" }>
+
+export const EmitCurrent: SignalStart = /* @__PURE__ */ Object.freeze({
+  tag: "EmitCurrent",
+})
+
+export const ChangesOnly: SignalStart = /* @__PURE__ */ Object.freeze({
+  tag: "ChangesOnly",
+})
+
+/** A full buffer makes the Signal's observer wait, so no value is lost. */
+export function fromSignalBuffered<Value>(
+  start: SignalStart,
+  capacity: BufferCapacity,
+  signal: Signal<Value>
+): Stream<unknown, never, Value> {
+  return fromSignalWith(start, capacity.value, "wait", signal)
+}
+
+/** A full buffer drops the oldest waiting value, or the new one. */
+export function fromSignalDropping<Value>(
+  start: SignalStart,
+  strategy: DropStrategy,
+  capacity: BufferCapacity,
+  signal: Signal<Value>
+): Stream<unknown, never, Value> {
+  return fromSignalWith(
+    start,
+    capacity.value,
+    strategy.tag === "DropOldest" ? "drop-oldest" : "drop-latest",
+    signal
+  )
+}
+
+/** Keeps only the newest value the consumer has not pulled yet. */
+export function fromSignalLatest<Value>(
+  start: SignalStart,
+  signal: Signal<Value>
+): Stream<unknown, never, Value> {
+  return fromSignalWith(start, 1, "drop-oldest", signal)
+}
+
+/*
+ * Opening the stream reads the Signal's current value and registers the
+ * observer in one synchronous step, so no transaction can commit in
+ * between and be lost. The observer runs once per
+ * transaction that changes the Signal and puts the value in the buffer.
+ * Closing the stream unsubscribes and lets a waiting observer go on.
+ */
+function fromSignalWith<Value>(
+  start: SignalStart,
+  capacity: number,
+  overflow: Exclude<Overflow, "fail">,
+  signal: Signal<Value>
+): Stream<unknown, never, Value> {
+  return makeStream(async (environment, context) => {
+    const values: Value[] = []
+    let closed = false
+    let arrived = deferredSignal()
+    let space = deferredSignal()
+    const observer =
+      (value: Value): Effect<unknown, never, Unit> =>
+      async () => {
+        while (!closed && values.length >= capacity) {
+          if (overflow === "drop-latest") return unit
+          if (overflow === "drop-oldest") {
+            values.shift()
+            break
+          }
+          await space.promise
+        }
+        if (closed) return unit
+        values.push(value)
+        arrived.resolve()
+        return unit
+      }
+    const { current, subscription } = observeChanges(
+      observer,
+      signal,
+      environment,
+      context
+    )
+    // The buffer holds at least one value, so the snapshot always fits.
+    if (start.tag === "EmitCurrent") values.push(current)
+    const close = async (): Promise<void> => {
+      closed = true
+      space.resolve()
+      arrived.resolve()
+      await unsubscribe(subscription)(environment, context)
+    }
+    return cursor(async (pull = context) => {
+      while (closed || values.length === 0) {
+        if (closed) return done()
+        arrived = deferredSignal()
+        await awaitEffectValue(arrived.promise, pull)
+      }
+      const value = values.shift() as Value
+      const waiting = space
+      space = deferredSignal()
+      waiting.resolve()
+      return item(value)
+    }, close)
+  })
+}
+
+/**
+ * Sets each value on `target` in a transaction of its own, in source order,
+ * and returns when the source ends. A failure leaves the last value set.
+ */
+export function runIntoSignal<Environment, Failure, Value>(
+  target: MutableSignal<Value>,
+  source: Stream<Environment, Failure, Value>
+): Effect<Environment, Failure, Unit> {
+  return runForEach(
+    (value: Value) =>
+      setSignal(value, target) as Effect<Environment, Failure, Unit>,
+    source
+  )
+}
+
 export function buffer<Environment, Failure, Value>(
   capacity: BufferCapacity,
   source: Stream<Environment, Failure, Value>
+): Stream<Environment, Failure, Value> {
+  return bufferWith(capacity, source, "wait")
+}
+
+/** A full buffer drops the oldest waiting value, or the new one. */
+export function bufferDropping<Environment, Failure, Value>(
+  strategy: DropStrategy,
+  capacity: BufferCapacity,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment, Failure, Value> {
+  return bufferWith(
+    capacity,
+    source,
+    strategy.tag === "DropOldest" ? "drop-oldest" : "drop-latest"
+  )
+}
+
+/**
+ * A full buffer fails once with `Right (BufferOverflow capacity)`; a source
+ * failure becomes `Left`.
+ */
+export function bufferFailing<Environment, Failure, Value>(
+  capacity: BufferCapacity,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment, Either<Failure, BufferOverflowError>, Value> {
+  return bufferWith(
+    capacity,
+    mapError((failure: Failure) => Left(failure), source) as Stream<
+      Environment,
+      Either<Failure, BufferOverflowError>,
+      Value
+    >,
+    "fail"
+  )
+}
+
+function bufferWith<Environment, Failure, Value>(
+  capacity: BufferCapacity,
+  source: Stream<Environment, Failure, Value>,
+  overflow: Overflow
 ): Stream<Environment, Failure, Value> {
   return makeStream(async (environment, context) => {
     const branch = await openBranch(source, environment, context)
@@ -544,10 +753,20 @@ export function buffer<Environment, Failure, Value>(
     const producer = (async () => {
       try {
         while (!closed) {
-          while (!closed && values.length >= capacity.value) {
+          while (
+            overflow === "wait" &&
+            !closed &&
+            values.length >= capacity.value
+          ) {
             await awaitEffectValue(space.promise, branch.execution.context)
           }
           if (closed) return
+          // A buffer that does not wait still lets the event loop run once
+          // it is full, so an endless source cannot starve its consumer.
+          if (overflow !== "wait" && values.length >= capacity.value) {
+            await yieldNow()(environment, branch.execution.context)
+            if (closed) return
+          }
           const result = await awaitEffectValue(
             pullBranch(branch),
             branch.execution.context
@@ -557,6 +776,17 @@ export function buffer<Environment, Failure, Value>(
             await settleBranch(branch, "close")
             notifyChange()
             return
+          }
+          if (values.length >= capacity.value) {
+            if (overflow === "drop-latest") continue
+            if (overflow === "drop-oldest") values.shift()
+            if (overflow === "fail") {
+              // Thrown as the typed failure, which stops the source below.
+              failEffect(Right(BufferOverflow(capacity.value)))(
+                environment,
+                branch.execution.context
+              )
+            }
           }
           values.push(result.value)
           notifyChange()
@@ -597,6 +827,200 @@ export function buffer<Environment, Failure, Value>(
       },
       close,
     })
+  })
+}
+
+/*
+ * `debounce` keeps the newest value and passes it on once `duration` has
+ * passed without another one. The source is pulled in a branch, so a pull
+ * still running when the timer fires carries over to the next pull. When
+ * the source ends, the waiting value comes out at once.
+ */
+export function debounce<Environment, Failure, Value>(
+  duration: Duration,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment & ClockRequirement, Failure, Value> {
+  if (durationNanoseconds(duration) === 0n) {
+    return source as Stream<Environment & ClockRequirement, Failure, Value>
+  }
+  return makeStream(async (environment, context) => {
+    const branch = await openBranch(source, environment, context)
+    let running: Promise<IteratorResult<Value>> | undefined
+    let waiting: { readonly value: Value } | undefined
+    let ended = false
+    const pullSource = (): Promise<IteratorResult<Value>> => {
+      if (running === undefined) {
+        running = pullBranch(branch)
+        running.catch(() => undefined)
+      }
+      return running
+    }
+    const take = (): Value => {
+      const value = (waiting as { readonly value: Value }).value
+      waiting = undefined
+      return value
+    }
+    // A timer is cancelled at once when it is no longer needed, but its
+    // cleanup is not awaited per value: that would hold every pull for a
+    // turn of the event loop. Closing the stream awaits what is left.
+    let active: EffectExecution | undefined
+    const stopping = backgroundCleanups()
+    const stop = (timer: EffectExecution): void => {
+      if (active !== timer) return
+      active = undefined
+      stopping.add(timer.cancel())
+    }
+    return Object.freeze({
+      async next(pull = context) {
+        while (true) {
+          if (ended) return waiting === undefined ? done() : item(take())
+          if (waiting === undefined) {
+            const result = await awaitEffectValue(pullSource(), pull)
+            running = undefined
+            if (result.done) ended = true
+            else waiting = { value: result.value }
+            continue
+          }
+          const timer = createEffectExecution(context)
+          active = timer
+          const expired = environment.clock
+            .sleep(duration, timer.context)
+            .then(() => undefined)
+          expired.catch(() => undefined)
+          try {
+            // A value that is already there wins over the timer.
+            const result = await awaitEffectValue(
+              Promise.race([pullSource(), expired]),
+              pull
+            )
+            if (result === undefined) return item(take())
+            running = undefined
+            if (result.done) ended = true
+            else waiting = { value: result.value }
+          } finally {
+            stop(timer)
+          }
+        }
+      },
+      // A pull may still wait with a timer running: stop that timer and the
+      // pull first, then wait for every timer's cleanup.
+      close: () => {
+        if (active !== undefined) stop(active)
+        return runCleanups([() => closeBranch(branch), stopping.settle])
+      },
+    })
+  })
+}
+
+/*
+ * `throttleFirst` passes a value on and then drops the values it pulls
+ * until `duration` has passed. The source is pulled in a branch, so a timer
+ * that fails can end a pull that is still waiting for the source.
+ */
+export function throttleFirst<Environment, Failure, Value>(
+  duration: Duration,
+  source: Stream<Environment, Failure, Value>
+): Stream<Environment & ClockRequirement, Failure, Value> {
+  if (durationNanoseconds(duration) === 0n) {
+    return source as Stream<Environment & ClockRequirement, Failure, Value>
+  }
+  return makeStream(async (environment, context) => {
+    const branch = await openBranch(source, environment, context)
+    let running: Promise<IteratorResult<Value>> | undefined
+    let window: EffectExecution | undefined
+    // The cleanups of windows that ended, which closing the stream awaits.
+    const ended = backgroundCleanups()
+    let closed = false
+    let timerFailure: { readonly error: unknown } | undefined
+    // Set only while a pull waits, so no waiter outlives its pull.
+    let failWaitingPull: ((error: unknown) => void) | undefined
+    const pullSource = (): Promise<IteratorResult<Value>> => {
+      if (running === undefined) {
+        running = pullBranch(branch)
+        running.catch(() => undefined)
+      }
+      return running
+    }
+    const openWindow = (): void => {
+      const opened = createEffectExecution(context)
+      window = opened
+      environment.clock.sleep(duration, opened.context).then(
+        () => {
+          if (window === opened) window = undefined
+          ended.add(opened.close())
+        },
+        (error: unknown) => {
+          // Closing the stream cancels the timer; that is not a failure.
+          // Any other rejection would keep the window shut for good.
+          if (closed || window !== opened) return
+          timerFailure = { error }
+          failWaitingPull?.(error)
+        }
+      )
+    }
+    const close = async (): Promise<void> => {
+      closed = true
+      await runCleanups([
+        () => window?.cancel(),
+        () => closeBranch(branch),
+        ended.settle,
+      ])
+    }
+    return cursor(async (pull = context) => {
+      let resumed = performance.now()
+      while (true) {
+        if (timerFailure !== undefined) throw timerFailure.error
+        const timerFailed = new Promise<never>((_resolve, reject) => {
+          failWaitingPull = reject
+        })
+        let result: IteratorResult<Value>
+        try {
+          result = await awaitEffectValue(
+            Promise.race([pullSource(), timerFailed]),
+            pull
+          )
+        } finally {
+          failWaitingPull = undefined
+        }
+        running = undefined
+        if (result.done) return result
+        if (window === undefined) {
+          openWindow()
+          return result
+        }
+        // Values that are already there keep this loop on microtasks. Let
+        // the event loop run now and then, so the timer that reopens the
+        // window, and a cancellation, can come through.
+        if (performance.now() - resumed >= DROP_YIELD_MILLISECONDS) {
+          await yieldNow()(environment, pull)
+          resumed = performance.now()
+        }
+      }
+    }, close)
+  })
+}
+
+// How long `throttleFirst` may keep dropping values without letting the
+// event loop run.
+const DROP_YIELD_MILLISECONDS = 8
+
+// Cleanups a stream runs in the background until it closes. One that
+// succeeds is forgotten; one that fails is kept, so `settle` reports it
+// after every other cleanup has finished.
+function backgroundCleanups(): Readonly<{
+  add: (cleanup: Promise<void>) => void
+  settle: () => Promise<void>
+}> {
+  const pending = new Set<Promise<void>>()
+  return Object.freeze({
+    add(cleanup: Promise<void>): void {
+      pending.add(cleanup)
+      cleanup.then(
+        () => pending.delete(cleanup),
+        () => undefined
+      )
+    },
+    settle: () => settleAll([...pending]),
   })
 }
 

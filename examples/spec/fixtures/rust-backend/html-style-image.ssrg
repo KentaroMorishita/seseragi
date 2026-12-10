@@ -61,22 +61,19 @@ pub effect fn main = do {
         ]
       }
       println (render page)
-      println (
-        html.renderDocument
-          (html.html {
-            lang: "ja",
+      println (html.renderDocument<Action> (html.html {
+        lang: "ja",
+        children: [
+          html.head {
             children: [
-              html.head {
-                children: [
-                  html.meta { charSet: "utf-8" },
-                  html.title { children: "<&>" },
-                  html.link { rel: "icon", href: imageUrl },
-                ]
-              },
-              html.body { children: html.p { children: "Body" } },
+              html.meta { charSet: "utf-8" },
+              html.title { children: "<&>" },
+              html.link { rel: "icon", href: imageUrl },
             ]
-          })
-      )
+          },
+          html.body { children: html.p { children: "Body" } },
+        ]
+      }))
     }
   }
 }

@@ -14,7 +14,7 @@ fn doubled depth: Int -> node: html.Html<Unit> -> html.Html<Unit> =
 fn sized props: { width: Float } -> svg.Svg<Unit> = svg.rect props
 
 // A top-level scene without a type annotation, used as a child.
-let badge = svg.circle { r: 1.0 }
+let badge: svg.Svg<Unit> = svg.circle { r: 1.0 }
 
 pub effect fn main = do {
   println (checked "data-note" "x")
@@ -43,7 +43,7 @@ pub effect fn main = do {
   // Values a renderer checks are checked when the page is written.
   let late = sized { width: 1.0, title: 4 }
   println "built with a late error"
-  println (html.renderToString (svg.toHtml (svg.rect { width: 1.0, tabIndex: 2.0 })))
+  println (html.renderToString<Unit> (svg.toHtml (svg.rect { width: 1.0, tabIndex: 2.0 })))
   // Unit is left out and a Char is text, as on TS.
   println (html.renderToString (svg.toHtml (sized { width: 1.0, tabIndex: (), children: () })))
   println (html.renderToString (svg.toHtml (sized { width: 1.0, children: '<' })))

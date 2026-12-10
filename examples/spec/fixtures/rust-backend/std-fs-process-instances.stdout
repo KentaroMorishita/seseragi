@@ -1,0 +1,19 @@
+FileType: Directory True False
+FileType: True False True True
+FileType middle: True False True True
+FileSystemOperation: MovePath True False
+FileSystemOperation: True False True True
+FileSystemOperation middle: True False True True
+WriteMode: Append True False
+ProcessSignal: Hangup True False
+ProcessSignal: True False True True
+ProcessSignal middle: True False True True
+ProcessError signal: UnsupportedProcessSignal Hangup True False
+ProcessError reserved: ReservedProcessSignal Hangup True False
+ProcessError Int: InvalidArgumentEncoding (-1) True False
+ProcessError String: InvalidEnvironmentName A=B True False
+ProcessError unit: CurrentDirectoryUnavailable True False
+ChildExitStatus code: ChildExited 0 True False
+ChildExitStatus signal: ChildSignaled Terminate True False
+[Interrupt, User1]
+ChildExitStatus host: ChildHostTerminated "gone" True False

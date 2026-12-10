@@ -1,0 +1,12 @@
+unavailable
+read failure
+concurrent read
+invalid UTF-8 at 3
+line longer than 8
+position overflow
+unavailable
+StdinLineTooLong { limitBytes: 8 }
+True
+False
+True
+False

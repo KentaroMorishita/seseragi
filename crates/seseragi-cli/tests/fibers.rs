@@ -197,10 +197,50 @@ fn fiber_results_and_generic_join_preserve_all_exit_channels() {
     );
 }
 #[test]
+fn bracket_ensuring_and_on_cancel_observe_every_exit_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn bracket_releases_a_defect_as_cancelled_and_on_cancel_skips_it() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket-defect.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/effect-bracket-defect.stdout"),
+        None,
+        70,
+        Some("use crashed"),
+    );
+}
+#[test]
 fn queue_and_semaphore_keep_fifo_waiters_close_and_cancellation_on_native_bun_and_node() {
     compare(
         include_str!("../../../examples/spec/fixtures/rust-backend/queue-semaphore.ssrg"),
         include_str!("../../../examples/spec/fixtures/rust-backend/queue-semaphore.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn stream_buffers_drop_or_fail_when_full_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-buffer-overflow.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-buffer-overflow.stdout"),
+        None,
+        0,
+        None,
+    );
+}
+#[test]
+fn signal_streams_buffer_drop_or_set_signals_on_native_bun_and_node() {
+    compare(
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-signal.ssrg"),
+        include_str!("../../../examples/spec/fixtures/rust-backend/stream-signal.stdout"),
         None,
         0,
         None,
@@ -267,10 +307,14 @@ fn fiber_generated_typescript_is_strict_in_both_profiles() {
     for name in [
         "fiber-finalizer",
         "fiber-results",
+        "effect-bracket",
+        "effect-bracket-defect",
         "deferred-order",
         "fiber-cleanup-outcome",
         "queue-semaphore",
         "stream-combinators",
+        "stream-buffer-overflow",
+        "stream-signal",
         "../rust-backend-regressions/concurrency-saved-functions",
         "../rust-backend-regressions/stream-saved-functions",
     ] {

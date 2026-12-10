@@ -99,6 +99,74 @@ const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
         operation!("buffer", "stream.buffer.lossless", "buffer"),
     ),
     (
+        "std/stream::DropOldest",
+        operation!("DropOldest", "stream.buffer.drop-oldest", "DropOldest"),
+    ),
+    (
+        "std/stream::DropLatest",
+        operation!("DropLatest", "stream.buffer.drop-latest", "DropLatest"),
+    ),
+    (
+        "std/stream::BufferOverflow",
+        operation!("BufferOverflow", "stream.buffer.overflow", "BufferOverflow"),
+    ),
+    (
+        "std/stream::bufferDropping",
+        operation!("bufferDropping", "stream.buffer.dropping", "bufferDropping"),
+    ),
+    (
+        "std/stream::debounce",
+        operation!("debounce", "stream.time.debounce", "debounce"),
+    ),
+    (
+        "std/stream::throttleFirst",
+        operation!(
+            "throttleFirst",
+            "stream.time.throttle-first",
+            "throttleFirst"
+        ),
+    ),
+    (
+        "std/stream::bufferFailing",
+        operation!("bufferFailing", "stream.buffer.failing", "bufferFailing"),
+    ),
+    (
+        "std/stream::EmitCurrent",
+        operation!("EmitCurrent", "stream.signal.emit-current", "EmitCurrent"),
+    ),
+    (
+        "std/stream::ChangesOnly",
+        operation!("ChangesOnly", "stream.signal.changes-only", "ChangesOnly"),
+    ),
+    (
+        "std/stream::fromSignalBuffered",
+        operation!(
+            "fromSignalBuffered",
+            "stream.signal.buffered",
+            "fromSignalBuffered"
+        ),
+    ),
+    (
+        "std/stream::fromSignalDropping",
+        operation!(
+            "fromSignalDropping",
+            "stream.signal.dropping",
+            "fromSignalDropping"
+        ),
+    ),
+    (
+        "std/stream::fromSignalLatest",
+        operation!(
+            "fromSignalLatest",
+            "stream.signal.latest",
+            "fromSignalLatest"
+        ),
+    ),
+    (
+        "std/stream::runIntoSignal",
+        operation!("runIntoSignal", "stream.signal.run-into", "runIntoSignal"),
+    ),
+    (
         "std/stream::runCollect",
         operation!("runCollect", "stream.terminal.collect", "runCollect"),
     ),

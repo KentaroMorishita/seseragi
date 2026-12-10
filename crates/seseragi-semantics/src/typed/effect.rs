@@ -1,9 +1,12 @@
 use crate::{unit_type, TypedDoStatement, TypedEffect, TypedExpr, TypedRecordField, TypedType};
 use seseragi_syntax::{SurfaceRequirement, TypeRef};
 
+use super::semantic_types::{
+    semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
+};
 use super::type_ref::{
     application_argument_type_from_expr, effect_from_value_type, effect_success_type_from_expr,
-    inferred_type_from_expr,
+    inferred_type_from_expr, is_prelude_never,
 };
 use super::TypedResolution;
 
@@ -37,7 +40,7 @@ fn explicit_effect(
         environment: explicit_environment(requirements, resolution),
         failure: failure
             .map(|type_ref| resolution.semantic_value_from_type_ref(type_ref).type_ref)
-            .unwrap_or_else(|| named_type("Never")),
+            .unwrap_or_else(|| resolution.prelude_never()),
         success,
     }
 }
@@ -185,7 +188,7 @@ fn push_requirement_unique(fields: &mut Vec<TypedRecordField>, candidate: TypedR
 }
 
 fn widen_failure_from_never(current: &mut TypedType, candidate: TypedType) {
-    if named_type_is(current, "Never") {
+    if is_prelude_never(current) {
         *current = candidate;
     }
 }
@@ -204,29 +207,44 @@ fn named_type(name: &str) -> TypedType {
     }
 }
 
-fn named_type_is(type_ref: &TypedType, expected_name: &str) -> bool {
-    matches!(type_ref, TypedType::Named { name, .. } if name == expected_name)
-}
-
 /// Join lazy Effect branch contracts without inventing a union failure type.
 /// Ordinary values retain the existing exact branch-type contract.
-pub(super) fn join_branch_types(left: &TypedType, right: &TypedType) -> Option<TypedType> {
-    if left == right {
-        return Some(left.clone());
+/// Channels are compared by semantic identity when both keys carry them, so
+/// the two encodings of the Prelude `Never` in a module that shadows its
+/// spelling still join.
+pub(super) fn join_branch_types(
+    left: &SemanticValueType,
+    right: &SemanticValueType,
+) -> Option<TypedType> {
+    if left.type_ref == right.type_ref {
+        return Some(left.type_ref.clone());
     }
-    let left_effect = effect_from_value_type(left)?;
-    let right_effect = effect_from_value_type(right)?;
-    let join_channel = |left: &TypedType, right: &TypedType| {
-        if left == right || named_type_is(right, "Never") {
+    let left_effect = effect_from_value_type(&left.type_ref)?;
+    let right_effect = effect_from_value_type(&right.type_ref)?;
+    let left_channels = effect_channel_keys(left);
+    let right_channels = effect_channel_keys(right);
+    let same = |index: usize, left: &TypedType, right: &TypedType| {
+        left == right
+            || left_channels
+                .zip(right_channels)
+                .is_some_and(|(left_channels, right_channels)| {
+                    semantic_values_have_same_identity(
+                        &left_channels[index],
+                        &right_channels[index],
+                    )
+                })
+    };
+    let join_channel = |index: usize, left: &TypedType, right: &TypedType| {
+        if same(index, left, right) || is_prelude_never(right) {
             Some(left.clone())
-        } else if named_type_is(left, "Never") {
+        } else if is_prelude_never(left) {
             Some(right.clone())
         } else {
             None
         }
     };
-    let failure = join_channel(&left_effect.failure, &right_effect.failure)?;
-    let success = join_channel(&left_effect.success, &right_effect.success)?;
+    let failure = join_channel(1, &left_effect.failure, &right_effect.failure)?;
+    let success = join_channel(2, &left_effect.success, &right_effect.success)?;
     let (
         TypedType::Record {
             closed: true,
@@ -258,4 +276,15 @@ pub(super) fn join_branch_types(left: &TypedType, right: &TypedType) -> Option<T
         failure,
         success,
     }))
+}
+
+/// The environment, failure and success keys of an Effect value, when its
+/// key records them.
+fn effect_channel_keys(value: &SemanticValueType) -> Option<&[SemanticValueType; 3]> {
+    match &value.key {
+        SemanticTypeKey::NamedGeneric { name, arguments } if name == "Effect" => {
+            arguments.as_slice().try_into().ok()
+        }
+        _ => None,
+    }
 }

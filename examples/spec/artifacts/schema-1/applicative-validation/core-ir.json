@@ -2080,6 +2080,35 @@
       }
     }
   ],
+  "traitSupertraits": [
+    {
+      "traitIdentity": "artifact/applicative-validation::trait(Applicative)",
+      "traitParameters": [
+        {
+          "name": "F",
+          "arity": 1
+        }
+      ],
+      "supertraits": [
+        {
+          "name": "Functor",
+          "traitIdentity": "artifact/applicative-validation::trait(Functor)",
+          "arguments": [
+            {
+              "kind": "named",
+              "name": "F",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "origin": {
+        "source": "main.ssrg",
+        "start": 427,
+        "end": 438
+      }
+    }
+  ],
   "functions": [
     {
       "symbol": "artifact/applicative-validation::appendErrors",

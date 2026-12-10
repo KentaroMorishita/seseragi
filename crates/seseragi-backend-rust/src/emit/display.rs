@@ -103,6 +103,7 @@ impl Backend<'_> {
                     .trait_identity
                     .as_deref()
                     .is_some_and(|id| id != format!("std/prelude::{method}"))
+                    && !self.user_supertrait_constraint(constraint, &child.constraint, scope)
                 {
                     return Err("Rust backend: display child dictionary parameter mismatch".into());
                 }

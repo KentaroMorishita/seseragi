@@ -389,6 +389,56 @@ fn basic_bytes_match_original_raw_strict_ts_and_native() {
 }
 
 #[test]
+fn bytes_eq_ord_and_hash_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/basic-bytes-traits.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/basic-bytes-traits.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn do_values_with_unfixed_types_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/do-unresolved-values.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/do-unresolved-values.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn provide_with_extra_fields_matches_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/effect-provide-width.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/effect-provide-width.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn prelude_combinators_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/prelude-combinators.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/prelude-combinators.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn prelude_stdin_error_constructors_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/prelude-stdin-error.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/prelude-stdin-error.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn basic_bytes_operations_match_raw_strict_ts_and_native_for_errors_and_boundaries() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/basic-bytes-operations.ssrg"),
@@ -1871,6 +1921,46 @@ fn constrained_std_functions_alias_in_lets_in_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend/constrained-std-aliases.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/constrained-std-aliases.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn source_trait_parents_reach_child_dictionaries_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/user-supertraits.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/user-supertraits.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn source_monad_with_a_curried_flat_map_runs_do_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/user-monad-curried.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/user-monad-curried.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn imported_source_trait_parents_keep_strict_ts_and_native_results() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/user-supertraits"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/user-supertraits/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn instances_of_imported_traits_carry_parents_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-trait-instances"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-trait-instances/expected.stdout"
         ))],
     );
 }

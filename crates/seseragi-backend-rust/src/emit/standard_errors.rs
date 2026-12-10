@@ -70,6 +70,9 @@ const RELATED_TYPES: &[&str] = &[
     "std/http::HttpEvent",
     "std/sse::SseBuildError",
     "std/sse::SseParseError",
+    "std/stream::DropStrategy",
+    "std/stream::BufferOverflowError",
+    "std/stream::SignalStart",
 ];
 // The std/regex records share the standard error evidence checks; their
 // dictionaries come from native_regex_record_dictionary.
@@ -78,6 +81,82 @@ const REGEX_RECORDS: &[&str] = &[
     "std/regex::RegexSpan",
     "std/regex::RegexCapture",
     "std/regex::RegexMatch",
+];
+// Standard enumerations and errors whose derived instances share the
+// standard error evidence checks. Ord compares constructors in the order
+// listed here, which is their declaration order.
+const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
+    ("std/number::RoundingMode", &["Eq", "Show"], &[]),
+    ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
+    ("std/stream::BufferOverflowError", &["Eq", "Show"], &[]),
+    ("std/stream::SignalStart", &["Eq", "Show"], &[]),
+    ("std/int::IntDivisionError", &["Eq", "Show"], &[]),
+    ("std/int::IntPowerError", &["Eq", "Show"], &[]),
+    ("std/float::FloatParseError", &["Eq", "Show"], &[]),
+    ("std/float::FloatConversionError", &["Eq", "Show"], &[]),
+    (
+        "std/child-process::ChildOutputChannel",
+        &["Eq", "Ord", "Show"],
+        &[
+            "std/child-process::ChildStdout",
+            "std/child-process::ChildStderr",
+        ],
+    ),
+    (
+        "std/http::HttpVersion",
+        &["Eq", "Ord", "Show"],
+        &[
+            "std/http::HttpVersionUnknown",
+            "std/http::Http1_0",
+            "std/http::Http1_1",
+            "std/http::Http2",
+            "std/http::Http3",
+        ],
+    ),
+    ("std/test::TestFailure", &["Eq", "Show"], &[]),
+    ("std/json::JsonPathSegment", &["Eq", "Show"], &[]),
+    ("std/json::DecodeErrorKind", &["Eq", "Show"], &[]),
+    ("std/json::DecodeError", &["Eq", "Show"], &[]),
+    ("std/json::JsonParseError", &["Eq", "Show"], &[]),
+    ("std/json::JsonReadError", &["Eq", "Show"], &[]),
+    (
+        "std/fs::FileType",
+        &["Eq", "Ord"],
+        &[
+            "std/fs::RegularFile",
+            "std/fs::Directory",
+            "std/fs::SymbolicLink",
+            "std/fs::OtherFileType",
+        ],
+    ),
+    (
+        "std/fs::FileSystemOperation",
+        &["Eq", "Ord"],
+        &[
+            "std/fs::ReadFile",
+            "std/fs::WriteFile",
+            "std/fs::OpenDirectory",
+            "std/fs::ReadMetadata",
+            "std/fs::CreateDirectory",
+            "std/fs::RemovePath",
+            "std/fs::MovePath",
+            "std/fs::CanonicalizePath",
+            "std/fs::CreateTemporary",
+        ],
+    ),
+    ("std/fs::WriteMode", &["Eq"], &[]),
+    (
+        "std/process::ProcessSignal",
+        &["Eq", "Ord"],
+        &[
+            "std/process::Interrupt",
+            "std/process::Terminate",
+            "std/process::Hangup",
+            "std/process::Quit",
+            "std/process::User1",
+            "std/process::User2",
+        ],
+    ),
 ];
 pub(super) fn constructor_slots(name: &str) -> Option<Vec<u32>> {
     if name == "std/web/dom::DomRuntimeError" {
@@ -127,6 +206,8 @@ fn eq_type(name: &str) -> bool {
             | "std/child-process::ChildProcessConfigError"
             | "std/http::HttpBuildError"
             | "std/http::HttpError"
+            | "std/process::ProcessError"
+            | "std/child-process::ChildExitStatus"
     )
 }
 fn contract(identity: &str) -> Option<(&'static str, &'static str)> {
@@ -153,8 +234,17 @@ fn contract(identity: &str) -> Option<(&'static str, &'static str)> {
             }
         }
     }
-    if identity == "Show<std/process::ProcessSignal>" {
-        return Some(("Show", "std/process::ProcessSignal"));
+    for &(name, classes, _) in DERIVED_TYPES {
+        for &class in classes {
+            if identity == format!("{class}<{name}>") {
+                return Some((class, name));
+            }
+        }
+    }
+    for class in ["Show", "Debug"] {
+        if identity == format!("{class}<std/process::ProcessSignal>") {
+            return Some((class, "std/process::ProcessSignal"));
+        }
     }
     for &name in ERROR_TYPES {
         for class in ["Show", "Debug", "Eq"] {
@@ -254,27 +344,37 @@ pub(super) fn interface_type(
 // The constructors of `owner` whose payload is a record, each with the fields
 // it declares, as Rust source for `native_standard_error_eq_dictionary`.
 fn record_payload_fields(owner: &str) -> String {
-    constructors()
-        .iter()
-        .filter_map(|(symbol, (export, ty))| {
-            if export.constructor_of.as_deref() != Some(owner) {
-                return None;
+    static FIELDS: OnceLock<BTreeMap<String, Vec<String>>> = OnceLock::new();
+    FIELDS
+        .get_or_init(|| {
+            let mut result = BTreeMap::<String, Vec<String>>::new();
+            for module in seseragi_project::standard_module_interfaces() {
+                for export in module.exports {
+                    let Some(owner) = export.constructor_of else {
+                        continue;
+                    };
+                    let InterfaceType::Function { parameter, .. } = &export.scheme.type_ref else {
+                        continue;
+                    };
+                    let InterfaceType::Record { fields, .. } = parameter.as_ref() else {
+                        continue;
+                    };
+                    let fields = fields
+                        .iter()
+                        .map(|field| quoted(&field.name))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    result
+                        .entry(owner)
+                        .or_default()
+                        .push(format!("({}, &[{fields}][..])", quoted(&export.symbol)));
+                }
             }
-            let CoreType::Function { parameter, .. } = ty else {
-                return None;
-            };
-            let CoreType::Record { fields, .. } = parameter.as_ref() else {
-                return None;
-            };
-            let fields = fields
-                .iter()
-                .map(|field| quoted(&field.name))
-                .collect::<Vec<_>>()
-                .join(", ");
-            Some(format!("({}, &[{fields}][..])", quoted(symbol)))
+            result
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .get(owner)
+        .map(|fields| fields.join(", "))
+        .unwrap_or_default()
 }
 fn constructors() -> &'static BTreeMap<String, (InterfaceExport, CoreType)> {
     static CONSTRUCTORS: OnceLock<BTreeMap<String, (InterfaceExport, CoreType)>> = OnceLock::new();
@@ -380,8 +480,26 @@ impl Backend<'_> {
                 })
             )));
         }
+        if let Some((_, _, order)) = DERIVED_TYPES.iter().find(|(owner, ..)| *owner == name) {
+            if class == "Ord" {
+                return Ok(Some(format!(
+                    "native_standard_declaration_ord_dictionary(&[{}])",
+                    order
+                        .iter()
+                        .map(|tag| quoted(tag))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            }
+        }
         if class == "Ord" {
             return Ok(Some("native_unicode_category_ord_dictionary()".into()));
+        }
+        if class == "Eq" && name.starts_with("std/json::") {
+            return Ok(Some(format!(
+                "native_json_error_eq_dictionary({})",
+                quoted(name)
+            )));
         }
         if class == "Eq" {
             return Ok(Some(format!(

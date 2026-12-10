@@ -1339,6 +1339,18 @@
                               }
                             ]
                           }
+                        ],
+                        "instantiatedTypeArguments": [
+                          {
+                            "kind": "named",
+                            "name": "Action",
+                            "arguments": []
+                          },
+                          {
+                            "kind": "named",
+                            "name": "String",
+                            "arguments": []
+                          }
                         ]
                       },
                       "evidence": [
@@ -4358,6 +4370,18 @@
                                           }
                                         }
                                       ]
+                                    }
+                                  ],
+                                  "instantiatedTypeArguments": [
+                                    {
+                                      "kind": "named",
+                                      "name": "Action",
+                                      "arguments": []
+                                    },
+                                    {
+                                      "kind": "named",
+                                      "name": "String",
+                                      "arguments": []
                                     }
                                   ]
                                 },

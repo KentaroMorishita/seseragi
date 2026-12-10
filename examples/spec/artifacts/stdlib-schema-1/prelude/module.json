@@ -1582,6 +1582,54 @@
     {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Byte",
+      "typeConstructorCanonical": "std/bytes::Byte",
+      "typeConstructorArity": 0,
+      "identity": "std/byte::Eq"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "Byte",
+      "typeConstructorCanonical": "std/bytes::Byte",
+      "typeConstructorArity": 0,
+      "identity": "std/byte::Ord"
+    },
+    {
+      "trait": "Hash",
+      "traitCanonical": "std/prelude::Hash",
+      "typeConstructor": "Byte",
+      "typeConstructorCanonical": "std/bytes::Byte",
+      "typeConstructorArity": 0,
+      "identity": "std/byte::Hash"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Bytes",
+      "typeConstructorCanonical": "std/bytes::Bytes",
+      "typeConstructorArity": 0,
+      "identity": "std/bytes::Eq"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "Bytes",
+      "typeConstructorCanonical": "std/bytes::Bytes",
+      "typeConstructorArity": 0,
+      "identity": "std/bytes::Ord"
+    },
+    {
+      "trait": "Hash",
+      "traitCanonical": "std/prelude::Hash",
+      "typeConstructor": "Bytes",
+      "typeConstructorCanonical": "std/bytes::Bytes",
+      "typeConstructorArity": 0,
+      "identity": "std/bytes::Hash"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "BigInt",
       "typeConstructorCanonical": "std/big-int::BigInt",
       "typeConstructorArity": 0,
@@ -2421,6 +2469,302 @@
       "identity": "Show<std/int::IntParseError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "RoundingMode",
+      "typeConstructorCanonical": "std/number::RoundingMode",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/number::RoundingMode>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "RoundingMode",
+      "typeConstructorCanonical": "std/number::RoundingMode",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/number::RoundingMode>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "IntDivisionError",
+      "typeConstructorCanonical": "std/int::IntDivisionError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/int::IntDivisionError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "IntDivisionError",
+      "typeConstructorCanonical": "std/int::IntDivisionError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/int::IntDivisionError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "IntPowerError",
+      "typeConstructorCanonical": "std/int::IntPowerError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/int::IntPowerError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "IntPowerError",
+      "typeConstructorCanonical": "std/int::IntPowerError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/int::IntPowerError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FloatParseError",
+      "typeConstructorCanonical": "std/float::FloatParseError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/float::FloatParseError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "FloatParseError",
+      "typeConstructorCanonical": "std/float::FloatParseError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/float::FloatParseError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FloatConversionError",
+      "typeConstructorCanonical": "std/float::FloatConversionError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/float::FloatConversionError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "FloatConversionError",
+      "typeConstructorCanonical": "std/float::FloatConversionError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/float::FloatConversionError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ChildOutputChannel",
+      "typeConstructorCanonical": "std/child-process::ChildOutputChannel",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::ChildOutputChannel>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "ChildOutputChannel",
+      "typeConstructorCanonical": "std/child-process::ChildOutputChannel",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/child-process::ChildOutputChannel>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "ChildOutputChannel",
+      "typeConstructorCanonical": "std/child-process::ChildOutputChannel",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/child-process::ChildOutputChannel>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HttpVersion",
+      "typeConstructorCanonical": "std/http::HttpVersion",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::HttpVersion>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "HttpVersion",
+      "typeConstructorCanonical": "std/http::HttpVersion",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/http::HttpVersion>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "HttpVersion",
+      "typeConstructorCanonical": "std/http::HttpVersion",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/http::HttpVersion>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "TestFailure",
+      "typeConstructorCanonical": "std/test::TestFailure",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/test::TestFailure>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "TestFailure",
+      "typeConstructorCanonical": "std/test::TestFailure",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/test::TestFailure>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "JsonPathSegment",
+      "typeConstructorCanonical": "std/json::JsonPathSegment",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::JsonPathSegment>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "JsonPathSegment",
+      "typeConstructorCanonical": "std/json::JsonPathSegment",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::JsonPathSegment>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DecodeErrorKind",
+      "typeConstructorCanonical": "std/json::DecodeErrorKind",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::DecodeErrorKind>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DecodeErrorKind",
+      "typeConstructorCanonical": "std/json::DecodeErrorKind",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::DecodeErrorKind>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DecodeError",
+      "typeConstructorCanonical": "std/json::DecodeError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::DecodeError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DecodeError",
+      "typeConstructorCanonical": "std/json::DecodeError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::DecodeError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "JsonParseError",
+      "typeConstructorCanonical": "std/json::JsonParseError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::JsonParseError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "JsonParseError",
+      "typeConstructorCanonical": "std/json::JsonParseError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::JsonParseError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "JsonReadError",
+      "typeConstructorCanonical": "std/json::JsonReadError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/json::JsonReadError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "JsonReadError",
+      "typeConstructorCanonical": "std/json::JsonReadError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/json::JsonReadError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileType",
+      "typeConstructorCanonical": "std/fs::FileType",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileType>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "FileType",
+      "typeConstructorCanonical": "std/fs::FileType",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/fs::FileType>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileSystemOperation",
+      "typeConstructorCanonical": "std/fs::FileSystemOperation",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileSystemOperation>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "FileSystemOperation",
+      "typeConstructorCanonical": "std/fs::FileSystemOperation",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/fs::FileSystemOperation>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "WriteMode",
+      "typeConstructorCanonical": "std/fs::WriteMode",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::WriteMode>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ProcessSignal",
+      "typeConstructorCanonical": "std/process::ProcessSignal",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/process::ProcessSignal>"
+    },
+    {
+      "trait": "Ord",
+      "traitCanonical": "std/prelude::Ord",
+      "typeConstructor": "ProcessSignal",
+      "typeConstructorCanonical": "std/process::ProcessSignal",
+      "typeConstructorArity": 0,
+      "identity": "Ord<std/process::ProcessSignal>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ProcessError",
+      "typeConstructorCanonical": "std/process::ProcessError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/process::ProcessError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ChildExitStatus",
+      "typeConstructorCanonical": "std/child-process::ChildExitStatus",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::ChildExitStatus>"
+    },
+    {
       "trait": "Debug",
       "traitCanonical": "std/prelude::Debug",
       "typeConstructor": "Int",
@@ -3073,6 +3417,54 @@
       "typeConstructorCanonical": "std/stream::BufferCapacityError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/stream::BufferCapacityError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DropStrategy",
+      "typeConstructorCanonical": "std/stream::DropStrategy",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stream::DropStrategy>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DropStrategy",
+      "typeConstructorCanonical": "std/stream::DropStrategy",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/stream::DropStrategy>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "BufferOverflowError",
+      "typeConstructorCanonical": "std/stream::BufferOverflowError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stream::BufferOverflowError>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "BufferOverflowError",
+      "typeConstructorCanonical": "std/stream::BufferOverflowError",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/stream::BufferOverflowError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "SignalStart",
+      "typeConstructorCanonical": "std/stream::SignalStart",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/stream::SignalStart>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "SignalStart",
+      "typeConstructorCanonical": "std/stream::SignalStart",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/stream::SignalStart>"
     },
     {
       "trait": "Eq",
@@ -5652,15 +6044,31 @@
       {
         "trait": "Eq",
         "head": "BufferOverflowError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Eq<std/stream::BufferOverflowError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Byte",
+        "identity": "std/byte::Eq",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "ByteError",
         "identity": "Eq<std/bytes::ByteError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Bytes",
+        "identity": "std/bytes::Eq",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -5700,10 +6108,10 @@
       {
         "trait": "Eq",
         "head": "ChildExitStatus",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::ChildExitStatus>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5716,10 +6124,10 @@
       {
         "trait": "Eq",
         "head": "ChildOutputChannel",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::ChildOutputChannel>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5788,18 +6196,18 @@
       {
         "trait": "Eq",
         "head": "DecodeError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::DecodeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "DecodeErrorKind",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::DecodeErrorKind>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5812,10 +6220,10 @@
       {
         "trait": "Eq",
         "head": "DropStrategy",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Eq<std/stream::DropStrategy>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5884,10 +6292,10 @@
       {
         "trait": "Eq",
         "head": "FileSystemOperation",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::FileSystemOperation>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5900,10 +6308,10 @@
       {
         "trait": "Eq",
         "head": "FileType",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::FileType>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5915,18 +6323,18 @@
       {
         "trait": "Eq",
         "head": "FloatConversionError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Eq<std/float::FloatConversionError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "FloatParseError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Eq<std/float::FloatParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5971,10 +6379,10 @@
       {
         "trait": "Eq",
         "head": "HttpVersion",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Eq<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -5987,10 +6395,10 @@
       {
         "trait": "Eq",
         "head": "IntDivisionError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Eq<std/int::IntDivisionError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6003,34 +6411,34 @@
       {
         "trait": "Eq",
         "head": "IntPowerError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Eq<std/int::IntPowerError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "JsonParseError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::JsonParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "JsonPathSegment",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::JsonPathSegment>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "JsonReadError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Eq<std/json::JsonReadError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6099,18 +6507,18 @@
       {
         "trait": "Eq",
         "head": "ProcessError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/process::ProcessError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "ProcessSignal",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/process::ProcessSignal>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6211,10 +6619,10 @@
       {
         "trait": "Eq",
         "head": "RoundingMode",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Eq<std/number::RoundingMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6251,10 +6659,10 @@
       {
         "trait": "Eq",
         "head": "SignalStart",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Eq<std/stream::SignalStart>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6291,10 +6699,10 @@
       {
         "trait": "Eq",
         "head": "TestFailure",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.18",
-        "trackingIssue": 1627
+        "identity": "Eq<std/test::TestFailure>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6355,10 +6763,10 @@
       {
         "trait": "Eq",
         "head": "WriteMode",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::WriteMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6514,6 +6922,22 @@
         "trait": "Hash",
         "head": "Bool",
         "identity": "std/bool::Hash",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Hash",
+        "head": "Byte",
+        "identity": "std/byte::Hash",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Hash",
+        "head": "Bytes",
+        "identity": "std/bytes::Hash",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -7143,6 +7567,22 @@
       },
       {
         "trait": "Ord",
+        "head": "Byte",
+        "identity": "std/byte::Ord",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Ord",
+        "head": "Bytes",
+        "identity": "std/bytes::Ord",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Ord",
         "head": "Char",
         "identity": "std/char::Ord",
         "status": "specified-and-implemented",
@@ -7152,10 +7592,10 @@
       {
         "trait": "Ord",
         "head": "ChildOutputChannel",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Ord<std/child-process::ChildOutputChannel>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",
@@ -7168,18 +7608,18 @@
       {
         "trait": "Ord",
         "head": "FileSystemOperation",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Ord<std/fs::FileSystemOperation>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",
         "head": "FileType",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Ord<std/fs::FileType>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",
@@ -7191,10 +7631,10 @@
       {
         "trait": "Ord",
         "head": "HttpVersion",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Ord<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",
@@ -7215,10 +7655,10 @@
       {
         "trait": "Ord",
         "head": "ProcessSignal",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Ord<std/process::ProcessSignal>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Ord",
@@ -7495,10 +7935,10 @@
       {
         "trait": "Show",
         "head": "BufferOverflowError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Show<std/stream::BufferOverflowError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7559,10 +7999,10 @@
       {
         "trait": "Show",
         "head": "ChildOutputChannel",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Show<std/child-process::ChildOutputChannel>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7639,18 +8079,18 @@
       {
         "trait": "Show",
         "head": "DecodeError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::DecodeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "DecodeErrorKind",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::DecodeErrorKind>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7679,10 +8119,10 @@
       {
         "trait": "Show",
         "head": "DropStrategy",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Show<std/stream::DropStrategy>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7783,18 +8223,18 @@
       {
         "trait": "Show",
         "head": "FloatConversionError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Show<std/float::FloatConversionError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "FloatParseError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Show<std/float::FloatParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7847,10 +8287,10 @@
       {
         "trait": "Show",
         "head": "HttpVersion",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Show<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7863,10 +8303,10 @@
       {
         "trait": "Show",
         "head": "IntDivisionError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Show<std/int::IntDivisionError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7879,10 +8319,10 @@
       {
         "trait": "Show",
         "head": "IntPowerError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Show<std/int::IntPowerError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -7895,26 +8335,26 @@
       {
         "trait": "Show",
         "head": "JsonParseError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::JsonParseError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "JsonPathSegment",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::JsonPathSegment>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "JsonReadError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.9",
-        "trackingIssue": 1627
+        "identity": "Show<std/json::JsonReadError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8127,10 +8567,10 @@
       {
         "trait": "Show",
         "head": "RoundingMode",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.8",
-        "trackingIssue": 1627
+        "identity": "Show<std/number::RoundingMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8167,10 +8607,10 @@
       {
         "trait": "Show",
         "head": "SignalStart",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.12",
-        "trackingIssue": 1627
+        "identity": "Show<std/stream::SignalStart>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8223,10 +8663,10 @@
       {
         "trait": "Show",
         "head": "TestFailure",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.18",
-        "trackingIssue": 1627
+        "identity": "Show<std/test::TestFailure>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",

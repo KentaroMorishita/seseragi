@@ -651,6 +651,18 @@ fn intrinsic_primitive_identity(value: &SemanticValueType) -> Option<&'static st
                 _ => None,
             };
         }
+        // A module with its own type spelled Never keeps the Prelude Never
+        // under its canonical owner, still with the intrinsic Other key.
+        (
+            TypedType::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            },
+            SemanticTypeKey::Other,
+        ) if canonical == "std/prelude::Never" && arguments.is_empty() => {
+            return Some("std/prelude::Never");
+        }
         (
             TypedType::ExternalNamed {
                 canonical,
@@ -728,11 +740,50 @@ fn semantic_effect_arguments_are_compatible(
     // Effects that need fewer services can run in a host that supplies the
     // wider expected environment. Only Never can widen the failure type;
     // all other failure types and the success type remain invariant.
-    semantic_values_are_compatible(actual_environment, expected_environment)
+    environment_widens(actual_environment, expected_environment)
         && ((matches!(actual_failure.key, SemanticTypeKey::Other)
-            && matches!(&actual_failure.type_ref, TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty()))
+            && crate::typed::type_ref::is_prelude_never(&actual_failure.type_ref))
             || semantic_values_have_same_identity(expected_failure, actual_failure))
         && semantic_values_have_same_identity(expected_success, actual_success)
+}
+
+/// Spec 5.5: an Effect that needs the services of `needed` runs where
+/// `supplied` provides each of them. `supplied` may be a restricted merge such
+/// as `R & { clock: Clock }`, whose operands together supply the services.
+fn environment_widens(needed: &SemanticValueType, supplied: &SemanticValueType) -> bool {
+    if semantic_values_are_compatible(needed, supplied) {
+        return true;
+    }
+    if matches!(&needed.type_ref, TypedType::Record { fields, .. } if fields.is_empty()) {
+        return true;
+    }
+    let SemanticTypeKey::RequirementMerge(operands) = &supplied.key else {
+        // A merge written in a signature may keep only its structural form.
+        return matches!(supplied.type_ref, TypedType::RequirementMerge { .. })
+            && structural_environment_widens(&needed.type_ref, &supplied.type_ref);
+    };
+    if let SemanticTypeKey::RequirementMerge(needed_operands) = &needed.key {
+        return needed_operands
+            .iter()
+            .all(|operand| environment_widens(operand, supplied));
+    }
+    operands
+        .iter()
+        .any(|operand| environment_widens(needed, operand))
+        || matches!(&needed.type_ref, TypedType::Record { fields, .. } if fields.iter().all(|field| {
+            !field.optional
+                && operands.iter().any(|operand| {
+                    matches!(&operand.type_ref, TypedType::Record { fields: supplied, .. }
+                        if supplied.iter().any(|candidate| {
+                            candidate.name == field.name
+                                && !candidate.optional
+                                && structural_types_have_same_identity(
+                                    &candidate.type_ref,
+                                    &field.type_ref,
+                                )
+                        }))
+                })
+        }))
 }
 
 fn record_is_compatible(
@@ -917,10 +968,48 @@ fn structural_effect_arguments_are_compatible(
     else {
         return type_arguments_are_compatible(expected, actual);
     };
-    structural_types_are_compatible(actual_environment, expected_environment)
-        && (matches!(actual_failure, TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty())
+    structural_environment_widens(actual_environment, expected_environment)
+        && (crate::typed::type_ref::is_prelude_never(actual_failure)
             || structural_types_have_same_identity(expected_failure, actual_failure))
         && structural_types_have_same_identity(expected_success, actual_success)
+}
+
+/// The structural form of [`environment_widens`].
+fn structural_environment_widens(needed: &TypedType, supplied: &TypedType) -> bool {
+    if structural_types_are_compatible(needed, supplied) {
+        return true;
+    }
+    if matches!(needed, TypedType::Record { fields, .. } if fields.is_empty()) {
+        return true;
+    }
+    let TypedType::RequirementMerge { operands } = supplied else {
+        return false;
+    };
+    if let TypedType::RequirementMerge {
+        operands: needed_operands,
+    } = needed
+    {
+        return needed_operands
+            .iter()
+            .all(|operand| structural_environment_widens(operand, supplied));
+    }
+    operands
+        .iter()
+        .any(|operand| structural_environment_widens(needed, operand))
+        || matches!(needed, TypedType::Record { fields, .. } if fields.iter().all(|field| {
+            !field.optional
+                && operands.iter().any(|operand| {
+                    matches!(operand, TypedType::Record { fields: supplied, .. }
+                        if supplied.iter().any(|candidate| {
+                            candidate.name == field.name
+                                && !candidate.optional
+                                && structural_types_have_same_identity(
+                                    &candidate.type_ref,
+                                    &field.type_ref,
+                                )
+                        }))
+                })
+        }))
 }
 
 #[derive(Clone, Debug)]
@@ -1460,6 +1549,28 @@ impl SemanticTypeCatalog {
         self.adts.get(&owner)
     }
 
+    /// The closed ADT a value of this type belongs to, with its arguments.
+    /// A type that names an imported ADT by its canonical identity, such as
+    /// the Prelude's `StdinError` whose constructors `std/stdin` exports,
+    /// belongs to the same ADT as those constructors.
+    pub(crate) fn closed_adt<'key>(
+        &self,
+        key: &'key SemanticTypeKey,
+    ) -> Option<(SymbolId, &'key [SemanticValueType])> {
+        match key {
+            SemanticTypeKey::Adt { owner, arguments } => Some((*owner, arguments.as_slice())),
+            SemanticTypeKey::ExternalNominal {
+                canonical,
+                arguments,
+            } => self
+                .adts
+                .iter()
+                .find(|(_, adt)| adt.external_canonical.as_deref() == Some(canonical.as_str()))
+                .map(|(owner, _)| (*owner, arguments.as_slice())),
+            _ => None,
+        }
+    }
+
     pub(crate) fn struct_type(&self, owner: SymbolId) -> Option<&SemanticStruct> {
         self.structs.get(&owner)
     }
@@ -1563,14 +1674,26 @@ fn semantic_key_from_type_ref(
                     }
                 }
                 Some((_, SymbolKind::Prelude, Some(canonical)))
-                    if arguments.is_empty()
-                        && crate::prelude::provider_type_for_prelude(canonical).is_some() =>
+                    if crate::prelude::provider_type_for_prelude(canonical)
+                        .is_some_and(|provider| provider.arity as usize == arguments.len()) =>
                 {
                     let provider = crate::prelude::provider_type_for_prelude(canonical)
                         .expect("the resolved Prelude provider was checked above");
                     SemanticTypeKey::ExternalNominal {
                         canonical: provider.canonical.into(),
-                        arguments: vec![],
+                        arguments: arguments
+                            .iter()
+                            .map(|argument| SemanticValueType {
+                                type_ref: aliases.expand(resolved, argument),
+                                key: semantic_key_from_type_ref(
+                                    resolved,
+                                    owners,
+                                    struct_owners,
+                                    aliases,
+                                    argument,
+                                ),
+                            })
+                            .collect(),
                     }
                 }
                 Some((target, SymbolKind::Type, Some(canonical)))

@@ -28,12 +28,18 @@ enum ConcurrentOperation {
     QueueTryTake,
     QueueSize,
     QueueClose,
+    // Offers to a buffer that does not wait for space; see `offer_bounded`.
+    QueueOfferBounded,
     SemaphoreMake,
     SemaphoreAcquire,
     SemaphoreRelease,
     SemaphoreAvailable,
     // Waits until every other runnable Fiber has blocked or yielded.
     Settle,
+    // Removes a finished Fiber from the caller's scopes, so a long-lived
+    // stream that forks a timer per value does not keep every one. Not a
+    // source operation.
+    Retire,
 }
 impl ConcurrentOperation {
     fn named(name: &str) -> Option<Self> {
@@ -1088,6 +1094,7 @@ impl NativeScheduler {
             | ConcurrentOperation::QueueTryTake
             | ConcurrentOperation::QueueSize
             | ConcurrentOperation::QueueClose
+            | ConcurrentOperation::QueueOfferBounded
             | ConcurrentOperation::SemaphoreMake
             | ConcurrentOperation::SemaphoreAcquire
             | ConcurrentOperation::SemaphoreRelease
@@ -1116,6 +1123,18 @@ impl NativeScheduler {
                 return;
             }
             ConcurrentOperation::Fork => Ok(self.fork_child(task, c[0].clone())),
+            ConcurrentOperation::Retire => {
+                let retired = c[0].fiber().task;
+                for scope in &mut task.machine.context.scopes {
+                    scope.children.retain(
+                        |child| !matches!(child, V::Fiber(fiber) if fiber.get().task == retired),
+                    );
+                    scope
+                        .finalizers
+                        .retain(|finalizer| !native_supervises(finalizer, retired));
+                }
+                Ok(V::Unit)
+            }
             ConcurrentOperation::ForkAll => {
                 let V::Array(plans) = &c[0] else {
                     panic!("Rust ABI: ForkAll requires an Array")
@@ -1734,4 +1753,16 @@ mod scheduler_tests {
         collect_cycles().unwrap();
         assert_eq!(LIVE.with(Cell::get), 0);
     }
+}
+
+// Whether `finalizer` is the supervision `fork_child` registered for `task`.
+fn native_supervises(finalizer: &V, task: usize) -> bool {
+    let V::Effect(plan) = finalizer else {
+        return false;
+    };
+    let plan = plan.get();
+    matches!(
+        plan.instruction,
+        Instruction::Concurrent(ConcurrentOperation::Supervise)
+    ) && matches!(plan.captures.first(), Some(V::Fiber(fiber)) if fiber.get().task == task)
 }

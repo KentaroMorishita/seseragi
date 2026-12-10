@@ -1,0 +1,23 @@
+// `provide` accepts a record with more fields than the Effect requires
+// (spec 5.5, record width subtyping), on TS and native.
+import * as effects from "std/effect"
+
+struct Settings { label: String, }
+
+fn label -> Effect<{ settings: Settings }, Never, String> =
+  map (\s -> s.label) (effects.service (\environment -> environment.settings))
+
+fn both -> Effect<{ settings: Settings, count: Int }, Never, String> = do {
+  l <- label ()
+  n <- effects.service (\environment -> environment.count)
+  pure `${l}:${show n}`
+}
+
+pub effect fn main = do {
+  a <- effects.provide { settings: Settings { label: "exact" } } (label ())
+  println a
+  b <- effects.provide { settings: Settings { label: "wide" }, extra: 1 } (label ())
+  println b
+  c <- effects.provide { settings: Settings { label: "both" }, count: 3, extra: "x" } (both ())
+  println c
+}

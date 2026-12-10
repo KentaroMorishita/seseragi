@@ -1,0 +1,33 @@
+// The constructors of the Prelude's StdinError need no import (spec 9.1).
+// A match on StdinError covers its constructors, whether they come from the
+// Prelude or from `std/stdin`, and a missing one is reported.
+import * as stdin from "std/stdin"
+
+fn describe error: StdinError -> String = match error {
+  StdinUnavailable -> "unavailable"
+  StdinReadFailure -> "read failure"
+  ConcurrentStdinRead -> "concurrent read"
+  InvalidStdinUtf8 ({ offset }) -> `invalid UTF-8 at ${show offset}`
+  StdinLineTooLong limit -> `line longer than ${show limit.limitBytes}`
+  StdinPositionOverflow -> "position overflow"
+}
+
+fn isUnavailable error: StdinError -> Bool = match error {
+  stdin.StdinUnavailable -> True
+  _ -> False
+}
+
+pub effect fn main = do {
+  println $ describe StdinUnavailable
+  println $ describe StdinReadFailure
+  println $ describe ConcurrentStdinRead
+  println $ describe (InvalidStdinUtf8 ({ offset: 3 }))
+  println $ describe (StdinLineTooLong ({ limitBytes: 8 }))
+  println $ describe StdinPositionOverflow
+  println $ describe stdin.StdinUnavailable
+  println $ show (StdinLineTooLong ({ limitBytes: 8 }))
+  println $ show (StdinUnavailable == stdin.StdinUnavailable)
+  println $ show (StdinUnavailable == StdinReadFailure)
+  println $ show (isUnavailable StdinUnavailable)
+  println $ show (isUnavailable StdinPositionOverflow)
+}

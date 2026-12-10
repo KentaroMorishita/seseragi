@@ -118,7 +118,16 @@ impl Diagnostic {
             "internal.compiler-error" => "Internal compiler error".to_owned(),
             "target.unsupported-feature" => "The target cannot compile this code".to_owned(),
             "name.unresolved" => "Name could not be resolved".to_owned(),
+            "todo.placeholder" => "A `todo` placeholder is left in this module".to_owned(),
             "operator.concatenation-unknown" => "`++` is not an operator".to_owned(),
+            "operator.comparison-chain" => "Comparison operators cannot be chained".to_owned(),
+            "impl.unused-type-parameter" => {
+                "An impl type parameter must appear in the impl target".to_owned()
+            }
+            "newtype.cycle" => "A newtype cannot contain itself".to_owned(),
+            "effect.compact-failure-conflict" => {
+                "This effect function can fail with more than one error type".to_owned()
+            }
             "expression.type-annotation" => {
                 "An expression cannot carry a type annotation".to_owned()
             }
@@ -127,6 +136,9 @@ impl Diagnostic {
             }
             "call.argument-type-mismatch" => {
                 "Argument type does not match the parameter type".to_owned()
+            }
+            "call.type-arguments-unresolved" => {
+                "Generic call type arguments could not be inferred".to_owned()
             }
             "call.value-type-unresolved" => {
                 "Generic callable value type could not be inferred".to_owned()
@@ -151,6 +163,10 @@ impl Diagnostic {
             "instance.missing" => "A required trait instance is not available".to_owned(),
             "trait.instance-orphan" => {
                 "The instance module does not own the trait or a head type".to_owned()
+            }
+            "deriving.trait-not-derivable" => "This trait cannot be derived".to_owned(),
+            "trait.instance-structural-head" => {
+                "Only the compiler provides instances for records, tuples and functions".to_owned()
             }
             "trait.instance-head-unresolved" => {
                 "The expanded instance head cannot preserve its type parameters".to_owned()
@@ -214,6 +230,9 @@ impl Diagnostic {
                 "Type alias was used with the wrong number of arguments".to_owned()
             }
             "alias.kind-mismatch" => "Type alias argument has the wrong kind".to_owned(),
+            "type.arity-mismatch" => {
+                "Type was used with the wrong number of type arguments".to_owned()
+            }
             "type.argument-kind-mismatch" => "Type argument has the wrong kind".to_owned(),
             "alias.cycle" => "Type alias expands recursively into itself".to_owned(),
             "alias.private-type-exposure" => "Public type alias exposes a private type".to_owned(),
@@ -306,6 +325,7 @@ impl Diagnostic {
             }
         }
         let help = match self.message_key.as_str() {
+            "todo.placeholder" => "Replace `todo` with the real expression; a module that still uses it does not build.",
             "module.export-unresolved" => {
                 "Check the spelling against the names the module exports."
             }
@@ -346,6 +366,9 @@ impl Diagnostic {
             }
             "type.argument-kind-mismatch" => {
                 "Pass a type or type constructor with the kind required by the declared parameter."
+            }
+            "type.arity-mismatch" => {
+                "Give every type argument the declaration requires; only a type constructor parameter accepts a partly applied type."
             }
             "alias.cycle" => {
                 "Break the expansion cycle, or use an ADT, struct, or newtype for recursive data."
@@ -412,6 +435,18 @@ impl Diagnostic {
             "parser.match-guard-if" => "Write the arm as `pattern when condition -> ...`.",
             "expression.type-annotation" => {
                 "Write the type on a `let`, as in `let value: Maybe<Int> = Nothing`; `:` in an expression adds an element to a List."
+            }
+            "effect.compact-failure-conflict" => {
+                "Define one error type for this function and convert each failure with mapError or recover."
+            }
+            "impl.unused-type-parameter" => {
+                "Remove the parameter, or move it to the method that uses it, as in `fn map<B> self: Box<A> -> ...`."
+            }
+            "newtype.cycle" => {
+                "Wrap the recursive part in a struct or an ADT variant, which may refer to the type."
+            }
+            "operator.comparison-chain" => {
+                "Join the comparisons with `&&`, as in `a < b && b < c`, or add parentheses."
             }
             "operator.concatenation-unknown" => {
                 "Join two values with `append a b`; for strings, a template such as `${a}${b}` also works."

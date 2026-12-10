@@ -465,6 +465,12 @@ fn effect_control_concurrency_and_websocket_functions_are_values_like_the_ts_tar
 }
 
 #[test]
+fn stream_debounce_and_throttle_first_match_the_ts_target() {
+    // A long timer is stopped when its stream closes, so no timer is left.
+    compare_clock_fixture("stream-time-operators", CLOCK_PROVIDER, false);
+}
+
+#[test]
 fn race_timeout_retry_and_repeat_match_the_ts_target() {
     // Includes the loser's finalizer, a timer tie and Schedule decisions.
     compare_clock_fixture("effect-race-timeout-schedule", CLOCK_PROVIDER, false);

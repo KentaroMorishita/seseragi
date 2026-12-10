@@ -352,6 +352,41 @@ impl Backend<'_> {
         )))
     }
 
+    /// A source trait named `Monad` that the checker chose for `do`. Its
+    /// dictionary runs through the generic `flatMap f value` path, so the
+    /// trait or one of its declared parents must declare that method.
+    fn source_monad_trait(&self, constraint: &seseragi_lowering::CoreInstanceConstraint) -> bool {
+        let Some(identity) = constraint.trait_identity.as_deref() else {
+            return false;
+        };
+        if identity.starts_with("std/") || !identity.ends_with("::trait(Monad)") {
+            return false;
+        }
+        let mut pending = vec![identity.to_owned()];
+        let mut visited = BTreeSet::new();
+        while let Some(identity) = pending.pop() {
+            if !visited.insert(identity.clone()) {
+                continue;
+            }
+            if self.module.trait_methods.iter().any(|method| {
+                method.trait_identity == identity
+                    && method.method == "flatMap"
+                    && curried_stages(&method.signature) >= 2
+            }) {
+                return true;
+            }
+            pending.extend(
+                self.module
+                    .trait_supertraits
+                    .iter()
+                    .filter(|declaration| declaration.trait_identity == identity)
+                    .flat_map(|declaration| &declaration.supertraits)
+                    .filter_map(|parent| parent.trait_identity.clone()),
+            );
+        }
+        false
+    }
+
     pub(super) fn monad_do(
         &mut self,
         statements: &[CoreMonadDoStatement],
@@ -361,7 +396,8 @@ impl Backend<'_> {
         scope: &Scope,
     ) -> Result<String> {
         if evidence.constraint.name != "Monad"
-            || evidence.constraint.trait_identity.as_deref() != Some("std/prelude::Monad")
+            || (evidence.constraint.trait_identity.as_deref() != Some("std/prelude::Monad")
+                && !self.source_monad_trait(&evidence.constraint))
         {
             return Err("Rust backend: do requires a Monad dictionary".into());
         }
@@ -418,7 +454,13 @@ impl Backend<'_> {
             })
         };
         let check = |actual: &CoreType, payload: Option<&CoreType>| -> Result<()> {
-            let actual = &widen(actual)?;
+            // A statement whose value nothing uses, such as `_ <- Nothing`,
+            // keeps a type argument that nothing fixed; it is grounded the
+            // same way in the statement's type and in its bound payload.
+            let actual = &widen(&self.ground_unconstrained(actual, scope))?;
+            let payload =
+                payload.map(|payload| self.ground_unconstrained_in_argument(payload, scope));
+            let payload = payload.as_ref();
             let item = "\0monad_do_item".to_owned();
             let argument = CoreType::Named {
                 name: item.clone(),
@@ -578,4 +620,16 @@ impl Backend<'_> {
         }
         Ok(format!("native_monad_do(({dictionary}).remove(0), V::Array(Shared::new(vec![{}])), 0, V::ListEmpty)", steps.join(",")))
     }
+}
+
+/// The number of arguments a checked signature takes one at a time: its
+/// source parameters and the arrows of its result.
+fn curried_stages(signature: &seseragi_lowering::CoreCallSignature) -> usize {
+    let mut stages = signature.parameters.len();
+    let mut result = &signature.result;
+    while let CoreType::Function { result: next, .. } = result {
+        stages += 1;
+        result = next;
+    }
+    stages
 }

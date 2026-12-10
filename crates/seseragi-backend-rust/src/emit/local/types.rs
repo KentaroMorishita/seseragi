@@ -251,6 +251,16 @@ impl Backend<'_> {
         self.ground_unconstrained_in(ty, scope, false)
     }
 
+    /// Grounds `ty` as a type argument, as the payload of `Maybe<A>` is: a
+    /// bare type name that names no type becomes `Unit` too.
+    pub(in crate::emit) fn ground_unconstrained_in_argument(
+        &self,
+        ty: &CoreType,
+        scope: &Scope,
+    ) -> CoreType {
+        self.ground_unconstrained_in(ty, scope, true)
+    }
+
     fn ground_unconstrained_in(&self, ty: &CoreType, scope: &Scope, argument: bool) -> CoreType {
         let unit = || CoreType::Named {
             name: "std/prelude::Unit".into(),
@@ -408,6 +418,7 @@ impl Backend<'_> {
                 "std/prelude::Either"
                 | "std/effect::Fiber"
                 | "std/effect::FiberExit"
+                | "std/effect::EffectExit"
                 | "std/deferred::Deferred" => Some(2),
                 _ => None,
             })

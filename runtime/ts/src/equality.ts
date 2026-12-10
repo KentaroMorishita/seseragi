@@ -129,6 +129,17 @@ export const bufferCapacityErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
   {}
 )
 
+/** Standard `Eq<DropStrategy>` dictionary. */
+export const dropStrategyEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<SignalStart>` dictionary. */
+export const signalStartEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<BufferOverflowError>` dictionary. */
+export const bufferOverflowErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
 /** Standard `Eq<StdinConfigError>` dictionary. */
 export const stdinConfigErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
@@ -164,6 +175,234 @@ export const httpErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
   HttpRequestLengthMismatch: ["declared", "actual"],
   HttpResponseBodyLimitExceeded: ["limitBytes"],
 })
+
+/** Standard `Eq<RoundingMode>` dictionary. */
+export const roundingModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<IntDivisionError>` dictionary. */
+export const intDivisionErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<IntPowerError>` dictionary. */
+export const intPowerErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<FloatParseError>` dictionary. */
+export const floatParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidFloat: ["offset"],
+})
+
+/** Standard `Eq<FloatConversionError>` dictionary. */
+export const floatConversionErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<ChildOutputChannel>` dictionary. */
+export const childOutputChannelEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<HttpVersion>` dictionary. */
+export const httpVersionEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+type AssertionFields = Readonly<{
+  message: string
+  expected: Maybe<string>
+  actual: Maybe<string>
+}>
+
+/** Standard `Eq<TestFailure>` dictionary. */
+export const testFailureEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      if (a.tag !== "AssertionFailed") return a.value === b.value
+      const x = a.value as AssertionFields
+      const y = b.value as AssertionFields
+      const text = maybeEq(stringEq)
+      return (
+        x.message === y.message &&
+        text.eq(x.expected)(y.expected) &&
+        text.eq(x.actual)(y.actual)
+      )
+    },
+})
+
+/** Standard `Eq<JsonPathSegment>` dictionary. */
+export const jsonPathSegmentEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<DecodeErrorKind>` dictionary. */
+export const decodeErrorKindEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+type JsonPath = readonly PlainErrorValue[]
+
+const jsonPathEqual = (left: JsonPath, right: JsonPath): boolean =>
+  left.length === right.length &&
+  left.every((segment, index) => jsonPathSegmentEq.eq(segment)(right[index]))
+
+type DecodeErrorFields = Readonly<{
+  path: JsonPath
+  kind: PlainErrorValue
+}>
+
+const decodeErrorEqual = (
+  left: DecodeErrorFields,
+  right: DecodeErrorFields
+): boolean =>
+  jsonPathEqual(left.path, right.path) &&
+  decodeErrorKindEq.eq(left.kind)(right.kind)
+
+/** Standard `Eq<DecodeError>` dictionary. It compares the declared fields. */
+export const decodeErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean =>
+      decodeErrorEqual(left as DecodeErrorFields, right as DecodeErrorFields),
+})
+
+type JsonParseErrorFields = Readonly<{
+  offset: number
+  message: string
+  path: JsonPath
+  field: string
+}>
+
+const jsonParseErrorEqual = (
+  left: PlainErrorValue,
+  right: PlainErrorValue
+): boolean => {
+  if (left.tag !== right.tag) return false
+  const x = left.value as JsonParseErrorFields
+  const y = right.value as JsonParseErrorFields
+  return left.tag === "InvalidJsonSyntax"
+    ? x.offset === y.offset && x.message === y.message
+    : jsonPathEqual(x.path, y.path) && x.field === y.field
+}
+
+/** Standard `Eq<JsonParseError>` dictionary. */
+export const jsonParseErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean =>
+      jsonParseErrorEqual(left as PlainErrorValue, right as PlainErrorValue),
+})
+
+/** Standard `Eq<JsonReadError>` dictionary. */
+export const jsonReadErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      return a.tag === "JsonSyntaxFailure"
+        ? jsonParseErrorEqual(
+            a.value as PlainErrorValue,
+            b.value as PlainErrorValue
+          )
+        : decodeErrorEqual(
+            a.value as DecodeErrorFields,
+            b.value as DecodeErrorFields
+          )
+    },
+})
+
+// Ord of an enumeration: constructors compare in their declaration order.
+const declarationOrd = (tags: readonly string[]): Ord<unknown> & Eq<unknown> =>
+  Object.freeze({
+    ...plainErrorEq({}),
+    compare: (left: unknown) => (right: unknown) => {
+      const a = tags.indexOf((left as PlainErrorValue).tag)
+      const b = tags.indexOf((right as PlainErrorValue).tag)
+      return a < b ? Less : a > b ? Greater : Equal
+    },
+  })
+
+/** Standard `Ord<ChildOutputChannel>` dictionary. */
+export const childOutputChannelOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd(["ChildStdout", "ChildStderr"])
+
+/** Standard `Ord<HttpVersion>` dictionary. */
+export const httpVersionOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "HttpVersionUnknown",
+    "Http1_0",
+    "Http1_1",
+    "Http2",
+    "Http3",
+  ])
+
+/** Standard `Ord<FileType>` dictionary. */
+export const fileTypeOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "RegularFile",
+    "Directory",
+    "SymbolicLink",
+    "OtherFileType",
+  ])
+
+/** Standard `Eq<FileType>` dictionary. */
+export const fileTypeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Ord<FileSystemOperation>` dictionary. */
+export const fileSystemOperationOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "ReadFile",
+    "WriteFile",
+    "OpenDirectory",
+    "ReadMetadata",
+    "CreateDirectory",
+    "RemovePath",
+    "MovePath",
+    "CanonicalizePath",
+    "CreateTemporary",
+  ])
+
+/** Standard `Eq<FileSystemOperation>` dictionary. */
+export const fileSystemOperationEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<WriteMode>` dictionary. */
+export const writeModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Ord<ProcessSignal>` dictionary. */
+export const processSignalOrd: Ord<unknown> & Eq<unknown> =
+  /* @__PURE__ */ declarationOrd([
+    "Interrupt",
+    "Terminate",
+    "Hangup",
+    "Quit",
+    "User1",
+    "User2",
+  ])
+
+/** Standard `Eq<ProcessSignal>` dictionary. */
+export const processSignalEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+// Equality of a variant whose payload is nothing, an Int, a String or a
+// ProcessSignal. A ProcessSignal payload compares by its tag.
+const signalPayloadEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      const x = a.value
+      const y = b.value
+      return typeof x === "object" && x !== null
+        ? processSignalEq.eq(x)(y)
+        : x === y
+    },
+})
+
+/** Standard `Eq<ProcessError>` dictionary. */
+export const processErrorEq: Eq<unknown> = signalPayloadEq
+
+/** Standard `Eq<ChildExitStatus>` dictionary. */
+export const childExitStatusEq: Eq<unknown> = signalPayloadEq
 
 const ordLessOrEqualSymbol = /* @__PURE__ */ Symbol.for(
   "seseragi.runtime.ord.le"
