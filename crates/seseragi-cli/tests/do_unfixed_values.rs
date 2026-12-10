@@ -1,7 +1,8 @@
-//! A `do` statement whose value nothing uses keeps a type that nothing fixes,
-//! such as the left side of `_ <- Left "stop"`. It runs and short-circuits the
-//! same way on both targets. The strict TypeScript check of these cases is not
-//! covered here; `basic_standard` checks the cases that pass it.
+//! A transformer `do` statement whose value nothing uses keeps a type that
+//! nothing fixes, such as the `A` of `maybeT.fromMaybe Nothing`. It runs and
+//! short-circuits the same way on both targets. The TS output of these cases
+//! does not pass the strict type check yet (#1678), so this test only runs
+//! them; `basic_standard` checks the cases that pass it.
 use std::{
     fs,
     path::PathBuf,
@@ -50,14 +51,6 @@ fn runs_on_both_targets(source: &str, stdout: &str) {
             "{target:?}"
         );
     }
-}
-
-#[test]
-fn either_do_stops_at_a_left_whose_right_side_nothing_fixes() {
-    runs_on_both_targets(
-        "fn stopped -> Either<String, Int> = do {\n  _ <- Left \"stopped\"\n  Right 1\n}\n\nfn statement -> Either<String, Int> = do {\n  Left \"early\"\n  Right 2\n}\n\npub effect fn main = do {\n  println $ show (stopped ())\n  println $ show (statement ())\n}\n",
-        "Left stopped\nLeft early\n",
-    );
 }
 
 #[test]
