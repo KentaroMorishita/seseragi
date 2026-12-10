@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.151] - 2026-12-11
+
+### Fixed
+
+- A `do` statement whose value nothing uses, and whose type nothing fixes, now compiles for native (#1678). This covers `_ <- Nothing`, `x <- Nothing` with `x` unused, an expression statement `Nothing`, `_ <- []`, `_ <- Left "stop"`, and the same inside a transformer, as in `_ <- maybeT.fromMaybe Nothing`. Native used to stop with `SES-RUST-0001` (`unproven ... kinds` or `unproven local callable type`). Both targets now short-circuit the same way.
+- In the TypeScript output, the parameter that receives such a bound value no longer has the constructor's own type parameter as its type, such as the `A` of `Maybe<A>`, which names no type there. It has `unknown`, as the element of `[]` does.
+- A local `let` whose value is generic but not a function, as in `let none = Nothing` inside a block, now runs on TS (#1678). The generated TypeScript wrote a type parameter in front of a non-function type and failed to parse (`Seseragi Defect: undefined`). Native already ran it.
+
 ## [0.62.149] - 2026-12-10
 
 ### Added
