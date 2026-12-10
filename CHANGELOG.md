@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.62.151] - 2026-12-11
+
+### Fixed
+
+- The type inference gaps left after #1676 now follow the spec (#1666).
+  - A `do` block in an argument position whose expected type the call has not fixed yet takes its monad from its first action (spec 4.13). `st.run 5 (do { step (); step () })` used to fail with `argument 1 expected M<(A, Int)>, received M<(A, Int)>`, and the value bound from `wt.listen (do { wt.tell ["b"]; pure 1 })` had no type, so `v + 1` failed with `no Add instance`.
+  - The last statement of a transformer `do` block may be an `if`, as in `if x > 1 then et.fromEither (Left "too big") else pure (x * 10)` inside `EitherT<String, Effect<R, E, _>, Int>`. It used to fail with `Do monad constructor mismatch`. On the native target, `et.fromEither` with a base written as `Effect<R, E, _>` used to fail with `EitherT base Monad mismatch`, even outside a `do` block.
+  - A later argument fixes the lambda of an applicative chain (spec 2.12): `(\x y -> x + y) <$> Just 2 <*> Just 3`, `Just (\x y -> x + y) <*> Just 2 <*> Just 3` and `succeed (\a b -> a + b) <*> succeed 2 <*> succeed 3` need no parameter annotations.
+  - `pure` in the callback of `forEach` or `forEachUntil`, as in `forEach (\n -> do { println (show n); pure () }) xs`, is the Effect that succeeds with its value. It used to fail with `no Applicative instance`.
+  - `provide` accepts a record with more services than the Effect needs (spec 5.5), as in `provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))`.
+  - `succeed` and `fail` imported from `std/effect` have the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`, as the Prelude ones do. `fn boom<E> e: E -> Effect<{}, E, Int> = fail e` used to fail with `body produces Effect<{}, E, Never>`.
+
 ## [0.62.150] - 2026-12-11
 
 ### Added
