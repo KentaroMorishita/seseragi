@@ -46,6 +46,23 @@ pub(super) fn register_module_pattern(resolver: &mut Resolver, pattern: &Surface
     }
 }
 
+/// `alias.Profile { name }` parses as a constructor applied to a record
+/// pattern. When the aliased module exports `Profile` only as a struct type, it
+/// is a struct pattern and resolves in the type namespace.
+fn constructor_pattern_namespace(
+    resolver: &Resolver,
+    scope: ScopeId,
+    name: &str,
+    argument: &Option<Box<SurfacePattern>>,
+) -> SymbolNamespace {
+    let record_argument = matches!(argument.as_deref(), Some(SurfacePattern::Record { .. }));
+    if record_argument && resolver.is_qualified_struct_pattern(scope, name) {
+        SymbolNamespace::Type
+    } else {
+        SymbolNamespace::Value
+    }
+}
+
 pub(super) fn resolve_pattern_references(
     resolver: &mut Resolver,
     scope: ScopeId,
@@ -58,7 +75,8 @@ pub(super) fn resolve_pattern_references(
             argument,
             ..
         } => {
-            resolver.reference(scope, SymbolNamespace::Value, name, *name_span, true);
+            let namespace = constructor_pattern_namespace(resolver, scope, name, argument);
+            resolver.reference(scope, namespace, name, *name_span, true);
             if let Some(argument) = argument {
                 resolve_pattern_references(resolver, scope, argument);
             }
@@ -128,7 +146,8 @@ fn resolve_pattern_with(
             argument,
             ..
         } => {
-            resolver.reference(scope, SymbolNamespace::Value, name, *name_span, true);
+            let namespace = constructor_pattern_namespace(resolver, scope, name, argument);
+            resolver.reference(scope, namespace, name, *name_span, true);
             if let Some(argument) = argument {
                 resolve_pattern_with(resolver, scope, argument, binding_kind);
             }

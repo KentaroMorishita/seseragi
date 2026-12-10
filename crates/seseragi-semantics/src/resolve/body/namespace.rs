@@ -213,6 +213,25 @@ impl Resolver {
             .register(local_name, specifier, module, origin, interface, header);
     }
 
+    /// Whether `alias.Name { ... }` in a pattern names a struct of the aliased
+    /// module rather than a constructor. The parser cannot tell the two apart
+    /// without the module's exports, so it reads both as a constructor.
+    pub(super) fn is_qualified_struct_pattern(&self, scope: ScopeId, spelling: &str) -> bool {
+        let Some((alias, member)) = spelling.split_once('.') else {
+            return false;
+        };
+        if self.lookup(scope, SymbolNamespace::Module, alias).is_none() {
+            return false;
+        }
+        let is_member = |namespace| {
+            matches!(
+                self.namespace_imports.member(alias, namespace, member),
+                Some(NamespaceMemberLookup::Member(_))
+            )
+        };
+        !is_member(SymbolNamespace::Value) && is_member(SymbolNamespace::Type)
+    }
+
     pub(super) fn resolve_namespace_member(
         &mut self,
         scope: ScopeId,

@@ -1415,7 +1415,7 @@ pub(crate) fn type_known_application_with_explicit(
         .flatten();
     let invalid_argument = child_analyses.iter().any(|child| child.has_issues())
         || context.resolution.resolved().issues.iter().any(|issue| {
-            issue.code == "SES-N0001"
+            matches!(issue.code.as_str(), "SES-N0001" | "SES-P0101" | "SES-P0102")
                 && expression_span.start <= issue.primary.start
                 && issue.primary.end <= expression_span.end
         });
