@@ -232,7 +232,7 @@ effect fn upload base: String -> label: String -> built: Built -> Unit with Cons
 effect fn multiparts base: String -> Unit with Console, { httpClient: http.HttpClient } = do {
   let blank: Form = multipart.empty ()
   say (masked (multipart.contentType blank))
-  say ("fresh boundary: " + show (multipart.contentType blank != multipart.contentType (multipart.empty ())))
+  say ("fresh boundary: " + show (multipart.contentType blank != multipart.contentType (multipart.empty<{}, String> ())))
   forEach say (refusals ())
   upload base "empty" (Right blank)
   upload base "form" (form ())

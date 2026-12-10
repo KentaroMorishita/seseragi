@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.143] - 2026-12-10
+## [0.62.144] - 2026-12-10
 
 ### Added
 
@@ -9,6 +9,19 @@
   - `throttleFirst duration stream` passes a value on, then drops the values it pulls until `duration` has passed.
   - With a zero duration, both pass every value on in source order.
   - Both add `{ clock: Clock }` to the stream's requirements. Closing the stream, for example through `take`, stops the timer and the source.
+
+## [0.62.143] - 2026-12-10
+
+### Changed
+
+- A generic call whose type arguments are fixed by neither its value arguments nor its expected type now follows one rule on process and native (#1649). An open Effect or Stream requirement `R` becomes `{}`, and an open failure `E` becomes `Never`: the least types those positions widen from. So `effects.attempt (stream.runCollect (stream.fromArray [1, 2, 3]))` now runs on native too; it used to stop with `SES-RUST-0001`. Any other open type argument, such as the element type of `queue.unbounded ()`, is now `SES-T0101` "Generic call type arguments could not be inferred" at that call. Add explicit type arguments or a type annotation. Before, the declared parameter name (`A`, `E`) stayed in the type and surfaced in unrelated later errors. Spec 2.12 and chapter 5 describe the rule.
+
+### Fixed
+
+- An HTML element without events now takes its Action from the surrounding page in more programs, whatever the program's action type is called. Before, some of these programs worked only when that type was also named `Action`, the name of the library's own type parameter, and failed with `A required trait instance is not available` or a type mismatch under any other name. The fixed cases are:
+  - `let page = html.main { children: [...] }` with no annotation: the Action comes from the children through `IntoChildren`;
+  - a child next to a lambda that reads an event field, such as `\event -> Changed event.value`, with or without a parameter annotation;
+  - an array of children with one wrong element, such as `[html.h1 {...}, 42]`, which now reports only that element.
 
 ## [0.62.142] - 2026-12-10
 

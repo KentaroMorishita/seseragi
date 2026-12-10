@@ -232,7 +232,7 @@ where {constraint}<C, Action> =
   }}
 pub effect fn main = do {{
   println (html.renderToString (card "T" [html.button {{ onClick: Go, children: "go" }}]))
-  println (html.renderToString (card "S" "plain"))
+  println (html.renderToString<Msg> (card "S" "plain"))
 }}
 "#
         ));

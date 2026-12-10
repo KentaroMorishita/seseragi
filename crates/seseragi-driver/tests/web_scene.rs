@@ -52,7 +52,7 @@ pub fn content
   let labelRef = html.elementRef "label"
   let sceneRef = html.elementRef "scene"
   let nodeRef = html.elementRef "node"
-  let result = dom.content (html.div {
+  let result: dom.DomContent<Action> = dom.content (html.div {
       children: [
         html.span { elementRef: labelRef, children: "ready" },
         (svg.svg {

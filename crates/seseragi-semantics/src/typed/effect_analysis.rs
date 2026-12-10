@@ -185,7 +185,7 @@ pub(crate) fn validate_effect_function(
             .collect();
     }
 
-    let bind_issues = invalid_bind_issues(&typed_body);
+    let bind_issues = invalid_bind_issues(&typed_body, &body_analysis.call_issues);
     if !bind_issues.is_empty() {
         return bind_issues;
     }
@@ -256,7 +256,10 @@ pub(crate) fn validate_effect_function(
         .collect()
 }
 
-fn invalid_bind_issues(body: &TypedExpr) -> Vec<EffectFunctionIssue> {
+fn invalid_bind_issues(
+    body: &TypedExpr,
+    call_issues: &[PureCallIssue],
+) -> Vec<EffectFunctionIssue> {
     let TypedExpr::DoBlock { statements, .. } = body else {
         return Vec::new();
     };
@@ -266,10 +269,19 @@ fn invalid_bind_issues(body: &TypedExpr) -> Vec<EffectFunctionIssue> {
             let TypedDoStatement::Bind { value, origin, .. } = statement else {
                 return None;
             };
-            (!is_effect_expression(value)).then(|| EffectFunctionIssue::BindValueNotEffect {
-                primary: expression_origin(value),
-                bind: *origin,
-            })
+            let primary = expression_origin(value);
+            // An ambiguous call leaves a recovery type. Report the call instead
+            // of treating that recovery type as evidence of a pure expression.
+            let has_ambiguous_call = call_issues.iter().any(|issue| {
+                matches!(issue, PureCallIssue::AmbiguousTypeArguments { call }
+                    if primary.start <= call.start && call.end <= primary.end)
+            });
+            (!is_effect_expression(value) && !has_ambiguous_call).then_some(
+                EffectFunctionIssue::BindValueNotEffect {
+                    primary,
+                    bind: *origin,
+                },
+            )
         })
         .collect()
 }
