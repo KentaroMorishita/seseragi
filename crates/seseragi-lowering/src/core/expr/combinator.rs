@@ -128,24 +128,30 @@ pub(super) fn lower_combinator(
         };
     }
 
-    // Apply the arguments past the combinator's arity to its result.
+    // Apply the arguments past the combinator's arity to its result. Every
+    // argument is bound before the body runs, as in any other call.
+    let mut stages = Vec::with_capacity(extra.len());
     let mut stage_type = result_type;
     for (index, value) in extra.into_iter().enumerate() {
-        let next_type = function_result(&stage_type, origin)?;
-        let stage = format!("{prefix}$stage{index}");
-        let argument = format!("{prefix}$extra{index}");
-        let CoreType::Function { parameter, .. } = &stage_type else {
-            unreachable!("function_result checked the arrow");
+        let CoreType::Function { parameter, result } = &stage_type else {
+            return Err(
+                core_error("checked combinator result takes the extra arguments").at(origin),
+            );
         };
+        let argument = format!("{prefix}$extra{index}");
         statements.push(binding(&argument, parameter, value, origin));
-        statements.push(binding(&stage, &stage_type, expression, origin));
-        expression = call(
-            &stage,
+        let next_type = result.as_ref().clone();
+        stages.push((
             variable(&argument, parameter, origin),
+            stage_type.clone(),
             next_type.clone(),
-            origin,
-        );
+        ));
         stage_type = next_type;
+    }
+    for (index, (argument, stage_type, next_type)) in stages.into_iter().enumerate() {
+        let stage = format!("{prefix}$stage{index}");
+        statements.push(binding(&stage, &stage_type, expression, origin));
+        expression = call(&stage, argument, next_type, origin);
     }
 
     Ok(if statements.is_empty() {
