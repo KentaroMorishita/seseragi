@@ -386,9 +386,16 @@ fn associate_chain(
                 Ok(true) => reduce_once(&mut values, &mut operators),
                 Ok(false) => break,
                 Err(()) => {
+                    let comparison_chain = is_comparison_spelling(&previous.spelling)
+                        && is_comparison_spelling(&step.operator);
                     issues.push(ResolveIssue {
                         code: "SES-P0102".to_owned(),
-                        message_key: "operator.fixity-conflict".to_owned(),
+                        message_key: if comparison_chain {
+                            "operator.comparison-chain"
+                        } else {
+                            "operator.fixity-conflict"
+                        }
+                        .to_owned(),
                         primary: step.operator_span,
                         hint: None,
                         suggestion: None,
@@ -410,6 +417,10 @@ fn associate_chain(
     values
         .pop()
         .expect("a surface infix chain always contains its first operand")
+}
+
+fn is_comparison_spelling(spelling: &str) -> bool {
+    matches!(spelling, "==" | "!=" | "<" | "<=" | ">" | ">=")
 }
 
 fn reduction_at_boundary(previous: Fixity, incoming: Fixity) -> Result<bool, ()> {

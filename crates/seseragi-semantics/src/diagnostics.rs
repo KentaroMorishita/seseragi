@@ -456,13 +456,14 @@ mod tests {
             "effect.compact-failure-conflict"
         );
         assert_eq!(diagnostics.diagnostics[0].related.len(), 2);
+        // The first related entry labels the primary span, the later call.
         assert_eq!(
             diagnostics.diagnostics[0].related[0].message,
-            "operation can fail with StdinError"
+            "operation can fail with ConsoleError"
         );
         assert_eq!(
             diagnostics.diagnostics[0].related[1].message,
-            "operation can fail with ConsoleError"
+            "operation can fail with StdinError"
         );
     }
 
