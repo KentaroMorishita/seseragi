@@ -1074,6 +1074,7 @@ export {
   concat as concatStream,
   DropLatest,
   DropOldest,
+  debounce as debounceStream,
   drop as dropStream,
   empty as emptyStream,
   filter as filterStream,
@@ -1095,6 +1096,7 @@ export {
   streamFunctor,
   streamMonad,
   take as takeStream,
+  throttleFirst as throttleFirstStream,
   unfold as unfoldStream,
   zip as zipStreams,
 } from "./stream"

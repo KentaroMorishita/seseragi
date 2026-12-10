@@ -22,6 +22,8 @@ fn arity(name: &str) -> Option<usize> {
         | "std/stream::merge"
         | "std/stream::buffer"
         | "std/stream::bufferFailing"
+        | "std/stream::debounce"
+        | "std/stream::throttleFirst"
         | "std/stream::runForEach" => 2,
         "std/stream::runFold" | "std/stream::bufferDropping" => 3,
         _ => return None,
@@ -82,6 +84,10 @@ impl Backend<'_> {
             return Err("Rust backend: Stream source/result must have value kind".into());
         }
         let full = self.local_canonical_type(&full, scope)?;
+        if matches!(name, "std/stream::debounce" | "std/stream::throttleFirst") {
+            self.time_operator_type(&full, scope)?;
+            return Ok(arity(name).unwrap());
+        }
         let var = |name| named(name, vec![]);
         let r = var("\0stream_env");
         let e = var("\0stream_error");
@@ -240,6 +246,42 @@ impl Backend<'_> {
             scope,
         )?;
         Ok(arity(name).unwrap())
+    }
+
+    // `Duration -> Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>`.
+    fn time_operator_type(&self, full: &CoreType, scope: &Scope) -> Result<()> {
+        let mismatch = || "Rust backend: Stream time operator type mismatch".to_owned();
+        let CoreType::Function { parameter, result } = full else {
+            return Err(mismatch().into());
+        };
+        let CoreType::Function {
+            parameter: source,
+            result: timed,
+        } = result.as_ref()
+        else {
+            return Err(mismatch().into());
+        };
+        let stream = |ty: &CoreType| match ty {
+            CoreType::Named { name, arguments }
+                if name == "std/stream::Stream" && arguments.len() == 3 =>
+            {
+                Some(arguments.clone())
+            }
+            _ => None,
+        };
+        let (Some(source), Some(timed)) = (stream(source), stream(timed)) else {
+            return Err(mismatch().into());
+        };
+        let clocked =
+            self.local_canonical_type(&super::effect_control::with_clock(&source[0])?, scope)?;
+        if **parameter != named("std/time::Duration", vec![])
+            || source[1..] != timed[1..]
+            || super::effect_control::records_in_name_order(&clocked)
+                != super::effect_control::records_in_name_order(&timed[0])
+        {
+            return Err(mismatch().into());
+        }
+        Ok(())
     }
 
     fn stream_operation_callable(

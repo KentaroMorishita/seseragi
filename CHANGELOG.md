@@ -1,10 +1,20 @@
 # Change Log
 
-## [0.62.145] - 2026-12-10
+## [0.62.146] - 2026-12-10
 
 ### Fixed
 
 - A module that declares or imports its own type named `Never` can now bind an Effect that cannot fail, on TS and native (#1670). Before, the `Never` failure of a std operation such as `effects.succeed 1`, of an `effect fn` without `fails`, and of an open failure `E` that a generic call defaults to `Never` was read as the module's own `Never` type. Binding such an Effect next to `println` then stopped with `SES-E0001` "Effect compact failure conflict" (`operation can fail with Never`). The module's own `Never` stays an ordinary failure type.
+
+## [0.62.145] - 2026-12-10
+
+### Added
+
+- `std/stream` now has the time operators `debounce` and `throttleFirst`, as spec 10.12 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `debounce duration stream` passes on the newest value once `duration` has passed without another one. When the source ends, the waiting value comes out at once.
+  - `throttleFirst duration stream` passes a value on, then drops the values it pulls until `duration` has passed.
+  - With a zero duration, both pass every value on in source order.
+  - Both add `{ clock: Clock }` to the stream's requirements. Closing the stream, for example through `take`, stops the timer and the source.
 
 ## [0.62.144] - 2026-12-10
 

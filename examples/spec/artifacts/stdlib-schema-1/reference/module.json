@@ -18418,6 +18418,22 @@
           "namespace": "value"
         },
         {
+          "identity": "std/stream::debounce",
+          "name": "debounce",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "debounce<R, E, A> arg1: Duration -> arg2: Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/stream::drop",
           "name": "drop",
           "module": "std/stream",
@@ -18673,6 +18689,22 @@
           "kind": "function",
           "signature": "take<R, E, A> arg1: Int -> arg2: Stream<R, E, A> -> Stream<R, E, A>",
           "description": "Returns at most the requested number of leading elements.",
+          "typeParameters": [
+            "R",
+            "E",
+            "A"
+          ],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/stream::throttleFirst",
+          "name": "throttleFirst",
+          "module": "std/stream",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "throttleFirst<R, E, A> arg1: Duration -> arg2: Stream<R, E, A> -> Stream<R & { clock: Clock }, E, A>",
+          "description": "Compiler-owned standard library symbol.",
           "typeParameters": [
             "R",
             "E",

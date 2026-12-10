@@ -115,6 +115,18 @@ const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
         operation!("bufferDropping", "stream.buffer.dropping", "bufferDropping"),
     ),
     (
+        "std/stream::debounce",
+        operation!("debounce", "stream.time.debounce", "debounce"),
+    ),
+    (
+        "std/stream::throttleFirst",
+        operation!(
+            "throttleFirst",
+            "stream.time.throttle-first",
+            "throttleFirst"
+        ),
+    ),
+    (
         "std/stream::bufferFailing",
         operation!("bufferFailing", "stream.buffer.failing", "bufferFailing"),
     ),

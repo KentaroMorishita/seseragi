@@ -5886,6 +5886,26 @@
       }
     },
     {
+      "id": "stream.time.debounce",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Clock timer that passes on the newest value after a quiet duration",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "debounce"
+      }
+    },
+    {
+      "id": "stream.time.throttle-first",
+      "kind": "runtime-helper",
+      "typescript": "function",
+      "boundary": "Clock timer that drops values for a duration after each passed value",
+      "import": {
+        "module": "@seseragi/runtime/stream",
+        "export": "throttleFirst"
+      }
+    },
+    {
       "id": "stream.buffer.failing",
       "kind": "runtime-helper",
       "typescript": "function",
