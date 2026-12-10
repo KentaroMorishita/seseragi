@@ -175,3 +175,39 @@ fn a_namespace_qualified_struct_pattern_resolves_to_the_struct() {
     );
     assert!(compiled.is_ok(), "{:#?}", compiled.err());
 }
+
+#[test]
+fn deeply_nested_multiline_for_bodies_parse_in_linear_work() {
+    // Each level used to parse its body twice, so the work doubled per level
+    // and ran out of the parser's budget.
+    let mut body = "println \"x\"".to_owned();
+    for _ in 0..12 {
+        body = format!("for x <- [1] {{\n{body}\n}}");
+    }
+    let source =
+        format!("pub effect fn main -> Unit with Console fails ConsoleError = do {{\n{body}\n}}\n");
+    std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || {
+            compile_module(CompileInput::new("main.ssrg", "main.ssrg", &source)).unwrap();
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
+fn a_for_body_may_continue_a_line_with_an_operator() {
+    let continued = "pub effect fn main -> Unit with Console fails ConsoleError = do {\n\
+                     \x20 for n <- [1, 2] {\n\
+                     \x20   show n\n\
+                     \x20     |> println\n\
+                     \x20 }\n\
+                     }\n";
+    compile_module(CompileInput::new("main.ssrg", "main.ssrg", continued)).unwrap();
+
+    let separated = "pub effect fn main -> Unit with Console fails ConsoleError = do {\n\
+                     \x20 for n <- [3] { println \"a\"; println \"b\" }\n\
+                     }\n";
+    assert!(compile_module(CompileInput::new("main.ssrg", "main.ssrg", separated)).is_err());
+}
