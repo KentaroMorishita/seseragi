@@ -214,6 +214,20 @@ impl ImportedTypeContext {
                     arguments,
                 }
             }
+            // The consumer spells the Prelude `Never` plainly unless its own
+            // scope shadows that spelling.
+            TypedType::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+            } if name == "Never"
+                && canonical == "std/prelude::Never"
+                && arguments.is_empty()
+                && !self.canonical_never
+                && !type_parameters.contains("Never") =>
+            {
+                TypedType::Named { name, arguments }
+            }
             TypedType::ExternalNamed {
                 name,
                 canonical,
@@ -431,6 +445,17 @@ impl ImportedTypeContext {
                     canonical: canonical.clone(),
                     arguments: Vec::new(),
                 })
+            }
+            // A library that shadows `Never` exports the Prelude `Never` under
+            // its canonical name. It is still the Prelude bottom failure, so it
+            // keeps the key that failure widening and conflicts recognize.
+            InterfaceType::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+                ..
+            } if name == "Never" && canonical == "std/prelude::Never" && arguments.is_empty() => {
+                Some(SemanticTypeKey::Other)
             }
             InterfaceType::ExternalNamed {
                 name,

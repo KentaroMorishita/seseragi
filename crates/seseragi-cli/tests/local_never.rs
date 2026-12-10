@@ -12,11 +12,15 @@ use process::{bounded, runtime, successful};
 fn run_both(source: &str, stdout: &str, directory: &Path) {
     let input = directory.join("main.ssrg");
     fs::write(&input, source).unwrap();
+    run_input(&input, stdout, directory);
+}
+
+fn run_input(input: &Path, stdout: &str, directory: &Path) {
     let native = directory.join("native");
     successful(bounded(
         Command::new(env!("CARGO_BIN_EXE_seseragi"))
             .args(["experimental", "build-native"])
-            .arg(&input)
+            .arg(input)
             .args(["--entry", "main", "--profile", "development", "--out-dir"])
             .arg(&native),
         directory,
@@ -34,7 +38,7 @@ fn run_both(source: &str, stdout: &str, directory: &Path) {
     successful(bounded(
         Command::new(env!("CARGO_BIN_EXE_seseragi"))
             .arg("build")
-            .arg(&input)
+            .arg(input)
             .args(["--target", "process", "--source-map", "omit", "--out-dir"])
             .arg(&ts),
         directory,
@@ -106,6 +110,55 @@ pub effect fn main = do {
         "Right 1\n",
         scratch.path(),
     );
+}
+
+#[test]
+fn an_imported_prelude_never_failure_widens_in_the_consumer() {
+    // The library shadows `Never` with a type parameter, so its interface
+    // spells the Prelude `Never` failure of `ready` by its canonical name.
+    for own_never in ["", "type Never deriving Show = | Fake\n"] {
+        let scratch = tempfile::tempdir().unwrap();
+        let project = scratch.path().join("package");
+        let src = project.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(
+            src.join("lib.ssrg"),
+            "pub fn identity<Never> value: Never -> Never = value\n\npub effect fn ready -> Int = pure 1\n",
+        )
+        .unwrap();
+        fs::write(
+            src.join("main.ssrg"),
+            format!(
+                r#"import * as effects from "std/effect"
+import * as lib from "./lib"
+
+{own_never}type Error deriving Show = | Oops
+
+fn widened -> Effect<{{}}, Error, Int> = lib.ready ()
+
+pub effect fn main = do {{
+  a <- effects.attempt (widened ())
+  println (show a)
+  b <- lib.ready ()
+  println (show b)
+}}
+"#
+            ),
+        )
+        .unwrap();
+        fs::write(
+            project.join("seseragi.toml"),
+            "[package]\nname = \"fixture/local-never\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n[run]\nentry = \"main\"\ntarget = \"process\"\n",
+        )
+        .unwrap();
+        successful(bounded(
+            Command::new(env!("CARGO_BIN_EXE_seseragi"))
+                .args(["lock", "update"])
+                .arg(&project),
+            scratch.path(),
+        ));
+        run_input(&project, "Right 1\n1\n", scratch.path());
+    }
 }
 
 #[test]
