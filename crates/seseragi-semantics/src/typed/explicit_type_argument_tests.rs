@@ -88,6 +88,34 @@ fn defaults_open_effect_services_and_failure_to_their_widening_minimum() {
 }
 
 #[test]
+fn defaults_through_tuples_but_not_other_constructors() {
+    let source = "fn paired<E> marker: Unit -> (Effect<{}, E, Int>, Int) = (pure 1, 2)\n\
+                  fn boxed<E> marker: Unit -> Maybe<Effect<{}, E, Int>> = Nothing\n\
+                  let pair = paired ()\n\
+                  let box = boxed ()\n";
+    let diagnostics =
+        semantic_diagnostics("artifact/generic-call-nested-default/main.ssrg", source);
+
+    assert_eq!(diagnostics.diagnostics.len(), 1, "{diagnostics:?}");
+    let diagnostic = &diagnostics.diagnostics[0];
+    assert_eq!(diagnostic.message_key, "call.type-arguments-unresolved");
+    assert_eq!(
+        &source[diagnostic.primary.start as usize..diagnostic.primary.end as usize],
+        "boxed ()"
+    );
+}
+
+#[test]
+fn a_let_bound_accessor_keeps_its_nominal_field_type() {
+    let source = "struct Box {\n  value: Int\n}\n\
+                  let get = \\box: Box -> box.value\n\
+                  let answer: Int = get (Box { value: 1 })\n";
+    let diagnostics = semantic_diagnostics("artifact/let-nominal-accessor/main.ssrg", source);
+
+    assert!(diagnostics.diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn keeps_a_parameter_ambiguous_when_one_occurrence_does_not_widen() {
     let source = "fn mixed<E> value: Int -> Effect<{}, E, Maybe<E>> = pure Nothing\n\
                   let ambiguous = mixed 1\n\

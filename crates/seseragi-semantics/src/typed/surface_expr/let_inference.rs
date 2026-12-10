@@ -659,7 +659,7 @@ struct Inference<'a, 'b> {
     substitutions: BTreeMap<String, TypedType>,
     obligations: Vec<(TypedConstraint, Option<String>)>,
     context: &'a PureExpressionContext<'b>,
-    /// Whether a field of a still-unknown receiver may stand for a fresh
+    /// Whether a field the solver cannot type may stand for a fresh
     /// variable. Only call arguments allow it: their unsolved types are
     /// dropped, while a let scheme would generalize the guess.
     open_field_receivers: bool,
@@ -1283,15 +1283,15 @@ impl Inference<'_, '_> {
                         .and_then(|index| elements.get(index).cloned()),
                     // This solver does not model the fields of a nominal
                     // type, nor of an unannotated lambda parameter such as
-                    // `\event -> Picked event.value` in call arguments. The
-                    // checker types the access; here it only costs the
-                    // field's evidence, not the rest of the call.
-                    TypedType::Named { name, .. }
-                        if !name.starts_with("?let") || self.open_field_receivers =>
+                    // `\event -> Picked event.value`. In call arguments the
+                    // checker types the access, so here it only costs the
+                    // field's evidence, not the rest of the call. A let
+                    // scheme would generalize the guess, so it stops there.
+                    TypedType::Named { .. } | TypedType::ExternalNamed { .. }
+                        if self.open_field_receivers =>
                     {
                         Some(self.fresh())
                     }
-                    TypedType::ExternalNamed { .. } => Some(self.fresh()),
                     _ => None,
                 }
             }

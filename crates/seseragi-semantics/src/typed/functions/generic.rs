@@ -287,18 +287,21 @@ fn widening_minimum_defaults(
     substitutions: &BTreeMap<String, TypedType>,
 ) -> BTreeMap<String, TypedType> {
     let mut positions = BTreeMap::<String, Vec<Option<WideningMinimum>>>::new();
-    let types = signature
+    for type_ref in signature
         .parameters
         .iter()
         .chain(std::iter::once(&signature.result))
-        .chain(
-            signature
-                .constraints
-                .iter()
-                .flat_map(|constraint| &constraint.arguments),
-        );
-    for type_ref in types {
-        collect_parameter_positions(type_ref, None, &mut positions);
+    {
+        collect_parameter_positions(type_ref, None, false, &mut positions);
+    }
+    // An instance is selected by its exact arguments, so a constraint
+    // argument never widens.
+    for argument in signature
+        .constraints
+        .iter()
+        .flat_map(|constraint| &constraint.arguments)
+    {
+        collect_parameter_positions(argument, None, true, &mut positions);
     }
     signature
         .type_parameters
@@ -315,27 +318,33 @@ fn widening_minimum_defaults(
         .collect()
 }
 
+/// Records where each type parameter occurs. Only a top-level Effect or
+/// Stream, or one reached through tuple elements and function results, gives
+/// its `R` and `E` a widening minimum; under any other constructor, a record
+/// field or a function parameter (`barrier`), a value of the defaulted type
+/// could not widen later, so every occurrence there has no minimum.
 fn collect_parameter_positions(
     type_ref: &TypedType,
     position: Option<WideningMinimum>,
+    barrier: bool,
     positions: &mut BTreeMap<String, Vec<Option<WideningMinimum>>>,
 ) {
-    let mut child = |type_ref: &TypedType, position: Option<WideningMinimum>| {
-        collect_parameter_positions(type_ref, position, positions)
+    let mut child = |type_ref: &TypedType, position: Option<WideningMinimum>, barrier: bool| {
+        collect_parameter_positions(type_ref, position, barrier, positions)
     };
     match type_ref {
         TypedType::Named { name, arguments } if arguments.is_empty() => {
             positions.entry(name.clone()).or_default().push(position);
         }
         TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
-            let widens = is_effect_or_stream(type_ref);
+            let widens = !barrier && is_effect_or_stream(type_ref);
             for (index, argument) in arguments.iter().enumerate() {
                 let position = match index {
                     0 if widens => Some(WideningMinimum::EmptyRequirement),
                     1 if widens => Some(WideningMinimum::Never),
                     _ => None,
                 };
-                child(argument, position);
+                child(argument, position, true);
             }
         }
         // `R & { service: S }` needs at least what `R` needs, so `R` keeps
@@ -345,23 +354,24 @@ fn collect_parameter_positions(
                 child(
                     operand,
                     position.filter(|position| *position == WideningMinimum::EmptyRequirement),
+                    barrier,
                 );
             }
         }
-        TypedType::TypeFunction { body, .. } => child(body, None),
+        TypedType::TypeFunction { body, .. } => child(body, None, true),
         TypedType::Record { fields, .. } => {
             for field in fields {
-                child(&field.type_ref, None);
+                child(&field.type_ref, None, true);
             }
         }
         TypedType::Tuple { elements } => {
             for element in elements {
-                child(element, None);
+                child(element, None, barrier);
             }
         }
         TypedType::Function { parameter, result } => {
-            child(parameter, None);
-            child(result, None);
+            child(parameter, None, true);
+            child(result, None, barrier);
         }
         TypedType::TypeFunctionParameter { .. } | TypedType::Hole => {}
     }

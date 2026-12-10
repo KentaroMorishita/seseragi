@@ -302,8 +302,17 @@ wideningの最小値を持つ位置は、5章で定める次の二つだけで�
 | EffectとStreamのenvironment requirement `R` | `{}` | 5.5 requirement widening |
 | EffectとStreamのfailure `E` | `Never` | 5.6 failure widening |
 
-型変数が一つでもwideningしない位置（success型、一般の型構築子の型引数、関数型、
-constraintなど）に現れる場合は、最小値を持たず、手順6の対象になります。
+このEffectやStreamは、parameter型か戻り型そのもの、またはそこからtupleの要素と
+関数型の戻り型だけをたどって届くものに限ります。値をwideningできるのはその位置だけ
+だからです。次の位置にあるEffectやStreamの `R`・`E` は最小値を持ちません。
+
+- 一般の型構築子の型引数（`Maybe<Effect<{}, E, Int>>`、`Array<...>` など）
+- recordのfield
+- 関数型のparameter
+- constraintの引数
+- EffectとStreamのsuccess型
+
+型変数が一つでも最小値を持たない位置に現れる場合は、手順6の対象になります。
 
 曖昧な呼び出しのエラーは、型引数が決まらなかった呼び出し式を指します。明示型引数か、
 戻り型を決める型注釈を加えると解消できます。その呼び出しの結果を使う後続の式は、
