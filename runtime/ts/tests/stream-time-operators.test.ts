@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test"
 import { createDuration } from "../src/clock-value"
-import { createEffectExecution, type EffectContext } from "../src/effect"
+import {
+  createEffectExecution,
+  type EffectContext,
+  registerResourceFinalizer,
+} from "../src/effect"
 import * as streams from "../src/stream"
 
 // A Clock whose timers fire only when the test says so.
@@ -227,6 +231,67 @@ test("closing debounce waits for the cleanup of a running timer", async () => {
   // This pull waits with a timer running and a source pull pending.
   const next = cursor.next()
   next.catch(() => undefined)
+  await tick()
+  await cursor.close()
+  expect(cleaned).toBe(true)
+})
+
+const pause = (milliseconds: number) =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds))
+
+test("closing debounce waits for every stopped timer, even after one fails", async () => {
+  const failure = new Error("finalizer failed")
+  let finished = false
+  let timers = 0
+  const clock = {
+    sleep: (_duration: unknown, context: EffectContext) => {
+      const index = timers++
+      registerResourceFinalizer(context, async () => {
+        if (index === 0) throw failure
+        await pause(30)
+        finished = true
+      })
+      return new Promise<undefined>((_resolve, reject) => {
+        context.onCancel(() => reject(new Error("cancelled")))
+      })
+    },
+  }
+  const { source, value } = manualSource()
+  const cursor = await streams
+    .debounce(duration, source)
+    .open({ clock }, createEffectExecution().context)
+  value(1)
+  const next = cursor.next()
+  next.catch(() => undefined)
+  await until(() => timers === 1)
+  // The second value stops the first timer, whose cleanup fails.
+  value(2)
+  await until(() => timers === 2)
+  await expect(cursor.close()).rejects.toBeDefined()
+  expect(finished).toBe(true)
+})
+
+test("closing throttleFirst waits for the cleanup of an ended window", async () => {
+  let fire = (): void => undefined
+  let cleaned = false
+  const clock = {
+    sleep: (_duration: unknown, context: EffectContext) => {
+      registerResourceFinalizer(context, async () => {
+        await pause(30)
+        cleaned = true
+      })
+      return new Promise<undefined>((resolve) => {
+        fire = () => resolve(undefined)
+      })
+    },
+  }
+  const { source, value } = manualSource()
+  const cursor = await streams
+    .throttleFirst(duration, source)
+    .open({ clock }, createEffectExecution().context)
+  value(1)
+  expect(await cursor.next()).toEqual({ done: false, value: 1 })
+  fire()
   await tick()
   await cursor.close()
   expect(cleaned).toBe(true)

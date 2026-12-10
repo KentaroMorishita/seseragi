@@ -729,19 +729,13 @@ export function debounce<Environment, Failure, Value>(
     }
     // A timer is cancelled at once when it is no longer needed, but its
     // cleanup is not awaited per value: that would hold every pull for a
-    // turn of the event loop. Closing the stream awaits what is left, and a
-    // cleanup that failed stays here until then.
+    // turn of the event loop. Closing the stream awaits what is left.
     let active: EffectExecution | undefined
-    const stopping = new Set<Promise<void>>()
+    const stopping = backgroundCleanups()
     const stop = (timer: EffectExecution): void => {
       if (active !== timer) return
       active = undefined
-      const cancelled = timer.cancel()
-      stopping.add(cancelled)
-      cancelled.then(
-        () => stopping.delete(cancelled),
-        () => undefined
-      )
+      stopping.add(timer.cancel())
     }
     return Object.freeze({
       async next(pull = context) {
@@ -779,12 +773,7 @@ export function debounce<Environment, Failure, Value>(
       // pull first, then wait for every timer's cleanup.
       close: () => {
         if (active !== undefined) stop(active)
-        return runCleanups([
-          () => closeBranch(branch),
-          async () => {
-            await Promise.all(stopping)
-          },
-        ])
+        return runCleanups([() => closeBranch(branch), stopping.settle])
       },
     })
   })
@@ -806,6 +795,8 @@ export function throttleFirst<Environment, Failure, Value>(
     const branch = await openBranch(source, environment, context)
     let running: Promise<IteratorResult<Value>> | undefined
     let window: EffectExecution | undefined
+    // The cleanups of windows that ended, which closing the stream awaits.
+    const ended = backgroundCleanups()
     let closed = false
     let timerFailure: { readonly error: unknown } | undefined
     // Set only while a pull waits, so no waiter outlives its pull.
@@ -823,7 +814,7 @@ export function throttleFirst<Environment, Failure, Value>(
       environment.clock.sleep(duration, opened.context).then(
         () => {
           if (window === opened) window = undefined
-          void opened.close()
+          ended.add(opened.close())
         },
         (error: unknown) => {
           // Closing the stream cancels the timer; that is not a failure.
@@ -836,7 +827,11 @@ export function throttleFirst<Environment, Failure, Value>(
     }
     const close = async (): Promise<void> => {
       closed = true
-      await runCleanups([() => window?.cancel(), () => closeBranch(branch)])
+      await runCleanups([
+        () => window?.cancel(),
+        () => closeBranch(branch),
+        ended.settle,
+      ])
     }
     return cursor(async (pull = context) => {
       let resumed = performance.now()
@@ -875,6 +870,26 @@ export function throttleFirst<Environment, Failure, Value>(
 // How long `throttleFirst` may keep dropping values without letting the
 // event loop run.
 const DROP_YIELD_MILLISECONDS = 8
+
+// Cleanups a stream runs in the background until it closes. One that
+// succeeds is forgotten; one that fails is kept, so `settle` reports it
+// after every other cleanup has finished.
+function backgroundCleanups(): Readonly<{
+  add: (cleanup: Promise<void>) => void
+  settle: () => Promise<void>
+}> {
+  const pending = new Set<Promise<void>>()
+  return Object.freeze({
+    add(cleanup: Promise<void>): void {
+      pending.add(cleanup)
+      cleanup.then(
+        () => pending.delete(cleanup),
+        () => undefined
+      )
+    },
+    settle: () => settleAll([...pending]),
+  })
+}
 
 export function runCollect<Environment, Failure, Value>(
   source: Stream<Environment, Failure, Value>
