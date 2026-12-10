@@ -642,6 +642,18 @@ fn intrinsic_primitive_identity(value: &SemanticValueType) -> Option<&'static st
                 _ => None,
             };
         }
+        // A module with its own type spelled Never keeps the Prelude Never
+        // under its canonical owner, still with the intrinsic Other key.
+        (
+            TypedType::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            },
+            SemanticTypeKey::Other,
+        ) if canonical == "std/prelude::Never" && arguments.is_empty() => {
+            return Some("std/prelude::Never");
+        }
         (
             TypedType::ExternalNamed {
                 canonical,
@@ -721,7 +733,7 @@ fn semantic_effect_arguments_are_compatible(
     // all other failure types and the success type remain invariant.
     environment_widens(actual_environment, expected_environment)
         && ((matches!(actual_failure.key, SemanticTypeKey::Other)
-            && matches!(&actual_failure.type_ref, TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty()))
+            && crate::typed::type_ref::is_prelude_never(&actual_failure.type_ref))
             || semantic_values_have_same_identity(expected_failure, actual_failure))
         && semantic_values_have_same_identity(expected_success, actual_success)
 }
@@ -948,7 +960,7 @@ fn structural_effect_arguments_are_compatible(
         return type_arguments_are_compatible(expected, actual);
     };
     structural_environment_widens(actual_environment, expected_environment)
-        && (matches!(actual_failure, TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty())
+        && (crate::typed::type_ref::is_prelude_never(actual_failure)
             || structural_types_have_same_identity(expected_failure, actual_failure))
         && structural_types_have_same_identity(expected_success, actual_success)
 }

@@ -146,7 +146,9 @@ fn type_effect_expression_analysis(
         imported_effect_constructor(expression, resolution)
     };
     if let Some(constructor) = constructor {
-        if let Some(effect) = open_effect_constructor(constructor, context.expected()) {
+        if let Some(effect) =
+            open_effect_constructor(constructor, context.expected(), resolution.prelude_never())
+        {
             let effect = context.semantic_value_from_typed_type(&effect);
             return type_effect_expression_analysis(
                 expression,
@@ -246,7 +248,7 @@ fn type_effect_expression_analysis(
         // Value-taking operations retain their checked source arguments,
         // including the intrinsic Unit value and its canonical result type.
         // Runtime call adaptation belongs to the target lowering boundary.
-        let effect = operation_effect(operation, &arguments);
+        let effect = operation_effect(operation, &arguments, &resolution.prelude_never());
         let success_semantic = success_semantic.or_else(|| {
             (operation.success_type_arguments.is_empty()
                 && matches!(
@@ -749,6 +751,7 @@ fn imported_effect_constructor(
 fn open_effect_constructor(
     constructor: EffectConstructor,
     expected: Option<&SemanticValueType>,
+    prelude_never: crate::TypedType,
 ) -> Option<crate::TypedType> {
     let hole = crate::TypedType::Hole;
     let (services, failure, success) = match expected.map(|expected| &expected.type_ref) {
@@ -779,7 +782,7 @@ fn open_effect_constructor(
         services => services,
     };
     let never = |slot: crate::TypedType| match slot {
-        crate::TypedType::Hole => named_type("Never"),
+        crate::TypedType::Hole => prelude_never.clone(),
         slot => slot,
     };
     let (failure, success) = match constructor {

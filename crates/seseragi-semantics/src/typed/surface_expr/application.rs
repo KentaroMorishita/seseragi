@@ -105,10 +105,14 @@ pub(super) fn type_callable_value(
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    let mut application =
-        instantiated_application(signature, context.expected(), 0, &[], &|value| {
-            context.evidence_type(value)
-        });
+    let mut application = instantiated_application(
+        signature,
+        context.expected(),
+        0,
+        &[],
+        &|value| context.evidence_type(value),
+        &context.prelude_never(),
+    );
     refine_collection_parameters(&mut application, signature, context);
     for parameter in &mut application.parameters {
         *parameter = context.hydrate_callable_parameter(parameter.clone(), span);
@@ -1052,6 +1056,7 @@ pub(crate) fn type_known_application_with_explicit(
                 argument_nodes.len(),
                 &arguments,
                 &|value| context.evidence_type(value),
+                &context.prelude_never(),
             );
             signature
                 .type_parameters
@@ -1086,6 +1091,7 @@ pub(crate) fn type_known_application_with_explicit(
             argument_nodes.len(),
             &indexed_arguments,
             &|value| context.evidence_type(value),
+            &context.prelude_never(),
         );
         refine_collection_parameters(&mut partial_application, &signature, context);
         for parameter in &mut partial_application.parameters {
@@ -1157,6 +1163,7 @@ pub(crate) fn type_known_application_with_explicit(
         argument_nodes.len(),
         &indexed_arguments,
         &|value| context.evidence_type(value),
+        &context.prelude_never(),
     );
     refine_collection_parameters(&mut application, &signature, context);
     for parameter in &mut application.parameters {
@@ -1223,6 +1230,7 @@ pub(crate) fn type_known_application_with_explicit(
                         argument_nodes.len(),
                         &others,
                         &|value| context.evidence_type(value),
+                        &context.prelude_never(),
                     );
                     refine_collection_parameters(&mut without, &signature, context);
                     let expected = context.hydrate_callable_parameter(
@@ -1265,6 +1273,7 @@ pub(crate) fn type_known_application_with_explicit(
             argument_nodes.len(),
             &indexed_arguments,
             &|value| context.evidence_type(value),
+            &context.prelude_never(),
         );
         refine_collection_parameters(&mut application, &signature, context);
         for parameter in &mut application.parameters {
@@ -1326,6 +1335,7 @@ pub(crate) fn type_known_application_with_explicit(
             argument_nodes.len(),
             &other_arguments,
             &|value| context.evidence_type(value),
+            &context.prelude_never(),
         );
         for (argument, parameter) in argument_nodes.iter().zip(&callback_application.parameters) {
             let mut value = *argument;
@@ -2288,7 +2298,7 @@ fn needs_fewer_services(
             .iter()
             .any(|offered| offered.name == needed.name && offered.type_ref == needed.type_ref)
     }) && (open_or_same(&offered.failure, &needed.failure)
-        || matches!(&needed.failure, TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty()))
+        || needed.failure == context.resolution.prelude_never())
         && open_or_same(&offered.success, &needed.success)
 }
 

@@ -225,6 +225,25 @@ fn signal_value_type(type_ref: &TypedType, mutable_only: bool) -> Option<&TypedT
         .then_some(value)
 }
 
+/// Replaces the failure of a signal task with `failure`. A module that shadows
+/// the `Never` spelling passes its canonical Prelude `Never` here.
+pub(crate) fn signal_task_with_failure(task: TypedType, failure: &TypedType) -> TypedType {
+    match task {
+        TypedType::Named {
+            name,
+            mut arguments,
+        } if name == "Effect" && arguments.len() == 3 => {
+            if matches!(&arguments[1], TypedType::Named { name, arguments } if name == "Never" && arguments.is_empty())
+                || matches!(&arguments[1], TypedType::ExternalNamed { canonical, arguments, .. } if canonical == "std/prelude::Never" && arguments.is_empty())
+            {
+                arguments[1] = failure.clone();
+            }
+            TypedType::Named { name, arguments }
+        }
+        other => other,
+    }
+}
+
 fn signal_task(success: TypedType) -> TypedType {
     TypedType::Named {
         name: "Effect".to_owned(),

@@ -28,9 +28,11 @@ pub(super) fn type_read(
         deferred_evidence_type_constructor_parameters: Vec::new(),
         evidence_argument_index: None,
         trait_dispatch: None,
-        type_ref: call
-            .map(|call| call.result)
-            .unwrap_or_else(|| crate::standard::standard_signal_read_recovery_call().result),
+        type_ref: crate::standard::signal_task_with_failure(
+            call.map(|call| call.result)
+                .unwrap_or_else(|| crate::standard::standard_signal_read_recovery_call().result),
+            &context.prelude_never(),
+        ),
         origin: span,
     });
     result.merge_issues_from(operand);
@@ -81,7 +83,7 @@ pub(super) fn type_assignment(
         deferred_evidence_type_constructor_parameters: Vec::new(),
         evidence_argument_index: None,
         trait_dispatch: None,
-        type_ref: call.1,
+        type_ref: crate::standard::signal_task_with_failure(call.1, &context.prelude_never()),
         origin: span,
     });
     result.merge_issues_from(target);

@@ -27,6 +27,7 @@ pub(crate) fn instantiated_application(
     application_argument_count: usize,
     arguments: &[SemanticValueType],
     evidence_type: &impl Fn(&SemanticValueType) -> TypedType,
+    prelude_never: &TypedType,
 ) -> InstantiatedApplication {
     let indexed_arguments = arguments.iter().cloned().enumerate().collect::<Vec<_>>();
     instantiated_application_indexed(
@@ -35,6 +36,7 @@ pub(crate) fn instantiated_application(
         application_argument_count,
         &indexed_arguments,
         evidence_type,
+        prelude_never,
     )
 }
 
@@ -44,6 +46,9 @@ pub(crate) fn instantiated_application_indexed(
     application_argument_count: usize,
     arguments: &[(usize, SemanticValueType)],
     evidence_type: &impl Fn(&SemanticValueType) -> TypedType,
+    // The Prelude Never in the calling module's encoding (see
+    // `resolution::prelude_never_type`); a defaulted failure takes it.
+    prelude_never: &TypedType,
 ) -> InstantiatedApplication {
     // A generic result may become callable only after its source arguments
     // have been inferred. The context describes the result of the *whole*
@@ -132,7 +137,7 @@ pub(crate) fn instantiated_application_indexed(
     let defaults = if (0..signature.parameters.len())
         .all(|index| arguments.iter().any(|(argument, _)| *argument == index))
     {
-        widening_minimum_defaults(signature, &substitutions)
+        widening_minimum_defaults(signature, &substitutions, prelude_never)
     } else {
         BTreeMap::new()
     };
@@ -264,16 +269,13 @@ enum WideningMinimum {
 }
 
 impl WideningMinimum {
-    fn type_ref(self) -> TypedType {
+    fn type_ref(self, prelude_never: &TypedType) -> TypedType {
         match self {
             Self::EmptyRequirement => TypedType::Record {
                 fields: Vec::new(),
                 closed: true,
             },
-            Self::Never => TypedType::Named {
-                name: "Never".to_owned(),
-                arguments: Vec::new(),
-            },
+            Self::Never => prelude_never.clone(),
         }
     }
 }
@@ -285,6 +287,7 @@ impl WideningMinimum {
 fn widening_minimum_defaults(
     signature: &TopLevelPureFunction,
     substitutions: &BTreeMap<String, TypedType>,
+    prelude_never: &TypedType,
 ) -> BTreeMap<String, TypedType> {
     let mut positions = BTreeMap::<String, Vec<Option<WideningMinimum>>>::new();
     for type_ref in signature
@@ -313,7 +316,7 @@ fn widening_minimum_defaults(
             occurrences
                 .iter()
                 .all(|occurrence| *occurrence == Some(first))
-                .then(|| (parameter.name.clone(), first.type_ref()))
+                .then(|| (parameter.name.clone(), first.type_ref(prelude_never)))
         })
         .collect()
 }
@@ -926,6 +929,10 @@ mod tests {
     use super::*;
     use crate::typed::semantic_types::instantiate_callable_indexed;
 
+    fn named_never() -> TypedType {
+        named("Never", Vec::new())
+    }
+
     fn named(name: &str, arguments: Vec<TypedType>) -> TypedType {
         TypedType::Named {
             name: name.to_owned(),
@@ -968,7 +975,8 @@ mod tests {
             }],
             constraint_identities: vec![Some("std/prelude::Show".into())],
         };
-        let empty = instantiated_application(&signature, None, 0, &[], &evidence_type);
+        let empty =
+            instantiated_application(&signature, None, 0, &[], &evidence_type, &named_never());
         assert!(empty.resolved_type_parameters.is_empty());
         let unchanged = SemanticValueType {
             type_ref: signature.result.clone(),
@@ -982,7 +990,14 @@ mod tests {
         };
         let semantic = instantiate_callable_indexed(&[], Some(&uninstantiated), &[], &unchanged);
         assert!(semantic.parameter_bindings.is_empty());
-        let empty = instantiated_application(&signature, Some(&unchanged), 0, &[], &evidence_type);
+        let empty = instantiated_application(
+            &signature,
+            Some(&unchanged),
+            0,
+            &[],
+            &evidence_type,
+            &named_never(),
+        );
         assert!(empty.resolved_type_parameters.is_empty());
         for owner in [SymbolId(1), SymbolId(2)] {
             let actual = SemanticValueType {
@@ -995,8 +1010,14 @@ mod tests {
                     }],
                 },
             };
-            let application =
-                instantiated_application(&signature, None, 1, &[actual.clone()], &evidence_type);
+            let application = instantiated_application(
+                &signature,
+                None,
+                1,
+                &[actual.clone()],
+                &evidence_type,
+                &named_never(),
+            );
             if owner == SymbolId(1) {
                 assert_eq!(
                     application.parameters[0].type_ref,
@@ -1276,8 +1297,14 @@ mod tests {
             key: crate::typed::semantic_types::SemanticTypeKey::Other,
         };
 
-        let application =
-            instantiated_application(&signature, Some(&expected), 1, &[increment], &evidence_type);
+        let application = instantiated_application(
+            &signature,
+            Some(&expected),
+            1,
+            &[increment],
+            &evidence_type,
+            &named_never(),
+        );
 
         assert_eq!(application.parameters[1].type_ref, maybe_int.clone());
         assert_eq!(application.result.type_ref, maybe_int);

@@ -74,20 +74,19 @@ pub(crate) fn type_if_with(
     let condition_type = inferred_type_from_expr(&condition.value);
     let then_type = application_argument_type_from_expr(&then_branch.value);
     let else_type = application_argument_type_from_expr(&else_branch.value);
-    let same_identity = semantic_values_have_same_identity(
-        &SemanticValueType {
-            type_ref: then_type.clone(),
-            key: then_branch.semantic_type.clone(),
-        },
-        &SemanticValueType {
-            type_ref: else_type.clone(),
-            key: else_branch.semantic_type.clone(),
-        },
-    );
+    let then_value = SemanticValueType {
+        type_ref: then_type.clone(),
+        key: then_branch.semantic_type.clone(),
+    };
+    let else_value = SemanticValueType {
+        type_ref: else_type.clone(),
+        key: else_branch.semantic_type.clone(),
+    };
+    let same_identity = semantic_values_have_same_identity(&then_value, &else_value);
     let joined_type = if same_identity {
         Some(then_type.clone())
     } else {
-        crate::typed::effect::join_branch_types(&then_type, &else_type)
+        crate::typed::effect::join_branch_types(&then_value, &else_value)
     };
     // A `_` both branches share with the expected type is the written
     // spelling of a partly applied base monad, as the `Effect<R, E, _>` in
