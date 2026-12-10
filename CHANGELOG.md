@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.151] - 2026-12-11
+## [0.62.152] - 2026-12-11
 
 ### Fixed
 
@@ -9,8 +9,16 @@
   - The last statement of a transformer `do` block may be an `if`, as in `if x > 1 then et.fromEither (Left "too big") else pure (x * 10)` inside `EitherT<String, Effect<R, E, _>, Int>`. It used to fail with `Do monad constructor mismatch`. On the native target, `et.fromEither` with a base written as `Effect<R, E, _>` used to fail with `EitherT base Monad mismatch`, even outside a `do` block.
   - A later argument fixes the lambda of an applicative chain (spec 2.12): `(\x y -> x + y) <$> Just 2 <*> Just 3`, `Just (\x y -> x + y) <*> Just 2 <*> Just 3` and `succeed (\a b -> a + b) <*> succeed 2 <*> succeed 3` need no parameter annotations.
   - `pure` in the callback of `forEach` or `forEachUntil`, as in `forEach (\n -> do { println (show n); pure () }) xs`, is the Effect that succeeds with its value. It used to fail with `no Applicative instance`.
-  - `provide` accepts a record with more services than the Effect needs (spec 5.5), as in `provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))`.
+  - `provide` accepts a record with more services than the Effect needs (spec 5.5) also when the Effect is a call written in place whose lambda states the record it needs, as in `provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))`. The wider record used to reach the lambda's parameter and fail.
   - `succeed` and `fail` imported from `std/effect` have the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`, as the Prelude ones do. `fn boom<E> e: E -> Effect<{}, E, Int> = fail e` used to fail with `body produces Effect<{}, E, Never>`.
+
+## [0.62.151] - 2026-12-11
+
+### Fixed
+
+- A `do` statement whose value nothing uses, and whose type nothing fixes, now compiles for native (#1678). This covers `_ <- Nothing`, `x <- Nothing` with `x` unused, an expression statement `Nothing`, `_ <- []`, `_ <- Left "stop"`, and the same inside a transformer, as in `_ <- maybeT.fromMaybe Nothing`. Native used to stop with `SES-RUST-0001` (`unproven ... kinds` or `unproven local callable type`). Both targets now short-circuit the same way.
+- In the TypeScript output, the parameter that receives such a bound value no longer has the constructor's own type parameter as its type, such as the `A` of `Maybe<A>`, which names no type there. It has `unknown`, as the element of `[]` does.
+- A local `let` whose value is generic but not a function, as in `let none = Nothing` inside a block, now runs on TS (#1678). The generated TypeScript wrote a type parameter in front of a non-function type and failed to parse (`Seseragi Defect: undefined`). Native already ran it.
 
 ## [0.62.150] - 2026-12-11
 

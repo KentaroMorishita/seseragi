@@ -399,6 +399,26 @@ fn bytes_eq_ord_and_hash_match_strict_ts_and_native() {
 }
 
 #[test]
+fn do_values_with_unfixed_types_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/do-unresolved-values.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/do-unresolved-values.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn provide_with_extra_fields_matches_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/effect-provide-width.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/effect-provide-width.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn prelude_combinators_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/prelude-combinators.ssrg"),

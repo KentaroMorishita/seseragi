@@ -111,7 +111,7 @@ pub(super) fn type_monad_do(
                         .take()
                         .or_else(|| monad_type_issue(value.span(), constructor, &actual, &context));
                 }
-                if let Some(type_ref) = payload {
+                if let Some(type_ref) = payload.map(|payload| unfixed_as_hole(payload, &context)) {
                     let pattern_input = base_context.semantic_value_from_typed_type(&type_ref);
                     let pattern_analysis = type_pattern(pattern, &pattern_input, &context);
                     if pattern_analysis.is_refutable() {
@@ -327,6 +327,42 @@ fn monad_type_issue(
             expected: apply_constructor(constructor, TypedType::Hole),
             actual: actual.clone(),
         })
+}
+
+/// A bound value nothing constrains, such as the `Nothing` of
+/// `_ <- Nothing`, keeps its constructor's own type parameter, which names no
+/// type here. Like the element of `[]`, it becomes a hole, so no backend
+/// writes a type name that does not exist.
+fn unfixed_as_hole(type_ref: TypedType, context: &PureExpressionContext<'_>) -> TypedType {
+    match type_ref {
+        TypedType::Named { name, arguments }
+            if arguments.is_empty()
+                && crate::prelude::type_constructor_arity(&name).is_none()
+                && context
+                    .semantic_value_from_typed_type(&TypedType::Named {
+                        name: name.clone(),
+                        arguments: Vec::new(),
+                    })
+                    .key
+                    == SemanticTypeKey::Other =>
+        {
+            TypedType::Hole
+        }
+        TypedType::Named { name, arguments } => TypedType::Named {
+            name,
+            arguments: arguments
+                .into_iter()
+                .map(|argument| unfixed_as_hole(argument, context))
+                .collect(),
+        },
+        TypedType::Tuple { elements } => TypedType::Tuple {
+            elements: elements
+                .into_iter()
+                .map(|element| unfixed_as_hole(element, context))
+                .collect(),
+        },
+        other => other,
+    }
 }
 
 fn monad_payload(
