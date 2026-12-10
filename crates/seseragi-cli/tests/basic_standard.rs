@@ -409,6 +409,16 @@ fn prelude_combinators_match_strict_ts_and_native() {
 }
 
 #[test]
+fn prelude_stdin_error_constructors_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/prelude-stdin-error.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/prelude-stdin-error.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn basic_bytes_operations_match_raw_strict_ts_and_native_for_errors_and_boundaries() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/basic-bytes-operations.ssrg"),

@@ -3,7 +3,9 @@
 //! Prelude name, or an export of the module a namespace alias names.
 use super::Resolver;
 use crate::{
-    prelude::{PURE_FUNCTION_NAMES, STANDALONE_TYPE_NAMES, SUM_TYPES, TRAIT_METHODS},
+    prelude::{
+        PROVIDED_CONSTRUCTORS, PURE_FUNCTION_NAMES, STANDALONE_TYPE_NAMES, SUM_TYPES, TRAIT_METHODS,
+    },
     ScopeId, SymbolNamespace,
 };
 use std::collections::BTreeSet;
@@ -52,6 +54,11 @@ impl Resolver {
                         .flat_map(|sum_type| sum_type.variants.iter().map(|variant| variant.name)),
                 );
                 candidates.extend(TRAIT_METHODS.iter().map(|method| method.name));
+                candidates.extend(
+                    PROVIDED_CONSTRUCTORS
+                        .iter()
+                        .flat_map(|provided| provided.constructors.iter().copied()),
+                );
             }
             SymbolNamespace::Type => {
                 candidates.extend(STANDALONE_TYPE_NAMES.iter().copied());
