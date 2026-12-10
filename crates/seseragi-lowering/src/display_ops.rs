@@ -813,6 +813,14 @@ const RUNTIME_DISPLAY_DICTIONARIES: &[RuntimeDisplayDictionary] = &[
         source_map_name: "bufferOverflowErrorShow",
     },
     RuntimeDisplayDictionary {
+        semantic_identity: "Show<std/stream::SignalStart>",
+        runtime_feature: "stream.signal.start.show",
+        local_name: "_ssrg_show_signalStartShow",
+        module: "@seseragi/runtime/show",
+        export_name: "signalStartShow",
+        source_map_name: "signalStartShow",
+    },
+    RuntimeDisplayDictionary {
         semantic_identity: "Show<std/queue::QueueCreateError>",
         runtime_feature: "effect.queue.create-error.show",
         local_name: "_ssrg_show_queueCreateErrorShow",
