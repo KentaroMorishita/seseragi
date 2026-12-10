@@ -1,11 +1,11 @@
 import { createProviderClock } from "../provider-clock"
+import { createProviderTimeZones } from "../provider-timezones"
 import { createProviderEntropy } from "../provider-entropy"
 import { createProviderHttpClient } from "../provider-http-client"
 import { createProviderNavigation } from "../provider-navigation"
-import { ProviderPackageLoader } from "../provider-package"
 import { createProviderRandom } from "../provider-random"
+import { ProviderPackageLoader } from "../provider-package"
 import { createProviderStorage } from "../provider-storage"
-import { createProviderTimeZones } from "../provider-timezones"
 import { createProviderWebSocketClient } from "../provider-websocket"
 
 export type BrowserProviderSelection = Readonly<{

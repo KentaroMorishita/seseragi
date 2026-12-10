@@ -328,9 +328,7 @@ function parseInteger(
       }
       value = value * radix + digit
     }
-    return Right(
-      asBigInt(globalThis.BigInt(negative && value !== 0 ? -value : value))
-    )
+    return Right(asBigInt(globalThis.BigInt(negative && value !== 0 ? -value : value)))
   }
   if (radix === 10) {
     for (; index < length; index += 1) {

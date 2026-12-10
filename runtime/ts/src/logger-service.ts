@@ -1,5 +1,5 @@
 import type { Effect, Unit } from "./effect"
-import { type List, toArray } from "./list"
+import { toArray, type List } from "./list"
 import { type ServiceOperation, serviceEffect } from "./service"
 
 export type LogLevel =

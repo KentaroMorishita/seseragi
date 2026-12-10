@@ -86,12 +86,10 @@ function encodeWithTable(
     const second = bytes[index + 1] as number
     const third = bytes[index + 2] as number
     output[outIndex] = table[first >>> 2] as number
-    output[outIndex + 1] = table[
-      ((first & 0x03) << 4) | (second >>> 4)
-    ] as number
-    output[outIndex + 2] = table[
-      ((second & 0x0f) << 2) | (third >>> 6)
-    ] as number
+    output[outIndex + 1] =
+      table[((first & 0x03) << 4) | (second >>> 4)] as number
+    output[outIndex + 2] =
+      table[((second & 0x0f) << 2) | (third >>> 6)] as number
     output[outIndex + 3] = table[third & 0x3f] as number
     outIndex += 4
   }
@@ -107,9 +105,8 @@ function encodeWithTable(
     const first = bytes[fullLen] as number
     const second = bytes[fullLen + 1] as number
     output[outIndex] = table[first >>> 2] as number
-    output[outIndex + 1] = table[
-      ((first & 0x03) << 4) | (second >>> 4)
-    ] as number
+    output[outIndex + 1] =
+      table[((first & 0x03) << 4) | (second >>> 4)] as number
     output[outIndex + 2] = table[(second & 0x0f) << 2] as number
     if (padded) {
       output[outIndex + 3] = 0x3d
@@ -185,7 +182,9 @@ export function decodeUrl(text: string): Either<Base64DecodeError, Bytes> {
   if (rem === 1) return decodeSlow(text, true)
 
   const fullEnd = len - rem
-  const output = new Uint8Array((fullEnd / 4) * 3 + (rem === 0 ? 0 : rem - 1))
+  const output = new Uint8Array(
+    (fullEnd / 4) * 3 + (rem === 0 ? 0 : rem - 1)
+  )
   let outIndex = 0
 
   for (let index = 0; index < fullEnd; index += 4) {

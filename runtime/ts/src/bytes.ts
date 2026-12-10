@@ -1,5 +1,5 @@
 import type { Unit } from "./effect"
-import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
+import { Just, Left, Nothing, Right, type Either, type Maybe } from "./sum"
 
 declare const byteBrand: unique symbol
 declare const bytesBrand: unique symbol

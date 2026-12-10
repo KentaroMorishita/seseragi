@@ -3,14 +3,14 @@ import {
   isEffectCancellation,
   run,
 } from "@seseragi/runtime/effect"
-import {
-  type PostgresTransactionProgram,
-  transaction,
-} from "@seseragi/runtime/postgres"
 import { ProviderBoundaryDefect } from "@seseragi/runtime/provider"
 import { assertProviderConformanceCase } from "@seseragi/runtime/provider-conformance"
 import { ProviderPackageLoader } from "@seseragi/runtime/provider-package"
 import { createProviderPostgres } from "@seseragi/runtime/provider-postgres"
+import {
+  transaction,
+  type PostgresTransactionProgram,
+} from "@seseragi/runtime/postgres"
 import {
   createPostgresProvider,
   type DriverPool,

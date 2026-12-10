@@ -6,7 +6,7 @@ import { type Either, Left, type Maybe, Right } from "./sum"
 
 const MULTIPART = Symbol("seseragi.multipart")
 const encoder = new TextEncoder()
-const CRLF_BYTES = /* @__PURE__ */ new Uint8Array([13, 10]) as Bytes
+const CRLF_BYTES = /* @__PURE__ */ (new Uint8Array([13, 10]) as Bytes)
 const HEX_CHARS = "0123456789abcdef"
 const MIME_TYPE_RE =
   /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+(?:\s*;\s*[!#$%&'*+.^_`|~0-9A-Za-z-]+=(?:[!#$%&'*+.^_`|~0-9A-Za-z-]+|"[^"\r\n]*"))*$/u

@@ -1,4 +1,4 @@
-import { type Effect, succeed } from "@seseragi/runtime/effect"
+import { succeed, type Effect } from "@seseragi/runtime/effect"
 import type {
   HttpServerEnvironment,
   HttpServerHandle,

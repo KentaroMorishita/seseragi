@@ -6,11 +6,11 @@ import {
 } from "./effect"
 import {
   type Postgres,
-  type PostgresConfig,
   type PostgresCursor,
   type PostgresError,
   type PostgresOperation,
   type PostgresPool,
+  type PostgresConfig,
   type PostgresQuery,
   type PostgresRawQueryResult,
   type PostgresRow,

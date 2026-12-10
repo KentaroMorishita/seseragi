@@ -1,9 +1,9 @@
 import {
   createEffectExecution,
-  type Effect,
-  type EffectContext,
   fail,
   throwIfCancelled,
+  type Effect,
+  type EffectContext,
 } from "./effect"
 
 export type Awaitable<Value> = Value | Promise<Value>
