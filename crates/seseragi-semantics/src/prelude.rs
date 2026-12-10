@@ -2234,6 +2234,20 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
     },
     PreludeStandardInstance {
         trait_name: "Eq",
+        type_name: "LinkTarget",
+        type_canonical: Some("std/web/html::LinkTarget"),
+        type_arity: 0,
+        identity: "Eq<std/web/html::LinkTarget>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Show",
+        type_name: "LinkTarget",
+        type_canonical: Some("std/web/html::LinkTarget"),
+        type_arity: 0,
+        identity: "Show<std/web/html::LinkTarget>",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
         type_name: "SignalStart",
         type_canonical: Some("std/stream::SignalStart"),
         type_arity: 0,

@@ -73,6 +73,7 @@ const RELATED_TYPES: &[&str] = &[
     "std/stream::DropStrategy",
     "std/stream::BufferOverflowError",
     "std/stream::SignalStart",
+    "std/web/html::LinkTarget",
     "std/websocket::WebSocketError",
 ];
 // The std/regex records share the standard error evidence checks; their
@@ -91,6 +92,7 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
     ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
     ("std/stream::BufferOverflowError", &["Eq", "Show"], &[]),
     ("std/stream::SignalStart", &["Eq", "Show"], &[]),
+    ("std/web/html::LinkTarget", &["Eq", "Show"], &[]),
     ("std/int::IntDivisionError", &["Eq", "Show"], &[]),
     ("std/int::IntPowerError", &["Eq", "Show"], &[]),
     ("std/float::FloatParseError", &["Eq", "Show"], &[]),

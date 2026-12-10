@@ -1161,7 +1161,7 @@ fn anchor_props() -> InterfaceType {
         common_html_props(),
         [
             required("href", named("WebUrl")),
-            optional("target", named("String")),
+            optional("target", html_type("LinkTarget")),
             optional("rel", named("String")),
             optional("download", named("Bool")),
         ],
@@ -1723,6 +1723,10 @@ fn html(action: InterfaceType) -> InterfaceType {
 }
 
 fn html_event_type(name: &str) -> InterfaceType {
+    html_type(name)
+}
+
+fn html_type(name: &str) -> InterfaceType {
     external_type(
         name,
         &format!("std/web/html::{name}"),
@@ -3585,7 +3589,7 @@ mod tests {
                 assert!(fields.contains(&field), "std/web/html::{tag} lacks {field}");
             }
         }
-        for name in ["Tag", "Attribute", "HtmlBuildError"] {
+        for name in ["Tag", "Attribute", "HtmlBuildError", "LinkTarget"] {
             assert!(interface
                 .exports
                 .iter()
@@ -3598,6 +3602,8 @@ mod tests {
             "InvalidTagName",
             "InvalidAttributeName",
             "ReservedAttributeName",
+            "SameContext",
+            "NewContext",
         ] {
             assert!(interface
                 .exports

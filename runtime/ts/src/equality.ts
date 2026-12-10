@@ -132,6 +132,9 @@ export const bufferCapacityErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
 /** Standard `Eq<DropStrategy>` dictionary. */
 export const dropStrategyEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
+/** Standard `Eq<LinkTarget>` dictionary. */
+export const linkTargetEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
 /** Standard `Eq<SignalStart>` dictionary. */
 export const signalStartEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 

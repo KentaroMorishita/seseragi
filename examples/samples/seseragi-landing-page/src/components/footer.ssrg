@@ -3,7 +3,7 @@ import { brandMark } from "./brand"
 
 fn footerLogo repositoryUrl: html.WebUrl -> html.Html<Task<Unit>> = html.a {
   href: repositoryUrl,
-  target: "_blank",
+  target: html.NewContext,
   rel: "noopener noreferrer",
   style: html.style { display: "inline-block", textDecoration: "none" },
   children: brandMark (),
@@ -20,7 +20,7 @@ fn footerBrand repositoryUrl: html.WebUrl -> html.Html<Task<Unit>> = html.div {
 
 fn footerRepository repositoryUrl: html.WebUrl -> html.Html<Task<Unit>> = html.a {
   href: repositoryUrl,
-  target: "_blank",
+  target: html.NewContext,
   rel: "noopener noreferrer",
   style: html.style {
     color: "#79d7ab",

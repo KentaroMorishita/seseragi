@@ -605,7 +605,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 374);
+        assert_eq!(surface.instances.len(), 376);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -660,7 +660,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 374 + 44 + 12);
+        assert_eq!(implemented.len(), 376 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()
@@ -740,6 +740,7 @@ mod tests {
             "Show<std/stream::DropStrategy>",
             "Show<std/stream::BufferOverflowError>",
             "Show<std/stream::SignalStart>",
+            "Show<std/web/html::LinkTarget>",
             "Show<std/queue::QueueCreateError>",
             "Debug<std/queue::QueueCreateError>",
             "Show<std/queue::QueueClosed>",

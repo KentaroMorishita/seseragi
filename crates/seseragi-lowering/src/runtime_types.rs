@@ -554,6 +554,12 @@ const RUNTIME_TYPE_IMPORTS: &[RuntimeTypeImport] = &[
         export_name: "WebUrl",
     },
     RuntimeTypeImport {
+        canonical: "std/web/html::LinkTarget",
+        runtime_feature: "web.html.link-target-type",
+        module: "@seseragi/runtime/html",
+        export_name: "LinkTarget",
+    },
+    RuntimeTypeImport {
         canonical: "std/web/html::HtmlBuildError",
         runtime_feature: "web.html.build-error-type",
         module: "@seseragi/runtime/html",

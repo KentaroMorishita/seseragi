@@ -341,6 +341,7 @@ fn native_standard_error_text(
         "std/number::RoundingMode"
         | "std/stream::DropStrategy"
         | "std/stream::SignalStart"
+        | "std/web/html::LinkTarget"
         | "std/int::IntDivisionError"
         | "std/float::FloatConversionError"
         | "std/child-process::ChildOutputChannel"
