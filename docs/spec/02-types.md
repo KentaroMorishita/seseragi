@@ -287,7 +287,50 @@ fn const<A, B> first: A -> second: B -> A = first
 2. 値引数の型から制約を集める。
 3. 呼び出し式に期待型があれば、戻り型からも制約を集める。
 4. trait constraintを解決する。
-5. 未解決の型変数が残れば、曖昧な呼び出しとしてエラーにする。
+5. まだ決まらない型変数のうち、wideningの最小値を持つものは、その最小値に決める。
+6. それでも未解決の型変数が残れば、曖昧な呼び出しとしてエラーにする。
+
+手順5は、値引数をすべて渡した呼び出しにだけ適用します。型変数がsignature
+（parameter型、戻り型、constraint）に現れる位置がすべて、同じ最小値からwideningできる
+位置であれば、その型変数を最小値に決めます。最小値はその位置に必要などの型へも
+wideningで広げられるので、決めた後の値は、より広い型を必要とする場所でも使えます。
+
+wideningの最小値を持つ位置は、5章で定める次の二つだけです。
+
+| 位置 | 最小値 | 規則 |
+| --- | --- | --- |
+| EffectとStreamのenvironment requirement `R` | `{}` | 5.5 requirement widening |
+| EffectとStreamのfailure `E` | `Never` | 5.6 failure widening |
+
+このEffectやStreamは、parameter型か戻り型そのもの、またはそこからtupleの要素と
+関数型の戻り型だけをたどって届くものに限ります。値をwideningできるのはその位置だけ
+だからです。次の位置にあるEffectやStreamの `R`・`E` は最小値を持ちません。
+
+- 一般の型構築子の型引数（`Maybe<Effect<{}, E, Int>>`、`Array<...>` など）
+- recordのfield
+- 関数型のparameter
+- constraintの引数
+- EffectとStreamのsuccess型
+
+型変数が一つでも最小値を持たない位置に現れる場合は、手順6の対象になります。
+
+曖昧な呼び出しのエラーは、型引数が決まらなかった呼び出し式を指します。明示型引数か、
+戻り型を決める型注釈を加えると解消できます。その呼び出しの結果を使う後続の式は、
+別のエラーとして報告しません。
+
+```seseragi
+import * as stream from "std/stream"
+import * as queue from "std/queue"
+
+// R と E は決まらないので {} と Never になる。型は Stream<{}, Never, Int>
+let numbers = stream.fromArray [1, 2, 3]
+
+effect fn makeQueue = do {
+  q <- queue.unbounded ()            // エラー: 要素型 A が決まらない
+  q2 <- queue.unbounded<Int> ()      // 明示型引数で決める
+  pure q2
+}
+```
 
 通常は型引数を省略します。必要なときだけ関数名の直後に明示します。
 

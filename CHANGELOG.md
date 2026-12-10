@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.141] - 2026-12-10
+## [0.62.144] - 2026-12-10
 
 ### Fixed
 
@@ -13,6 +13,32 @@
   - An `impl` type parameter that does not appear in the impl target, as `B` in `impl<A, B> Box<A>`, is rejected with `SES-T0503`, as spec 2.16 requires.
   - A struct pattern written through a namespace import, as in `match p { users.Profile { name } -> name }`, resolves to the struct. It used to fail with `SES-N0104`.
 - Spec 12 lists `SES-T0605` in the diagnostic code table.
+
+## [0.62.143] - 2026-12-10
+
+### Changed
+
+- A generic call whose type arguments are fixed by neither its value arguments nor its expected type now follows one rule on process and native (#1649). An open Effect or Stream requirement `R` becomes `{}`, and an open failure `E` becomes `Never`: the least types those positions widen from. So `effects.attempt (stream.runCollect (stream.fromArray [1, 2, 3]))` now runs on native too; it used to stop with `SES-RUST-0001`. Any other open type argument, such as the element type of `queue.unbounded ()`, is now `SES-T0101` "Generic call type arguments could not be inferred" at that call. Add explicit type arguments or a type annotation. Before, the declared parameter name (`A`, `E`) stayed in the type and surfaced in unrelated later errors. Spec 2.12 and chapter 5 describe the rule.
+
+### Fixed
+
+- An HTML element without events now takes its Action from the surrounding page in more programs, whatever the program's action type is called. Before, some of these programs worked only when that type was also named `Action`, the name of the library's own type parameter, and failed with `A required trait instance is not available` or a type mismatch under any other name. The fixed cases are:
+  - `let page = html.main { children: [...] }` with no annotation: the Action comes from the children through `IntoChildren`;
+  - a child next to a lambda that reads an event field, such as `\event -> Changed event.value`, with or without a parameter annotation;
+  - an array of children with one wrong element, such as `[html.h1 {...}, 42]`, which now reports only that element.
+
+## [0.62.142] - 2026-12-10
+
+### Added
+
+- The `std/json` errors `JsonPathSegment`, `DecodeErrorKind`, `DecodeError`, `JsonParseError` and `JsonReadError` now have the `Eq` and `Show` instances that spec 10.9 derives, on TS and native (#1627). Comparing or showing them used to fail with `SES-T0201`.
+  - `Show` quotes strings as the other standard errors do, and puts a negative index and a constructor payload in parentheses: `JsonSyntaxFailure (InvalidJsonSyntax { offset: 0, message: "expected null" })`, `DecodeError { path: [JsonField "items", JsonIndex (-1)], kind: ExpectedJsonType "number" }`. `DecodeError` is a struct, so `JsonDecodeFailure DecodeError { ... }` has no parentheses.
+  - `Eq` compares a path element by element, and a record payload only by the fields its constructor declares, also inside `JsonReadError`.
+- `FileType`, `FileSystemOperation` and `ProcessSignal` now have `Eq` and `Ord`, `WriteMode` has `Eq`, and `ProcessError` and `ChildExitStatus` have `Eq`, as spec 10.14 derives, on TS and native (#1627). `Ord` follows the order the constructors are declared in, so `RegularFile < OtherFileType` and `Interrupt < User2`.
+
+### Fixed
+
+- Native builds now support `debug` on a `ProcessSignal`, as TS does. It used to fail with `SES-RUST-0001` (unsupported dictionary `Debug<std/process::ProcessSignal>`).
 
 ## [0.62.140] - 2026-12-10
 

@@ -1018,19 +1018,49 @@ pub(crate) fn type_known_application_with_explicit(
         signature.result = *result;
         signature.semantic_result = result_key;
     }
-    let expected_application = context.expected();
     let mut analyses = (0..argument_nodes.len())
         .map(|_| None)
         .collect::<Vec<Option<SurfaceExpressionAnalysis>>>();
     let mut semantic_arguments = (0..argument_nodes.len())
         .map(|_| None)
         .collect::<Vec<Option<SemanticValueType>>>();
-    let inferred_arguments = super::let_inference::infer_call_arguments(
+    let inferred_call = super::let_inference::infer_call_arguments(
         &signature,
         argument_nodes,
-        expected_application,
+        context.expected(),
         context,
     );
+    // A type parameter the argument types leave open, such as the Action of
+    // `html.main<Action, C>` that only `IntoChildren<C, Action>` relates to
+    // the children, is fixed by solving the constraints (spec 2.12, step 4).
+    // Without an expected type, that solved result stands in for one.
+    let solved_result = inferred_call
+        .as_ref()
+        .filter(|_| context.expected().is_none())
+        .and_then(|call| {
+            let result = call.result.clone()?;
+            let arguments = call
+                .arguments
+                .iter()
+                .cloned()
+                .enumerate()
+                .map(|(index, argument)| argument.map(|argument| (index, argument)))
+                .collect::<Option<Vec<_>>>()?;
+            let probe = instantiated_application_indexed(
+                &signature,
+                None,
+                argument_nodes.len(),
+                &arguments,
+                &|value| context.evidence_type(value),
+            );
+            signature
+                .type_parameters
+                .iter()
+                .any(|parameter| !probe.resolved_type_parameters.contains(&parameter.name))
+                .then_some(result)
+        });
+    let expected_application = context.expected().or(solved_result.as_ref());
+    let inferred_arguments = inferred_call.map(|call| call.arguments);
     let argument_order = argument_nodes
         .iter()
         .enumerate()
@@ -1460,6 +1490,37 @@ pub(crate) fn type_known_application_with_explicit(
                 });
             }
         }
+    }
+    // A type argument still open once every value argument is known makes
+    // the call ambiguous (spec 2.12). Constructors keep their payload-based
+    // inference. An argument that is itself an ambiguous call already reports
+    // the cause; its recovery type gives this call no evidence.
+    if issue.is_none()
+        && !invalid_argument
+        && !semantic_arguments
+            .iter()
+            .any(|argument| typed_type_contains_hole(&argument.type_ref))
+        && arguments.len() >= application.parameters.len()
+        && !signature.type_parameters.is_empty()
+        && !context
+            .target(callee_span)
+            .and_then(|target| context.resolution.symbol(target))
+            .is_some_and(|symbol| symbol.kind == crate::SymbolKind::Constructor)
+        && type_contains_unresolved(
+            &application.result.type_ref,
+            &|name| {
+                signature
+                    .type_parameters
+                    .iter()
+                    .any(|parameter| parameter.name == name)
+                    && !application.resolved_type_parameters.contains(name)
+            },
+            false, // A hole in a partial type constructor is not a free type argument.
+        )
+    {
+        issue = Some(PureCallIssue::AmbiguousTypeArguments {
+            call: expression_span,
+        });
     }
     let type_ref = if issue.is_none() {
         instantiated_application_result_type(&application, arguments.len())
@@ -2604,34 +2665,34 @@ fn contains_unresolved_type_parameter(
     parameters: &[seseragi_syntax::TypeParameter],
     resolved: &std::collections::BTreeSet<String>,
 ) -> bool {
+    type_contains_unresolved(
+        type_ref,
+        &|name| {
+            parameters.iter().any(|parameter| parameter.name == name) && !resolved.contains(name)
+        },
+        true,
+    )
+}
+
+fn type_contains_unresolved(
+    type_ref: &TypedType,
+    is_unresolved_name: &impl Fn(&str) -> bool,
+    include_holes: bool,
+) -> bool {
+    let contains =
+        |child: &TypedType| type_contains_unresolved(child, is_unresolved_name, include_holes);
     match type_ref {
-        TypedType::TypeFunction { body, .. } => {
-            contains_unresolved_type_parameter(body, parameters, resolved)
-        }
+        TypedType::TypeFunction { body, .. } => contains(body),
         TypedType::TypeFunctionParameter { .. } => false,
         TypedType::Named { name, arguments } => {
-            (parameters.iter().any(|parameter| parameter.name == *name) && !resolved.contains(name))
-                || arguments.iter().any(|argument| {
-                    contains_unresolved_type_parameter(argument, parameters, resolved)
-                })
+            is_unresolved_name(name) || arguments.iter().any(&contains)
         }
-        TypedType::ExternalNamed { arguments, .. } => arguments
-            .iter()
-            .any(|argument| contains_unresolved_type_parameter(argument, parameters, resolved)),
-        TypedType::Record { fields, .. } => fields
-            .iter()
-            .any(|field| contains_unresolved_type_parameter(&field.type_ref, parameters, resolved)),
-        TypedType::Tuple { elements } => elements
-            .iter()
-            .any(|element| contains_unresolved_type_parameter(element, parameters, resolved)),
-        TypedType::Function { parameter, result } => {
-            contains_unresolved_type_parameter(parameter, parameters, resolved)
-                || contains_unresolved_type_parameter(result, parameters, resolved)
-        }
-        TypedType::RequirementMerge { operands } => operands
-            .iter()
-            .any(|operand| contains_unresolved_type_parameter(operand, parameters, resolved)),
-        TypedType::Hole => true,
+        TypedType::ExternalNamed { arguments, .. } => arguments.iter().any(contains),
+        TypedType::Record { fields, .. } => fields.iter().any(|field| contains(&field.type_ref)),
+        TypedType::Tuple { elements } => elements.iter().any(contains),
+        TypedType::Function { parameter, result } => contains(parameter) || contains(result),
+        TypedType::RequirementMerge { operands } => operands.iter().any(contains),
+        TypedType::Hole => include_holes,
     }
 }
 
