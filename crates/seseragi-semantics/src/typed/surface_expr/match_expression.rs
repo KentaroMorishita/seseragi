@@ -85,7 +85,13 @@ pub(crate) fn type_match_with(
                 let joined = if same_identity {
                     Some(expected_type.clone())
                 } else {
-                    crate::typed::effect::join_branch_types(expected_type, &body_type)
+                    let expected_value = SemanticValueType {
+                        type_ref: expected_type.clone(),
+                        key: result_value
+                            .as_ref()
+                            .map_or(SemanticTypeKey::Invalid, |value| value.key.clone()),
+                    };
+                    crate::typed::effect::join_branch_types(&expected_value, &body_value)
                 };
                 if let Some(joined) = joined {
                     *expected_type = joined;

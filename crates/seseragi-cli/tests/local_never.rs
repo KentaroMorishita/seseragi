@@ -197,6 +197,35 @@ pub effect fn main = do {
 }
 
 #[test]
+fn effect_branches_join_an_inferred_and_a_written_prelude_never() {
+    let scratch = tempfile::tempdir().unwrap();
+    run_both(
+        r#"import * as effects from "std/effect"
+
+type Error deriving Show = | Oops
+
+fn identity<Never> value: Never -> Never = value
+
+effect fn ready -> Int = pure 1
+
+effect fn attempted -> Either<Never, Int> fails Error = effects.attempt (ready ())
+
+pub effect fn main = do {
+  a <- effects.attempt (if True then effects.attempt (ready ()) else attempted ())
+  println (show a)
+  b <- effects.attempt (match False {
+    True -> effects.attempt (ready ())
+    False -> attempted ()
+  })
+  println (show b)
+}
+"#,
+        "Right (Right 1)\nRight (Right 1)\n",
+        scratch.path(),
+    );
+}
+
+#[test]
 fn a_local_never_failure_still_conflicts_with_another_failure() {
     let scratch = tempfile::tempdir().unwrap();
     let input = scratch.path().join("main.ssrg");
