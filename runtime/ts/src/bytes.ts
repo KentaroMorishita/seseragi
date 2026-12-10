@@ -1,5 +1,18 @@
 import type { Unit } from "./effect"
-import { Just, Left, Nothing, Right, type Either, type Maybe } from "./sum"
+import type { Eq } from "./equality"
+import type { Hash } from "./hash"
+import type { Ord } from "./sequence"
+import {
+  type Either,
+  Equal,
+  Greater,
+  Just,
+  Left,
+  Less,
+  type Maybe,
+  Nothing,
+  Right,
+} from "./sum"
 
 declare const byteBrand: unique symbol
 declare const bytesBrand: unique symbol
@@ -154,3 +167,68 @@ export function fromUint8Array(values: Uint8Array): Bytes {
 export function toUint8Array(values: Bytes): Uint8Array {
   return new Uint8Array(values)
 }
+
+/** Standard `Eq<Byte>` dictionary. */
+export const byteEq: Eq<Byte> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left) =>
+    (right): boolean =>
+      left === right,
+})
+
+/** Standard `Ord<Byte>` dictionary: unsigned byte order. */
+export const byteOrd: Ord<Byte> & Eq<Byte> = /* @__PURE__ */ Object.freeze({
+  ...byteEq,
+  compare: (left) => (right) =>
+    left < right ? Less : left > right ? Greater : Equal,
+})
+
+/** Standard `Hash<Byte>` dictionary: the unsigned byte value. */
+export const byteHash: Hash<Byte> = /* @__PURE__ */ Object.freeze({
+  hash: (value): number => value,
+})
+
+const equalBytes = (left: Bytes, right: Bytes): boolean => {
+  if (left.length !== right.length) return false
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false
+  }
+  return true
+}
+
+/** Standard `Eq<Bytes>` dictionary: equal length and equal bytes. */
+export const bytesEq: Eq<Bytes> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left) =>
+    (right): boolean =>
+      equalBytes(left, right),
+})
+
+/** Standard `Ord<Bytes>` dictionary: lexicographic unsigned byte order. */
+export const bytesOrd: Ord<Bytes> & Eq<Bytes> = /* @__PURE__ */ Object.freeze({
+  ...bytesEq,
+  compare: (left) => (right) => {
+    const shared = Math.min(left.length, right.length)
+    for (let index = 0; index < shared; index += 1) {
+      const a = left[index] as number
+      const b = right[index] as number
+      if (a !== b) return a < b ? Less : Greater
+    }
+    return left.length < right.length
+      ? Less
+      : left.length > right.length
+        ? Greater
+        : Equal
+  },
+})
+
+/** Standard `Hash<Bytes>` dictionary: 32-bit FNV-1a over the bytes. */
+export const bytesHash: Hash<Bytes> = /* @__PURE__ */ Object.freeze({
+  hash: (value): number => {
+    let state = 0x811c9dc5
+    for (let index = 0; index < value.length; index += 1) {
+      state = Math.imul(state ^ (value[index] as number), 0x01000193)
+    }
+    return state | 0
+  },
+})

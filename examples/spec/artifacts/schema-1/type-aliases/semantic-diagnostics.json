@@ -10,78 +10,6 @@
       "messageKey": "name.unresolved",
       "message": "Name could not be resolved",
       "primary": {
-        "start": 404,
-        "end": 420
-      },
-      "related": [
-        {
-          "message": "type name",
-          "primary": {
-            "start": 404,
-            "end": 420
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "type name",
-          "primary": {
-            "start": 404,
-            "end": 420
-          }
-        }
-      ],
-      "notes": [],
-      "helps": [
-        "Check the spelling, or define or import the name before using it."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d2",
-      "code": "SES-N0001",
-      "severity": "Error",
-      "messageKey": "name.unresolved",
-      "message": "Name could not be resolved",
-      "primary": {
-        "start": 437,
-        "end": 446
-      },
-      "related": [
-        {
-          "message": "type name",
-          "primary": {
-            "start": 437,
-            "end": 446
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "type name",
-          "primary": {
-            "start": 437,
-            "end": 446
-          }
-        }
-      ],
-      "notes": [],
-      "helps": [
-        "Check the spelling, or define or import the name before using it."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d3",
-      "code": "SES-N0001",
-      "severity": "Error",
-      "messageKey": "name.unresolved",
-      "message": "Name could not be resolved",
-      "primary": {
         "start": 873,
         "end": 887
       },
@@ -112,7 +40,7 @@
       "actualType": null
     },
     {
-      "id": "d4",
+      "id": "d2",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -148,7 +76,7 @@
       "actualType": null
     },
     {
-      "id": "d5",
+      "id": "d3",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -184,7 +112,7 @@
       "actualType": null
     },
     {
-      "id": "d6",
+      "id": "d4",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -220,7 +148,7 @@
       "actualType": null
     },
     {
-      "id": "d7",
+      "id": "d5",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -256,7 +184,7 @@
       "actualType": null
     },
     {
-      "id": "d8",
+      "id": "d6",
       "code": "SES-T0101",
       "severity": "Error",
       "messageKey": "effect.bind-value-not-effect",
@@ -292,7 +220,7 @@
       "actualType": null
     },
     {
-      "id": "d9",
+      "id": "d7",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",

@@ -750,6 +750,48 @@ pub(crate) const STANDARD_INSTANCES: &[PreludeStandardInstance] = &[
     },
     PreludeStandardInstance {
         trait_name: "Eq",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Eq",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Ord",
+    },
+    PreludeStandardInstance {
+        trait_name: "Hash",
+        type_name: "Byte",
+        type_canonical: Some("std/bytes::Byte"),
+        type_arity: 0,
+        identity: "std/byte::Hash",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Eq",
+    },
+    PreludeStandardInstance {
+        trait_name: "Ord",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Ord",
+    },
+    PreludeStandardInstance {
+        trait_name: "Hash",
+        type_name: "Bytes",
+        type_canonical: Some("std/bytes::Bytes"),
+        type_arity: 0,
+        identity: "std/bytes::Hash",
+    },
+    PreludeStandardInstance {
+        trait_name: "Eq",
         type_name: "BigInt",
         type_canonical: Some("std/big-int::BigInt"),
         type_arity: 0,
@@ -3536,6 +3578,7 @@ pub(crate) const SUM_TYPES: &[PreludeSumType] = &[
 
 pub(crate) const PURE_FUNCTION_NAMES: &[&str] = &[
     "reduce", "join", "sum", "product", "combine", "any", "all", "forEach", "unfold", "next",
+    "todo", "identity", "const", "compose", "flip",
 ];
 
 pub(crate) fn sum_type_for_symbol(
@@ -3572,6 +3615,10 @@ pub(crate) const STANDALONE_TYPE_NAMES: &[&str] = &[
     "Stdin",
     "StdinError",
     "FileSystem",
+    "Random",
+    "Entropy",
+    "Signal",
+    "MutableSignal",
     "Js.Error",
     "Js.Unknown",
     "Js.NullOr",
@@ -3609,8 +3656,10 @@ pub fn type_constructor_arity(spelling: &str) -> Option<u32> {
         return Some(sum_type.type_parameters.len() as u32);
     }
     match spelling {
-        "Array" | "List" | "Range" | "Iterator" | "Task" | "Js.NullOr" | "Js.Nullable"
-        | "Js.UndefinedOr" | "Js.Promise" | "Js.MutableArray" => Some(1),
+        "Array" | "List" | "Range" | "Iterator" | "Task" | "Signal" | "MutableSignal"
+        | "Js.NullOr" | "Js.Nullable" | "Js.UndefinedOr" | "Js.Promise" | "Js.MutableArray" => {
+            Some(1)
+        }
         "Js.Callback" => Some(2),
         "Effect" => Some(3),
         name if is_standalone_symbol(SymbolNamespace::Type, name) => Some(0),
@@ -3622,24 +3671,40 @@ pub(crate) struct PreludeProviderType {
     pub(crate) canonical: &'static str,
     pub(crate) module: &'static str,
     pub(crate) export: &'static str,
+    pub(crate) arity: u32,
 }
 
 /// The selected implicit Prelude declaration can denote a service owned by a
 /// standard provider module. Callers must first prove SymbolKind::Prelude;
 /// source names, local aliases and scoped parameters cannot establish this map.
 pub(crate) fn provider_type_for_prelude(canonical: &str) -> Option<PreludeProviderType> {
-    let (canonical, module, export) = match canonical {
-        "std/prelude::Console" => ("std/prelude::Console", "std/console", "Console"),
-        "std/prelude::ConsoleError" => ("std/prelude::ConsoleError", "std/console", "ConsoleError"),
-        "std/prelude::Stdin" => ("std/prelude::Stdin", "std/stdin", "Stdin"),
-        "std/prelude::StdinError" => ("std/prelude::StdinError", "std/stdin", "StdinError"),
-        "std/prelude::FileSystem" => ("std/fs::FileSystem", "std/fs", "FileSystem"),
+    let (canonical, module, export, arity) = match canonical {
+        "std/prelude::Console" => ("std/prelude::Console", "std/console", "Console", 0),
+        "std/prelude::ConsoleError" => (
+            "std/prelude::ConsoleError",
+            "std/console",
+            "ConsoleError",
+            0,
+        ),
+        "std/prelude::Stdin" => ("std/prelude::Stdin", "std/stdin", "Stdin", 0),
+        "std/prelude::StdinError" => ("std/prelude::StdinError", "std/stdin", "StdinError", 0),
+        "std/prelude::FileSystem" => ("std/fs::FileSystem", "std/fs", "FileSystem", 0),
+        "std/prelude::Random" => ("std/random::Random", "std/random", "Random", 0),
+        "std/prelude::Entropy" => ("std/entropy::Entropy", "std/entropy", "Entropy", 0),
+        "std/prelude::Signal" => ("std/signal::Signal", "std/signal", "Signal", 1),
+        "std/prelude::MutableSignal" => (
+            "std/signal::MutableSignal",
+            "std/signal",
+            "MutableSignal",
+            1,
+        ),
         _ => return None,
     };
     Some(PreludeProviderType {
         canonical,
         module,
         export,
+        arity,
     })
 }
 

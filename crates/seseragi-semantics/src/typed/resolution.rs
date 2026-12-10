@@ -1010,6 +1010,9 @@ fn collect_callables(
                     console::callable(canonical).expect("standard Console declaration"),
                 );
             }
+            Some(canonical @ ("std/prelude::succeed" | "std/prelude::fail")) => {
+                callables.insert(symbol.id, standard_effect_constructor_callable(canonical));
+            }
             Some("std/prelude::reduce") => {
                 callables.insert(symbol.id, standard_reduce_callable());
             }
@@ -1036,6 +1039,21 @@ fn collect_callables(
             }
             Some("std/prelude::unfold") => {
                 callables.insert(symbol.id, standard_unfold_callable());
+            }
+            Some("std/prelude::todo") => {
+                callables.insert(symbol.id, standard_todo_callable());
+            }
+            Some(
+                canonical @ ("std/prelude::identity"
+                | "std/prelude::const"
+                | "std/prelude::compose"
+                | "std/prelude::flip"),
+            ) => {
+                let name = canonical.trim_start_matches("std/prelude::");
+                callables.insert(
+                    symbol.id,
+                    standard_combinator_callable(name).expect("standard combinator"),
+                );
             }
             Some("std/prelude::next") => {
                 callables.insert(symbol.id, standard_next_callable(resolved, semantic_types));
@@ -1875,6 +1893,37 @@ fn standard_predicate_aggregate_callable(name: &str) -> TopLevelPureFunction {
     }
 }
 
+/// Spec 9.8: `succeed<R, E, A>: A -> Effect<R, E, A>` and
+/// `fail<R, E, A>: E -> Effect<R, E, A>`. The expected type fixes `R` and the
+/// unused side; without one, generic defaults make them `{}` and `Never`.
+fn standard_effect_constructor_callable(canonical: &str) -> TopLevelPureFunction {
+    let parameter = if canonical == "std/prelude::fail" {
+        named_type("E")
+    } else {
+        named_type("A")
+    };
+    let result = named_type_with(
+        "Effect",
+        vec![named_type("R"), named_type("E"), named_type("A")],
+    );
+    TopLevelPureFunction {
+        symbol: canonical.to_owned(),
+        trait_identity: None,
+        trait_method: None,
+        type_parameters: vec![
+            seseragi_syntax::TypeParameter::value("R"),
+            seseragi_syntax::TypeParameter::value("E"),
+            seseragi_syntax::TypeParameter::value("A"),
+        ],
+        constraints: Vec::new(),
+        constraint_identities: Vec::new(),
+        parameters: vec![parameter],
+        semantic_parameters: vec![SemanticTypeKey::Other],
+        result,
+        semantic_result: SemanticTypeKey::Other,
+    }
+}
+
 fn standard_for_each_callable() -> TopLevelPureFunction {
     let collection = named_type("C");
     let environment = named_type("R");
@@ -1907,6 +1956,86 @@ fn standard_for_each_callable() -> TopLevelPureFunction {
         result: effect,
         semantic_result: SemanticTypeKey::Other,
     }
+}
+
+/// `todo : forall A. String -> A` (spec 9.1). It satisfies any expected type
+/// so the rest of the module still type-checks; every reference is reported
+/// as `SES-T0001`, so a module that uses it never builds.
+fn standard_todo_callable() -> TopLevelPureFunction {
+    let result = scheme_value("A");
+    TopLevelPureFunction {
+        symbol: "std/prelude::todo".to_owned(),
+        trait_identity: None,
+        trait_method: None,
+        type_parameters: vec![seseragi_syntax::TypeParameter::value("A")],
+        constraints: Vec::new(),
+        constraint_identities: Vec::new(),
+        parameters: vec![named_type("String")],
+        semantic_parameters: vec![SemanticTypeKey::Other],
+        semantic_result: result.key,
+        result: result.type_ref,
+    }
+}
+
+/// The function combinators of spec 9.1:
+///
+/// ```text
+/// identity : forall A. A -> A
+/// const    : forall A B. A -> B -> A
+/// compose  : forall A B C. (B -> C) -> (A -> B) -> A -> C
+/// flip     : forall A B C. (A -> B -> C) -> B -> A -> C
+/// ```
+///
+/// Lowering expands each use into ordinary Core lets, calls and lambdas, so
+/// no backend needs a runtime entry for them.
+fn standard_combinator_callable(name: &str) -> Option<TopLevelPureFunction> {
+    let function = |parameter: SemanticValueType, result: SemanticValueType| SemanticValueType {
+        type_ref: TypedType::Function {
+            parameter: Box::new(parameter.type_ref.clone()),
+            result: Box::new(result.type_ref.clone()),
+        },
+        key: SemanticTypeKey::Function {
+            parameter: Box::new(parameter),
+            result: Box::new(result),
+        },
+    };
+    let [a, b, c] = ["A", "B", "C"].map(scheme_value);
+    let (type_parameters, parameters, result): (&[&str], Vec<SemanticValueType>, _) = match name {
+        "identity" => (&["A"], vec![a.clone()], a),
+        "const" => (&["A", "B"], vec![a.clone(), b], a),
+        "compose" => (
+            &["A", "B", "C"],
+            vec![function(b.clone(), c.clone()), function(a.clone(), b), a],
+            c,
+        ),
+        "flip" => (
+            &["A", "B", "C"],
+            vec![function(a.clone(), function(b.clone(), c.clone())), b, a],
+            c,
+        ),
+        _ => return None,
+    };
+    Some(TopLevelPureFunction {
+        symbol: format!("std/prelude::{name}"),
+        trait_identity: None,
+        trait_method: None,
+        type_parameters: type_parameters
+            .iter()
+            .map(|name| seseragi_syntax::TypeParameter::value(*name))
+            .collect(),
+        constraints: Vec::new(),
+        constraint_identities: Vec::new(),
+        parameters: parameters
+            .iter()
+            .map(|parameter| parameter.type_ref.clone())
+            .collect(),
+        semantic_parameters: parameters
+            .into_iter()
+            .map(|parameter| parameter.key)
+            .collect(),
+        semantic_result: result.key,
+        result: result.type_ref,
+    })
 }
 
 fn standard_unfold_callable() -> TopLevelPureFunction {
@@ -2010,6 +2139,10 @@ pub(crate) fn standard_reference_callables() -> Vec<(&'static str, TopLevelPureF
                     "any" | "all" => standard_predicate_aggregate_callable(name),
                     "forEach" => standard_for_each_callable(),
                     "unfold" => standard_unfold_callable(),
+                    "todo" => standard_todo_callable(),
+                    "identity" | "const" | "compose" | "flip" => {
+                        standard_combinator_callable(name)?
+                    }
                     "next" => standard_next_reference_callable(),
                     _ => return None,
                 };

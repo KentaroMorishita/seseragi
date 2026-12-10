@@ -17268,6 +17268,21 @@
       "constraints": []
     },
     {
+      "identity": "std/prelude::compose",
+      "name": "compose",
+      "module": "std/prelude",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "compose<A, B, C> arg1: (B -> C) -> arg2: (A -> B) -> arg3: A -> C",
+      "description": "Composes two functions: `compose f g x` is `f (g x)`.",
+      "typeParameters": [
+        "A",
+        "B",
+        "C"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/stream::concat",
       "name": "concat",
       "module": "std/stream",
@@ -17314,6 +17329,20 @@
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [
         "A"
+      ],
+      "constraints": []
+    },
+    {
+      "identity": "std/prelude::const",
+      "name": "const",
+      "module": "std/prelude",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "const<A, B> arg1: A -> arg2: B -> A",
+      "description": "Returns the first argument and ignores the second.",
+      "typeParameters": [
+        "A",
+        "B"
       ],
       "constraints": []
     },
@@ -18062,6 +18091,21 @@
       "constraints": []
     },
     {
+      "identity": "std/prelude::flip",
+      "name": "flip",
+      "module": "std/prelude",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "flip<A, B, C> arg1: (A -> B -> C) -> arg2: B -> arg3: A -> C",
+      "description": "Calls a two-argument function with its arguments swapped.",
+      "typeParameters": [
+        "A",
+        "B",
+        "C"
+      ],
+      "constraints": []
+    },
+    {
       "identity": "std/console::flush",
       "name": "flush",
       "module": "std/console",
@@ -18488,6 +18532,19 @@
       "signature": "hours arg1: Int -> Either<DurationError, Duration>",
       "description": "Converts exact hours into Duration.",
       "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/prelude::identity",
+      "name": "identity",
+      "module": "std/prelude",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "identity<A> arg1: A -> A",
+      "description": "Returns its argument unchanged.",
+      "typeParameters": [
+        "A"
+      ],
       "constraints": []
     },
     {
@@ -21031,6 +21088,19 @@
       "signature": "toWebUrl arg1: Url -> WebUrl",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/prelude::todo",
+      "name": "todo",
+      "module": "std/prelude",
+      "category": "Prelude",
+      "kind": "function",
+      "signature": "todo<A> arg1: String -> A",
+      "description": "Placeholder for an unfinished expression; a module that uses it does not build.",
+      "typeParameters": [
+        "A"
+      ],
       "constraints": []
     },
     {

@@ -1065,6 +1065,54 @@
       "import": { "module": "@seseragi/runtime/big-int", "export": "sign" }
     },
     {
+      "id": "core.bytes.byte-eq-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Eq<Byte> dictionary",
+      "boundary": "standard value Eq<Byte>",
+      "instanceIdentity": "std/byte::Eq",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "byteEq" }
+    },
+    {
+      "id": "core.bytes.byte-ord-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Ord<Byte> dictionary",
+      "boundary": "standard unsigned byte order Ord<Byte>",
+      "instanceIdentity": "std/byte::Ord",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "byteOrd" }
+    },
+    {
+      "id": "core.bytes.byte-hash-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Hash<Byte> dictionary",
+      "boundary": "standard deterministic Hash<Byte>",
+      "instanceIdentity": "std/byte::Hash",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "byteHash" }
+    },
+    {
+      "id": "core.bytes.bytes-eq-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Eq<Bytes> dictionary",
+      "boundary": "standard value Eq<Bytes>",
+      "instanceIdentity": "std/bytes::Eq",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "bytesEq" }
+    },
+    {
+      "id": "core.bytes.bytes-ord-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Ord<Bytes> dictionary",
+      "boundary": "standard unsigned lexicographic order Ord<Bytes>",
+      "instanceIdentity": "std/bytes::Ord",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "bytesOrd" }
+    },
+    {
+      "id": "core.bytes.bytes-hash-dictionary",
+      "kind": "runtime-binding",
+      "typescript": "readonly Hash<Bytes> dictionary",
+      "boundary": "standard deterministic Hash<Bytes>",
+      "instanceIdentity": "std/bytes::Hash",
+      "import": { "module": "@seseragi/runtime/bytes", "export": "bytesHash" }
+    },
+    {
       "id": "core.big-int.eq-dictionary",
       "kind": "runtime-binding",
       "typescript": "readonly Eq<BigInt> dictionary",

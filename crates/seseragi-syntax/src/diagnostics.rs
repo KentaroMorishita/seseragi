@@ -118,6 +118,7 @@ impl Diagnostic {
             "internal.compiler-error" => "Internal compiler error".to_owned(),
             "target.unsupported-feature" => "The target cannot compile this code".to_owned(),
             "name.unresolved" => "Name could not be resolved".to_owned(),
+            "todo.placeholder" => "A `todo` placeholder is left in this module".to_owned(),
             "operator.concatenation-unknown" => "`++` is not an operator".to_owned(),
             "operator.comparison-chain" => "Comparison operators cannot be chained".to_owned(),
             "impl.unused-type-parameter" => {
@@ -324,6 +325,7 @@ impl Diagnostic {
             }
         }
         let help = match self.message_key.as_str() {
+            "todo.placeholder" => "Replace `todo` with the real expression; a module that still uses it does not build.",
             "module.export-unresolved" => {
                 "Check the spelling against the names the module exports."
             }
