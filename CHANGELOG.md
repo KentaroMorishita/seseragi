@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.154] - 2026-12-11
+
+### Fixed
+
+- The TypeScript output of an `Either` `do` block now passes the strict type check when its `Left` and `Right` values have different types (#1678). This includes `_ <- Left "stop"` followed by `Right 1`, and `x <- Right 5` followed by `_ <- Left "late"`. The runtime's `flatMap` for `Either` used to take the `Left` type from a `Right` value, so `tsc --strict` reported `Argument of type 'Left<string>' is not assignable to parameter of type 'Either<number, unknown>'`. The program already ran correctly.
+
 ## [0.62.152] - 2026-12-11
 
 ### Fixed
