@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.148] - 2026-12-10
+
+### Fixed
+
+- Four type inference gaps found while trying the partly covered rows of `examples/spec/COVERAGE.md` now follow the spec (#1666).
+  - `succeed` and `fail` work in an ordinary `fn` body and in any other expression position, with the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`. The expected type fixes the other type arguments. `fn one -> Task<Int> = succeed 1` used to fail with `Expression invalid`. A branch such as `if n < 0 then fail "negative" else succeed ()` takes the type the other branch fixes.
+  - A `do` block without an expected type takes its monad from its first bind, or from its final expression, as spec 4.13 says. `let mx = do { a <- Just 1; pure (a + 1) }` used to fail with `Do result type not monadic`. Inside an effect function, the same block and one annotated as `Maybe<Int>` now run in `Maybe` instead of being read as an Effect.
+  - The function given to `mapError` receives the failure type of its Effect, so `readLine () |> mapError (\e -> StdinFailed e)` no longer needs an annotation on `e`.
+  - An Effect widens to a requirement that adds services to a generic one, as in `Effect<R & { clock: Clock }, E, A>` (spec 5.5). `flatMap (\t -> eff) (now ())` in a function with that result type used to fail with an argument type mismatch.
+
 ## [0.62.147] - 2026-12-10
 
 ### Added

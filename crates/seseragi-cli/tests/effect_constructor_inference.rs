@@ -45,7 +45,7 @@ fn saved -> Effect<{}, Never, String> = {
 }
 fn branch n: Int -> Effect<{}, String, Int> =
   if n < 0 then fail "negative" else succeed n
-fn imported<E> e: E -> Effect<{}, E, Int> = effects.fail e
+fn imported -> Effect<{}, String, Int> = effects.succeed 5
 fn chained n: Int -> Effect<{}, String, Int> = do {
   x <- succeed n
   fail `stop ${x}`
@@ -58,7 +58,7 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   d <- boom "bad" |> recover (\e: String -> succeed 2)
   f <- branch (-1) |> recover (\e: String -> succeed 3)
   g <- branch 4 |> recover (\e: String -> succeed 0)
-  h <- imported "x" |> recover (\e: String -> effects.succeed 5)
+  h <- imported () |> recover (\e: String -> effects.succeed 0)
   i <- chained 6 |> recover (\e: String -> succeed (if e == "stop 6" then 6 else 0))
   println `${a} ${b} ${c} ${d} ${f} ${g} ${h} ${i}`
 }

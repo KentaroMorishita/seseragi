@@ -247,7 +247,12 @@ impl DoMonad {
         origin: ByteSpan,
         context: &PureExpressionContext<'_>,
     ) -> Result<Self, SurfaceExpressionAnalysis> {
-        let Some((constructor, _)) = monad_parts(actual) else {
+        // An Effect or Stream do block joins the services and failures of
+        // all its actions, which one action cannot fix; the Effect body
+        // checker types those blocks.
+        let Some((constructor, _)) =
+            monad_parts(actual).filter(|(constructor, _)| !widens(&partial(constructor)))
+        else {
             return Err(invalid_monad_do(
                 origin,
                 MonadDoIssue::ResultTypeNotMonadic {

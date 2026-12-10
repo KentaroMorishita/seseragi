@@ -340,10 +340,10 @@ fn type_non_effect_do(
     if !other_monad {
         return None;
     }
+    // Keep the Effect body diagnostics for a block the other monad cannot
+    // type either.
     let analysis = analyze_resolved_expression(expression, context);
-    analysis
-        .monad_do_issue
-        .is_none()
+    (analysis.monad_do_issue.is_none() && analysis.pure_call_issue.is_none())
         .then(|| finish_effect_expression_analysis(analysis, issues))
 }
 
