@@ -30,16 +30,60 @@ export type WebSocketEvent =
   | WebSocketMessage
   | Readonly<{ tag: "RemoteClosed"; close: WebSocketClose }>
 
+export type WebSocketErrorTag =
+  | "InvalidWebSocketUrl"
+  | "WebSocketConnectionFailed"
+  | "WebSocketProtocolMismatch"
+  | "WebSocketSendFailed"
+  | "WebSocketBufferOverflow"
+  | "WebSocketClosed"
+
+/** Each constructor carries the error's message. */
 export type WebSocketError = Readonly<{
-  tag:
-    | "InvalidWebSocketUrl"
-    | "WebSocketConnectionFailed"
-    | "WebSocketProtocolMismatch"
-    | "WebSocketSendFailed"
-    | "WebSocketBufferOverflow"
-    | "WebSocketClosed"
+  tag: WebSocketErrorTag
+  value: string
+}>
+
+/** The failure a WebSocket host provider reports, before it becomes a value. */
+export type WebSocketProviderFailure = Readonly<{
+  tag: WebSocketErrorTag
   message: string
 }>
+
+function webSocketError(tag: WebSocketErrorTag, value: string): WebSocketError {
+  return Object.freeze({ tag, value })
+}
+
+export function InvalidWebSocketUrl(value: string): WebSocketError {
+  return webSocketError("InvalidWebSocketUrl", value)
+}
+
+export function WebSocketConnectionFailed(value: string): WebSocketError {
+  return webSocketError("WebSocketConnectionFailed", value)
+}
+
+export function WebSocketProtocolMismatch(value: string): WebSocketError {
+  return webSocketError("WebSocketProtocolMismatch", value)
+}
+
+export function WebSocketSendFailed(value: string): WebSocketError {
+  return webSocketError("WebSocketSendFailed", value)
+}
+
+export function WebSocketBufferOverflow(value: string): WebSocketError {
+  return webSocketError("WebSocketBufferOverflow", value)
+}
+
+export function WebSocketClosed(value: string): WebSocketError {
+  return webSocketError("WebSocketClosed", value)
+}
+
+/** The value of a failure a host provider reported. */
+export function webSocketErrorFrom(
+  failure: WebSocketProviderFailure
+): WebSocketError {
+  return webSocketError(failure.tag, failure.message)
+}
 
 export type WebSocketConnectOptions = Readonly<{
   url: string
@@ -145,7 +189,7 @@ export function closeWasClean(close: WebSocketClose): boolean {
 }
 
 export function errorMessage(error: WebSocketError): string {
-  return error.message
+  return error.value
 }
 
 export function selectedProtocol(connection: WebSocketConnection): string {
@@ -249,8 +293,8 @@ export function closeServer(
 }
 
 export function webSocketFailure(
-  tag: WebSocketError["tag"],
+  tag: WebSocketErrorTag,
   message: string
 ): ServiceResult<WebSocketError, never> {
-  return serviceFailure(Object.freeze({ tag, message }))
+  return serviceFailure(webSocketError(tag, message))
 }

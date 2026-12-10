@@ -483,7 +483,7 @@
       "capabilityServices": [
         "std/websocket::WebSocketClient"
       ],
-      "interfaceFingerprint": "fnv1a64:9bc2609744c0725d",
+      "interfaceFingerprint": "fnv1a64:179dc8e114b9fcad",
       "implementation": "lowering-runtime",
       "route": "websocket-provider-project"
     },

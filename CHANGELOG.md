@@ -6,6 +6,16 @@
 
 - TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
 
+## [0.62.153] - 2026-12-11
+
+### Added
+
+- `std/websocket` now exports the constructors of `WebSocketError`, as spec 10.15 describes, on TS and native (#1660): `InvalidWebSocketUrl`, `WebSocketConnectionFailed`, `WebSocketProtocolMismatch`, `WebSocketSendFailed`, `WebSocketBufferOverflow` and `WebSocketClosed`. Each holds the message as a `String`. A program can `match` on a WebSocket failure to tell the cases apart, and can build one itself. `websocket.errorMessage` still returns the message.
+
+### Changed
+
+- In the TS runtime, a `WebSocketError` value now has the `{ tag, value }` shape of other standard data types. Its message is in `value` instead of `message`.
+
 ## [0.62.152] - 2026-12-11
 
 ### Fixed
