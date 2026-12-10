@@ -2465,6 +2465,18 @@
     },
     {
       "id": 39,
+      "spelling": "MutableSignal",
+      "canonical": "std/prelude::MutableSignal",
+      "namespace": "type",
+      "kind": "prelude",
+      "scope": 0,
+      "origin": {
+        "start": 0,
+        "end": 0
+      }
+    },
+    {
+      "id": 40,
       "spelling": "A",
       "namespace": "type",
       "kind": "type-parameter",
@@ -2475,7 +2487,19 @@
       }
     },
     {
-      "id": 40,
+      "id": 41,
+      "spelling": "Signal",
+      "canonical": "std/prelude::Signal",
+      "namespace": "type",
+      "kind": "prelude",
+      "scope": 0,
+      "origin": {
+        "start": 0,
+        "end": 0
+      }
+    },
+    {
+      "id": 42,
       "spelling": "value",
       "namespace": "value",
       "kind": "parameter",
@@ -2486,7 +2510,7 @@
       }
     },
     {
-      "id": 41,
+      "id": 43,
       "spelling": "A",
       "namespace": "type",
       "kind": "type-parameter",
@@ -2497,7 +2521,7 @@
       }
     },
     {
-      "id": 42,
+      "id": 44,
       "spelling": "value",
       "namespace": "value",
       "kind": "parameter",
@@ -2508,7 +2532,7 @@
       }
     },
     {
-      "id": 43,
+      "id": 45,
       "spelling": "A",
       "namespace": "type",
       "kind": "type-parameter",
@@ -2519,7 +2543,7 @@
       }
     },
     {
-      "id": 44,
+      "id": 46,
       "spelling": "B",
       "namespace": "type",
       "kind": "type-parameter",
@@ -2530,7 +2554,7 @@
       }
     },
     {
-      "id": 45,
+      "id": 47,
       "spelling": "transform",
       "namespace": "value",
       "kind": "parameter",
@@ -2541,7 +2565,7 @@
       }
     },
     {
-      "id": 46,
+      "id": 48,
       "spelling": "value",
       "namespace": "value",
       "kind": "parameter",
@@ -2552,7 +2576,7 @@
       }
     },
     {
-      "id": 47,
+      "id": 49,
       "spelling": "A",
       "namespace": "type",
       "kind": "type-parameter",
@@ -2563,7 +2587,7 @@
       }
     },
     {
-      "id": 48,
+      "id": 50,
       "spelling": "operation",
       "namespace": "value",
       "kind": "parameter",
@@ -2574,7 +2598,7 @@
       }
     },
     {
-      "id": 49,
+      "id": 51,
       "spelling": "value",
       "namespace": "value",
       "kind": "parameter",
@@ -2585,7 +2609,7 @@
       }
     },
     {
-      "id": 50,
+      "id": 52,
       "spelling": "value",
       "namespace": "value",
       "kind": "parameter",
@@ -2596,7 +2620,7 @@
       }
     },
     {
-      "id": 51,
+      "id": 53,
       "spelling": "state",
       "namespace": "value",
       "kind": "parameter",
@@ -2607,7 +2631,7 @@
       }
     },
     {
-      "id": 52,
+      "id": 54,
       "spelling": "Task",
       "canonical": "std/prelude::Task",
       "namespace": "type",
@@ -2619,7 +2643,7 @@
       }
     },
     {
-      "id": 53,
+      "id": 55,
       "spelling": "Unit",
       "canonical": "std/prelude::Unit",
       "namespace": "type",
@@ -2631,7 +2655,7 @@
       }
     },
     {
-      "id": 54,
+      "id": 56,
       "spelling": "value",
       "namespace": "value",
       "kind": "parameter",
@@ -2642,7 +2666,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 57,
       "spelling": "+",
       "canonical": "std/prelude::+",
       "namespace": "operator",
@@ -2654,7 +2678,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 58,
       "spelling": "state",
       "namespace": "value",
       "kind": "parameter",
@@ -2665,7 +2689,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 59,
       "spelling": "current",
       "namespace": "value",
       "kind": "parameter",
@@ -2676,7 +2700,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 60,
       "spelling": "state",
       "namespace": "value",
       "kind": "parameter",
@@ -2687,7 +2711,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 61,
       "spelling": "succeed",
       "canonical": "std/prelude::succeed",
       "namespace": "value",
@@ -2699,7 +2723,7 @@
       }
     },
     {
-      "id": 60,
+      "id": 62,
       "spelling": "ConsoleError",
       "canonical": "std/prelude::ConsoleError",
       "namespace": "type",
@@ -2711,7 +2735,7 @@
       }
     },
     {
-      "id": 61,
+      "id": 63,
       "spelling": "state",
       "namespace": "value",
       "kind": "pattern-binding",
@@ -2722,7 +2746,7 @@
       }
     },
     {
-      "id": 62,
+      "id": 64,
       "spelling": "rendered",
       "namespace": "value",
       "kind": "pattern-binding",
@@ -2733,7 +2757,7 @@
       }
     },
     {
-      "id": 63,
+      "id": 65,
       "spelling": "current",
       "namespace": "value",
       "kind": "pattern-binding",
@@ -2744,7 +2768,7 @@
       }
     },
     {
-      "id": 64,
+      "id": 66,
       "spelling": "values",
       "namespace": "value",
       "kind": "pattern-binding",
@@ -2755,7 +2779,7 @@
       }
     },
     {
-      "id": 65,
+      "id": 67,
       "spelling": "println",
       "canonical": "std/prelude::println",
       "namespace": "value",
@@ -2897,6 +2921,7 @@
     {
       "spelling": "MutableSignal",
       "namespace": "type",
+      "target": 39,
       "origin": {
         "start": 404,
         "end": 420
@@ -2914,6 +2939,7 @@
     {
       "spelling": "Signal",
       "namespace": "type",
+      "target": 41,
       "origin": {
         "start": 437,
         "end": 446
@@ -2922,7 +2948,7 @@
     {
       "spelling": "A",
       "namespace": "type",
-      "target": 39,
+      "target": 40,
       "origin": {
         "start": 444,
         "end": 445
@@ -2949,7 +2975,7 @@
     {
       "spelling": "value",
       "namespace": "value",
-      "target": 40,
+      "target": 42,
       "origin": {
         "start": 481,
         "end": 486
@@ -2958,7 +2984,7 @@
     {
       "spelling": "A",
       "namespace": "type",
-      "target": 41,
+      "target": 43,
       "origin": {
         "start": 506,
         "end": 507
@@ -2976,7 +3002,7 @@
     {
       "spelling": "A",
       "namespace": "type",
-      "target": 41,
+      "target": 43,
       "origin": {
         "start": 516,
         "end": 517
@@ -2985,7 +3011,7 @@
     {
       "spelling": "value",
       "namespace": "value",
-      "target": 42,
+      "target": 44,
       "origin": {
         "start": 531,
         "end": 536
@@ -2994,7 +3020,7 @@
     {
       "spelling": "value",
       "namespace": "value",
-      "target": 42,
+      "target": 44,
       "origin": {
         "start": 545,
         "end": 550
@@ -3012,7 +3038,7 @@
     {
       "spelling": "A",
       "namespace": "type",
-      "target": 43,
+      "target": 45,
       "origin": {
         "start": 587,
         "end": 588
@@ -3021,7 +3047,7 @@
     {
       "spelling": "B",
       "namespace": "type",
-      "target": 44,
+      "target": 46,
       "origin": {
         "start": 590,
         "end": 591
@@ -3030,7 +3056,7 @@
     {
       "spelling": "A",
       "namespace": "type",
-      "target": 43,
+      "target": 45,
       "origin": {
         "start": 603,
         "end": 604
@@ -3039,7 +3065,7 @@
     {
       "spelling": "B",
       "namespace": "type",
-      "target": 44,
+      "target": 46,
       "origin": {
         "start": 608,
         "end": 609
@@ -3048,7 +3074,7 @@
     {
       "spelling": "transform",
       "namespace": "value",
-      "target": 45,
+      "target": 47,
       "origin": {
         "start": 614,
         "end": 623
@@ -3057,7 +3083,7 @@
     {
       "spelling": "value",
       "namespace": "value",
-      "target": 46,
+      "target": 48,
       "origin": {
         "start": 624,
         "end": 629
@@ -3075,7 +3101,7 @@
     {
       "spelling": "A",
       "namespace": "type",
-      "target": 47,
+      "target": 49,
       "origin": {
         "start": 656,
         "end": 657
@@ -3111,7 +3137,7 @@
     {
       "spelling": "A",
       "namespace": "type",
-      "target": 47,
+      "target": 49,
       "origin": {
         "start": 701,
         "end": 702
@@ -3120,7 +3146,7 @@
     {
       "spelling": "operation",
       "namespace": "value",
-      "target": 48,
+      "target": 50,
       "origin": {
         "start": 706,
         "end": 715
@@ -3147,7 +3173,7 @@
     {
       "spelling": "value",
       "namespace": "value",
-      "target": 49,
+      "target": 51,
       "origin": {
         "start": 757,
         "end": 762
@@ -3192,7 +3218,7 @@
     {
       "spelling": "value",
       "namespace": "value",
-      "target": 50,
+      "target": 52,
       "origin": {
         "start": 818,
         "end": 823
@@ -3219,7 +3245,7 @@
     {
       "spelling": "Task",
       "namespace": "type",
-      "target": 52,
+      "target": 54,
       "origin": {
         "start": 858,
         "end": 868
@@ -3228,7 +3254,7 @@
     {
       "spelling": "Unit",
       "namespace": "type",
-      "target": 53,
+      "target": 55,
       "origin": {
         "start": 863,
         "end": 867
@@ -3254,7 +3280,7 @@
     {
       "spelling": "value",
       "namespace": "value",
-      "target": 54,
+      "target": 56,
       "origin": {
         "start": 904,
         "end": 909
@@ -3263,7 +3289,7 @@
     {
       "spelling": "+",
       "namespace": "operator",
-      "target": 55,
+      "target": 57,
       "origin": {
         "start": 910,
         "end": 911
@@ -3272,7 +3298,7 @@
     {
       "spelling": "state",
       "namespace": "value",
-      "target": 51,
+      "target": 53,
       "origin": {
         "start": 915,
         "end": 920
@@ -3316,7 +3342,7 @@
     {
       "spelling": "Task",
       "namespace": "type",
-      "target": 52,
+      "target": 54,
       "origin": {
         "start": 980,
         "end": 990
@@ -3325,7 +3351,7 @@
     {
       "spelling": "Unit",
       "namespace": "type",
-      "target": 53,
+      "target": 55,
       "origin": {
         "start": 985,
         "end": 989
@@ -3351,7 +3377,7 @@
     {
       "spelling": "state",
       "namespace": "value",
-      "target": 56,
+      "target": 58,
       "origin": {
         "start": 1033,
         "end": 1038
@@ -3360,7 +3386,7 @@
     {
       "spelling": "current",
       "namespace": "value",
-      "target": 57,
+      "target": 59,
       "origin": {
         "start": 1057,
         "end": 1064
@@ -3404,7 +3430,7 @@
     {
       "spelling": "Task",
       "namespace": "type",
-      "target": 52,
+      "target": 54,
       "origin": {
         "start": 1118,
         "end": 1128
@@ -3413,7 +3439,7 @@
     {
       "spelling": "Unit",
       "namespace": "type",
-      "target": 53,
+      "target": 55,
       "origin": {
         "start": 1123,
         "end": 1127
@@ -3439,7 +3465,7 @@
     {
       "spelling": "state",
       "namespace": "value",
-      "target": 58,
+      "target": 60,
       "origin": {
         "start": 1153,
         "end": 1158
@@ -3448,7 +3474,7 @@
     {
       "spelling": "state",
       "namespace": "value",
-      "target": 58,
+      "target": 60,
       "origin": {
         "start": 1160,
         "end": 1165
@@ -3457,7 +3483,7 @@
     {
       "spelling": "succeed",
       "namespace": "value",
-      "target": 59,
+      "target": 61,
       "origin": {
         "start": 1187,
         "end": 1194
@@ -3475,7 +3501,7 @@
     {
       "spelling": "Unit",
       "namespace": "type",
-      "target": 53,
+      "target": 55,
       "origin": {
         "start": 1221,
         "end": 1225
@@ -3484,7 +3510,7 @@
     {
       "spelling": "ConsoleError",
       "namespace": "type",
-      "target": 60,
+      "target": 62,
       "origin": {
         "start": 1245,
         "end": 1257
@@ -3510,7 +3536,7 @@
     {
       "spelling": "state",
       "namespace": "value",
-      "target": 61,
+      "target": 63,
       "origin": {
         "start": 1310,
         "end": 1315
@@ -3528,7 +3554,7 @@
     {
       "spelling": "state",
       "namespace": "value",
-      "target": 61,
+      "target": 63,
       "origin": {
         "start": 1343,
         "end": 1348
@@ -3537,7 +3563,7 @@
     {
       "spelling": "state",
       "namespace": "value",
-      "target": 61,
+      "target": 63,
       "origin": {
         "start": 1365,
         "end": 1370
@@ -3573,7 +3599,7 @@
     {
       "spelling": "current",
       "namespace": "value",
-      "target": 63,
+      "target": 65,
       "origin": {
         "start": 1408,
         "end": 1415
@@ -3582,7 +3608,7 @@
     {
       "spelling": "println",
       "namespace": "value",
-      "target": 65,
+      "target": 67,
       "origin": {
         "start": 1420,
         "end": 1427
@@ -3591,7 +3617,7 @@
     {
       "spelling": "values",
       "namespace": "value",
-      "target": 64,
+      "target": 66,
       "origin": {
         "start": 1442,
         "end": 1448
@@ -3600,7 +3626,7 @@
     {
       "spelling": "current",
       "namespace": "value",
-      "target": 63,
+      "target": 65,
       "origin": {
         "start": 1466,
         "end": 1473
@@ -3608,22 +3634,6 @@
     }
   ],
   "issues": [
-    {
-      "code": "SES-N0001",
-      "messageKey": "name.unresolved",
-      "primary": {
-        "start": 404,
-        "end": 420
-      }
-    },
-    {
-      "code": "SES-N0001",
-      "messageKey": "name.unresolved",
-      "primary": {
-        "start": 437,
-        "end": 446
-      }
-    },
     {
       "code": "SES-N0001",
       "messageKey": "name.unresolved",

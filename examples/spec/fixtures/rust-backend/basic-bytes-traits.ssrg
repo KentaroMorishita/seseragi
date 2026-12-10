@@ -1,0 +1,44 @@
+import * as bytes from "std/bytes"
+import * as maps from "std/map"
+import * as sets from "std/set"
+
+fn ints values: Array<Int> -> bytes.Bytes = match bytes.fromInts values {
+  Right result -> result
+  Left _ -> bytes.empty ()
+}
+
+fn one value: Int -> bytes.Byte = match bytes.byte value {
+  Right result -> result
+  Left _ -> one 0
+}
+
+fn order<A> left: A -> right: A -> String where Ord<A> = match compare left right {
+  Less -> "less"
+  Equal -> "equal"
+  Greater -> "greater"
+}
+
+fn same<A> left: A -> right: A -> Bool where Eq<A> = left == right
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ show (bytes.empty () == bytes.empty ())
+  println $ show (ints [1, 2] == ints [1, 2])
+  println $ show (ints [1, 2] != ints [1, 3])
+  println $ show (ints [1, 2] < ints [1, 2, 0])
+  println $ show (ints [200] > ints [100, 255])
+  println $ show (ints [0, 255] <= ints [0, 255])
+  println (order (ints [1]) (ints [2]))
+  println (order (ints [255]) (ints [1, 0]))
+  println (order (bytes.empty ()) (bytes.empty ()))
+  println $ show (same (ints [7, 8]) (ints [7, 8]))
+  println $ show (one 255 > one 1)
+  println $ show (one 7 == one 7)
+  println (order (one 128) (one 127))
+  println $ show (sets.size (sets.fromIterable [ints [1], ints [1], ints [2]]))
+  println $ show (sets.size (sets.fromIterable [one 1, one 1, one 2]))
+  let counts = maps.insert (ints [1, 2]) 3 (maps.empty ())
+  println $ show (maps.get (ints [1, 2]) counts)
+  println $ show (hash (ints [1, 2, 3]))
+  println $ show (hash (bytes.empty ()))
+  println $ show (hash (one 200))
+}

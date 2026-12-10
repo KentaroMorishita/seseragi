@@ -1,0 +1,21 @@
+fn add x: Int -> y: Int -> Int = x + y
+fn sub x: Int -> y: Int -> Int = x - y
+fn label n: Int -> suffix: String -> String = `${show n}${suffix}`
+fn twice<A> f: (A -> A) -> A -> A = compose f f
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ show (identity 3)
+  println $ show (const 1 "ignored")
+  println $ show (compose (\x -> x * 2) (\x -> x + 1) 5)
+  println $ show (flip sub 1 10)
+  println (flip label "!" 7)
+  println $ show (map identity [1, 2])
+  println $ show (twice (\x -> x + 3) 1)
+  let inc = compose (add 1) identity
+  println $ show (inc 4)
+  let zero: Int -> Int = const 0
+  println $ show (map zero [1, 2])
+  println $ show (identity add 2 3)
+  println $ show ((flip const) 1 2)
+  println $ show (3 |> identity)
+}
