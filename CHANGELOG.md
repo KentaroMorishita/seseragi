@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.146] - 2026-12-10
+
+### Fixed
+
+- A type written with the wrong number of type arguments is now rejected with `SES-T0601` and the headline `Type was used with the wrong number of type arguments`, as spec 2.10 requires (#1672). This covers types written without their arguments (`Array`, `Maybe`, a user-defined `Tree`), with too few (`Either<Int>`, `Pair<Int>`) and with too many (`Array<Int, Int>`). Before, only type aliases were checked, so these annotations compiled and later surfaced as unrelated type mismatches such as `requires Array, received Array<Int>`. A partly applied constructor such as `Maybe` or `Either<String, _>` is still accepted where a type constructor is expected: an argument for an `F<_>` parameter or a constraint argument such as `Functor<F>`.
+- Spec 12 describes `SES-T0601` as a wrong number of type arguments for any type, not only for a type alias.
+
 ## [0.62.145] - 2026-12-10
 
 ### Added
