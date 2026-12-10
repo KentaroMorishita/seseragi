@@ -47,7 +47,7 @@ describe("portable WebSocket providers", () => {
         execution.context
       )
       expect(started.kind).toBe("success")
-      if (started.kind === "failure") throw new Error(started.error.message)
+      if (started.kind === "failure") throw new Error(started.error.value)
 
       try {
         const connected = await client.connect(
@@ -60,7 +60,7 @@ describe("portable WebSocket providers", () => {
         )
         expect(connected.kind).toBe("success")
         if (connected.kind === "failure") {
-          throw new Error(connected.error.message)
+          throw new Error(connected.error.value)
         }
         const connection = connected.value
         expect(connection.protocol).toBe("seseragi.v1")
@@ -158,7 +158,7 @@ describe("portable WebSocket providers", () => {
       },
       serverExecution.context
     )
-    if (started.kind === "failure") throw new Error(started.error.message)
+    if (started.kind === "failure") throw new Error(started.error.value)
 
     try {
       const connected = await client.connect(
@@ -170,7 +170,7 @@ describe("portable WebSocket providers", () => {
         clientExecution.context
       )
       if (connected.kind === "failure") {
-        throw new Error(connected.error.message)
+        throw new Error(connected.error.value)
       }
       await clientExecution.cancel()
       const event = await remoteClose
@@ -203,7 +203,7 @@ describe("portable WebSocket providers", () => {
       },
       execution.context
     )
-    if (connected.kind === "failure") throw new Error(connected.error.message)
+    if (connected.kind === "failure") throw new Error(connected.error.value)
 
     try {
       const sends = Array.from({ length: 16 }, (_, index) =>
@@ -221,7 +221,7 @@ describe("portable WebSocket providers", () => {
         kind: "failure",
         error: {
           tag: "WebSocketSendFailed",
-          message: "WebSocket send backpressure queue exceeded 16 messages",
+          value: "WebSocket send backpressure queue exceeded 16 messages",
         },
       })
 
@@ -245,7 +245,7 @@ describe("WebSocket receive failures", () => {
       (socket: ScriptedWebSocket) => socket.emit("error"),
       {
         tag: "WebSocketConnectionFailed",
-        message: "WebSocket transport failed",
+        value: "WebSocket transport failed",
       },
     ],
     [
@@ -257,7 +257,7 @@ describe("WebSocket receive failures", () => {
       },
       {
         tag: "WebSocketBufferOverflow",
-        message: "WebSocket receive buffer exceeded 4 messages",
+        value: "WebSocket receive buffer exceeded 4 messages",
       },
     ],
   ] as const) {
@@ -278,7 +278,7 @@ describe("WebSocket receive failures", () => {
         execution.context
       )
       if (connected.kind === "failure") {
-        throw new Error(connected.error.message)
+        throw new Error(connected.error.value)
       }
       try {
         fail(ScriptedWebSocket.latest)
@@ -314,7 +314,7 @@ describe("WebSocket host sockets with a WHATWG close", () => {
 
   test("closes an overflowing connection without a code close refuses", async () => {
     const { execution, connected } = await connect()
-    if (connected.kind === "failure") throw new Error(connected.error.message)
+    if (connected.kind === "failure") throw new Error(connected.error.value)
     try {
       for (let index = 0; index < 5; index += 1) {
         StrictWebSocket.latest.emit("message", { data: `m${index}` })
@@ -331,7 +331,7 @@ describe("WebSocket host sockets with a WHATWG close", () => {
         kind: "failure",
         error: {
           tag: "WebSocketBufferOverflow",
-          message: "WebSocket receive buffer exceeded 4 messages",
+          value: "WebSocket receive buffer exceeded 4 messages",
         },
       })
     } finally {
@@ -504,7 +504,7 @@ async function echoThree(connection: WebSocketConnection): Promise<void> {
         event as WebSocketMessage,
         execution.context
       )
-      if (sent.kind === "failure") throw new Error(sent.error.message)
+      if (sent.kind === "failure") throw new Error(sent.error.value)
     }
     await connection.close(4000, "done", execution.context)
   } finally {
