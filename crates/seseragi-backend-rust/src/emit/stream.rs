@@ -24,8 +24,13 @@ fn arity(name: &str) -> Option<usize> {
         | "std/stream::bufferFailing"
         | "std/stream::debounce"
         | "std/stream::throttleFirst"
+        | "std/stream::fromSignalLatest"
+        | "std/stream::runIntoSignal"
         | "std/stream::runForEach" => 2,
-        "std/stream::runFold" | "std/stream::bufferDropping" => 3,
+        "std/stream::runFold" | "std/stream::bufferDropping" | "std/stream::fromSignalBuffered" => {
+            3
+        }
+        "std/stream::fromSignalDropping" => 4,
         _ => return None,
     })
 }
@@ -72,10 +77,25 @@ impl Backend<'_> {
         } else {
             None
         };
+        let signal_source = matches!(
+            name,
+            "std/stream::fromSignalBuffered"
+                | "std/stream::fromSignalDropping"
+                | "std/stream::fromSignalLatest"
+        );
         let supplied = arguments
             .iter()
-            .map(|a| {
+            .enumerate()
+            .map(|(index, a)| {
                 local::method_argument_type(a)
+                    // A MutableSignal is read as the Signal it also is.
+                    .map(|ty| {
+                        if signal_source && index + 1 == arity(name).unwrap() {
+                            super::signal::readable_signal(&ty)
+                        } else {
+                            ty
+                        }
+                    })
                     .ok_or_else(|| "Rust backend: missing Stream argument type".into())
             })
             .collect::<Result<Vec<_>>>()?;
@@ -99,6 +119,20 @@ impl Backend<'_> {
         let effect = |a| named("std/prelude::Effect", vec![r.clone(), e.clone(), a]);
         let array = |a| named("std/prelude::Array", vec![a]);
         let maybe = |a| named("std/prelude::Maybe", vec![a]);
+        // A Signal's stream needs nothing and never fails.
+        let signal_stream = |a| {
+            named(
+                "std/stream::Stream",
+                vec![
+                    CoreType::Record {
+                        closed: true,
+                        fields: Vec::new(),
+                    },
+                    named("std/prelude::Never", vec![]),
+                    a,
+                ],
+            )
+        };
         let (parameters, result) = match name {
             "std/stream::bufferCapacity" => (
                 vec![named("std/prelude::Int", vec![])],
@@ -156,6 +190,37 @@ impl Backend<'_> {
                         a.clone(),
                     ],
                 ),
+            ),
+            "std/stream::fromSignalBuffered" => (
+                vec![
+                    named("std/stream::SignalStart", vec![]),
+                    named("std/stream::BufferCapacity", vec![]),
+                    named("std/signal::Signal", vec![a.clone()]),
+                ],
+                signal_stream(a.clone()),
+            ),
+            "std/stream::fromSignalDropping" => (
+                vec![
+                    named("std/stream::SignalStart", vec![]),
+                    named("std/stream::DropStrategy", vec![]),
+                    named("std/stream::BufferCapacity", vec![]),
+                    named("std/signal::Signal", vec![a.clone()]),
+                ],
+                signal_stream(a.clone()),
+            ),
+            "std/stream::fromSignalLatest" => (
+                vec![
+                    named("std/stream::SignalStart", vec![]),
+                    named("std/signal::Signal", vec![a.clone()]),
+                ],
+                signal_stream(a.clone()),
+            ),
+            "std/stream::runIntoSignal" => (
+                vec![
+                    named("std/signal::MutableSignal", vec![a.clone()]),
+                    stream(a.clone()),
+                ],
+                effect(named("std/prelude::Unit", vec![])),
             ),
             "std/stream::singleton" => (vec![a.clone()], stream(a.clone())),
             "std/stream::fromArray" => (vec![array(a.clone())], stream(a.clone())),

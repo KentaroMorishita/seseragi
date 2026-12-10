@@ -620,7 +620,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:3b6fb2e62c3017e0",
+      "interfaceFingerprint": "fnv1a64:fbbafc1756091350",
       "implementation": "lowering-runtime",
       "route": "effect-temporal-project"
     },
@@ -876,7 +876,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:15becbc072e5b585",
+      "interfaceFingerprint": "fnv1a64:aeae4fa25ef9f1a7",
       "implementation": "lowering-runtime",
       "route": "stream-core-project"
     },

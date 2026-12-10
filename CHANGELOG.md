@@ -7,6 +7,23 @@
 - A `do` statement whose value nothing uses, and whose type nothing fixes, now compiles for native (#1678). This covers `_ <- Nothing`, `x <- Nothing` with `x` unused, an expression statement `Nothing`, `_ <- []`, `_ <- Left "stop"`, and the same inside a transformer, as in `_ <- maybeT.fromMaybe Nothing`. Native used to stop with `SES-RUST-0001` (`unproven ... kinds` or `unproven local callable type`). Both targets now short-circuit the same way.
 - In the TypeScript output, the parameter that receives such a bound value no longer has the constructor's own type parameter as its type, such as the `A` of `Maybe<A>`, which names no type there. It has `unknown`, as the element of `[]` does.
 - A local `let` whose value is generic but not a function, as in `let none = Nothing` inside a block, now runs on TS (#1678). The generated TypeScript wrote a type parameter in front of a non-function type and failed to parse (`Seseragi Defect: undefined`). Native already ran it.
+## [0.62.150] - 2026-12-11
+
+### Added
+
+- `std/stream` now converts between Signals and Streams, as spec 10.12 describes, on TS and native (#1660). These names used to fail with `SES-N0104` (Module export unresolved).
+  - `SignalStart` chooses where the stream starts: `EmitCurrent` starts with the current value, `ChangesOnly` with the next change. It has `Eq` and `Show`.
+  - `fromSignalBuffered start capacity signal` keeps every value. When the buffer is full, the transaction that changed the Signal waits until the consumer pulls.
+  - `fromSignalDropping start strategy capacity signal` drops the oldest waiting value or the new one when the buffer is full, as `bufferDropping` does.
+  - `fromSignalLatest start signal` keeps only the newest value that the consumer has not pulled yet.
+  - `runIntoSignal target stream` sets each value on the `MutableSignal` in a transaction of its own and returns when the stream ends. If the stream fails, the target keeps the last value set.
+  - Each stream subscribes when it opens and unsubscribes when it closes. A `MutableSignal` can be passed where a `Signal` is expected.
+  - When a terminal such as `runForEach` or `runCollect` fails or is cancelled, it closes the stream before waiting for the Fibers it started, so a transaction waiting for a full buffer ends too.
+- `std/effect` now exports `forEach`, the same function as the prelude's, as spec 10.11 lists.
+
+### Fixed
+
+- A Signal subscription made while a transaction is still notifying other observers no longer receives that transaction's change later, on TS and native. The value it started from already includes the change, so the observer used to see it twice.
 
 ## [0.62.149] - 2026-12-10
 

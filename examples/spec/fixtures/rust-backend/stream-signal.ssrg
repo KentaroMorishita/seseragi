@@ -1,0 +1,175 @@
+import * as effects from "std/effect"
+import * as signals from "std/signal"
+import * as refs from "std/ref"
+import * as arrays from "std/array"
+import * as streams from "std/stream"
+import { MutableSignal } from "std/signal"
+import { Ref } from "std/ref"
+import { forEach } from "std/effect"
+import {
+  DropStrategy,
+  DropOldest,
+  DropLatest,
+  SignalStart,
+  EmitCurrent,
+  ChangesOnly
+} from "std/stream"
+
+effect fn ignore _error: ConsoleError -> Unit with Console = effects.succeed ()
+effect fn say message: String -> Unit with Console =
+  println message
+  |> effects.recover ignore
+
+fn capacity value: Int -> streams.BufferCapacity = match streams.bufferCapacity value {
+  Right capacity -> capacity
+  Left _ -> capacity 1
+}
+
+// The first value is the snapshot. Setting 1, 2 and 3 while the consumer
+// holds it shows what each buffer keeps.
+effect fn burst source: MutableSignal<Int> -> log: Ref<Array<Int>> -> value: Int
+  -> Unit =
+  do {
+    refs.update (arrays.append [value]) log
+    if value == 0 then
+      forEach (\next: Int -> signals.set next source) [
+        1,
+        2,
+        3
+      ]
+    else
+      effects.succeed ()
+  }
+
+effect fn collect label: String
+  -> make: (MutableSignal<Int> -> streams.Stream<{}, Never, Int>) -> count: Int -> Unit
+with Console =
+  do {
+    source <- signals.make 0
+    let empty: Array<Int> = []
+    log <- refs.make empty
+    streams.runForEach (burst source log) (streams.take count (make source))
+    values <- refs.get log
+    say `${label}: ${show values}`
+  }
+
+effect fn setLater source: MutableSignal<Int> -> Unit = do {
+  effects.yieldNow ()
+  forEach (\next: Int -> signals.set next source) [1, 2, 3, 4]
+}
+
+// The observer waits while the buffer is full, so nothing is lost.
+effect fn lossless -> Unit with Console = do {
+  source <- signals.make 0
+  let started = streams.fromEffect (effects.fork (setLater source))
+  let values = streams.flatMap (
+    \_: effects.Fiber<Never,
+    Unit> -> streams.fromSignalBuffered EmitCurrent (capacity 1) source
+  ) started
+  collected <- streams.runCollect (streams.take 5 values)
+  say `buffered: ${show collected}`
+}
+
+effect fn setOnce source: MutableSignal<Int> -> Unit = do {
+  effects.yieldNow ()
+  signals.set 5 source
+}
+
+// ChangesOnly skips the snapshot and waits for the next transaction.
+effect fn changes -> Unit with Console = do {
+  source <- signals.make 0
+  let started = streams.fromEffect (effects.fork (setOnce source))
+  let values =
+    streams.flatMap (\_: effects.Fiber<Never, Unit> -> streams.fromSignalLatest ChangesOnly source) started
+  collected <- streams.runCollect (streams.take 1 values)
+  say `changes only: ${show collected}`
+}
+
+effect fn record log: Ref<Array<Int>> -> value: Int -> Unit =
+  refs.update (arrays.append [value]) log
+
+effect fn boom -> Int fails String = effects.fail "boom"
+
+// `concat next source` runs `source` first: 7, then the failure.
+fn failing -> streams.Stream<{}, String, Int> =
+  streams.concat (streams.fromEffect (boom ())) (streams.fromArray [7])
+
+effect fn into -> Unit with Console = do {
+  target <- signals.make 0
+  let empty: Array<Int> = []
+  log <- refs.make empty
+  subscription <- signals.subscribe (record log) target
+  streams.runIntoSignal target (streams.fromArray [1, 2, 3])
+  seen <- refs.get log
+  say `runIntoSignal: ${show seen}`
+  result <- effects.attempt (streams.runIntoSignal target (failing ()))
+  kept <- signals.read target
+  match result {
+    Left error -> say `failed ${error}, kept ${show kept}`
+    Right _ -> say "unexpected success"
+  }
+  signals.unsubscribe subscription
+}
+
+effect fn setTwo source: MutableSignal<Int> -> Unit =
+  forEach (\next: Int -> signals.set next source) [
+    1,
+    2
+  ]
+
+// The setter fills the buffer with 1 and waits to add 2. When the consumer
+// fails, the stream closes, so the waiting transaction ends too.
+effect fn stopAt source: MutableSignal<Int> -> value: Int -> Unit fails String = do {
+  setter <- effects.fork (setTwo source)
+  effects.yieldNow ()
+  effects.yieldNow ()
+  effects.fail `stop at ${value}`
+}
+
+effect fn failingConsumer -> Unit with Console = do {
+  source <- signals.make 0
+  let values: streams.Stream<{}, String, Int> =
+    streams.fromSignalBuffered EmitCurrent (capacity 1) source
+  result <- effects.attempt (streams.runForEach (stopAt source) values)
+  kept <- signals.read source
+  match result {
+    Left error -> say `${error}, signal ${show kept}`
+    Right _ -> say "unexpected success"
+  }
+}
+
+// The same failure inside a pull closes the stream as well.
+effect fn failingPull -> Unit with Console = do {
+  source <- signals.make 0
+  let values: streams.Stream<{}, String, Int> =
+    streams.fromSignalBuffered EmitCurrent (capacity 1) source
+  let stopped =
+    streams.flatMap (\value: Int -> streams.fromEffect (stopAt source value)) values
+  result <- effects.attempt (streams.runCollect stopped)
+  kept <- signals.read source
+  match result {
+    Left error -> say `pull: ${error}, signal ${show kept}`
+    Right _ -> say "unexpected success"
+  }
+}
+
+pub effect fn main = do {
+  collect "latest" (\source: MutableSignal<Int> -> streams.fromSignalLatest EmitCurrent source) 2
+  collect "drop oldest" (
+    \source: MutableSignal<Int> -> streams.fromSignalDropping EmitCurrent DropOldest
+      (capacity 2) source
+  ) 3
+  collect "drop latest" (
+    \source: MutableSignal<Int> -> streams.fromSignalDropping EmitCurrent DropLatest
+      (capacity 2) source
+  ) 3
+  lossless ()
+  changes ()
+  into ()
+  failingConsumer ()
+  failingPull ()
+  say (show EmitCurrent)
+  say (show ChangesOnly)
+  say (show (EmitCurrent == EmitCurrent))
+  say (show (EmitCurrent == ChangesOnly))
+}

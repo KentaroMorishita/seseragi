@@ -54,6 +54,26 @@ pub(super) fn effect_interface() -> ModuleInterface {
             ],
             source(named("Unit")),
         ),
+        // The prelude's `forEach`, also exported here as spec 10.11 lists it.
+        {
+            let mut export = function_export(
+                module,
+                "forEach",
+                ["C", "R", "E", "A"],
+                vec![InterfaceConstraint {
+                    name: "Iterable".to_owned(),
+                    trait_identity: Some("std/prelude::Iterable".to_owned()),
+                    arguments: vec![named("C"), named("A")],
+                }],
+                vec![
+                    function_type(vec![named("A")], source(named("Unit"))),
+                    named("C"),
+                ],
+                source(named("Unit")),
+            );
+            export.symbol = "std/prelude::forEach".to_owned();
+            export
+        },
         type_export(module, "Fiber", 2, "opaque-type"),
         opaque_adt_type_export(module, "FiberExit", ["E", "A"]),
         constructor_export(
