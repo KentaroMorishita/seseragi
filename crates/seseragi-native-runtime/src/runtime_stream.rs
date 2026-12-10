@@ -392,10 +392,7 @@ fn stream_terminal_loop(mode: i64, cursor: V, state: V, step: V) -> V {
                     // buffer.
                     2 => {
                         return V::bind(
-                            branch_on_error(
-                                captures[3].apply(value),
-                                stream_close(&captures[1]),
-                            ),
+                            branch_on_error(captures[3].apply(value), stream_close(&captures[1])),
                             resume,
                         )
                     }
