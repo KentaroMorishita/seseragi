@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.144] - 2026-12-10
+
+### Fixed
+
+- A module that declares or imports its own type named `Never` can now bind an Effect that cannot fail, on TS and native (#1670). Before, the `Never` failure of a std operation such as `effects.succeed 1`, of an `effect fn` without `fails`, and of an open failure `E` that a generic call defaults to `Never` was read as the module's own `Never` type. Binding such an Effect next to `println` then stopped with `SES-E0001` "Effect compact failure conflict" (`operation can fail with Never`). The module's own `Never` stays an ordinary failure type.
+
 ## [0.62.143] - 2026-12-10
 
 ### Changed
