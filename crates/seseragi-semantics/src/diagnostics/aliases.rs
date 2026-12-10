@@ -14,6 +14,7 @@ pub(super) fn collect_alias_diagnostics(
 ) {
     collect_arity_diagnostics(resolved, diagnostics);
     argument_kinds::collect_nominal_argument_kind_diagnostics(resolved, diagnostics);
+    argument_kinds::collect_type_arity_diagnostics(resolved, diagnostics);
     collect_cycle_diagnostics(resolved, diagnostics);
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
@@ -575,6 +576,11 @@ trait TypeAnnotationVisitor {
         _origin: ByteSpan,
     ) {
     }
+
+    /// A position that names a type constructor rather than a value type:
+    /// a constraint argument, an impl target or a struct literal's explicit
+    /// type argument. `walk_type` visits the same node afterwards.
+    fn visit_constructor_position(&mut self, _type_ref: &TypeRef) {}
 }
 
 impl<F: FnMut(&TypeRef)> TypeAnnotationVisitor for F {
@@ -617,7 +623,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                     .for_each(|type_ref| walk_type(type_ref, visit));
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
             }
@@ -639,7 +645,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                 walk_type(return_type, visit);
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
             }
@@ -670,7 +676,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
             } => {
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
                 for method in methods {
@@ -681,7 +687,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                     walk_type(&method.return_type, visit);
                     for constraint in &method.constraints {
                         for argument in &constraint.arguments {
-                            walk_type(argument, visit);
+                            walk_constructor_position(argument, visit);
                         }
                     }
                 }
@@ -692,10 +698,10 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                 members,
                 ..
             } => {
-                walk_type(target, visit);
+                walk_constructor_position(target, visit);
                 for constraint in constraints {
                     for argument in &constraint.arguments {
-                        walk_type(argument, visit);
+                        walk_constructor_position(argument, visit);
                     }
                 }
                 for member in members {
@@ -708,7 +714,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                             walk_type(&method.return_type, visit);
                             for constraint in &method.constraints {
                                 for argument in &constraint.arguments {
-                                    walk_type(argument, visit);
+                                    walk_constructor_position(argument, visit);
                                 }
                             }
                         }
@@ -836,7 +842,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
         } => {
             if let Some(type_arguments) = type_arguments {
                 for type_argument in type_arguments {
-                    walk_type(type_argument, visit);
+                    walk_constructor_position(type_argument, visit);
                 }
             }
             for item in items {
@@ -915,7 +921,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         walk_type(return_type, visit);
                         for constraint in constraints {
                             for argument in &constraint.arguments {
-                                walk_type(argument, visit);
+                                walk_constructor_position(argument, visit);
                             }
                         }
                         walk_expression_types(value, visit);
@@ -953,6 +959,11 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
         | SurfaceExpr::Name { .. }
         | SurfaceExpr::Error { .. } => {}
     }
+}
+
+fn walk_constructor_position(type_ref: &TypeRef, visit: &mut impl TypeAnnotationVisitor) {
+    visit.visit_constructor_position(type_ref);
+    walk_type(type_ref, visit);
 }
 
 fn walk_type(type_ref: &TypeRef, visit: &mut impl TypeAnnotationVisitor) {

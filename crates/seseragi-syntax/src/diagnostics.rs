@@ -230,6 +230,9 @@ impl Diagnostic {
                 "Type alias was used with the wrong number of arguments".to_owned()
             }
             "alias.kind-mismatch" => "Type alias argument has the wrong kind".to_owned(),
+            "type.arity-mismatch" => {
+                "Type was used with the wrong number of type arguments".to_owned()
+            }
             "type.argument-kind-mismatch" => "Type argument has the wrong kind".to_owned(),
             "alias.cycle" => "Type alias expands recursively into itself".to_owned(),
             "alias.private-type-exposure" => "Public type alias exposes a private type".to_owned(),
@@ -363,6 +366,9 @@ impl Diagnostic {
             }
             "type.argument-kind-mismatch" => {
                 "Pass a type or type constructor with the kind required by the declared parameter."
+            }
+            "type.arity-mismatch" => {
+                "Give every type argument the declaration requires; only a type constructor parameter accepts a partly applied type."
             }
             "alias.cycle" => {
                 "Break the expansion cycle, or use an ADT, struct, or newtype for recursive data."
