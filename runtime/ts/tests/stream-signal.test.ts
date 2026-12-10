@@ -85,3 +85,13 @@ test("runIntoSignal sets each value in its own transaction", async () => {
   )
   expect(seen).toEqual([0, 1, 2, 3])
 })
+
+test("a change committed while the stream opens is not lost", async () => {
+  const source = await make(0)({})
+  const opening = open(streams.fromSignalLatest(streams.EmitCurrent, source))
+  const setting = Promise.resolve(set(1, source)({}))
+  const cursor = await opening
+  await setting
+  expect(await cursor.next()).toEqual({ done: false, value: 1 })
+  await cursor.close()
+})

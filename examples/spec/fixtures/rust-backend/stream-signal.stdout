@@ -5,6 +5,7 @@ buffered: [0, 1, 2, 3, 4]
 changes only: [5]
 runIntoSignal: [0, 1, 2, 3]
 failed boom, kept 7
+stop at 0, signal 2
 EmitCurrent
 ChangesOnly
 True

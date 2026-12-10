@@ -22,9 +22,9 @@ import {
 import type { Iterator as SeseragiIterator } from "./iterator"
 import {
   type MutableSignal,
+  observeChanges,
   type Signal,
   set as setSignal,
-  subscribe,
   unsubscribe,
 } from "./signal"
 import { type Either, Left, type Maybe, Right } from "./sum"
@@ -54,8 +54,12 @@ export type StreamCursor<Value> = Readonly<{
   close: () => Promise<void>
 }>
 
+// The brand keeps the environment invariant. The failure is covariant, as
+// in Effect, so a Stream that never fails fits where a failure is allowed.
 export type Stream<Environment, Failure, Value> = Readonly<{
-  readonly [streamBrand]: (failure: Failure) => Environment
+  readonly [streamBrand]: (
+    environment: Environment
+  ) => readonly [Environment, Failure]
   readonly open: (
     environment: Environment,
     context: EffectContext
@@ -609,8 +613,9 @@ export function fromSignalLatest<Value>(
 }
 
 /*
- * Opening the stream subscribes to the Signal, which reads its current
- * value and registers the observer in one step. The observer runs once per
+ * Opening the stream reads the Signal's current value and registers the
+ * observer in one synchronous step, so no transaction can commit in
+ * between and be lost. The observer runs once per
  * transaction that changes the Signal and puts the value in the buffer.
  * Closing the stream unsubscribes and lets a waiting observer go on.
  */
@@ -623,17 +628,11 @@ function fromSignalWith<Value>(
   return makeStream(async (environment, context) => {
     const values: Value[] = []
     let closed = false
-    // The first observation is the snapshot `subscribe` reads.
-    let skipCurrent = start.tag === "ChangesOnly"
     let arrived = deferredSignal()
     let space = deferredSignal()
     const observer =
       (value: Value): Effect<unknown, never, Unit> =>
       async () => {
-        if (skipCurrent) {
-          skipCurrent = false
-          return unit
-        }
         while (!closed && values.length >= capacity) {
           if (overflow === "drop-latest") return unit
           if (overflow === "drop-oldest") {
@@ -647,7 +646,14 @@ function fromSignalWith<Value>(
         arrived.resolve()
         return unit
       }
-    const subscription = await subscribe(observer, signal)(environment, context)
+    const { current, subscription } = observeChanges(
+      observer,
+      signal,
+      environment,
+      context
+    )
+    // The buffer holds at least one value, so the snapshot always fits.
+    if (start.tag === "EmitCurrent") values.push(current)
     const close = async (): Promise<void> => {
       closed = true
       space.resolve()

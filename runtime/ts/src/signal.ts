@@ -593,24 +593,50 @@ export function subscribe<Environment, Value>(
   return async (environment: Environment, context?: EffectContext) => {
     const activeContext = context ?? createEffectExecution().context
     await observer(source.current())(environment, activeContext)
-    const state = signalState(source)
-    if (state.subscribers.size === 0) {
-      publishedRevisions.set(state, state.revision())
-    }
-    const subscriber: Subscriber = {
-      active: true,
-      environment,
-      context: activeContext,
-      observer: observer as (value: unknown) => Effect<unknown, never, Unit>,
-      source: state,
-    }
-    state.subscribers.add(subscriber)
-    subscribedSignals.add(state)
-    return Object.freeze({
-      [subscriptionBrand]: true as const,
-      [cancelSubscriptionBrand]: () => cancelSubscriber(subscriber),
-    })
+    return register(observer, source, environment, activeContext)
   }
+}
+
+/*
+ * Reads the current value and registers `observer` for later changes in one
+ * synchronous step, so no transaction can commit in between. Unlike
+ * `subscribe`, the observer does not receive the current value. The streams
+ * built from a Signal use this.
+ */
+export function observeChanges<Value>(
+  observer: (value: Value) => Effect<unknown, never, Unit>,
+  source: Signal<Value>,
+  environment: unknown,
+  context: EffectContext
+): { readonly current: Value; readonly subscription: Subscription } {
+  const current = source.current()
+  const subscription = register(observer, source, environment, context)
+  return { current, subscription }
+}
+
+function register<Environment, Value>(
+  observer: (value: Value) => Effect<Environment, never, Unit>,
+  source: Signal<Value>,
+  environment: Environment,
+  context: EffectContext
+): Subscription {
+  const state = signalState(source)
+  if (state.subscribers.size === 0) {
+    publishedRevisions.set(state, state.revision())
+  }
+  const subscriber: Subscriber = {
+    active: true,
+    environment,
+    context,
+    observer: observer as (value: unknown) => Effect<unknown, never, Unit>,
+    source: state,
+  }
+  state.subscribers.add(subscriber)
+  subscribedSignals.add(state)
+  return Object.freeze({
+    [subscriptionBrand]: true as const,
+    [cancelSubscriptionBrand]: () => cancelSubscriber(subscriber),
+  })
 }
 
 export function unsubscribe(

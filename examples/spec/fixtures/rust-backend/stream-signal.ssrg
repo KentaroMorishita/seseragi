@@ -111,6 +111,33 @@ effect fn into -> Unit with Console = do {
   signals.unsubscribe subscription
 }
 
+effect fn setTwo source: MutableSignal<Int> -> Unit =
+  forEach (\next: Int -> signals.set next source) [
+    1,
+    2
+  ]
+
+// The setter fills the buffer with 1 and waits to add 2. When the consumer
+// fails, the stream closes, so the waiting transaction ends too.
+effect fn stopAt source: MutableSignal<Int> -> value: Int -> Unit fails String = do {
+  setter <- effects.fork (setTwo source)
+  effects.yieldNow ()
+  effects.yieldNow ()
+  effects.fail `stop at ${value}`
+}
+
+effect fn failingConsumer -> Unit with Console = do {
+  source <- signals.make 0
+  let values: streams.Stream<{}, String, Int> =
+    streams.fromSignalBuffered EmitCurrent (capacity 1) source
+  result <- effects.attempt (streams.runForEach (stopAt source) values)
+  kept <- signals.read source
+  match result {
+    Left error -> say `${error}, signal ${show kept}`
+    Right _ -> say "unexpected success"
+  }
+}
+
 pub effect fn main = do {
   collect "latest" (\source: MutableSignal<Int> -> streams.fromSignalLatest EmitCurrent source) 2
   collect "drop oldest" (
@@ -124,6 +151,7 @@ pub effect fn main = do {
   lossless ()
   changes ()
   into ()
+  failingConsumer ()
   say (show EmitCurrent)
   say (show ChangesOnly)
   say (show (EmitCurrent == EmitCurrent))

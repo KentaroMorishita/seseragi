@@ -385,7 +385,20 @@ fn stream_terminal_loop(mode: i64, cursor: V, state: V, step: V) -> V {
                     1 => captures[2].write_reference(
                         captures[3].apply(captures[2].read_reference()).apply(value),
                     ),
-                    2 => return V::bind(captures[3].apply(value), resume),
+                    // When the step fails or is cancelled, the cursor
+                    // closes before the scope waits for Fibers the step
+                    // started: one of them may wait for the stream, as a
+                    // transaction that sets a Signal waits for a full
+                    // buffer.
+                    2 => {
+                        return V::bind(
+                            branch_on_error(
+                                captures[3].apply(value),
+                                stream_close(&captures[1]),
+                            ),
+                            resume,
+                        )
+                    }
                     _ => unreachable!(),
                 }
                 resume.apply(V::Unit)
