@@ -9,6 +9,9 @@ pub(super) struct ImportedTypeContext {
     // Keep the checked intrinsic owner where localizing to the unqualified Unit
     // spelling would reinterpret it as the caller's source nominal.
     canonical_unit: bool,
+    // Likewise keep the Prelude Never owner when the caller has its own
+    // type spelled Never.
+    canonical_never: bool,
     names: BTreeMap<(String, String), String>,
     canonical_names: BTreeMap<String, String>,
     owners: BTreeMap<(String, String), SymbolId>,
@@ -102,6 +105,7 @@ impl ImportedTypeContext {
                 ) && symbol.spelling == "Unit"
                     && symbol.canonical.as_deref() != Some("std/prelude::Unit")
             }),
+            canonical_never: super::never_is_shadowed(resolved),
             names,
             canonical_names,
             owners,
@@ -182,6 +186,13 @@ impl ImportedTypeContext {
                     {
                         super::canonical_unit_value_type().type_ref
                     }
+                    None if name == "Never"
+                        && arguments.is_empty()
+                        && self.canonical_never
+                        && !self.owners.contains_key(&(module.to_owned(), name.clone())) =>
+                    {
+                        super::canonical_never_type()
+                    }
                     None => TypedType::Named {
                         name: localized_name,
                         arguments,
@@ -202,6 +213,20 @@ impl ImportedTypeContext {
                     canonical,
                     arguments,
                 }
+            }
+            // The consumer spells the Prelude `Never` plainly unless its own
+            // scope shadows that spelling.
+            TypedType::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+            } if name == "Never"
+                && canonical == "std/prelude::Never"
+                && arguments.is_empty()
+                && !self.canonical_never
+                && !type_parameters.contains("Never") =>
+            {
+                TypedType::Named { name, arguments }
             }
             TypedType::ExternalNamed {
                 name,
@@ -420,6 +445,17 @@ impl ImportedTypeContext {
                     canonical: canonical.clone(),
                     arguments: Vec::new(),
                 })
+            }
+            // A library that shadows `Never` exports the Prelude `Never` under
+            // its canonical name. It is still the Prelude bottom failure, so it
+            // keeps the key that failure widening and conflicts recognize.
+            InterfaceType::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+                ..
+            } if name == "Never" && canonical == "std/prelude::Never" && arguments.is_empty() => {
+                Some(SemanticTypeKey::Other)
             }
             InterfaceType::ExternalNamed {
                 name,
