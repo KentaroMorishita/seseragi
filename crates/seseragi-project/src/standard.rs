@@ -2630,6 +2630,8 @@ mod tests {
             "BufferOverflow",
             "bufferDropping",
             "bufferFailing",
+            "debounce",
+            "throttleFirst",
             "runCollect",
             "runFold",
             "runForEach",

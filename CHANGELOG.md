@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.145] - 2026-12-10
+
+### Added
+
+- `std/stream` now has the time operators `debounce` and `throttleFirst`, as spec 10.12 describes, on TS and native (#1660). They used to fail with `SES-N0104` (Module export unresolved).
+  - `debounce duration stream` passes on the newest value once `duration` has passed without another one. When the source ends, the waiting value comes out at once.
+  - `throttleFirst duration stream` passes a value on, then drops the values it pulls until `duration` has passed.
+  - With a zero duration, both pass every value on in source order.
+  - Both add `{ clock: Clock }` to the stream's requirements. Closing the stream, for example through `take`, stops the timer and the source.
+
 ## [0.62.144] - 2026-12-10
 
 ### Fixed

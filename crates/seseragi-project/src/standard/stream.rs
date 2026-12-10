@@ -7,6 +7,26 @@ pub(super) fn stream_interface() -> ModuleInterface {
     };
     let source = |value: InterfaceType| stream(named("R"), named("E"), value);
     let buffer_capacity = named("BufferCapacity");
+    let clock = external_type(
+        "Clock",
+        "std/clock::Clock",
+        "std/clock",
+        "Clock",
+        Vec::new(),
+    );
+    let duration = external_type(
+        "Duration",
+        "std/time::Duration",
+        "std/time",
+        "Duration",
+        Vec::new(),
+    );
+    // A time operator keeps the source's requirements and adds `clock`.
+    let timed = stream(
+        requirement_merge(vec![named("R"), record([required("clock", clock)])]),
+        named("E"),
+        named("A"),
+    );
     standard_interface(
         module,
         vec![
@@ -253,6 +273,22 @@ pub(super) fn stream_interface() -> ModuleInterface {
                     named_with("Either", vec![named("E"), named("BufferOverflowError")]),
                     named("A"),
                 ),
+            ),
+            function_export(
+                module,
+                "debounce",
+                ["R", "E", "A"],
+                Vec::new(),
+                vec![duration.clone(), source(named("A"))],
+                timed.clone(),
+            ),
+            function_export(
+                module,
+                "throttleFirst",
+                ["R", "E", "A"],
+                Vec::new(),
+                vec![duration, source(named("A"))],
+                timed,
             ),
             effect_function_export(
                 module,
