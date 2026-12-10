@@ -244,7 +244,7 @@ fn type_effect_expression_analysis(
         // Value-taking operations retain their checked source arguments,
         // including the intrinsic Unit value and its canonical result type.
         // Runtime call adaptation belongs to the target lowering boundary.
-        let effect = operation_effect(operation, &arguments);
+        let effect = operation_effect(operation, &arguments, &resolution.prelude_never());
         let success_semantic = success_semantic.or_else(|| {
             (operation.success_type_arguments.is_empty()
                 && matches!(

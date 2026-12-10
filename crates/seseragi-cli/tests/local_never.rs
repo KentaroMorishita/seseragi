@@ -232,6 +232,38 @@ pub effect fn main = do {
 }
 
 #[test]
+fn prelude_succeed_and_signal_operators_stay_infallible_beside_a_local_never() {
+    let scratch = tempfile::tempdir().unwrap();
+    run_both(
+        r#"import * as signals from "std/signal"
+
+type Never deriving Show = | Fake
+
+effect fn bump counter: MutableSignal<Int> -> Int = do {
+  counter := 5
+  value <- *counter
+  pure (value + 1)
+}
+
+effect fn ready -> Int = succeed 3
+
+effect fn quiet -> Unit = succeed ()
+
+pub effect fn main = do {
+  counter <- signals.make 1
+  n <- bump counter
+  println (show n)
+  m <- ready ()
+  println (show m)
+  quiet ()
+}
+"#,
+        "6\n3\n",
+        scratch.path(),
+    );
+}
+
+#[test]
 fn a_local_never_failure_still_conflicts_with_another_failure() {
     let scratch = tempfile::tempdir().unwrap();
     let input = scratch.path().join("main.ssrg");
