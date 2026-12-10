@@ -114,7 +114,7 @@ fn either_arguments(type_ref: TypedType) -> Option<(TypedType, TypedType)> {
     (name == "Either").then(|| (failure.clone(), success.clone()))
 }
 
-fn expression_effect(expression: &TypedExpr) -> Option<TypedEffect> {
+pub(super) fn expression_effect(expression: &TypedExpr) -> Option<TypedEffect> {
     match expression {
         TypedExpr::EffectCall { effect, .. } | TypedExpr::EffectInvoke { effect, .. } => {
             Some(effect.clone())

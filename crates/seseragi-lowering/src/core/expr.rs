@@ -212,7 +212,7 @@ fn lower_structural_expr(source: &str, expr: TypedExpr) -> Lowered<CoreExpr> {
             type_ref,
             origin,
         } => CoreExpr::Variable {
-            name,
+            name: canonical_prelude_reference(name),
             callable_signature: callable_signature.map(lower_call_signature),
             evidence: evidence.into_iter().map(lower_call_evidence).collect(),
             type_ref: lower_typed_type(type_ref),
@@ -491,7 +491,7 @@ fn lower_call(source: &str, expr: TypedExpr) -> Lowered<CoreExpr> {
         );
     }
     let call = CoreExpr::Call {
-        callee,
+        callee: canonical_prelude_reference(callee),
         arguments: lower_exprs(source, arguments)?,
         callee_signature: callee_signature.map(lower_call_signature),
         evidence: evidence.into_iter().map(lower_call_evidence).collect(),
@@ -1183,6 +1183,16 @@ fn lower_monad_do_statement(
             origin,
         } => lower_monad_pattern_statements(source, pattern, value, origin, true)?,
     })
+}
+
+/// Prelude re-exports `succeed` and `fail` from `std/effect`; targets know
+/// only the owning module's operation.
+fn canonical_prelude_reference(name: String) -> String {
+    match name.as_str() {
+        "std/prelude::succeed" => "std/effect::succeed".to_owned(),
+        "std/prelude::fail" => "std/effect::fail".to_owned(),
+        _ => name,
+    }
 }
 
 fn lower_effect_operation(operation: &str) -> String {
