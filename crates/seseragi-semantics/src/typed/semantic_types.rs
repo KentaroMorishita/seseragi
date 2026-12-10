@@ -642,6 +642,18 @@ fn intrinsic_primitive_identity(value: &SemanticValueType) -> Option<&'static st
                 _ => None,
             };
         }
+        // A module with its own type spelled Never keeps the Prelude Never
+        // under its canonical owner, still with the intrinsic Other key.
+        (
+            TypedType::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            },
+            SemanticTypeKey::Other,
+        ) if canonical == "std/prelude::Never" && arguments.is_empty() => {
+            return Some("std/prelude::Never");
+        }
         (
             TypedType::ExternalNamed {
                 canonical,

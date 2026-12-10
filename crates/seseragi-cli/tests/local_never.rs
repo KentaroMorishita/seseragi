@@ -87,6 +87,28 @@ pub effect fn main = do {
 }
 
 #[test]
+fn a_type_parameter_named_never_keeps_written_prelude_never_annotations() {
+    let scratch = tempfile::tempdir().unwrap();
+    run_both(
+        r#"import * as effects from "std/effect"
+
+fn identity<Never> value: Never -> Never = value
+
+effect fn ready -> Int = pure (identity 1)
+
+effect fn attempted -> Either<Never, Int> = effects.attempt (ready ())
+
+pub effect fn main = do {
+  r <- attempted ()
+  println (show r)
+}
+"#,
+        "Right 1\n",
+        scratch.path(),
+    );
+}
+
+#[test]
 fn a_local_never_failure_still_conflicts_with_another_failure() {
     let scratch = tempfile::tempdir().unwrap();
     let input = scratch.path().join("main.ssrg");
@@ -116,7 +138,7 @@ pub effect fn main = do {
     assert!(!output.status.success(), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("Effect compact failure conflict"),
+        stderr.contains("SES-E0001") && stderr.contains("operation can fail with Never"),
         "{stderr}"
     );
 }
