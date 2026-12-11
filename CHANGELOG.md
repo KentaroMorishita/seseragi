@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.62.155] - 2026-12-11
+
+### Changed
+
+- The official VS Code extension now requires VS Code 1.91 or later (#1474). It uses `vscode-languageclient` 12, whose `minimatch` 11 has the fixes for GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4. `bun audit` in `extensions/seseragi` reports no vulnerabilities.
+- The "Seseragi Language Server" output channel is now a log channel, as `vscode-languageclient` 12 expects. Its lines carry a time and a level, and the level follows the log level set in VS Code.
+
+## [0.62.154] - 2026-12-11
+
+### Fixed
+
+- The TypeScript output of an `Either` `do` block now passes the strict type check when its `Left` and `Right` values have different types (#1678). This includes `_ <- Left "stop"` followed by `Right 1`, and `x <- Right 5` followed by `_ <- Left "late"`. The runtime's `flatMap` for `Either` used to take the `Left` type from a `Right` value, so `tsc --strict` reported `Argument of type 'Left<string>' is not assignable to parameter of type 'Either<number, unknown>'`. The program already ran correctly.
 ## [0.62.153] - 2026-12-11
 
 ### Added
