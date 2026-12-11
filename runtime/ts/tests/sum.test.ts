@@ -3,7 +3,9 @@ import { arrayTraversable } from "../src/array"
 import { fromArray, listTraversable, toArray } from "../src/list"
 import {
   bimap,
+  type Either,
   eitherApplicative,
+  eitherMonad,
   eitherSequence,
   eitherTraverse,
   fold,
@@ -131,4 +133,26 @@ test("Maybe Monoid needs only the element Semigroup and preserves append order",
     semigroup.append(semigroup.append(Just("a"))(Just("b")))(Just("c"))
   ).toEqual(semigroup.append(Just("a"))(semigroup.append(Just("b"))(Just("c"))))
   expect(Object.isFrozen(dictionary)).toBe(true)
+})
+
+test("Either flatMap takes each side's type from the values that have it", () => {
+  // A Right returned by the continuation does not fix the Left type, and a
+  // Right input does not either, so each result below is Either<string, number>.
+  const stopped: Either<string, number> = eitherMonad.flatMap((_: unknown) =>
+    Right(1)
+  )(Left("stopped"))
+  const late: Either<string, number> = eitherMonad.flatMap((x: number) =>
+    eitherMonad.flatMap((_: unknown) => Right(x + 1))(Left("late"))
+  )(Right(5))
+  const reached: Either<string, number> = eitherMonad.flatMap((x: number) =>
+    x > 0 ? Right(x * 2) : Left("negative")
+  )(Right(5))
+  const generic = <E>(value: Either<E, number>): Either<E, number> =>
+    eitherMonad.flatMap((x: number) => Right(x + 1))(value)
+  expect([stopped, late, reached, generic(Right(1))]).toEqual([
+    Left("stopped"),
+    Left("late"),
+    Right(10),
+    Right(2),
+  ])
 })

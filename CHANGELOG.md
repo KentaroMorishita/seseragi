@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.154] - 2026-12-11
+## [0.62.155] - 2026-12-11
 
 ### Fixed
 
@@ -11,6 +11,12 @@
   - `pure` in the callback of `forEach` or `forEachUntil`, as in `forEach (\n -> do { println (show n); pure () }) xs`, is the Effect that succeeds with its value. It used to fail with `no Applicative instance`.
   - `provide` accepts a record with more services than the Effect needs (spec 5.5) also when the Effect is a call written in place whose lambda states the record it needs, as in `provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))`. The wider record used to reach the lambda's parameter and fail.
   - `succeed` and `fail` imported from `std/effect` have the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`, as the Prelude ones do. `fn boom<E> e: E -> Effect<{}, E, Int> = fail e` used to fail with `body produces Effect<{}, E, Never>`.
+
+## [0.62.154] - 2026-12-11
+
+### Fixed
+
+- The TypeScript output of an `Either` `do` block now passes the strict type check when its `Left` and `Right` values have different types (#1678). This includes `_ <- Left "stop"` followed by `Right 1`, and `x <- Right 5` followed by `_ <- Left "late"`. The runtime's `flatMap` for `Either` used to take the `Left` type from a `Right` value, so `tsc --strict` reported `Argument of type 'Left<string>' is not assignable to parameter of type 'Either<number, unknown>'`. The program already ran correctly.
 
 ## [0.62.153] - 2026-12-11
 
