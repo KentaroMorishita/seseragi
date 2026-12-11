@@ -154,7 +154,11 @@ pub(super) fn type_monad_do(
                                 pattern: pattern.span(),
                             }));
                 }
-                if let Some((symbol, callable)) = &binding.inferred_callable {
+                for (symbol, callable) in binding
+                    .inferred_callable
+                    .iter()
+                    .chain(&binding.component_callables)
+                {
                     inferred_callables.insert(*symbol, callable.clone());
                 }
                 locals.extend(binding.pattern.locals.clone());
@@ -164,7 +168,7 @@ pub(super) fn type_monad_do(
                         .inferred_callable
                         .as_ref()
                         .map(|(_, callable)| callable.type_parameters.clone())
-                        .unwrap_or_default(),
+                        .unwrap_or_else(|| binding.component_type_parameters.clone()),
                     constraints: binding
                         .inferred_callable
                         .as_ref()

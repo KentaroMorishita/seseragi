@@ -832,6 +832,22 @@ fn render_generic_initializer(
     render_typescript_expr(value)
 }
 
+/// Whether a generic function `let` initializer either brings its own type
+/// parameters into scope, as an arrow does once `render_generic_initializer`
+/// adds them, or names none of them, as a plain reference does.
+fn binds_own_type_parameters(value: &TypeScriptExpr) -> bool {
+    if let Some((_, _, action, _)) = source_action(value) {
+        return binds_own_type_parameters(action);
+    }
+    matches!(
+        value,
+        TypeScriptExpr::Lambda { .. }
+            | TypeScriptExpr::Identifier { .. }
+            | TypeScriptExpr::RuntimeReference { .. }
+            | TypeScriptExpr::CurriedRuntimeReference { .. }
+    )
+}
+
 fn render_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -> String {
     if parameters.is_empty() {
         String::new()
@@ -1962,10 +1978,22 @@ fn render_pure_let(
         )
     };
     let value = render_generic_initializer(initializer, type_parameters);
-    let value = if type_parameters.is_empty()
-        || matches!(type_ref, crate::TypeScriptType::Function { .. })
-    {
+    let value = if type_parameters.is_empty() {
         value
+    } else if matches!(type_ref, crate::TypeScriptType::Function { .. }) {
+        if binds_own_type_parameters(initializer) {
+            value
+        } else {
+            // A call that returns a function, such as `let f = keep none`,
+            // has no arrow of its own to carry the parameters its checked
+            // uses name. Introduce them around the call, then restore the
+            // generic function type the uses are called through.
+            format!(
+                "(({}(): {} => ({value}))() as unknown as {annotation})",
+                render_arrow_type_parameters(type_parameters),
+                render_typescript_type(type_ref)
+            )
+        }
     } else {
         // Uses inside the initializer restore their checked types, which
         // can name the let's own parameters, as in `let w = a` for a
