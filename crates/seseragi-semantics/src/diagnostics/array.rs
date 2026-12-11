@@ -1,20 +1,28 @@
 use crate::typed::ArrayIssue;
 use seseragi_syntax::{ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label, type_label_pair, TypeScope},
+};
 
 pub(super) fn collect_array_diagnostic(
     issue: Option<&ArrayIssue>,
     declaration: ByteSpan,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(issue) = issue else {
         return;
     };
-    diagnostics.push(array_diagnostic(issue, declaration));
+    diagnostics.push(array_diagnostic(issue, declaration, scope));
 }
 
-pub(super) fn array_diagnostic(issue: &ArrayIssue, declaration: ByteSpan) -> Diagnostic {
+pub(super) fn array_diagnostic(
+    issue: &ArrayIssue,
+    declaration: ByteSpan,
+    scope: &TypeScope,
+) -> Diagnostic {
     let (message_key, primary, message, type_difference) = match issue {
         ArrayIssue::InvalidIndexReceiver { receiver, actual } => (
             "array.index-receiver-not-array".to_owned(),
@@ -52,10 +60,10 @@ pub(super) fn array_diagnostic(issue: &ArrayIssue, declaration: ByteSpan) -> Dia
             format!(
                 "element {} expected {}, received {}",
                 index + 1,
-                type_label(expected),
-                type_label(actual)
+                type_label_pair(expected, actual, scope).0,
+                type_label_pair(expected, actual, scope).1
             ),
-            type_difference(expected, actual),
+            type_difference(expected, actual, scope),
         ),
     };
     Diagnostic {

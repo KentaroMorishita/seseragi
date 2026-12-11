@@ -1,25 +1,30 @@
 use crate::typed::{PureCallIssue, PureFunctionAnalysis};
 use seseragi_syntax::{ByteRange, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label, type_label_pair, TypeScope},
+};
 
 pub(super) fn collect_pure_function_diagnostics(
     analysis: &PureFunctionAnalysis,
     span: seseragi_syntax::ByteSpan,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if let Some(issue) = &analysis.pure_call_issue {
-        diagnostics.push(call_diagnostic(issue.clone(), span));
+        diagnostics.push(call_diagnostic(issue.clone(), span, scope));
     }
 }
 
 pub(super) fn call_diagnostic(
     issue: PureCallIssue,
     function_span: seseragi_syntax::ByteSpan,
+    scope: &TypeScope,
 ) -> Diagnostic {
     let (code, message_key, primary, related_message, type_difference) = match issue {
         PureCallIssue::LocalEffect { issue, function } => {
-            return super::effect::diagnostic_from_issue(*issue, function)
+            return super::effect::diagnostic_from_issue(*issue, function, scope)
         }
         PureCallIssue::PolymorphicRecursion { callee } => (
             "SES-T0101",
@@ -71,17 +76,13 @@ pub(super) fn call_diagnostic(
             expected,
             actual,
         } => {
-            let difference = type_difference(&expected, &actual);
+            let difference = type_difference(&expected, &actual, scope);
+            let (expected, actual) = type_label_pair(&expected, &actual, scope);
             (
                 "SES-T0101",
                 "call.argument-type-mismatch",
                 argument,
-                format!(
-                    "argument {} expected {}, received {}",
-                    index + 1,
-                    type_label(&expected),
-                    type_label(&actual)
-                ),
+                format!("argument {} expected {expected}, received {actual}", index + 1),
                 difference,
             )
         }
@@ -92,7 +93,7 @@ pub(super) fn call_diagnostic(
             actual,
         } => {
             let difference = (expected.len() == 1)
-                .then(|| type_difference(&expected[0], &actual))
+                .then(|| type_difference(&expected[0], &actual, scope))
                 .flatten();
             (
                 "SES-T0101",
@@ -171,13 +172,10 @@ pub(super) fn call_diagnostic(
         } => mismatch(
             "lambda.parameter-type-mismatch",
             parameter,
-            format!(
-                "lambda context expects {}, annotation declares {}",
-                type_label(&expected),
-                type_label(&actual)
-            ),
+            |expected, actual| format!("lambda context expects {expected}, annotation declares {actual}"),
             &expected,
             &actual,
+            scope,
         ),
         PureCallIssue::LambdaBodyTypeMismatch {
             body,
@@ -186,13 +184,10 @@ pub(super) fn call_diagnostic(
         } => mismatch(
             "lambda.body-type-mismatch",
             body,
-            format!(
-                "lambda context expects {}, body produces {}",
-                type_label(&expected),
-                type_label(&actual)
-            ),
+            |expected, actual| format!("lambda context expects {expected}, body produces {actual}"),
             &expected,
             &actual,
+            scope,
         ),
         PureCallIssue::LocalBindingTypeMismatch {
             binding,
@@ -201,13 +196,10 @@ pub(super) fn call_diagnostic(
         } => mismatch(
             "let.type-mismatch",
             binding,
-            format!(
-                "local binding declares {}, value produces {}",
-                type_label(&expected),
-                type_label(&actual)
-            ),
+            |expected, actual| format!("local binding declares {expected}, value produces {actual}"),
             &expected,
             &actual,
+            scope,
         ),
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             body,
@@ -216,13 +208,10 @@ pub(super) fn call_diagnostic(
         } => mismatch(
             "function.return-type-mismatch",
             body,
-            format!(
-                "local function declares {}, body produces {}",
-                type_label(&expected),
-                type_label(&actual)
-            ),
+            |expected, actual| format!("local function declares {expected}, body produces {actual}"),
             &expected,
             &actual,
+            scope,
         ),
         PureCallIssue::EffectfulForBodyNotEffect { body, actual } => (
             "SES-T0101",
@@ -284,9 +273,10 @@ pub(super) fn call_diagnostic(
 fn mismatch(
     message_key: &'static str,
     primary: seseragi_syntax::ByteSpan,
-    message: String,
+    message: impl FnOnce(&str, &str) -> String,
     expected: &crate::TypedType,
     actual: &crate::TypedType,
+    scope: &TypeScope,
 ) -> (
     &'static str,
     &'static str,
@@ -294,12 +284,13 @@ fn mismatch(
     String,
     Option<seseragi_syntax::TypeDifference>,
 ) {
+    let (expected_label, actual_label) = type_label_pair(expected, actual, scope);
     (
         "SES-T0101",
         message_key,
         primary,
-        message,
-        type_difference(expected, actual),
+        message(&expected_label, &actual_label),
+        type_difference(expected, actual, scope),
     )
 }
 

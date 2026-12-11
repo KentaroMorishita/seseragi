@@ -1,10 +1,24 @@
 # Change Log
 
-## [0.62.156] - 2026-12-11
+## [0.62.161] - 2026-12-11
 
 ### Fixed
 
 - TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
+
+## [0.62.158] - 2026-12-11
+
+### Fixed
+
+- A type mismatch that shows two different types with the same name now writes each with its full name, so they can be told apart (#1683). A module that declares or imports its own `Never` used to get `expected Never, actual Never`; it now gets, for example, `expected single-file/main::Never, actual std/prelude::Never`. The same applies to `Unit`, `Bool` and other names a module can reuse. A module whose names each mean one type sees no change.
+- In such a module, a function whose declared failure is its own `Never` no longer reports that failure as differing from the body's (#1683). Only the type that really differs is listed in `diff`.
+
+## [0.62.157] - 2026-12-11
+
+### Added
+
+- `Path` and `Instant` now have `Eq`, as spec 10.10 and 10.14 state, on TS and native (#1627). Two paths are equal when their text is the same: `==` does not normalize them or ask the file system, so `a/./b` and `a/b` differ. Two instants are equal when they are the same point in time, whatever offset they were written with.
+- `FileSystemError`, `FileMetadata`, `DirectoryEntry`, `FileTextError`, `Executable` and `ChildProcessError` now have `Eq`, as their `deriving` in spec 10.14 says. Comparing them used to report `SES-T0201`.
 
 ## [0.62.155] - 2026-12-11
 

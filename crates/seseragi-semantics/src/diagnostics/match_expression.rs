@@ -1,13 +1,20 @@
 use crate::typed::MatchIssue;
 use seseragi_syntax::{ByteRange, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label, type_label_pair, TypeScope},
+};
 
-pub(super) fn collect_match_diagnostics(issues: &[MatchIssue], diagnostics: &mut Vec<Diagnostic>) {
-    diagnostics.extend(issues.iter().map(diagnostic));
+pub(super) fn collect_match_diagnostics(
+    issues: &[MatchIssue],
+    scope: &TypeScope,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    diagnostics.extend(issues.iter().map(|issue| diagnostic(issue, scope)));
 }
 
-pub(super) fn diagnostic(issue: &MatchIssue) -> Diagnostic {
+pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
     match issue {
         MatchIssue::CoverageLimit { expression } => Diagnostic {
             type_difference: None,
@@ -40,6 +47,7 @@ pub(super) fn diagnostic(issue: &MatchIssue) -> Diagnostic {
                     arguments: Vec::new(),
                 },
                 actual,
+                scope,
             ),
             id: String::new(),
             code: "SES-T0101".to_owned(),
@@ -59,7 +67,7 @@ pub(super) fn diagnostic(issue: &MatchIssue) -> Diagnostic {
             expected,
             actual,
         } => Diagnostic {
-            type_difference: type_difference(expected, actual),
+            type_difference: type_difference(expected, actual, scope),
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -68,12 +76,18 @@ pub(super) fn diagnostic(issue: &MatchIssue) -> Diagnostic {
             related: vec![
                 RelatedDiagnostic {
                     source: None,
-                    message: format!("first branch has type {}", type_label(expected)),
+                    message: format!(
+                        "first branch has type {}",
+                        type_label_pair(expected, actual, scope).0
+                    ),
                     primary: byte_range(*expected_branch),
                 },
                 RelatedDiagnostic {
                     source: None,
-                    message: format!("this branch has type {}", type_label(actual)),
+                    message: format!(
+                        "this branch has type {}",
+                        type_label_pair(expected, actual, scope).1
+                    ),
                     primary: byte_range(*actual_branch),
                 },
             ],

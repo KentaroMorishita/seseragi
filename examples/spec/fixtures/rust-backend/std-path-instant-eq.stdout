@@ -1,0 +1,18 @@
+Path: True False True
+Path root: True False True
+Path normalized: True False True
+Instant: True False True
+Instant before epoch: True False True
+FileSystemError path: True False True
+FileSystemError otherPath: True False True
+FileSystemError operation: True False True
+FileMetadata: True False True
+FileMetadata size: True False True
+DirectoryEntry: True False True
+FileTextError access: True False True
+FileTextError utf8: True False True
+Executable: True False True
+ChildProcessError spawn: True False True
+ChildProcessError limit: True False True
+ChildProcessError signal: True False True
+ChildProcessError unit: True False True
