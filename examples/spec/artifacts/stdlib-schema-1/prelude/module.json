@@ -2765,6 +2765,70 @@
       "identity": "Eq<std/child-process::ChildExitStatus>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Path",
+      "typeConstructorCanonical": "std/path::Path",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/path::Path>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Instant",
+      "typeConstructorCanonical": "std/time::Instant",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::Instant>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileSystemError",
+      "typeConstructorCanonical": "std/fs::FileSystemError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileSystemError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileMetadata",
+      "typeConstructorCanonical": "std/fs::FileMetadata",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileMetadata>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DirectoryEntry",
+      "typeConstructorCanonical": "std/fs::DirectoryEntry",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::DirectoryEntry>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "FileTextError",
+      "typeConstructorCanonical": "std/fs::FileTextError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/fs::FileTextError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Executable",
+      "typeConstructorCanonical": "std/child-process::Executable",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::Executable>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ChildProcessError",
+      "typeConstructorCanonical": "std/child-process::ChildProcessError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::ChildProcessError>"
+    },
+    {
       "trait": "Debug",
       "traitCanonical": "std/prelude::Debug",
       "typeConstructor": "Int",
@@ -6140,10 +6204,10 @@
       {
         "trait": "Eq",
         "head": "ChildProcessError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::ChildProcessError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6212,10 +6276,10 @@
       {
         "trait": "Eq",
         "head": "DirectoryEntry",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::DirectoryEntry>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6260,26 +6324,26 @@
       {
         "trait": "Eq",
         "head": "Executable",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::Executable>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "FileMetadata",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::FileMetadata>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "FileSystemError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::FileSystemError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6300,10 +6364,10 @@
       {
         "trait": "Eq",
         "head": "FileTextError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/fs::FileTextError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6380,6 +6444,14 @@
         "trait": "Eq",
         "head": "HttpVersion",
         "identity": "Eq<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Instant",
+        "identity": "Eq<std/time::Instant>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6492,6 +6564,14 @@
         "trait": "Eq",
         "head": "ParallelismError",
         "identity": "Eq<std/effect::ParallelismError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Path",
+        "identity": "Eq<std/path::Path>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"

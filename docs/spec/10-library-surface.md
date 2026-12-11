@@ -1518,6 +1518,7 @@ InstantはUnix epoch `1970-01-01T00:00:00Z` からの整数nanosecondによるPO
 secondを独立した時点として表さず、LocalTimeのsecondは0から59です。calendarはastronomical year
 numberingを持つproleptic Gregorian calendarです。Durationは0以上 `2^63 - 1` 以下の整数nanosecond数で、
 負値と範囲外値は構築できません。
+InstantはEqを持ち、epochからのnanosecond数が同じ二値を等しいとします。
 
 ```seseragi
 type DateTimeError deriving Eq, Show =
@@ -2363,6 +2364,8 @@ parseは`.` と `..` を含むsegmentを保持します。normalizeだけが空s
 `child name base` はseparator、`.`、`..` を含まない単一segmentだけを加えます。currentはrelativeな `.` です。
 parentはrootとcurrentでNothing、fileNameはrootでNothingです。extensionは最後のnameについて、先頭以外の
 最後の`.`より後を返し、`.gitignore` と末尾`.`はNothingです。
+PathはEqを持ち、renderの結果が同じ二値を等しいとします。比べる前にnormalizeやcase foldingを行わず、
+filesystemへも問い合わせません。したがって `a/./b` と `a/b` は等しくなく、同じfileを指す別表記も等しくなりません。
 
 FileSystem serviceのcanonical requirement名は `fileSystem` で、`with FileSystem` は
 `with fileSystem: FileSystem` へ展開します。
