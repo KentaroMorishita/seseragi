@@ -503,7 +503,6 @@ type HtmlBuildError deriving Eq, Show, Debug =
   | InvalidTagName String
   | InvalidAttributeName String
   | ReservedAttributeName String
-  | InvalidStyleProperty String
   | UnsafeWebUrlScheme String
 
 opaque type Tag
@@ -514,7 +513,9 @@ opaque type WebUrl
 fn customTag name: String -> Either<HtmlBuildError, Tag>
 fn attribute name: String -> value: String
   -> Either<HtmlBuildError, Attribute>
-fn style entries: Array<(String, String)> -> Either<HtmlBuildError, Style>
+trait StyleRecord<R>
+fn style<R> declarations: R -> Style
+where StyleRecord<R>
 fn parseWebUrl value: String -> Either<HtmlBuildError, WebUrl>
 fn custom<Action, C> tag: Tag -> props: ElementProps<Action, C> -> Html<Action>
 where IntoChildren<C, Action>
@@ -526,10 +527,20 @@ TagはASCII lowercase letterで始まり、lowercase letter、digit、`-`だけ�
 `data-*`と`aria-*`はlowercaseで空でないsuffixを要求し、ほかのcustom attributeと同じくAttributeへ検証してから
 `attributes`へ渡します。typed propまたはrenderer内部attributeと同じnameは大小文字を区別せず衝突として拒否します。
 
-Style propertyはlowercase CSS propertyまたは`--`で始まるcustom propertyです。entry順を保ち、重複propertyは最後の
-値を採用して最初の位置を保ちます。StyleはCSS sanitizerではありません。security-sensitive URLはWebUrl propを使い、
-parseWebUrlはrelative URLと`http`、`https`、`mailto`、`tel`だけを受理し、control character、userinfo、
-`javascript`、`data`、`file` schemeを拒否します。
+`style`はrecordを受け取り、失敗しません。compilerは次を満たすrecord `R`に`StyleRecord<R>`の標準instanceを
+提供します。
+
+- `variables`以外のfieldは`String`です。field名をcamelCaseからkebab-caseへ変えたものがCSS propertyになります
+  （`marginTop` → `margin-top`）。
+- `variables` fieldは省略でき、`String` fieldだけを持つrecordです。各field名をkebab-caseへ変え、先頭に`--`を
+  付けたcustom propertyになります（`variables: { accentColor: "blue" }` → `--accent-color: blue`）。
+
+propertyはrecordのfield順に並び、`variables`の中のcustom propertyは`variables` fieldの位置に並びます。
+`html.style { marginTop: "0", color: "red" }`は`margin-top: 0; color: red`になります。
+
+StyleはCSS sanitizerではありません。security-sensitive URLはWebUrl propを使い、parseWebUrlはrelative URLと
+`http`、`https`、`mailto`、`tel`だけを受理し、control character、userinfo、`javascript`、`data`、`file` schemeを
+拒否します。
 
 `a`と`link`の`href`、`img`と`source`の`src`、`video`と`audio`のoptionalな`src`はすべて`WebUrl`です。
 custom attributeのscalar URL（`action`、`formaction`等）とDOMの動的URL attributeも同じ`parseWebUrl`方針で、各書き込み前に検証します。

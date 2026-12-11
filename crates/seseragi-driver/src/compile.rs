@@ -486,7 +486,7 @@ pub fn page destination: html.WebUrl -> media: html.WebUrl -> html.Html<Action> 
     children: [
       html.a {
         href: destination,
-        target: "_blank",
+        target: html.NewContext,
         rel: "noopener",
         download: True,
         children: "Docs"

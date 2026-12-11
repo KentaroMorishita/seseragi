@@ -1124,6 +1124,45 @@
     },
     {
       "id": 65,
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "namespace": "type",
+      "kind": "type",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Chooses where an anchor opens its link."
+    },
+    {
+      "id": 66,
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in the current browsing context."
+    },
+    {
+      "id": 67,
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in a new browsing context and adds noopener to rel."
+    },
+    {
+      "id": 68,
       "identity": "std/web/html::HtmlBuildError",
       "name": "HtmlBuildError",
       "module": "std/web/html",
@@ -1136,7 +1175,7 @@
       "description": "Describes a rejected custom HTML value or unsafe Web URL."
     },
     {
-      "id": 66,
+      "id": 69,
       "identity": "std/web/html::InvalidTagName",
       "name": "InvalidTagName",
       "module": "std/web/html",
@@ -1166,7 +1205,7 @@
       "description": "Reports a rejected custom-element name."
     },
     {
-      "id": 67,
+      "id": 70,
       "identity": "std/web/html::InvalidAttributeName",
       "name": "InvalidAttributeName",
       "module": "std/web/html",
@@ -1196,7 +1235,7 @@
       "description": "Reports an invalid custom attribute spelling."
     },
     {
-      "id": 68,
+      "id": 71,
       "identity": "std/web/html::ReservedAttributeName",
       "name": "ReservedAttributeName",
       "module": "std/web/html",
@@ -1226,7 +1265,7 @@
       "description": "Reports a custom attribute that collides with typed or runtime-owned props."
     },
     {
-      "id": 69,
+      "id": 72,
       "identity": "std/web/html::UnsafeWebUrlScheme",
       "name": "UnsafeWebUrlScheme",
       "module": "std/web/html",
@@ -1256,8 +1295,8 @@
       "description": "Reports a URL rejected for its scheme, credentials, or control characters."
     },
     {
-      "id": 70,
-      "identity": "artifact/standard-error-display::local(70)",
+      "id": 73,
+      "identity": "artifact/standard-error-display::local(73)",
       "name": "value",
       "module": "artifact/standard-error-display",
       "namespace": "value",
@@ -1269,7 +1308,7 @@
       "typeName": "dom.DomError"
     },
     {
-      "id": 71,
+      "id": 74,
       "identity": "std/prelude::String",
       "name": "String",
       "module": "std/prelude",
@@ -1281,7 +1320,7 @@
       }
     },
     {
-      "id": 72,
+      "id": 75,
       "identity": "std/prelude::Show",
       "name": "Show",
       "module": "std/prelude",
@@ -1293,7 +1332,7 @@
       }
     },
     {
-      "id": 73,
+      "id": 76,
       "identity": "std/prelude::Show::show",
       "name": "show",
       "module": "std/prelude",
@@ -1326,8 +1365,8 @@
       }
     },
     {
-      "id": 74,
-      "identity": "artifact/standard-error-display::local(74)",
+      "id": 77,
+      "identity": "artifact/standard-error-display::local(77)",
       "name": "value",
       "module": "artifact/standard-error-display",
       "namespace": "value",
@@ -1339,7 +1378,7 @@
       "typeName": "dom.DomError"
     },
     {
-      "id": 75,
+      "id": 78,
       "identity": "std/prelude::Debug",
       "name": "Debug",
       "module": "std/prelude",
@@ -1351,7 +1390,7 @@
       }
     },
     {
-      "id": 76,
+      "id": 79,
       "identity": "std/prelude::Debug::debug",
       "name": "debug",
       "module": "std/prelude",
@@ -1384,8 +1423,8 @@
       }
     },
     {
-      "id": 77,
-      "identity": "artifact/standard-error-display::local(77)",
+      "id": 80,
+      "identity": "artifact/standard-error-display::local(80)",
       "name": "value",
       "module": "artifact/standard-error-display",
       "namespace": "value",
@@ -1397,8 +1436,8 @@
       "typeName": "dom.DomRuntimeError<String>"
     },
     {
-      "id": 78,
-      "identity": "artifact/standard-error-display::local(78)",
+      "id": 81,
+      "identity": "artifact/standard-error-display::local(81)",
       "name": "value",
       "module": "artifact/standard-error-display",
       "namespace": "value",
@@ -1410,8 +1449,8 @@
       "typeName": "dom.DomRuntimeError<String>"
     },
     {
-      "id": 79,
-      "identity": "artifact/standard-error-display::local(79)",
+      "id": 82,
+      "identity": "artifact/standard-error-display::local(82)",
       "name": "value",
       "module": "artifact/standard-error-display",
       "namespace": "value",
@@ -1423,8 +1462,8 @@
       "typeName": "html.HtmlBuildError"
     },
     {
-      "id": 80,
-      "identity": "artifact/standard-error-display::local(80)",
+      "id": 83,
+      "identity": "artifact/standard-error-display::local(83)",
       "name": "value",
       "module": "artifact/standard-error-display",
       "namespace": "value",
@@ -1436,7 +1475,7 @@
       "typeName": "html.HtmlBuildError"
     },
     {
-      "id": 81,
+      "id": 84,
       "identity": "std/prelude::println",
       "name": "println",
       "module": "std/prelude",
@@ -1535,42 +1574,42 @@
         "start": 93,
         "end": 98
       },
-      "symbol": 70
+      "symbol": 73
     },
     {
       "range": {
         "start": 160,
         "end": 165
       },
-      "symbol": 74
+      "symbol": 77
     },
     {
       "range": {
         "start": 234,
         "end": 239
       },
-      "symbol": 77
+      "symbol": 80
     },
     {
       "range": {
         "start": 323,
         "end": 328
       },
-      "symbol": 78
+      "symbol": 81
     },
     {
       "range": {
         "start": 411,
         "end": 416
       },
-      "symbol": 79
+      "symbol": 82
     },
     {
       "range": {
         "start": 491,
         "end": 496
       },
-      "symbol": 80
+      "symbol": 83
     },
     {
       "range": {
@@ -1584,21 +1623,21 @@
         "start": 116,
         "end": 122
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 127,
         "end": 131
       },
-      "symbol": 73
+      "symbol": 76
     },
     {
       "range": {
         "start": 132,
         "end": 137
       },
-      "symbol": 70
+      "symbol": 73
     },
     {
       "range": {
@@ -1612,21 +1651,21 @@
         "start": 183,
         "end": 189
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 194,
         "end": 199
       },
-      "symbol": 76
+      "symbol": 79
     },
     {
       "range": {
         "start": 200,
         "end": 205
       },
-      "symbol": 74
+      "symbol": 77
     },
     {
       "range": {
@@ -1640,28 +1679,28 @@
         "start": 261,
         "end": 267
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 272,
         "end": 278
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 283,
         "end": 287
       },
-      "symbol": 73
+      "symbol": 76
     },
     {
       "range": {
         "start": 288,
         "end": 293
       },
-      "symbol": 77
+      "symbol": 80
     },
     {
       "range": {
@@ -1675,126 +1714,126 @@
         "start": 350,
         "end": 356
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 361,
         "end": 367
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 372,
         "end": 377
       },
-      "symbol": 76
+      "symbol": 79
     },
     {
       "range": {
         "start": 378,
         "end": 383
       },
-      "symbol": 78
+      "symbol": 81
     },
     {
       "range": {
         "start": 418,
         "end": 437
       },
-      "symbol": 65
+      "symbol": 68
     },
     {
       "range": {
         "start": 441,
         "end": 447
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 452,
         "end": 456
       },
-      "symbol": 73
+      "symbol": 76
     },
     {
       "range": {
         "start": 457,
         "end": 462
       },
-      "symbol": 79
+      "symbol": 82
     },
     {
       "range": {
         "start": 498,
         "end": 517
       },
-      "symbol": 65
+      "symbol": 68
     },
     {
       "range": {
         "start": 521,
         "end": 527
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 532,
         "end": 537
       },
-      "symbol": 76
+      "symbol": 79
     },
     {
       "range": {
         "start": 538,
         "end": 543
       },
-      "symbol": 80
+      "symbol": 83
     },
     {
       "range": {
         "start": 577,
         "end": 584
       },
-      "symbol": 81
+      "symbol": 84
     },
     {
       "range": {
         "start": 586,
         "end": 590
       },
-      "symbol": 73
+      "symbol": 76
     },
     {
       "range": {
         "start": 592,
         "end": 611
       },
-      "symbol": 66
+      "symbol": 69
     },
     {
       "range": {
         "start": 625,
         "end": 632
       },
-      "symbol": 81
+      "symbol": 84
     },
     {
       "range": {
         "start": 634,
         "end": 639
       },
-      "symbol": 76
+      "symbol": 79
     },
     {
       "range": {
         "start": 641,
         "end": 660
       },
-      "symbol": 66
+      "symbol": 69
     }
   ],
   "typeOccurrences": [
@@ -2947,15 +2986,11 @@
     },
     {
       "binding": 66,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 67,
-      "owner": "std/web/html::HtmlBuildError"
-    },
-    {
-      "binding": 68,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 69,
@@ -2963,26 +2998,38 @@
     },
     {
       "binding": 70,
-      "owner": "std/web/dom::DomError"
+      "owner": "std/web/html::HtmlBuildError"
     },
     {
-      "binding": 74,
+      "binding": 71,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 72,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 73,
       "owner": "std/web/dom::DomError"
     },
     {
       "binding": 77,
-      "owner": "std/web/dom::DomRuntimeError"
-    },
-    {
-      "binding": 78,
-      "owner": "std/web/dom::DomRuntimeError"
-    },
-    {
-      "binding": 79,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/dom::DomError"
     },
     {
       "binding": 80,
+      "owner": "std/web/dom::DomRuntimeError"
+    },
+    {
+      "binding": 81,
+      "owner": "std/web/dom::DomRuntimeError"
+    },
+    {
+      "binding": 82,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 83,
       "owner": "std/web/html::HtmlBuildError"
     }
   ],
@@ -6702,6 +6749,17 @@
       "constraints": []
     },
     {
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "opaque-type",
+      "signature": "LinkTarget",
+      "description": "Chooses where an anchor opens its link.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/web/html::MouseEvent",
       "name": "MouseEvent",
       "module": "std/web/html",
@@ -6709,6 +6767,17 @@
       "kind": "opaque-struct",
       "signature": "MouseEvent",
       "description": "Immutable mouse snapshot containing button, coordinates, and modifier keys.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in a new browsing context and adds noopener to rel.",
       "typeParameters": [],
       "constraints": []
     },
@@ -6731,6 +6800,17 @@
       "kind": "constructor",
       "signature": "ReservedAttributeName arg1: String -> HtmlBuildError",
       "description": "Reports a custom attribute that collides with typed or runtime-owned props.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in the current browsing context.",
       "typeParameters": [],
       "constraints": []
     },
@@ -6832,7 +6912,7 @@
       "module": "std/web/html",
       "category": "HTML",
       "kind": "function",
-      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: String, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
+      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: LinkTarget, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
       "description": "Creates a hyperlink with typed navigation props.",
       "typeParameters": [
         "Action",

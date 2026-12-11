@@ -131,6 +131,15 @@
     },
     {
       "arity": 0,
+      "spelling": "LinkTarget",
+      "canonical": "std/web/html::LinkTarget",
+      "provider": {
+        "module": "std/web/html",
+        "export": "LinkTarget"
+      }
+    },
+    {
+      "arity": 0,
       "spelling": "html.HtmlBuildError",
       "canonical": "std/web/html::HtmlBuildError",
       "provider": {
@@ -3219,8 +3228,9 @@
                                 "name": "target",
                                 "optional": true,
                                 "type": {
-                                  "kind": "named",
-                                  "name": "String",
+                                  "kind": "external-named",
+                                  "name": "LinkTarget",
+                                  "canonical": "std/web/html::LinkTarget",
                                   "arguments": []
                                 }
                               },

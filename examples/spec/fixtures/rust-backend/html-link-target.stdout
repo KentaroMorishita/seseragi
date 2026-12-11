@@ -1,0 +1,9 @@
+<a href="https://example.com" target="_blank" rel="noopener">x</a>
+<a href="https://example.com" target="_blank" rel="noreferrer noopener">x</a>
+<a href="https://example.com" target="_blank" rel="NoOpener external">x</a>
+<a href="https://example.com" target="_blank" rel="noopener">x</a>
+<a href="https://example.com" rel="noreferrer">x</a>
+<a href="https://example.com">x</a>
+<a href="https://example.com" rel="external">x</a>
+NewContext SameContext
+new same

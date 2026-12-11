@@ -3517,6 +3517,22 @@
     {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "LinkTarget",
+      "typeConstructorCanonical": "std/web/html::LinkTarget",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/html::LinkTarget>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "LinkTarget",
+      "typeConstructorCanonical": "std/web/html::LinkTarget",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/html::LinkTarget>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "SignalStart",
       "typeConstructorCanonical": "std/stream::SignalStart",
       "typeConstructorArity": 0,
@@ -6514,6 +6530,14 @@
       },
       {
         "trait": "Eq",
+        "head": "LinkTarget",
+        "identity": "Eq<std/web/html::LinkTarget>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "List",
         "identity": "std/list::Eq",
         "status": "specified-and-implemented",
@@ -8432,6 +8456,14 @@
         "trait": "Show",
         "head": "JsonReadError",
         "identity": "Show<std/json::JsonReadError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "LinkTarget",
+        "identity": "Show<std/web/html::LinkTarget>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"

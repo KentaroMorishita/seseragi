@@ -3782,7 +3782,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
         },
         {
           "heading": "html.img と html.a を並べて出力する",
-          "body": "13〜24 行目では `html.img` に代替テキストの `alt` とサイズ（`width`・`height`）を指定し、`html.a` に新しいタブを安全に開く `target` と `rel` を付けて描画します。",
+          "body": "13〜24 行目では `html.img` に代替テキストの `alt` とサイズ（`width`・`height`）を指定し、`html.a` に `target: html.NewContext` を付けて新しいタブで開くリンクを描画します。`NewContext` は `target=\"_blank\"` になり、`rel` に `noopener` がなければ自動で足されます。",
           "sourceRange": {
             "startLine": 13,
             "endLine": 25
@@ -3798,7 +3798,7 @@ export const generatedTourLessons: readonly GeneratedTourLessonContent[] = [
         {
           "kind": "api",
           "name": "html.img と html.a",
-          "body": "画像要素とリンク要素を作ります。`html.img` は子要素を持たず `alt` が必須で、`html.a` には外部遷移の安全性のため `target` や `rel` を指定できます。"
+          "body": "画像要素とリンク要素を作ります。`html.img` は子要素を持たず `alt` が必須で、`html.a` の `target` には `html.SameContext`（今のタブ）か `html.NewContext`（新しいタブ）を指定します。"
         }
       ],
       "exercise": {
