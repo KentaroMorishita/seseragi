@@ -267,7 +267,7 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
                         "const {name}: {}{} = {};\n",
                         render_type_parameters(type_parameters),
                         render_typescript_type(type_ref),
-                        render_generic_initializer(initializer, type_parameters)
+                        render_generic_function_initializer(initializer, type_parameters, type_ref)
                     ));
                 }
             }
@@ -830,6 +830,44 @@ fn render_generic_initializer(
         }
     }
     render_typescript_expr(value)
+}
+
+/// The initializer of a generic `let` whose type is a function, top-level or
+/// local. A call that returns a function, such as `let f = keep none`, has no
+/// arrow of its own to carry the parameters its checked uses name. Introduce
+/// them around the call, then restore the generic function type the uses are
+/// called through.
+fn render_generic_function_initializer(
+    initializer: &TypeScriptExpr,
+    type_parameters: &[seseragi_syntax::TypeParameter],
+    type_ref: &crate::TypeScriptType,
+) -> String {
+    let value = render_generic_initializer(initializer, type_parameters);
+    if type_parameters.is_empty() || binds_own_type_parameters(initializer) {
+        return value;
+    }
+    let function_type = render_typescript_type(type_ref);
+    format!(
+        "(({}(): {function_type} => ({value}))() as unknown as {}{function_type})",
+        render_arrow_type_parameters(type_parameters),
+        render_type_parameters(type_parameters),
+    )
+}
+
+/// Whether a generic function `let` initializer either brings its own type
+/// parameters into scope, as an arrow does once `render_generic_initializer`
+/// adds them, or names none of them, as a plain reference does.
+fn binds_own_type_parameters(value: &TypeScriptExpr) -> bool {
+    if let Some((_, _, action, _)) = source_action(value) {
+        return binds_own_type_parameters(action);
+    }
+    matches!(
+        value,
+        TypeScriptExpr::Lambda { .. }
+            | TypeScriptExpr::Identifier { .. }
+            | TypeScriptExpr::RuntimeReference { .. }
+            | TypeScriptExpr::CurriedRuntimeReference { .. }
+    )
 }
 
 fn render_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -> String {
@@ -1961,12 +1999,12 @@ fn render_pure_let(
             render_typescript_type(type_ref)
         )
     };
-    let value = render_generic_initializer(initializer, type_parameters);
-    let value = if type_parameters.is_empty()
-        || matches!(type_ref, crate::TypeScriptType::Function { .. })
-    {
-        value
+    let value = if type_parameters.is_empty() {
+        render_generic_initializer(initializer, type_parameters)
+    } else if matches!(type_ref, crate::TypeScriptType::Function { .. }) {
+        render_generic_function_initializer(initializer, type_parameters, type_ref)
     } else {
+        let value = render_generic_initializer(initializer, type_parameters);
         // Uses inside the initializer restore their checked types, which
         // can name the let's own parameters, as in `let w = a` for a
         // generic `a`. Introduce them as a top-level generic value does.

@@ -86,6 +86,31 @@ impl InferredLambda {
         }
     }
 
+    /// The scheme of one name a destructuring `let` binds, such as `p` in
+    /// `let (p, _) = (Nothing, 1)`: the part of the value's type that the
+    /// name receives, over the parameters that part mentions. Only a plain
+    /// value scheme splits this way; dictionaries and parameters belong to
+    /// the whole initializer.
+    pub(crate) fn component(&self, value: &TypedType) -> Option<Self> {
+        if self.arity != 0 || self.method_value_factory || !self.constraints.is_empty() {
+            return None;
+        }
+        let parameters = self
+            .parameters
+            .iter()
+            .filter(|parameter| mentions_named(value, &parameter.name))
+            .cloned()
+            .collect::<Vec<_>>();
+        (!parameters.is_empty()).then(|| Self {
+            value: value.clone(),
+            arity: 0,
+            method_value_factory: false,
+            parameters,
+            constraints: Vec::new(),
+            identities: Vec::new(),
+        })
+    }
+
     pub(super) fn semantic_value(
         &self,
         type_ref: &TypedType,
@@ -267,18 +292,24 @@ pub(crate) fn infer(
             }
             return None;
         }
-        if !matches!(ungrouped, SurfaceExpr::Application { .. }) {
+        // A tuple of such values, such as `(Nothing, 1)`, follows the same
+        // rule; a destructuring `let` splits its scheme by name. A record is
+        // left out: a field read such as `row.first` does not instantiate
+        // the scheme of its receiver.
+        if !matches!(
+            ungrouped,
+            SurfaceExpr::Application { .. } | SurfaceExpr::Tuple { .. }
+        ) {
             return None;
         }
     }
     // A pure application whose result keeps an undecided type, such as
-    // `wrap Nothing`, generalizes as `Nothing` itself does. It qualifies only
-    // when each open type is a value's own, the result is not a function and
+    // `wrap Nothing` or `keep none` (a function), generalizes as `Nothing`
+    // itself does. It qualifies only when each open type is a value's own and
     // the scheme needs no dictionaries: constraints would turn the value into
-    // a function of its dictionaries. A function result such as `keep none`
-    // would need its parameters in scope around the TS initializer, which a
-    // generic arrow annotation does not give. A call that leaves its own type argument open, such as
-    // `fail "no"`, stays the checker's ambiguous call (#1649).
+    // a function of its dictionaries. A call that leaves its own type
+    // argument open, such as `fail "no"` or `pick 1`, stays the checker's
+    // ambiguous call (#1649).
     let application =
         operator_reference.is_none() && !matches!(ungrouped, SurfaceExpr::Lambda { .. });
     let mut arity = 0;
@@ -367,7 +398,6 @@ pub(crate) fn infer(
     if application
         && (quantified.is_empty()
             || !constraints.is_empty()
-            || matches!(value, TypedType::Function { .. })
             || !quantified
                 .iter()
                 .all(|variable| inference.is_value_variable(variable)))
@@ -1508,6 +1538,15 @@ fn mentions_inference_variable(value: &TypedType) -> bool {
     let mut found = matches!(value, TypedType::Named { name, .. } if name.starts_with("?let"));
     map_children(value, |child| {
         found |= mentions_inference_variable(child);
+        child.clone()
+    });
+    found
+}
+
+fn mentions_named(value: &TypedType, name: &str) -> bool {
+    let mut found = matches!(value, TypedType::Named { name: named, arguments } if named == name && arguments.is_empty());
+    map_children(value, |child| {
+        found |= mentions_named(child, name);
         child.clone()
     });
     found

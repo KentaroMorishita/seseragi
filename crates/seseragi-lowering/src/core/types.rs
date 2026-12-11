@@ -53,6 +53,93 @@ pub struct CoreRecordField {
 }
 
 impl CoreType {
+    /// Whether the type names `name` as a type without arguments, as a
+    /// type parameter is written.
+    pub(crate) fn mentions_type_parameter(&self, name: &str) -> bool {
+        match self {
+            Self::Named {
+                name: named,
+                arguments,
+            } => {
+                (arguments.is_empty() && named == name)
+                    || arguments
+                        .iter()
+                        .any(|argument| argument.mentions_type_parameter(name))
+            }
+            Self::ExternalNamed { arguments, .. } => arguments
+                .iter()
+                .any(|argument| argument.mentions_type_parameter(name)),
+            Self::TypeFunction { body, .. } => body.mentions_type_parameter(name),
+            Self::Record { fields, .. } => fields
+                .iter()
+                .any(|field| field.type_ref.mentions_type_parameter(name)),
+            Self::Tuple { elements } => elements
+                .iter()
+                .any(|element| element.mentions_type_parameter(name)),
+            Self::Function { parameter, result } => {
+                parameter.mentions_type_parameter(name) || result.mentions_type_parameter(name)
+            }
+            Self::RequirementMerge { operands } => operands
+                .iter()
+                .any(|operand| operand.mentions_type_parameter(name)),
+            Self::TypeFunctionParameter { .. } | Self::Hole => false,
+        }
+    }
+
+    /// The type with each named parameter read as an unknown type.
+    pub(crate) fn erase_type_parameters(&self, names: &[&str]) -> Self {
+        let erase = |value: &Self| value.erase_type_parameters(names);
+        match self {
+            Self::Named { name, arguments }
+                if arguments.is_empty() && names.contains(&name.as_str()) =>
+            {
+                Self::Hole
+            }
+            Self::Named { name, arguments } => Self::Named {
+                name: name.clone(),
+                arguments: arguments.iter().map(erase).collect(),
+            },
+            Self::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+            } => Self::ExternalNamed {
+                name: name.clone(),
+                canonical: canonical.clone(),
+                arguments: arguments.iter().map(erase).collect(),
+            },
+            Self::TypeFunction {
+                parameter_kinds,
+                body,
+            } => Self::TypeFunction {
+                parameter_kinds: parameter_kinds.clone(),
+                body: Box::new(erase(body)),
+            },
+            Self::Record { closed, fields } => Self::Record {
+                closed: *closed,
+                fields: fields
+                    .iter()
+                    .map(|field| CoreRecordField {
+                        name: field.name.clone(),
+                        optional: field.optional,
+                        type_ref: erase(&field.type_ref),
+                    })
+                    .collect(),
+            },
+            Self::Tuple { elements } => Self::Tuple {
+                elements: elements.iter().map(erase).collect(),
+            },
+            Self::Function { parameter, result } => Self::Function {
+                parameter: Box::new(erase(parameter)),
+                result: Box::new(erase(result)),
+            },
+            Self::RequirementMerge { operands } => Self::RequirementMerge {
+                operands: operands.iter().map(erase).collect(),
+            },
+            Self::TypeFunctionParameter { .. } | Self::Hole => self.clone(),
+        }
+    }
+
     pub fn contains_type_function(&self) -> bool {
         match self {
             Self::TypeFunction { .. } | Self::TypeFunctionParameter { .. } => true,

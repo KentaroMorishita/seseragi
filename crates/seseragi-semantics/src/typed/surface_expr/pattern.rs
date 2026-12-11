@@ -55,6 +55,11 @@ pub(crate) struct PatternBindingAnalysis {
     pub(crate) expression: SurfaceExpressionAnalysis,
     pub(crate) pattern: PatternAnalysis,
     pub(crate) mismatch: Option<PureCallIssue>,
+    /// The schemes of the names a destructuring `let` binds, one for each
+    /// name whose type keeps a generalized parameter, and the parameters of
+    /// the whole value they are drawn from.
+    pub(crate) component_callables: Vec<(SymbolId, crate::typed::functions::TopLevelPureFunction)>,
+    pub(crate) component_type_parameters: Vec<seseragi_syntax::TypeParameter>,
 }
 
 pub(crate) fn type_pattern_binding(
@@ -105,20 +110,48 @@ pub(crate) fn type_pattern_binding(
     // checked value. The outer context would normalize the anonymous Unit
     // stage before a same-spelled quantified parameter is introduced.
     let input = expected.unwrap_or_else(|| expression_context.hydrate_semantic_value(actual));
+    let surface_pattern = pattern;
     let pattern = type_pattern(pattern, &input, &expression_context);
-    let inferred_callable = inferred.and_then(|inferred| {
-        if pattern.locals.len() != 1 || expression.pure_call_issue.is_some() {
-            return None;
+    let inferred = inferred.filter(|_| expression.pure_call_issue.is_none());
+    let mut component_callables = Vec::new();
+    let mut component_type_parameters = Vec::new();
+    let inferred_callable = match (&inferred, surface_pattern) {
+        (Some(inferred), SurfacePattern::Name { .. }) if pattern.locals.len() == 1 => {
+            pattern.locals.keys().next().and_then(|symbol| {
+                let name = context.resolution.symbol(*symbol)?.spelling.clone();
+                Some((*symbol, inferred.callable(name, context)))
+            })
         }
-        let symbol = *pattern.locals.keys().next()?;
-        let name = context.resolution.symbol(symbol)?.spelling.clone();
-        Some((symbol, inferred.callable(name, context)))
-    });
+        (Some(inferred), _) => {
+            // `let (p, _) = (Nothing, 1)` gives `p` the scheme of its own
+            // part of the value, as `let p = Nothing` would.
+            for (symbol, local) in &pattern.locals {
+                let Some(component) = inferred.component(&local.type_ref) else {
+                    continue;
+                };
+                let Some(name) = context
+                    .resolution
+                    .symbol(*symbol)
+                    .map(|symbol| symbol.spelling.clone())
+                else {
+                    continue;
+                };
+                component_callables.push((*symbol, component.callable(name, context)));
+            }
+            if !component_callables.is_empty() {
+                component_type_parameters = inferred.parameters.clone();
+            }
+            None
+        }
+        (None, _) => None,
+    };
     PatternBindingAnalysis {
         inferred_callable,
         expression,
         pattern,
         mismatch,
+        component_callables,
+        component_type_parameters,
     }
 }
 

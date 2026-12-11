@@ -144,8 +144,8 @@ mod tests {
         // A foreign opaque type is a type of the module, so a generic call
         // keeps it. The `Date` of `Vacant` names no type here, even though
         // TypeScript has a global `Date`. A let of `wrap Vacant` keeps that
-        // open type as its own parameter (#1689), top-level or local, so
-        // no call or let writes `Date`.
+        // open type as its own parameter (#1689), top-level or local, and so
+        // does a let of `keep Vacant`, so no call or let writes `Date`.
         let source = concat!(
             "foreign \"typescript\" from \"./host.mjs\" {\n",
             "  opaque type Stamp\n",
@@ -179,9 +179,13 @@ mod tests {
             generated.contains("const vacant: ReturnType<<Let"),
             "{generated}"
         );
-        // A let of a function result is not generalized, so the call writes
-        // the name it leaves unfixed as `unknown`.
-        assert!(generated.contains("keep<unknown>("), "{generated}");
+        // A let of a function result keeps the open type too (#1693). Its
+        // initializer introduces the parameter and restores the generic
+        // function type.
+        assert!(
+            generated.contains("const pick: <Let") && generated.contains("as unknown as <Let"),
+            "{generated}"
+        );
     }
 
     #[test]

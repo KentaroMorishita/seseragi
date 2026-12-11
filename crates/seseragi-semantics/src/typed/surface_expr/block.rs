@@ -170,7 +170,11 @@ pub(crate) fn type_block_with(
                         },
                     ));
                 }
-                if let Some((symbol, callable)) = &binding.inferred_callable {
+                for (symbol, callable) in binding
+                    .inferred_callable
+                    .iter()
+                    .chain(&binding.component_callables)
+                {
                     inferred_callables.insert(*symbol, callable.clone());
                 }
                 locals.extend(binding.pattern.locals.clone());
@@ -197,7 +201,8 @@ pub(crate) fn type_block_with(
                                 .or_else(|| context.callable(*symbol))
                         })
                         .map(|signature| signature.type_parameters.clone())
-                        .unwrap_or_default(),
+                        .filter(|_| binding.component_type_parameters.is_empty())
+                        .unwrap_or_else(|| binding.component_type_parameters.clone()),
                     pattern: binding.pattern.typed,
                     value: binding.expression.value.clone(),
                     origin: *span,

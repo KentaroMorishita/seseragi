@@ -8,7 +8,8 @@ use seseragi_semantics::{
 use seseragi_syntax::{ByteSpan, Visibility};
 
 use super::decision::{
-    lower_match, lower_pattern_binding_plan, projection_expression, CorePatternBindingPlan,
+    lower_match, lower_pattern_binding_plan, projection_expression, CoreDecisionBinding,
+    CorePatternBindingPlan,
 };
 use super::types::lower_typed_type;
 use super::{
@@ -876,8 +877,14 @@ fn lower_pure_pattern_statements(
     origin: ByteSpan,
     type_parameters: Vec<seseragi_syntax::TypeParameter>,
 ) -> Lowered<Vec<CoreStatement>> {
-    let mut statements =
-        lower_core_pattern_statements(source, pattern, lower_expr(source, value)?, origin, false);
+    let mut statements = lower_core_pattern_statements(
+        source,
+        pattern,
+        lower_expr(source, value)?,
+        origin,
+        false,
+        &type_parameters,
+    );
     if let [CoreStatement::PureLet {
         type_parameters: parameters,
         ..
@@ -888,13 +895,45 @@ fn lower_pure_pattern_statements(
     Ok(statements)
 }
 
+/// A destructured generalized let, such as `let (p, q) = (Nothing, Nothing)`,
+/// gives the temporary every parameter of the value and each name only those
+/// its own type mentions. The projection for one name binds that name alone
+/// and reads the other parts at an unknown type, so its initializer names no
+/// parameter the name does not introduce.
+fn generic_projection(
+    temporary: &str,
+    plan: &CorePatternBindingPlan,
+    binding: &CoreDecisionBinding,
+    type_parameters: &[seseragi_syntax::TypeParameter],
+) -> (Vec<seseragi_syntax::TypeParameter>, CoreExpr) {
+    let (own, erased): (Vec<_>, Vec<_>) = type_parameters
+        .iter()
+        .cloned()
+        .partition(|parameter| binding.type_ref.mentions_type_parameter(&parameter.name));
+    if type_parameters.is_empty() {
+        return (own, projection_expression(temporary, plan, binding));
+    }
+    let erased = erased
+        .iter()
+        .map(|parameter| parameter.name.as_str())
+        .collect::<Vec<_>>();
+    let plan = CorePatternBindingPlan {
+        input_type: plan.input_type.erase_type_parameters(&erased),
+        tests: plan.tests.clone(),
+        bindings: vec![binding.clone()],
+        origin: plan.origin.clone(),
+    };
+    let value = projection_expression(temporary, &plan, binding);
+    (own, value)
+}
+
 fn lower_bind_pattern_statements(
     source: &str,
     pattern: TypedPattern,
     value: CoreExpr,
     origin: ByteSpan,
 ) -> Vec<CoreStatement> {
-    lower_core_pattern_statements(source, pattern, value, origin, true)
+    lower_core_pattern_statements(source, pattern, value, origin, true, &[])
 }
 
 fn lower_core_pattern_statements(
@@ -903,6 +942,7 @@ fn lower_core_pattern_statements(
     value: CoreExpr,
     origin: ByteSpan,
     bind: bool,
+    type_parameters: &[seseragi_syntax::TypeParameter],
 ) -> Vec<CoreStatement> {
     let plan = lower_pattern_binding_plan(source, pattern);
     let lowered_origin = source_span(source, origin);
@@ -935,19 +975,23 @@ fn lower_core_pattern_statements(
         }
     } else {
         CoreStatement::PureLet {
-            type_parameters: Vec::new(),
+            type_parameters: type_parameters.to_vec(),
             name: temporary.clone(),
             type_ref: plan.input_type.clone(),
             value,
             origin: lowered_origin.clone(),
         }
     }];
-    statements.extend(plan.bindings.iter().map(|binding| CoreStatement::PureLet {
-        type_parameters: Vec::new(),
-        name: binding.name.clone(),
-        type_ref: binding.type_ref.clone(),
-        value: projection_expression(&temporary, &plan, binding),
-        origin: binding.origin.clone(),
+    statements.extend(plan.bindings.iter().map(|binding| {
+        let (type_parameters, value) =
+            generic_projection(&temporary, &plan, binding, type_parameters);
+        CoreStatement::PureLet {
+            type_parameters,
+            name: binding.name.clone(),
+            type_ref: binding.type_ref.clone(),
+            value,
+            origin: binding.origin.clone(),
+        }
     }));
     statements
 }
@@ -958,6 +1002,7 @@ fn lower_monad_pattern_statements(
     value: TypedExpr,
     origin: ByteSpan,
     bind: bool,
+    type_parameters: &[seseragi_syntax::TypeParameter],
 ) -> Lowered<Vec<CoreMonadDoStatement>> {
     let plan = lower_pattern_binding_plan(source, pattern);
     let value = lower_expr(source, value)?;
@@ -992,7 +1037,7 @@ fn lower_monad_pattern_statements(
         }
     } else {
         CoreMonadDoStatement::PureLet {
-            type_parameters: Vec::new(),
+            type_parameters: type_parameters.to_vec(),
             constraints: Vec::new(),
             name: temporary.clone(),
             type_ref: plan.input_type.clone(),
@@ -1000,18 +1045,18 @@ fn lower_monad_pattern_statements(
             origin: lowered_origin,
         }
     }];
-    statements.extend(
-        plan.bindings
-            .iter()
-            .map(|binding| CoreMonadDoStatement::PureLet {
-                type_parameters: Vec::new(),
-                constraints: Vec::new(),
-                name: binding.name.clone(),
-                type_ref: binding.type_ref.clone(),
-                value: projection_expression(&temporary, &plan, binding),
-                origin: binding.origin.clone(),
-            }),
-    );
+    statements.extend(plan.bindings.iter().map(|binding| {
+        let (type_parameters, value) =
+            generic_projection(&temporary, &plan, binding, type_parameters);
+        CoreMonadDoStatement::PureLet {
+            type_parameters,
+            constraints: Vec::new(),
+            name: binding.name.clone(),
+            type_ref: binding.type_ref.clone(),
+            value,
+            origin: binding.origin.clone(),
+        }
+    }));
     Ok(statements)
 }
 
@@ -1155,8 +1200,22 @@ fn lower_monad_do_statement(
             value,
             origin,
         } => {
-            let mut statements =
-                lower_monad_pattern_statements(source, pattern, value, origin, false)?;
+            // A destructured let splits only a plain value scheme; one with
+            // dictionaries binds a single name (see the semantics' pattern
+            // binding analysis).
+            let destructured = if constraints.is_empty() {
+                type_parameters.as_slice()
+            } else {
+                &[]
+            };
+            let mut statements = lower_monad_pattern_statements(
+                source,
+                pattern,
+                value,
+                origin,
+                false,
+                destructured,
+            )?;
             if let [CoreMonadDoStatement::PureLet {
                 type_parameters: parameters,
                 constraints: required,
@@ -1181,7 +1240,7 @@ fn lower_monad_do_statement(
             pattern,
             value,
             origin,
-        } => lower_monad_pattern_statements(source, pattern, value, origin, true)?,
+        } => lower_monad_pattern_statements(source, pattern, value, origin, true, &[])?,
     })
 }
 
