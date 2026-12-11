@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.168] - 2026-12-12
+
+### Fixed
+
+- A `let` in a monad `do` (such as a `Maybe` or `Either` `do`) whose value keeps a type nothing fixes now compiles on native, as it already did on TS (#1698). `let none = Nothing` followed by `Just (orZero none)` used to stop with `Rust backend: local callable needs source parameters`; it now prints `Just 0`. A destructuring `let (p, n) = (Nothing, 4)` and a `let f = keep Nothing` that returns a function work the same way. A lambda `let` is still compiled as a local function.
+
 ## [0.62.167] - 2026-12-12
 
 ### Fixed
