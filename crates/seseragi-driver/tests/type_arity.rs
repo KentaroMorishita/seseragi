@@ -119,15 +119,45 @@ fn an_alias_keeps_its_own_arity_diagnostic() {
 /// what is checked against that type is not reported again.
 #[test]
 fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
-    for (declarations, written) in [
+    for (declarations, code, written) in [
         (
             "impl Pair {\n  fn left self: Pair<Int, Int> -> Int = self.first\n}",
+            "SES-T0601",
             "Pair",
+        ),
+        (
+            "struct Box<A> { value: A }\n\
+             impl Pair<Box, Int> {\n  fn get self: Pair<Box<Int>, Int> -> Int = 1\n}",
+            "SES-T0604",
+            "Box",
         ),
         (
             "struct Box { items: Array }\n\
              fn build -> Int = {\n  let box = Box { items: [1] }\n  0\n}",
+            "SES-T0601",
             "Array",
+        ),
+        (
+            "struct Box { items: Array<Maybe> }\n\
+             fn build -> Int = {\n  let box = Box { items: [Just 1] }\n  0\n}",
+            "SES-T0601",
+            "Maybe",
+        ),
+        (
+            "struct Box<A> { items: (A, Array) }\n\
+             fn build -> Int = {\n  let box = Box { items: (1, [1]) }\n  0\n}",
+            "SES-T0601",
+            "Array",
+        ),
+        (
+            "struct Box<A> { value: A }\n\
+             struct Holder { value: Pair<Box, Int> }\n\
+             fn build -> Int = {\n  \
+               let holder = Holder {\n    \
+                 value: Pair { first: Box { value: 1 }, second: 2 },\n  \
+               }\n  0\n}",
+            "SES-T0604",
+            "Box",
         ),
     ] {
         let source = format!("{DATA}{declarations}\n{MAIN}");
@@ -142,8 +172,29 @@ fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
             .iter()
             .map(|d| (d.code.as_str(), &source[d.primary.start..d.primary.end]))
             .collect::<Vec<_>>();
-        assert_eq!(reported, vec![("SES-T0601", written)], "{source}");
+        assert_eq!(reported, vec![(code, written)], "{source}");
     }
+}
+
+/// Only the part with the wrong number of arguments is left unchecked.
+#[test]
+fn the_rest_of_a_struct_field_type_is_still_checked() {
+    let source = format!(
+        "{DATA}struct Box {{ items: (Int, Array) }}\n\
+         fn build -> Int = {{\n  let box = Box {{ items: (\"x\", [1]) }}\n  0\n}}\n{MAIN}"
+    );
+    let error = compile_module(CompileInput::new(
+        "rest.ssrg",
+        "fixture/type-arity",
+        &source,
+    ))
+    .expect_err("a field value of another type must stop the build");
+    let codes = error
+        .diagnostics
+        .iter()
+        .map(|d| d.code.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(codes, vec!["SES-T0601", "SES-T0101"], "{source}");
 }
 
 #[test]

@@ -1052,7 +1052,10 @@ pub(crate) struct SemanticTypeCatalog {
 }
 
 impl SemanticTypeCatalog {
-    pub(crate) fn new(resolved: &ResolvedModule) -> Self {
+    pub(crate) fn new(
+        resolved: &ResolvedModule,
+        arity_mismatches: &crate::diagnostics::TypeArityMismatches,
+    ) -> Self {
         let declarations = resolved
             .declarations
             .iter()
@@ -1206,28 +1209,27 @@ impl SemanticTypeCatalog {
             .into_iter()
             .chain(catalog.adts.keys().copied())
             .collect::<BTreeSet<_>>();
-        // A field type with the wrong number of type arguments already fails
-        // with `SES-T0601`; a value given to it is not checked against it.
-        let arity_mismatches = crate::diagnostics::TypeArityMismatches::collect(resolved);
         for (owner, name, parameters, parameter_names, fields) in struct_declarations {
             let fields = fields
                 .iter()
-                .map(|field| SemanticStructField {
-                    name: field.name.clone(),
-                    type_ref: SemanticValueType {
-                        type_ref: catalog.aliases.expand(resolved, &field.type_ref),
-                        key: if arity_mismatches.within(&field.type_ref) {
-                            SemanticTypeKey::Invalid
-                        } else {
-                            semantic_key_from_type_ref(
+                .map(|field| {
+                    // A part with the wrong number of type arguments already
+                    // fails with `SES-T0601` or `SES-T0604`. As a hole it
+                    // checks nothing, and the rest of the field still does.
+                    let type_ref = arity_mismatches.without_mismatches(&field.type_ref);
+                    SemanticStructField {
+                        name: field.name.clone(),
+                        type_ref: SemanticValueType {
+                            type_ref: catalog.aliases.expand(resolved, &type_ref),
+                            key: semantic_key_from_type_ref(
                                 resolved,
                                 &owners,
                                 &struct_owners,
                                 &catalog.aliases,
-                                &field.type_ref,
-                            )
+                                &type_ref,
+                            ),
                         },
-                    },
+                    }
                 })
                 .collect();
             catalog.structs.insert(

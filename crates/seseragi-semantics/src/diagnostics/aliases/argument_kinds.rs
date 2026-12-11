@@ -6,14 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn collect_nominal_argument_kind_diagnostics(
     resolved: &ResolvedModule,
+    declarations: &[SurfaceDecl],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut binders = BinderKinds {
         resolved,
         arities: BTreeMap::new(),
     };
-    walk_module_types(&resolved.declarations, &mut binders);
-    walk_module_types(&resolved.declarations, &mut |type_ref: &TypeRef| {
+    walk_module_types(declarations, &mut binders);
+    walk_module_types(declarations, &mut |type_ref: &TypeRef| {
         let TypeRef::Named {
             arguments, span, ..
         } = type_ref
@@ -52,26 +53,27 @@ pub(super) fn collect_nominal_argument_kind_diagnostics(
 /// their own `alias.arity-mismatch` check.
 pub(super) fn collect_type_arity_diagnostics(
     resolved: &ResolvedModule,
+    declarations: &[SurfaceDecl],
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut binders = BinderKinds {
         resolved,
         arities: BTreeMap::new(),
     };
-    walk_module_types(&resolved.declarations, &mut binders);
+    walk_module_types(declarations, &mut binders);
     let mut positions = Positions {
         resolved,
         binders: &binders.arities,
         constructor: BTreeSet::new(),
         kind_checked: BTreeSet::new(),
     };
-    walk_module_types(&resolved.declarations, &mut positions);
+    walk_module_types(declarations, &mut positions);
     let Positions {
         constructor,
         kind_checked,
         ..
     } = positions;
-    walk_module_types(&resolved.declarations, &mut |type_ref: &TypeRef| {
+    walk_module_types(declarations, &mut |type_ref: &TypeRef| {
         let TypeRef::Named {
             name,
             arguments,

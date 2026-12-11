@@ -91,10 +91,19 @@ pub(super) fn type_struct(
         Some(arguments) if arity_issue.is_none() => Some(arguments.clone()),
         Some(_) => None,
         None => match context.expected().map(|expected| &expected.key) {
+            // An expected argument left open, such as the hole that stands
+            // for a field type with the wrong number of type arguments, does
+            // not fix the struct's arguments; its fields do.
             Some(SemanticTypeKey::Struct {
                 owner: expected_owner,
                 arguments,
-            }) if *expected_owner == owner => Some(arguments.clone()),
+            }) if *expected_owner == owner
+                && !arguments
+                    .iter()
+                    .any(|argument| typed_type_contains_hole(&argument.type_ref)) =>
+            {
+                Some(arguments.clone())
+            }
             _ if struct_type.type_parameters.is_empty() => Some(Vec::new()),
             _ => None,
         },

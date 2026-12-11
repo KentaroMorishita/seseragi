@@ -34,6 +34,7 @@ pub(crate) struct TypedResolution<'a> {
     semantic_types: SemanticTypeCatalog,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
+    arity_mismatches: crate::diagnostics::TypeArityMismatches,
 }
 
 impl<'a> TypedResolution<'a> {
@@ -45,13 +46,20 @@ impl<'a> TypedResolution<'a> {
         implicit_unit_value_type(self.resolved)
     }
 
+    /// The struct field types and impl targets with a wrong number of type
+    /// arguments, which `SES-T0601` or `SES-T0604` already reports.
+    pub(crate) fn arity_mismatches(&self) -> &crate::diagnostics::TypeArityMismatches {
+        &self.arity_mismatches
+    }
+
     /// The Prelude `Never` in this module's encoding.
     pub(crate) fn prelude_never(&self) -> TypedType {
         self.prelude_never.clone()
     }
 
     pub(crate) fn new(resolved: &'a ResolvedModule) -> Self {
-        let semantic_types = SemanticTypeCatalog::new(resolved);
+        let arity_mismatches = crate::diagnostics::TypeArityMismatches::collect(resolved);
+        let semantic_types = SemanticTypeCatalog::new(resolved, &arity_mismatches);
         let imported_values = imports::collect_imported_values(resolved);
         let mut semantic_values = collect_semantic_value_types(resolved, &semantic_types);
         semantic_values.extend(
@@ -75,6 +83,7 @@ impl<'a> TypedResolution<'a> {
             semantic_types,
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
+            arity_mismatches,
         };
         resolution.infer_compact_effect_callables();
         resolution.infer_top_level_pattern_bindings();
@@ -2478,7 +2487,10 @@ mod tests {
             "fn identity<A> value: A -> A = value\nfn constrained<A> value: A -> A\nwhere Eq<A> = value\nfn apply f: (Int -> Int) -> value: Int -> Int = f value\n",
         );
 
-        let semantic_types = SemanticTypeCatalog::new(&resolved);
+        let semantic_types = SemanticTypeCatalog::new(
+            &resolved,
+            &crate::diagnostics::TypeArityMismatches::collect(&resolved),
+        );
         let callables = collect_callables(&resolved, &semantic_types);
         assert_eq!(callables.len(), 3);
         assert!(callables

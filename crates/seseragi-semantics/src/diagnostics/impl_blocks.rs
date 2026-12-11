@@ -15,7 +15,6 @@ pub(super) fn collect_impl_diagnostics(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut methods = BTreeMap::<(SymbolId, String), ByteSpan>::new();
-    let arity_mismatches = super::TypeArityMismatches::collect(resolved);
 
     for declaration in &resolved.declarations {
         let SurfaceDecl::Impl {
@@ -70,8 +69,8 @@ pub(super) fn collect_impl_diagnostics(
             continue;
         };
         // A target with the wrong number of type arguments already fails with
-        // `SES-T0601`, so no type is compared with it.
-        let target_comparable = !arity_mismatches.within(target);
+        // `SES-T0601` or `SES-T0604`, so no type is compared with it.
+        let target_comparable = !resolution.arity_mismatches().within(target);
 
         for member in members {
             let method = match member {
