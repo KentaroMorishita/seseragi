@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.169] - 2026-12-12
+
+### Fixed
+
+- A top-level destructuring `let` now keeps a type nothing fixes, as a local one does, on TS and native (#1699).
+  - `let (p, n) = (Nothing, 3)` at the top level used to give `p` the type `Maybe<Let88T0>`, so `orZero p` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<Let88T0>`. Each name a tuple pattern binds now keeps the open type of its own part, so `p` can also be passed to a `Maybe<String>` parameter. Nested patterns such as `let ((p, _), q) = ((Nothing, 2), Nothing)` and parts that are functions, such as `let (f, _) = (keep Nothing, 0)`, work the same way, and the TypeScript output passes the strict type check.
+  - A top-level `let` of one name, such as `let topNone = Nothing`, behaves as before.
+
 ## [0.62.167] - 2026-12-12
 
 ### Fixed
