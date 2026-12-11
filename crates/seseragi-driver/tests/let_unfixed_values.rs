@@ -101,3 +101,40 @@ pub effect fn main = println $ show (value ())
         "{found:?}"
     );
 }
+
+#[test]
+fn a_constructor_value_can_instantiate_its_missing_side_twice() {
+    let source = r#"
+fn text e: Either<String, Int> -> Int = 1
+fn number e: Either<Int, Int> -> Int = 2
+
+fn value -> Int = {
+  let w = Right 7
+  text w + number w
+}
+
+pub effect fn main = println $ show (value ())
+"#;
+    assert_eq!(diagnostics(source), Vec::<String>::new());
+}
+
+#[test]
+fn a_constructor_value_keeps_the_type_of_its_payload() {
+    let source = r#"
+fn takes e: Either<Int, String> -> Int = 1
+
+fn value -> Int = {
+  let w = Left "x"
+  takes w
+}
+
+pub effect fn main = println $ show (value ())
+"#;
+    let found = diagnostics(source);
+    assert!(
+        found
+            .iter()
+            .any(|diagnostic| diagnostic.starts_with("SES-T0101")),
+        "{found:?}"
+    );
+}

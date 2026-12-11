@@ -510,7 +510,7 @@ pub(super) fn infer_call_arguments(
         open_field_receivers: true,
         value_variables: BTreeSet::new(),
     };
-    let mut result = inference.signature(signature);
+    let mut result = inference.signature(signature, None);
     let mut inferred = Vec::new();
     for argument in arguments {
         let actual = inference.expression(argument, &environment)?;
@@ -1129,7 +1129,11 @@ impl Inference<'_, '_> {
             .iter()
             .any(|value| variable(&self.resolve(&named(value))) == Some(name))
     }
-    fn signature(&mut self, signature: &TopLevelPureFunction) -> TypedType {
+    fn signature(
+        &mut self,
+        signature: &TopLevelPureFunction,
+        target: Option<SymbolId>,
+    ) -> TypedType {
         let substitutions = signature
             .type_parameters
             .iter()
@@ -1137,6 +1141,16 @@ impl Inference<'_, '_> {
             .collect::<BTreeMap<_, _>>();
         if signature.parameters.is_empty() {
             self.mark_value_variables(substitutions.values());
+        } else if target.is_some_and(|id| self.context.semantic_types().constructor(id).is_some()) {
+            // In Left x, only the absent right side belongs to the value.
+            // The payload must supply its own evidence for any open type.
+            self.mark_value_variables(substitutions.iter().filter_map(|(name, value)| {
+                (!signature
+                    .parameters
+                    .iter()
+                    .any(|ty| mentions_named(ty, name)))
+                .then_some(value)
+            }));
         }
         let identities =
             canonical_identities(&signature.constraints, &signature.constraint_identities);
@@ -1209,13 +1223,13 @@ impl Inference<'_, '_> {
                 if self.context.is_recursive_member(*span) {
                     let mut signature = self.context.callable_value(target)?;
                     signature.type_parameters.clear();
-                    return Some(self.signature(&signature));
+                    return Some(self.signature(&signature, Some(target)));
                 }
                 if let Some(scheme) = environment.get(&target) {
                     return Some(self.instantiate(scheme));
                 }
                 if let Some(signature) = self.context.callable_value(target) {
-                    return Some(self.signature(&signature));
+                    return Some(self.signature(&signature, Some(target)));
                 }
                 if let Some(symbol) = self
                     .context
@@ -1380,7 +1394,7 @@ impl Inference<'_, '_> {
                     .target(*span)
                     .and_then(|target| self.context.callable_value(target))
                 {
-                    return Some(self.signature(&signature));
+                    return Some(self.signature(&signature, self.context.target(*span)));
                 }
                 let receiver = self.expression(receiver, environment)?;
                 match self.resolve(&receiver) {
@@ -1498,7 +1512,7 @@ impl Inference<'_, '_> {
                     .context
                     .operator_target(*operator_span)
                     .and_then(|target| self.context.callable_value(target))?;
-                let operator = self.signature(&signature);
+                let operator = self.signature(&signature, None);
                 let left = self.expression(left, environment)?;
                 let right = self.expression(right, environment)?;
                 let result = self.fresh();
