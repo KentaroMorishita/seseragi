@@ -34,7 +34,6 @@ pub(crate) struct TypedResolution<'a> {
     semantic_types: SemanticTypeCatalog,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
-    arity_mismatches: crate::diagnostics::TypeArityMismatches,
 }
 
 impl<'a> TypedResolution<'a> {
@@ -46,10 +45,10 @@ impl<'a> TypedResolution<'a> {
         implicit_unit_value_type(self.resolved)
     }
 
-    /// The struct field types and impl targets with a wrong number of type
-    /// arguments, which `SES-T0601` or `SES-T0604` already reports.
+    /// The types with a wrong number or kind of type arguments, which
+    /// `SES-T0601` or `SES-T0604` already reports.
     pub(crate) fn arity_mismatches(&self) -> &crate::diagnostics::TypeArityMismatches {
-        &self.arity_mismatches
+        self.semantic_types.arity_mismatches()
     }
 
     /// The Prelude `Never` in this module's encoding.
@@ -59,7 +58,7 @@ impl<'a> TypedResolution<'a> {
 
     pub(crate) fn new(resolved: &'a ResolvedModule) -> Self {
         let arity_mismatches = crate::diagnostics::TypeArityMismatches::collect(resolved);
-        let semantic_types = SemanticTypeCatalog::new(resolved, &arity_mismatches);
+        let semantic_types = SemanticTypeCatalog::new(resolved, arity_mismatches);
         let imported_values = imports::collect_imported_values(resolved);
         let mut semantic_values = collect_semantic_value_types(resolved, &semantic_types);
         semantic_values.extend(
@@ -83,7 +82,6 @@ impl<'a> TypedResolution<'a> {
             semantic_types,
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
-            arity_mismatches,
         };
         resolution.infer_compact_effect_callables();
         resolution.infer_top_level_pattern_bindings();
@@ -528,14 +526,19 @@ impl<'a> TypedResolution<'a> {
     }
 
     pub(crate) fn inherent_method_symbol(&self, target: &TypeRef, name: &str) -> Option<String> {
-        let key = self.semantic_types.key_from_type_ref(self.resolved, target);
+        let key = self
+            .semantic_types
+            .key_from_type_ref_as_written(self.resolved, target);
         self.inherent_methods
             .unique(&key, name)
             .map(|method| method.symbol.clone())
     }
 
     pub(crate) fn local_nominal_owner(&self, target: &TypeRef) -> Option<SymbolId> {
-        match self.semantic_types.key_from_type_ref(self.resolved, target) {
+        match self
+            .semantic_types
+            .key_from_type_ref_as_written(self.resolved, target)
+        {
             SemanticTypeKey::Adt { owner, .. } | SemanticTypeKey::Struct { owner, .. } => {
                 Some(owner)
             }
@@ -544,8 +547,11 @@ impl<'a> TypedResolution<'a> {
     }
 
     pub(crate) fn same_semantic_type(&self, left: &TypeRef, right: &TypeRef) -> bool {
-        self.semantic_types.key_from_type_ref(self.resolved, left)
-            == self.semantic_types.key_from_type_ref(self.resolved, right)
+        self.semantic_types
+            .key_from_type_ref_as_written(self.resolved, left)
+            == self
+                .semantic_types
+                .key_from_type_ref_as_written(self.resolved, right)
     }
 
     pub(crate) fn type_has_canonical_identity(&self, type_ref: &TypeRef, canonical: &str) -> bool {
@@ -2493,7 +2499,7 @@ mod tests {
 
         let semantic_types = SemanticTypeCatalog::new(
             &resolved,
-            &crate::diagnostics::TypeArityMismatches::collect(&resolved),
+            crate::diagnostics::TypeArityMismatches::collect(&resolved),
         );
         let callables = collect_callables(&resolved, &semantic_types);
         assert_eq!(callables.len(), 3);

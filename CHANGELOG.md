@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.168] - 2026-12-12
+## [0.62.170] - 2026-12-12
 
 ### Fixed
 
@@ -8,6 +8,20 @@
   - After `let row = { first: Nothing, second: 2 }`, `orZero row.first` with `orZero: Maybe<Int> -> Int` used to fail with `expected Maybe<Int>, received Maybe<A>`. A field read now fixes the record's open types from the type expected where it is used, so `row.first` can also be passed to a `Maybe<String>` parameter. Nested reads (`row.inner.first`), spreads (`{ ...row, third: 3 }`), `let first = row.first` and top-level records work the same way.
   - `let { first, second } = { first: Nothing, second: 2 }` gives each name the open type of its own field, as a tuple pattern does.
   - In the TypeScript output, a use of such a value writes the open types that the use does not fix, such as the type of a field it does not read, as `unknown`, so the output passes the strict type check.
+
+## [0.62.169] - 2026-12-12
+
+### Fixed
+
+- A type with the wrong number or kind of type arguments now reports only `SES-T0601` or `SES-T0604` wherever it is written, on TS and native (#1700). A value checked against it no longer adds `SES-T0101`, however many places use it.
+  - This covers function parameters and results, `let` annotations, record fields, ADT constructor payloads and newtypes, as in `fn count xs: Array -> Int` called as `count [1]`, `fn make -> Array = [1]`, `let xs: Array = [1]` or `type Shape = | Box Array` built as `Box [1]`. #1684 did the same for struct fields and inherent `impl` targets.
+  - Only the part with the wrong arguments is left unchecked. `fn pick t: (Int, Array)` called as `pick ("x", [1])` still reports `SES-T0101` for the `Int` part, and a type with every type argument, as in `Array<String>` given `[1]`, still reports a value of another type.
+
+## [0.62.168] - 2026-12-12
+
+### Fixed
+
+- A `let` in a monad `do` (such as a `Maybe` or `Either` `do`) whose value keeps a type nothing fixes now compiles on native, as it already did on TS (#1698). `let none = Nothing` followed by `Just (orZero none)` used to stop with `Rust backend: local callable needs source parameters`; it now prints `Just 0`. A destructuring `let (p, n) = (Nothing, 4)` and a `let f = keep Nothing` that returns a function work the same way. A lambda `let` is still compiled as a local function.
 
 ## [0.62.167] - 2026-12-12
 

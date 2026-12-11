@@ -28,7 +28,7 @@ impl InherentMethodCatalog {
             else {
                 continue;
             };
-            let target_key = semantic_types.key_from_type_ref(resolved, target);
+            let target_key = semantic_types.key_from_type_ref_as_written(resolved, target);
             let Some(owner) = local_owner(&target_key) else {
                 continue;
             };
