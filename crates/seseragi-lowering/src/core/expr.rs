@@ -1079,11 +1079,12 @@ pub(super) fn lower_top_level_pattern_binding(
     value: TypedExpr,
     visibility: Visibility,
     origin: ByteSpan,
+    type_parameters: Vec<seseragi_syntax::TypeParameter>,
 ) -> Lowered<Vec<CoreBinding>> {
     let plan = lower_pattern_binding_plan(source, pattern);
     if let (true, [binding]) = (direct_binding(&plan).is_some(), bindings.as_slice()) {
         return Ok(vec![CoreBinding {
-            type_parameters: Vec::new(),
+            type_parameters,
             symbol: binding.symbol.clone(),
             visibility,
             origin: source_span(source, origin),
@@ -1092,8 +1093,10 @@ pub(super) fn lower_top_level_pattern_binding(
     }
 
     let temporary = pattern_temporary(origin);
+    // As a local destructured `let` does, the temporary keeps every parameter
+    // of the value and each name only those its own type mentions.
     let mut lowered = vec![CoreBinding {
-        type_parameters: Vec::new(),
+        type_parameters: type_parameters.clone(),
         symbol: format!("{module}::{temporary}"),
         visibility: Visibility::Private,
         origin: source_span(source, origin),
@@ -1107,12 +1110,14 @@ pub(super) fn lower_top_level_pattern_binding(
         else {
             continue;
         };
+        let (type_parameters, value) =
+            generic_projection(&temporary, &plan, projection, &type_parameters);
         lowered.push(CoreBinding {
-            type_parameters: Vec::new(),
+            type_parameters,
             symbol: binding.symbol,
             visibility,
             origin: source_span(source, binding.origin),
-            value: projection_expression(&temporary, &plan, projection),
+            value,
         });
     }
     Ok(lowered)

@@ -28,6 +28,10 @@ pub(crate) struct TypedResolution<'a> {
     resolved: &'a ResolvedModule,
     top_level_values: BTreeMap<SymbolId, TypedType>,
     callables: BTreeMap<SymbolId, TopLevelPureFunction>,
+    /// The type parameters of the whole value of each top-level destructuring
+    /// `let` whose names keep generalized parameters, by the start and end of
+    /// the declaration.
+    destructured_let_parameters: BTreeMap<(usize, usize), Vec<seseragi_syntax::TypeParameter>>,
     inherent_methods: inherent_methods::InherentMethodCatalog,
     imported_effects: BTreeMap<SymbolId, imported_effects::ImportedEffectFunction>,
     semantic_values: BTreeMap<SymbolId, SemanticTypeKey>,
@@ -74,6 +78,7 @@ impl<'a> TypedResolution<'a> {
                 .map(|(symbol, value)| (symbol, value.type_ref))
                 .collect(),
             callables: collect_callables(resolved, &semantic_types),
+            destructured_let_parameters: BTreeMap::new(),
             inherent_methods: inherent_methods::InherentMethodCatalog::new(
                 resolved,
                 &semantic_types,
@@ -181,11 +186,13 @@ impl<'a> TypedResolution<'a> {
                     pattern,
                     type_ref,
                     body,
+                    span,
                     ..
                 } = declaration
                 else {
                     continue;
                 };
+                let mut destructured = None;
                 let input = if let Some(type_ref) = type_ref {
                     self.semantic_value_from_type_ref(type_ref)
                 } else {
@@ -196,17 +203,20 @@ impl<'a> TypedResolution<'a> {
                     let inferred = context.infer_let(body);
                     let analysis =
                         analyze_resolved_expression(body, &context.with_let_expectation(body));
+                    let clean = analysis.pure_call_issue.is_none()
+                        && analysis.array_issue.is_none()
+                        && analysis.conditional_issue.is_none()
+                        && analysis.record_issue.is_none()
+                        && analysis.match_issues.is_empty();
+                    if clean && !matches!(pattern, seseragi_syntax::SurfacePattern::Name { .. }) {
+                        destructured = inferred.clone();
+                    }
                     let inferred_callable = inferred.as_ref().and_then(|inferred| {
                         let seseragi_syntax::SurfacePattern::Name { name_span, .. } = pattern
                         else {
                             return None;
                         };
-                        if analysis.pure_call_issue.is_some()
-                            || analysis.array_issue.is_some()
-                            || analysis.conditional_issue.is_some()
-                            || analysis.record_issue.is_some()
-                            || !analysis.match_issues.is_empty()
-                        {
+                        if !clean {
                             return None;
                         }
                         let symbol = self
@@ -257,6 +267,42 @@ impl<'a> TypedResolution<'a> {
                 let pattern = super::surface_expr::pattern::type_pattern(pattern, &input, &context);
                 if pattern.locals.is_empty() {
                     continue;
+                }
+                // `let (p, _) = (Nothing, 1)` gives `p` the scheme of its own
+                // part of the value, as `let p = Nothing` would.
+                let components = destructured
+                    .as_ref()
+                    .map(|inferred| {
+                        pattern
+                            .locals
+                            .iter()
+                            .filter_map(|(symbol, local)| {
+                                let component = inferred.component(&local.type_ref)?;
+                                let declaration = self.symbol(*symbol)?;
+                                let name = declaration
+                                    .canonical
+                                    .clone()
+                                    .unwrap_or_else(|| declaration.spelling.clone());
+                                Some((*symbol, component.callable(name, &context)))
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default();
+                let parameters = destructured
+                    .filter(|_| !components.is_empty())
+                    .map(|inferred| inferred.parameters);
+                for (symbol, callable) in components {
+                    if self.callables.get(&symbol) != Some(&callable) {
+                        self.callables.insert(symbol, callable);
+                        changed = true;
+                    }
+                }
+                if let Some(parameters) = parameters {
+                    let key = (span.start, span.end);
+                    if self.destructured_let_parameters.get(&key) != Some(&parameters) {
+                        self.destructured_let_parameters.insert(key, parameters);
+                        changed = true;
+                    }
                 }
                 for (symbol, value) in pattern.locals {
                     if self.top_level_values.get(&symbol) != Some(&value.type_ref) {
@@ -313,6 +359,17 @@ impl<'a> TypedResolution<'a> {
 
     pub(crate) fn callable(&self, id: SymbolId) -> Option<&TopLevelPureFunction> {
         self.callables.get(&id)
+    }
+
+    /// The type parameters of the whole value a top-level destructuring
+    /// `let` binds, when its names keep generalized parameters.
+    pub(crate) fn destructured_let_parameters(
+        &self,
+        origin: ByteSpan,
+    ) -> Option<&[seseragi_syntax::TypeParameter]> {
+        self.destructured_let_parameters
+            .get(&(origin.start, origin.end))
+            .map(Vec::as_slice)
     }
 
     pub(crate) fn trait_method_callable(
