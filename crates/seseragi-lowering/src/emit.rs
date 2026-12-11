@@ -1962,6 +1962,20 @@ fn render_pure_let(
         )
     };
     let value = render_generic_initializer(initializer, type_parameters);
+    let value = if type_parameters.is_empty()
+        || matches!(type_ref, crate::TypeScriptType::Function { .. })
+    {
+        value
+    } else {
+        // Uses inside the initializer restore their checked types, which
+        // can name the let's own parameters, as in `let w = a` for a
+        // generic `a`. Introduce them as a top-level generic value does.
+        format!(
+            "({}(): {} => ({value}))()",
+            render_arrow_type_parameters(type_parameters),
+            render_typescript_type(type_ref)
+        )
+    };
     if initializer_in_outer_scope {
         // Arguments are evaluated in the outer lexical environment. The new
         // parameter is immutable and exists only in the continuation's scope.

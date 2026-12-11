@@ -190,10 +190,21 @@ pub(crate) fn infer(
                 let method_value_factory =
                     super::application::method_value_scheme(&signature, context)
                         || super::application::method_factory_alias(&signature, context);
-                if method_value_factory {
+                // A binder spelled like a type of the module, such as the
+                // `A` of `Nothing: Maybe<A>` beside a declared `type A`,
+                // would be read as that type.
+                let shadows_module_type = signature.type_parameters.iter().any(|parameter| {
+                    context.resolution.resolved().symbols.iter().any(|symbol| {
+                        symbol.namespace == crate::SymbolNamespace::Type
+                            && symbol.kind != crate::SymbolKind::TypeParameter
+                            && symbol.spelling == parameter.name
+                    })
+                });
+                if method_value_factory || shadows_module_type {
                     // These binders belong to the let scheme, not to a
-                    // same-spelled outer function parameter. Instantiate only
-                    // declaration variables before introducing the new frame.
+                    // same-spelled outer function parameter or module type.
+                    // Instantiate only declaration variables before
+                    // introducing the new frame.
                     let substitutions = signature
                         .type_parameters
                         .iter_mut()
@@ -254,9 +265,22 @@ pub(crate) fn infer(
                     constraints: signature.constraints,
                 });
             }
+            return None;
         }
-        return None;
+        if !matches!(ungrouped, SurfaceExpr::Application { .. }) {
+            return None;
+        }
     }
+    // A pure application whose result keeps an undecided type, such as
+    // `wrap Nothing`, generalizes as `Nothing` itself does. It qualifies only
+    // when each open type is a value's own, the result is not a function and
+    // the scheme needs no dictionaries: constraints would turn the value into
+    // a function of its dictionaries. A function result such as `keep none`
+    // would need its parameters in scope around the TS initializer, which a
+    // generic arrow annotation does not give. A call that leaves its own type argument open, such as
+    // `fail "no"`, stays the checker's ambiguous call (#1649).
+    let application =
+        operator_reference.is_none() && !matches!(ungrouped, SurfaceExpr::Lambda { .. });
     let mut arity = 0;
     let mut body = ungrouped;
     loop {
@@ -276,6 +300,7 @@ pub(crate) fn infer(
         obligations: Vec::new(),
         context,
         open_field_receivers: false,
+        value_variables: BTreeSet::new(),
     };
     let environment = inference_environment(context);
     let value = match operator_reference {
@@ -338,6 +363,16 @@ pub(crate) fn infer(
             constraints.push(constraint);
             identities.push(identity.clone());
         }
+    }
+    if application
+        && (quantified.is_empty()
+            || !constraints.is_empty()
+            || matches!(value, TypedType::Function { .. })
+            || !quantified
+                .iter()
+                .all(|variable| inference.is_value_variable(variable)))
+    {
+        return None;
     }
     let substitutions = quantified
         .iter()
@@ -427,6 +462,7 @@ pub(super) fn infer_call_arguments(
         obligations: Vec::new(),
         context,
         open_field_receivers: true,
+        value_variables: BTreeSet::new(),
     };
     let mut result = inference.signature(signature);
     let mut inferred = Vec::new();
@@ -480,6 +516,7 @@ pub(crate) fn infer_do_bindings(
         obligations: Vec::new(),
         context,
         open_field_receivers: false,
+        value_variables: BTreeSet::new(),
     };
     let mut initializers = Vec::new();
     for item in items {
@@ -571,6 +608,7 @@ pub(super) fn infer_branch_result(
         obligations: Vec::new(),
         context,
         open_field_receivers: false,
+        value_variables: BTreeSet::new(),
     };
     let yes = inference.expression(then_branch, &environment)?;
     let no = inference.expression(else_branch, &environment)?;
@@ -596,6 +634,7 @@ pub(super) fn infer_collection_element(
         obligations: Vec::new(),
         context,
         open_field_receivers: false,
+        value_variables: BTreeSet::new(),
     };
     let element = inference.fresh();
     for expression in elements {
@@ -663,6 +702,12 @@ struct Inference<'a, 'b> {
     /// variable. Only call arguments allow it: their unsolved types are
     /// dropped, while a let scheme would generalize the guess.
     open_field_receivers: bool,
+    /// Variables that stand for the open type of a value rather than of a
+    /// function, such as the `A` of `Nothing: Maybe<A>`. A let may keep an
+    /// application's result open only through these: `wrap Nothing` passes
+    /// the open `Maybe<A>` through, while `fail "no"` leaves the success
+    /// type of its own call undecided, which is an ambiguous call.
+    value_variables: BTreeSet<String>,
 }
 impl Inference<'_, '_> {
     fn instance_heads(
@@ -999,11 +1044,14 @@ impl Inference<'_, '_> {
         free
     }
     fn instantiate(&mut self, scheme: &Scheme) -> TypedType {
-        let substitutions = scheme
+        let substitutions: BTreeMap<_, _> = scheme
             .quantified
             .iter()
             .map(|name| (name.clone(), self.fresh()))
             .collect();
+        if !matches!(self.resolve(&scheme.value), TypedType::Function { .. }) {
+            self.mark_value_variables(substitutions.values());
+        }
         for (constraint, identity) in &scheme.constraints {
             self.obligations.push((
                 TypedConstraint {
@@ -1021,12 +1069,29 @@ impl Inference<'_, '_> {
         }
         substitute_type_parameters(&self.resolve(&scheme.value), &substitutions)
     }
+    fn mark_value_variables<'v>(&mut self, values: impl IntoIterator<Item = &'v TypedType>) {
+        self.value_variables.extend(
+            values
+                .into_iter()
+                .filter_map(|value| variable(value).map(str::to_owned)),
+        );
+    }
+    /// Whether a variable left in a solved type is the open type of a value
+    /// the expression mentions.
+    fn is_value_variable(&self, name: &str) -> bool {
+        self.value_variables
+            .iter()
+            .any(|value| variable(&self.resolve(&named(value))) == Some(name))
+    }
     fn signature(&mut self, signature: &TopLevelPureFunction) -> TypedType {
         let substitutions = signature
             .type_parameters
             .iter()
             .map(|parameter| (parameter.name.clone(), self.fresh()))
             .collect::<BTreeMap<_, _>>();
+        if signature.parameters.is_empty() {
+            self.mark_value_variables(substitutions.values());
+        }
         let identities =
             canonical_identities(&signature.constraints, &signature.constraint_identities);
         for (index, constraint) in signature.constraints.iter().enumerate() {

@@ -142,9 +142,10 @@ mod tests {
     #[test]
     fn generic_calls_keep_foreign_opaque_types_and_erase_unfixed_names() {
         // A foreign opaque type is a type of the module, so a generic call
-        // keeps it. The `Date` of `Empty` names no type here, even though
-        // TypeScript has a global `Date`: the call and the let both write
-        // `unknown`, so they agree.
+        // keeps it. The `Date` of `Vacant` names no type here, even though
+        // TypeScript has a global `Date`. A let of `wrap Vacant` keeps that
+        // open type as its own parameter (#1689), top-level or local, so
+        // no call or let writes `Date`.
         let source = concat!(
             "foreign \"typescript\" from \"./host.mjs\" {\n",
             "  opaque type Stamp\n",
@@ -157,6 +158,8 @@ mod tests {
             "fn run n: Int -> String = label (identity (get n))\n",
             "let top = wrap Vacant\n",
             "fn local -> Int = {\n  let vacant = wrap Vacant\n  1\n}\n",
+            "fn keep<T> slot: Slot<T> -> n: Int -> Slot<T> = slot\n",
+            "fn partial -> Int = {\n  let pick = keep Vacant\n  1\n}\n",
         );
         let typed = type_module("artifact/generic-call-types/main.ssrg", source);
         let core = lower_typed_module(typed).expect("valid test lowering input");
@@ -167,20 +170,18 @@ mod tests {
         let generated = generated.typescript;
 
         assert!(generated.contains("identity<Stamp>("), "{generated}");
-        assert!(!generated.contains("wrap<Date>"), "{generated}");
         assert!(
-            generated.contains("const top: Slot<unknown> ="),
+            !generated.contains("wrap<Date>") && !generated.contains("keep<Date>"),
             "{generated}"
         );
+        assert!(generated.contains("const top = (<Let"), "{generated}");
         assert!(
-            generated.contains("const vacant: Slot<unknown> ="),
+            generated.contains("const vacant: ReturnType<<Let"),
             "{generated}"
         );
-        assert_eq!(
-            generated.matches("wrap<unknown>(").count(),
-            2,
-            "{generated}"
-        );
+        // A let of a function result is not generalized, so the call writes
+        // the name it leaves unfixed as `unknown`.
+        assert!(generated.contains("keep<unknown>("), "{generated}");
     }
 
     #[test]
