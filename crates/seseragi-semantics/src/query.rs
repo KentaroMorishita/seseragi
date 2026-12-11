@@ -2451,6 +2451,11 @@ fn standard_description(identity: &str) -> Option<&'static str> {
         "std/web/html::HtmlBuildError" => {
             "Describes a rejected custom HTML value or unsafe Web URL."
         }
+        "std/web/html::LinkTarget" => "Chooses where an anchor opens its link.",
+        "std/web/html::SameContext" => "Opens the link in the current browsing context.",
+        "std/web/html::NewContext" => {
+            "Opens the link in a new browsing context and adds noopener to rel."
+        }
         "std/web/html::customTag" => "Validates a custom-element name into an opaque Tag.",
         "std/web/html::attribute" => {
             "Validates a custom, data, or ARIA attribute without bypassing escaping."

@@ -223,6 +223,18 @@ function controlEvent<Action>(
   return controlled
 }
 
+/** Where an `a` element opens its link (spec 13.3). */
+export type LinkTarget =
+  | Readonly<{ readonly tag: "SameContext" }>
+  | Readonly<{ readonly tag: "NewContext" }>
+
+export const SameContext: LinkTarget = /* @__PURE__ */ Object.freeze({
+  tag: "SameContext",
+})
+export const NewContext: LinkTarget = /* @__PURE__ */ Object.freeze({
+  tag: "NewContext",
+})
+
 export type HtmlBuildError =
   | Readonly<{ readonly tag: "InvalidTagName"; readonly value: string }>
   | Readonly<{ readonly tag: "InvalidAttributeName"; readonly value: string }>
@@ -1223,8 +1235,7 @@ function writeAttributes(
       break
     case "a":
       webUrlAttribute(output, usedNames, "href", props.href)
-      stringAttribute(output, usedNames, "target", props.target)
-      stringAttribute(output, usedNames, "rel", props.rel)
+      linkTargetAttributes(output, usedNames, props.target, props.rel)
       booleanAttribute(output, usedNames, "download", props.download)
       break
     case "img":
@@ -1556,6 +1567,45 @@ function stringAttribute(
     throw new TypeError(`HTML attribute ${name} must be a string`)
   }
   output.push(` ${name}="${escapeAttribute(value)}"`)
+}
+
+/**
+ * Writes `target` and `rel` for an `a` element. `NewContext` opens a new
+ * browsing context (`target="_blank"`) and adds `noopener` to `rel` when it
+ * is missing, so the opened page cannot reach `window.opener` (spec 13.7).
+ */
+function linkTargetAttributes(
+  output: string[],
+  usedNames: Set<string> | null,
+  target: unknown,
+  rel: unknown
+): void {
+  const newContext = isNewContext(target)
+  if (newContext) stringAttribute(output, usedNames, "target", "_blank")
+  if (!newContext) {
+    stringAttribute(output, usedNames, "rel", rel)
+    return
+  }
+  if (rel !== undefined && typeof rel !== "string") {
+    throw new TypeError("HTML attribute rel must be a string")
+  }
+  stringAttribute(output, usedNames, "rel", withNoopener(rel))
+}
+
+function isNewContext(target: unknown): boolean {
+  if (target === undefined) return false
+  if (typeof target === "object" && target !== null && "tag" in target) {
+    if (target.tag === "NewContext") return true
+    if (target.tag === "SameContext") return false
+  }
+  throw new TypeError("HTML link target must be SameContext or NewContext")
+}
+
+function withNoopener(rel: string | undefined): string {
+  if (rel === undefined) return "noopener"
+  const tokens = rel.split(/[\t\n\f\r ]+/).filter((token) => token !== "")
+  if (tokens.some((token) => token.toLowerCase() === "noopener")) return rel
+  return tokens.length === 0 ? "noopener" : `${rel} noopener`
 }
 
 function webUrlAttribute(

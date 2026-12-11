@@ -192,6 +192,32 @@ fn native_html_write_escaped_attr(output: &mut String, name: &str, value: &str) 
 }
 
 /// One attribute, checked and written as the TS renderer does.
+/// Whether an `a` element's `target` prop is `NewContext`. An absent prop
+/// is `SameContext`.
+fn native_html_new_context(target: Option<&V>) -> bool {
+    match target.filter(|value| !matches!(value, V::Unit)) {
+        None => false,
+        Some(value) if value.tagged("std/web/html::NewContext") => true,
+        Some(value) if value.tagged("std/web/html::SameContext") => false,
+        Some(_) => panic!("HTML link target must be SameContext or NewContext"),
+    }
+}
+
+/// Adds the `noopener` token to `rel` unless it is already there.
+fn native_html_with_noopener(rel: &str) -> String {
+    let mut tokens = rel
+        .split(['\t', '\n', '\x0c', '\r', ' '])
+        .filter(|token| !token.is_empty())
+        .peekable();
+    if tokens.peek().is_none() {
+        return "noopener".to_owned();
+    }
+    if tokens.any(|token| token.eq_ignore_ascii_case("noopener")) {
+        return rel.to_owned();
+    }
+    format!("{rel} noopener")
+}
+
 fn native_html_attribute(
     output: &mut String,
     names: Option<&mut std::collections::BTreeSet<String>>,
@@ -407,8 +433,8 @@ fn native_html_attributes(output: &mut String, namespace: &str, tag: &str, props
         "label" => &[("htmlFor", "for", "string")],
         "a" => &[
             ("href", "href", "url"),
-            ("target", "target", "string"),
-            ("rel", "rel", "string"),
+            ("target", "target", "link-target"),
+            ("rel", "rel", "link-rel"),
             ("download", "download", "bool"),
         ],
         "img" => &[
@@ -453,11 +479,15 @@ fn native_html_attributes(output: &mut String, namespace: &str, tag: &str, props
         "details" | "dialog" => &[("open", "open", "bool")],
         _ => &[],
     };
+    // `NewContext` opens a new browsing context and adds `noopener` to `rel`
+    // when it is missing (spec 13.7), as on TS.
+    let new_context = tag == "a" && native_html_new_context(props.get("target"));
     for &(property, name, kind) in attributes {
         // `buttonType` and `inputType` fall back as on TS.
         let fallback = match (tag, property) {
             ("button", "buttonType") => Some("button"),
             ("input", "inputType") => Some("text"),
+            ("a", "rel") if new_context => Some("noopener"),
             _ => None,
         };
         if remaining == 0 && fallback.is_none() {
@@ -483,7 +513,25 @@ fn native_html_attributes(output: &mut String, namespace: &str, tag: &str, props
                 output.push_str(fallback);
                 output.push('"');
             }
-            (value, _) => native_html_attribute(output, names.as_mut(), name, value, kind),
+            (Some(_), _) if kind == "link-target" => {
+                if new_context {
+                    native_html_attribute(
+                        output,
+                        names.as_mut(),
+                        name,
+                        Some(&V::text("_blank")),
+                        "string",
+                    );
+                }
+            }
+            (Some(V::Text(rel)), _) if kind == "link-rel" && new_context => {
+                let rel = native_html_with_noopener(rel.get());
+                native_html_attribute(output, names.as_mut(), name, Some(&V::text(&rel)), "string");
+            }
+            (value, _) => {
+                let kind = if kind == "link-rel" { "string" } else { kind };
+                native_html_attribute(output, names.as_mut(), name, value, kind)
+            }
         }
     }
     match custom_prop {

@@ -8,6 +8,13 @@
   - `let w = wrap Nothing`, where `wrap<A>: Maybe<A> -> Maybe<A>`, used to have the type `Maybe<A>` with the `A` of `wrap`, so `orZero w` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<A>`. The binding now keeps the type open as `let w = Nothing` does, and each use fixes it, so `w` can also be passed to a `Maybe<String>` parameter.
   - In a module that declares its own type named `A`, `let none = Nothing` followed by `orZero none` used to fail with `expected Maybe<Int>, received Maybe<Int>`, because the open type of `Nothing` was read as that `A`.
   - A call that leaves its own type argument open is still an ambiguous call (`SES-T0101`), as in `let failed = effects.fail "no"`.
+## [0.62.160] - 2026-12-11
+
+### Changed
+
+- The `target` prop of `std/web/html::a` is now a `LinkTarget` instead of a `String` (#1661). Pass `html.SameContext` to open the link in the current page or `html.NewContext` to open it in a new browsing context. Replace `target: "_blank"` with `target: html.NewContext`. `LinkTarget` has `Eq` and `Show`.
+- A `NewContext` link renders `target="_blank"` and adds `noopener` to `rel` when `rel` does not already contain it, on both the TypeScript runtime and the native backend.
+- Section 13.5 of the specification now describes `html.style` as it works: it takes a record of `String` fields, writes camelCase field names as kebab-case CSS properties, and turns an optional `variables` record into `--` custom properties.
 
 ## [0.62.159] - 2026-12-11
 

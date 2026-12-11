@@ -142,6 +142,9 @@ pub(super) fn web_html_interface() -> ModuleInterface {
             ["Action"],
             Some(named("Action")),
         ),
+        opaque_adt_type_export("std/web/html", "LinkTarget", []),
+        constructor_export("std/web/html", "LinkTarget", "SameContext", [], None),
+        constructor_export("std/web/html", "LinkTarget", "NewContext", [], None),
         opaque_adt_type_export("std/web/html", "HtmlBuildError", []),
         constructor_export(
             "std/web/html",

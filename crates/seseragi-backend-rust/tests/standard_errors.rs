@@ -20,6 +20,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
                     | "std/process::ProcessSignal"
                     | "std/child-process::ChildExitStatus"
                     | "std/stream::SignalStart"
+                    | "std/web/html::LinkTarget"
                     | "std/path::Path"
                     | "std/time::Instant"
                     | "std/fs::FileMetadata"
@@ -67,7 +68,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 195);
+    assert_eq!(checked, 197);
 }
 
 #[test]

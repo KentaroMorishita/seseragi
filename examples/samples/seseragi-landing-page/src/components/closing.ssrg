@@ -54,21 +54,21 @@ pub fn closing playgroundUrl: html.WebUrl -> tourUrl: html.WebUrl
           children: [
             html.a {
               href: playgroundUrl,
-              target: "_blank",
+              target: html.NewContext,
               rel: "noopener noreferrer",
               style: styles.primaryLinkStyle (),
               children: "Open Playground ↗",
             },
             html.a {
               href: tourUrl,
-              target: "_blank",
+              target: html.NewContext,
               rel: "noopener noreferrer",
               style: styles.secondaryLinkStyle (),
               children: "Start Tour →",
             },
             html.a {
               href: repositoryUrl,
-              target: "_blank",
+              target: html.NewContext,
               rel: "noopener noreferrer",
               style: styles.secondaryLinkStyle (),
               children: "Read the source →",

@@ -4,4 +4,5 @@ examples/tour/lessons/effect-with-capability/diagnostic.ssrg:1:39: error[SES-E00
   = expected: {}
   = actual: { console: Console }
   = diff: console is extra; actual type is Console
+  = related: examples/tour/lessons/effect-with-capability/diagnostic.ssrg:1:65: operation requires environment { console: Console }
   = help: Add the required environment field to with, using the operation's canonical type.
