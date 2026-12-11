@@ -1,7 +1,8 @@
 // A destructuring let gives each name the open type of its own part of the
 // value, as a let of one name does: `p` in `let (p, _) = (Nothing, 1)` can be
 // used at more than one type. A let of a call that returns a function, such
-// as `let f = keep none`, keeps the open type of its argument the same way.
+// as `let f = keep none`, keeps the open type of its argument the same way,
+// top-level or local.
 fn wrap<A> m: Maybe<A> -> Maybe<A> = m
 
 fn keep<A> a: Maybe<A> -> b: Int -> Maybe<A> = a
@@ -58,6 +59,17 @@ fn partialTwice -> String = {
   `${show (orZero (f 1))} ${orEmpty (f 2)}`
 }
 
+let topNone = Nothing
+
+let topKept = keep topNone
+
+let topPair = (Nothing, 1)
+
+fn topLevel -> String = {
+  let (p, n) = topPair
+  `${show (orZero (topKept 1) + n)} ${orEmpty (topKept 2)} ${orEmpty p}`
+}
+
 pub effect fn main = do {
   println $ show (tuple ())
   println (tupleTwice ())
@@ -67,6 +79,7 @@ pub effect fn main = do {
   println (named ())
   println $ show (partial ())
   println (partialTwice ())
+  println (topLevel ())
   let (p, _) = (Nothing, 5)
   println `${show (orZero p)} ${orEmpty p}`
 }
