@@ -1,12 +1,20 @@
 # Change Log
 
-## [0.62.165] - 2026-12-11
+## [0.62.166] - 2026-12-11
 
 ### Fixed
 
 - An inherent `impl` whose target leaves out type arguments, as in `impl Box` for `struct Box<A>`, now fails with `SES-T0601` at the target, on TS and native (#1684). It used to compile, or failed later at a method's `self` with `SES-T0503`. `impl<A> Box<A>` and an instance head such as `instance Functor<Box>` are accepted as before.
 - A struct field whose type has the wrong number of type arguments, as in `struct Box { items: Array }` or `Array<Maybe>`, now reports only `SES-T0601` or `SES-T0604` (#1684). A value given to that field, as in `Box { items: [1] }`, no longer adds `SES-T0101`, and the rest of the field type still checks the value and infers the struct's type arguments. The same holds for a method `self` checked against such an impl target, which no longer adds `SES-T0503`. A field with every type argument still reports a value of another type.
 
+## [0.62.165] - 2026-12-11
+
+### Fixed
+
+- A local `let` whose value keeps a type nothing fixes can be used where a fixed type is expected, on TS and native (#1689).
+  - `let w = wrap Nothing`, where `wrap<A>: Maybe<A> -> Maybe<A>`, used to have the type `Maybe<A>` with the `A` of `wrap`, so `orZero w` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<A>`. The binding now keeps the type open as `let w = Nothing` does, and each use fixes it, so `w` can also be passed to a `Maybe<String>` parameter.
+  - In a module that declares its own type named `A`, `let none = Nothing` followed by `orZero none` used to fail with `expected Maybe<Int>, received Maybe<Int>`, because the open type of `Nothing` was read as that `A`.
+  - A call that leaves its own type argument open is still an ambiguous call (`SES-T0101`), as in `let failed = effects.fail "no"`.
 ## [0.62.164] - 2026-12-11
 
 ### Fixed

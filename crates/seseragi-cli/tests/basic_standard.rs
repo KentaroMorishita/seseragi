@@ -409,6 +409,16 @@ fn do_values_with_unfixed_types_match_strict_ts_and_native() {
 }
 
 #[test]
+fn local_lets_with_unfixed_types_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/let-unfixed-values.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/let-unfixed-values.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn provide_with_extra_fields_matches_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/effect-provide-width.ssrg"),
