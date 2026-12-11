@@ -115,6 +115,11 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
         ],
     ),
     ("std/test::TestFailure", &["Eq", "Show"], &[]),
+    ("std/path::Path", &["Eq"], &[]),
+    ("std/time::Instant", &["Eq"], &[]),
+    ("std/fs::FileMetadata", &["Eq"], &[]),
+    ("std/fs::DirectoryEntry", &["Eq"], &[]),
+    ("std/child-process::Executable", &["Eq"], &[]),
     ("std/json::JsonPathSegment", &["Eq", "Show"], &[]),
     ("std/json::DecodeErrorKind", &["Eq", "Show"], &[]),
     ("std/json::DecodeError", &["Eq", "Show"], &[]),
@@ -209,6 +214,9 @@ fn eq_type(name: &str) -> bool {
             | "std/http::HttpError"
             | "std/process::ProcessError"
             | "std/child-process::ChildExitStatus"
+            | "std/fs::FileSystemError"
+            | "std/fs::FileTextError"
+            | "std/child-process::ChildProcessError"
     )
 }
 fn contract(identity: &str) -> Option<(&'static str, &'static str)> {

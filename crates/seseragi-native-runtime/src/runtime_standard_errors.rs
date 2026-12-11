@@ -536,6 +536,8 @@ fn native_standard_error_equal(left: &V, right: &V) -> bool {
         (V::Int(a), V::Int(b)) => a == b,
         (V::Char(a), V::Char(b)) => a == b,
         (V::Text(a), V::Text(b)) => a.get() == b.get(),
+        // An Instant carries its nanoseconds as a BigInt.
+        (V::BigInt(a), V::BigInt(b)) => a.get().compare(b.get()).is_eq(),
         (V::Adt(a), V::Adt(b)) => {
             a.get().0 == b.get().0 && native_standard_error_equal(&a.get().1, &b.get().1)
         }
