@@ -1,9 +1,17 @@
 # Change Log
 
-## [0.62.163] - 2026-12-11
+## [0.62.165] - 2026-12-11
+
+### Fixed
 
 - An inherent `impl` whose target leaves out type arguments, as in `impl Box` for `struct Box<A>`, now fails with `SES-T0601` at the target, on TS and native (#1684). It used to compile, or failed later at a method's `self` with `SES-T0503`. `impl<A> Box<A>` and an instance head such as `instance Functor<Box>` are accepted as before.
 - A struct field whose type has the wrong number of type arguments, as in `struct Box { items: Array }` or `Array<Maybe>`, now reports only `SES-T0601` or `SES-T0604` (#1684). A value given to that field, as in `Box { items: [1] }`, no longer adds `SES-T0101`, and the rest of the field type still checks the value and infers the struct's type arguments. The same holds for a method `self` checked against such an impl target, which no longer adds `SES-T0503`. A field with every type argument still reports a value of another type.
+
+## [0.62.164] - 2026-12-11
+
+### Fixed
+
+- The TypeScript output of a call that leaves a type parameter unfixed now passes the strict type check (#1678). `_ <- maybeT.fromMaybe Nothing`, `_ <- eitherT.fromEither (Left "stop")`, `_ <- readerT.lift Nothing` and `_ <- wrap Nothing` for a generic `wrap` used to write the parameter's name into the call's type arguments and `as` annotations, so `tsc --strict` reported `TS2304: Cannot find name 'A'`. Such a name is now written as `unknown`. A type parameter in scope or a type of the module with the same name keeps its meaning. The programs already ran correctly on TS and native.
 
 ## [0.62.162] - 2026-12-11
 

@@ -38,7 +38,7 @@ pub use interface::{
     InterfaceRecordField, InterfaceScheme, InterfaceType, ModuleHeader, ModuleHeaderName,
     ModuleInterface, UnlinkedModuleInterface,
 };
-pub use lexer::{is_custom_operator_candidate, lex};
+pub use lexer::{is_custom_operator_candidate, is_identifier_spelling, lex};
 pub use literal::{decode_char_literal, decode_string_literal, LiteralDecodeError};
 pub use source::{LineColumn, LineIndex, SourceSnapshot, Span};
 pub use standard_operator::{

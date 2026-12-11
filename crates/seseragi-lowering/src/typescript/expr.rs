@@ -983,6 +983,14 @@ fn lower_call(
     else {
         return Err(unexpected_shape("call lowering requires a call expression"));
     };
+    let call_types;
+    let imported_types = match &callee_signature {
+        Some(signature) if !signature.type_parameters.is_empty() => {
+            call_types = imported_types.erasing_unbound_names();
+            &call_types
+        }
+        _ => imported_types,
+    };
     // A zero-argument partial retains the unary runtime function.
     if arguments.is_empty() && evidence.is_empty() && core_function_arity(&type_ref) == 1 {
         if let Some(name) = runtime_effect_operation(&callee)
@@ -2918,7 +2926,9 @@ fn lower_core_statement_to_typescript(
                 ),
                 type_ref: type_ref_from_core_type(
                     &type_ref,
-                    &imported_types.with_parameters(&type_parameters),
+                    &imported_types
+                        .with_parameters(&type_parameters)
+                        .erasing_unbound_names(),
                 )?,
                 initializer: lower_core_expr_to_typescript(
                     value,
@@ -2936,7 +2946,10 @@ fn lower_core_statement_to_typescript(
                 origin,
             } => TypeScriptStatement::Const {
                 name: safe_identifier(&name),
-                type_ref: type_ref_from_core_type(&type_ref, imported_types)?,
+                type_ref: type_ref_from_core_type(
+                    &type_ref,
+                    &imported_types.erasing_unbound_names(),
+                )?,
                 initializer: lower_core_expr_to_typescript(value, imported_values, imported_types)?,
                 origin,
             },
@@ -3079,7 +3092,10 @@ fn lower_monad_do_statement(
                 origin,
             } => TypeScriptStatement::Const {
                 name: safe_identifier(&name),
-                type_ref: type_ref_from_core_type(&type_ref, imported_types)?,
+                type_ref: type_ref_from_core_type(
+                    &type_ref,
+                    &imported_types.erasing_unbound_names(),
+                )?,
                 initializer: lower_core_expr_to_typescript(value, imported_values, imported_types)?,
                 origin,
             },
