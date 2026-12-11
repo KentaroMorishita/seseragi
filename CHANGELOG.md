@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.166] - 2026-12-11
+## [0.62.167] - 2026-12-12
 
 ### Fixed
 
@@ -8,6 +8,13 @@
   - `let (p, _) = (Nothing, 1)` used to give `p` the type `Maybe<A>` with the `A` of `Nothing`, so `orZero p` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<A>`. Each name a tuple pattern binds now keeps the open type of its own part, so `p` can also be passed to a `Maybe<String>` parameter. `let (p, _) = (wrap Nothing, 1)` and `let (p, n) = pair` for such a `pair` work the same way.
   - `let f = keep none`, where `keep<A>: Maybe<A> -> Int -> Maybe<A>`, used to fail the same way at `orZero (f 1)`. The TypeScript output introduces the open type around the call, so it passes the strict type check.
   - A call that leaves its own type argument open is still an ambiguous call (`SES-T0101`), as in `let g = pick 1` for `pick<A>: Int -> A -> A`.
+
+## [0.62.166] - 2026-12-11
+
+### Fixed
+
+- An inherent `impl` whose target leaves out type arguments, as in `impl Box` for `struct Box<A>`, now fails with `SES-T0601` at the target, on TS and native (#1684). It used to compile, or failed later at a method's `self` with `SES-T0503`. `impl<A> Box<A>` and an instance head such as `instance Functor<Box>` are accepted as before.
+- A struct field whose type has the wrong number of type arguments, as in `struct Box { items: Array }` or `Array<Maybe>`, now reports only `SES-T0601` or `SES-T0604` (#1684). A value given to that field, as in `Box { items: [1] }`, no longer adds `SES-T0101`, and the rest of the field type still checks the value and infers the struct's type arguments. The same holds for a method `self` checked against such an impl target, which no longer adds `SES-T0503`. A field with every type argument still reports a value of another type.
 
 ## [0.62.165] - 2026-12-11
 

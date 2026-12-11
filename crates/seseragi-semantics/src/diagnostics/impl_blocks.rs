@@ -68,6 +68,9 @@ pub(super) fn collect_impl_diagnostics(
             });
             continue;
         };
+        // A target with the wrong number of type arguments already fails with
+        // `SES-T0601` or `SES-T0604`, so no type is compared with it.
+        let target_comparable = !resolution.arity_mismatches().within(target);
 
         for member in members {
             let method = match member {
@@ -109,6 +112,7 @@ pub(super) fn collect_impl_diagnostics(
                         continue;
                     }
                     if operator.kind == seseragi_syntax::StandardOperatorKind::Equality
+                        && target_comparable
                         && !resolution.same_semantic_type(&parameters[0].type_ref, target)
                     {
                         diagnostics.push(invalid_operator_signature(
@@ -146,7 +150,8 @@ pub(super) fn collect_impl_diagnostics(
                 ));
                 continue;
             }
-            if !resolution.same_semantic_type(&self_parameter.type_ref, target) {
+            if target_comparable && !resolution.same_semantic_type(&self_parameter.type_ref, target)
+            {
                 diagnostics.push(invalid_self_diagnostic(
                     type_ref_span(&self_parameter.type_ref),
                     method.span,

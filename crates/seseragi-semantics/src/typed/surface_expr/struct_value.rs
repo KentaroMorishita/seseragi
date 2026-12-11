@@ -87,7 +87,7 @@ pub(super) fn type_struct(
         })
     });
 
-    let contextual_arguments = match explicit_arguments.as_ref() {
+    let mut contextual_arguments = match explicit_arguments.as_ref() {
         Some(arguments) if arity_issue.is_none() => Some(arguments.clone()),
         Some(_) => None,
         None => match context.expected().map(|expected| &expected.key) {
@@ -127,6 +127,20 @@ pub(super) fn type_struct(
         analyzed_items.push((item, analysis));
     }
 
+    // An expected argument left open, such as the hole that stands for a
+    // field type with the wrong number of type arguments, is inferred from
+    // the fields; the expected arguments that are known still hold.
+    let open_arguments = explicit_arguments.is_none()
+        && contextual_arguments.as_ref().is_some_and(|arguments| {
+            arguments
+                .iter()
+                .any(|argument| typed_type_contains_hole(&argument.type_ref))
+        });
+    let known_arguments = if open_arguments {
+        contextual_arguments.take()
+    } else {
+        None
+    };
     let arguments = explicit_arguments.unwrap_or_else(|| {
         contextual_arguments.unwrap_or_else(|| {
             let parameter_arguments = struct_type
@@ -187,9 +201,24 @@ pub(super) fn type_struct(
             }
             let inferred =
                 instantiate_callable(&templates, spread_type.as_ref(), &actuals, &result_template);
-            match inferred.result.key {
+            let inferred = match inferred.result.key {
                 SemanticTypeKey::Struct { arguments, .. } => arguments,
                 _ => Vec::new(),
+            };
+            match known_arguments {
+                Some(known) if known.len() == inferred.len() => known
+                    .into_iter()
+                    .zip(inferred)
+                    .map(|(known, inferred)| {
+                        if typed_type_contains_hole(&known.type_ref) {
+                            inferred
+                        } else {
+                            known
+                        }
+                    })
+                    .collect(),
+                Some(known) => known,
+                None => inferred,
             }
         })
     });
