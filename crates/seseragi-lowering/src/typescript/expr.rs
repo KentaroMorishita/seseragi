@@ -970,13 +970,17 @@ fn lower_variable(
         && !matches!(type_ref, CoreType::Function { .. })
     {
         // The initializer is checked under its quantifiers and stored
-        // once. Restore this use's checked monotype after TS erasure.
+        // once. Restore this use's checked monotype after TS erasure. A
+        // part of the value this use does not fix, such as `second` of
+        // `row` in `orZero row.first` after
+        // `let row = { first: Nothing, second: Nothing }`, keeps a
+        // quantifier's name that means nothing here; it reads as unknown.
         return Ok(TypeScriptExpr::CheckedResult {
             value: Box::new(TypeScriptExpr::CheckedResult {
                 value: Box::new(value),
                 type_ref: super::TypeScriptType::Unknown,
             }),
-            type_ref: type_ref_from_core_type(&type_ref, imported_types)?,
+            type_ref: type_ref_from_core_type(&type_ref, &imported_types.erasing_unbound_names())?,
         });
     }
     if matches!(value, TypeScriptExpr::CurriedRuntimeReference { .. }) {
