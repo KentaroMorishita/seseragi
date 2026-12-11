@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.166] - 2026-12-11
+
+### Fixed
+
+- A destructuring `let` and a `let` of a call that returns a function now keep a type nothing fixes, as `let none = Nothing` does, on TS and native (#1693).
+  - `let (p, _) = (Nothing, 1)` used to give `p` the type `Maybe<A>` with the `A` of `Nothing`, so `orZero p` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<A>`. Each name a tuple pattern binds now keeps the open type of its own part, so `p` can also be passed to a `Maybe<String>` parameter. `let (p, _) = (wrap Nothing, 1)` and `let (p, n) = pair` for such a `pair` work the same way.
+  - `let f = keep none`, where `keep<A>: Maybe<A> -> Int -> Maybe<A>`, used to fail the same way at `orZero (f 1)`. The TypeScript output introduces the open type around the call, so it passes the strict type check.
+  - A call that leaves its own type argument open is still an ambiguous call (`SES-T0101`), as in `let g = pick 1` for `pick<A>: Int -> A -> A`.
+
 ## [0.62.165] - 2026-12-11
 
 ### Fixed
