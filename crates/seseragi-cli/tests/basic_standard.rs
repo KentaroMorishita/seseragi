@@ -429,6 +429,16 @@ fn destructured_lets_with_unfixed_types_match_strict_ts_and_native() {
 }
 
 #[test]
+fn monad_do_lets_with_unfixed_types_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/monad-do-unfixed-values.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/monad-do-unfixed-values.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn provide_with_extra_fields_matches_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/effect-provide-width.ssrg"),

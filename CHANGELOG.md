@@ -8,6 +8,12 @@
   - This covers function parameters and results, `let` annotations, record fields, ADT constructor payloads and newtypes, as in `fn count xs: Array -> Int` called as `count [1]`, `fn make -> Array = [1]`, `let xs: Array = [1]` or `type Shape = | Box Array` built as `Box [1]`. #1684 did the same for struct fields and inherent `impl` targets.
   - Only the part with the wrong arguments is left unchecked. `fn pick t: (Int, Array)` called as `pick ("x", [1])` still reports `SES-T0101` for the `Int` part, and a type with every type argument, as in `Array<String>` given `[1]`, still reports a value of another type.
 
+## [0.62.168] - 2026-12-12
+
+### Fixed
+
+- A `let` in a monad `do` (such as a `Maybe` or `Either` `do`) whose value keeps a type nothing fixes now compiles on native, as it already did on TS (#1698). `let none = Nothing` followed by `Just (orZero none)` used to stop with `Rust backend: local callable needs source parameters`; it now prints `Just 0`. A destructuring `let (p, n) = (Nothing, 4)` and a `let f = keep Nothing` that returns a function work the same way. A lambda `let` is still compiled as a local function.
+
 ## [0.62.167] - 2026-12-12
 
 ### Fixed

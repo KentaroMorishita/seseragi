@@ -80,31 +80,6 @@ pub effect fn main = println $ show (value ())
 }
 
 #[test]
-fn a_destructuring_let_in_a_monad_do_keeps_each_open_part() {
-    // The native backend does not compile a generic let in a monad do yet,
-    // so the fixture leaves this case to the checker.
-    let source = r#"
-fn orZero m: Maybe<Int> -> Int = match m {
-  Just n -> n
-  Nothing -> 0
-}
-
-fn orEmpty m: Maybe<String> -> String = match m {
-  Just text -> text
-  Nothing -> "empty"
-}
-
-fn inMaybe -> Maybe<String> = do {
-  let (p, n) = (Nothing, 4)
-  Just `${show (orZero p + n)} ${orEmpty p}`
-}
-
-pub effect fn main = println $ show (inMaybe ())
-"#;
-    assert_eq!(diagnostics(source), Vec::<String>::new());
-}
-
-#[test]
 fn a_call_returning_a_function_keeps_its_own_open_type_argument_ambiguous() {
     // `keep none` keeps the open type of `none`; `pick 1` leaves the `A` of
     // `pick` itself open, which no use may fix later.
