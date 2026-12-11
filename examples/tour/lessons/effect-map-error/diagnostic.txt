@@ -1,3 +1,5 @@
-examples/tour/lessons/effect-map-error/diagnostic.ssrg:15:14: error[SES-E0001]: Effect compact failure conflict
+examples/tour/lessons/effect-map-error/diagnostic.ssrg:15:14: error[SES-E0001]: This effect function can fail with more than one error type
   |   checked <- checkStock item
-  |              ^^^^^^^^^^^^^^^ operation can fail with ParseError
+  |              ^^^^^^^^^^^^^^^ operation can fail with StockError
+  = related: examples/tour/lessons/effect-map-error/diagnostic.ssrg:14:12: operation can fail with ParseError
+  = help: Define one error type for this function and convert each failure with mapError or recover.

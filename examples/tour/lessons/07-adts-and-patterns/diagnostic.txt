@@ -5,4 +5,5 @@ examples/tour/lessons/07-adts-and-patterns/diagnostic.ssrg:9:27: error[SES-T0101
   = actual: Int
   = diff: expected String, actual Int
   = note: Seseragi does not insert an implicit conversion between these types.
+  = related: examples/tour/lessons/07-adts-and-patterns/diagnostic.ssrg:9:27: this branch has type Int
   = help: Change the expression or its annotation so the two types agree.
