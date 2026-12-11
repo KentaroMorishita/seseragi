@@ -126,11 +126,15 @@ pub(crate) fn typed_decl_from_surface(
                     })
                 })
                 .collect();
+            // A destructuring `let` keeps every parameter of its value; each
+            // name's own scheme, which mentions only some of them, is the
+            // callable the resolution recorded for it.
+            let destructured = resolution.destructured_let_parameters(span);
             let callable_scheme = typed_pattern
                 .locals
                 .keys()
                 .next()
-                .filter(|_| typed_pattern.locals.len() == 1)
+                .filter(|_| destructured.is_none() && typed_pattern.locals.len() == 1)
                 .and_then(|symbol| resolution.callable(*symbol));
             Some(TypedDecl::Let {
                 bindings,
@@ -138,8 +142,9 @@ pub(crate) fn typed_decl_from_surface(
                 visibility,
                 origin: span,
                 scheme: TypedScheme {
-                    type_parameters: callable_scheme
-                        .map(|scheme| scheme.type_parameters.clone())
+                    type_parameters: destructured
+                        .map(<[_]>::to_vec)
+                        .or_else(|| callable_scheme.map(|scheme| scheme.type_parameters.clone()))
                         .unwrap_or_default(),
                     constraints: callable_scheme
                         .map(|scheme| scheme.constraints.clone())

@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.170] - 2026-12-12
+## [0.62.171] - 2026-12-12
 
 ### Fixed
 
@@ -8,6 +8,14 @@
   - After `let row = { first: Nothing, second: 2 }`, `orZero row.first` with `orZero: Maybe<Int> -> Int` used to fail with `expected Maybe<Int>, received Maybe<A>`. A field read now fixes the record's open types from the type expected where it is used, so `row.first` can also be passed to a `Maybe<String>` parameter. Nested reads (`row.inner.first`), spreads (`{ ...row, third: 3 }`), `let first = row.first` and top-level records work the same way.
   - `let { first, second } = { first: Nothing, second: 2 }` gives each name the open type of its own field, as a tuple pattern does.
   - In the TypeScript output, a use of such a value writes the open types that the use does not fix, such as the type of a field it does not read, as `unknown`, so the output passes the strict type check.
+
+## [0.62.170] - 2026-12-12
+
+### Fixed
+
+- A top-level destructuring `let` now keeps a type nothing fixes, as a local one does, on TS and native (#1699).
+  - `let (p, n) = (Nothing, 3)` at the top level used to give `p` the type `Maybe<Let88T0>`, so `orZero p` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<Let88T0>`. Each name a tuple pattern binds now keeps the open type of its own part, so `p` can also be passed to a `Maybe<String>` parameter. Nested patterns such as `let ((p, _), q) = ((Nothing, 2), Nothing)` and parts that are functions, such as `let (f, _) = (keep Nothing, 0)`, work the same way, and the TypeScript output passes the strict type check.
+  - A top-level `let` of one name, such as `let topNone = Nothing`, behaves as before.
 
 ## [0.62.169] - 2026-12-12
 

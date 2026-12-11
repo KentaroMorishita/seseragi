@@ -2,8 +2,9 @@
 // value, as a let of one name does: `p` in `let (p, _) = (Nothing, 1)` can be
 // used at more than one type. A let of a call that returns a function, such
 // as `let f = keep none`, keeps the open type of its argument the same way,
-// top-level or local. So does a record: a field read such as `row.first`
-// takes its type where it is used, and the fields it does not read stay open.
+// top-level or local. A top-level destructuring let does the same. So does a
+// record: a field read such as `row.first` takes its type where it is used,
+// and the fields it does not read stay open.
 fn wrap<A> m: Maybe<A> -> Maybe<A> = m
 
 fn keep<A> a: Maybe<A> -> b: Int -> Maybe<A> = a
@@ -105,6 +106,23 @@ fn recordRebound -> String = {
   `${show (orZero first + row.second)} ${orEmpty first}`
 }
 
+let (topP, topN) = (Nothing, 3)
+
+let (topQ, _) = (wrap Nothing, Just "set")
+
+let ((topR, _), topS) = ((Nothing, 2), Nothing)
+
+let (topF, _) = (keep Nothing, 0)
+
+fn topDestructured -> String = {
+  let first = `${show (orZero topP + topN)} ${orEmpty topP}`
+  let second = `${show (orZero topQ)} ${orEmpty topQ}`
+  let third =
+    `${show (orZero topR)} ${orEmpty topR} ${show (orZero topS)} ${orEmpty topS}`
+  let fourth = `${show (orZero (topF 1))} ${orEmpty (topF 2)}`
+  `${first} ${second} ${third} ${fourth}`
+}
+
 pub effect fn main = do {
   println $ show (tuple ())
   println (tupleTwice ())
@@ -115,6 +133,7 @@ pub effect fn main = do {
   println $ show (partial ())
   println (partialTwice ())
   println (topLevel ())
+  println (topDestructured ())
   let (p, _) = (Nothing, 5)
   println `${show (orZero p)} ${orEmpty p}`
   println $ show (record ())
