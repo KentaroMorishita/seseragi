@@ -7,6 +7,7 @@ import * as path from "std/path"
 import * as time from "std/time"
 import * as process from "std/process"
 import * as child from "std/child-process"
+import * as text from "std/text"
 import { DirectoryEntry, FileMetadata, FileSystemError } from "std/fs"
 
 fn same<A> label: String -> value: A -> copy: A -> other: A -> String where Eq<A> =
@@ -28,6 +29,12 @@ fn failure operation: fs.FileSystemOperation -> target: path.Path -> other: Mayb
 fn metadata size: Int -> modified: Maybe<time.Instant> -> fs.FileMetadata =
   FileMetadata { fileType: fs.RegularFile, sizeBytes: size, modified: modified, created: Nothing }
 
+fn invalid offset: Int -> extra: Int -> fs.FileTextError =
+  fs.FileUtf8Failure (widerUtf8 { offset: offset, extra: extra })
+
+fn widerUtf8 position: { offset: Int } -> text.Utf8DecodeError =
+  text.InvalidUtf8 position
+
 fn entry name: String -> target: path.Path -> fs.DirectoryEntry =
   DirectoryEntry { name: name, path: target, fileType: Just fs.RegularFile }
 
@@ -44,6 +51,7 @@ pub effect fn main = do {
   println (same "FileMetadata size" (metadata 3 Nothing) (metadata 3 Nothing) (metadata 4 Nothing))
   println (same "DirectoryEntry" (entry "a" (at "d/a")) (entry "a" (at "d/a")) (entry "a" (at "e/a")))
   println (same "FileTextError access" (fs.FileAccessFailure (failure fs.ReadFile (at "a") Nothing)) (fs.FileAccessFailure (failure fs.ReadFile (at "a") Nothing)) (fs.FileAccessFailure (failure fs.ReadFile (at "b") Nothing)))
+  println (same "FileTextError utf8" (invalid 1 7) (invalid 1 8) (invalid 2 7))
   println (same "Executable" (child.ExecutablePath (at "bin/tool")) (child.ExecutablePath (at "bin/tool")) (child.SearchPath "bin/tool"))
   println (same "ChildProcessError spawn" (child.ChildSpawnFailed { executable: child.ExecutablePath (at "bin/tool"), detail: "x" }) (child.ChildSpawnFailed { executable: child.ExecutablePath (at "bin/tool"), detail: "x" }) (child.ChildSpawnFailed { executable: child.ExecutablePath (at "bin/other"), detail: "x" }))
   println (same "ChildProcessError limit" (child.ChildOutputLimitExceeded { channel: child.ChildStdout, limitBytes: 8 }) (child.ChildOutputLimitExceeded { channel: child.ChildStdout, limitBytes: 8 }) (child.ChildOutputLimitExceeded { channel: child.ChildStderr, limitBytes: 8 }))

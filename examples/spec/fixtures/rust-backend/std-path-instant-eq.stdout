@@ -10,6 +10,7 @@ FileMetadata: True False True
 FileMetadata size: True False True
 DirectoryEntry: True False True
 FileTextError access: True False True
+FileTextError utf8: True False True
 Executable: True False True
 ChildProcessError spawn: True False True
 ChildProcessError limit: True False True
