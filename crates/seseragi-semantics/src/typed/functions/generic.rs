@@ -757,39 +757,60 @@ pub(crate) fn infer_type_parameters(
     }
 }
 
-fn split_constructor_application(
+/// Splits `argument` into the constructor that a higher-kinded parameter
+/// applied to `application_arity` arguments stands for, and those arguments:
+/// `Effect<{}, String, Int>` against `F<A>` gives `Effect<{}, String>` and
+/// `[Int]`.
+///
+/// A hole in the fixed part is a type not known yet, as the failure in an
+/// expected `Effect<{}, _, Int>`. A hole in a partial constructor is a slot
+/// that applying it fills, so such a constructor is kept as a type function
+/// instead: applied to `Unit` it gives `Effect<{}, _, Unit>`, not
+/// `Effect<{}, Unit>`.
+pub(crate) fn split_constructor_application(
     argument: &TypedType,
     application_arity: usize,
 ) -> Option<(TypedType, &[TypedType])> {
-    let argument_count = match argument {
-        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
-            arguments.len()
-        }
-        _ => return None,
-    };
-    let prefix_len = argument_count.checked_sub(application_arity)?;
-    match argument {
-        TypedType::Named { name, arguments } => Some((
-            TypedType::Named {
-                name: name.clone(),
-                arguments: arguments[..prefix_len].to_vec(),
-            },
-            &arguments[prefix_len..],
-        )),
+    let (name, canonical, arguments) = match argument {
+        TypedType::Named { name, arguments } => (name, None, arguments),
         TypedType::ExternalNamed {
             name,
             canonical,
             arguments,
-        } => Some((
-            TypedType::ExternalNamed {
-                name: name.clone(),
-                canonical: canonical.clone(),
-                arguments: arguments[..prefix_len].to_vec(),
+        } => (name, Some(canonical), arguments),
+        _ => return None,
+    };
+    let prefix_len = arguments.len().checked_sub(application_arity)?;
+    let (prefix, applied) = arguments.split_at(prefix_len);
+    let constructor = |arguments: Vec<TypedType>| match canonical {
+        Some(canonical) => TypedType::ExternalNamed {
+            name: name.clone(),
+            canonical: canonical.clone(),
+            arguments,
+        },
+        None => TypedType::Named {
+            name: name.clone(),
+            arguments,
+        },
+    };
+    if application_arity > 0
+        && prefix
+            .iter()
+            .any(|argument| matches!(argument, TypedType::Hole))
+    {
+        let parameters = (0..application_arity as u32)
+            .map(|index| TypedType::TypeFunctionParameter { depth: 0, index });
+        return Some((
+            TypedType::TypeFunction {
+                parameter_kinds: vec![0; application_arity],
+                body: Box::new(constructor(
+                    prefix.iter().cloned().chain(parameters).collect(),
+                )),
             },
-            &arguments[prefix_len..],
-        )),
-        _ => None,
+            applied,
+        ));
     }
+    Some((constructor(prefix.to_vec()), applied))
 }
 
 fn contains_type_parameter(type_ref: &TypedType, parameters: &[TypeParameter]) -> bool {
