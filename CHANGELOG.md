@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.158] - 2026-12-11
+
+### Fixed
+
+- A type mismatch that shows two different types with the same name now writes each with its full name, so they can be told apart (#1683). A module that declares or imports its own `Never` used to get `expected Never, actual Never`; it now gets, for example, `expected single-file/main::Never, actual std/prelude::Never`. The same applies to `Unit`, `Bool` and other names a module can reuse. A module whose names each mean one type sees no change.
+- In such a module, a function whose declared failure is its own `Never` no longer reports that failure as differing from the body's (#1683). Only the type that really differs is listed in `diff`.
+
 ## [0.62.157] - 2026-12-11
 
 ### Added
