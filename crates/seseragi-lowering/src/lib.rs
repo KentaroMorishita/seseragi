@@ -140,6 +140,50 @@ mod tests {
     }
 
     #[test]
+    fn generic_calls_keep_foreign_opaque_types_and_erase_unfixed_names() {
+        // A foreign opaque type is a type of the module, so a generic call
+        // keeps it. The `Date` of `Empty` names no type here, even though
+        // TypeScript has a global `Date`: the call and the let both write
+        // `unknown`, so they agree.
+        let source = concat!(
+            "foreign \"typescript\" from \"./host.mjs\" {\n",
+            "  opaque type Stamp\n",
+            "  pure fn get n: Int -> Stamp\n",
+            "  pure fn label stamp: Stamp -> String\n",
+            "}\n",
+            "type Slot<Date> =\n  | Vacant\n  | Taken Date\n",
+            "fn identity<T> x: T -> T = x\n",
+            "fn wrap<T> slot: Slot<T> -> Slot<T> = slot\n",
+            "fn run n: Int -> String = label (identity (get n))\n",
+            "let top = wrap Vacant\n",
+            "fn local -> Int = {\n  let vacant = wrap Vacant\n  1\n}\n",
+        );
+        let typed = type_module("artifact/generic-call-types/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript =
+            lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+        let generated =
+            emit_typescript_module(typescript, source).expect("valid test lowering input");
+        let generated = generated.typescript;
+
+        assert!(generated.contains("identity<Stamp>("), "{generated}");
+        assert!(!generated.contains("wrap<Date>"), "{generated}");
+        assert!(
+            generated.contains("const top: Slot<unknown> ="),
+            "{generated}"
+        );
+        assert!(
+            generated.contains("const vacant: Slot<unknown> ="),
+            "{generated}"
+        );
+        assert_eq!(
+            generated.matches("wrap<unknown>(").count(),
+            2,
+            "{generated}"
+        );
+    }
+
+    #[test]
     fn lowers_nominal_structs_to_branded_types_and_object_values() {
         let source = concat!(
             "pub struct User { name: String, score: Int }\n",
