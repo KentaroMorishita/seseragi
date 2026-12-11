@@ -1036,7 +1036,8 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                     &module_imports
                         .type_names
                         .with_parameters(&binding.type_parameters)
-                        .with_origin(&binding.origin),
+                        .with_origin(&binding.origin)
+                        .erasing_unbound_names(),
                 )?,
                 initializer: generic_initializer(
                     !binding.type_parameters.is_empty(),

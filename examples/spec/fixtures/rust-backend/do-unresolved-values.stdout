@@ -12,6 +12,8 @@ Nothing
 Just second
 Just 3
 1
+True
+True
 [Nothing, Nothing]
 []
 [Nothing]

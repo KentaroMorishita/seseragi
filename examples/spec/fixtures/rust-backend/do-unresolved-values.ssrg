@@ -105,6 +105,25 @@ type Phantom<A͜> =
 
 fn phantomValue<T> x: Phantom<T> -> Int = 1
 
+// `Date` names no type here, though TypeScript has a global `Date`.
+type Slot<Date> =
+  | Vacant
+  | Taken Date
+
+fn wrapSlot<T> slot: Slot<T> -> Slot<T> = slot
+
+fn isVacant<T> slot: Slot<T> -> Bool = match slot {
+  Vacant -> True
+  Taken _ -> False
+}
+
+let topVacant = wrapSlot Vacant
+
+fn localVacant -> Bool = {
+  let vacant = wrapSlot Vacant
+  isVacant vacant
+}
+
 fn maybeTNone -> MaybeT<Array, Int> = do {
   a <- maybeT.lift [1, 2]
   _ <- maybeT.fromMaybe Nothing
@@ -167,6 +186,8 @@ pub effect fn main = do {
   println $ show (moduleType () |> map label)
   println $ show (scoped 3)
   println $ show (phantomValue Phantom)
+  println $ show (localVacant ())
+  println $ show (isVacant topVacant)
   println $ show (maybeT.run (maybeTNone ()))
   println $ show (maybeT.run (maybeTNamed ()))
   println $ show (maybeT.run (maybeTScoped 4))

@@ -35,10 +35,14 @@ pub(super) struct TypeScriptTypeContext {
     private_representation: bool,
     erased_newtypes: BTreeSet<String>,
     foreign_scalar_results: BTreeMap<String, (usize, usize, usize)>,
-    /// Inside a call, a type can keep the name of a type parameter that the
-    /// call leaves unfixed, such as the `A` of `maybeT.fromMaybe Nothing`.
-    /// Such a name names no type here, so it is written as `unknown`.
+    /// The type of a call, and of a `let` bound to one, can keep the name
+    /// of a type parameter that the call leaves unfixed, such as the `A` of
+    /// `maybeT.fromMaybe Nothing`. Such a name names no type here, so it is
+    /// written as `unknown`.
     erases_unbound_names: bool,
+    /// Other types this module declares by a bare name: the opaque types of
+    /// its foreign blocks and its external type bindings.
+    declared_type_names: BTreeSet<String>,
 }
 
 impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
@@ -64,6 +68,7 @@ impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
             erased_newtypes: BTreeSet::new(),
             foreign_scalar_results: BTreeMap::new(),
             erases_unbound_names: false,
+            declared_type_names: BTreeSet::new(),
         }
     }
 }
@@ -374,6 +379,14 @@ impl TypeScriptTypeContext {
     }
 
     pub(super) fn with_module(mut self, module: &crate::CoreModule) -> Self {
+        self.declared_type_names
+            .extend(super::foreign_opaque_type_names(&module.foreign_modules));
+        self.declared_type_names.extend(
+            module
+                .external_type_bindings
+                .iter()
+                .map(|binding| binding.spelling.clone()),
+        );
         for (symbol, name, visibility, parameters) in module
             .adts
             .iter()
@@ -637,11 +650,12 @@ impl TypeScriptTypeContext {
         scoped
     }
 
-    /// The context for the types of a generic call. A type parameter the
-    /// call leaves unfixed keeps its declared name in the checked types
-    /// (`MaybeT<Array, A>` for `maybeT.fromMaybe Nothing`), and that name
-    /// means nothing at the call site.
-    pub(super) fn for_generic_call(&self) -> Self {
+    /// The context for the types of a generic call, and for the annotation
+    /// of a `let` bound to one. A type parameter the call leaves unfixed
+    /// keeps its declared name in the checked types (`MaybeT<Array, A>` for
+    /// `maybeT.fromMaybe Nothing`), and that name means nothing there. The
+    /// `let` annotation and the call write it the same way, so they agree.
+    pub(super) fn erasing_unbound_names(&self) -> Self {
         let mut context = self.clone();
         context.erases_unbound_names = true;
         context
@@ -661,6 +675,7 @@ impl TypeScriptTypeContext {
                 .iter()
                 .any(|parameter| parameter == name)
             && !self.arities.contains_key(name)
+            && !self.declared_type_names.contains(name)
             && !self.private_struct_names.contains(name)
             && !self.kind_templates.contains_key(name)
             && !self.imported_names.contains_key(name)
@@ -1507,7 +1522,7 @@ mod tests {
         };
         let mut context = super::TypeScriptTypeContext::default();
         context.arities.insert("Tag".into(), 0);
-        let call = context.for_generic_call();
+        let call = context.erasing_unbound_names();
         let scoped = call.with_parameters(&[TypeParameter::value("B")]);
         let reference = |name: &str| TypeScriptType::Maybe {
             element: Box::new(TypeScriptType::Reference {
