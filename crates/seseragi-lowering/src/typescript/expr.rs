@@ -667,11 +667,38 @@ fn lower_structural_expr(
                     }
                     _ => None,
                 };
+                let unfixed = match &statement {
+                    CoreMonadDoStatement::Bind {
+                        name,
+                        type_ref: CoreType::Hole,
+                        origin,
+                        ..
+                    } => Some((safe_identifier(name), origin.clone())),
+                    _ => None,
+                };
                 lowered.push(lower_monad_do_statement(
                     statement,
                     imported_values,
                     &scoped,
                 )?);
+                // A payload that nothing fixes, as in `n <- Nothing`, has no
+                // value, so the statements after it never run. The bound
+                // value keeps its `unknown` payload, and the name is read
+                // again as `never` so that later statements may use it at
+                // any type.
+                if let Some((name, origin)) = unfixed {
+                    lowered.push(TypeScriptStatement::PureLet {
+                        type_parameters: Vec::new(),
+                        name: name.clone(),
+                        type_ref: TypeScriptType::Never,
+                        initializer: TypeScriptExpr::CheckedResult {
+                            value: Box::new(TypeScriptExpr::Identifier { name }),
+                            type_ref: TypeScriptType::Never,
+                        },
+                        initializer_in_outer_scope: true,
+                        origin,
+                    });
+                }
                 if let Some(name) = generic {
                     scoped = scoped.with_polymorphic_bindings([local_name(&name), name]);
                 }

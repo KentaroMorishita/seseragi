@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.171] - 2026-12-12
+## [0.62.172] - 2026-12-12
 
 ### Fixed
 
@@ -8,6 +8,14 @@
   - After `let row = { first: Nothing, second: 2 }`, `orZero row.first` with `orZero: Maybe<Int> -> Int` used to fail with `expected Maybe<Int>, received Maybe<A>`. A field read now fixes the record's open types from the type expected where it is used, so `row.first` can also be passed to a `Maybe<String>` parameter. Nested reads (`row.inner.first`), spreads (`{ ...row, third: 3 }`), `let first = row.first` and top-level records work the same way.
   - `let { first, second } = { first: Nothing, second: 2 }` gives each name the open type of its own field, as a tuple pattern does.
   - In the TypeScript output, a use of such a value writes the open types that the use does not fix, such as the type of a field it does not read, as `unknown`, so the output passes the strict type check.
+
+## [0.62.171] - 2026-12-12
+
+### Fixed
+
+- A bind in a monad `do` from a value whose payload nothing fixes, such as `n <- Nothing`, `n <- Left "x"`, `x <- []` or `n <- maybeT.fromMaybe Nothing`, now compiles on native when a later statement uses the bound name (#1705). `pure (n + 1)` after `n <- Nothing` used to stop with `Rust backend: unsupported reference n`, and `Right (n + 1)` after `n <- Left "x"` with `unproven concurrent argument/result kinds`; they now print `Nothing` and `Left x`, as on TS.
+  - The TS output now binds the name too. It used to name a value that nothing bound, which worked only because such a value short-circuits the `do`.
+  - A bind whose payload is fixed, such as `n <- Just 2`, and `_ <- Nothing` are unchanged.
 
 ## [0.62.170] - 2026-12-12
 
