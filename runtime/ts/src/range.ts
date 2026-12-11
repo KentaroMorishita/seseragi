@@ -1,9 +1,6 @@
 import { add } from "./int"
-import {
-  rangeIterableMarker,
-  type Iterator as SeseragiIterator,
-} from "./iterator"
-import { Just, Nothing } from "./sum"
+import type { Iterator as SeseragiIterator } from "./iterator"
+import { Just, Nothing, rangeIterableMarker } from "./sum"
 
 export type IntRange = Readonly<{
   start: number

@@ -7,14 +7,19 @@ import {
 import type { Unit } from "./effect"
 import type { Eq } from "./equality"
 import type { Hash } from "./hash"
-import {
-  arrayIterableMarker,
-  type Iterator as SeseragiIterator,
-} from "./iterator"
+import type { Iterator as SeseragiIterator } from "./iterator"
 import { fromArray, type List } from "./list"
 import * as maps from "./map"
 import { stableSort, stableSortBy } from "./sequence"
-import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
+import {
+  arrayIterableMarker,
+  type Either,
+  Just,
+  Left,
+  type Maybe,
+  Nothing,
+  Right,
+} from "./sum"
 import { type RuntimeDictionary, traverseValues } from "./traversable"
 
 export const empty = <A>(_unit?: Unit): ReadonlyArray<A> => []

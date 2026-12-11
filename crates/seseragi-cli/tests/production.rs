@@ -227,6 +227,7 @@ fn bundled_process_retains_failure_dictionary_and_excludes_unrelated_runtime() {
     }
     for forbidden in [
         "/dom",
+        "/iterator",
         "/random",
         "/provider-sqlite",
         "/provider-postgres",
