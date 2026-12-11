@@ -36,7 +36,7 @@ fn saved_effect_functions_remain_function_values() {
             "effects.succeed",
             "std/effect::succeed",
             "_ssrg_effect_succeed",
-            "saved<undefined>(undefined)",
+            "saved<{  }, never, undefined>(undefined)",
         ),
     ] {
         for block in ["", "do "] {

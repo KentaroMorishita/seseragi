@@ -81126,6 +81126,8 @@
             },
             "scheme": {
               "typeParameters": [
+                "R",
+                "E",
                 "A"
               ],
               "constraints": [],
@@ -81141,13 +81143,13 @@
                   "name": "Effect",
                   "arguments": [
                     {
-                      "kind": "record",
-                      "closed": true,
-                      "fields": []
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
                     },
                     {
                       "kind": "named",
-                      "name": "Never",
+                      "name": "E",
                       "arguments": []
                     },
                     {
@@ -81172,7 +81174,9 @@
             },
             "scheme": {
               "typeParameters": [
-                "E"
+                "R",
+                "E",
+                "A"
               ],
               "constraints": [],
               "type": {
@@ -81187,9 +81191,9 @@
                   "name": "Effect",
                   "arguments": [
                     {
-                      "kind": "record",
-                      "closed": true,
-                      "fields": []
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
                     },
                     {
                       "kind": "named",
@@ -81198,7 +81202,7 @@
                     },
                     {
                       "kind": "named",
-                      "name": "Never",
+                      "name": "A",
                       "arguments": []
                     }
                   ]

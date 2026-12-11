@@ -134,25 +134,29 @@ fn type_effect_expression_analysis(
     }
 
     // In an Effect body, `pure x` with no other expected type is the Effect
-    // that succeeds with x, as `effects.succeed x` is.
-    if context.expected().is_none() && is_prelude_pure(expression, context, resolution) {
-        let effect = context.semantic_value_from_typed_type(&crate::TypedType::Named {
-            name: "Effect".to_owned(),
-            arguments: vec![
-                crate::TypedType::Record {
-                    closed: true,
-                    fields: Vec::new(),
-                },
-                resolution.prelude_never(),
-                crate::TypedType::Hole,
-            ],
-        });
-        return type_effect_expression_analysis(
-            expression,
-            &context.with_expected(Some(effect)),
-            resolution,
-            issues,
-        );
+    // that succeeds with x, as `effects.succeed x` is. So is `pure x` whose
+    // expected Effect leaves the services or the failure open, as in the
+    // callback of `forEach (\n -> do { println (show n); pure () }) xs`:
+    // the do block joins that Effect with its other actions. The
+    // `succeed` and `fail` of `std/effect` take the same defaults as the
+    // Prelude ones: no services, and `Never` for the side they leave open.
+    let constructor = if is_prelude_pure(expression, context, resolution) {
+        Some(EffectConstructor::Succeed)
+    } else {
+        imported_effect_constructor(expression, resolution)
+    };
+    if let Some(constructor) = constructor {
+        if let Some(effect) =
+            open_effect_constructor(constructor, context.expected(), resolution.prelude_never())
+        {
+            let effect = context.semantic_value_from_typed_type(&effect);
+            return type_effect_expression_analysis(
+                expression,
+                &context.with_expected(Some(effect)),
+                resolution,
+                issues,
+            );
+        }
     }
 
     if let SurfaceExpr::Lambda {
@@ -402,7 +406,22 @@ fn effect_application(
         });
         vec![finish_expression_analysis(analysis, issues)]
     } else if operation.surface_name == "succeed" && argument_nodes.len() == 1 {
-        let analysis = analyze_resolved_expression(argument_nodes[0], context);
+        // The value takes the success type of the expected Effect, as the
+        // lambda in `succeed (\a b -> a + b) <*> succeed 2 <*> succeed 3`.
+        let success = context
+            .expected()
+            .and_then(|expected| match &expected.type_ref {
+                crate::TypedType::Named { name, arguments }
+                    if name == "Effect"
+                        && arguments.len() == 3
+                        && !matches!(arguments[2], crate::TypedType::Hole) =>
+                {
+                    Some(context.semantic_value_from_typed_type(&arguments[2]))
+                }
+                _ => None,
+            });
+        let analysis =
+            analyze_resolved_expression(argument_nodes[0], &context.with_expected(success));
         success_semantic = Some(SemanticValueType {
             type_ref: inferred_type_from_expr(&analysis.value),
             key: analysis.semantic_type.clone(),
@@ -700,6 +719,80 @@ fn finish_effect_expression_analysis(
     let semantic_type = analysis.semantic_type.clone();
     let value = finish_expression_analysis(analysis, issues);
     SurfaceExpressionAnalysis::valid_with_semantic_type(value, semantic_type)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum EffectConstructor {
+    Succeed,
+    Fail,
+}
+
+/// `std/effect`'s `succeed x` or `fail e`, written plainly or through a
+/// namespace import.
+fn imported_effect_constructor(
+    expression: &SurfaceExpr,
+    resolution: &TypedResolution<'_>,
+) -> Option<EffectConstructor> {
+    let (callee, arguments) = flatten_application(expression);
+    if arguments.len() != 1 {
+        return None;
+    }
+    let target = resolution.target(callee.span(), SymbolNamespace::Value)?;
+    match resolution.symbol(target)?.canonical.as_deref()? {
+        "std/effect::succeed" => Some(EffectConstructor::Succeed),
+        "std/effect::fail" => Some(EffectConstructor::Fail),
+        _ => None,
+    }
+}
+
+// The Effect that `succeed` (or `pure`) or `fail` builds when the expected
+// type is missing or leaves open the services or the side the constructor
+// does not supply: no services, and `Never` for that side.
+fn open_effect_constructor(
+    constructor: EffectConstructor,
+    expected: Option<&SemanticValueType>,
+    prelude_never: crate::TypedType,
+) -> Option<crate::TypedType> {
+    let hole = crate::TypedType::Hole;
+    let (services, failure, success) = match expected.map(|expected| &expected.type_ref) {
+        None => (hole.clone(), hole.clone(), hole.clone()),
+        Some(crate::TypedType::Named { name, arguments })
+            if name == "Effect" && arguments.len() == 3 =>
+        {
+            (
+                arguments[0].clone(),
+                arguments[1].clone(),
+                arguments[2].clone(),
+            )
+        }
+        Some(_) => return None,
+    };
+    let unsupplied = match constructor {
+        EffectConstructor::Succeed => &failure,
+        EffectConstructor::Fail => &success,
+    };
+    if services != hole && *unsupplied != hole {
+        return None;
+    }
+    let services = match services {
+        crate::TypedType::Hole => crate::TypedType::Record {
+            closed: true,
+            fields: Vec::new(),
+        },
+        services => services,
+    };
+    let never = |slot: crate::TypedType| match slot {
+        crate::TypedType::Hole => prelude_never.clone(),
+        slot => slot,
+    };
+    let (failure, success) = match constructor {
+        EffectConstructor::Succeed => (never(failure), success),
+        EffectConstructor::Fail => (failure, never(success)),
+    };
+    Some(crate::TypedType::Named {
+        name: "Effect".to_owned(),
+        arguments: vec![services, failure, success],
+    })
 }
 
 fn is_prelude_pure(
