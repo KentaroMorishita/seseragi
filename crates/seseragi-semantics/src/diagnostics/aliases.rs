@@ -10,74 +10,69 @@ mod argument_kinds;
 
 pub(super) fn collect_alias_diagnostics(
     resolved: &ResolvedModule,
+    resolution: &crate::typed::TypedResolution<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     collect_arity_diagnostics(resolved, diagnostics);
-    argument_kinds::collect_nominal_argument_kind_diagnostics(
-        resolved,
-        &resolved.declarations,
-        diagnostics,
-    );
-    argument_kinds::collect_type_arity_diagnostics(resolved, &resolved.declarations, diagnostics);
+    diagnostics.extend(resolution.arity_mismatches().diagnostics.iter().cloned());
     collect_cycle_diagnostics(resolved, diagnostics);
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
-    collect_requirement_merge_diagnostics(resolved, diagnostics);
+    collect_requirement_merge_diagnostics(resolved, resolution, diagnostics);
 }
 
-/// The struct field types and inherent impl targets that `SES-T0601` or
-/// `SES-T0604` reports for a wrong number of type arguments. A check whose
-/// error would only restate that one does not compare a type with them.
-#[derive(Default)]
-pub(crate) struct TypeArityMismatches(BTreeSet<(usize, usize)>);
+/// The types that `SES-T0601` or `SES-T0604` reports for a wrong number or
+/// kind of type arguments, anywhere in the module. A check whose error would
+/// only restate that one does not compare a type with them.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TypeArityMismatches {
+    spans: BTreeSet<(usize, usize)>,
+    /// The `SES-T0601` and `SES-T0604` diagnostics themselves, collected once
+    /// per module for both the diagnostics and the type check.
+    diagnostics: Vec<Diagnostic>,
+}
 
 impl TypeArityMismatches {
-    /// Walks only struct declarations and impl targets, so a module with
-    /// neither costs nothing.
     pub(crate) fn collect(resolved: &ResolvedModule) -> Self {
-        let declarations = resolved
-            .declarations
-            .iter()
-            .filter_map(|declaration| match declaration {
-                SurfaceDecl::Struct { .. } => Some(declaration.clone()),
-                SurfaceDecl::Impl {
-                    type_parameters,
-                    target,
-                    span,
-                    ..
-                } => Some(SurfaceDecl::Impl {
-                    type_parameters: type_parameters.clone(),
-                    target: target.clone(),
-                    constraints: Vec::new(),
-                    members: Vec::new(),
-                    span: *span,
-                }),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        if declarations.is_empty() {
-            return Self::default();
-        }
         let mut diagnostics = Vec::new();
         argument_kinds::collect_nominal_argument_kind_diagnostics(
             resolved,
-            &declarations,
+            &resolved.declarations,
             &mut diagnostics,
         );
-        argument_kinds::collect_type_arity_diagnostics(resolved, &declarations, &mut diagnostics);
-        Self(
-            diagnostics
+        argument_kinds::collect_type_arity_diagnostics(
+            resolved,
+            &resolved.declarations,
+            &mut diagnostics,
+        );
+        Self {
+            spans: diagnostics
                 .iter()
                 .map(|diagnostic| (diagnostic.primary.start, diagnostic.primary.end))
                 .collect(),
-        )
+            diagnostics,
+        }
+    }
+
+    /// `type_ref` itself when it has no such type, so the common case copies
+    /// nothing.
+    pub(crate) fn holed<'t>(&self, type_ref: &'t TypeRef) -> std::borrow::Cow<'t, TypeRef> {
+        if self.within(type_ref) {
+            std::borrow::Cow::Owned(self.without_mismatches(type_ref))
+        } else {
+            std::borrow::Cow::Borrowed(type_ref)
+        }
     }
 
     /// Whether `type_ref` contains a type with the wrong number of arguments.
     pub(crate) fn within(&self, type_ref: &TypeRef) -> bool {
+        if self.spans.is_empty() {
+            return false;
+        }
         let outer = type_ref_span(type_ref);
-        self.0
-            .iter()
+        self.spans
+            .range((outer.start, 0)..)
+            .take_while(|(start, _)| *start <= outer.end)
             .any(|(start, end)| outer.start <= *start && *end <= outer.end)
     }
 
@@ -85,7 +80,7 @@ impl TypeArityMismatches {
     /// replaced by a hole, so the rest of it still types and infers.
     pub(crate) fn without_mismatches(&self, type_ref: &TypeRef) -> TypeRef {
         let span = type_ref_span(type_ref);
-        if self.0.contains(&(span.start, span.end)) {
+        if self.spans.contains(&(span.start, span.end)) {
             return TypeRef::Hole { span };
         }
         if !self.within(type_ref) {
@@ -150,6 +145,7 @@ impl TypeArityMismatches {
 
 fn collect_requirement_merge_diagnostics(
     resolved: &ResolvedModule,
+    resolution: &crate::typed::TypedResolution<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut allowed = BTreeSet::new();
@@ -176,7 +172,6 @@ fn collect_requirement_merge_diagnostics(
         }
     });
 
-    let resolution = crate::typed::TypedResolution::new(resolved);
     walk_module_types(&resolved.declarations, &mut |type_ref: &TypeRef| {
         let TypeRef::RequirementMerge { operands, span } = type_ref else {
             return;
@@ -184,7 +179,7 @@ fn collect_requirement_merge_diagnostics(
         if !allowed.contains(&(span.start, span.end))
             || operands
                 .iter()
-                .any(|operand| !valid_requirement_operand(operand, resolved, &resolution))
+                .any(|operand| !valid_requirement_operand(operand, resolved, resolution))
         {
             diagnostics.push(error(
                 "SES-T0501",
