@@ -1,0 +1,19 @@
+import * as fs from "std/fs"
+import * as regex from "std/regex"
+
+pub fn metadata n: Int -> fs.FileMetadata =
+  fs.FileMetadata { fileType: fs.Directory, sizeBytes: n, modified: Nothing, created: Nothing }
+
+pub fn resized m: fs.FileMetadata -> fs.FileMetadata = fs.FileMetadata { ...m, sizeBytes: m.sizeBytes + 1 }
+
+pub fn options -> regex.RegexOptions =
+  regex.RegexOptions { caseInsensitive: True, multiline: False, dotMatchesNewline: False }
+
+pub fn capture -> regex.RegexCapture =
+  regex.RegexCapture { span: regex.RegexSpan { start: 1, end: 3 }, text: "ab" }
+
+pub effect fn main = do {
+  println (show (resized (metadata 3)).sizeBytes)
+  println (show (options ()).caseInsensitive)
+  println (show (capture ()).span.end)
+}
