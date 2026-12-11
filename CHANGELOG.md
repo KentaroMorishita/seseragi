@@ -1,12 +1,19 @@
 # Change Log
 
-## [0.62.158] - 2026-12-11
+## [0.62.160] - 2026-12-11
 
 ### Changed
 
 - The `target` prop of `std/web/html::a` is now a `LinkTarget` instead of a `String` (#1661). Pass `html.SameContext` to open the link in the current page or `html.NewContext` to open it in a new browsing context. Replace `target: "_blank"` with `target: html.NewContext`. `LinkTarget` has `Eq` and `Show`.
 - A `NewContext` link renders `target="_blank"` and adds `noopener` to `rel` when `rel` does not already contain it, on both the TypeScript runtime and the native backend.
 - Section 13.5 of the specification now describes `html.style` as it works: it takes a record of `String` fields, writes camelCase field names as kebab-case CSS properties, and turns an optional `variables` record into `--` custom properties.
+
+## [0.62.158] - 2026-12-11
+
+### Fixed
+
+- A type mismatch that shows two different types with the same name now writes each with its full name, so they can be told apart (#1683). A module that declares or imports its own `Never` used to get `expected Never, actual Never`; it now gets, for example, `expected single-file/main::Never, actual std/prelude::Never`. The same applies to `Unit`, `Bool` and other names a module can reuse. A module whose names each mean one type sees no change.
+- In such a module, a function whose declared failure is its own `Never` no longer reports that failure as differing from the body's (#1683). Only the type that really differs is listed in `diff`.
 
 ## [0.62.157] - 2026-12-11
 

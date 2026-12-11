@@ -52,10 +52,11 @@ pub(crate) fn semantic_diagnostics_from_resolved(
         Vec::new()
     };
     let resolution = TypedResolution::new(resolved);
+    let scope = type_labels::TypeScope::new(resolved);
     let mut diagnostics = Vec::new();
 
     for declaration in &resolved.declarations {
-        collect_decl_diagnostics(declaration, &tokens, &resolution, &mut diagnostics);
+        collect_decl_diagnostics(declaration, &tokens, &resolution, &scope, &mut diagnostics);
         web_html::collect_html_diagnostics(declaration, &resolution, &mut diagnostics);
     }
     traits::collect_trait_diagnostics(resolved, &resolution, &mut diagnostics);
@@ -106,6 +107,7 @@ fn collect_decl_diagnostics(
     declaration: &SurfaceDecl,
     tokens: &[Token],
     resolution: &TypedResolution<'_>,
+    scope: &type_labels::TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if let SurfaceDecl::Let {
@@ -122,6 +124,7 @@ fn collect_decl_diagnostics(
             body.as_ref(),
             *span,
             resolution,
+            scope,
             diagnostics,
         );
         return;
@@ -144,6 +147,7 @@ fn collect_decl_diagnostics(
             *span,
             resolution,
             &scoped_evidence,
+            scope,
             diagnostics,
         );
         return;
@@ -166,6 +170,7 @@ fn collect_decl_diagnostics(
             *span,
             resolution,
             &scoped_evidence,
+            scope,
             diagnostics,
         );
         return;
@@ -214,6 +219,7 @@ fn collect_decl_diagnostics(
                 method.span,
                 resolution,
                 &method_evidence,
+                scope,
                 diagnostics,
             );
         }
@@ -243,13 +249,14 @@ fn collect_decl_diagnostics(
                 method.span,
                 resolution,
                 &scoped_evidence,
+                scope,
                 diagnostics,
             );
         }
         return;
     }
 
-    effect::collect_effect_fn_diagnostics(declaration, tokens, resolution, diagnostics);
+    effect::collect_effect_fn_diagnostics(declaration, tokens, resolution, scope, diagnostics);
 }
 
 fn collect_pure_body_diagnostics(
@@ -259,26 +266,29 @@ fn collect_pure_body_diagnostics(
     span: seseragi_syntax::ByteSpan,
     resolution: &TypedResolution<'_>,
     scoped_evidence: &[crate::typed::ScopedCallEvidence],
+    scope: &type_labels::TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let analysis =
         analyze_pure_function(body, parameters, return_type, resolution, scoped_evidence);
-    array::collect_array_diagnostic(analysis.array_issue.as_ref(), span, diagnostics);
-    record::collect_record_diagnostic(analysis.record_issue.as_ref(), span, diagnostics);
+    array::collect_array_diagnostic(analysis.array_issue.as_ref(), span, scope, diagnostics);
+    record::collect_record_diagnostic(analysis.record_issue.as_ref(), span, scope, diagnostics);
     range::collect_range_diagnostic(analysis.range_issue.as_ref(), span, diagnostics);
     conditional::collect_conditional_diagnostics(
         analysis.conditional_issue.as_ref(),
         span,
+        scope,
         diagnostics,
     );
     function_body::collect_function_body_diagnostics(
         analysis.function_body_issue.as_ref(),
         span,
+        scope,
         diagnostics,
     );
-    pure_call::collect_pure_function_diagnostics(&analysis, span, diagnostics);
+    pure_call::collect_pure_function_diagnostics(&analysis, span, scope, diagnostics);
     monad_do::collect_monad_do_diagnostic(analysis.monad_do_issue.as_ref(), span, diagnostics);
-    match_expression::collect_match_diagnostics(&analysis.match_issues, diagnostics);
+    match_expression::collect_match_diagnostics(&analysis.match_issues, scope, diagnostics);
 }
 
 #[cfg(test)]
