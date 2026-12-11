@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.162] - 2026-12-11
+
+### Fixed
+
+- A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'` (#1626). The struct literal carries the imported type's identity, as the annotation does.
+
 ## [0.62.161] - 2026-12-11
 
 ### Fixed
