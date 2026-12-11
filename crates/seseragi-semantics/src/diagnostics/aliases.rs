@@ -13,12 +13,139 @@ pub(super) fn collect_alias_diagnostics(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     collect_arity_diagnostics(resolved, diagnostics);
-    argument_kinds::collect_nominal_argument_kind_diagnostics(resolved, diagnostics);
-    argument_kinds::collect_type_arity_diagnostics(resolved, diagnostics);
+    argument_kinds::collect_nominal_argument_kind_diagnostics(
+        resolved,
+        &resolved.declarations,
+        diagnostics,
+    );
+    argument_kinds::collect_type_arity_diagnostics(resolved, &resolved.declarations, diagnostics);
     collect_cycle_diagnostics(resolved, diagnostics);
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, diagnostics);
+}
+
+/// The struct field types and inherent impl targets that `SES-T0601` or
+/// `SES-T0604` reports for a wrong number of type arguments. A check whose
+/// error would only restate that one does not compare a type with them.
+#[derive(Default)]
+pub(crate) struct TypeArityMismatches(BTreeSet<(usize, usize)>);
+
+impl TypeArityMismatches {
+    /// Walks only struct declarations and impl targets, so a module with
+    /// neither costs nothing.
+    pub(crate) fn collect(resolved: &ResolvedModule) -> Self {
+        let declarations = resolved
+            .declarations
+            .iter()
+            .filter_map(|declaration| match declaration {
+                SurfaceDecl::Struct { .. } => Some(declaration.clone()),
+                SurfaceDecl::Impl {
+                    type_parameters,
+                    target,
+                    span,
+                    ..
+                } => Some(SurfaceDecl::Impl {
+                    type_parameters: type_parameters.clone(),
+                    target: target.clone(),
+                    constraints: Vec::new(),
+                    members: Vec::new(),
+                    span: *span,
+                }),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if declarations.is_empty() {
+            return Self::default();
+        }
+        let mut diagnostics = Vec::new();
+        argument_kinds::collect_nominal_argument_kind_diagnostics(
+            resolved,
+            &declarations,
+            &mut diagnostics,
+        );
+        argument_kinds::collect_type_arity_diagnostics(resolved, &declarations, &mut diagnostics);
+        Self(
+            diagnostics
+                .iter()
+                .map(|diagnostic| (diagnostic.primary.start, diagnostic.primary.end))
+                .collect(),
+        )
+    }
+
+    /// Whether `type_ref` contains a type with the wrong number of arguments.
+    pub(crate) fn within(&self, type_ref: &TypeRef) -> bool {
+        let outer = type_ref_span(type_ref);
+        self.0
+            .iter()
+            .any(|(start, end)| outer.start <= *start && *end <= outer.end)
+    }
+
+    /// `type_ref` with each type that has the wrong number of arguments
+    /// replaced by a hole, so the rest of it still types and infers.
+    pub(crate) fn without_mismatches(&self, type_ref: &TypeRef) -> TypeRef {
+        let span = type_ref_span(type_ref);
+        if self.0.contains(&(span.start, span.end)) {
+            return TypeRef::Hole { span };
+        }
+        if !self.within(type_ref) {
+            return type_ref.clone();
+        }
+        match type_ref {
+            TypeRef::Named {
+                name,
+                arguments,
+                span,
+            } => TypeRef::Named {
+                name: name.clone(),
+                arguments: arguments
+                    .iter()
+                    .map(|argument| self.without_mismatches(argument))
+                    .collect(),
+                span: *span,
+            },
+            TypeRef::Record {
+                closed,
+                fields,
+                span,
+            } => TypeRef::Record {
+                closed: *closed,
+                fields: fields
+                    .iter()
+                    .map(|field| {
+                        let mut field = field.clone();
+                        field.type_ref = self.without_mismatches(&field.type_ref);
+                        field
+                    })
+                    .collect(),
+                span: *span,
+            },
+            TypeRef::Tuple { elements, span } => TypeRef::Tuple {
+                elements: elements
+                    .iter()
+                    .map(|element| self.without_mismatches(element))
+                    .collect(),
+                span: *span,
+            },
+            TypeRef::Function {
+                parameter,
+                result,
+                span,
+            } => TypeRef::Function {
+                parameter: Box::new(self.without_mismatches(parameter)),
+                result: Box::new(self.without_mismatches(result)),
+                span: *span,
+            },
+            TypeRef::RequirementMerge { operands, span } => TypeRef::RequirementMerge {
+                operands: operands
+                    .iter()
+                    .map(|operand| self.without_mismatches(operand))
+                    .collect(),
+                span: *span,
+            },
+            TypeRef::Hole { .. } => type_ref.clone(),
+        }
+    }
 }
 
 fn collect_requirement_merge_diagnostics(
@@ -698,7 +825,9 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                 members,
                 ..
             } => {
-                walk_constructor_position(target, visit);
+                // An inherent impl adds methods to a value type, so its
+                // target applies every type argument (spec 2.16).
+                walk_type(target, visit);
                 for constraint in constraints {
                     for argument in &constraint.arguments {
                         walk_constructor_position(argument, visit);

@@ -26,6 +26,8 @@ mod type_difference;
 mod type_labels;
 mod web_html;
 
+pub(crate) use aliases::TypeArityMismatches;
+
 pub fn semantic_diagnostics(source_name: impl Into<String>, source: &str) -> DiagnosticArtifact {
     let source_name = source_name.into();
     let artifact = parse_diagnostics(source_name.clone(), source);
