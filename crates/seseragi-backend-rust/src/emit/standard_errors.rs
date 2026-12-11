@@ -115,6 +115,11 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
         ],
     ),
     ("std/test::TestFailure", &["Eq", "Show"], &[]),
+    ("std/path::Path", &["Eq"], &[]),
+    ("std/time::Instant", &["Eq"], &[]),
+    ("std/fs::FileMetadata", &["Eq"], &[]),
+    ("std/fs::DirectoryEntry", &["Eq"], &[]),
+    ("std/child-process::Executable", &["Eq"], &[]),
     ("std/json::JsonPathSegment", &["Eq", "Show"], &[]),
     ("std/json::DecodeErrorKind", &["Eq", "Show"], &[]),
     ("std/json::DecodeError", &["Eq", "Show"], &[]),
@@ -209,6 +214,9 @@ fn eq_type(name: &str) -> bool {
             | "std/http::HttpError"
             | "std/process::ProcessError"
             | "std/child-process::ChildExitStatus"
+            | "std/fs::FileSystemError"
+            | "std/fs::FileTextError"
+            | "std/child-process::ChildProcessError"
     )
 }
 fn contract(identity: &str) -> Option<(&'static str, &'static str)> {
@@ -503,9 +511,21 @@ impl Backend<'_> {
             )));
         }
         if class == "Eq" {
+            // A nested standard error with record payloads brings its field
+            // declarations along, so the nested payload compares as its own
+            // derived Eq does.
+            let nested: &[&str] = match name {
+                "std/fs::FileTextError" => &["std/text::Utf8DecodeError"],
+                _ => &[],
+            };
+            let fields = std::iter::once(name)
+                .chain(nested.iter().copied())
+                .map(record_payload_fields)
+                .filter(|fields| !fields.is_empty())
+                .collect::<Vec<_>>()
+                .join(", ");
             return Ok(Some(format!(
-                "native_standard_error_eq_dictionary(&[{}])",
-                record_payload_fields(name)
+                "native_standard_error_eq_dictionary(&[{fields}])"
             )));
         }
         let children = self.evidence(evidence_arguments, scope)?;
