@@ -8,6 +8,12 @@
   - `let w = wrap Nothing`, where `wrap<A>: Maybe<A> -> Maybe<A>`, used to have the type `Maybe<A>` with the `A` of `wrap`, so `orZero w` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<A>`. The binding now keeps the type open as `let w = Nothing` does, and each use fixes it, so `w` can also be passed to a `Maybe<String>` parameter.
   - In a module that declares its own type named `A`, `let none = Nothing` followed by `orZero none` used to fail with `expected Maybe<Int>, received Maybe<Int>`, because the open type of `Nothing` was read as that `A`.
   - A call that leaves its own type argument open is still an ambiguous call (`SES-T0101`), as in `let failed = effects.fail "no"`.
+## [0.62.161] - 2026-12-11
+
+### Fixed
+
+- TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
+
 ## [0.62.160] - 2026-12-11
 
 ### Changed
