@@ -232,12 +232,14 @@ pub(crate) fn semantic_values_are_compatible(
     {
         return match (&expected.key, &actual.key) {
             (SemanticTypeKey::Record(expected), SemanticTypeKey::Record(actual)) => {
+                // A field type that is a hole (a type `SES-T0601` already
+                // reports) matches any field, as a hole type argument does.
                 record_is_compatible_with(expected_fields, actual_fields, |field, _| {
                     expected
                         .get(&field.name)
                         .zip(actual.get(&field.name))
                         .is_some_and(|(expected, actual)| {
-                            semantic_values_have_same_identity(expected, actual)
+                            invariant_arguments_are_compatible(expected, actual)
                         })
                 })
             }
@@ -1058,12 +1060,17 @@ pub(crate) struct SemanticTypeCatalog {
     structs: BTreeMap<SymbolId, SemanticStruct>,
     constructors: BTreeMap<SymbolId, SymbolId>,
     aliases: aliases::AliasCatalog,
+    /// The types written with a wrong number or kind of type arguments.
+    /// `SES-T0601` or `SES-T0604` already reports each one, so a value is
+    /// never compared with them: they become holes, and the rest of the type
+    /// still checks and infers.
+    arity_mismatches: std::sync::Arc<crate::diagnostics::TypeArityMismatches>,
 }
 
 impl SemanticTypeCatalog {
     pub(crate) fn new(
         resolved: &ResolvedModule,
-        arity_mismatches: &crate::diagnostics::TypeArityMismatches,
+        arity_mismatches: crate::diagnostics::TypeArityMismatches,
     ) -> Self {
         let declarations = resolved
             .declarations
@@ -1190,6 +1197,7 @@ impl SemanticTypeCatalog {
 
         let mut catalog = Self {
             aliases: aliases::AliasCatalog::new(resolved),
+            arity_mismatches: std::sync::Arc::new(arity_mismatches),
             ..Self::default()
         };
         for (owner, name, parameters, parameter_names) in declarations.values() {
@@ -1222,10 +1230,7 @@ impl SemanticTypeCatalog {
             let fields = fields
                 .iter()
                 .map(|field| {
-                    // A part with the wrong number of type arguments already
-                    // fails with `SES-T0601` or `SES-T0604`. As a hole it
-                    // checks nothing, and the rest of the field still does.
-                    let type_ref = arity_mismatches.without_mismatches(&field.type_ref);
+                    let type_ref = catalog.arity_mismatches.holed(&field.type_ref);
                     SemanticStructField {
                         name: field.name.clone(),
                         type_ref: SemanticValueType {
@@ -1289,15 +1294,18 @@ impl SemanticTypeCatalog {
                 let Some(canonical) = symbol.canonical.clone() else {
                     continue;
                 };
-                let payload = payload.map(|payload| SemanticValueType {
-                    type_ref: catalog.aliases.expand(resolved, payload),
-                    key: semantic_key_from_type_ref(
-                        resolved,
-                        &owners,
-                        &struct_owners,
-                        &catalog.aliases,
-                        payload,
-                    ),
+                let payload = payload.map(|payload| {
+                    let payload = catalog.arity_mismatches.holed(payload);
+                    SemanticValueType {
+                        type_ref: catalog.aliases.expand(resolved, &payload),
+                        key: semantic_key_from_type_ref(
+                            resolved,
+                            &owners,
+                            &struct_owners,
+                            &catalog.aliases,
+                            &payload,
+                        ),
+                    }
                 });
                 catalog.constructors.insert(symbol.id, owner);
                 semantic_variants.push(SemanticVariant {
@@ -1326,6 +1334,17 @@ impl SemanticTypeCatalog {
         resolved: &ResolvedModule,
         type_ref: &TypeRef,
     ) -> SemanticTypeKey {
+        self.key_from_type_ref_as_written(resolved, &self.arity_mismatches.holed(type_ref))
+    }
+
+    /// The key of `type_ref` as written, without turning a type with a wrong
+    /// number of type arguments into a hole. An inherent impl target names
+    /// its owner this way even when it leaves its type arguments out.
+    pub(crate) fn key_from_type_ref_as_written(
+        &self,
+        resolved: &ResolvedModule,
+        type_ref: &TypeRef,
+    ) -> SemanticTypeKey {
         let owners = self.adts.keys().copied().collect::<BTreeSet<_>>();
         let struct_owners = self.structs.keys().copied().collect::<BTreeSet<_>>();
         semantic_key_from_type_ref(resolved, &owners, &struct_owners, &self.aliases, type_ref)
@@ -1336,7 +1355,12 @@ impl SemanticTypeCatalog {
         resolved: &ResolvedModule,
         type_ref: &TypeRef,
     ) -> TypedType {
-        self.aliases.expand(resolved, type_ref)
+        self.aliases
+            .expand(resolved, &self.arity_mismatches.holed(type_ref))
+    }
+
+    pub(crate) fn arity_mismatches(&self) -> &crate::diagnostics::TypeArityMismatches {
+        &self.arity_mismatches
     }
 
     pub(crate) fn key_from_typed_type(
