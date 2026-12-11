@@ -273,9 +273,11 @@ pub(crate) fn infer(
     }
     // A pure application whose result keeps an undecided type, such as
     // `wrap Nothing`, generalizes as `Nothing` itself does. It qualifies only
-    // when each open type is a value's own, and the scheme needs no
-    // dictionaries: constraints would turn the value into a function of its
-    // dictionaries. A call that leaves its own type argument open, such as
+    // when each open type is a value's own, the result is not a function and
+    // the scheme needs no dictionaries: constraints would turn the value into
+    // a function of its dictionaries. A function result such as `keep none`
+    // would need its parameters in scope around the TS initializer, which a
+    // generic arrow annotation does not give. A call that leaves its own type argument open, such as
     // `fail "no"`, stays the checker's ambiguous call (#1649).
     let application =
         operator_reference.is_none() && !matches!(ungrouped, SurfaceExpr::Lambda { .. });
@@ -365,6 +367,7 @@ pub(crate) fn infer(
     if application
         && (quantified.is_empty()
             || !constraints.is_empty()
+            || matches!(value, TypedType::Function { .. })
             || !quantified
                 .iter()
                 .all(|variable| inference.is_value_variable(variable)))
