@@ -1,11 +1,15 @@
 use crate::typed::ConditionalIssue;
 use seseragi_syntax::{ByteRange, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label, type_label_pair, TypeScope},
+};
 
 pub(super) fn collect_conditional_diagnostics(
     issue: Option<&ConditionalIssue>,
     span: seseragi_syntax::ByteSpan,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(issue) = issue else {
@@ -20,6 +24,7 @@ pub(super) fn collect_conditional_diagnostics(
                     arguments: Vec::new(),
                 },
                 actual,
+                scope,
             ),
             id: String::new(),
             code: "SES-T0101".to_owned(),
@@ -39,7 +44,7 @@ pub(super) fn collect_conditional_diagnostics(
             then_type,
             else_type,
         } => Diagnostic {
-            type_difference: type_difference(then_type, else_type),
+            type_difference: type_difference(then_type, else_type, scope),
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -48,12 +53,18 @@ pub(super) fn collect_conditional_diagnostics(
             related: vec![
                 RelatedDiagnostic {
                     source: None,
-                    message: format!("then branch has type {}", type_label(then_type)),
+                    message: format!(
+                        "then branch has type {}",
+                        type_label_pair(then_type, else_type, scope).0
+                    ),
                     primary: byte_range(*then_branch),
                 },
                 RelatedDiagnostic {
                     source: None,
-                    message: format!("else branch has type {}", type_label(else_type)),
+                    message: format!(
+                        "else branch has type {}",
+                        type_label_pair(then_type, else_type, scope).1
+                    ),
                     primary: byte_range(*else_branch),
                 },
             ],

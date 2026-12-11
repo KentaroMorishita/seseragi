@@ -3,12 +3,16 @@ use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic, SurfaceDecl, Token,
 };
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label, type_label_pair, TypeScope},
+};
 
 pub(super) fn collect_effect_fn_diagnostics(
     declaration: &SurfaceDecl,
     tokens: &[Token],
     resolution: &TypedResolution<'_>,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let SurfaceDecl::EffectFn { span, .. } = declaration else {
@@ -17,11 +21,15 @@ pub(super) fn collect_effect_fn_diagnostics(
     diagnostics.extend(
         analyze_effect_function(declaration, tokens, resolution)
             .into_iter()
-            .map(|issue| diagnostic_from_issue(issue, *span)),
+            .map(|issue| diagnostic_from_issue(issue, *span, scope)),
     );
 }
 
-pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSpan) -> Diagnostic {
+pub(super) fn diagnostic_from_issue(
+    issue: EffectFunctionIssue,
+    function: ByteSpan,
+    scope: &TypeScope,
+) -> Diagnostic {
     match issue {
         EffectFunctionIssue::CompactContractClause { primary } => Diagnostic {
             type_difference: None,
@@ -90,7 +98,7 @@ pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSp
                 )
             }));
             Diagnostic {
-                type_difference: type_difference(&declared, &actual),
+                type_difference: type_difference(&declared, &actual, scope),
                 id: String::new(),
                 code: "SES-E0001".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -106,7 +114,7 @@ pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSp
             actual,
             origin,
         } => Diagnostic {
-            type_difference: type_difference(&declared, &actual),
+            type_difference: type_difference(&declared, &actual, scope),
             id: String::new(),
             code: "SES-E0001".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -114,11 +122,17 @@ pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSp
             primary: byte_range(primary),
             related: vec![
                 related(
-                    &format!("declared success type is {}", type_label(&declared)),
+                    &format!(
+                        "declared success type is {}",
+                        type_label_pair(&declared, &actual, scope).0
+                    ),
                     primary,
                 ),
                 related(
-                    &format!("body succeeds with {}", type_label(&actual)),
+                    &format!(
+                        "body succeeds with {}",
+                        type_label_pair(&declared, &actual, scope).1
+                    ),
                     origin,
                 ),
             ],
@@ -147,7 +161,7 @@ pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSp
                 )
             }));
             Diagnostic {
-                type_difference: type_difference(&declared, &actual),
+                type_difference: type_difference(&declared, &actual, scope),
                 id: String::new(),
                 code: "SES-E0001".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -227,8 +241,8 @@ pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSp
             related: vec![related(
                 &format!(
                     "mapper accepts {}, but source fails with {}",
-                    type_label(&actual),
-                    type_label(&expected)
+                    type_label_pair(&expected, &actual, scope).1,
+                    type_label_pair(&expected, &actual, scope).0
                 ),
                 function,
             )],
@@ -277,17 +291,24 @@ pub(super) fn diagnostic_from_issue(issue: EffectFunctionIssue, function: ByteSp
             super::conditional::collect_conditional_diagnostics(
                 Some(&issue),
                 function,
+                scope,
                 &mut diagnostics,
             );
             diagnostics
                 .pop()
                 .expect("conditional issue produces one diagnostic")
         }
-        EffectFunctionIssue::Call(issue) => super::pure_call::call_diagnostic(issue, function),
-        EffectFunctionIssue::Array(issue) => super::array::array_diagnostic(&issue, function),
-        EffectFunctionIssue::Record(issue) => super::record::record_diagnostic(&issue, function),
+        EffectFunctionIssue::Call(issue) => {
+            super::pure_call::call_diagnostic(issue, function, scope)
+        }
+        EffectFunctionIssue::Array(issue) => {
+            super::array::array_diagnostic(&issue, function, scope)
+        }
+        EffectFunctionIssue::Record(issue) => {
+            super::record::record_diagnostic(&issue, function, scope)
+        }
         EffectFunctionIssue::Range(issue) => super::range::range_diagnostic(&issue, function),
-        EffectFunctionIssue::Pattern(issue) => super::match_expression::diagnostic(&issue),
+        EffectFunctionIssue::Pattern(issue) => super::match_expression::diagnostic(&issue, scope),
     }
 }
 

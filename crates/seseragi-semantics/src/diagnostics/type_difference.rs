@@ -2,11 +2,15 @@ use seseragi_syntax::{
     TypeDifference, TypeDifferenceEntry, TypeDifferenceKind, TypeDifferencePathSegment,
 };
 
+use super::type_labels::TypeScope;
 use crate::{TypeDocument, TypeDocumentField, TypeRenderOptions, TypedType};
 
-pub(super) fn type_difference(expected: &TypedType, actual: &TypedType) -> Option<TypeDifference> {
-    let expected = TypeDocument::from_typed_type(expected);
-    let actual = TypeDocument::from_typed_type(actual);
+pub(super) fn type_difference(
+    expected: &TypedType,
+    actual: &TypedType,
+    scope: &TypeScope,
+) -> Option<TypeDifference> {
+    let [expected, actual] = scope.documents(expected, actual);
     if contains_unknown(&expected) || contains_unknown(&actual) {
         return None;
     }
@@ -367,7 +371,7 @@ mod tests {
             field("stale", named("Int")),
         ]);
 
-        let difference = type_difference(&expected, &actual).unwrap();
+        let difference = type_difference(&expected, &actual, &TypeScope::empty()).unwrap();
         assert_eq!(
             difference
                 .entries
@@ -388,7 +392,7 @@ mod tests {
         let expected = function(named("Int"), function(named("String"), named("Bool")));
         let actual = function(named("String"), function(named("String"), named("Int")));
 
-        let difference = type_difference(&expected, &actual).unwrap();
+        let difference = type_difference(&expected, &actual, &TypeScope::empty()).unwrap();
         assert_eq!(difference.entries.len(), 2);
         assert_eq!(
             difference.entries[0].message,
@@ -405,7 +409,7 @@ mod tests {
         let expected = named_with("Array", vec![named_with("Maybe", vec![named("Int")])]);
         let actual = named_with("Array", vec![named_with("Maybe", vec![named("String")])]);
 
-        let difference = type_difference(&expected, &actual).unwrap();
+        let difference = type_difference(&expected, &actual, &TypeScope::empty()).unwrap();
         assert_eq!(difference.entries.len(), 1);
         assert_eq!(
             difference.entries[0].message,
@@ -415,7 +419,7 @@ mod tests {
 
     #[test]
     fn suppresses_differences_that_contain_recovery_holes() {
-        assert!(type_difference(&named("Int"), &TypedType::Hole).is_none());
+        assert!(type_difference(&named("Int"), &TypedType::Hole, &TypeScope::empty()).is_none());
     }
 
     #[test]
