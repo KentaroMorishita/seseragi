@@ -8,3 +8,14 @@ Left late
 Right 10
 []
 10
+Nothing
+Just second
+Just 3
+[Nothing, Nothing]
+[]
+[Nothing]
+Just (Left stop)
+Nothing
+Nothing
+Nothing
+Nothing

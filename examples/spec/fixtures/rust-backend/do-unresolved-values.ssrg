@@ -2,7 +2,21 @@
 // fixes, such as the Maybe<A> of `_ <- Nothing` or the Right side of
 // `_ <- Left "stop"`. It still short-circuits on both targets, and the TS
 // output passes the strict type check. A local let of such a value, like
-// `let none = Nothing`, can be used at more than one type.
+// `let none = Nothing`, can be used at more than one type. A call can leave
+// such a type parameter unfixed too, like the A of `maybeT.fromMaybe Nothing`
+// or of a generic function; a type or a type parameter of the same name at
+// the call site keeps its meaning.
+import * as maybeT from "std/transformer/maybe"
+import * as eitherT from "std/transformer/either"
+import * as readerT from "std/transformer/reader"
+import * as stateT from "std/transformer/state"
+import * as writerT from "std/transformer/writer"
+import { MaybeT } from "std/transformer/maybe"
+import { EitherT } from "std/transformer/either"
+import { ReaderT } from "std/transformer/reader"
+import { StateT } from "std/transformer/state"
+import { WriterT } from "std/transformer/writer"
+
 fn skipMaybe -> Maybe<Int> = do {
   _ <- Nothing
   Just 1
@@ -65,6 +79,73 @@ fn localNone -> Int = {
   orZero none + size none
 }
 
+type T =
+  | First
+  | Second
+
+fn label a: T -> String = match a {
+  First -> "first"
+  Second -> "second"
+}
+
+fn wrap<T> m: Maybe<T> -> Maybe<T> = m
+
+fn genericCall -> Maybe<Int> = do {
+  _ <- wrap Nothing
+  Just 1
+}
+
+fn moduleType -> Maybe<T> = wrap (Just Second)
+
+fn scoped<T> x: T -> Maybe<T> = wrap (Just x)
+
+fn maybeTNone -> MaybeT<Array, Int> = do {
+  a <- maybeT.lift [1, 2]
+  _ <- maybeT.fromMaybe Nothing
+  pure a
+}
+
+fn maybeTNamed -> MaybeT<Array, Int> = do {
+  a <- maybeT.lift [1, 2]
+  x <- maybeT.lift []
+  pure a
+}
+
+fn maybeTScoped<A> x: A -> MaybeT<Array, A> = do {
+  _ <- maybeT.fromMaybe Nothing
+  pure x
+}
+
+fn eitherTLeft -> EitherT<String, Maybe, Int> = do {
+  a <- eitherT.lift (Just 1)
+  _ <- eitherT.fromEither (Left "stop")
+  pure a
+}
+
+fn eitherTNothing -> EitherT<String, Maybe, Int> = do {
+  a <- eitherT.lift (Just 1)
+  _ <- eitherT.lift Nothing
+  pure a
+}
+
+fn readerTNothing -> ReaderT<Int, Maybe, Int> = do {
+  a <- readerT.ask ()
+  _ <- readerT.lift Nothing
+  pure a
+}
+
+fn stateTNothing -> StateT<Int, Maybe, Int> = do {
+  a <- stateT.get ()
+  _ <- stateT.lift Nothing
+  pure a
+}
+
+fn writerTNothing -> WriterT<String, Maybe, Int> = do {
+  _ <- writerT.tell "x"
+  _ <- writerT.lift Nothing
+  pure 1
+}
+
 pub effect fn main = do {
   println $ show (skipMaybe ())
   println $ show (unusedName ())
@@ -76,4 +157,15 @@ pub effect fn main = do {
   println $ show (eitherReached ())
   println $ show (skipArray ())
   println $ show (localNone ())
+  println $ show (genericCall ())
+  println $ show (moduleType () |> map label)
+  println $ show (scoped 3)
+  println $ show (maybeT.run (maybeTNone ()))
+  println $ show (maybeT.run (maybeTNamed ()))
+  println $ show (maybeT.run (maybeTScoped 4))
+  println $ show (eitherT.run (eitherTLeft ()))
+  println $ show (eitherT.run (eitherTNothing ()))
+  println $ show (readerT.run 3 (readerTNothing ()))
+  println $ show (stateT.run 3 (stateTNothing ()))
+  println $ show (writerT.run (writerTNothing ()))
 }

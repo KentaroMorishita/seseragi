@@ -983,6 +983,14 @@ fn lower_call(
     else {
         return Err(unexpected_shape("call lowering requires a call expression"));
     };
+    let call_types;
+    let imported_types = match &callee_signature {
+        Some(signature) if !signature.type_parameters.is_empty() => {
+            call_types = imported_types.for_generic_call();
+            &call_types
+        }
+        _ => imported_types,
+    };
     // A zero-argument partial retains the unary runtime function.
     if arguments.is_empty() && evidence.is_empty() && core_function_arity(&type_ref) == 1 {
         if let Some(name) = runtime_effect_operation(&callee)

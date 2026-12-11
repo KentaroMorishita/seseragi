@@ -35,6 +35,10 @@ pub(super) struct TypeScriptTypeContext {
     private_representation: bool,
     erased_newtypes: BTreeSet<String>,
     foreign_scalar_results: BTreeMap<String, (usize, usize, usize)>,
+    /// Inside a call, a type can keep the name of a type parameter that the
+    /// call leaves unfixed, such as the `A` of `maybeT.fromMaybe Nothing`.
+    /// Such a name names no type here, so it is written as `unknown`.
+    erases_unbound_names: bool,
 }
 
 impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
@@ -59,6 +63,7 @@ impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
             private_representation: false,
             erased_newtypes: BTreeSet::new(),
             foreign_scalar_results: BTreeMap::new(),
+            erases_unbound_names: false,
         }
     }
 }
@@ -631,6 +636,38 @@ impl TypeScriptTypeContext {
         }
         scoped
     }
+
+    /// The context for the types of a generic call. A type parameter the
+    /// call leaves unfixed keeps its declared name in the checked types
+    /// (`MaybeT<Array, A>` for `maybeT.fromMaybe Nothing`), and that name
+    /// means nothing at the call site.
+    pub(super) fn for_generic_call(&self) -> Self {
+        let mut context = self.clone();
+        context.erases_unbound_names = true;
+        context
+    }
+
+    /// Whether a bare type name inside a generic call names nothing here:
+    /// not a type parameter in scope, a type of this module, a Prelude type
+    /// or a runtime type. A name that does keeps its meaning, even when it
+    /// is spelled like the unfixed parameter.
+    fn names_no_type(&self, name: &str, type_constructor_parameters: &[String]) -> bool {
+        self.erases_unbound_names
+            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && !self.value_parameters.contains(name)
+            && !self.constructors.contains(name)
+            && !self.constructor_kinds.contains_key(name)
+            && !type_constructor_parameters
+                .iter()
+                .any(|parameter| parameter == name)
+            && !self.arities.contains_key(name)
+            && !self.private_struct_names.contains(name)
+            && !self.kind_templates.contains_key(name)
+            && !self.imported_names.contains_key(name)
+            && !self.imported_names.values().any(|local| local == name)
+            && seseragi_semantics::prelude_type_constructor_arity(name).is_none()
+            && runtime_type_import_for_surface(name).is_none()
+    }
 }
 
 pub(super) fn type_ref_from_core_expr(
@@ -815,6 +852,12 @@ pub(super) fn type_ref_from_core_type_with_erasure(
         imported_types
     };
     match type_ref {
+        CoreType::Named { name, arguments }
+            if arguments.is_empty()
+                && imported_types.names_no_type(name, type_constructor_parameters) =>
+        {
+            return Ok(TypeScriptType::Unknown);
+        }
         CoreType::Named { name, arguments } => {
             if let Some(&arity) = imported_types.constructor_kinds.get(name) {
                 if arguments.is_empty() {
@@ -1450,6 +1493,49 @@ mod tests {
         };
         context.runtime_source(later);
         assert_eq!(context.runtime_sources().len(), 2);
+    }
+
+    #[test]
+    fn generic_call_types_write_unbound_names_as_unknown() {
+        let named = |name: &str| CoreType::Named {
+            name: name.into(),
+            arguments: vec![],
+        };
+        let maybe = |element| CoreType::Named {
+            name: "Maybe".into(),
+            arguments: vec![element],
+        };
+        let mut context = super::TypeScriptTypeContext::default();
+        context.arities.insert("Tag".into(), 0);
+        let call = context.for_generic_call();
+        let scoped = call.with_parameters(&[TypeParameter::value("B")]);
+        let reference = |name: &str| TypeScriptType::Maybe {
+            element: Box::new(TypeScriptType::Reference {
+                name: name.into(),
+                arguments: vec![],
+            }),
+        };
+        let lowered = |ty: &CoreType, context| {
+            type_ref_from_core_type(ty, context).expect("valid test lowering input")
+        };
+        // The `A` of `wrap Nothing` names nothing at the call site.
+        assert_eq!(
+            lowered(&maybe(named("A")), &call),
+            TypeScriptType::Maybe {
+                element: Box::new(TypeScriptType::Unknown),
+            }
+        );
+        // Outside a generic call the name is written as it is.
+        assert_eq!(lowered(&maybe(named("A")), &context), reference("A"));
+        // A type parameter in scope or a type of the module keeps its name.
+        assert_eq!(lowered(&maybe(named("B")), &scoped), reference("B"));
+        assert_eq!(lowered(&maybe(named("Tag")), &call), reference("Tag"));
+        assert_eq!(
+            lowered(&maybe(named("Int")), &call),
+            TypeScriptType::Maybe {
+                element: Box::new(TypeScriptType::Number),
+            }
+        );
     }
 
     #[test]
