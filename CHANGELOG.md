@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.171] - 2026-12-12
+## [0.62.173] - 2026-12-12
 
 ### Fixed
 
@@ -8,6 +8,14 @@
   - This covers `let` annotations, function parameters and results, struct fields, record fields, tuple elements, function types, aliases, ADT payloads, newtypes and lambda parameters, as in `let n: _ = 1`, `fn make -> _ = 1` or `struct Box { value: _ }`.
   - `let r: { a: Int, b: _ } = { a: "x", b: 1 }` used to compile and run, so `r.a` held a `String` although the annotation said `Int`. It now stops at the `_`.
   - The error is the only one for that `_`: a value given for it does not also report `SES-T0101`. The rest of the type is still checked, so `fn first t: (Int, _)` called as `first ("x", 1)` also reports `SES-T0101` for the `Int` part.
+
+## [0.62.171] - 2026-12-12
+
+### Fixed
+
+- A bind in a monad `do` from a value whose payload nothing fixes, such as `n <- Nothing`, `n <- Left "x"`, `x <- []` or `n <- maybeT.fromMaybe Nothing`, now compiles on native when a later statement uses the bound name (#1705). `pure (n + 1)` after `n <- Nothing` used to stop with `Rust backend: unsupported reference n`, and `Right (n + 1)` after `n <- Left "x"` with `unproven concurrent argument/result kinds`; they now print `Nothing` and `Left x`, as on TS.
+  - The TS output now binds the name too. It used to name a value that nothing bound, which worked only because such a value short-circuits the `do`.
+  - A bind whose payload is fixed, such as `n <- Just 2`, and `_ <- Nothing` are unchanged.
 
 ## [0.62.170] - 2026-12-12
 

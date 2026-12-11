@@ -1,5 +1,5 @@
 use crate::{TypedConstraint, TypedExpr, TypedMonadDoStatement, TypedType};
-use seseragi_syntax::{ByteSpan, SurfaceDoItem, SurfaceExpr};
+use seseragi_syntax::{ByteSpan, SurfaceDoItem, SurfaceExpr, SurfacePattern};
 use std::collections::BTreeMap;
 
 use super::pattern::type_pattern;
@@ -113,7 +113,29 @@ pub(super) fn type_monad_do(
                 }
                 if let Some(type_ref) = payload.map(|payload| unfixed_as_hole(payload, &context)) {
                     let pattern_input = base_context.semantic_value_from_typed_type(&type_ref);
-                    let pattern_analysis = type_pattern(pattern, &pattern_input, &context);
+                    let mut pattern_analysis = type_pattern(pattern, &pattern_input, &context);
+                    // A value whose payload nothing fixes, such as `Nothing`
+                    // or `Left "x"`, never reaches the next statement, but a
+                    // later statement may still name what it binds. Keep the
+                    // name so that targets bind it, with the unfixed type.
+                    if let (
+                        TypedType::Hole,
+                        SurfacePattern::Name {
+                            name,
+                            name_span,
+                            span,
+                        },
+                    ) = (&type_ref, pattern)
+                    {
+                        if let Some(symbol) = context.binding_symbol(*name_span) {
+                            pattern_analysis.typed = crate::TypedPattern::Binding {
+                                symbol,
+                                name: name.clone(),
+                                type_ref: TypedType::Hole,
+                                origin: *span,
+                            };
+                        }
+                    }
                     if pattern_analysis.is_refutable() {
                         merged.monad_do_issue = merged.monad_do_issue.take().or(Some(
                             MonadDoIssue::RefutableBindPattern {

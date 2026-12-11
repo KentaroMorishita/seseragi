@@ -16,38 +16,19 @@ examples/spec/fixtures/rust-backend/text-*.ssrg text eol=lf
 examples/spec/fixtures/rust-backend/int-parse-*.ssrg text eol=lf
 examples/spec/fixtures/rust-backend/int-remainder*.ssrg text eol=lf
 examples/spec/fixtures/rust-backend/text-processing.stdout -text
-examples/spec/fixtures/rust-backend-projects/filesystem/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/decimal-file-aggregate/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/float-file-aggregate/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/int-remainders/** text eol=lf
 
-# Basic native API packages also pin manifest and source bytes in their locks.
-examples/spec/fixtures/rust-backend-projects/basic-*/** text eol=lf
+# Package locks pin file bytes and bridge tests replace LF-terminated lines.
+examples/spec/fixtures/rust-backend-projects/** text eol=lf
+examples/spec/fixtures/rust-foreign-bridges/** text eol=lf
 
 # Fiber/Deferred acceptance traces compare source bytes across hosts.
 examples/spec/fixtures/rust-backend/fiber-* text eol=lf
 examples/spec/fixtures/rust-backend/deferred-* text eol=lf
 
-# The Effect WASM package lock pins manifest, source and bridge bytes.
-examples/spec/fixtures/rust-backend-projects/program-wasm-effect-package/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/program-wasm-host-effect-package/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/program-wasm-effect-factory-package/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/program-wasm-private-ref-package/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/program-wasm-host-ref-package/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/program-wasm-string-equality-package/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/program-wasm-text-line-filter-package/** text eol=lf
-
 # These standalone inputs must match their locked package source bytes.
 examples/spec/fixtures/rust-backend/program-wasm-effect-factory.ssrg text eol=lf
 examples/spec/fixtures/rust-backend/program-wasm-private-ref.ssrg text eol=lf
 examples/spec/fixtures/rust-backend/program-wasm-host-ref.ssrg text eol=lf
-
-# Imported type acceptance packages pin manifest and source bytes in their lock.
-examples/spec/fixtures/rust-backend-projects/imported-unit-*/** text eol=lf
-
-# The facade rename fixture lock pins manifest and source bytes.
-examples/spec/fixtures/rust-backend-projects/facade-generic-renames/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/hkt-data-projection/** text eol=lf
 
 # Rust provider fixture tests edit the provider sources line by line, and their
 # locks pin the provider crate and vendored crate bytes.
@@ -59,14 +40,9 @@ examples/spec/fixtures/rust-provider-projects/** text eol=lf
 examples/spec/fixtures/rust-backend/captured-primitive-identity-minimal.ssrg text eol=lf
 examples/spec/fixtures/rust-backend/captured-primitive-identity.ssrg text eol=lf
 
-# Numeric conversion acceptance has byte-pinned source and package locks.
+# Numeric conversion tests pin source bytes.
 examples/spec/fixtures/rust-backend/float-conversion*.ssrg text eol=lf
-examples/spec/fixtures/rust-backend-projects/float-round-file/** text eol=lf
 
-# Native M2 acceptance packages pin manifest and source bytes in their locks,
-# and tests rewrite this source by exact LF-terminated snippets.
+# Tests rewrite these inputs by exact LF-terminated snippets.
 examples/spec/fixtures/projects/effect-until/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/generic-alias-calls/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/transformer-either/** text eol=lf
-examples/spec/fixtures/rust-backend-projects/non-empty-list/** text eol=lf
 examples/spec/fixtures/rust-backend/non-empty-list.ssrg text eol=lf
