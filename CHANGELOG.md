@@ -1,12 +1,20 @@
 # Change Log
 
-## [0.62.170] - 2026-12-12
+## [0.62.171] - 2026-12-12
 
 ### Fixed
 
 - A bind in a monad `do` from a value whose payload nothing fixes, such as `n <- Nothing`, `n <- Left "x"`, `x <- []` or `n <- maybeT.fromMaybe Nothing`, now compiles on native when a later statement uses the bound name (#1705). `pure (n + 1)` after `n <- Nothing` used to stop with `Rust backend: unsupported reference n`, and `Right (n + 1)` after `n <- Left "x"` with `unproven concurrent argument/result kinds`; they now print `Nothing` and `Left x`, as on TS.
   - The TS output now binds the name too. It used to name a value that nothing bound, which worked only because such a value short-circuits the `do`.
   - A bind whose payload is fixed, such as `n <- Just 2`, and `_ <- Nothing` are unchanged.
+
+## [0.62.170] - 2026-12-12
+
+### Fixed
+
+- A top-level destructuring `let` now keeps a type nothing fixes, as a local one does, on TS and native (#1699).
+  - `let (p, n) = (Nothing, 3)` at the top level used to give `p` the type `Maybe<Let88T0>`, so `orZero p` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<Let88T0>`. Each name a tuple pattern binds now keeps the open type of its own part, so `p` can also be passed to a `Maybe<String>` parameter. Nested patterns such as `let ((p, _), q) = ((Nothing, 2), Nothing)` and parts that are functions, such as `let (f, _) = (keep Nothing, 0)`, work the same way, and the TypeScript output passes the strict type check.
+  - A top-level `let` of one name, such as `let topNone = Nothing`, behaves as before.
 
 ## [0.62.169] - 2026-12-12
 
