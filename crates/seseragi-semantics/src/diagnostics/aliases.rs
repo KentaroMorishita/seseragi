@@ -21,6 +21,34 @@ pub(super) fn collect_alias_diagnostics(
     collect_requirement_merge_diagnostics(resolved, diagnostics);
 }
 
+/// The types written with the wrong number of type arguments, which
+/// `SES-T0601` reports. A check whose error would only restate that one skips
+/// a type that contains them.
+pub(crate) struct TypeArityMismatches(Vec<ByteSpan>);
+
+impl TypeArityMismatches {
+    pub(crate) fn collect(resolved: &ResolvedModule) -> Self {
+        let mut diagnostics = Vec::new();
+        argument_kinds::collect_type_arity_diagnostics(resolved, &mut diagnostics);
+        Self(
+            diagnostics
+                .iter()
+                .map(|diagnostic| ByteSpan {
+                    start: diagnostic.primary.start,
+                    end: diagnostic.primary.end,
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn within(&self, type_ref: &TypeRef) -> bool {
+        let outer = type_ref_span(type_ref);
+        self.0
+            .iter()
+            .any(|span| outer.start <= span.start && span.end <= outer.end)
+    }
+}
+
 fn collect_requirement_merge_diagnostics(
     resolved: &ResolvedModule,
     diagnostics: &mut Vec<Diagnostic>,
@@ -698,7 +726,9 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                 members,
                 ..
             } => {
-                walk_constructor_position(target, visit);
+                // An inherent impl adds methods to a value type, so its
+                // target applies every type argument (spec 2.16).
+                walk_type(target, visit);
                 for constraint in constraints {
                     for argument in &constraint.arguments {
                         walk_constructor_position(argument, visit);

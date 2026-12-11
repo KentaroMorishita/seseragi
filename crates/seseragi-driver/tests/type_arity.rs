@@ -57,6 +57,8 @@ fn value_positions_reject_a_wrong_number_of_type_arguments() {
             "Array",
         ),
         ("let pick = \\xs: Array -> 0", "Array"),
+        ("impl Pair {\n}", "Pair"),
+        ("impl Tree<Int, Int> {\n}", "Tree<Int, Int>"),
     ] {
         let source = format!("{DATA}{declaration}\n{MAIN}");
         assert_eq!(arity_errors(&source), vec![written], "{source}");
@@ -76,6 +78,15 @@ fn constructor_positions_and_full_applications_remain_valid() {
          fn mapped<F<_>> value: F<Int> -> F<String> where Functor<F> =\n  \
            map (\\n -> show n) value\n\
          fn computation -> Effect<{{}}, Never, Int> = pure 1\n\
+         impl<A, B> Pair<A, B> {{\n  \
+           fn left self: Pair<A, B> -> A = self.first\n\
+         }}\n\
+         instance Functor<Tree> {{\n  \
+           fn map<A, B> f: (A -> B) -> value: Tree<A> -> Tree<B> = match value {{\n    \
+             Leaf -> Leaf\n    \
+             Node item -> Node (f item)\n  \
+           }}\n\
+         }}\n\
          {MAIN}"
     );
     for profile in [BuildProfile::Development, BuildProfile::Release] {
@@ -102,4 +113,55 @@ fn an_alias_keeps_its_own_arity_diagnostic() {
         .map(|d| d.message_key.as_str())
         .collect::<Vec<_>>();
     assert_eq!(arity, vec!["alias.arity-mismatch"]);
+}
+
+/// The error at the type with the wrong number of arguments is the only one:
+/// what is checked against that type is not reported again.
+#[test]
+fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
+    for (declarations, written) in [
+        (
+            "impl Pair {\n  fn left self: Pair<Int, Int> -> Int = self.first\n}",
+            "Pair",
+        ),
+        (
+            "struct Box { items: Array }\n\
+             fn build -> Int = {\n  let box = Box { items: [1] }\n  0\n}",
+            "Array",
+        ),
+    ] {
+        let source = format!("{DATA}{declarations}\n{MAIN}");
+        let error = compile_module(CompileInput::new(
+            "once.ssrg",
+            "fixture/type-arity",
+            &source,
+        ))
+        .expect_err("a wrong number of type arguments must stop the build");
+        let reported = error
+            .diagnostics
+            .iter()
+            .map(|d| (d.code.as_str(), &source[d.primary.start..d.primary.end]))
+            .collect::<Vec<_>>();
+        assert_eq!(reported, vec![("SES-T0601", written)], "{source}");
+    }
+}
+
+#[test]
+fn a_struct_field_with_every_type_argument_still_checks_its_value() {
+    let source = format!(
+        "{DATA}struct Box {{ items: Array<String> }}\n\
+         fn build -> Int = {{\n  let box = Box {{ items: [1] }}\n  0\n}}\n{MAIN}"
+    );
+    let error = compile_module(CompileInput::new(
+        "field.ssrg",
+        "fixture/type-arity",
+        &source,
+    ))
+    .expect_err("a field value of another type must stop the build");
+    let codes = error
+        .diagnostics
+        .iter()
+        .map(|d| d.code.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(codes, vec!["SES-T0101"], "{source}");
 }

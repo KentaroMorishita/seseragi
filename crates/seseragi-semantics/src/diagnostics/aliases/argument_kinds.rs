@@ -48,7 +48,7 @@ pub(super) fn collect_nominal_argument_kind_diagnostics(
 /// Spec 2.10: a value type applies every type argument its constructor
 /// declares, so `Array`, `Either<Int>` and `Array<Int, Int>` are errors there.
 /// Only a position that takes a type constructor (an `F<_>` argument, a
-/// constraint argument, an impl target) may leave arguments out. Aliases keep
+/// constraint argument) may leave arguments out. Aliases keep
 /// their own `alias.arity-mismatch` check.
 pub(super) fn collect_type_arity_diagnostics(
     resolved: &ResolvedModule,

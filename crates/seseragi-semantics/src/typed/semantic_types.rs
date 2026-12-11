@@ -1206,6 +1206,9 @@ impl SemanticTypeCatalog {
             .into_iter()
             .chain(catalog.adts.keys().copied())
             .collect::<BTreeSet<_>>();
+        // A field type with the wrong number of type arguments already fails
+        // with `SES-T0601`; a value given to it is not checked against it.
+        let arity_mismatches = crate::diagnostics::TypeArityMismatches::collect(resolved);
         for (owner, name, parameters, parameter_names, fields) in struct_declarations {
             let fields = fields
                 .iter()
@@ -1213,13 +1216,17 @@ impl SemanticTypeCatalog {
                     name: field.name.clone(),
                     type_ref: SemanticValueType {
                         type_ref: catalog.aliases.expand(resolved, &field.type_ref),
-                        key: semantic_key_from_type_ref(
-                            resolved,
-                            &owners,
-                            &struct_owners,
-                            &catalog.aliases,
-                            &field.type_ref,
-                        ),
+                        key: if arity_mismatches.within(&field.type_ref) {
+                            SemanticTypeKey::Invalid
+                        } else {
+                            semantic_key_from_type_ref(
+                                resolved,
+                                &owners,
+                                &struct_owners,
+                                &catalog.aliases,
+                                &field.type_ref,
+                            )
+                        },
                     },
                 })
                 .collect();
