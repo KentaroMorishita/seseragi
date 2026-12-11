@@ -21,6 +21,11 @@ fn every_registered_standard_error_instance_is_available_to_native() {
                     | "std/child-process::ChildExitStatus"
                     | "std/stream::SignalStart"
                     | "std/web/html::LinkTarget"
+                    | "std/path::Path"
+                    | "std/time::Instant"
+                    | "std/fs::FileMetadata"
+                    | "std/fs::DirectoryEntry"
+                    | "std/child-process::Executable"
             )
         {
             continue;
@@ -63,7 +68,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 185);
+    assert_eq!(checked, 197);
 }
 
 #[test]

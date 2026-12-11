@@ -102,13 +102,7 @@ const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
     audit_spec("Eq", "RandomRangeError", "10.10", Some(1627)),
     audit_spec("Eq", "ScheduleDecision", "10.11", Some(1627)),
     audit_spec("Show", "ScheduleDecision", "10.11", Some(1627)),
-    audit_spec("Eq", "FileSystemError", "10.14", Some(1627)),
-    audit_spec("Eq", "FileMetadata", "10.14", Some(1627)),
-    audit_spec("Eq", "DirectoryEntry", "10.14", Some(1627)),
-    audit_spec("Eq", "FileTextError", "10.14", Some(1627)),
-    audit_spec("Eq", "Executable", "10.14", Some(1627)),
     audit_spec("Show", "Executable", "10.14", Some(1627)),
-    audit_spec("Eq", "ChildProcessError", "10.14", Some(1627)),
     audit_spec("Eq", "ChildInput", "10.14", Some(1627)),
     audit_spec("Show", "ChildInput", "10.14", Some(1627)),
     audit_spec("Eq", "ChildEvent", "10.14", Some(1627)),
@@ -605,7 +599,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 376);
+        assert_eq!(surface.instances.len(), 384);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -660,7 +654,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 376 + 44 + 12);
+        assert_eq!(implemented.len(), 384 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()

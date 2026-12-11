@@ -8,6 +8,13 @@
 - A `NewContext` link renders `target="_blank"` and adds `noopener` to `rel` when `rel` does not already contain it, on both the TypeScript runtime and the native backend.
 - Section 13.5 of the specification now describes `html.style` as it works: it takes a record of `String` fields, writes camelCase field names as kebab-case CSS properties, and turns an optional `variables` record into `--` custom properties.
 
+## [0.62.157] - 2026-12-11
+
+### Added
+
+- `Path` and `Instant` now have `Eq`, as spec 10.10 and 10.14 state, on TS and native (#1627). Two paths are equal when their text is the same: `==` does not normalize them or ask the file system, so `a/./b` and `a/b` differ. Two instants are equal when they are the same point in time, whatever offset they were written with.
+- `FileSystemError`, `FileMetadata`, `DirectoryEntry`, `FileTextError`, `Executable` and `ChildProcessError` now have `Eq`, as their `deriving` in spec 10.14 says. Comparing them used to report `SES-T0201`.
+
 ## [0.62.155] - 2026-12-11
 
 ### Changed

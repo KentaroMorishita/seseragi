@@ -537,6 +537,8 @@ fn native_standard_error_equal(left: &V, right: &V) -> bool {
         (V::Int(a), V::Int(b)) => a == b,
         (V::Char(a), V::Char(b)) => a == b,
         (V::Text(a), V::Text(b)) => a.get() == b.get(),
+        // An Instant carries its nanoseconds as a BigInt.
+        (V::BigInt(a), V::BigInt(b)) => a.get().compare(b.get()).is_eq(),
         (V::Adt(a), V::Adt(b)) => {
             a.get().0 == b.get().0 && native_standard_error_equal(&a.get().1, &b.get().1)
         }
@@ -577,30 +579,50 @@ pub fn native_standard_error_eq_dictionary(record_fields: &[(&'static str, &[&'s
     )])
 }
 
+// `declared` lists the record payloads of the compared type and of the
+// standard types nested in it, so a nested payload such as the InvalidUtf8
+// of a FileTextError also compares only its declared fields.
 fn native_standard_error_declared_equal(left: &V, right: &V, declared: &V) -> bool {
-    let (V::Adt(a), V::Adt(b), V::Array(declared)) = (left, right, declared) else {
-        return native_standard_error_equal(left, right);
-    };
-    let ((tag, x), (other, y)) = (a.get(), b.get());
-    if tag != other {
-        return false;
-    }
-    let fields = declared.get().iter().find_map(|entry| match entry {
-        V::Array(entry) if native_text(&entry.get()[0]) == *tag => Some(entry.get()[1..].to_vec()),
-        _ => None,
-    });
-    let Some(fields) = fields else {
-        return native_standard_error_equal(x, y);
-    };
-    let (x, y) = (x.record_fields(), y.record_fields());
-    fields.iter().all(|field| {
-        let field = native_text(field);
-        match (x.get(field), y.get(field)) {
-            (Some(x), Some(y)) => native_standard_error_equal(x, y),
-            (None, None) => true,
-            _ => false,
+    match (left, right) {
+        (V::Adt(a), V::Adt(b)) => {
+            let ((tag, x), (other, y)) = (a.get(), b.get());
+            if tag != other {
+                return false;
+            }
+            let V::Array(entries) = declared else {
+                return native_standard_error_equal(left, right);
+            };
+            let fields = entries.get().iter().find_map(|entry| match entry {
+                V::Array(entry) if native_text(&entry.get()[0]) == *tag => {
+                    Some(entry.get()[1..].to_vec())
+                }
+                _ => None,
+            });
+            let Some(fields) = fields else {
+                return native_standard_error_declared_equal(x, y, declared);
+            };
+            let (x, y) = (x.record_fields(), y.record_fields());
+            fields.iter().all(|field| {
+                let field = native_text(field);
+                match (x.get(field), y.get(field)) {
+                    (Some(x), Some(y)) => native_standard_error_declared_equal(x, y, declared),
+                    (None, None) => true,
+                    _ => false,
+                }
+            })
         }
-    })
+        (V::Record(_) | V::HtmlStyleRecord(_), V::Record(_) | V::HtmlStyleRecord(_)) => {
+            let a = left.record_fields();
+            let b = right.record_fields();
+            a.len() == b.len()
+                && a.iter().all(|(key, value)| {
+                    b.get(key).is_some_and(|right| {
+                        native_standard_error_declared_equal(value, right, declared)
+                    })
+                })
+        }
+        _ => native_standard_error_equal(left, right),
+    }
 }
 
 // Ord of a standard enumeration: constructors compare in declaration order.

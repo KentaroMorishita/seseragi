@@ -1,4 +1,6 @@
+import { type Instant, instantNanoseconds } from "./clock-value"
 import type { List, NonEmptyList } from "./list"
+import { type Path, render as renderPath } from "./path"
 import type { Ord } from "./sequence"
 import {
   type Either,
@@ -621,3 +623,125 @@ export const tupleOrd = <Value extends readonly unknown[]>(
         return Equal
       },
   })
+
+/**
+ * Standard `Eq<Path>` dictionary. Two paths are equal when their text is the
+ * same; it does not normalize them or resolve them on the file system.
+ */
+export const pathEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean =>
+      renderPath(left as Path) === renderPath(right as Path),
+})
+
+/** Standard `Eq<Instant>` dictionary. It compares the nanosecond counts. */
+export const instantEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean =>
+      instantNanoseconds(left as Instant) ===
+      instantNanoseconds(right as Instant),
+})
+
+type Fields = Readonly<Record<string, unknown>>
+
+// Equality of a struct: every declared field compares with its own Eq.
+const structEq = (fields: Readonly<Record<string, Eq<never>>>): Eq<unknown> =>
+  Object.freeze({
+    eq:
+      (left: unknown) =>
+      (right: unknown): boolean => {
+        const a = left as Fields
+        const b = right as Fields
+        return Object.entries(fields).every(([field, eq]) =>
+          eq.eq(a[field] as never)(b[field] as never)
+        )
+      },
+  })
+
+const tagEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<FileSystemError>` dictionary. */
+export const fileSystemErrorEq: Eq<unknown> = /* @__PURE__ */ structEq({
+  operation: tagEq,
+  path: pathEq,
+  otherPath: maybeEq(pathEq),
+  kind: fileSystemErrorKindEq,
+})
+
+/** Standard `Eq<FileMetadata>` dictionary. */
+export const fileMetadataEq: Eq<unknown> = /* @__PURE__ */ structEq({
+  fileType: tagEq,
+  sizeBytes: intEq,
+  modified: maybeEq(instantEq),
+  created: maybeEq(instantEq),
+})
+
+/** Standard `Eq<DirectoryEntry>` dictionary. */
+export const directoryEntryEq: Eq<unknown> = /* @__PURE__ */ structEq({
+  name: stringEq,
+  path: pathEq,
+  fileType: maybeEq(tagEq),
+})
+
+/** Standard `Eq<FileTextError>` dictionary. */
+export const fileTextErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      const payload =
+        a.tag === "FileAccessFailure" ? fileSystemErrorEq : utf8DecodeErrorEq
+      return payload.eq(a.value)(b.value)
+    },
+})
+
+/** Standard `Eq<Executable>` dictionary. */
+export const executableEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      return a.tag === "ExecutablePath"
+        ? pathEq.eq(a.value)(b.value)
+        : a.value === b.value
+    },
+})
+
+// The record payloads of ChildProcessError, each with its declared fields.
+const childProcessErrorPayloads: Readonly<Record<string, Eq<unknown>>> =
+  /* @__PURE__ */ Object.freeze({
+    ChildSpawnFailed: structEq({
+      executable: executableEq,
+      detail: stringEq,
+    }),
+    ChildOutputReadFailed: structEq({
+      channel: tagEq,
+      detail: stringEq,
+    }),
+    ChildOutputLimitExceeded: structEq({
+      channel: tagEq,
+      limitBytes: intEq,
+    }),
+    UnsupportedChildSignal: tagEq,
+  })
+
+/** Standard `Eq<ChildProcessError>` dictionary. */
+export const childProcessErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      const payload = childProcessErrorPayloads[a.tag]
+      return payload === undefined
+        ? a.value === b.value
+        : payload.eq(a.value)(b.value)
+    },
+})
