@@ -31,6 +31,18 @@ fn localNone -> Int = {
   orZero none
 }
 
+fn aliased -> Int = {
+  let none = Nothing
+  let other = none
+  orZero other
+}
+
+fn wrappedLocal -> Int = {
+  let none = Nothing
+  let w = wrap none
+  orZero w
+}
+
 fn wrappedValue -> Int = {
   let w = wrap (Just 3)
   orZero w
@@ -40,5 +52,7 @@ pub effect fn main = do {
   println $ show (wrapped ())
   println (wrappedTwice ())
   println $ show (localNone ())
+  println $ show (aliased ())
+  println $ show (wrappedLocal ())
   println $ show (wrappedValue ())
 }
