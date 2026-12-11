@@ -1,11 +1,15 @@
 use crate::typed::FunctionBodyIssue;
 use seseragi_syntax::{ByteRange, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label_pair, TypeScope},
+};
 
 pub(super) fn collect_function_body_diagnostics(
     issue: Option<&FunctionBodyIssue>,
     span: seseragi_syntax::ByteSpan,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(FunctionBodyIssue {
@@ -17,8 +21,9 @@ pub(super) fn collect_function_body_diagnostics(
         return;
     };
 
+    let (expected_label, actual_label) = type_label_pair(expected, actual, scope);
     diagnostics.push(Diagnostic {
-        type_difference: type_difference(expected, actual),
+        type_difference: type_difference(expected, actual, scope),
         id: String::new(),
         code: "SES-T0101".to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -26,11 +31,7 @@ pub(super) fn collect_function_body_diagnostics(
         primary: byte_range(*body),
         related: vec![RelatedDiagnostic {
             source: None,
-            message: format!(
-                "declared {}, body produces {}",
-                type_label(expected),
-                type_label(actual)
-            ),
+            message: format!("declared {expected_label}, body produces {actual_label}"),
             primary: byte_range(span),
         }],
         fixes: Vec::new(),

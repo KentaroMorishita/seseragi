@@ -7,7 +7,10 @@ use seseragi_syntax::{
     SurfacePattern, TypeRef,
 };
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label_pair, TypeScope},
+};
 
 pub(super) fn collect_let_binding_diagnostics(
     pattern: &SurfacePattern,
@@ -15,6 +18,7 @@ pub(super) fn collect_let_binding_diagnostics(
     body: Option<&SurfaceExpr>,
     declaration: ByteSpan,
     resolution: &TypedResolution<'_>,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(body) = body else {
@@ -35,6 +39,7 @@ pub(super) fn collect_let_binding_diagnostics(
         super::array::collect_array_diagnostic(
             analysis.array_issue.as_ref(),
             declaration,
+            scope,
             diagnostics,
         );
         super::range::collect_range_diagnostic(
@@ -45,16 +50,22 @@ pub(super) fn collect_let_binding_diagnostics(
         super::record::collect_record_diagnostic(
             analysis.record_issue.as_ref(),
             declaration,
+            scope,
             diagnostics,
         );
         super::conditional::collect_conditional_diagnostics(
             analysis.conditional_issue.as_ref(),
             declaration,
+            scope,
             diagnostics,
         );
-        super::match_expression::collect_match_diagnostics(&analysis.match_issues, diagnostics);
+        super::match_expression::collect_match_diagnostics(
+            &analysis.match_issues,
+            scope,
+            diagnostics,
+        );
         if let Some(issue) = analysis.pure_call_issue {
-            diagnostics.push(super::pure_call::call_diagnostic(issue, declaration));
+            diagnostics.push(super::pure_call::call_diagnostic(issue, declaration, scope));
         }
         return;
     }
@@ -64,7 +75,11 @@ pub(super) fn collect_let_binding_diagnostics(
         .map(|annotation| resolution.semantic_value_from_type_ref(annotation))
         .unwrap_or_else(|| resolution.semantic_value_from_typed_type(&actual));
     let pattern_analysis = crate::typed::type_pattern(pattern, &input, &context);
-    super::match_expression::collect_match_diagnostics(&pattern_analysis.issues, diagnostics);
+    super::match_expression::collect_match_diagnostics(
+        &pattern_analysis.issues,
+        scope,
+        diagnostics,
+    );
     if pattern_analysis.is_refutable() {
         diagnostics.push(super::pure_call::call_diagnostic(
             crate::typed::PureCallIssue::RefutableBindingPattern {
@@ -72,6 +87,7 @@ pub(super) fn collect_let_binding_diagnostics(
                 surface: "top-level let",
             },
             declaration,
+            scope,
         ));
         return;
     }
@@ -93,7 +109,7 @@ pub(super) fn collect_let_binding_diagnostics(
     }
 
     diagnostics.push(Diagnostic {
-        type_difference: type_difference(&expected, &actual),
+        type_difference: type_difference(&expected, &actual, scope),
         id: String::new(),
         code: "SES-T0101".to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -103,8 +119,8 @@ pub(super) fn collect_let_binding_diagnostics(
             source: None,
             message: format!(
                 "declared {}, initializer produces {}",
-                type_label(&expected),
-                type_label(&actual)
+                type_label_pair(&expected, &actual, scope).0,
+                type_label_pair(&expected, &actual, scope).1
             ),
             primary: byte_range(declaration),
         }],
