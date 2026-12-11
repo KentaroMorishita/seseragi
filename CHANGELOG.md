@@ -8,6 +8,12 @@
   - `let (p, n) = (Nothing, 3)` at the top level used to give `p` the type `Maybe<Let88T0>`, so `orZero p` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<Let88T0>`. Each name a tuple pattern binds now keeps the open type of its own part, so `p` can also be passed to a `Maybe<String>` parameter. Nested patterns such as `let ((p, _), q) = ((Nothing, 2), Nothing)` and parts that are functions, such as `let (f, _) = (keep Nothing, 0)`, work the same way, and the TypeScript output passes the strict type check.
   - A top-level `let` of one name, such as `let topNone = Nothing`, behaves as before.
 
+## [0.62.168] - 2026-12-12
+
+### Fixed
+
+- A `let` in a monad `do` (such as a `Maybe` or `Either` `do`) whose value keeps a type nothing fixes now compiles on native, as it already did on TS (#1698). `let none = Nothing` followed by `Just (orZero none)` used to stop with `Rust backend: local callable needs source parameters`; it now prints `Just 0`. A destructuring `let (p, n) = (Nothing, 4)` and a `let f = keep Nothing` that returns a function work the same way. A lambda `let` is still compiled as a local function.
+
 ## [0.62.167] - 2026-12-12
 
 ### Fixed
