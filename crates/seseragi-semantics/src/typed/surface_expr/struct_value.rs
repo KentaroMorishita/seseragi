@@ -334,10 +334,26 @@ pub(super) fn type_struct(
     } else {
         SemanticTypeKey::Struct { owner, arguments }
     };
+    // A name written through a namespace (`fs.FileMetadata`) is not a type
+    // name in scope. Carry the imported identity, as an annotation does, so
+    // that later stages do not look the qualified spelling up.
+    let record_type = match expected_type {
+        TypedType::Named { name, arguments } if name.contains('.') && owner == source_owner => {
+            match context.resolution.imported_type_canonical(owner) {
+                Some(canonical) => TypedType::ExternalNamed {
+                    name,
+                    canonical,
+                    arguments,
+                },
+                None => TypedType::Named { name, arguments },
+            }
+        }
+        other => other,
+    };
     let mut result = SurfaceExpressionAnalysis::valid_with_semantic_type(
         TypedExpr::Record {
             items: typed_items,
-            type_ref: expected_type,
+            type_ref: record_type,
             origin: span,
         },
         semantic_type,
