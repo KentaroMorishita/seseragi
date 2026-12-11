@@ -547,13 +547,22 @@ impl Backend<'_> {
                 None => (3, None, result),
             };
             let mut next_callable = None;
+            // A generalized let of a lambda, or one that needs dictionaries,
+            // becomes a local function. A plain value such as `Nothing` has
+            // no parameters to take, so it keeps its open type the way a
+            // let in an ordinary block does.
             let body = if let Some(CoreMonadDoStatement::PureLet {
                 type_parameters,
                 constraints,
                 value,
                 ..
-            }) = statement.filter(|statement| matches!(statement, CoreMonadDoStatement::PureLet { type_parameters, constraints, .. } if !type_parameters.is_empty() || !constraints.is_empty()))
-            {
+            }) = statement.filter(|statement| {
+                matches!(
+                    statement,
+                    CoreMonadDoStatement::PureLet { constraints, value, .. }
+                        if !constraints.is_empty() || matches!(value, CoreExpr::Lambda { .. })
+                )
+            }) {
                 let mut parameters = Vec::new();
                 let mut body = value;
                 while let CoreExpr::Lambda {
@@ -578,6 +587,11 @@ impl Backend<'_> {
                 let emitted = self.local_function(&callable, body, &inner)?;
                 next_callable = Some(callable);
                 emitted
+            } else if let Some(CoreMonadDoStatement::PureLet {
+                type_parameters, ..
+            }) = statement
+            {
+                self.pure_let_value(value, type_parameters, &inner)?
             } else {
                 self.expr(value, &inner)?
             };

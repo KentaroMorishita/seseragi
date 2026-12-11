@@ -1,0 +1,80 @@
+// A let in a monad do whose value nothing fixes, such as `Nothing`, keeps
+// that type open, so each later use fixes it on its own. A destructuring let
+// gives each name the open type of its own part. A lambda let stays a local
+// function.
+fn wrap<A> m: Maybe<A> -> Maybe<A> = m
+
+fn keep<A> a: Maybe<A> -> b: Int -> Maybe<A> = a
+
+fn orZero m: Maybe<Int> -> Int = match m {
+  Just n -> n
+  Nothing -> 0
+}
+
+fn orEmpty m: Maybe<String> -> String = match m {
+  Just text -> text
+  Nothing -> "empty"
+}
+
+fn inMaybe -> Maybe<Int> = do {
+  let none = Nothing
+  Just (orZero none)
+}
+
+fn twice -> Maybe<String> = do {
+  let none = Nothing
+  Just `${show (orZero none)} ${orEmpty none}`
+}
+
+fn afterBind -> Maybe<String> = do {
+  let none = wrap Nothing
+  n <- Just 5
+  let other = none
+  Just `${show (orZero other + n)} ${orEmpty none}`
+}
+
+fn inEither -> Either<String, Int> = do {
+  let none = Nothing
+  n <- Right 2
+  Right (orZero none + n)
+}
+
+fn withLambda -> Maybe<String> = do {
+  let none = Nothing
+  let same = \x -> x
+  Just `${show (same (orZero none))} ${same (orEmpty none)}`
+}
+
+fn withShow -> Maybe<String> = do {
+  let none = Nothing
+  let display = \x -> show x
+  Just `${display (orZero none)} ${display True}`
+}
+
+fn tuple -> Maybe<String> = do {
+  let (p, n) = (Nothing, 4)
+  Just `${show (orZero p + n)} ${orEmpty p}`
+}
+
+fn tupleAfterBind -> Maybe<String> = do {
+  m <- Just 1
+  let ((p, _), q) = ((Nothing, 2), wrap Nothing)
+  Just `${show (orZero p + m)} ${orEmpty q} ${orEmpty p}`
+}
+
+fn partial -> Maybe<String> = do {
+  let f = keep Nothing
+  Just `${show (orZero (f 1))} ${orEmpty (f 2)}`
+}
+
+pub effect fn main = do {
+  println $ show (inMaybe ())
+  println $ show (twice ())
+  println $ show (afterBind ())
+  println $ show (inEither ())
+  println $ show (withLambda ())
+  println $ show (withShow ())
+  println $ show (tuple ())
+  println $ show (tupleAfterBind ())
+  println $ show (partial ())
+}
