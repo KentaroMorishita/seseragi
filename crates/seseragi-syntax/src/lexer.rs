@@ -128,6 +128,7 @@ impl Lexer<'_> {
     }
 
     fn scan_identifier(&mut self) {
+        // Keep in step with `is_identifier_spelling`.
         let start = self.cursor;
         self.take_char();
         while self
@@ -407,6 +408,17 @@ pub fn is_custom_operator_candidate(spelling: &str) -> bool {
             .all(|character| matches!(character, '<' | '>'))
 }
 
+/// Whether `spelling` is spelled like one identifier token: `_` or a
+/// Unicode identifier start, then identifier continue characters or `'`.
+/// Keywords pass too; this checks only the characters.
+pub fn is_identifier_spelling(spelling: &str) -> bool {
+    let mut chars = spelling.chars();
+    chars
+        .next()
+        .is_some_and(|first| first == '_' || is_xid_start(first))
+        && chars.all(|char| char == '\'' || is_xid_continue(char))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -653,6 +665,24 @@ mod tests {
             .tokens
             .iter()
             .any(|token| token.kind == TokenKind::OperatorRangeExclusive));
+    }
+
+    #[test]
+    fn identifier_spelling_follows_the_lexer() {
+        for spelling in ["A", "_value", "次の値'", "A\u{35C}", "account''"] {
+            assert!(super::is_identifier_spelling(spelling), "{spelling}");
+            let stream = lex("main.ssrg", spelling);
+            assert!(
+                stream.tokens.iter().any(|token| matches!(
+                    token.kind,
+                    TokenKind::IdentifierLower | TokenKind::IdentifierUpper
+                ) && token.raw == spelling),
+                "{spelling}"
+            );
+        }
+        for spelling in ["", "'A", "std/prelude::Unit", "Js.Promise", "?let1_0", "1A"] {
+            assert!(!super::is_identifier_spelling(spelling), "{spelling}");
+        }
     }
 
     #[test]

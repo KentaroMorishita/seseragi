@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.163] - 2026-12-11
+## [0.62.165] - 2026-12-11
 
 ### Fixed
 
@@ -8,6 +8,12 @@
   - `let w = wrap Nothing`, where `wrap<A>: Maybe<A> -> Maybe<A>`, used to have the type `Maybe<A>` with the `A` of `wrap`, so `orZero w` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<A>`. The binding now keeps the type open as `let w = Nothing` does, and each use fixes it, so `w` can also be passed to a `Maybe<String>` parameter.
   - In a module that declares its own type named `A`, `let none = Nothing` followed by `orZero none` used to fail with `expected Maybe<Int>, received Maybe<Int>`, because the open type of `Nothing` was read as that `A`.
   - A call that leaves its own type argument open is still an ambiguous call (`SES-T0101`), as in `let failed = effects.fail "no"`.
+## [0.62.164] - 2026-12-11
+
+### Fixed
+
+- The TypeScript output of a call that leaves a type parameter unfixed now passes the strict type check (#1678). `_ <- maybeT.fromMaybe Nothing`, `_ <- eitherT.fromEither (Left "stop")`, `_ <- readerT.lift Nothing` and `_ <- wrap Nothing` for a generic `wrap` used to write the parameter's name into the call's type arguments and `as` annotations, so `tsc --strict` reported `TS2304: Cannot find name 'A'`. Such a name is now written as `unknown`. A type parameter in scope or a type of the module with the same name keeps its meaning. The programs already ran correctly on TS and native.
+
 ## [0.62.162] - 2026-12-11
 
 ### Fixed
