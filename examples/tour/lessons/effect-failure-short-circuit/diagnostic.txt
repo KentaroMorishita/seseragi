@@ -4,4 +4,5 @@ examples/tour/lessons/effect-failure-short-circuit/diagnostic.ssrg:5:40: error[S
   = expected: Never
   = actual: StepError
   = diff: expected Never, actual StepError
+  = related: examples/tour/lessons/effect-failure-short-circuit/diagnostic.ssrg:5:40: operation can fail with StepError
   = help: Use mapError to convert each operation failure to the declared failure type.

@@ -41,7 +41,7 @@ import type {
 import type { FloatConversionError, FloatParseError } from "./float"
 import type { JsError } from "./foreign"
 import type { GraphemeSliceError } from "./grapheme"
-import type { HtmlBuildError } from "./html"
+import type { HtmlBuildError, LinkTarget } from "./html"
 import type { HttpBuildError, HttpError, HttpVersion } from "./http-client"
 import type { IntDivisionError, IntParseError, IntPowerError } from "./int"
 import type {
@@ -2035,6 +2035,10 @@ export function domRuntimeErrorDebug<Failure>(
         )
   )
 }
+
+export const linkTargetShow = /* @__PURE__ */ defineShow((target: LinkTarget) =>
+  text(target.tag)
+)
 
 export const htmlBuildErrorShow = /* @__PURE__ */ defineShow(
   (error: HtmlBuildError) =>

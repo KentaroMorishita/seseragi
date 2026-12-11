@@ -134,7 +134,7 @@ fn every_standard_html_element_and_its_attributes_match_ts() {
         let attributes = match tag.name {
             "meta" => "charSet: \"utf-8\", name: \"description\", content: \"<&>\", httpEquiv: \"refresh\",",
             "link" => "rel: \"icon\", href: url,",
-            "a" => "href: url, target: \"_blank\", rel: \"noopener\", download: True,",
+            "a" => "href: url, target: html.NewContext, rel: \"noopener\", download: True,",
             "img" => "src: url, alt: \"<&>\", width: 32, height: 24, loading: \"lazy\",",
             "source" => "src: url, media: \"screen\", mimeType: \"image/png\",",
             "video" => "src: url, width: 32, height: 24,",

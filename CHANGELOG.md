@@ -6,6 +6,14 @@
 
 - The TypeScript output of a call that leaves a type parameter unfixed now passes the strict type check (#1678). `_ <- maybeT.fromMaybe Nothing`, `_ <- eitherT.fromEither (Left "stop")`, `_ <- readerT.lift Nothing` and `_ <- wrap Nothing` for a generic `wrap` used to write the parameter's name into the call's type arguments and `as` annotations, so `tsc --strict` reported `TS2304: Cannot find name 'A'`. Such a name is now written as `unknown`. A type parameter in scope or a type of the module with the same name keeps its meaning. The programs already ran correctly on TS and native.
 
+## [0.62.160] - 2026-12-11
+
+### Changed
+
+- The `target` prop of `std/web/html::a` is now a `LinkTarget` instead of a `String` (#1661). Pass `html.SameContext` to open the link in the current page or `html.NewContext` to open it in a new browsing context. Replace `target: "_blank"` with `target: html.NewContext`. `LinkTarget` has `Eq` and `Show`.
+- A `NewContext` link renders `target="_blank"` and adds `noopener` to `rel` when `rel` does not already contain it, on both the TypeScript runtime and the native backend.
+- Section 13.5 of the specification now describes `html.style` as it works: it takes a record of `String` fields, writes camelCase field names as kebab-case CSS properties, and turns an optional `variables` record into `--` custom properties.
+
 ## [0.62.159] - 2026-12-11
 
 ### Fixed

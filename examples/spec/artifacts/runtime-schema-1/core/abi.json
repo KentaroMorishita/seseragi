@@ -744,6 +744,7 @@
     {"id":"effect.semaphore.create-error.eq","kind":"runtime-binding","typescript":"Eq<SemaphoreCreateError> dictionary","boundary":"derived structural Eq<SemaphoreCreateError>","instanceIdentity":"Eq<std/semaphore::SemaphoreCreateError>","import":{"module":"@seseragi/runtime/equality","export":"semaphoreCreateErrorEq"}},
     {"id":"stream.buffer.drop-strategy.eq","kind":"runtime-binding","typescript":"Eq<DropStrategy> dictionary","boundary":"derived structural Eq<DropStrategy>","instanceIdentity":"Eq<std/stream::DropStrategy>","import":{"module":"@seseragi/runtime/equality","export":"dropStrategyEq"}},
     {"id":"stream.buffer.overflow-error.eq","kind":"runtime-binding","typescript":"Eq<BufferOverflowError> dictionary","boundary":"derived structural Eq<BufferOverflowError>","instanceIdentity":"Eq<std/stream::BufferOverflowError>","import":{"module":"@seseragi/runtime/equality","export":"bufferOverflowErrorEq"}},
+    {"id":"web.html.link-target.eq","kind":"runtime-binding","typescript":"Eq<LinkTarget> dictionary","boundary":"derived structural Eq<LinkTarget>","instanceIdentity":"Eq<std/web/html::LinkTarget>","import":{"module":"@seseragi/runtime/equality","export":"linkTargetEq"}},
     {"id":"stream.signal.start.eq","kind":"runtime-binding","typescript":"Eq<SignalStart> dictionary","boundary":"derived structural Eq<SignalStart>","instanceIdentity":"Eq<std/stream::SignalStart>","import":{"module":"@seseragi/runtime/equality","export":"signalStartEq"}},
     {"id":"stream.buffer.capacity-error.eq","kind":"runtime-binding","typescript":"Eq<BufferCapacityError> dictionary","boundary":"derived structural Eq<BufferCapacityError>","instanceIdentity":"Eq<std/stream::BufferCapacityError>","import":{"module":"@seseragi/runtime/equality","export":"bufferCapacityErrorEq"}},
     {"id":"stdin.config-error.eq","kind":"runtime-binding","typescript":"Eq<StdinConfigError> dictionary","boundary":"derived structural Eq<StdinConfigError>","instanceIdentity":"Eq<std/stdin::StdinConfigError>","import":{"module":"@seseragi/runtime/equality","export":"stdinConfigErrorEq"}},
@@ -7070,6 +7071,28 @@
       "import": null
     },
     {
+      "id": "web.html.link-target-type",
+      "kind": "value-representation",
+      "typescript": "type LinkTarget",
+      "boundary": "SameContext | NewContext",
+      "typeIdentity": "std/web/html::LinkTarget",
+      "typeImport": {
+        "module": "@seseragi/runtime/html",
+        "export": "LinkTarget"
+      },
+      "import": null
+    },
+    {
+      "id": "web.html.link-target.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<LinkTarget>",
+      "boundary": "canonical LinkTarget rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "linkTargetShow"
+      }
+    },
+    {
       "id": "web.html.build-error-type",
       "kind": "value-representation",
       "typescript": "type HtmlBuildError",
@@ -7265,6 +7288,26 @@
       "import": {
         "module": "@seseragi/runtime/html",
         "export": "DispatchPreventDefaultAndStop"
+      }
+    },
+    {
+      "id": "web.html.link-target.same-context",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical SameContext link target",
+      "import": {
+        "module": "@seseragi/runtime/html",
+        "export": "SameContext"
+      }
+    },
+    {
+      "id": "web.html.link-target.new-context",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical NewContext link target",
+      "import": {
+        "module": "@seseragi/runtime/html",
+        "export": "NewContext"
       }
     },
     {

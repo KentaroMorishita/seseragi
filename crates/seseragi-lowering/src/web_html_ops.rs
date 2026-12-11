@@ -164,6 +164,16 @@ const OPERATIONS: &[RuntimeWebHtmlOperation] = &[
         "_ssrg_html_suppressCompatibilityClick"
     ),
     operation!(
+        "SameContext",
+        "web.html.link-target.same-context",
+        "_ssrg_html_SameContext"
+    ),
+    operation!(
+        "NewContext",
+        "web.html.link-target.new-context",
+        "_ssrg_html_NewContext"
+    ),
+    operation!(
         "InvalidTagName",
         "web.html.error.invalid-tag-name",
         "_ssrg_html_InvalidTagName"
