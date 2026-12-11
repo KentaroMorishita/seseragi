@@ -88,9 +88,15 @@ pub(crate) fn type_if_with(
     } else {
         crate::typed::effect::join_branch_types(&then_value, &else_value)
     };
+    // A `_` both branches share with the expected type is the written
+    // spelling of a partly applied base monad, as the `Effect<R, E, _>` in
+    // `EitherT<String, Effect<R, E, _>, Int>`, not an unresolved type.
+    let branches_are_expected = context
+        .expected()
+        .is_some_and(|expected| expected.type_ref == then_type && expected.type_ref == else_type);
     let has_unresolved_type = typed_type_contains_hole(&condition_type)
-        || typed_type_contains_hole(&then_type)
-        || typed_type_contains_hole(&else_type);
+        || (!branches_are_expected
+            && (typed_type_contains_hole(&then_type) || typed_type_contains_hole(&else_type)));
     let conditional_issue = if typed_type_contains_hole(&condition_type) {
         None
     } else if !primitive_type_is(&condition_type, &condition.semantic_type, "Bool") {

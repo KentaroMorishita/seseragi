@@ -1130,7 +1130,20 @@ pub(crate) fn type_known_application_with_explicit(
                     expected_application,
                     context,
                 )
+            })
+            .map(|expected| {
+                fill_open_lambda_expectation(
+                    expected,
+                    &signature,
+                    index,
+                    argument,
+                    argument_nodes.len(),
+                    expected_application,
+                    context,
+                )
             });
+        let expected =
+            expected.filter(|expected| !needs_fewer_services(argument, expected, context));
         let argument_context = context.with_expected(expected);
         let analysis = type_argument(argument, &argument_context);
         semantic_arguments[index] = Some(SemanticValueType {
@@ -1376,7 +1389,7 @@ pub(crate) fn type_known_application_with_explicit(
             .iter()
             .map(|argument| {
                 crate::typed::call_evidence::preserve_evidence_identity(
-                    argument,
+                    &without_trailing_holes(argument),
                     context.resolution,
                 )
             })
@@ -2108,6 +2121,313 @@ fn requires_callable_context(
     }
 }
 
+fn bind_expected(
+    template: &TypedType,
+    actual: &TypedType,
+    parameters: &[seseragi_syntax::TypeParameter],
+    bindings: &mut BTreeMap<String, TypedType>,
+) {
+    match (template, actual) {
+        (_, TypedType::Hole) => {}
+        (TypedType::Named { name, arguments }, _)
+            if arguments.is_empty()
+                && parameters
+                    .iter()
+                    .any(|parameter| parameter.arity == 0 && parameter.name == *name) =>
+        {
+            bindings
+                .entry(name.clone())
+                .or_insert_with(|| actual.clone());
+        }
+        // A higher-kinded parameter, as the `F<B>` of `map` against
+        // `Maybe<(Int -> _)>`, binds its arguments.
+        (TypedType::Named { name, arguments }, actual)
+            if !arguments.is_empty()
+                && parameters
+                    .iter()
+                    .any(|parameter| parameter.arity > 0 && parameter.name == *name) =>
+        {
+            let actual_arguments = match actual {
+                TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+                    arguments
+                }
+                _ => return,
+            };
+            if actual_arguments.len() >= arguments.len() {
+                let offset = actual_arguments.len() - arguments.len();
+                let constructor = match actual {
+                    TypedType::Named { name, .. } => TypedType::Named {
+                        name: name.clone(),
+                        arguments: actual_arguments[..offset].to_vec(),
+                    },
+                    TypedType::ExternalNamed {
+                        name, canonical, ..
+                    } => TypedType::ExternalNamed {
+                        name: name.clone(),
+                        canonical: canonical.clone(),
+                        arguments: actual_arguments[..offset].to_vec(),
+                    },
+                    _ => return,
+                };
+                bindings.entry(name.clone()).or_insert(constructor);
+                for (template, actual) in arguments.iter().zip(&actual_arguments[offset..]) {
+                    bind_expected(template, actual, parameters, bindings);
+                }
+            }
+        }
+        (
+            TypedType::Named { name, arguments },
+            TypedType::Named {
+                name: actual_name,
+                arguments: actual_arguments,
+            },
+        ) if name == actual_name && arguments.len() == actual_arguments.len() => {
+            for (template, actual) in arguments.iter().zip(actual_arguments) {
+                bind_expected(template, actual, parameters, bindings);
+            }
+        }
+        (
+            TypedType::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            },
+            TypedType::ExternalNamed {
+                canonical: actual_canonical,
+                arguments: actual_arguments,
+                ..
+            },
+        ) if canonical == actual_canonical && arguments.len() == actual_arguments.len() => {
+            for (template, actual) in arguments.iter().zip(actual_arguments) {
+                bind_expected(template, actual, parameters, bindings);
+            }
+        }
+        (
+            TypedType::Function { parameter, result },
+            TypedType::Function {
+                parameter: actual_parameter,
+                result: actual_result,
+            },
+        ) => {
+            bind_expected(parameter, actual_parameter, parameters, bindings);
+            bind_expected(result, actual_result, parameters, bindings);
+        }
+        (TypedType::Tuple { elements }, TypedType::Tuple { elements: actual })
+            if elements.len() == actual.len() =>
+        {
+            for (template, actual) in elements.iter().zip(actual) {
+                bind_expected(template, actual, parameters, bindings);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Spec 5.5: an Effect that needs fewer services fits a parameter that offers
+/// more, as `service (\env: { console: String } -> env.console)` given to
+/// `provide { console: "fake", other: 1 }`. Pushed into such a call, the
+/// parameter's wider record would reach the lambda and fail, so the call is
+/// typed on its own when that alone fits.
+///
+/// The probes type the call twice more, so a call nested in one being probed
+/// is not probed again: otherwise each level of `wrap (wrap (...))` would
+/// double the work below it.
+fn needs_fewer_services(
+    argument: &SurfaceExpr,
+    expected: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    thread_local! {
+        static PROBING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    struct Probing;
+    impl Drop for Probing {
+        fn drop(&mut self) {
+            PROBING.with(|probing| probing.set(false));
+        }
+    }
+    if PROBING.with(std::cell::Cell::get) {
+        return false;
+    }
+    let mut call = argument;
+    while let SurfaceExpr::Grouped { value, .. } = call {
+        call = value;
+    }
+    let offers_services = crate::typed::type_ref::effect_from_value_type(&expected.type_ref)
+        .is_some_and(|effect| {
+            matches!(&effect.environment, TypedType::Record { fields, .. } if !fields.is_empty())
+        });
+    if !offers_services || !matches!(call, SurfaceExpr::Application { .. }) {
+        return false;
+    }
+    PROBING.with(|probing| probing.set(true));
+    let _probing = Probing;
+    let against = type_surface_expression(call, &context.with_expected(Some(expected.clone())));
+    if !against.has_issues() {
+        return false;
+    }
+    let alone = type_surface_expression(call, &context.without_expected());
+    if alone.has_issues() {
+        return false;
+    }
+    let (Some(offered), Some(needed)) = (
+        crate::typed::type_ref::effect_from_value_type(&expected.type_ref),
+        crate::typed::type_ref::effect_from_value_type(&application_argument_type_from_expr(
+            &alone.value,
+        )),
+    ) else {
+        return false;
+    };
+    let (
+        TypedType::Record {
+            fields: offered_fields,
+            ..
+        },
+        TypedType::Record {
+            fields: needed_fields,
+            ..
+        },
+    ) = (&offered.environment, &needed.environment)
+    else {
+        return false;
+    };
+    let open_or_same =
+        |offered: &TypedType, needed: &TypedType| offered == needed || offered == &TypedType::Hole;
+    needed_fields.iter().all(|needed| {
+        offered_fields
+            .iter()
+            .any(|offered| offered.name == needed.name && offered.type_ref == needed.type_ref)
+    }) && (open_or_same(&offered.failure, &needed.failure)
+        || needed.failure == context.resolution.prelude_never())
+        && open_or_same(&offered.success, &needed.success)
+}
+
+/// An expectation for an unannotated lambda, or a call that wraps one, may
+/// leave a slot open that the expected result of the whole call fixes: in
+/// `map (\x y -> x + y) (Just 2)` expected as `Maybe<(Int -> _)>`, `Just 2`
+/// fixes `x` and the result fixes `y`.
+fn fill_open_lambda_expectation(
+    expected: crate::typed::semantic_types::SemanticValueType,
+    signature: &TopLevelPureFunction,
+    index: usize,
+    argument: &SurfaceExpr,
+    argument_count: usize,
+    expected_application: Option<&crate::typed::semantic_types::SemanticValueType>,
+    context: &PureExpressionContext<'_>,
+) -> crate::typed::semantic_types::SemanticValueType {
+    fn fill(open: &TypedType, known: &TypedType) -> TypedType {
+        match (open, known) {
+            (TypedType::Hole, known) => known.clone(),
+            (
+                TypedType::Named { name, arguments },
+                TypedType::Named {
+                    name: known_name,
+                    arguments: known_arguments,
+                },
+            ) if name == known_name && arguments.len() == known_arguments.len() => {
+                TypedType::Named {
+                    name: name.clone(),
+                    arguments: arguments
+                        .iter()
+                        .zip(known_arguments)
+                        .map(|(open, known)| fill(open, known))
+                        .collect(),
+                }
+            }
+            (
+                TypedType::ExternalNamed {
+                    name,
+                    canonical,
+                    arguments,
+                },
+                TypedType::ExternalNamed {
+                    canonical: known_canonical,
+                    arguments: known_arguments,
+                    ..
+                },
+            ) if canonical == known_canonical && arguments.len() == known_arguments.len() => {
+                TypedType::ExternalNamed {
+                    name: name.clone(),
+                    canonical: canonical.clone(),
+                    arguments: arguments
+                        .iter()
+                        .zip(known_arguments)
+                        .map(|(open, known)| fill(open, known))
+                        .collect(),
+                }
+            }
+            (
+                TypedType::Function { parameter, result },
+                TypedType::Function {
+                    parameter: known_parameter,
+                    result: known_result,
+                },
+            ) => TypedType::Function {
+                parameter: Box::new(fill(parameter, known_parameter)),
+                result: Box::new(fill(result, known_result)),
+            },
+            (TypedType::Tuple { elements }, TypedType::Tuple { elements: known })
+                if elements.len() == known.len() =>
+            {
+                TypedType::Tuple {
+                    elements: elements
+                        .iter()
+                        .zip(known)
+                        .map(|(open, known)| fill(open, known))
+                        .collect(),
+                }
+            }
+            (open, _) => open.clone(),
+        }
+    }
+    let lambda_like = {
+        let mut value = argument;
+        while let SurfaceExpr::Grouped { value: inner, .. } = value {
+            value = inner;
+        }
+        matches!(value, SurfaceExpr::Lambda { parameter, .. } if parameter.type_ref.is_none())
+            || wraps_unannotated_lambda(argument, context)
+    };
+    let Some(application) = expected_application else {
+        return expected;
+    };
+    if !lambda_like
+        || !typed_type_contains_hole(&expected.type_ref)
+        || argument_count > signature.parameters.len()
+    {
+        return expected;
+    }
+    let remaining = crate::typed::functions::application_result_type_from(
+        &signature.parameters,
+        signature.result.clone(),
+        argument_count,
+    );
+    let mut bindings = BTreeMap::new();
+    bind_expected(
+        &remaining,
+        &application.type_ref,
+        &signature.type_parameters,
+        &mut bindings,
+    );
+    if bindings.is_empty() {
+        return expected;
+    }
+    let resolved = bindings.keys().cloned().collect();
+    let Some(parameter) = signature.parameters.get(index) else {
+        return expected;
+    };
+    let known = mask_unresolved_type_parameters(
+        &substitute_type_parameters(parameter, &bindings),
+        &signature.type_parameters,
+        &resolved,
+    );
+    let filled = fill(&expected.type_ref, &known);
+    if filled == expected.type_ref {
+        return expected;
+    }
+    context.semantic_value_from_typed_type(&filled)
+}
+
 /// An unannotated lambda whose parameter type the expected result fixes,
 /// even when the result leaves other slots open: in `Just (\x -> x * 2)`
 /// expected as `Maybe<(Int -> _)>`, `x` is an `Int`.
@@ -2119,71 +2439,6 @@ fn lambda_expectation_with_holes(
     expected_application: Option<&crate::typed::semantic_types::SemanticValueType>,
     context: &PureExpressionContext<'_>,
 ) -> Option<crate::typed::semantic_types::SemanticValueType> {
-    fn bind(
-        template: &TypedType,
-        actual: &TypedType,
-        parameters: &[seseragi_syntax::TypeParameter],
-        bindings: &mut BTreeMap<String, TypedType>,
-    ) {
-        match (template, actual) {
-            (_, TypedType::Hole) => {}
-            (TypedType::Named { name, arguments }, _)
-                if arguments.is_empty()
-                    && parameters
-                        .iter()
-                        .any(|parameter| parameter.arity == 0 && parameter.name == *name) =>
-            {
-                bindings
-                    .entry(name.clone())
-                    .or_insert_with(|| actual.clone());
-            }
-            (
-                TypedType::Named { name, arguments },
-                TypedType::Named {
-                    name: actual_name,
-                    arguments: actual_arguments,
-                },
-            ) if name == actual_name && arguments.len() == actual_arguments.len() => {
-                for (template, actual) in arguments.iter().zip(actual_arguments) {
-                    bind(template, actual, parameters, bindings);
-                }
-            }
-            (
-                TypedType::ExternalNamed {
-                    canonical,
-                    arguments,
-                    ..
-                },
-                TypedType::ExternalNamed {
-                    canonical: actual_canonical,
-                    arguments: actual_arguments,
-                    ..
-                },
-            ) if canonical == actual_canonical && arguments.len() == actual_arguments.len() => {
-                for (template, actual) in arguments.iter().zip(actual_arguments) {
-                    bind(template, actual, parameters, bindings);
-                }
-            }
-            (
-                TypedType::Function { parameter, result },
-                TypedType::Function {
-                    parameter: actual_parameter,
-                    result: actual_result,
-                },
-            ) => {
-                bind(parameter, actual_parameter, parameters, bindings);
-                bind(result, actual_result, parameters, bindings);
-            }
-            (TypedType::Tuple { elements }, TypedType::Tuple { elements: actual })
-                if elements.len() == actual.len() =>
-            {
-                for (template, actual) in elements.iter().zip(actual) {
-                    bind(template, actual, parameters, bindings);
-                }
-            }
-            _ => {}
-        }
-    }
     let mut lambda = argument;
     while let SurfaceExpr::Grouped { value, .. } = lambda {
         lambda = value;
@@ -2200,7 +2455,7 @@ fn lambda_expectation_with_holes(
         argument_count,
     );
     let mut bindings = BTreeMap::new();
-    bind(
+    bind_expected(
         &remaining,
         &expected.type_ref,
         &signature.type_parameters,
@@ -2244,6 +2499,36 @@ fn wraps_unannotated_lambda(expression: &SurfaceExpr, context: &PureExpressionCo
                 .1
                 .into_iter()
                 .any(unannotated_lambda)
+        }
+        // The left side of an applicative chain, as the `(\x y -> x + y) <$>
+        // Just 2` in `... <*> Just 3`: only the later operand fixes `y`.
+        SurfaceExpr::Application { .. } => {
+            let (head, arguments) = flatten_application(expression);
+            let target = matches!(head, SurfaceExpr::Name { .. })
+                .then(|| {
+                    context
+                        .target(head.span())
+                        .or_else(|| context.operator_target(head.span()))
+                })
+                .flatten();
+            let applicative = target
+                .and_then(|target| context.callable(target))
+                .is_some_and(|callable| {
+                    matches!(
+                        callable.trait_identity.as_deref(),
+                        Some("std/prelude::Functor" | "std/prelude::Applicative")
+                    )
+                });
+            // The Prelude `succeed` is the Effect spelling of `pure`.
+            let succeed = target
+                .and_then(|target| context.resolution.symbol(target))
+                .is_some_and(|symbol| {
+                    symbol.kind == crate::SymbolKind::Prelude && symbol.spelling == "succeed"
+                });
+            (applicative || succeed)
+                && arguments.into_iter().any(|argument| {
+                    unannotated_lambda(argument) || wraps_unannotated_lambda(argument, context)
+                })
         }
         _ => false,
     }
@@ -2769,4 +3054,20 @@ fn concrete_foreign_codec(value: &TypedType, context: &PureExpressionContext<'_>
             context.semantic_value_from_typed_type(value).key,
             SemanticTypeKey::Other
         )
+}
+
+/// A constructor argument written with a `_` slot, as the base
+/// `Effect<R, E, _>` of `EitherT<String, Effect<R, E, _>, Int>`, names the
+/// same partly applied constructor as `Effect<R, E>`, the form the
+/// constraint's evidence uses.
+fn without_trailing_holes(argument: &TypedType) -> TypedType {
+    let mut partial = argument.clone();
+    if let TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } =
+        &mut partial
+    {
+        while matches!(arguments.last(), Some(TypedType::Hole)) {
+            arguments.pop();
+        }
+    }
+    partial
 }
