@@ -928,22 +928,16 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
                 origin,
                 value,
                 ..
-            } => bindings.extend(
-                lower_top_level_pattern_binding(
-                    &module.source,
-                    &module.module,
-                    pattern_bindings,
-                    pattern,
-                    value,
-                    visibility,
-                    origin,
-                )?
-                .into_iter()
-                .map(|mut binding| {
-                    binding.type_parameters = scheme.type_parameters.clone();
-                    binding
-                }),
-            ),
+            } => bindings.extend(lower_top_level_pattern_binding(
+                &module.source,
+                &module.module,
+                pattern_bindings,
+                pattern,
+                value,
+                visibility,
+                origin,
+                scheme.type_parameters,
+            )?),
             TypedDecl::Fn {
                 symbol,
                 visibility,

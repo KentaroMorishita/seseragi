@@ -89,6 +89,27 @@ fn exports_each_public_top_level_pattern_binding_with_its_nested_type() {
 }
 
 #[test]
+fn a_top_level_destructuring_let_gives_each_name_its_own_open_type() {
+    // Each name keeps the open type of its own part of the value, so `first`
+    // and `second` can each be used at more than one type. The declaration
+    // quantifies the whole value: one parameter for each `Nothing`.
+    let source = concat!(
+        "fn orZero m: Maybe<Int> -> Int = match m { Just n -> n\n Nothing -> 0 }\n",
+        "fn orEmpty m: Maybe<String> -> String = match m { Just s -> s\n Nothing -> \"\" }\n",
+        "let ((first, _), second) = ((Nothing, 1), Nothing)\n",
+        "let checked: Int = orZero first + orZero second\n",
+        "let labels: String = `${orEmpty first}${orEmpty second}`\n",
+    );
+    let diagnostics = semantic_diagnostics("pattern/top-open/main.ssrg", source);
+    assert!(diagnostics.diagnostics.is_empty(), "{diagnostics:#?}");
+    let typed = type_module("pattern/top-open/main.ssrg", source);
+    let TypedDecl::Let { scheme, .. } = &typed.declarations[2] else {
+        panic!("expected the destructuring let");
+    };
+    assert_eq!(scheme.type_parameters.len(), 2, "{scheme:#?}");
+}
+
+#[test]
 fn optional_record_bindings_keep_maybe_types_and_required_queries_are_irrefutable() {
     let source = concat!(
         "fn query row: { note?: Int } -> Maybe<Int> = { let { note? } = row; note }\n",
