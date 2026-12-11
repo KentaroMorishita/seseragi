@@ -167,6 +167,59 @@ fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
             "SES-T0604",
             "Box",
         ),
+        (
+            "fn count xs: Array -> Int = 0\n\
+             fn one -> Int = count [1]\n\
+             fn two -> Int = count [2]",
+            "SES-T0601",
+            "Array",
+        ),
+        (
+            "fn first xs: Array<Maybe> -> Int = 0\n\
+             fn use -> Int = first [Just 1]",
+            "SES-T0601",
+            "Maybe",
+        ),
+        ("fn make -> Array = [1]", "SES-T0601", "Array"),
+        (
+            "fn local -> Int = {\n  let xs: Array = [1]\n  0\n}",
+            "SES-T0601",
+            "Array",
+        ),
+        ("let xs: Array = [1]", "SES-T0601", "Array"),
+        (
+            "fn count xs: { items: Array } -> Int = 0\n\
+             fn use -> Int = count { items: [1] }",
+            "SES-T0601",
+            "Array",
+        ),
+        (
+            "type Shape = | Box Array\n\
+             fn make -> Shape = Box [1]",
+            "SES-T0601",
+            "Array",
+        ),
+        (
+            "newtype Wrap = Array\n\
+             fn make -> Wrap = Wrap [1]",
+            "SES-T0601",
+            "Array",
+        ),
+        (
+            "struct Box<A> { value: A }\n\
+             fn get pair: Pair<Box, Int> -> Int = 0\n\
+             fn use -> Int = get (Pair { first: Box { value: 1 }, second: 2 })",
+            "SES-T0604",
+            "Box",
+        ),
+        (
+            "struct Box<A> { value: A }\n\
+             fn local -> Int = {\n  \
+               let pair: Pair<Box, Int> = Pair { first: Box { value: 1 }, second: 2 }\n  \
+               0\n}",
+            "SES-T0604",
+            "Box",
+        ),
     ] {
         let source = format!("{DATA}{declarations}\n{MAIN}");
         let error = compile_module(CompileInput::new(
@@ -186,7 +239,7 @@ fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
 
 /// Only the part with the wrong number of arguments is left unchecked.
 #[test]
-fn the_rest_of_a_struct_field_type_is_still_checked() {
+fn the_rest_of_the_type_is_still_checked() {
     for (declarations, code) in [
         (
             "struct Box { items: (Int, Array) }\n\
@@ -199,6 +252,21 @@ fn the_rest_of_a_struct_field_type_is_still_checked() {
              fn build -> Holder =\n  \
                Holder { value: Pair { first: Box { value: 1 }, second: [\"x\"] } }",
             "SES-T0604",
+        ),
+        (
+            "fn pick t: (Int, Array) -> Int = 0\n\
+             fn use -> Int = pick (\"x\", [1])",
+            "SES-T0601",
+        ),
+        (
+            "fn pick r: { count: Int, items: Array } -> Int = 0\n\
+             fn use -> Int = pick { count: \"x\", items: [1] }",
+            "SES-T0601",
+        ),
+        (
+            "type Shape = | Box (Int, Array)\n\
+             fn make -> Shape = Box (\"x\", [1])",
+            "SES-T0601",
         ),
     ] {
         let source = format!("{DATA}{declarations}\n{MAIN}");

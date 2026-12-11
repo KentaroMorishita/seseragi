@@ -9,9 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn collect_top_level_initialization_diagnostics(
     resolved: &ResolvedModule,
+    resolution: &TypedResolution<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    let graph = InitializationGraph::new(resolved);
+    let graph = InitializationGraph::new(resolved, resolution);
     for binding in &graph.bindings {
         let mut walker = DependencyWalker {
             graph: &graph,
@@ -29,7 +30,7 @@ pub(super) fn collect_top_level_initialization_diagnostics(
 
 struct InitializationGraph<'a> {
     resolved: &'a ResolvedModule,
-    resolution: TypedResolution<'a>,
+    resolution: &'a TypedResolution<'a>,
     bindings: Vec<TopLevelBinding<'a>>,
     binding_indexes: BTreeMap<SymbolId, usize>,
     binding_names: BTreeMap<SymbolId, String>,
@@ -55,8 +56,7 @@ struct TopLevelBinding<'a> {
 }
 
 impl<'a> InitializationGraph<'a> {
-    fn new(resolved: &'a ResolvedModule) -> Self {
-        let resolution = TypedResolution::new(resolved);
+    fn new(resolved: &'a ResolvedModule, resolution: &'a TypedResolution<'a>) -> Self {
         let mut bindings = Vec::new();
         let mut binding_indexes = BTreeMap::new();
         let mut binding_names = BTreeMap::new();
@@ -174,7 +174,7 @@ impl<'a> InitializationGraph<'a> {
                 } => {
                     let Some(identity) = local_instance_identity(
                         resolved,
-                        &resolution,
+                        resolution,
                         *trait_name_span,
                         type_parameters,
                         arguments,
