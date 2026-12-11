@@ -685,6 +685,14 @@ const RUNTIME_DISPLAY_DICTIONARIES: &[RuntimeDisplayDictionary] = &[
         source_map_name: "domRuntimeErrorDebug",
     },
     RuntimeDisplayDictionary {
+        semantic_identity: "Show<std/web/html::LinkTarget>",
+        runtime_feature: "web.html.link-target.show",
+        local_name: "_ssrg_show_linkTargetShow",
+        module: "@seseragi/runtime/show",
+        export_name: "linkTargetShow",
+        source_map_name: "linkTargetShow",
+    },
+    RuntimeDisplayDictionary {
         semantic_identity: "Show<std/web/html::HtmlBuildError>",
         runtime_feature: "web.html.build-error.show",
         local_name: "_ssrg_show_htmlBuildErrorShow",

@@ -7,10 +7,7 @@ import {
 import type { Unit } from "./effect"
 import { type Eq, nonEmptyListEq } from "./equality"
 import type { Hash } from "./hash"
-import {
-  listIterableMarker,
-  type Iterator as SeseragiIterator,
-} from "./iterator"
+import type { Iterator as SeseragiIterator } from "./iterator"
 import * as maps from "./map"
 import { type Ord, stableSort, stableSortBy } from "./sequence"
 import {
@@ -20,6 +17,7 @@ import {
   Just,
   Left,
   Less,
+  listIterableMarker,
   type Maybe,
   Nothing,
   type Ordering,

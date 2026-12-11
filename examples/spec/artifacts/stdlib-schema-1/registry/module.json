@@ -7272,6 +7272,74 @@
             }
           },
           {
+            "symbol": "std/web/html::LinkTarget",
+            "namespace": "type",
+            "name": "LinkTarget",
+            "visibility": "public",
+            "declarationKind": "opaque-type",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "type-constructor",
+                "name": "LinkTarget",
+                "arity": 0
+              }
+            }
+          },
+          {
+            "symbol": "std/web/html::SameContext",
+            "namespace": "value",
+            "name": "SameContext",
+            "constructorOf": "std/web/html::LinkTarget",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "external-named",
+                "name": "LinkTarget",
+                "canonical": "std/web/html::LinkTarget",
+                "providerModule": "std/web/html",
+                "providerExport": "LinkTarget",
+                "arguments": []
+              }
+            }
+          },
+          {
+            "symbol": "std/web/html::NewContext",
+            "namespace": "value",
+            "name": "NewContext",
+            "constructorOf": "std/web/html::LinkTarget",
+            "visibility": "public",
+            "declarationKind": "constructor",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "external-named",
+                "name": "LinkTarget",
+                "canonical": "std/web/html::LinkTarget",
+                "providerModule": "std/web/html",
+                "providerExport": "LinkTarget",
+                "arguments": []
+              }
+            }
+          },
+          {
             "symbol": "std/web/html::HtmlBuildError",
             "namespace": "type",
             "name": "HtmlBuildError",
@@ -12600,8 +12668,11 @@
                   "name": "target",
                   "optional": true,
                   "type": {
-                    "kind": "named",
-                    "name": "String",
+                    "kind": "external-named",
+                    "name": "LinkTarget",
+                    "canonical": "std/web/html::LinkTarget",
+                    "providerModule": "std/web/html",
+                    "providerExport": "LinkTarget",
                     "arguments": []
                   }
                 },
@@ -35048,8 +35119,11 @@
                       "name": "target",
                       "optional": true,
                       "type": {
-                        "kind": "named",
-                        "name": "String",
+                        "kind": "external-named",
+                        "name": "LinkTarget",
+                        "canonical": "std/web/html::LinkTarget",
+                        "providerModule": "std/web/html",
+                        "providerExport": "LinkTarget",
                         "arguments": []
                       }
                     },
@@ -81126,6 +81200,8 @@
             },
             "scheme": {
               "typeParameters": [
+                "R",
+                "E",
                 "A"
               ],
               "constraints": [],
@@ -81141,13 +81217,13 @@
                   "name": "Effect",
                   "arguments": [
                     {
-                      "kind": "record",
-                      "closed": true,
-                      "fields": []
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
                     },
                     {
                       "kind": "named",
-                      "name": "Never",
+                      "name": "E",
                       "arguments": []
                     },
                     {
@@ -81172,7 +81248,9 @@
             },
             "scheme": {
               "typeParameters": [
-                "E"
+                "R",
+                "E",
+                "A"
               ],
               "constraints": [],
               "type": {
@@ -81187,9 +81265,9 @@
                   "name": "Effect",
                   "arguments": [
                     {
-                      "kind": "record",
-                      "closed": true,
-                      "fields": []
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
                     },
                     {
                       "kind": "named",
@@ -81198,7 +81276,7 @@
                     },
                     {
                       "kind": "named",
-                      "name": "Never",
+                      "name": "A",
                       "arguments": []
                     }
                   ]

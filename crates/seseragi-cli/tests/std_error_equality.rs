@@ -33,6 +33,7 @@ fn standard_derived_instances_match_bun_node_and_native() {
         "std-derived-instances",
         "std-json-instances",
         "std-fs-process-instances",
+        "std-path-instant-eq",
     ] {
         let input = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
         let expected = fs::read(input.with_extension("stdout")).unwrap();

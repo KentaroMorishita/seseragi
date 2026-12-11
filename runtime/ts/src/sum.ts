@@ -1,6 +1,18 @@
 import type { Unit } from "./effect"
 import type { RuntimeDictionary } from "./traversable"
 
+// Built-in collection dictionaries share these markers with the collection
+// fast paths. Keep them with the sum values the dictionaries already import.
+export const arrayIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.ArrayIterable"
+)
+export const listIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.ListIterable"
+)
+export const rangeIterableMarker = /* @__PURE__ */ Symbol(
+  "Seseragi.RangeIterable"
+)
+
 export type Nothing = {
   readonly tag: "Nothing"
 }
@@ -99,12 +111,23 @@ export const eitherApplicative = /* @__PURE__ */ Object.freeze({
     },
 })
 
+// The Left or Right payload type of an Either, or never for the other side.
+// Reading them from the whole type keeps a `Right<number>` from fixing the
+// Left type, as inferring `Either<Error, Value>` from it would.
+type LeftOf<Value> = Value extends Left<infer Error> ? Error : never
+type RightOf<Value> = Value extends Right<infer Result> ? Result : never
+
 export const eitherMonad = /* @__PURE__ */ Object.freeze({
   ...eitherApplicative,
   flatMap:
-    <Error, Value, Result>(f: (value: Value) => Either<Error, Result>) =>
-    (value: Either<Error, Value>): Either<Error, Result> =>
-      value.tag === "Left" ? value : f(value.value),
+    <Value, Next extends Either<unknown, unknown>>(f: (value: Value) => Next) =>
+    <Input extends Either<unknown, Value>>(
+      value: Input
+    ): Either<LeftOf<Input> | LeftOf<Next>, RightOf<Next>> =>
+      (value.tag === "Left" ? value : f(value.value as Value)) as Either<
+        LeftOf<Input> | LeftOf<Next>,
+        RightOf<Next>
+      >,
 })
 
 export function withDefault<A>(fallback: A, value: Maybe<A>): A {

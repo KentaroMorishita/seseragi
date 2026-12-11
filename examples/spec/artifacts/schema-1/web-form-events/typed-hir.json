@@ -494,7 +494,7 @@
               "symbol": "std/prelude::Just",
               "argument": {
                 "kind": "binding",
-                "symbol": 44,
+                "symbol": 47,
                 "name": "checked",
                 "type": {
                   "kind": "named",

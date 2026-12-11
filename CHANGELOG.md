@@ -1,10 +1,63 @@
 # Change Log
 
-## [0.62.155] - 2026-12-11
+## [0.62.162] - 2026-12-11
 
 ### Fixed
 
 - A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'` (#1626). The struct literal carries the imported type's identity, as the annotation does.
+
+## [0.62.161] - 2026-12-11
+
+### Fixed
+
+- TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
+
+## [0.62.160] - 2026-12-11
+
+### Changed
+
+- The `target` prop of `std/web/html::a` is now a `LinkTarget` instead of a `String` (#1661). Pass `html.SameContext` to open the link in the current page or `html.NewContext` to open it in a new browsing context. Replace `target: "_blank"` with `target: html.NewContext`. `LinkTarget` has `Eq` and `Show`.
+- A `NewContext` link renders `target="_blank"` and adds `noopener` to `rel` when `rel` does not already contain it, on both the TypeScript runtime and the native backend.
+- Section 13.5 of the specification now describes `html.style` as it works: it takes a record of `String` fields, writes camelCase field names as kebab-case CSS properties, and turns an optional `variables` record into `--` custom properties.
+
+## [0.62.159] - 2026-12-11
+
+### Fixed
+
+- The type inference gaps left after #1676 now follow the spec (#1666).
+  - A `do` block in an argument position whose expected type the call has not fixed yet takes its monad from its first action (spec 4.13). `st.run 5 (do { step (); step () })` used to fail with `argument 1 expected M<(A, Int)>, received M<(A, Int)>`, and the value bound from `wt.listen (do { wt.tell ["b"]; pure 1 })` had no type, so `v + 1` failed with `no Add instance`.
+  - The last statement of a transformer `do` block may be an `if`, as in `if x > 1 then et.fromEither (Left "too big") else pure (x * 10)` inside `EitherT<String, Effect<R, E, _>, Int>`. It used to fail with `Do monad constructor mismatch`. On the native target, `et.fromEither` with a base written as `Effect<R, E, _>` used to fail with `EitherT base Monad mismatch`, even outside a `do` block.
+  - A later argument fixes the lambda of an applicative chain (spec 2.12): `(\x y -> x + y) <$> Just 2 <*> Just 3`, `Just (\x y -> x + y) <*> Just 2 <*> Just 3` and `succeed (\a b -> a + b) <*> succeed 2 <*> succeed 3` need no parameter annotations.
+  - `pure` in the callback of `forEach` or `forEachUntil`, as in `forEach (\n -> do { println (show n); pure () }) xs`, is the Effect that succeeds with its value. It used to fail with `no Applicative instance`.
+  - `provide` accepts a record with more services than the Effect needs (spec 5.5) also when the Effect is a call written in place whose lambda states the record it needs, as in `provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))`. The wider record used to reach the lambda's parameter and fail.
+  - `succeed` and `fail` imported from `std/effect` have the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`, as the Prelude ones do. `fn boom<E> e: E -> Effect<{}, E, Int> = fail e` used to fail with `body produces Effect<{}, E, Never>`. As with the Prelude `fail`, a binding that nothing gives a success type, such as `let failed = effects.fail "no"`, is now an ambiguous call (`SES-T0101`, spec 2.12). Give the type, as in `let failed: Effect<{}, String, Never> = effects.fail "no"`.
+
+## [0.62.158] - 2026-12-11
+
+### Fixed
+
+- A type mismatch that shows two different types with the same name now writes each with its full name, so they can be told apart (#1683). A module that declares or imports its own `Never` used to get `expected Never, actual Never`; it now gets, for example, `expected single-file/main::Never, actual std/prelude::Never`. The same applies to `Unit`, `Bool` and other names a module can reuse. A module whose names each mean one type sees no change.
+- In such a module, a function whose declared failure is its own `Never` no longer reports that failure as differing from the body's (#1683). Only the type that really differs is listed in `diff`.
+
+## [0.62.157] - 2026-12-11
+
+### Added
+
+- `Path` and `Instant` now have `Eq`, as spec 10.10 and 10.14 state, on TS and native (#1627). Two paths are equal when their text is the same: `==` does not normalize them or ask the file system, so `a/./b` and `a/b` differ. Two instants are equal when they are the same point in time, whatever offset they were written with.
+- `FileSystemError`, `FileMetadata`, `DirectoryEntry`, `FileTextError`, `Executable` and `ChildProcessError` now have `Eq`, as their `deriving` in spec 10.14 says. Comparing them used to report `SES-T0201`.
+
+## [0.62.155] - 2026-12-11
+
+### Changed
+
+- The official VS Code extension now requires VS Code 1.91 or later (#1474). It uses `vscode-languageclient` 12, whose `minimatch` 11 has the fixes for GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4. `bun audit` in `extensions/seseragi` reports no vulnerabilities.
+- The "Seseragi Language Server" output channel is now a log channel, as `vscode-languageclient` 12 expects. Its lines carry a time and a level, and the level follows the log level set in VS Code.
+
+## [0.62.154] - 2026-12-11
+
+### Fixed
+
+- The TypeScript output of an `Either` `do` block now passes the strict type check when its `Left` and `Right` values have different types (#1678). This includes `_ <- Left "stop"` followed by `Right 1`, and `x <- Right 5` followed by `_ <- Left "late"`. The runtime's `flatMap` for `Either` used to take the `Left` type from a `Right` value, so `tsc --strict` reported `Argument of type 'Left<string>' is not assignable to parameter of type 'Either<number, unknown>'`. The program already ran correctly.
 
 ## [0.62.153] - 2026-12-11
 

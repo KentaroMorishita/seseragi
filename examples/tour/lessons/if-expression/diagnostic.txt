@@ -5,4 +5,5 @@ examples/tour/lessons/if-expression/diagnostic.ssrg:2:45: error[SES-T0101]: Expr
   = actual: Int
   = diff: expected String, actual Int
   = note: Seseragi does not insert an implicit conversion between these types.
+  = related: examples/tour/lessons/if-expression/diagnostic.ssrg:2:45: else branch has type Int
   = help: Change the expression or its annotation so the two types agree.

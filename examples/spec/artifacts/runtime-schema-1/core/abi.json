@@ -744,6 +744,7 @@
     {"id":"effect.semaphore.create-error.eq","kind":"runtime-binding","typescript":"Eq<SemaphoreCreateError> dictionary","boundary":"derived structural Eq<SemaphoreCreateError>","instanceIdentity":"Eq<std/semaphore::SemaphoreCreateError>","import":{"module":"@seseragi/runtime/equality","export":"semaphoreCreateErrorEq"}},
     {"id":"stream.buffer.drop-strategy.eq","kind":"runtime-binding","typescript":"Eq<DropStrategy> dictionary","boundary":"derived structural Eq<DropStrategy>","instanceIdentity":"Eq<std/stream::DropStrategy>","import":{"module":"@seseragi/runtime/equality","export":"dropStrategyEq"}},
     {"id":"stream.buffer.overflow-error.eq","kind":"runtime-binding","typescript":"Eq<BufferOverflowError> dictionary","boundary":"derived structural Eq<BufferOverflowError>","instanceIdentity":"Eq<std/stream::BufferOverflowError>","import":{"module":"@seseragi/runtime/equality","export":"bufferOverflowErrorEq"}},
+    {"id":"web.html.link-target.eq","kind":"runtime-binding","typescript":"Eq<LinkTarget> dictionary","boundary":"derived structural Eq<LinkTarget>","instanceIdentity":"Eq<std/web/html::LinkTarget>","import":{"module":"@seseragi/runtime/equality","export":"linkTargetEq"}},
     {"id":"stream.signal.start.eq","kind":"runtime-binding","typescript":"Eq<SignalStart> dictionary","boundary":"derived structural Eq<SignalStart>","instanceIdentity":"Eq<std/stream::SignalStart>","import":{"module":"@seseragi/runtime/equality","export":"signalStartEq"}},
     {"id":"stream.buffer.capacity-error.eq","kind":"runtime-binding","typescript":"Eq<BufferCapacityError> dictionary","boundary":"derived structural Eq<BufferCapacityError>","instanceIdentity":"Eq<std/stream::BufferCapacityError>","import":{"module":"@seseragi/runtime/equality","export":"bufferCapacityErrorEq"}},
     {"id":"stdin.config-error.eq","kind":"runtime-binding","typescript":"Eq<StdinConfigError> dictionary","boundary":"derived structural Eq<StdinConfigError>","instanceIdentity":"Eq<std/stdin::StdinConfigError>","import":{"module":"@seseragi/runtime/equality","export":"stdinConfigErrorEq"}},
@@ -777,6 +778,14 @@
     {"id":"process.signal.ord","kind":"runtime-binding","typescript":"Ord<ProcessSignal> dictionary","boundary":"derived structural Ord<ProcessSignal>","instanceIdentity":"Ord<std/process::ProcessSignal>","import":{"module":"@seseragi/runtime/equality","export":"processSignalOrd"}},
     {"id":"process.error.eq","kind":"runtime-binding","typescript":"Eq<ProcessError> dictionary","boundary":"derived structural Eq<ProcessError>","instanceIdentity":"Eq<std/process::ProcessError>","import":{"module":"@seseragi/runtime/equality","export":"processErrorEq"}},
     {"id":"child-process.exit-status.eq","kind":"runtime-binding","typescript":"Eq<ChildExitStatus> dictionary","boundary":"derived structural Eq<ChildExitStatus>","instanceIdentity":"Eq<std/child-process::ChildExitStatus>","import":{"module":"@seseragi/runtime/equality","export":"childExitStatusEq"}},
+    {"id":"path.eq","kind":"runtime-binding","typescript":"Eq<Path> dictionary","boundary":"derived structural Eq<Path>","instanceIdentity":"Eq<std/path::Path>","import":{"module":"@seseragi/runtime/equality","export":"pathEq"}},
+    {"id":"time.instant.eq","kind":"runtime-binding","typescript":"Eq<Instant> dictionary","boundary":"derived structural Eq<Instant>","instanceIdentity":"Eq<std/time::Instant>","import":{"module":"@seseragi/runtime/equality","export":"instantEq"}},
+    {"id":"fs.error.eq","kind":"runtime-binding","typescript":"Eq<FileSystemError> dictionary","boundary":"derived structural Eq<FileSystemError>","instanceIdentity":"Eq<std/fs::FileSystemError>","import":{"module":"@seseragi/runtime/equality","export":"fileSystemErrorEq"}},
+    {"id":"fs.metadata.eq","kind":"runtime-binding","typescript":"Eq<FileMetadata> dictionary","boundary":"derived structural Eq<FileMetadata>","instanceIdentity":"Eq<std/fs::FileMetadata>","import":{"module":"@seseragi/runtime/equality","export":"fileMetadataEq"}},
+    {"id":"fs.directory-entry.eq","kind":"runtime-binding","typescript":"Eq<DirectoryEntry> dictionary","boundary":"derived structural Eq<DirectoryEntry>","instanceIdentity":"Eq<std/fs::DirectoryEntry>","import":{"module":"@seseragi/runtime/equality","export":"directoryEntryEq"}},
+    {"id":"fs.text-error.eq","kind":"runtime-binding","typescript":"Eq<FileTextError> dictionary","boundary":"derived structural Eq<FileTextError>","instanceIdentity":"Eq<std/fs::FileTextError>","import":{"module":"@seseragi/runtime/equality","export":"fileTextErrorEq"}},
+    {"id":"child-process.executable.eq","kind":"runtime-binding","typescript":"Eq<Executable> dictionary","boundary":"derived structural Eq<Executable>","instanceIdentity":"Eq<std/child-process::Executable>","import":{"module":"@seseragi/runtime/equality","export":"executableEq"}},
+    {"id":"child-process.error.eq","kind":"runtime-binding","typescript":"Eq<ChildProcessError> dictionary","boundary":"derived structural Eq<ChildProcessError>","instanceIdentity":"Eq<std/child-process::ChildProcessError>","import":{"module":"@seseragi/runtime/equality","export":"childProcessErrorEq"}},
     {"id":"core.string.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"Unicode scalar total order","import":{"module":"@seseragi/runtime/equality","export":"stringOrd"}},
     {"id":"core.unit.ord-dictionary","kind":"runtime-binding","typescript":"Ord dictionary","boundary":"unique value compares Equal","import":{"module":"@seseragi/runtime/equality","export":"unitOrd"}},
     {
@@ -7062,6 +7071,28 @@
       "import": null
     },
     {
+      "id": "web.html.link-target-type",
+      "kind": "value-representation",
+      "typescript": "type LinkTarget",
+      "boundary": "SameContext | NewContext",
+      "typeIdentity": "std/web/html::LinkTarget",
+      "typeImport": {
+        "module": "@seseragi/runtime/html",
+        "export": "LinkTarget"
+      },
+      "import": null
+    },
+    {
+      "id": "web.html.link-target.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<LinkTarget>",
+      "boundary": "canonical LinkTarget rendering",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "linkTargetShow"
+      }
+    },
+    {
       "id": "web.html.build-error-type",
       "kind": "value-representation",
       "typescript": "type HtmlBuildError",
@@ -7257,6 +7288,26 @@
       "import": {
         "module": "@seseragi/runtime/html",
         "export": "DispatchPreventDefaultAndStop"
+      }
+    },
+    {
+      "id": "web.html.link-target.same-context",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical SameContext link target",
+      "import": {
+        "module": "@seseragi/runtime/html",
+        "export": "SameContext"
+      }
+    },
+    {
+      "id": "web.html.link-target.new-context",
+      "kind": "runtime-binding",
+      "typescript": "readonly tagged value",
+      "boundary": "canonical NewContext link target",
+      "import": {
+        "module": "@seseragi/runtime/html",
+        "export": "NewContext"
       }
     },
     {

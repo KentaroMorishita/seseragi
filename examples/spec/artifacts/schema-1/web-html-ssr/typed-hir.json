@@ -132,6 +132,15 @@
     },
     {
       "arity": 0,
+      "spelling": "LinkTarget",
+      "canonical": "std/web/html::LinkTarget",
+      "provider": {
+        "module": "std/web/html",
+        "export": "LinkTarget"
+      }
+    },
+    {
+      "arity": 0,
       "spelling": "html.HtmlBuildError",
       "canonical": "std/web/html::HtmlBuildError",
       "provider": {
@@ -3210,8 +3219,9 @@
                                 "name": "target",
                                 "optional": true,
                                 "type": {
-                                  "kind": "named",
-                                  "name": "String",
+                                  "kind": "external-named",
+                                  "name": "LinkTarget",
+                                  "canonical": "std/web/html::LinkTarget",
                                   "arguments": []
                                 }
                               },
@@ -4222,7 +4232,7 @@
               "symbol": "std/prelude::Left",
               "argument": {
                 "kind": "binding",
-                "symbol": 52,
+                "symbol": 55,
                 "name": "error",
                 "type": {
                   "kind": "external-named",
@@ -4322,7 +4332,7 @@
               "symbol": "std/prelude::Right",
               "argument": {
                 "kind": "binding",
-                "symbol": 55,
+                "symbol": 58,
                 "name": "markUrl",
                 "type": {
                   "kind": "external-named",
@@ -4566,7 +4576,7 @@
               "symbol": "std/prelude::Left",
               "argument": {
                 "kind": "binding",
-                "symbol": 58,
+                "symbol": 61,
                 "name": "error",
                 "type": {
                   "kind": "external-named",
@@ -4666,7 +4676,7 @@
               "symbol": "std/prelude::Right",
               "argument": {
                 "kind": "binding",
-                "symbol": 59,
+                "symbol": 62,
                 "name": "docsUrl",
                 "type": {
                   "kind": "external-named",
@@ -4955,7 +4965,7 @@
               "symbol": "std/prelude::Left",
               "argument": {
                 "kind": "binding",
-                "symbol": 62,
+                "symbol": 65,
                 "name": "error",
                 "type": {
                   "kind": "external-named",

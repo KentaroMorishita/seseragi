@@ -63,7 +63,7 @@ pub(crate) fn analyze_pure_function(
         function_body_issue(
             Some(&expression.value),
             Some(body.span()),
-            return_type,
+            &expected.type_ref,
             semantically_compatible,
         )
     })

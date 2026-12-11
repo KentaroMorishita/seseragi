@@ -4,20 +4,28 @@ use seseragi_syntax::{
     RelatedDiagnostic,
 };
 
-use super::{type_difference::type_difference, type_labels::type_label};
+use super::{
+    type_difference::type_difference,
+    type_labels::{type_label, type_label_pair, TypeScope},
+};
 
 pub(super) fn collect_record_diagnostic(
     issue: Option<&RecordIssue>,
     declaration: ByteSpan,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(issue) = issue else {
         return;
     };
-    diagnostics.push(record_diagnostic(issue, declaration));
+    diagnostics.push(record_diagnostic(issue, declaration, scope));
 }
 
-pub(super) fn record_diagnostic(issue: &RecordIssue, declaration: ByteSpan) -> Diagnostic {
+pub(super) fn record_diagnostic(
+    issue: &RecordIssue,
+    declaration: ByteSpan,
+    scope: &TypeScope,
+) -> Diagnostic {
     let (message_key, primary, message, suggestion, type_difference) = match issue {
         RecordIssue::ConstructionOnNonStruct { structure, name } => (
             "struct.construction-on-non-struct",
@@ -125,11 +133,11 @@ pub(super) fn record_diagnostic(issue: &RecordIssue, declaration: ByteSpan) -> D
             *field,
             format!(
                 "struct field `{name}` requires {}, received {}",
-                type_label(expected),
-                type_label(actual)
+                type_label_pair(expected, actual, scope).0,
+                type_label_pair(expected, actual, scope).1
             ),
             None,
-            type_difference(expected, actual),
+            type_difference(expected, actual, scope),
         ),
         RecordIssue::StructSpreadType {
             spread,
@@ -140,11 +148,11 @@ pub(super) fn record_diagnostic(issue: &RecordIssue, declaration: ByteSpan) -> D
             *spread,
             format!(
                 "struct update requires {}, received {}",
-                type_label(expected),
-                type_label(actual)
+                type_label_pair(expected, actual, scope).0,
+                type_label_pair(expected, actual, scope).1
             ),
             None,
-            type_difference(expected, actual),
+            type_difference(expected, actual, scope),
         ),
         RecordIssue::StructSpreadPosition { spread } => (
             "struct.spread-not-first",

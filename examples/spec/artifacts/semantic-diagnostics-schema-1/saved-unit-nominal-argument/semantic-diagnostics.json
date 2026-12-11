@@ -15,7 +15,7 @@
       },
       "related": [
         {
-          "message": "argument 1 expected Unit, received Unit",
+          "message": "argument 1 expected std/prelude::Unit, received main::Unit",
           "primary": {
             "start": 125,
             "end": 194
@@ -24,7 +24,7 @@
       ],
       "labels": [
         {
-          "message": "argument 1 expected Unit, received Unit",
+          "message": "argument 1 expected std/prelude::Unit, received main::Unit",
           "primary": {
             "start": 125,
             "end": 194
@@ -38,18 +38,18 @@
         "Change the expression or its annotation so the two types agree."
       ],
       "fixes": [],
-      "expectedType": "Unit",
-      "actualType": "Unit",
+      "expectedType": "std/prelude::Unit",
+      "actualType": "main::Unit",
       "typeDifference": {
-        "expectedType": "Unit",
-        "actualType": "Unit",
+        "expectedType": "std/prelude::Unit",
+        "actualType": "main::Unit",
         "entries": [
           {
             "path": [],
             "kind": "type-mismatch",
-            "message": "expected Unit, actual Unit",
-            "expectedType": "Unit",
-            "actualType": "Unit"
+            "message": "expected std/prelude::Unit, actual main::Unit",
+            "expectedType": "std/prelude::Unit",
+            "actualType": "main::Unit"
           }
         ]
       }

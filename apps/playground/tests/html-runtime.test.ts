@@ -59,6 +59,7 @@ import {
   type MouseEvent,
   messageFromDomEvent,
   meta,
+  NewContext,
   nav,
   ol,
   option,
@@ -71,6 +72,7 @@ import {
   renderForDom,
   renderToString,
   resolveDomEvent,
+  SameContext,
   type ScrollEvent,
   select,
   small,
@@ -372,7 +374,7 @@ describe("HTML browser runtime", () => {
       children: [
         a({
           href: webUrl("https://example.com/docs?q=seseragi"),
-          target: "_blank",
+          target: NewContext,
           rel: "noopener",
           download: true,
           children: "Docs",
@@ -418,6 +420,34 @@ describe("HTML browser runtime", () => {
         '<video src="/assets/intro.mp4" width="640" height="360"><source src="/assets/intro.webm" type="video/webm"></video>',
         '<audio src="/assets/theme.mp3"><source src="/assets/theme.ogg" type="audio/ogg"></audio></article>',
       ].join("")
+    )
+  })
+
+  test("opens a NewContext link in a new browsing context with noopener", () => {
+    const href = webUrl("https://example.com")
+    const render = (props: Record<string, unknown>) =>
+      renderToString(a({ href, children: "x", ...props }))
+
+    expect(render({ target: NewContext })).toBe(
+      '<a href="https://example.com" target="_blank" rel="noopener">x</a>'
+    )
+    expect(render({ target: NewContext, rel: "noreferrer" })).toBe(
+      '<a href="https://example.com" target="_blank" rel="noreferrer noopener">x</a>'
+    )
+    expect(render({ target: NewContext, rel: "NoOpener external" })).toBe(
+      '<a href="https://example.com" target="_blank" rel="NoOpener external">x</a>'
+    )
+    expect(render({ target: NewContext, rel: "  " })).toBe(
+      '<a href="https://example.com" target="_blank" rel="noopener">x</a>'
+    )
+    expect(render({ target: SameContext, rel: "noreferrer" })).toBe(
+      '<a href="https://example.com" rel="noreferrer">x</a>'
+    )
+    expect(render({ rel: "external" })).toBe(
+      '<a href="https://example.com" rel="external">x</a>'
+    )
+    expect(() => render({ target: "_blank" })).toThrow(
+      "HTML link target must be SameContext or NewContext"
     )
   })
 

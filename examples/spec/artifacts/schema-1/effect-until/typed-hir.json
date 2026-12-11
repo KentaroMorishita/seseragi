@@ -961,6 +961,8 @@
         ],
         "calleeSignature": {
           "typeParameters": [
+            "R",
+            "E",
             "A"
           ],
           "parameters": [
@@ -975,13 +977,13 @@
             "name": "Effect",
             "arguments": [
               {
-                "kind": "record",
-                "closed": true,
-                "fields": []
+                "kind": "named",
+                "name": "R",
+                "arguments": []
               },
               {
                 "kind": "named",
-                "name": "Never",
+                "name": "E",
                 "arguments": []
               },
               {
@@ -1000,6 +1002,16 @@
             }
           ],
           "instantiatedTypeArguments": [
+            {
+              "kind": "record",
+              "closed": true,
+              "fields": []
+            },
+            {
+              "kind": "named",
+              "name": "Never",
+              "arguments": []
+            },
             {
               "kind": "external-named",
               "name": "effects.LoopControl",
