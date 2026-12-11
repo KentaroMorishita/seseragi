@@ -159,6 +159,14 @@ fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
             "SES-T0604",
             "Box",
         ),
+        (
+            "struct Box<A> { value: A }\n\
+             struct Holder { value: Pair<Box, Array<Int>> }\n\
+             fn build -> Holder =\n  \
+               Holder { value: Pair { first: Box { value: 1 }, second: [] } }",
+            "SES-T0604",
+            "Box",
+        ),
     ] {
         let source = format!("{DATA}{declarations}\n{MAIN}");
         let error = compile_module(CompileInput::new(
@@ -179,22 +187,34 @@ fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
 /// Only the part with the wrong number of arguments is left unchecked.
 #[test]
 fn the_rest_of_a_struct_field_type_is_still_checked() {
-    let source = format!(
-        "{DATA}struct Box {{ items: (Int, Array) }}\n\
-         fn build -> Int = {{\n  let box = Box {{ items: (\"x\", [1]) }}\n  0\n}}\n{MAIN}"
-    );
-    let error = compile_module(CompileInput::new(
-        "rest.ssrg",
-        "fixture/type-arity",
-        &source,
-    ))
-    .expect_err("a field value of another type must stop the build");
-    let codes = error
-        .diagnostics
-        .iter()
-        .map(|d| d.code.as_str())
-        .collect::<Vec<_>>();
-    assert_eq!(codes, vec!["SES-T0601", "SES-T0101"], "{source}");
+    for (declarations, code) in [
+        (
+            "struct Box { items: (Int, Array) }\n\
+             fn build -> Int = {\n  let box = Box { items: (\"x\", [1]) }\n  0\n}",
+            "SES-T0601",
+        ),
+        (
+            "struct Box<A> { value: A }\n\
+             struct Holder { value: Pair<Box, Array<Int>> }\n\
+             fn build -> Holder =\n  \
+               Holder { value: Pair { first: Box { value: 1 }, second: [\"x\"] } }",
+            "SES-T0604",
+        ),
+    ] {
+        let source = format!("{DATA}{declarations}\n{MAIN}");
+        let error = compile_module(CompileInput::new(
+            "rest.ssrg",
+            "fixture/type-arity",
+            &source,
+        ))
+        .expect_err("a field value of another type must stop the build");
+        let codes = error
+            .diagnostics
+            .iter()
+            .map(|d| d.code.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(codes, vec![code, "SES-T0101"], "{source}");
+    }
 }
 
 #[test]
