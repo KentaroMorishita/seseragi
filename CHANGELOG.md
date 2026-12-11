@@ -6,6 +6,12 @@
 
 - The TypeScript output of a call that leaves a type parameter unfixed now passes the strict type check (#1678). `_ <- maybeT.fromMaybe Nothing`, `_ <- eitherT.fromEither (Left "stop")`, `_ <- readerT.lift Nothing` and `_ <- wrap Nothing` for a generic `wrap` used to write the parameter's name into the call's type arguments and `as` annotations, so `tsc --strict` reported `TS2304: Cannot find name 'A'`. Such a name is now written as `unknown`. A type parameter in scope or a type of the module with the same name keeps its meaning. The programs already ran correctly on TS and native.
 
+## [0.62.161] - 2026-12-11
+
+### Fixed
+
+- TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
+
 ## [0.62.160] - 2026-12-11
 
 ### Changed
