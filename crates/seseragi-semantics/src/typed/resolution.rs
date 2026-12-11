@@ -597,6 +597,10 @@ impl<'a> TypedResolution<'a> {
         super::semantic_types::nominal_type_ref(self.resolved, owner, name, arguments)
     }
 
+    pub(crate) fn imported_type_canonical(&self, owner: SymbolId) -> Option<String> {
+        super::semantic_types::imported_type_canonical(self.resolved, owner)
+    }
+
     pub(crate) fn semantic_value_from_type_ref(&self, type_ref: &TypeRef) -> SemanticValueType {
         SemanticValueType {
             type_ref: semantic_typed_type_from_type_ref(

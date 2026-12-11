@@ -1,9 +1,15 @@
 # Change Log
 
-## [0.62.162] - 2026-12-11
+## [0.62.163] - 2026-12-11
 
 - An inherent `impl` whose target leaves out type arguments, as in `impl Box` for `struct Box<A>`, now fails with `SES-T0601` at the target, on TS and native (#1684). It used to compile, or failed later at a method's `self` with `SES-T0503`. `impl<A> Box<A>` and an instance head such as `instance Functor<Box>` are accepted as before.
 - A struct field whose type has the wrong number of type arguments, as in `struct Box { items: Array }` or `Array<Maybe>`, now reports only `SES-T0601` or `SES-T0604` (#1684). A value given to that field, as in `Box { items: [1] }`, no longer adds `SES-T0101`, and the rest of the field type still checks the value and infers the struct's type arguments. The same holds for a method `self` checked against such an impl target, which no longer adds `SES-T0503`. A field with every type argument still reports a value of another type.
+
+## [0.62.162] - 2026-12-11
+
+### Fixed
+
+- A std struct built through a namespace (`fs.FileMetadata { ... }`, `regex.RegexSpan { ... }`) now gets the same runtime type name in the generated TypeScript as an annotation of that type, so the output passes strict `tsc` instead of failing with `TS2304: Cannot find name 'fs$member$FileMetadata'` (#1626). The struct literal carries the imported type's identity, as the annotation does.
 
 ## [0.62.161] - 2026-12-11
 

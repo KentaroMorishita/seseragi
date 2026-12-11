@@ -220,6 +220,7 @@ cargo test --locked -p seseragi-cli \
   --test string_equality --test text_processing --test int_parse --test float_parse \
   --test float_conversion --test int_remainder --test native_power --test basic_standard \
   --test process_entry_strict --test public_aliases --test namespace_results \
+  --test namespace_std_structs \
   --test computed_callees --test nominal_lambda_identity --test captured_primitive_identity \
   --test program_wasm --test program_wasm_host_effect --test alias_constructor_sections
 cargo test --locked -p seseragi-cli --test rust_backend --test dev -- \

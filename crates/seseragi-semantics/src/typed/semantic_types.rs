@@ -123,6 +123,15 @@ pub(super) fn is_shadowing_builtin(name: &str, canonical: &str) -> bool {
 /// Disambiguate an actual nominal declaration or checked import whose spelling
 /// is a backend primitive. Type parameters, primitive values and ordinary names
 /// are unchanged; the resolved owner proves identity at construction sites too.
+/// The canonical identity of an imported struct or opaque type, as a type
+/// annotation that names it carries.
+pub(crate) fn imported_type_canonical(
+    resolved: &ResolvedModule,
+    owner: SymbolId,
+) -> Option<String> {
+    aliases::external_canonical(resolved, owner, false)
+}
+
 pub(crate) fn nominal_type_ref(
     resolved: &ResolvedModule,
     owner: SymbolId,
