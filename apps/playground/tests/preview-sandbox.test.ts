@@ -46,7 +46,7 @@ describe("Playground preview sandbox", () => {
     expect(source).toContain(
       'parseSampleUrl "https://github.com/KentaroMorishita/seseragi"'
     )
-    expect(source).toContain('target: "_blank"')
+    expect(source).toContain("target: html.NewContext")
     expect(source).toContain('rel: "noopener"')
     expect(output).toContain(
       'href="https://github.com/KentaroMorishita/seseragi" target="_blank" rel="noopener"'

@@ -5,7 +5,7 @@ import * as styles from "../ui/styles"
 
 fn navLink label: String -> href: html.WebUrl -> html.Html<Task<Unit>> = html.a {
   href,
-  target: "_blank",
+  target: html.NewContext,
   rel: "noopener noreferrer",
   style: styles.navLinkStyle (),
   children: label,
@@ -13,7 +13,7 @@ fn navLink label: String -> href: html.WebUrl -> html.Html<Task<Unit>> = html.a 
 
 fn logo playgroundUrl: html.WebUrl -> html.Html<Task<Unit>> = html.a {
   href: playgroundUrl,
-  target: "_blank",
+  target: html.NewContext,
   rel: "noopener noreferrer",
   style: html.style { alignItems: "center", display: "flex", textDecoration: "none" },
   children: brandMark (),

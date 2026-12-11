@@ -1698,6 +1698,14 @@ const RUNTIME_PRELUDE_DICTIONARIES: &[RuntimePreludeDictionary] = &[
         source_map_name: "bufferOverflowErrorEq",
     },
     RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/web/html::LinkTarget>",
+        runtime_feature: "web.html.link-target.eq",
+        local_name: "_ssrg_linkTargetEq",
+        module: "@seseragi/runtime/equality",
+        export_name: "linkTargetEq",
+        source_map_name: "linkTargetEq",
+    },
+    RuntimePreludeDictionary {
         semantic_identity: "Eq<std/stream::SignalStart>",
         runtime_feature: "stream.signal.start.eq",
         local_name: "_ssrg_signalStartEq",

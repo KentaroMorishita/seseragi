@@ -700,6 +700,45 @@
     },
     {
       "id": 28,
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "namespace": "type",
+      "kind": "type",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Chooses where an anchor opens its link."
+    },
+    {
+      "id": 29,
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in the current browsing context."
+    },
+    {
+      "id": 30,
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in a new browsing context and adds noopener to rel."
+    },
+    {
+      "id": 31,
       "identity": "std/web/html::HtmlBuildError",
       "name": "HtmlBuildError",
       "module": "std/web/html",
@@ -712,7 +751,7 @@
       "description": "Describes a rejected custom HTML value or unsafe Web URL."
     },
     {
-      "id": 29,
+      "id": 32,
       "identity": "std/web/html::InvalidTagName",
       "name": "InvalidTagName",
       "module": "std/web/html",
@@ -742,7 +781,7 @@
       "description": "Reports a rejected custom-element name."
     },
     {
-      "id": 30,
+      "id": 33,
       "identity": "std/web/html::InvalidAttributeName",
       "name": "InvalidAttributeName",
       "module": "std/web/html",
@@ -772,7 +811,7 @@
       "description": "Reports an invalid custom attribute spelling."
     },
     {
-      "id": 31,
+      "id": 34,
       "identity": "std/web/html::ReservedAttributeName",
       "name": "ReservedAttributeName",
       "module": "std/web/html",
@@ -802,7 +841,7 @@
       "description": "Reports a custom attribute that collides with typed or runtime-owned props."
     },
     {
-      "id": 32,
+      "id": 35,
       "identity": "std/web/html::UnsafeWebUrlScheme",
       "name": "UnsafeWebUrlScheme",
       "module": "std/web/html",
@@ -832,7 +871,7 @@
       "description": "Reports a URL rejected for its scheme, credentials, or control characters."
     },
     {
-      "id": 33,
+      "id": 36,
       "identity": "std/prelude::Never",
       "name": "Never",
       "module": "std/prelude",
@@ -844,7 +883,7 @@
       }
     },
     {
-      "id": 34,
+      "id": 37,
       "identity": "std/web/html::div",
       "name": "div",
       "module": "std/web/html",
@@ -878,7 +917,7 @@
       }
     },
     {
-      "id": 35,
+      "id": 38,
       "identity": "std/web/html::textarea",
       "name": "textarea",
       "module": "std/web/html",
@@ -910,7 +949,7 @@
       "description": "Creates a controlled textarea with typed input and change snapshots."
     },
     {
-      "id": 36,
+      "id": 39,
       "identity": "std/web/html::img",
       "name": "img",
       "module": "std/web/html",
@@ -942,7 +981,7 @@
       "description": "Creates a void image element with required source and alt text."
     },
     {
-      "id": 37,
+      "id": 40,
       "identity": "std/web/html::br",
       "name": "br",
       "module": "std/web/html",
@@ -974,7 +1013,7 @@
       "description": "Creates a void line-break element without children."
     },
     {
-      "id": 38,
+      "id": 41,
       "identity": "std/web/html::button",
       "name": "button",
       "module": "std/web/html",
@@ -1063,14 +1102,14 @@
         "start": 59,
         "end": 64
       },
-      "symbol": 33
+      "symbol": 36
     },
     {
       "range": {
         "start": 70,
         "end": 78
       },
-      "symbol": 34
+      "symbol": 37
     },
     {
       "range": {
@@ -1084,14 +1123,14 @@
         "start": 147,
         "end": 152
       },
-      "symbol": 33
+      "symbol": 36
     },
     {
       "range": {
         "start": 158,
         "end": 171
       },
-      "symbol": 35
+      "symbol": 38
     },
     {
       "range": {
@@ -1105,14 +1144,14 @@
         "start": 224,
         "end": 229
       },
-      "symbol": 33
+      "symbol": 36
     },
     {
       "range": {
         "start": 235,
         "end": 243
       },
-      "symbol": 36
+      "symbol": 39
     },
     {
       "range": {
@@ -1126,14 +1165,14 @@
         "start": 300,
         "end": 305
       },
-      "symbol": 33
+      "symbol": 36
     },
     {
       "range": {
         "start": 311,
         "end": 318
       },
-      "symbol": 37
+      "symbol": 40
     },
     {
       "range": {
@@ -1147,14 +1186,14 @@
         "start": 374,
         "end": 379
       },
-      "symbol": 33
+      "symbol": 36
     },
     {
       "range": {
         "start": 385,
         "end": 396
       },
-      "symbol": 38
+      "symbol": 41
     }
   ],
   "typeOccurrences": [
@@ -2822,18 +2861,26 @@
     },
     {
       "binding": 29,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 30,
-      "owner": "std/web/html::HtmlBuildError"
-    },
-    {
-      "binding": 31,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 32,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 33,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 34,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 35,
       "owner": "std/web/html::HtmlBuildError"
     }
   ],
@@ -5574,10 +5621,12 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fail<E> arg1: E -> Effect<{}, E, Never>",
+      "signature": "fail<R, E, A> arg1: E -> Effect<R, E, A>",
       "description": "Creates an Effect that fails with a typed error.",
       "typeParameters": [
-        "E"
+        "R",
+        "E",
+        "A"
       ],
       "constraints": []
     },
@@ -6034,9 +6083,11 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "succeed<A> arg1: A -> Effect<{}, Never, A>",
+      "signature": "succeed<R, E, A> arg1: A -> Effect<R, E, A>",
       "description": "Creates an Effect that succeeds with a value.",
       "typeParameters": [
+        "R",
+        "E",
         "A"
       ],
       "constraints": []
@@ -6549,6 +6600,17 @@
       "constraints": []
     },
     {
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "opaque-type",
+      "signature": "LinkTarget",
+      "description": "Chooses where an anchor opens its link.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/web/html::MouseEvent",
       "name": "MouseEvent",
       "module": "std/web/html",
@@ -6556,6 +6618,17 @@
       "kind": "opaque-struct",
       "signature": "MouseEvent",
       "description": "Immutable mouse snapshot containing button, coordinates, and modifier keys.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in a new browsing context and adds noopener to rel.",
       "typeParameters": [],
       "constraints": []
     },
@@ -6578,6 +6651,17 @@
       "kind": "constructor",
       "signature": "ReservedAttributeName arg1: String -> HtmlBuildError",
       "description": "Reports a custom attribute that collides with typed or runtime-owned props.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in the current browsing context.",
       "typeParameters": [],
       "constraints": []
     },
@@ -6679,7 +6763,7 @@
       "module": "std/web/html",
       "category": "HTML",
       "kind": "function",
-      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: String, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
+      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: LinkTarget, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
       "description": "Creates a hyperlink with typed navigation props.",
       "typeParameters": [
         "Action",

@@ -6,6 +6,26 @@
 
 - TypeScript release builds can omit the Iterator runtime when a program only uses the built-in collection dictionaries (#1654). The collection fast paths and custom dictionary overrides still work.
 
+## [0.62.160] - 2026-12-11
+
+### Changed
+
+- The `target` prop of `std/web/html::a` is now a `LinkTarget` instead of a `String` (#1661). Pass `html.SameContext` to open the link in the current page or `html.NewContext` to open it in a new browsing context. Replace `target: "_blank"` with `target: html.NewContext`. `LinkTarget` has `Eq` and `Show`.
+- A `NewContext` link renders `target="_blank"` and adds `noopener` to `rel` when `rel` does not already contain it, on both the TypeScript runtime and the native backend.
+- Section 13.5 of the specification now describes `html.style` as it works: it takes a record of `String` fields, writes camelCase field names as kebab-case CSS properties, and turns an optional `variables` record into `--` custom properties.
+
+## [0.62.159] - 2026-12-11
+
+### Fixed
+
+- The type inference gaps left after #1676 now follow the spec (#1666).
+  - A `do` block in an argument position whose expected type the call has not fixed yet takes its monad from its first action (spec 4.13). `st.run 5 (do { step (); step () })` used to fail with `argument 1 expected M<(A, Int)>, received M<(A, Int)>`, and the value bound from `wt.listen (do { wt.tell ["b"]; pure 1 })` had no type, so `v + 1` failed with `no Add instance`.
+  - The last statement of a transformer `do` block may be an `if`, as in `if x > 1 then et.fromEither (Left "too big") else pure (x * 10)` inside `EitherT<String, Effect<R, E, _>, Int>`. It used to fail with `Do monad constructor mismatch`. On the native target, `et.fromEither` with a base written as `Effect<R, E, _>` used to fail with `EitherT base Monad mismatch`, even outside a `do` block.
+  - A later argument fixes the lambda of an applicative chain (spec 2.12): `(\x y -> x + y) <$> Just 2 <*> Just 3`, `Just (\x y -> x + y) <*> Just 2 <*> Just 3` and `succeed (\a b -> a + b) <*> succeed 2 <*> succeed 3` need no parameter annotations.
+  - `pure` in the callback of `forEach` or `forEachUntil`, as in `forEach (\n -> do { println (show n); pure () }) xs`, is the Effect that succeeds with its value. It used to fail with `no Applicative instance`.
+  - `provide` accepts a record with more services than the Effect needs (spec 5.5) also when the Effect is a call written in place whose lambda states the record it needs, as in `provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))`. The wider record used to reach the lambda's parameter and fail.
+  - `succeed` and `fail` imported from `std/effect` have the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`, as the Prelude ones do. `fn boom<E> e: E -> Effect<{}, E, Int> = fail e` used to fail with `body produces Effect<{}, E, Never>`. As with the Prelude `fail`, a binding that nothing gives a success type, such as `let failed = effects.fail "no"`, is now an ambiguous call (`SES-T0101`, spec 2.12). Give the type, as in `let failed: Effect<{}, String, Never> = effects.fail "no"`.
+
 ## [0.62.158] - 2026-12-11
 
 ### Fixed
@@ -32,6 +52,7 @@
 ### Fixed
 
 - The TypeScript output of an `Either` `do` block now passes the strict type check when its `Left` and `Right` values have different types (#1678). This includes `_ <- Left "stop"` followed by `Right 1`, and `x <- Right 5` followed by `_ <- Left "late"`. The runtime's `flatMap` for `Either` used to take the `Left` type from a `Right` value, so `tsc --strict` reported `Argument of type 'Left<string>' is not assignable to parameter of type 'Either<number, unknown>'`. The program already ran correctly.
+
 ## [0.62.153] - 2026-12-11
 
 ### Added

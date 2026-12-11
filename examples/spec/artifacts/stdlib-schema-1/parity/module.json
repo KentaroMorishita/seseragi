@@ -334,7 +334,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:01bfc385bcf4815c",
+      "interfaceFingerprint": "fnv1a64:83a7c25b09b5db67",
       "implementation": "lowering-runtime",
       "route": "canonical-web-project"
     },
@@ -620,7 +620,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:fbbafc1756091350",
+      "interfaceFingerprint": "fnv1a64:6fe63a205dd82dc8",
       "implementation": "lowering-runtime",
       "route": "effect-temporal-project"
     },

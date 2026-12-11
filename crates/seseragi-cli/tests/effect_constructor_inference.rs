@@ -1,6 +1,9 @@
 //! Spec 9.8 `succeed` and `fail` work in any expression position, and spec
 //! 4.13 lets the first bind or the final expression fix a do block's monad.
-//! Each program prints the same lines on the TypeScript and native targets.
+//! Spec 2.12 fixes a call's type arguments from every argument and the
+//! expected type, and spec 5.5 lets an Effect run where more services are
+//! offered. Each program prints the same lines on the TypeScript and native
+//! targets.
 
 #[allow(dead_code)]
 #[path = "support/generic_impl_process.rs"]
@@ -160,5 +163,97 @@ pub effect fn main -> Unit with Console, Clock fails ConsoleError = do {
 }
 "#,
         "hello\nhello\n3 3\n",
+    );
+}
+
+#[test]
+fn a_generic_argument_do_block_takes_its_monad_from_the_first_action() {
+    runs_on_both_targets(
+        r#"import * as st from "std/transformer/state"
+import { StateT } from "std/transformer/state"
+import * as wt from "std/transformer/writer"
+import * as et from "std/transformer/either"
+import { EitherT } from "std/transformer/either"
+
+fn step -> StateT<Int, Maybe, Int> = do {
+  n <- st.get ()
+  st.put (n + 1)
+  pure n
+}
+
+fn listened -> wt.WriterT<Array<String>, Maybe, Int> = do {
+  (v, logs) <- wt.listen (do { wt.tell ["b"]; pure 1 })
+  pure (v + 1)
+}
+
+fn checked x: Int -> EitherT<String, Effect<{ console: Console }, ConsoleError, _>, Int> = do {
+  et.lift (println `x=${x}`)
+  if x > 1 then et.fromEither (Left "too big") else pure (x * 10)
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ show (st.run 5 (do { step (); step () }))
+  println $ show (wt.run (listened ()))
+  a <- et.run (checked 1)
+  b <- et.run (checked 2)
+  println `${show a} ${show b}`
+}
+"#,
+        "Just (6, 7)\nJust (2, [b])\nx=1\nx=2\nRight 10 Left too big\n",
+    );
+}
+
+#[test]
+fn a_later_argument_fixes_the_lambda_of_an_applicative_chain() {
+    runs_on_both_targets(
+        r#"import { forEachUntil, Continue, Break } from "std/effect"
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  forEach (\n -> do { println $ show n; pure () }) [1, 2]
+  forEachUntil (\n -> do { println $ show n; pure (if n > 3 then Break else Continue) }) [3, 4, 5]
+  println $ show ((\x y -> x + y) <$> Just 2 <*> Just 3)
+  println $ show (Just (\x y -> x * y) <*> Just 2 <*> Just 3)
+  s <- succeed (\a b -> a - b) <*> succeed 9 <*> succeed 3
+  println $ show s
+}
+"#,
+        "1\n2\n3\n4\nJust 5\nJust 6\n6\n",
+    );
+}
+
+#[test]
+fn provide_accepts_a_record_with_more_services_than_needed() {
+    runs_on_both_targets(
+        r#"import { provide, service } from "std/effect"
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  v <- provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))
+  println v
+}
+"#,
+        "fake\n",
+    );
+}
+
+#[test]
+fn imported_succeed_and_fail_take_every_effect_type_argument() {
+    runs_on_both_targets(
+        r#"import * as effects from "std/effect"
+import { succeed, fail, recover } from "std/effect"
+
+fn boom<E> e: E -> Effect<{}, E, Int> = fail e
+fn branch n: Int -> Effect<{}, String, Int> =
+  if n < 0 then effects.fail "negative" else effects.succeed n
+fn needs -> Effect<{ console: Console }, ConsoleError, Int> = succeed 4
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  a <- boom "x" |> recover (\e: String -> succeed 1)
+  b <- branch (-1) |> recover (\e: String -> succeed 2)
+  c <- branch 3 |> recover (\e: String -> succeed 0)
+  d <- needs ()
+  println `${a} ${b} ${c} ${d}`
+}
+"#,
+        "1 2 3 4\n",
     );
 }

@@ -567,6 +567,45 @@
     },
     {
       "id": 31,
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "namespace": "type",
+      "kind": "type",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Chooses where an anchor opens its link."
+    },
+    {
+      "id": 32,
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in the current browsing context."
+    },
+    {
+      "id": 33,
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in a new browsing context and adds noopener to rel."
+    },
+    {
+      "id": 34,
       "identity": "std/web/html::HtmlBuildError",
       "name": "HtmlBuildError",
       "module": "std/web/html",
@@ -579,7 +618,7 @@
       "description": "Describes a rejected custom HTML value or unsafe Web URL."
     },
     {
-      "id": 32,
+      "id": 35,
       "identity": "std/web/html::InvalidTagName",
       "name": "InvalidTagName",
       "module": "std/web/html",
@@ -609,7 +648,7 @@
       "description": "Reports a rejected custom-element name."
     },
     {
-      "id": 33,
+      "id": 36,
       "identity": "std/web/html::InvalidAttributeName",
       "name": "InvalidAttributeName",
       "module": "std/web/html",
@@ -639,7 +678,7 @@
       "description": "Reports an invalid custom attribute spelling."
     },
     {
-      "id": 34,
+      "id": 37,
       "identity": "std/web/html::ReservedAttributeName",
       "name": "ReservedAttributeName",
       "module": "std/web/html",
@@ -669,7 +708,7 @@
       "description": "Reports a custom attribute that collides with typed or runtime-owned props."
     },
     {
-      "id": 35,
+      "id": 38,
       "identity": "std/web/html::UnsafeWebUrlScheme",
       "name": "UnsafeWebUrlScheme",
       "module": "std/web/html",
@@ -699,7 +738,7 @@
       "description": "Reports a URL rejected for its scheme, credentials, or control characters."
     },
     {
-      "id": 36,
+      "id": 39,
       "identity": "std/prelude::String",
       "name": "String",
       "module": "std/prelude",
@@ -711,7 +750,7 @@
       }
     },
     {
-      "id": 37,
+      "id": 40,
       "identity": "std/prelude::Bool",
       "name": "Bool",
       "module": "std/prelude",
@@ -723,8 +762,8 @@
       }
     },
     {
-      "id": 38,
-      "identity": "artifact/web-form-events::local(38)",
+      "id": 41,
+      "identity": "artifact/web-form-events::local(41)",
       "name": "event",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -736,8 +775,8 @@
       "typeName": "html.InputEvent"
     },
     {
-      "id": 39,
-      "identity": "artifact/web-form-events::local(39)",
+      "id": 42,
+      "identity": "artifact/web-form-events::local(42)",
       "name": "event",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -749,7 +788,7 @@
       "typeName": "html.ChangeEvent"
     },
     {
-      "id": 40,
+      "id": 43,
       "identity": "std/prelude::Maybe",
       "name": "Maybe",
       "module": "std/prelude",
@@ -762,7 +801,7 @@
       "description": "Represents an optional value as Nothing or Just."
     },
     {
-      "id": 41,
+      "id": 44,
       "identity": "std/prelude::Maybe::A",
       "name": "A",
       "module": "std/prelude",
@@ -774,7 +813,7 @@
       }
     },
     {
-      "id": 42,
+      "id": 45,
       "identity": "std/prelude::Nothing",
       "name": "Nothing",
       "module": "std/prelude",
@@ -787,7 +826,7 @@
       "description": "Constructs an empty Maybe value."
     },
     {
-      "id": 43,
+      "id": 46,
       "identity": "std/prelude::Just",
       "name": "Just",
       "module": "std/prelude",
@@ -800,8 +839,8 @@
       "description": "Constructs a present Maybe value."
     },
     {
-      "id": 44,
-      "identity": "artifact/web-form-events::local(44)",
+      "id": 47,
+      "identity": "artifact/web-form-events::local(47)",
       "name": "checked",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -813,8 +852,8 @@
       "typeName": "Bool"
     },
     {
-      "id": 45,
-      "identity": "artifact/web-form-events::local(45)",
+      "id": 48,
+      "identity": "artifact/web-form-events::local(48)",
       "name": "draft",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -826,8 +865,8 @@
       "typeName": "String"
     },
     {
-      "id": 46,
-      "identity": "artifact/web-form-events::local(46)",
+      "id": 49,
+      "identity": "artifact/web-form-events::local(49)",
       "name": "checked",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -839,7 +878,7 @@
       "typeName": "Bool"
     },
     {
-      "id": 47,
+      "id": 50,
       "identity": "std/web/html::form",
       "name": "form",
       "module": "std/web/html",
@@ -874,7 +913,7 @@
       "description": "Creates a typed form whose onSubmit message prevents native page reload."
     },
     {
-      "id": 48,
+      "id": 51,
       "identity": "std/web/html::label",
       "name": "label",
       "module": "std/web/html",
@@ -909,7 +948,7 @@
       "description": "Creates a label connected through the htmlFor prop."
     },
     {
-      "id": 49,
+      "id": 52,
       "identity": "std/web/html::input",
       "name": "input",
       "module": "std/web/html",
@@ -941,8 +980,8 @@
       "description": "Creates a controlled input with typed input and change event snapshots."
     },
     {
-      "id": 50,
-      "identity": "artifact/web-form-events::local(50)",
+      "id": 53,
+      "identity": "artifact/web-form-events::local(53)",
       "name": "event",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -954,7 +993,7 @@
       "typeName": "html.ChangeEvent"
     },
     {
-      "id": 51,
+      "id": 54,
       "identity": "std/web/html::textarea",
       "name": "textarea",
       "module": "std/web/html",
@@ -986,8 +1025,8 @@
       "description": "Creates a controlled textarea with typed input and change snapshots."
     },
     {
-      "id": 52,
-      "identity": "artifact/web-form-events::local(52)",
+      "id": 55,
+      "identity": "artifact/web-form-events::local(55)",
       "name": "event",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -999,7 +1038,7 @@
       "typeName": "html.ChangeEvent"
     },
     {
-      "id": 53,
+      "id": 56,
       "identity": "std/web/html::select",
       "name": "select",
       "module": "std/web/html",
@@ -1034,8 +1073,8 @@
       "description": "Creates a typed selection control using the shared change snapshot."
     },
     {
-      "id": 54,
-      "identity": "artifact/web-form-events::local(54)",
+      "id": 57,
+      "identity": "artifact/web-form-events::local(57)",
       "name": "event",
       "module": "artifact/web-form-events",
       "namespace": "value",
@@ -1047,7 +1086,7 @@
       "typeName": "html.ChangeEvent"
     },
     {
-      "id": 55,
+      "id": 58,
       "identity": "std/web/html::option",
       "name": "option",
       "module": "std/web/html",
@@ -1082,7 +1121,7 @@
       "description": "Creates an option for a typed selection control."
     },
     {
-      "id": 56,
+      "id": 59,
       "identity": "std/web/html::button",
       "name": "button",
       "module": "std/web/html",
@@ -1116,7 +1155,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 60,
       "identity": "std/prelude::==",
       "name": "==",
       "module": "std/prelude",
@@ -1197,70 +1236,70 @@
         "start": 144,
         "end": 149
       },
-      "symbol": 38
+      "symbol": 41
     },
     {
       "range": {
         "start": 222,
         "end": 227
       },
-      "symbol": 39
+      "symbol": 42
     },
     {
       "range": {
         "start": 287,
         "end": 294
       },
-      "symbol": 44
+      "symbol": 47
     },
     {
       "range": {
         "start": 359,
         "end": 364
       },
-      "symbol": 45
+      "symbol": 48
     },
     {
       "range": {
         "start": 376,
         "end": 383
       },
-      "symbol": 46
+      "symbol": 49
     },
     {
       "range": {
         "start": 721,
         "end": 726
       },
-      "symbol": 50
+      "symbol": 53
     },
     {
       "range": {
         "start": 883,
         "end": 888
       },
-      "symbol": 52
+      "symbol": 55
     },
     {
       "range": {
         "start": 977,
         "end": 982
       },
-      "symbol": 54
+      "symbol": 57
     },
     {
       "range": {
         "start": 69,
         "end": 75
       },
-      "symbol": 36
+      "symbol": 39
     },
     {
       "range": {
         "start": 95,
         "end": 99
       },
-      "symbol": 37
+      "symbol": 40
     },
     {
       "range": {
@@ -1288,7 +1327,7 @@
         "start": 192,
         "end": 197
       },
-      "symbol": 38
+      "symbol": 41
     },
     {
       "range": {
@@ -1309,14 +1348,14 @@
         "start": 264,
         "end": 269
       },
-      "symbol": 39
+      "symbol": 42
     },
     {
       "range": {
         "start": 282,
         "end": 286
       },
-      "symbol": 43
+      "symbol": 46
     },
     {
       "range": {
@@ -1330,14 +1369,14 @@
         "start": 313,
         "end": 320
       },
-      "symbol": 44
+      "symbol": 47
     },
     {
       "range": {
         "start": 323,
         "end": 330
       },
-      "symbol": 42
+      "symbol": 45
     },
     {
       "range": {
@@ -1351,14 +1390,14 @@
         "start": 366,
         "end": 372
       },
-      "symbol": 36
+      "symbol": 39
     },
     {
       "range": {
         "start": 385,
         "end": 389
       },
-      "symbol": 37
+      "symbol": 40
     },
     {
       "range": {
@@ -1379,7 +1418,7 @@
         "start": 413,
         "end": 422
       },
-      "symbol": 47
+      "symbol": 50
     },
     {
       "range": {
@@ -1393,21 +1432,21 @@
         "start": 466,
         "end": 476
       },
-      "symbol": 48
+      "symbol": 51
     },
     {
       "range": {
         "start": 522,
         "end": 532
       },
-      "symbol": 49
+      "symbol": 52
     },
     {
       "range": {
         "start": 588,
         "end": 593
       },
-      "symbol": 45
+      "symbol": 48
     },
     {
       "range": {
@@ -1435,14 +1474,14 @@
         "start": 761,
         "end": 766
       },
-      "symbol": 50
+      "symbol": 53
     },
     {
       "range": {
         "start": 784,
         "end": 797
       },
-      "symbol": 51
+      "symbol": 54
     },
     {
       "range": {
@@ -1470,14 +1509,14 @@
         "start": 923,
         "end": 928
       },
-      "symbol": 52
+      "symbol": 55
     },
     {
       "range": {
         "start": 946,
         "end": 957
       },
-      "symbol": 53
+      "symbol": 56
     },
     {
       "range": {
@@ -1498,28 +1537,28 @@
         "start": 1017,
         "end": 1022
       },
-      "symbol": 54
+      "symbol": 57
     },
     {
       "range": {
         "start": 1046,
         "end": 1057
       },
-      "symbol": 55
+      "symbol": 58
     },
     {
       "range": {
         "start": 1109,
         "end": 1119
       },
-      "symbol": 49
+      "symbol": 52
     },
     {
       "range": {
         "start": 1122,
         "end": 1129
       },
-      "symbol": 46
+      "symbol": 49
     },
     {
       "range": {
@@ -1533,21 +1572,21 @@
         "start": 1185,
         "end": 1196
       },
-      "symbol": 56
+      "symbol": 59
     },
     {
       "range": {
         "start": 1231,
         "end": 1236
       },
-      "symbol": 45
+      "symbol": 48
     },
     {
       "range": {
         "start": 1237,
         "end": 1239
       },
-      "symbol": 57
+      "symbol": 60
     }
   ],
   "typeOccurrences": [
@@ -4868,46 +4907,54 @@
     },
     {
       "binding": 32,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 33,
-      "owner": "std/web/html::HtmlBuildError"
-    },
-    {
-      "binding": 34,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 35,
       "owner": "std/web/html::HtmlBuildError"
     },
     {
+      "binding": 36,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 37,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
       "binding": 38,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 41,
       "owner": "std/web/html::InputEvent"
     },
     {
-      "binding": 39,
-      "owner": "std/web/html::ChangeEvent"
-    },
-    {
       "binding": 42,
-      "owner": "std/prelude::Maybe"
-    },
-    {
-      "binding": 43,
-      "owner": "std/prelude::Maybe"
-    },
-    {
-      "binding": 50,
       "owner": "std/web/html::ChangeEvent"
     },
     {
-      "binding": 52,
+      "binding": 45,
+      "owner": "std/prelude::Maybe"
+    },
+    {
+      "binding": 46,
+      "owner": "std/prelude::Maybe"
+    },
+    {
+      "binding": 53,
       "owner": "std/web/html::ChangeEvent"
     },
     {
-      "binding": 54,
+      "binding": 55,
+      "owner": "std/web/html::ChangeEvent"
+    },
+    {
+      "binding": 57,
       "owner": "std/web/html::ChangeEvent"
     }
   ],
@@ -7648,10 +7695,12 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "fail<E> arg1: E -> Effect<{}, E, Never>",
+      "signature": "fail<R, E, A> arg1: E -> Effect<R, E, A>",
       "description": "Creates an Effect that fails with a typed error.",
       "typeParameters": [
-        "E"
+        "R",
+        "E",
+        "A"
       ],
       "constraints": []
     },
@@ -8108,9 +8157,11 @@
       "module": "std/effect",
       "category": "Effect",
       "kind": "effect-function",
-      "signature": "succeed<A> arg1: A -> Effect<{}, Never, A>",
+      "signature": "succeed<R, E, A> arg1: A -> Effect<R, E, A>",
       "description": "Creates an Effect that succeeds with a value.",
       "typeParameters": [
+        "R",
+        "E",
         "A"
       ],
       "constraints": []
@@ -8623,6 +8674,17 @@
       "constraints": []
     },
     {
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "opaque-type",
+      "signature": "LinkTarget",
+      "description": "Chooses where an anchor opens its link.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/web/html::MouseEvent",
       "name": "MouseEvent",
       "module": "std/web/html",
@@ -8630,6 +8692,17 @@
       "kind": "opaque-struct",
       "signature": "MouseEvent",
       "description": "Immutable mouse snapshot containing button, coordinates, and modifier keys.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in a new browsing context and adds noopener to rel.",
       "typeParameters": [],
       "constraints": []
     },
@@ -8652,6 +8725,17 @@
       "kind": "constructor",
       "signature": "ReservedAttributeName arg1: String -> HtmlBuildError",
       "description": "Reports a custom attribute that collides with typed or runtime-owned props.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in the current browsing context.",
       "typeParameters": [],
       "constraints": []
     },
@@ -8753,7 +8837,7 @@
       "module": "std/web/html",
       "category": "HTML",
       "kind": "function",
-      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: String, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
+      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: LinkTarget, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
       "description": "Creates a hyperlink with typed navigation props.",
       "typeParameters": [
         "Action",
