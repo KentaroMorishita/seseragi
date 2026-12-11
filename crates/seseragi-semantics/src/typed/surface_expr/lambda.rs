@@ -67,7 +67,13 @@ pub(crate) fn type_lambda_with(
                 key: SemanticTypeKey::Invalid,
             }
         });
-    if typed_type_contains_hole(&parameter_type.type_ref) {
+    // An annotation that `SES-T0601`, `SES-T0604` or `SES-T0606` already
+    // reports leaves a hole; that error is the only one.
+    let annotation_reported = parameter
+        .type_ref
+        .as_ref()
+        .is_some_and(|type_ref| context.resolution.arity_mismatches().within(type_ref));
+    if typed_type_contains_hole(&parameter_type.type_ref) && !annotation_reported {
         issue.get_or_insert(PureCallIssue::LambdaParameterTypeUnresolved {
             parameter: parameter.name_span,
         });

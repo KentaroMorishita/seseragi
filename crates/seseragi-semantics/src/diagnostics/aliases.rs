@@ -22,13 +22,14 @@ pub(super) fn collect_alias_diagnostics(
 }
 
 /// The types that `SES-T0601` or `SES-T0604` reports for a wrong number or
-/// kind of type arguments, anywhere in the module. A check whose error would
-/// only restate that one does not compare a type with them.
+/// kind of type arguments, and the `_` that `SES-T0606` reports in a value
+/// type, anywhere in the module. A check whose error would only restate that
+/// one does not compare a type with them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TypeArityMismatches {
     spans: BTreeSet<(usize, usize)>,
-    /// The `SES-T0601` and `SES-T0604` diagnostics themselves, collected once
-    /// per module for both the diagnostics and the type check.
+    /// The `SES-T0601`, `SES-T0604` and `SES-T0606` diagnostics themselves,
+    /// collected once per module for both the diagnostics and the type check.
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -42,6 +43,10 @@ impl TypeArityMismatches {
         );
         argument_kinds::collect_type_arity_diagnostics(
             resolved,
+            &resolved.declarations,
+            &mut diagnostics,
+        );
+        argument_kinds::collect_value_type_hole_diagnostics(
             &resolved.declarations,
             &mut diagnostics,
         );
@@ -1035,6 +1040,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         return_type,
                         constraints,
                         value,
+                        name_span,
                         span,
                         ..
                     } => {
@@ -1042,7 +1048,11 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         for parameter in parameters {
                             walk_type(&parameter.type_ref, visit);
                         }
-                        walk_type(return_type, visit);
+                        // A local effect function without a return type gets
+                        // a hole at its name; no `_` was written there.
+                        if !matches!(return_type, TypeRef::Hole { span } if span == name_span) {
+                            walk_type(return_type, visit);
+                        }
                         for constraint in constraints {
                             for argument in &constraint.arguments {
                                 walk_constructor_position(argument, visit);
