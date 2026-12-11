@@ -189,3 +189,32 @@ fn refining_inference_holes_preserves_concrete_element_requirements() {
             .all(|diagnostic| diagnostic.code != "SES-P0001"));
     }
 }
+
+#[test]
+fn nested_calls_to_a_service_effect_parameter_check_in_polynomial_time() {
+    let depth = 16;
+    let calls = format!(
+        "{}effects.succeed 1{}",
+        "wrap (".repeat(depth),
+        ")".repeat(depth)
+    );
+    let source = format!(
+        r#"
+import * as effects from "std/effect"
+fn wrap action: Effect<{{ console: String }}, Never, Int> -> Effect<{{ console: String }}, Never, Int> = action
+fn deep -> Effect<{{ console: String }}, Never, Int> = {calls}
+"#
+    );
+    let started = std::time::Instant::now();
+    let analysis = analyze_module(CompileInput::new("deep.ssrg", "fixture/deep", &source));
+    assert!(
+        analysis.diagnostics.diagnostics.is_empty(),
+        "{:?}",
+        analysis.diagnostics
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "checking {depth} nested calls took {:?}",
+        started.elapsed()
+    );
+}
