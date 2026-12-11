@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.160] - 2026-12-11
+
+### Fixed
+
+- An inherent `impl` whose target leaves out type arguments, as in `impl Box` for `struct Box<A>`, now fails with `SES-T0601` at the target, on TS and native (#1684). It used to compile, or failed later at a method's `self` with `SES-T0503`. `impl<A> Box<A>` and an instance head such as `instance Functor<Box>` are accepted as before.
+- A struct field whose type leaves out type arguments, as in `struct Box { items: Array }`, now reports only `SES-T0601` (#1684). A value given to that field, as in `Box { items: [1] }`, no longer adds `SES-T0101`. A field with every type argument still reports a value of another type.
+
 ## [0.62.159] - 2026-12-11
 
 ### Fixed
