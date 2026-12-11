@@ -653,7 +653,7 @@ impl TypeScriptTypeContext {
     /// is spelled like the unfixed parameter.
     fn names_no_type(&self, name: &str, type_constructor_parameters: &[String]) -> bool {
         self.erases_unbound_names
-            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && seseragi_syntax::is_identifier_spelling(name)
             && !self.value_parameters.contains(name)
             && !self.constructors.contains(name)
             && !self.constructor_kinds.contains_key(name)
@@ -1518,13 +1518,16 @@ mod tests {
         let lowered = |ty: &CoreType, context| {
             type_ref_from_core_type(ty, context).expect("valid test lowering input")
         };
-        // The `A` of `wrap Nothing` names nothing at the call site.
-        assert_eq!(
-            lowered(&maybe(named("A")), &call),
-            TypeScriptType::Maybe {
-                element: Box::new(TypeScriptType::Unknown),
-            }
-        );
+        // The `A` of `wrap Nothing` names nothing at the call site, nor
+        // does a name with a combining mark that the lexer accepts.
+        for name in ["A", "A\u{35C}"] {
+            assert_eq!(
+                lowered(&maybe(named(name)), &call),
+                TypeScriptType::Maybe {
+                    element: Box::new(TypeScriptType::Unknown),
+                }
+            );
+        }
         // Outside a generic call the name is written as it is.
         assert_eq!(lowered(&maybe(named("A")), &context), reference("A"));
         // A type parameter in scope or a type of the module keeps its name.

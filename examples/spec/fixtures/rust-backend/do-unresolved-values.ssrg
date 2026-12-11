@@ -99,6 +99,12 @@ fn moduleType -> Maybe<T> = wrap (Just Second)
 
 fn scoped<T> x: T -> Maybe<T> = wrap (Just x)
 
+// The parameter of `Phantom` ends with a combining mark (U+035C).
+type Phantom<A͜> =
+  | Phantom
+
+fn phantomValue<T> x: Phantom<T> -> Int = 1
+
 fn maybeTNone -> MaybeT<Array, Int> = do {
   a <- maybeT.lift [1, 2]
   _ <- maybeT.fromMaybe Nothing
@@ -160,6 +166,7 @@ pub effect fn main = do {
   println $ show (genericCall ())
   println $ show (moduleType () |> map label)
   println $ show (scoped 3)
+  println $ show (phantomValue Phantom)
   println $ show (maybeT.run (maybeTNone ()))
   println $ show (maybeT.run (maybeTNamed ()))
   println $ show (maybeT.run (maybeTScoped 4))
