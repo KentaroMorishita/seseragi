@@ -334,7 +334,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:01bfc385bcf4815c",
+      "interfaceFingerprint": "fnv1a64:83a7c25b09b5db67",
       "implementation": "lowering-runtime",
       "route": "canonical-web-project"
     },

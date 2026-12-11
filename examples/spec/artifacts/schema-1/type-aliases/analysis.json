@@ -854,6 +854,45 @@
     },
     {
       "id": 45,
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "namespace": "type",
+      "kind": "type",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Chooses where an anchor opens its link."
+    },
+    {
+      "id": 46,
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in the current browsing context."
+    },
+    {
+      "id": 47,
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in a new browsing context and adds noopener to rel."
+    },
+    {
+      "id": 48,
       "identity": "std/web/html::HtmlBuildError",
       "name": "HtmlBuildError",
       "module": "std/web/html",
@@ -866,7 +905,7 @@
       "description": "Describes a rejected custom HTML value or unsafe Web URL."
     },
     {
-      "id": 46,
+      "id": 49,
       "identity": "std/web/html::InvalidTagName",
       "name": "InvalidTagName",
       "module": "std/web/html",
@@ -896,7 +935,7 @@
       "description": "Reports a rejected custom-element name."
     },
     {
-      "id": 47,
+      "id": 50,
       "identity": "std/web/html::InvalidAttributeName",
       "name": "InvalidAttributeName",
       "module": "std/web/html",
@@ -926,7 +965,7 @@
       "description": "Reports an invalid custom attribute spelling."
     },
     {
-      "id": 48,
+      "id": 51,
       "identity": "std/web/html::ReservedAttributeName",
       "name": "ReservedAttributeName",
       "module": "std/web/html",
@@ -956,7 +995,7 @@
       "description": "Reports a custom attribute that collides with typed or runtime-owned props."
     },
     {
-      "id": 49,
+      "id": 52,
       "identity": "std/web/html::UnsafeWebUrlScheme",
       "name": "UnsafeWebUrlScheme",
       "module": "std/web/html",
@@ -986,7 +1025,7 @@
       "description": "Reports a URL rejected for its scheme, credentials, or control characters."
     },
     {
-      "id": 50,
+      "id": 53,
       "identity": "std/signal::*",
       "name": "signals",
       "module": "std/signal",
@@ -998,7 +1037,7 @@
       }
     },
     {
-      "id": 51,
+      "id": 54,
       "identity": "std/signal::Signal::T0",
       "name": "T0",
       "module": "std/signal",
@@ -1010,7 +1049,7 @@
       }
     },
     {
-      "id": 52,
+      "id": 55,
       "identity": "std/signal::Signal",
       "name": "Signal",
       "module": "std/signal",
@@ -1022,7 +1061,7 @@
       }
     },
     {
-      "id": 53,
+      "id": 56,
       "identity": "std/signal::MutableSignal::T0",
       "name": "T0",
       "module": "std/signal",
@@ -1034,7 +1073,7 @@
       }
     },
     {
-      "id": 54,
+      "id": 57,
       "identity": "std/signal::MutableSignal",
       "name": "MutableSignal",
       "module": "std/signal",
@@ -1046,7 +1085,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 58,
       "identity": "std/signal::SignalChange",
       "name": "SignalChange",
       "module": "std/signal",
@@ -1058,7 +1097,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 59,
       "identity": "std/signal::Subscription",
       "name": "Subscription",
       "module": "std/signal",
@@ -1070,7 +1109,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 60,
       "identity": "std/prelude::Int",
       "name": "Int",
       "module": "std/prelude",
@@ -1082,8 +1121,8 @@
       }
     },
     {
-      "id": 58,
-      "identity": "artifact/type-aliases::local(58)",
+      "id": 61,
+      "identity": "artifact/type-aliases::local(61)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1094,7 +1133,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 62,
       "identity": "std/prelude::Console",
       "name": "Console",
       "module": "std/prelude",
@@ -1106,8 +1145,8 @@
       }
     },
     {
-      "id": 60,
-      "identity": "artifact/type-aliases::local(60)",
+      "id": 63,
+      "identity": "artifact/type-aliases::local(63)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1118,8 +1157,8 @@
       }
     },
     {
-      "id": 61,
-      "identity": "artifact/type-aliases::local(61)",
+      "id": 64,
+      "identity": "artifact/type-aliases::local(64)",
       "name": "B",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1130,8 +1169,8 @@
       }
     },
     {
-      "id": 62,
-      "identity": "artifact/type-aliases::local(62)",
+      "id": 65,
+      "identity": "artifact/type-aliases::local(65)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1142,7 +1181,7 @@
       }
     },
     {
-      "id": 63,
+      "id": 66,
       "identity": "std/prelude::Effect",
       "name": "Effect",
       "module": "std/prelude",
@@ -1154,7 +1193,7 @@
       }
     },
     {
-      "id": 64,
+      "id": 67,
       "identity": "std/prelude::Either",
       "name": "Either",
       "module": "std/prelude",
@@ -1167,7 +1206,7 @@
       "description": "Represents either a typed failure or a success value."
     },
     {
-      "id": 65,
+      "id": 68,
       "identity": "std/prelude::Either::E",
       "name": "E",
       "module": "std/prelude",
@@ -1179,7 +1218,7 @@
       }
     },
     {
-      "id": 66,
+      "id": 69,
       "identity": "std/prelude::Either::A",
       "name": "A",
       "module": "std/prelude",
@@ -1191,7 +1230,7 @@
       }
     },
     {
-      "id": 67,
+      "id": 70,
       "identity": "std/prelude::Left",
       "name": "Left",
       "module": "std/prelude",
@@ -1204,7 +1243,7 @@
       "description": "Constructs the failure side of Either."
     },
     {
-      "id": 68,
+      "id": 71,
       "identity": "std/prelude::Right",
       "name": "Right",
       "module": "std/prelude",
@@ -1217,8 +1256,8 @@
       "description": "Constructs the success side of Either."
     },
     {
-      "id": 69,
-      "identity": "artifact/type-aliases::local(69)",
+      "id": 72,
+      "identity": "artifact/type-aliases::local(72)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1229,8 +1268,8 @@
       }
     },
     {
-      "id": 70,
-      "identity": "artifact/type-aliases::local(70)",
+      "id": 73,
+      "identity": "artifact/type-aliases::local(73)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1241,8 +1280,8 @@
       }
     },
     {
-      "id": 71,
-      "identity": "artifact/type-aliases::local(71)",
+      "id": 74,
+      "identity": "artifact/type-aliases::local(74)",
       "name": "value",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1254,8 +1293,8 @@
       "typeName": "Int"
     },
     {
-      "id": 72,
-      "identity": "artifact/type-aliases::local(72)",
+      "id": 75,
+      "identity": "artifact/type-aliases::local(75)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1266,8 +1305,8 @@
       }
     },
     {
-      "id": 73,
-      "identity": "artifact/type-aliases::local(73)",
+      "id": 76,
+      "identity": "artifact/type-aliases::local(76)",
       "name": "value",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1279,8 +1318,8 @@
       "typeName": "A"
     },
     {
-      "id": 74,
-      "identity": "artifact/type-aliases::local(74)",
+      "id": 77,
+      "identity": "artifact/type-aliases::local(77)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1291,8 +1330,8 @@
       }
     },
     {
-      "id": 75,
-      "identity": "artifact/type-aliases::local(75)",
+      "id": 78,
+      "identity": "artifact/type-aliases::local(78)",
       "name": "B",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1303,8 +1342,8 @@
       }
     },
     {
-      "id": 76,
-      "identity": "artifact/type-aliases::local(76)",
+      "id": 79,
+      "identity": "artifact/type-aliases::local(79)",
       "name": "transform",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1316,8 +1355,8 @@
       "typeName": "A -> B"
     },
     {
-      "id": 77,
-      "identity": "artifact/type-aliases::local(77)",
+      "id": 80,
+      "identity": "artifact/type-aliases::local(80)",
       "name": "value",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1329,8 +1368,8 @@
       "typeName": "A"
     },
     {
-      "id": 78,
-      "identity": "artifact/type-aliases::local(78)",
+      "id": 81,
+      "identity": "artifact/type-aliases::local(81)",
       "name": "A",
       "module": "artifact/type-aliases",
       "namespace": "type",
@@ -1341,8 +1380,8 @@
       }
     },
     {
-      "id": 79,
-      "identity": "artifact/type-aliases::local(79)",
+      "id": 82,
+      "identity": "artifact/type-aliases::local(82)",
       "name": "operation",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1354,8 +1393,8 @@
       "typeName": "Effect<{ console: Console }, AppError, A>"
     },
     {
-      "id": 80,
-      "identity": "artifact/type-aliases::local(80)",
+      "id": 83,
+      "identity": "artifact/type-aliases::local(83)",
       "name": "value",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1367,8 +1406,8 @@
       "typeName": "AppError"
     },
     {
-      "id": 81,
-      "identity": "artifact/type-aliases::local(81)",
+      "id": 84,
+      "identity": "artifact/type-aliases::local(84)",
       "name": "value",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1380,8 +1419,8 @@
       "typeName": "Either<AppError, Int>"
     },
     {
-      "id": 82,
-      "identity": "artifact/type-aliases::local(82)",
+      "id": 85,
+      "identity": "artifact/type-aliases::local(85)",
       "name": "state",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1393,7 +1432,7 @@
       "typeName": "MutableSignal<Int>"
     },
     {
-      "id": 83,
+      "id": 86,
       "identity": "std/prelude::Task",
       "name": "Task",
       "module": "std/prelude",
@@ -1406,7 +1445,7 @@
       "description": "Transparent alias for an Effect with no environment and no recoverable failure."
     },
     {
-      "id": 84,
+      "id": 87,
       "identity": "std/prelude::Unit",
       "name": "Unit",
       "module": "std/prelude",
@@ -1418,7 +1457,7 @@
       }
     },
     {
-      "id": 85,
+      "id": 88,
       "identity": "std/signal::update",
       "name": "update",
       "module": "std/signal",
@@ -1453,8 +1492,8 @@
       }
     },
     {
-      "id": 86,
-      "identity": "artifact/type-aliases::local(86)",
+      "id": 89,
+      "identity": "artifact/type-aliases::local(89)",
       "name": "value",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1466,7 +1505,7 @@
       "typeName": "Int"
     },
     {
-      "id": 87,
+      "id": 90,
       "identity": "std/prelude::+",
       "name": "+",
       "module": "std/prelude",
@@ -1478,8 +1517,8 @@
       }
     },
     {
-      "id": 88,
-      "identity": "artifact/type-aliases::local(88)",
+      "id": 91,
+      "identity": "artifact/type-aliases::local(91)",
       "name": "state",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1491,8 +1530,8 @@
       "typeName": "MutableSignal<Int>"
     },
     {
-      "id": 89,
-      "identity": "artifact/type-aliases::local(89)",
+      "id": 92,
+      "identity": "artifact/type-aliases::local(92)",
       "name": "current",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1504,7 +1543,7 @@
       "typeName": "Int"
     },
     {
-      "id": 90,
+      "id": 93,
       "identity": "std/web/html::button",
       "name": "button",
       "module": "std/web/html",
@@ -1538,8 +1577,8 @@
       }
     },
     {
-      "id": 91,
-      "identity": "artifact/type-aliases::local(91)",
+      "id": 94,
+      "identity": "artifact/type-aliases::local(94)",
       "name": "state",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1551,7 +1590,7 @@
       "typeName": "MutableSignal<Int>"
     },
     {
-      "id": 92,
+      "id": 95,
       "identity": "std/signal::map",
       "name": "map",
       "module": "std/signal",
@@ -1588,7 +1627,7 @@
       "description": "Derives a Signal by transforming each current value."
     },
     {
-      "id": 93,
+      "id": 96,
       "identity": "std/prelude::succeed",
       "name": "succeed",
       "module": "std/prelude",
@@ -1600,7 +1639,7 @@
       }
     },
     {
-      "id": 94,
+      "id": 97,
       "identity": "std/prelude::ConsoleError",
       "name": "ConsoleError",
       "module": "std/prelude",
@@ -1612,7 +1651,7 @@
       }
     },
     {
-      "id": 95,
+      "id": 98,
       "identity": "std/signal::make",
       "name": "make",
       "module": "std/signal",
@@ -1644,8 +1683,8 @@
       "description": "Creates a mutable Signal inside Effect."
     },
     {
-      "id": 96,
-      "identity": "artifact/type-aliases::local(96)",
+      "id": 99,
+      "identity": "artifact/type-aliases::local(99)",
       "name": "state",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1657,8 +1696,8 @@
       "typeName": "MutableSignal<Int>"
     },
     {
-      "id": 97,
-      "identity": "artifact/type-aliases::local(97)",
+      "id": 100,
+      "identity": "artifact/type-aliases::local(100)",
       "name": "rendered",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1670,8 +1709,8 @@
       "typeName": "Signal<html.Html<Effect<{}, Never, Unit>>>"
     },
     {
-      "id": 98,
-      "identity": "artifact/type-aliases::local(98)",
+      "id": 101,
+      "identity": "artifact/type-aliases::local(101)",
       "name": "current",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1683,8 +1722,8 @@
       "typeName": "Int"
     },
     {
-      "id": 99,
-      "identity": "artifact/type-aliases::local(99)",
+      "id": 102,
+      "identity": "artifact/type-aliases::local(102)",
       "name": "values",
       "module": "artifact/type-aliases",
       "namespace": "value",
@@ -1696,7 +1735,7 @@
       "typeName": "{ left: Int, right: Int }"
     },
     {
-      "id": 100,
+      "id": 103,
       "identity": "std/prelude::println",
       "name": "println",
       "module": "std/prelude",
@@ -1893,238 +1932,238 @@
         "start": 49,
         "end": 56
       },
-      "symbol": 50
+      "symbol": 53
     },
     {
       "range": {
         "start": 146,
         "end": 183
       },
-      "symbol": 58
-    },
-    {
-      "range": {
-        "start": 220,
-        "end": 247
-      },
-      "symbol": 60
-    },
-    {
-      "range": {
-        "start": 220,
-        "end": 247
-      },
       "symbol": 61
+    },
+    {
+      "range": {
+        "start": 220,
+        "end": 247
+      },
+      "symbol": 63
+    },
+    {
+      "range": {
+        "start": 220,
+        "end": 247
+      },
+      "symbol": 64
     },
     {
       "range": {
         "start": 280,
         "end": 322
       },
-      "symbol": 62
+      "symbol": 65
     },
     {
       "range": {
         "start": 388,
         "end": 420
       },
-      "symbol": 69
+      "symbol": 72
     },
     {
       "range": {
         "start": 421,
         "end": 446
       },
-      "symbol": 70
+      "symbol": 73
     },
     {
       "range": {
         "start": 458,
         "end": 463
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 488,
         "end": 552
       },
-      "symbol": 72
+      "symbol": 75
     },
     {
       "range": {
         "start": 499,
         "end": 504
       },
-      "symbol": 73
+      "symbol": 76
     },
     {
       "range": {
         "start": 554,
         "end": 629
       },
-      "symbol": 74
+      "symbol": 77
     },
     {
       "range": {
         "start": 554,
         "end": 629
       },
-      "symbol": 75
+      "symbol": 78
     },
     {
       "range": {
         "start": 569,
         "end": 578
       },
-      "symbol": 76
+      "symbol": 79
     },
     {
       "range": {
         "start": 596,
         "end": 601
       },
-      "symbol": 77
+      "symbol": 80
     },
     {
       "range": {
         "start": 631,
         "end": 715
       },
-      "symbol": 78
+      "symbol": 81
     },
     {
       "range": {
         "start": 641,
         "end": 650
       },
-      "symbol": 79
+      "symbol": 82
     },
     {
       "range": {
         "start": 728,
         "end": 733
       },
-      "symbol": 80
+      "symbol": 83
     },
     {
       "range": {
         "start": 774,
         "end": 779
       },
-      "symbol": 81
+      "symbol": 84
     },
     {
       "range": {
         "start": 838,
         "end": 843
       },
-      "symbol": 82
+      "symbol": 85
     },
     {
       "range": {
         "start": 890,
         "end": 895
       },
-      "symbol": 86
+      "symbol": 89
     },
     {
       "range": {
         "start": 930,
         "end": 935
       },
-      "symbol": 88
+      "symbol": 91
     },
     {
       "range": {
         "start": 952,
         "end": 959
       },
-      "symbol": 89
+      "symbol": 92
     },
     {
       "range": {
         "start": 1083,
         "end": 1088
       },
-      "symbol": 91
+      "symbol": 94
     },
     {
       "range": {
         "start": 1271,
         "end": 1276
       },
-      "symbol": 96
+      "symbol": 99
     },
     {
       "range": {
         "start": 1324,
         "end": 1332
       },
-      "symbol": 97
+      "symbol": 100
     },
     {
       "range": {
         "start": 1353,
         "end": 1360
       },
-      "symbol": 98
+      "symbol": 101
     },
     {
       "range": {
         "start": 1379,
         "end": 1385
       },
-      "symbol": 99
+      "symbol": 102
     },
     {
       "range": {
         "start": 142,
         "end": 145
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
         "start": 170,
         "end": 171
       },
-      "symbol": 58
+      "symbol": 61
     },
     {
       "range": {
         "start": 180,
         "end": 181
       },
-      "symbol": 58
+      "symbol": 61
     },
     {
       "range": {
         "start": 210,
         "end": 217
       },
-      "symbol": 59
+      "symbol": 62
     },
     {
       "range": {
         "start": 241,
         "end": 242
       },
-      "symbol": 60
+      "symbol": 63
     },
     {
       "range": {
         "start": 246,
         "end": 247
       },
-      "symbol": 61
+      "symbol": 64
     },
     {
       "range": {
         "start": 295,
         "end": 322
       },
-      "symbol": 63
+      "symbol": 66
     },
     {
       "range": {
@@ -2145,7 +2184,7 @@
         "start": 320,
         "end": 321
       },
-      "symbol": 62
+      "symbol": 65
     },
     {
       "range": {
@@ -2159,7 +2198,7 @@
         "start": 366,
         "end": 387
       },
-      "symbol": 64
+      "symbol": 67
     },
     {
       "range": {
@@ -2173,35 +2212,35 @@
         "start": 383,
         "end": 386
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
         "start": 404,
         "end": 420
       },
-      "symbol": 54
+      "symbol": 57
     },
     {
       "range": {
         "start": 418,
         "end": 419
       },
-      "symbol": 69
+      "symbol": 72
     },
     {
       "range": {
         "start": 437,
         "end": 446
       },
-      "symbol": 52
+      "symbol": 55
     },
     {
       "range": {
         "start": 444,
         "end": 445
       },
-      "symbol": 70
+      "symbol": 73
     },
     {
       "range": {
@@ -2215,21 +2254,21 @@
         "start": 475,
         "end": 478
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
         "start": 481,
         "end": 486
       },
-      "symbol": 71
+      "symbol": 74
     },
     {
       "range": {
         "start": 506,
         "end": 507
       },
-      "symbol": 72
+      "symbol": 75
     },
     {
       "range": {
@@ -2243,21 +2282,21 @@
         "start": 516,
         "end": 517
       },
-      "symbol": 72
+      "symbol": 75
     },
     {
       "range": {
         "start": 531,
         "end": 536
       },
-      "symbol": 73
+      "symbol": 76
     },
     {
       "range": {
         "start": 545,
         "end": 550
       },
-      "symbol": 73
+      "symbol": 76
     },
     {
       "range": {
@@ -2271,42 +2310,42 @@
         "start": 587,
         "end": 588
       },
-      "symbol": 74
+      "symbol": 77
     },
     {
       "range": {
         "start": 590,
         "end": 591
       },
-      "symbol": 75
+      "symbol": 78
     },
     {
       "range": {
         "start": 603,
         "end": 604
       },
-      "symbol": 74
+      "symbol": 77
     },
     {
       "range": {
         "start": 608,
         "end": 609
       },
-      "symbol": 75
+      "symbol": 78
     },
     {
       "range": {
         "start": 614,
         "end": 623
       },
-      "symbol": 76
+      "symbol": 79
     },
     {
       "range": {
         "start": 624,
         "end": 629
       },
-      "symbol": 77
+      "symbol": 80
     },
     {
       "range": {
@@ -2320,21 +2359,21 @@
         "start": 656,
         "end": 657
       },
-      "symbol": 78
+      "symbol": 81
     },
     {
       "range": {
         "start": 662,
         "end": 703
       },
-      "symbol": 63
+      "symbol": 66
     },
     {
       "range": {
         "start": 680,
         "end": 687
       },
-      "symbol": 59
+      "symbol": 62
     },
     {
       "range": {
@@ -2348,14 +2387,14 @@
         "start": 701,
         "end": 702
       },
-      "symbol": 78
+      "symbol": 81
     },
     {
       "range": {
         "start": 706,
         "end": 715
       },
-      "symbol": 79
+      "symbol": 82
     },
     {
       "range": {
@@ -2376,7 +2415,7 @@
         "start": 757,
         "end": 762
       },
-      "symbol": 80
+      "symbol": 83
     },
     {
       "range": {
@@ -2390,7 +2429,7 @@
         "start": 794,
         "end": 815
       },
-      "symbol": 64
+      "symbol": 67
     },
     {
       "range": {
@@ -2404,14 +2443,14 @@
         "start": 811,
         "end": 814
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
         "start": 818,
         "end": 823
       },
-      "symbol": 81
+      "symbol": 84
     },
     {
       "range": {
@@ -2425,56 +2464,56 @@
         "start": 850,
         "end": 853
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
         "start": 858,
         "end": 868
       },
-      "symbol": 83
+      "symbol": 86
     },
     {
       "range": {
         "start": 863,
         "end": 867
       },
-      "symbol": 84
+      "symbol": 87
     },
     {
       "range": {
         "start": 873,
         "end": 887
       },
-      "symbol": 85
+      "symbol": 88
     },
     {
       "range": {
         "start": 897,
         "end": 900
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
         "start": 904,
         "end": 909
       },
-      "symbol": 86
+      "symbol": 89
     },
     {
       "range": {
         "start": 910,
         "end": 911
       },
-      "symbol": 87
+      "symbol": 90
     },
     {
       "range": {
         "start": 915,
         "end": 920
       },
-      "symbol": 82
+      "symbol": 85
     },
     {
       "range": {
@@ -2488,14 +2527,14 @@
         "start": 942,
         "end": 945
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
         "start": 961,
         "end": 964
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
@@ -2509,21 +2548,21 @@
         "start": 980,
         "end": 990
       },
-      "symbol": 83
+      "symbol": 86
     },
     {
       "range": {
         "start": 985,
         "end": 989
       },
-      "symbol": 84
+      "symbol": 87
     },
     {
       "range": {
         "start": 996,
         "end": 1007
       },
-      "symbol": 90
+      "symbol": 93
     },
     {
       "range": {
@@ -2537,14 +2576,14 @@
         "start": 1033,
         "end": 1038
       },
-      "symbol": 88
+      "symbol": 91
     },
     {
       "range": {
         "start": 1057,
         "end": 1064
       },
-      "symbol": 89
+      "symbol": 92
     },
     {
       "range": {
@@ -2558,7 +2597,7 @@
         "start": 1095,
         "end": 1098
       },
-      "symbol": 57
+      "symbol": 60
     },
     {
       "range": {
@@ -2579,21 +2618,21 @@
         "start": 1118,
         "end": 1128
       },
-      "symbol": 83
+      "symbol": 86
     },
     {
       "range": {
         "start": 1123,
         "end": 1127
       },
-      "symbol": 84
+      "symbol": 87
     },
     {
       "range": {
         "start": 1135,
         "end": 1146
       },
-      "symbol": 92
+      "symbol": 95
     },
     {
       "range": {
@@ -2607,49 +2646,49 @@
         "start": 1153,
         "end": 1158
       },
-      "symbol": 91
+      "symbol": 94
     },
     {
       "range": {
         "start": 1160,
         "end": 1165
       },
-      "symbol": 91
+      "symbol": 94
     },
     {
       "range": {
         "start": 1187,
         "end": 1194
       },
-      "symbol": 93
+      "symbol": 96
     },
     {
       "range": {
         "start": 1231,
         "end": 1238
       },
-      "symbol": 59
+      "symbol": 62
     },
     {
       "range": {
         "start": 1221,
         "end": 1225
       },
-      "symbol": 84
+      "symbol": 87
     },
     {
       "range": {
         "start": 1245,
         "end": 1257
       },
-      "symbol": 94
+      "symbol": 97
     },
     {
       "range": {
         "start": 1280,
         "end": 1292
       },
-      "symbol": 95
+      "symbol": 98
     },
     {
       "range": {
@@ -2663,7 +2702,7 @@
         "start": 1310,
         "end": 1315
       },
-      "symbol": 96
+      "symbol": 99
     },
     {
       "range": {
@@ -2677,14 +2716,14 @@
         "start": 1343,
         "end": 1348
       },
-      "symbol": 96
+      "symbol": 99
     },
     {
       "range": {
         "start": 1365,
         "end": 1370
       },
-      "symbol": 96
+      "symbol": 99
     },
     {
       "range": {
@@ -2712,28 +2751,28 @@
         "start": 1408,
         "end": 1415
       },
-      "symbol": 98
+      "symbol": 101
     },
     {
       "range": {
         "start": 1420,
         "end": 1427
       },
-      "symbol": 100
+      "symbol": 103
     },
     {
       "range": {
         "start": 1442,
         "end": 1448
       },
-      "symbol": 99
+      "symbol": 102
     },
     {
       "range": {
         "start": 1466,
         "end": 1473
       },
-      "symbol": 98
+      "symbol": 101
     }
   ],
   "typeOccurrences": [
@@ -4672,42 +4711,46 @@
     },
     {
       "binding": 46,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 47,
-      "owner": "std/web/html::HtmlBuildError"
-    },
-    {
-      "binding": 48,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 49,
       "owner": "std/web/html::HtmlBuildError"
     },
     {
-      "binding": 67,
+      "binding": 50,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 51,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 52,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 70,
       "owner": "std/prelude::Either"
     },
     {
-      "binding": 68,
+      "binding": 71,
       "owner": "std/prelude::Either"
     },
     {
-      "binding": 80,
+      "binding": 83,
       "owner": "artifact/type-aliases::AppError"
     },
     {
-      "binding": 81,
+      "binding": 84,
       "owner": "std/prelude::Either"
     },
     {
-      "binding": 82,
-      "owner": "std/signal::MutableSignal"
-    },
-    {
-      "binding": 88,
+      "binding": 85,
       "owner": "std/signal::MutableSignal"
     },
     {
@@ -4715,11 +4758,15 @@
       "owner": "std/signal::MutableSignal"
     },
     {
-      "binding": 96,
+      "binding": 94,
       "owner": "std/signal::MutableSignal"
     },
     {
-      "binding": 97,
+      "binding": 99,
+      "owner": "std/signal::MutableSignal"
+    },
+    {
+      "binding": 100,
       "owner": "std/signal::Signal"
     }
   ],
@@ -8439,6 +8486,17 @@
       "constraints": []
     },
     {
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "opaque-type",
+      "signature": "LinkTarget",
+      "description": "Chooses where an anchor opens its link.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/web/html::MouseEvent",
       "name": "MouseEvent",
       "module": "std/web/html",
@@ -8446,6 +8504,17 @@
       "kind": "opaque-struct",
       "signature": "MouseEvent",
       "description": "Immutable mouse snapshot containing button, coordinates, and modifier keys.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in a new browsing context and adds noopener to rel.",
       "typeParameters": [],
       "constraints": []
     },
@@ -8468,6 +8537,17 @@
       "kind": "constructor",
       "signature": "ReservedAttributeName arg1: String -> HtmlBuildError",
       "description": "Reports a custom attribute that collides with typed or runtime-owned props.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in the current browsing context.",
       "typeParameters": [],
       "constraints": []
     },
@@ -8569,7 +8649,7 @@
       "module": "std/web/html",
       "category": "HTML",
       "kind": "function",
-      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: String, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
+      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: LinkTarget, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
       "description": "Creates a hyperlink with typed navigation props.",
       "typeParameters": [
         "Action",

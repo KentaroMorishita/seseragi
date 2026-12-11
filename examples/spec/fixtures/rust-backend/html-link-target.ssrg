@@ -1,0 +1,28 @@
+// `a` の `target` は LinkTarget。NewContext は target="_blank" になり、
+// rel に noopener がなければ足す。SameContext は target を出さない。
+import * as html from "std/web/html"
+
+fn link href: html.WebUrl -> target: html.LinkTarget -> rel: String -> html.Html<Unit> =
+  html.a { href, target, rel, children: "x" }
+
+fn plain href: html.WebUrl -> target: html.LinkTarget -> html.Html<Unit> =
+  html.a { href, target, children: "x" }
+
+fn describe target: html.LinkTarget -> String =
+  if target == html.NewContext then "new" else "same"
+
+pub effect fn main -> Unit with Console fails String = do {
+  href <- fromEither (html.parseWebUrl "https://example.com") |> mapError (\error: html.HtmlBuildError -> show error)
+  let pages = [
+    plain href html.NewContext,
+    link href html.NewContext "noreferrer",
+    link href html.NewContext "NoOpener external",
+    link href html.NewContext "",
+    link href html.SameContext "noreferrer",
+    plain href html.SameContext,
+    html.a { href, rel: "external", children: "x" },
+  ]
+  forEach (\page -> println (html.renderToString page) |> mapError (\error: ConsoleError -> show error)) pages
+  println `${html.NewContext} ${html.SameContext}` |> mapError (\error: ConsoleError -> show error)
+  println `${describe html.NewContext} ${describe html.SameContext}` |> mapError (\error: ConsoleError -> show error)
+}

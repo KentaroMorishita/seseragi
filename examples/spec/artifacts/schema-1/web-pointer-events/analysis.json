@@ -591,6 +591,45 @@
     },
     {
       "id": 32,
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "namespace": "type",
+      "kind": "type",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Chooses where an anchor opens its link."
+    },
+    {
+      "id": 33,
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in the current browsing context."
+    },
+    {
+      "id": 34,
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "namespace": "value",
+      "kind": "constructor",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Opens the link in a new browsing context and adds noopener to rel."
+    },
+    {
+      "id": 35,
       "identity": "std/web/html::HtmlBuildError",
       "name": "HtmlBuildError",
       "module": "std/web/html",
@@ -603,7 +642,7 @@
       "description": "Describes a rejected custom HTML value or unsafe Web URL."
     },
     {
-      "id": 33,
+      "id": 36,
       "identity": "std/web/html::InvalidTagName",
       "name": "InvalidTagName",
       "module": "std/web/html",
@@ -633,7 +672,7 @@
       "description": "Reports a rejected custom-element name."
     },
     {
-      "id": 34,
+      "id": 37,
       "identity": "std/web/html::InvalidAttributeName",
       "name": "InvalidAttributeName",
       "module": "std/web/html",
@@ -663,7 +702,7 @@
       "description": "Reports an invalid custom attribute spelling."
     },
     {
-      "id": 35,
+      "id": 38,
       "identity": "std/web/html::ReservedAttributeName",
       "name": "ReservedAttributeName",
       "module": "std/web/html",
@@ -693,7 +732,7 @@
       "description": "Reports a custom attribute that collides with typed or runtime-owned props."
     },
     {
-      "id": 36,
+      "id": 39,
       "identity": "std/web/html::UnsafeWebUrlScheme",
       "name": "UnsafeWebUrlScheme",
       "module": "std/web/html",
@@ -723,7 +762,7 @@
       "description": "Reports a URL rejected for its scheme, credentials, or control characters."
     },
     {
-      "id": 37,
+      "id": 40,
       "identity": "std/prelude::Int",
       "name": "Int",
       "module": "std/prelude",
@@ -735,7 +774,7 @@
       }
     },
     {
-      "id": 38,
+      "id": 41,
       "identity": "std/prelude::String",
       "name": "String",
       "module": "std/prelude",
@@ -747,8 +786,8 @@
       }
     },
     {
-      "id": 39,
-      "identity": "artifact/web-pointer-events::local(39)",
+      "id": 42,
+      "identity": "artifact/web-pointer-events::local(42)",
       "name": "event",
       "module": "artifact/web-pointer-events",
       "namespace": "value",
@@ -760,8 +799,8 @@
       "typeName": "html.MouseEvent"
     },
     {
-      "id": 40,
-      "identity": "artifact/web-pointer-events::local(40)",
+      "id": 43,
+      "identity": "artifact/web-pointer-events::local(43)",
       "name": "event",
       "module": "artifact/web-pointer-events",
       "namespace": "value",
@@ -773,8 +812,8 @@
       "typeName": "html.PointerEvent"
     },
     {
-      "id": 41,
-      "identity": "artifact/web-pointer-events::local(41)",
+      "id": 44,
+      "identity": "artifact/web-pointer-events::local(44)",
       "name": "event",
       "module": "artifact/web-pointer-events",
       "namespace": "value",
@@ -786,7 +825,7 @@
       "typeName": "html.ScrollEvent"
     },
     {
-      "id": 42,
+      "id": 45,
       "identity": "std/web/html::div",
       "name": "div",
       "module": "std/web/html",
@@ -896,35 +935,35 @@
         "start": 136,
         "end": 141
       },
-      "symbol": 39
+      "symbol": 42
     },
     {
       "range": {
         "start": 264,
         "end": 269
       },
-      "symbol": 40
+      "symbol": 43
     },
     {
       "range": {
         "start": 399,
         "end": 404
       },
-      "symbol": 41
+      "symbol": 44
     },
     {
       "range": {
         "start": 80,
         "end": 83
       },
-      "symbol": 37
+      "symbol": 40
     },
     {
       "range": {
         "start": 100,
         "end": 106
       },
-      "symbol": 38
+      "symbol": 41
     },
     {
       "range": {
@@ -966,7 +1005,7 @@
         "start": 232,
         "end": 237
       },
-      "symbol": 39
+      "symbol": 42
     },
     {
       "range": {
@@ -1008,7 +1047,7 @@
         "start": 363,
         "end": 368
       },
-      "symbol": 40
+      "symbol": 43
     },
     {
       "range": {
@@ -1064,7 +1103,7 @@
         "start": 537,
         "end": 545
       },
-      "symbol": 42
+      "symbol": 45
     },
     {
       "range": {
@@ -2214,30 +2253,38 @@
     },
     {
       "binding": 33,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 34,
-      "owner": "std/web/html::HtmlBuildError"
-    },
-    {
-      "binding": 35,
-      "owner": "std/web/html::HtmlBuildError"
+      "owner": "std/web/html::LinkTarget"
     },
     {
       "binding": 36,
       "owner": "std/web/html::HtmlBuildError"
     },
     {
+      "binding": 37,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 38,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
       "binding": 39,
+      "owner": "std/web/html::HtmlBuildError"
+    },
+    {
+      "binding": 42,
       "owner": "std/web/html::MouseEvent"
     },
     {
-      "binding": 40,
+      "binding": 43,
       "owner": "std/web/html::PointerEvent"
     },
     {
-      "binding": 41,
+      "binding": 44,
       "owner": "std/web/html::ScrollEvent"
     }
   ],
@@ -5957,6 +6004,17 @@
       "constraints": []
     },
     {
+      "identity": "std/web/html::LinkTarget",
+      "name": "LinkTarget",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "opaque-type",
+      "signature": "LinkTarget",
+      "description": "Chooses where an anchor opens its link.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
       "identity": "std/web/html::MouseEvent",
       "name": "MouseEvent",
       "module": "std/web/html",
@@ -5964,6 +6022,17 @@
       "kind": "opaque-struct",
       "signature": "MouseEvent",
       "description": "Immutable mouse snapshot containing button, coordinates, and modifier keys.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::NewContext",
+      "name": "NewContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in a new browsing context and adds noopener to rel.",
       "typeParameters": [],
       "constraints": []
     },
@@ -5986,6 +6055,17 @@
       "kind": "constructor",
       "signature": "ReservedAttributeName arg1: String -> HtmlBuildError",
       "description": "Reports a custom attribute that collides with typed or runtime-owned props.",
+      "typeParameters": [],
+      "constraints": []
+    },
+    {
+      "identity": "std/web/html::SameContext",
+      "name": "SameContext",
+      "module": "std/web/html",
+      "category": "HTML",
+      "kind": "constructor",
+      "signature": "LinkTarget",
+      "description": "Opens the link in the current browsing context.",
       "typeParameters": [],
       "constraints": []
     },
@@ -6087,7 +6167,7 @@
       "module": "std/web/html",
       "category": "HTML",
       "kind": "function",
-      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: String, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
+      "signature": "a<Action, C> arg1: { elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), href: WebUrl, target?: LinkTarget, rel?: String, download?: Bool, children: C } -> Html<Action> where IntoChildren<C, Action>",
       "description": "Creates a hyperlink with typed navigation props.",
       "typeParameters": [
         "Action",

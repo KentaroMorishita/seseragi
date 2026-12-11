@@ -85,7 +85,7 @@ describe("Tour Web UI curriculum", () => {
     const media = lessonById("web-link-image").source
     expect(media).toContain("html.img")
     expect(media).toContain("html.a")
-    expect(media).toContain('target: "_blank"')
+    expect(media).toContain("target: html.NewContext")
     expect(media).toContain('rel: "noopener"')
 
     const accessible = lessonById("web-accessibility-label").source

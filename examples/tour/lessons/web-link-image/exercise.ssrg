@@ -15,7 +15,7 @@ pub effect fn main = do {
       html.img { src: imageUrl, alt: "明るい共同作業スペース", width: 960, height: 480 },
       html.a {
         href: linkUrl,
-        target: "_blank",
+        target: html.NewContext,
         rel: "noopener",
         children: "Open Seseragi"
       },

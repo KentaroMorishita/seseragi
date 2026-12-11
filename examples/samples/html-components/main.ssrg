@@ -209,7 +209,7 @@ fn page repositoryUrl: html.WebUrl -> html.Html<Unit> = {
     intro (),
     html.a {
       href: repositoryUrl,
-      target: "_blank",
+      target: html.NewContext,
       rel: "noopener",
       style: linkStyle,
       children: "Seseragi のリポジトリ"
