@@ -1,0 +1,60 @@
+// Path and Instant have Eq (10.10, 10.14), so the filesystem structs and the
+// child process errors that hold them derive Eq as the library surface says.
+// A Path compares its text without normalizing it; an Instant compares its
+// nanoseconds, whatever offset it was written with.
+import * as fs from "std/fs"
+import * as path from "std/path"
+import * as time from "std/time"
+import * as process from "std/process"
+import * as child from "std/child-process"
+import * as text from "std/text"
+import { DirectoryEntry, FileMetadata, FileSystemError } from "std/fs"
+
+fn same<A> label: String -> value: A -> copy: A -> other: A -> String where Eq<A> =
+  `${label}: ${show (value == copy)} ${show (value == other)} ${show (value != other)}`
+
+fn at text: String -> path.Path = match path.parse text {
+  Right value -> value
+  Left _ -> path.current ()
+}
+
+fn instant text: String -> Maybe<time.Instant> = match time.parseOffsetDateTime text {
+  Right value -> Just (time.offsetInstant value)
+  Left _ -> Nothing
+}
+
+fn failure operation: fs.FileSystemOperation -> target: path.Path -> other: Maybe<path.Path> -> fs.FileSystemError =
+  FileSystemError { operation: operation, path: target, otherPath: other, kind: fs.FileNotFound }
+
+fn metadata size: Int -> modified: Maybe<time.Instant> -> fs.FileMetadata =
+  FileMetadata { fileType: fs.RegularFile, sizeBytes: size, modified: modified, created: Nothing }
+
+fn invalid offset: Int -> extra: Int -> fs.FileTextError =
+  fs.FileUtf8Failure (widerUtf8 { offset: offset, extra: extra })
+
+fn widerUtf8 position: { offset: Int } -> text.Utf8DecodeError =
+  text.InvalidUtf8 position
+
+fn entry name: String -> target: path.Path -> fs.DirectoryEntry =
+  DirectoryEntry { name: name, path: target, fileType: Just fs.RegularFile }
+
+pub effect fn main = do {
+  println (same "Path" (at "a/b") (at "a/b") (at "a/./b"))
+  println (same "Path root" (at "/") (at "/") (at "C:/"))
+  println (same "Path normalized" (path.normalize (at "a/./b")) (at "a/b") (at "a"))
+  println (same "Instant" (instant "2026-01-01T00:00:00Z") (instant "2026-01-01T09:00:00+09:00") (instant "2026-01-01T00:00:00.000000001Z"))
+  println (same "Instant before epoch" (instant "1969-12-31T23:59:59Z") (instant "1969-12-31T23:59:59Z") (instant "1970-01-01T00:00:00Z"))
+  println (same "FileSystemError path" (failure fs.ReadFile (at "a") Nothing) (failure fs.ReadFile (at "a") Nothing) (failure fs.ReadFile (at "b") Nothing))
+  println (same "FileSystemError otherPath" (failure fs.MovePath (at "a") (Just (at "b"))) (failure fs.MovePath (at "a") (Just (at "b"))) (failure fs.MovePath (at "a") (Just (at "c"))))
+  println (same "FileSystemError operation" (failure fs.ReadFile (at "a") Nothing) (failure fs.ReadFile (at "a") Nothing) (failure fs.WriteFile (at "a") Nothing))
+  println (same "FileMetadata" (metadata 3 (instant "2026-01-01T00:00:00Z")) (metadata 3 (instant "2026-01-01T00:00:00Z")) (metadata 3 (instant "2026-01-02T00:00:00Z")))
+  println (same "FileMetadata size" (metadata 3 Nothing) (metadata 3 Nothing) (metadata 4 Nothing))
+  println (same "DirectoryEntry" (entry "a" (at "d/a")) (entry "a" (at "d/a")) (entry "a" (at "e/a")))
+  println (same "FileTextError access" (fs.FileAccessFailure (failure fs.ReadFile (at "a") Nothing)) (fs.FileAccessFailure (failure fs.ReadFile (at "a") Nothing)) (fs.FileAccessFailure (failure fs.ReadFile (at "b") Nothing)))
+  println (same "FileTextError utf8" (invalid 1 7) (invalid 1 8) (invalid 2 7))
+  println (same "Executable" (child.ExecutablePath (at "bin/tool")) (child.ExecutablePath (at "bin/tool")) (child.SearchPath "bin/tool"))
+  println (same "ChildProcessError spawn" (child.ChildSpawnFailed { executable: child.ExecutablePath (at "bin/tool"), detail: "x" }) (child.ChildSpawnFailed { executable: child.ExecutablePath (at "bin/tool"), detail: "x" }) (child.ChildSpawnFailed { executable: child.ExecutablePath (at "bin/other"), detail: "x" }))
+  println (same "ChildProcessError limit" (child.ChildOutputLimitExceeded { channel: child.ChildStdout, limitBytes: 8 }) (child.ChildOutputLimitExceeded { channel: child.ChildStdout, limitBytes: 8 }) (child.ChildOutputLimitExceeded { channel: child.ChildStderr, limitBytes: 8 }))
+  println (same "ChildProcessError signal" (child.UnsupportedChildSignal process.Hangup) (child.UnsupportedChildSignal process.Hangup) (child.UnsupportedChildSignal process.Quit))
+  println (same "ChildProcessError unit" child.ChildInputAfterClose child.ChildInputAfterClose (child.ChildWaitFailed "x"))
+}

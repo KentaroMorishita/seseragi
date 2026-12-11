@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.156] - 2026-12-11
+## [0.62.158] - 2026-12-11
 
 ### Fixed
 
@@ -11,6 +11,13 @@
   - `pure` in the callback of `forEach` or `forEachUntil`, as in `forEach (\n -> do { println (show n); pure () }) xs`, is the Effect that succeeds with its value. It used to fail with `no Applicative instance`.
   - `provide` accepts a record with more services than the Effect needs (spec 5.5) also when the Effect is a call written in place whose lambda states the record it needs, as in `provide { console: "fake", other: 1 } (service (\env: { console: String } -> env.console))`. The wider record used to reach the lambda's parameter and fail.
   - `succeed` and `fail` imported from `std/effect` have the spec 9.8 types `succeed<R, E, A>: A -> Effect<R, E, A>` and `fail<R, E, A>: E -> Effect<R, E, A>`, as the Prelude ones do. `fn boom<E> e: E -> Effect<{}, E, Int> = fail e` used to fail with `body produces Effect<{}, E, Never>`. As with the Prelude `fail`, a binding that nothing gives a success type, such as `let failed = effects.fail "no"`, is now an ambiguous call (`SES-T0101`, spec 2.12). Give the type, as in `let failed: Effect<{}, String, Never> = effects.fail "no"`.
+
+## [0.62.157] - 2026-12-11
+
+### Added
+
+- `Path` and `Instant` now have `Eq`, as spec 10.10 and 10.14 state, on TS and native (#1627). Two paths are equal when their text is the same: `==` does not normalize them or ask the file system, so `a/./b` and `a/b` differ. Two instants are equal when they are the same point in time, whatever offset they were written with.
+- `FileSystemError`, `FileMetadata`, `DirectoryEntry`, `FileTextError`, `Executable` and `ChildProcessError` now have `Eq`, as their `deriving` in spec 10.14 says. Comparing them used to report `SES-T0201`.
 
 ## [0.62.155] - 2026-12-11
 
