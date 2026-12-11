@@ -1,12 +1,12 @@
 import { createEffectExecution, type Effect, type Unit } from "./effect"
-import {
-  arrayIterableMarker,
-  type Iterator,
-  listIterableMarker,
-  rangeIterableMarker,
-} from "./iterator"
+import type { Iterator } from "./iterator"
 import type { List } from "./list"
 import type { IntRange } from "./range"
+import {
+  arrayIterableMarker,
+  listIterableMarker,
+  rangeIterableMarker,
+} from "./sum"
 
 /** Internal marker for the built-in array Reducible dictionary. */
 export const arrayReducibleMarker = /* @__PURE__ */ Symbol(
