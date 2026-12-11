@@ -222,6 +222,17 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
+      - name: Keep native fixture bytes identical with Windows line endings enabled
+        if: runner.os == 'Linux' && matrix.shard == 1
+        shell: bash
+        run: |
+          copy=$(mktemp -d)
+          trap 'rm -rf "$copy"' EXIT
+          for dir in examples/spec/fixtures/{rust-backend-projects,rust-foreign-bridges}; do
+            git ls-files -z -- "$dir" |
+              git -c core.autocrlf=true checkout-index --prefix="$copy/" -z --stdin
+            diff -qr "$dir" "$copy/$dir"
+          done
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.97.1
