@@ -611,43 +611,81 @@ fn lower_structural_expr(
         }
         CoreExpr::Sequence {
             statements, result, ..
-        } => TypeScriptExpr::Sequence {
-            statements: statements
-                .into_iter()
-                .map(|statement| {
-                    lower_core_statement_to_typescript(statement, imported_values, imported_types)
-                })
-                .collect::<Lowered<_>>()?,
-            result: Box::new(lower_core_expr_to_typescript(
-                *result,
-                imported_values,
-                imported_types,
-            )?),
-        },
+        } => {
+            let mut scoped = imported_types.clone();
+            let mut lowered = Vec::with_capacity(statements.len());
+            for statement in statements {
+                let generic = match &statement {
+                    CoreStatement::PureLet {
+                        type_parameters,
+                        name,
+                        ..
+                    } if !type_parameters.is_empty() => Some(name.clone()),
+                    _ => None,
+                };
+                lowered.push(lower_core_statement_to_typescript(
+                    statement,
+                    imported_values,
+                    &scoped,
+                )?);
+                if let Some(name) = generic {
+                    scoped = scoped.with_polymorphic_bindings([local_name(&name), name]);
+                }
+            }
+            TypeScriptExpr::Sequence {
+                statements: lowered,
+                result: Box::new(lower_core_expr_to_typescript(
+                    *result,
+                    imported_values,
+                    &scoped,
+                )?),
+            }
+        }
         CoreExpr::MonadDo {
             statements,
             result,
             evidence,
             ..
-        } => TypeScriptExpr::MonadDo {
-            dictionary: Box::new(
+        } => {
+            let dictionary = Box::new(
                 selected_dictionary_expression(&evidence, imported_values, imported_types)?
                     .ok_or_else(|| {
                         missing_evidence("monad do requires materialized Monad evidence")
                     })?,
-            ),
-            statements: statements
-                .into_iter()
-                .map(|statement| {
-                    lower_monad_do_statement(statement, imported_values, imported_types)
-                })
-                .collect::<Lowered<_>>()?,
-            result: Box::new(lower_core_expr_to_typescript(
-                *result,
-                imported_values,
-                imported_types,
-            )?),
-        },
+            );
+            let mut scoped = imported_types.clone();
+            let mut lowered = Vec::with_capacity(statements.len());
+            for statement in statements {
+                let generic = match &statement {
+                    CoreMonadDoStatement::PureLet {
+                        type_parameters,
+                        constraints,
+                        name,
+                        ..
+                    } if !type_parameters.is_empty() && constraints.is_empty() => {
+                        Some(name.clone())
+                    }
+                    _ => None,
+                };
+                lowered.push(lower_monad_do_statement(
+                    statement,
+                    imported_values,
+                    &scoped,
+                )?);
+                if let Some(name) = generic {
+                    scoped = scoped.with_polymorphic_bindings([local_name(&name), name]);
+                }
+            }
+            TypeScriptExpr::MonadDo {
+                dictionary,
+                statements: lowered,
+                result: Box::new(lower_core_expr_to_typescript(
+                    *result,
+                    imported_values,
+                    &scoped,
+                )?),
+            }
+        }
     })
 }
 

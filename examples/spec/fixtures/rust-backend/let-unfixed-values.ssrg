@@ -1,0 +1,44 @@
+// A local let of a value whose type nothing fixes keeps that type open, so
+// each use fixes it on its own. The let reads the open type as its own
+// parameter, never as a same-spelled module type such as the `A` below.
+type A =
+  | First
+
+fn wrap<A> m: Maybe<A> -> Maybe<A> = m
+
+fn orZero m: Maybe<Int> -> Int = match m {
+  Just n -> n
+  Nothing -> 0
+}
+
+fn orEmpty m: Maybe<String> -> String = match m {
+  Just text -> text
+  Nothing -> "empty"
+}
+
+fn wrapped -> Int = {
+  let w = wrap Nothing
+  orZero w
+}
+
+fn wrappedTwice -> String = {
+  let w = wrap Nothing
+  `${show (orZero w)} ${orEmpty w}`
+}
+
+fn localNone -> Int = {
+  let none = Nothing
+  orZero none
+}
+
+fn wrappedValue -> Int = {
+  let w = wrap (Just 3)
+  orZero w
+}
+
+pub effect fn main = do {
+  println $ show (wrapped ())
+  println (wrappedTwice ())
+  println $ show (localNone ())
+  println $ show (wrappedValue ())
+}
