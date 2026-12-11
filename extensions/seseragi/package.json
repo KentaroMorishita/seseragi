@@ -3,7 +3,7 @@
   "displayName": "Seseragi",
   "description": "The official Seseragi language extension with syntax highlighting and the native language server",
   "icon": "images/icon.png",
-  "version": "0.62.154",
+  "version": "0.62.155",
   "publisher": "seseragi-dev",
   "license": "Apache-2.0",
   "repository": {
@@ -23,7 +23,7 @@
     "syntaxes"
   ],
   "engines": {
-    "vscode": "^1.82.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
@@ -262,10 +262,10 @@
     }
   },
   "dependencies": {
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "^12.0.0"
   },
   "devDependencies": {
-    "@vscode/vsce": "^4.1.1",
+    "@vscode/vsce": "4.1.2-5",
     "esbuild": "^0.25.0",
     "fflate": "^0.8.2"
   }
