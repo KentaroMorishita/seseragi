@@ -1,0 +1,76 @@
+// A bind in a monad do from a value whose payload nothing fixes, such as
+// `n <- Nothing` or `n <- Left "x"`, never reaches the next statement. A later
+// statement may still name what it binds; both targets compile it and
+// short-circuit at that value. A bind whose payload is fixed is unchanged.
+import * as maybeT from "std/transformer/maybe"
+import { MaybeT } from "std/transformer/maybe"
+
+fn orZero m: Maybe<Int> -> Int = match m {
+  Just n -> n
+  Nothing -> 0
+}
+
+fn stop -> Maybe<Int> = do {
+  n <- Nothing
+  pure (n + 1)
+}
+
+fn again -> Maybe<Int> = do {
+  n <- Nothing
+  Just n
+}
+
+fn later -> Maybe<Int> = do {
+  n <- Just 2
+  m <- Nothing
+  Just (n + orZero m)
+}
+
+fn reached -> Maybe<Int> = do {
+  n <- Just 2
+  pure (n + 1)
+}
+
+fn array -> Array<Int> = do {
+  x <- []
+  [x + 1]
+}
+
+fn left -> Either<String, Int> = do {
+  n <- Left "x"
+  Right (n + 1)
+}
+
+fn leftName -> Either<String, Int> = do {
+  n <- Left "y"
+  Right n
+}
+
+fn inMaybe -> MaybeT<Maybe, Int> = do {
+  n <- maybeT.fromMaybe Nothing
+  pure (n + 1)
+}
+
+fn inEffect -> MaybeT<Effect<{}, Never>, Int> = do {
+  n <- maybeT.fromMaybe Nothing
+  pure (n + 1)
+}
+
+fn fixed -> MaybeT<Maybe, Int> = do {
+  n <- maybeT.fromMaybe (Just 3)
+  pure (n + 1)
+}
+
+pub effect fn main = do {
+  println $ show (stop ())
+  println $ show (again ())
+  println $ show (later ())
+  println $ show (reached ())
+  println $ show (array ())
+  println $ show (left ())
+  println $ show (leftName ())
+  println $ show (maybeT.run (inMaybe ()))
+  effectResult <- maybeT.run (inEffect ())
+  println $ show effectResult
+  println $ show (maybeT.run (fixed ()))
+}

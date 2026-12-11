@@ -1,0 +1,10 @@
+Nothing
+Nothing
+Nothing
+Just 3
+[]
+Left x
+Left y
+Just Nothing
+Nothing
+Just (Just 4)
