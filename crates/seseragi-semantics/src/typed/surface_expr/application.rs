@@ -1,3 +1,4 @@
+use crate::prelude::selecting_arguments;
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
@@ -202,6 +203,13 @@ pub(super) fn type_callable_value(
             .expect("constrained callable must retain its first constraint");
         analysis.pure_call_issue = Some(PureCallIssue::MissingInstance {
             callee: span,
+            unfixed_arguments: selecting_arguments(&constraint).iter().any(|argument| {
+                contains_unresolved_type_parameter(
+                    argument,
+                    &signature.type_parameters,
+                    &application.resolved_type_parameters,
+                )
+            }),
             constraint,
         });
         analysis.semantic_type = SemanticTypeKey::Invalid;
@@ -1534,6 +1542,15 @@ pub(crate) fn type_known_application_with_explicit(
                 && expression_span.start <= issue.primary.start
                 && issue.primary.end <= expression_span.end
         });
+    let has_unfixed_argument = |constraint: &crate::TypedConstraint| {
+        selecting_arguments(constraint).iter().any(|argument| {
+            contains_unresolved_type_parameter(
+                argument,
+                &signature.type_parameters,
+                &application.resolved_type_parameters,
+            )
+        })
+    };
     let requires_evidence = saturated
         || signature.trait_identity.is_some()
         || concrete_partial_constraints
@@ -1559,6 +1576,7 @@ pub(crate) fn type_known_application_with_explicit(
             Err(constraint) => {
                 issue = Some(PureCallIssue::MissingInstance {
                     callee: callee_span,
+                    unfixed_arguments: has_unfixed_argument(&constraint),
                     constraint,
                 });
                 Vec::new()

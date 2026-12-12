@@ -1,0 +1,223 @@
+//! An annotation or a name that is already reported leaves the values that
+//! depend on it without a known type. Using such a value must not add an error
+//! about a type the source never wrote, such as `no Show<A> instance`. Every
+//! other error in the module stays.
+use seseragi_driver::{compile_module, BuildProfile, CompileInput};
+
+const SHOW_A: &str = "pub effect fn main = do { println $ show a }\n";
+const MAIN: &str = "pub effect fn main = do { println \"x\" }\n";
+
+/// The code of each error and the source it points at.
+fn errors(declarations: &str, main: &str) -> Vec<(String, String)> {
+    let source = format!("{declarations}\n\n{main}");
+    let error = compile_module(CompileInput::new(
+        "derived.ssrg",
+        "fixture/derived-errors",
+        &source,
+    ))
+    .expect_err("the module has an error");
+    error
+        .diagnostics
+        .iter()
+        .map(|d| {
+            (
+                d.code.clone(),
+                source[d.primary.start..d.primary.end].to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn assert_errors(declarations: &str, main: &str, expected: &[(&str, &str)]) {
+    let expected = expected
+        .iter()
+        .map(|(code, at)| ((*code).to_owned(), (*at).to_owned()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        errors(declarations, main),
+        expected,
+        "{declarations}\n{main}"
+    );
+}
+
+#[test]
+fn a_use_of_a_top_level_value_does_not_repeat_its_error() {
+    for (declarations, cause) in [
+        (
+            "fn f x: Int -> Maybe = Just x\nlet a = f 1",
+            ("SES-T0601", "Maybe"),
+        ),
+        ("let a = nope", ("SES-N0001", "nope")),
+        ("let b: Nope = 1\nlet a = b", ("SES-N0001", "Nope")),
+        (
+            "import * as arrays from \"std/array\"\nlet b: arrays.Nope = 1\nlet a = b",
+            ("SES-N0104", "arrays.Nope"),
+        ),
+        (
+            "fn f x: Int -> Nope = x\nlet a = f 1",
+            ("SES-N0001", "Nope"),
+        ),
+        ("let a = map (\\x: Nope -> x) [1]", ("SES-N0001", "Nope")),
+        ("let b: Maybe = Just 1\nlet a = b", ("SES-T0601", "Maybe")),
+        (
+            "let a = map (\\x: Maybe -> x) [Just 1]",
+            ("SES-T0601", "Maybe"),
+        ),
+        ("let b: _ = 1\nlet a = b + 1", ("SES-T0606", "_")),
+        (
+            "let b: _ = 1\nlet a = if b == 1 then 1 else 2",
+            ("SES-T0606", "_"),
+        ),
+        ("let b: _ = 1\nlet a = [b, b]", ("SES-T0606", "_")),
+        ("fn f x: Int -> _ = x\nlet a = f 1 == 1", ("SES-T0606", "_")),
+        (
+            "struct P { v: _ }\nlet a = (P { v: 1 }).v",
+            ("SES-T0606", "_"),
+        ),
+        (
+            "let b: (Int, _) = (1, 2)\nlet (a, _) = b",
+            ("SES-T0606", "_"),
+        ),
+        ("let f = \\x: _ -> x + 1\nlet a = f 1", ("SES-T0606", "_")),
+        ("let f = \\x -> nope\nlet a = f 1", ("SES-N0001", "nope")),
+        (
+            "let r = { v: nope, w: 1 }\nlet a = r.v",
+            ("SES-N0001", "nope"),
+        ),
+        (
+            "struct P { v: Int }\nimpl P {\n  fn m self: P -> _ = self.v\n}\n\
+             let p = P { v: 1 }\nlet a = p.m",
+            ("SES-T0606", "_"),
+        ),
+        ("let a = 1 + \"x\"", ("SES-T0201", "+")),
+    ] {
+        assert_errors(declarations, SHOW_A, &[cause]);
+    }
+}
+
+#[test]
+fn a_standard_function_around_the_error_does_not_repeat_it() {
+    assert_errors(
+        "import * as effects from \"std/effect\"\n\
+         type Score = | Score Int\n\
+         let e: Effect<{}, String, Score> = \
+         map (\\_: _ -> Score 0) (effects.fail \"expected\")",
+        MAIN,
+        &[("SES-T0606", "_")],
+    );
+    assert_errors(
+        "import * as arrays from \"std/array\"\n\
+         let a = [1, 2, 3] |> map (\\x: _ -> x + 1) |> arrays.filter (\\x -> x > 2)",
+        SHOW_A,
+        &[("SES-T0606", "_")],
+    );
+}
+
+#[test]
+fn a_use_of_a_local_value_does_not_repeat_its_error() {
+    assert_errors(
+        "let b: _ = 1",
+        "pub effect fn main = do {\n  let c = b + 1\n  let d = c + 2\n  println $ show d\n}\n",
+        &[("SES-T0606", "_")],
+    );
+    assert_errors(
+        "fn f x: Int -> String = {\n  fn g y: Int -> _ = y\n  show (g x)\n}",
+        MAIN,
+        &[("SES-T0606", "_")],
+    );
+    // The parameter `A` of `f` is not the `A` that `show` leaves open.
+    assert_errors(
+        "fn f<A> x: A -> String = {\n  let b = nope\n  show b\n}",
+        MAIN,
+        &[("SES-N0001", "nope")],
+    );
+}
+
+/// Each module also has an error that the second one does not come from.
+#[test]
+fn an_error_with_its_own_cause_stays() {
+    for (declarations, main, cause, other) in [
+        // The type is known and has no instance.
+        (
+            "struct Q { v: Int }\nlet a: Q = nope",
+            SHOW_A,
+            ("SES-N0001", "nope"),
+            ("SES-T0201", "show"),
+        ),
+        (
+            "struct Q { v: Int }\nlet b = nope\nlet a = Q { v: 1 }",
+            SHOW_A,
+            ("SES-N0001", "nope"),
+            ("SES-T0201", "show"),
+        ),
+        (
+            "struct P { v: Int }\nstruct Q { w: Int }\nimpl P {\n  \
+             fn bad self: P -> _ = self.v\n  fn good self: P -> Q = Q { w: 1 }\n}\n\
+             let p = P { v: 1 }\nlet a = p.good",
+            SHOW_A,
+            ("SES-T0606", "_"),
+            ("SES-T0201", "show"),
+        ),
+        (
+            "let b = nope\nfn f<A> x: A -> String = show x",
+            MAIN,
+            ("SES-N0001", "nope"),
+            ("SES-T0201", "show"),
+        ),
+        // The operands are known beside a value that is not.
+        (
+            "let b: _ = 1\nlet a = (b, 1 + \"x\")",
+            MAIN,
+            ("SES-T0606", "_"),
+            ("SES-T0201", "+"),
+        ),
+        (
+            "fn add<A, B, C> x: A -> y: B -> C where Add<A, B, C> = x + y\n\
+             let b: _ = 1\nlet a = add b (add 1 \"x\")",
+            MAIN,
+            ("SES-T0606", "_"),
+            ("SES-T0201", "add"),
+        ),
+        (
+            "let b: _ = 1\nfn f x: Int -> Int = x\nlet a = (b, f \"x\")",
+            MAIN,
+            ("SES-T0606", "_"),
+            ("SES-T0101", "\"x\""),
+        ),
+        // The type is open, but not because of the other error.
+        (
+            "import * as effects from \"std/effect\"\nlet b = nope\n\
+             let e = effects.fail \"x\"",
+            MAIN,
+            ("SES-N0001", "nope"),
+            ("SES-T0101", "effects.fail \"x\""),
+        ),
+        (
+            "fn f x: Int -> String = {\n  let b = nope\n  show []\n}",
+            MAIN,
+            ("SES-N0001", "nope"),
+            ("SES-T0101", "[]"),
+        ),
+    ] {
+        assert_errors(declarations, main, &[cause, other]);
+    }
+}
+
+#[test]
+fn an_open_type_without_another_error_is_still_reported() {
+    assert_errors(
+        "import * as effects from \"std/effect\"\nlet e = effects.fail \"x\"",
+        MAIN,
+        &[("SES-T0101", "effects.fail \"x\"")],
+    );
+}
+
+#[test]
+fn the_module_compiles_once_the_cause_is_fixed() {
+    let source = format!("fn f x: Int -> Maybe<Int> = Just x\nlet a = f 1\n\n{SHOW_A}");
+    for profile in [BuildProfile::Development, BuildProfile::Release] {
+        let input = CompileInput::new("derived.ssrg", "fixture/derived-errors", &source)
+            .with_profile(profile);
+        assert!(compile_module(input).is_ok());
+    }
+}

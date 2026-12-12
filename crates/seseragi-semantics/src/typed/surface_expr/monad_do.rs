@@ -331,6 +331,7 @@ impl DoMonad {
                 PureCallIssue::MissingInstance {
                     callee: origin,
                     constraint,
+                    unfixed_arguments: false,
                 },
             ));
         };

@@ -157,7 +157,7 @@ pub(super) fn unresolved_type_names(resolved: &ResolvedModule) -> Vec<&str> {
     resolved
         .issues
         .iter()
-        .filter(|issue| issue.code == "SES-N0001")
+        .filter(|issue| matches!(issue.code.as_str(), "SES-N0001" | "SES-N0104"))
         .filter_map(|issue| unresolved_type_reference(resolved, issue.primary))
         .collect()
 }

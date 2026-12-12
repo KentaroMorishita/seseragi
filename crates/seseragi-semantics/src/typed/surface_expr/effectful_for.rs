@@ -46,6 +46,7 @@ pub(crate) fn type_effectful_for_with(
                 Some(PureCallIssue::MissingInstance {
                     callee: source.span(),
                     constraint,
+                    unfixed_arguments: false,
                 }),
             ),
         };
