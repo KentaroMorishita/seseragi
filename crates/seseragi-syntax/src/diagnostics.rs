@@ -234,6 +234,7 @@ impl Diagnostic {
                 "Type was used with the wrong number of type arguments".to_owned()
             }
             "type.argument-kind-mismatch" => "Type argument has the wrong kind".to_owned(),
+            "type.hole-in-value-type" => "`_` cannot stand for a value type".to_owned(),
             "alias.cycle" => "Type alias expands recursively into itself".to_owned(),
             "alias.private-type-exposure" => "Public type alias exposes a private type".to_owned(),
             "module.initialization-order" => {
@@ -369,6 +370,9 @@ impl Diagnostic {
             }
             "type.arity-mismatch" => {
                 "Give every type argument the declaration requires; only a type constructor parameter accepts a partly applied type."
+            }
+            "type.hole-in-value-type" => {
+                "Write the type here. `_` only declares a type constructor parameter, as in `M<_>`, or partly applies one, as in `Either<String, _>`."
             }
             "alias.cycle" => {
                 "Break the expansion cycle, or use an ADT, struct, or newtype for recursive data."
