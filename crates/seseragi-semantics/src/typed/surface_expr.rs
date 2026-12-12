@@ -853,6 +853,11 @@ pub(crate) struct SurfaceExpressionAnalysis {
     pub(crate) record_issue: Option<RecordIssue>,
     pub(crate) range_issue: Option<RangeIssue>,
     pub(crate) pure_call_issue: Option<PureCallIssue>,
+    /// A template shows a value whose type nothing fixes. The type may be
+    /// unknown because of an error elsewhere, so this never takes the place of
+    /// a `pure_call_issue`; `analyze_resolved_expression` reports it when the
+    /// whole expression has none.
+    unfixed_show_issue: Option<PureCallIssue>,
     // Computed callees must retain their argument error through enclosing
     // calls without changing the existing priority of ordinary call issues.
     pub(super) prioritize_computed_argument_issue: bool,
@@ -870,6 +875,7 @@ impl SurfaceExpressionAnalysis {
             record_issue: None,
             range_issue: None,
             pure_call_issue: None,
+            unfixed_show_issue: None,
             prioritize_computed_argument_issue: false,
             monad_do_issue: None,
             match_issues: Vec::new(),
@@ -888,6 +894,7 @@ impl SurfaceExpressionAnalysis {
             record_issue: None,
             range_issue: None,
             pure_call_issue: None,
+            unfixed_show_issue: None,
             prioritize_computed_argument_issue: false,
             monad_do_issue: None,
             match_issues: Vec::new(),
@@ -901,6 +908,7 @@ impl SurfaceExpressionAnalysis {
             || self.record_issue.is_some()
             || self.range_issue.is_some()
             || self.pure_call_issue.is_some()
+            || self.unfixed_show_issue.is_some()
             || self.monad_do_issue.is_some()
             || !self.match_issues.is_empty()
     }
@@ -914,6 +922,7 @@ impl SurfaceExpressionAnalysis {
             self.pure_call_issue = child.pure_call_issue;
             self.prioritize_computed_argument_issue = child.prioritize_computed_argument_issue;
         }
+        self.unfixed_show_issue = self.unfixed_show_issue.take().or(child.unfixed_show_issue);
         self.monad_do_issue = self.monad_do_issue.take().or(child.monad_do_issue);
         self.match_issues.extend(child.match_issues);
     }
@@ -925,7 +934,9 @@ pub(crate) fn analyze_resolved_expression(
 ) -> SurfaceExpressionAnalysis {
     let scoped_context = context.with_lexical_scope(expression.span());
     let mut analysis = type_surface_expression(expression, &scoped_context);
+    let unfixed_show_issue = analysis.unfixed_show_issue.take();
     ensure_recovery_hole_issue(&mut analysis);
+    analysis.pure_call_issue = analysis.pure_call_issue.or(unfixed_show_issue);
     analysis
 }
 
@@ -1359,9 +1370,7 @@ fn type_template(
     let mut typed_parts = Vec::with_capacity(parts.len());
     let mut children = Vec::new();
     let mut missing_instance = None;
-    // Reported only when no interpolation has an error of its own: an unknown
-    // type may come from an error elsewhere.
-    let mut unfixed_instance = None;
+    let mut unfixed_show_issue = None;
     let mut invalid_interpolation = false;
     for part in parts {
         match part {
@@ -1381,7 +1390,7 @@ fn type_template(
                 invalid_interpolation |= invalid;
                 let (trait_identity, evidence) = if invalid {
                     if let Some(constraint) = unfixed_show_constraint(value, &analysis, context) {
-                        unfixed_instance.get_or_insert(PureCallIssue::MissingInstance {
+                        unfixed_show_issue.get_or_insert(PureCallIssue::MissingInstance {
                             callee: value.span(),
                             constraint,
                             unfixed_arguments: false,
@@ -1429,10 +1438,8 @@ fn type_template(
     for child in children {
         result.merge_issues_from(child);
     }
-    result.pure_call_issue = result
-        .pure_call_issue
-        .or(missing_instance)
-        .or(unfixed_instance);
+    result.pure_call_issue = result.pure_call_issue.or(missing_instance);
+    result.unfixed_show_issue = result.unfixed_show_issue.or(unfixed_show_issue);
     result
 }
 

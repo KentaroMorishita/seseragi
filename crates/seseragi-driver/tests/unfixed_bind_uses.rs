@@ -69,6 +69,55 @@ fn an_error_in_a_definition_is_the_only_error_of_its_template() {
     }
 }
 
+/// The error that a template reports for an unknown type gives way to every
+/// other error of the function, wherever it is.
+#[test]
+fn a_template_does_not_hide_another_error() {
+    let call = ("SES-T0101".to_owned(), "\"x\"".to_owned());
+    for template in ["`${t}`", "`${(t, 1)}`", "id `${t}`", "[`${t}`]"] {
+        for rest in [
+            "let s = @\n  f \"x\"",
+            "let s = @\n  let u = f \"x\"\n  u",
+            "let u = f \"x\"\n  let s = @\n  u",
+        ] {
+            let body = rest.replace('@', template);
+            let source = format!(
+                "fn f n: Int -> Int = n\nfn id s: String -> String = s\nfn g n: Int -> Int = {{\n  let t = nope\n  {body}\n}}\n"
+            );
+            assert_eq!(
+                source_errors(&source),
+                [("SES-N0001".to_owned(), "nope".to_owned()), call.clone()],
+                "{source}"
+            );
+        }
+    }
+    let source = "fn f n: Int -> Int = n\nlet a: Maybe<Int> = do {\n  y <- Nothing\n  let s = `${y}`\n  pure (f \"x\")\n}\n";
+    assert_eq!(source_errors(source), [call]);
+}
+
+/// A template reports its error from anywhere in an expression.
+#[test]
+fn a_template_inside_an_expression_reports_its_error() {
+    for value in [
+        "id `${y}`",
+        "`<${`${y}`}>`",
+        "if True then `${y}` else \"a\"",
+        "(match 1 { 1 -> `${y}`\n _ -> \"a\" })",
+        "{\n    let s = `${y}`\n    s\n  }",
+        "`${y}` + \"a\"",
+        "(\\x: Int -> `${y}`) 1",
+    ] {
+        let source = format!(
+            "fn id s: String -> String = s\nlet a: Maybe<String> = do {{\n  y <- Nothing\n  pure ({value})\n}}\n"
+        );
+        assert_eq!(
+            source_errors(&source),
+            [("SES-T0201".to_owned(), "y".to_owned())],
+            "{source}"
+        );
+    }
+}
+
 /// An operand is typed again once its type is known, but the comparisons
 /// inside it are not. The depths stay within the parser's nesting limit.
 #[test]
