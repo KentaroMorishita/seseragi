@@ -5,9 +5,18 @@
 ### Fixed
 
 - An `operator` or `instance` whose head or signature has an error is now reported once, on TS and native (#1740).
-  - After `operator + self -> other: Box -> Nope = self` in `impl Box`, a use such as `Box { v: 1 } + Box { v: 2 }` no longer adds `SES-T0201` (`no Add instance matches the inferred call arguments`). Only the `SES-N0001` at `Nope` remains.
+  - After `operator + self -> other: Box -> Nope = self` in `impl Box`, a use such as `Box { v: 1 } + Box { v: 2 }` no longer adds `SES-T0201` (`no Add instance matches the inferred call arguments`). Only the `SES-N0001` at `Nope` remains. The same holds for an `instance Add<Box, Box, Nope>`, and a later `show a` of the result adds nothing either.
   - A `_` written directly in an instance head, as in `instance Add<Box, Box, _>`, is now `SES-T0606` (`` `_` cannot stand for a value type ``), as anywhere else a value type belongs. `SES-T0101` about the instance head and about the method signature no longer follows it.
   - A use whose operand types have no instance at all, such as `1 + "x"`, still reports `SES-T0201`.
+
+## [0.62.185] - 2026-12-13
+
+### Fixed
+
+- A name whose type nothing fixes, such as `y` after `y <- Nothing`, can now be used in a calculation, a `match` and a destructuring `let` on native too (#1732). `y + 1 > 2`, `match y { 1 -> p, _ -> q }` and `let (p, q) = (1, y)` used to stop with `SES-RUST-0001`.
+  - An operand whose type is open takes it from the other operand or from the expected type. An `instance Add<Meters, Int, Meters>` of your own no longer decides that the `y` of `y + 1` is `Meters`.
+  - Showing such a name in a template, as in `` `${y}` ``, is now `SES-T0201`, the same as `show y`. It used to stop with `SES-I0001` or `SES-RUST-0001`.
+- Conditions that nest comparisons no longer double the checking time with each level.
 
 ## [0.62.184] - 2026-12-13
 

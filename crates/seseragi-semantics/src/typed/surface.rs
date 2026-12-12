@@ -112,7 +112,13 @@ pub(crate) fn typed_decl_from_surface(
                 .as_ref()
                 .map(|type_ref| resolution.semantic_value_from_type_ref(type_ref))
                 .unwrap_or_else(|| resolution.semantic_value_from_typed_type(&actual));
-            let typed_pattern = type_pattern(&pattern, &input, &context);
+            let mut typed_pattern = type_pattern(&pattern, &input, &context);
+            // Only an error leaves a top-level value without a type.
+            if input.type_ref == TypedType::Hole {
+                typed_pattern.typed = crate::TypedPattern::Invalid {
+                    origin: pattern.span(),
+                };
+            }
             let bindings = typed_pattern
                 .locals
                 .iter()

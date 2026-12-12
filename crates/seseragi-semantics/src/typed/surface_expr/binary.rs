@@ -1,5 +1,8 @@
-use crate::{TypedExpr, TypedType};
+use crate::{SymbolId, TypedExpr, TypedType};
 use seseragi_syntax::{standard_operator, ByteSpan, StandardOperatorKind, SurfaceExpr};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use super::{
     named_type, named_type_is, primitive_type_is, type_surface_expression, PureExpressionContext,
@@ -23,7 +26,12 @@ pub(super) fn type_binary(
     if operator == "??" {
         return super::fallback::type_fallback(left, right, span, context);
     }
-    let operand_context = context.without_expected();
+    if let Some(comparisons) = &context.retyped {
+        if comparisons.holds(span, context) {
+            return comparisons.analysis(span, context);
+        }
+    }
+    let operand_context = operand_context(operator, context);
     let left_span = left.span();
     let right_span = right.span();
     // `Nothing == Just 1`, or `w == Just 1` after `let w = Nothing`: an open
@@ -48,10 +56,11 @@ pub(super) fn type_binary(
         type_surface_expression(left_source, &operand_context.with_expected(left_expected));
     let mut right =
         type_surface_expression(right_source, &operand_context.with_expected(right_expected));
-    type_open_operands(
+    let retyped = type_open_operands(
         operator,
         [left_source, right_source],
         [&mut left, &mut right],
+        context.expected(),
         &operand_context,
     );
     let left_value_type = value_type(&left);
@@ -66,24 +75,28 @@ pub(super) fn type_binary(
     let (result_type, evidence) = if let Some(standard) =
         standard.filter(|operator| operator.kind == StandardOperatorKind::Arithmetic)
     {
-        match context.select_binary_operator_evidence(
-            standard.trait_name,
-            left_evidence_type.clone(),
-            right_evidence_type.clone(),
-        ) {
-            Ok((output, evidence)) => {
-                arithmetic_output_identity = Some(output.key);
-                (output.type_ref, vec![evidence])
-            }
-            Err(constraint) => {
-                if left_type != TypedType::Hole && right_type != TypedType::Hole {
+        // An open operand matches every instance, so one that happens to be in
+        // scope must not fix its type.
+        if left_type == TypedType::Hole || right_type == TypedType::Hole {
+            (TypedType::Hole, Vec::new())
+        } else {
+            match context.select_binary_operator_evidence(
+                standard.trait_name,
+                left_evidence_type.clone(),
+                right_evidence_type.clone(),
+            ) {
+                Ok((output, evidence)) => {
+                    arithmetic_output_identity = Some(output.key);
+                    (output.type_ref, vec![evidence])
+                }
+                Err(constraint) => {
                     missing_instance = Some(PureCallIssue::MissingInstance {
                         callee: operator_span,
                         constraint,
                         unfixed_arguments: false,
                     });
+                    (TypedType::Hole, Vec::new())
                 }
-                (TypedType::Hole, Vec::new())
             }
         }
     } else if let Some(standard) = standard.filter(|operator| {
@@ -184,39 +197,176 @@ pub(super) fn type_binary(
     result.merge_issues_from(right);
     result.range_issue = result.range_issue.or(range_issue);
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
+    if retyped {
+        if let Some(comparisons) = &operand_context.retyped {
+            comparisons.record(span, context, &result);
+        }
+    }
     result
 }
 
+/// The comparisons inside an outer comparison whose operands were typed again
+/// for an open operand. Typing an operand of the outer one again reaches them
+/// a second time, with the same names in scope and so with the same result.
+/// Without this, every level of nesting would double the work.
+#[derive(Clone, Default)]
+pub(super) struct RetypedComparisons(Rc<RefCell<Vec<RetypedComparison>>>);
+
+struct RetypedComparison {
+    span: ByteSpan,
+    locals: BTreeMap<SymbolId, SemanticValueType>,
+    analysis: SurfaceExpressionAnalysis,
+}
+
+impl RetypedComparisons {
+    fn position(&self, span: ByteSpan, context: &PureExpressionContext<'_>) -> Option<usize> {
+        self.0
+            .borrow()
+            .iter()
+            .position(|known| known.span == span && known.locals == context.parameters)
+    }
+
+    fn holds(&self, span: ByteSpan, context: &PureExpressionContext<'_>) -> bool {
+        self.position(span, context).is_some()
+    }
+
+    #[inline(never)]
+    fn analysis(
+        &self,
+        span: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> SurfaceExpressionAnalysis {
+        let index = self.position(span, context).expect("a held comparison");
+        self.0.borrow()[index].analysis.clone()
+    }
+
+    #[inline(never)]
+    fn record(
+        &self,
+        span: ByteSpan,
+        context: &PureExpressionContext<'_>,
+        analysis: &SurfaceExpressionAnalysis,
+    ) {
+        self.0.borrow_mut().push(RetypedComparison {
+            span,
+            locals: context.parameters.clone(),
+            analysis: analysis.clone(),
+        });
+    }
+}
+
+#[inline(never)]
+fn operand_context<'a>(
+    operator: &str,
+    context: &PureExpressionContext<'a>,
+) -> PureExpressionContext<'a> {
+    let mut operands = context.without_expected();
+    if is_comparison(operator) {
+        operands.retyped.get_or_insert_default();
+    }
+    operands
+}
+
+fn is_comparison(operator: &str) -> bool {
+    standard_operator(operator).is_some_and(|operator| {
+        matches!(
+            operator.kind,
+            StandardOperatorKind::Equality | StandardOperatorKind::Comparison
+        )
+    })
+}
+
 /// `y > 1` after `y <- Nothing`: nothing but the other operand fixes the type
-/// of `y`, so types it again with that type. Kept out of `type_binary`, whose
-/// frame repeats at every level of a nested expression.
+/// of `y`, so types it again with that type. Returns whether a comparison did
+/// so. Kept out of `type_binary`, whose frame repeats at every level of a
+/// nested expression.
 #[inline(never)]
 fn type_open_operands(
     operator: &str,
     sources: [&SurfaceExpr; 2],
     [left, right]: [&mut SurfaceExpressionAnalysis; 2],
+    expected: Option<&SemanticValueType>,
     context: &PureExpressionContext<'_>,
-) {
-    if !standard_operator(operator).is_some_and(|operator| {
-        matches!(
-            operator.kind,
-            StandardOperatorKind::Equality | StandardOperatorKind::Comparison
-        )
-    }) {
-        return;
+) -> bool {
+    if !is_comparison(operator) {
+        if let Some(expected) = expected {
+            type_open_arithmetic(operator, sources, [left, right], expected, context);
+        }
+        return false;
     }
+    let mut retyped = false;
     let types = [value_type(left), value_type(right)];
     // An operand with an error stays open for that reason. Typing it again
     // would double the work at every level around it.
     if !left.has_issues() {
         if let Some(filled) = filled_from(&types[0], &types[1], context) {
             *left = type_surface_expression(sources[0], &context.with_expected(Some(filled)));
+            retyped = true;
         }
     }
     if !right.has_issues() {
         if let Some(filled) = filled_from(&types[1], &types[0], context) {
             *right = type_surface_expression(sources[1], &context.with_expected(Some(filled)));
+            retyped = true;
         }
+    }
+    retyped
+}
+
+/// `y + 1` where an `Int` is expected: an open operand takes the type of the
+/// other one, or the expected type, if the operator then gives the expected
+/// type. Otherwise it stays open.
+fn type_open_arithmetic(
+    operator: &str,
+    sources: [&SurfaceExpr; 2],
+    [left, right]: [&mut SurfaceExpressionAnalysis; 2],
+    expected: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) {
+    let Some(standard) = standard_operator(operator)
+        .filter(|operator| operator.kind == StandardOperatorKind::Arithmetic)
+    else {
+        return;
+    };
+    let types = [value_type(left), value_type(right)];
+    let open = types
+        .each_ref()
+        .map(|operand| operand.type_ref == TypedType::Hole);
+    if left.has_issues()
+        || right.has_issues()
+        || open == [false, false]
+        || typed_type_contains_hole(&expected.type_ref)
+    {
+        return;
+    }
+    // The other operand first: `y + 1` is an `Int` sum. Then the expected type,
+    // for an instance such as `Add<Meters, Int, Meters>`.
+    let filled = [&types[1], &types[0], expected]
+        .into_iter()
+        .find(|candidate| {
+            if typed_type_contains_hole(&candidate.type_ref) {
+                return false;
+            }
+            let side = |index: usize| {
+                context.evidence_type(if open[index] {
+                    candidate
+                } else {
+                    &types[index]
+                })
+            };
+            context
+                .select_binary_operator_evidence(standard.trait_name, side(0), side(1))
+                .is_ok_and(|(output, _)| semantic_values_have_same_identity(&output, expected))
+        });
+    let Some(filled) = filled else {
+        return;
+    };
+    let operand_context = context.with_expected(Some(filled.clone()));
+    if open[0] {
+        *left = type_surface_expression(sources[0], &operand_context);
+    }
+    if open[1] {
+        *right = type_surface_expression(sources[1], &operand_context);
     }
 }
 
