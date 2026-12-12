@@ -255,14 +255,16 @@
       "evidence": ["crates/seseragi-cli/tests/run.rs"]
     },
     "http-non-success-response": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "run",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-run"],
+      "evidence": ["crates/seseragi-cli/tests/http_fixtures.rs"]
     },
     "http-stream-events": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "run",
-      "runners": ["planned-conformance"]
+      "runners": ["cli-run"],
+      "evidence": ["crates/seseragi-cli/tests/http_fixtures.rs"]
     },
     "imported-derived-json-codecs": {
       "availability": "current",

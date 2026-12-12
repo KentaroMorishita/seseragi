@@ -3,6 +3,8 @@
 /empty: 204 [] 
 /headers: 200 [a, b] ok
 /missing: 404 [] not found
+fields /trailers: 1.1 200 4 [x-t=1]
+fields /missing: 1.1 404 9 []
 /big: error HttpResponseBodyLimitExceeded: 10 bytes
 /echo: 200 [] POST 6 雪abc
 /echo declared: error HttpRequestLengthMismatch: declared 2, actual 3

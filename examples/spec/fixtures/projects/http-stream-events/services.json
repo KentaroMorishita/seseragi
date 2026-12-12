@@ -6,12 +6,12 @@
         "method": "GET",
         "url": "http://127.0.0.1:41288/stream",
         "headers": [],
-        "bodyChunksHex": []
+        "bodyHex": ""
       },
       "events": [
         {
           "kind": "ResponseStarted",
-          "version": "Http2",
+          "version": "Http1_1",
           "status": 200,
           "headers": [["content-type", "text/plain; charset=utf-8"]]
         },

@@ -13,7 +13,7 @@ with Console, HttpClient
 fails AppError =
   do {
     url <-
-      http.parseUrl "https://example.test/missing"
+      http.parseUrl "http://example.test/missing"
         |> effects.fromEither
         |> effects.mapError BuildFailure
 

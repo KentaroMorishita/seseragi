@@ -49,7 +49,6 @@ pub(super) fn http_client_interface() -> ModuleInterface {
             type_export(module, "Headers", 0, "opaque-type"),
             type_export(module, "HttpUrl", 0, "opaque-type"),
             type_export(module, "Request", 0, "opaque-type"),
-            type_export(module, "Response", 0, "opaque-type"),
             type_export(module, "Body", 2, "opaque-type"),
             type_export(module, "HttpBodyLimit", 0, "opaque-type"),
             opaque_adt_type_export(module, "HttpVersion", []),
@@ -65,6 +64,15 @@ pub(super) fn http_client_interface() -> ModuleInterface {
                     required("version", version_value),
                     required("status", status_value),
                     required("headers", headers_value.clone()),
+                ],
+            ),
+            public_record_type_export(
+                module,
+                "Response",
+                [
+                    required("head", response_head_value.clone()),
+                    required("body", bytes.clone()),
+                    required("trailers", headers_value.clone()),
                 ],
             ),
             opaque_adt_type_export(module, "HttpEvent", []),

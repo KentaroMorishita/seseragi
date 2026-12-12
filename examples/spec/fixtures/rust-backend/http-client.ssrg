@@ -55,6 +55,27 @@ effect fn get base: String -> path: String -> limit: http.HttpBodyLimit -> Unit 
     Left error -> say (path + ": " + show error)
   }
 
+fn versionText version: http.HttpVersion -> String = match version {
+  http.Http1_0 -> "1.0"
+  http.Http1_1 -> "1.1"
+  _ -> "other"
+}
+
+// The fields of a response, instead of the functions that read it.
+fn fields response: http.Response -> String = {
+  let head = response.head
+  versionText head.version + " " + show (http.statusCode head.status) + " " + show (bytes.length response.body) + " " + headerText response.trailers
+}
+
+effect fn read base: String -> path: String -> limit: http.HttpBodyLimit -> Unit with Console, { httpClient: http.HttpClient } =
+  match parsed base path {
+    Right request -> do {
+      result <- effects.attempt (http.sendEmpty limit request)
+      say ("fields " + path + ": " + (match result { Right response -> fields response; Left error -> tag error }))
+    }
+    Left error -> say (path + ": " + show error)
+  }
+
 effect fn post base: String -> limit: http.HttpBodyLimit -> Unit with Console, { httpClient: http.HttpClient } =
   match http.parseUrl (base + "/echo") {
     Right url -> do {
@@ -248,6 +269,8 @@ pub effect fn main -> Unit with Console, Clock, { httpClient: http.HttpClient, p
   get base "/empty" limit
   get base "/headers" limit
   get base "/missing" limit
+  read base "/trailers" limit
+  read base "/missing" limit
   match http.bodyLimit 10 {
     Right small -> get base "/big" small
     Left error -> say (show error)

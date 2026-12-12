@@ -9,12 +9,17 @@ const NATIVE_HTTP_HEAD_BYTES: usize = 16 * 1024;
 const NATIVE_HTTP_INFORMATIONAL_LIMIT: usize = 16;
 
 #[derive(Debug, PartialEq)]
+struct NativeHttpResponse {
+    minor: u8,
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+    trailers: Vec<(String, String)>,
+}
+
+#[derive(Debug, PartialEq)]
 enum NativeHttpReply {
-    Response {
-        status: u16,
-        headers: Vec<(String, String)>,
-        body: Vec<u8>,
-    },
+    Response(NativeHttpResponse),
     Failure(&'static str, String),
     LimitExceeded,
     Cancelled,
@@ -202,21 +207,14 @@ impl NativeHttpTask {
             return Some(Err(NativeExit::Cancelled));
         }
         Some(match reply {
-            NativeHttpReply::Response {
-                status,
-                headers,
-                body,
-            } => Ok(native_http_value(
-                "std/http::Response",
-                native_http_record(vec![
-                    (
-                        "status",
-                        native_http_value("std/http::Status", V::Int(status as i64)),
-                    ),
-                    ("headers", native_http_headers_value(headers)),
-                    ("body", V::Bytes(Shared::new(body))),
-                ]),
-            )),
+            NativeHttpReply::Response(response) => Ok(native_http_record(vec![
+                (
+                    "head",
+                    native_http_head_value(response.minor, response.status, response.headers),
+                ),
+                ("body", V::Bytes(Shared::new(response.body))),
+                ("trailers", native_http_headers_value(response.trailers)),
+            ])),
             NativeHttpReply::Failure(tag, message) => Err(native_http_failure(tag, &message)),
             NativeHttpReply::LimitExceeded => Err(NativeExit::failure(V::adt(
                 "std/http::HttpResponseBodyLimitExceeded",
@@ -629,13 +627,9 @@ fn native_http_exchange_with(
             }
         }
         Err(NativeHttpRead::Limit) => NativeHttpReply::LimitExceeded,
-        Ok((status, headers, body)) => {
+        Ok(response) => {
             native_http_shutdown_both(connection);
-            NativeHttpReply::Response {
-                status,
-                headers,
-                body,
-            }
+            NativeHttpReply::Response(response)
         }
     }
 }
@@ -971,23 +965,25 @@ fn native_http_read_response(
     head_request: bool,
     limit: u64,
     on_final_head: &mut dyn FnMut(),
-) -> Result<(u16, Vec<(String, String)>, Vec<u8>), NativeHttpRead> {
+) -> Result<NativeHttpResponse, NativeHttpRead> {
     let mut head = None;
     let mut body = Vec::new();
+    let mut trailers = Vec::new();
     native_http_read_events(reader, head_request, on_final_head, &mut |event| {
         match event {
             NativeHttpEvent::Head {
                 informational: false,
+                minor,
                 status,
                 headers,
-                ..
-            } => head = Some((status, headers)),
+            } => head = Some((minor, status, headers)),
             NativeHttpEvent::Chunk(chunk) => native_http_append(&mut body, &chunk, limit)?,
-            _ => {}
+            NativeHttpEvent::Trailers(lines) => trailers = lines,
+            NativeHttpEvent::Head { .. } => {}
         }
         Ok(())
     })?;
-    let Some((status, headers)) = head else {
+    let Some((minor, status, headers)) = head else {
         return native_http_protocol("HTTP response has no final head");
     };
     let encoded = headers
@@ -1012,7 +1008,13 @@ fn native_http_read_response(
             "compressed response bodies are not decoded on the native target",
         );
     }
-    Ok((status, headers, body))
+    Ok(NativeHttpResponse {
+        minor,
+        status,
+        headers,
+        body,
+        trailers,
+    })
 }
 
 #[cfg(test)]
@@ -1025,6 +1027,7 @@ mod http_client_tests {
         limit: u64,
     ) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
         native_http_read_response(&mut std::io::BufReader::new(raw), head, limit, &mut || {})
+            .map(|response| (response.status, response.headers, response.body))
             .map_err(|error| match error {
                 NativeHttpRead::Io(error) => format!("io {error}"),
                 NativeHttpRead::Protocol(message) => format!("protocol {message}"),
@@ -1053,6 +1056,25 @@ mod http_client_tests {
         assert_eq!(body, b"to the end");
         let (_, _, body) = read(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n", true, 1).unwrap();
         assert!(body.is_empty());
+    }
+
+    #[test]
+    fn a_response_keeps_its_version_and_trailers() {
+        for (raw, minor, trailers) in [
+            (&b"HTTP/1.0 200 OK\r\n\r\nx"[..], 0, vec![]),
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX-End: yes\r\n\r\n",
+                1,
+                vec![("x-end".to_owned(), "yes".to_owned())],
+            ),
+        ] {
+            let Ok(response) =
+                native_http_read_response(&mut std::io::BufReader::new(raw), false, 10, &mut || {})
+            else {
+                panic!("expected a response");
+            };
+            assert_eq!((response.minor, response.trailers), (minor, trailers));
+        }
     }
 
     #[test]
@@ -1260,11 +1282,13 @@ mod http_client_tests {
         assert!(seen_https.load(std::sync::atomic::Ordering::SeqCst));
         assert_eq!(
             reply,
-            NativeHttpReply::Response {
+            NativeHttpReply::Response(NativeHttpResponse {
+                minor: 1,
                 status: 200,
                 headers: vec![("content-length".into(), "5".into())],
                 body: b"hello".to_vec(),
-            }
+                trailers: Vec::new(),
+            })
         );
         assert!(shutdown.both.load(std::sync::atomic::Ordering::SeqCst) >= 1);
 
