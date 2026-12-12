@@ -91,7 +91,7 @@
 | タイムゾーンと、夏時間の現地時刻の解決 | 教材 24 | `calendar-timezones` compiler/runtime imports + `timezones-dst` canonical CLI execution + bundled-provider gap / overlap / tzdb mismatch / expanded-year / pre-epoch tests | 済み |
 | Path とファイルの資源の持ち主 | 教材 25 | `projects/filesystem-temporary-cleanup` | 済み |
 | 子プロセスの出力の流れと終了 | プロセスの説明 | `projects/child-process-captured` + `provider-contract-schema-1/child-process` + `provider-manifest-schema-1/{bun-child-process,node-child-process}` + `runtime/ts/probes/child-process-provider.ts`; immutable cold Command、bounded capture、demand-driven streaming、stdin / stdout / stderr / exit status、cancel時terminate / kill / reapをBun / Nodeと実CLI fixtureで固定 | 済み |
-| HTTP の流れと接続の寿命 | HTTP の説明 | `projects/http-*` | 一部 |
+| HTTP の流れと接続の寿命 | HTTP の説明 | `projects/http-*`。`services.json` の応答だけで、404 が成功値になることと、本文の断片・trailer が順に届くことを `seseragi run` で確かめる | 一部 |
 | モジュール、公開範囲、再公開、循環 | モジュールの説明 | `fixtures/projects/modules-*` | 済み |
 | 名前空間で修飾した値、型、コンストラクターの import | モジュールの説明 | `project-schema-1/namespace-generic-call` | 一部 |
 | TypeScript の foreign ブロックと ABI | 外部とのやりとりの説明 | `projects/foreign-*`, `typescript-abi-*` | 一部 |

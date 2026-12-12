@@ -371,6 +371,22 @@ impl NativeHttpWrite {
     }
 }
 
+fn native_http_head_value(minor: u8, status: u16, headers: Vec<(String, String)>) -> V {
+    let version = if minor == 0 {
+        "std/http::Http1_0"
+    } else {
+        "std/http::Http1_1"
+    };
+    native_http_record(vec![
+        ("version", V::adt(version, V::Unit)),
+        (
+            "status",
+            native_http_value("std/http::Status", V::Int(status as i64)),
+        ),
+        ("headers", native_http_headers_value(headers)),
+    ])
+}
+
 fn native_http_event_value(event: NativeHttpEvent) -> V {
     match event {
         NativeHttpEvent::Head {
@@ -384,24 +400,7 @@ fn native_http_event_value(event: NativeHttpEvent) -> V {
             } else {
                 "std/http::ResponseStarted"
             },
-            native_http_record(vec![
-                (
-                    "version",
-                    V::adt(
-                        if minor == 0 {
-                            "std/http::Http1_0"
-                        } else {
-                            "std/http::Http1_1"
-                        },
-                        V::Unit,
-                    ),
-                ),
-                (
-                    "status",
-                    native_http_value("std/http::Status", V::Int(status as i64)),
-                ),
-                ("headers", native_http_headers_value(headers)),
-            ]),
+            native_http_head_value(minor, status, headers),
         ),
         NativeHttpEvent::Chunk(bytes) => {
             V::adt("std/http::ResponseBodyChunk", V::Bytes(Shared::new(bytes)))

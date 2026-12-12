@@ -17127,7 +17127,7 @@
       "name": "Response",
       "module": "std/http",
       "category": "Prelude",
-      "kind": "opaque-type",
+      "kind": "struct",
       "signature": "Response",
       "description": "Small HTTP response with an immutable Bytes body.",
       "typeParameters": [],

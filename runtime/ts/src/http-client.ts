@@ -24,7 +24,6 @@ declare const statusBrand: unique symbol
 declare const headersBrand: unique symbol
 declare const urlBrand: unique symbol
 declare const requestBrand: unique symbol
-declare const responseBrand: unique symbol
 declare const bodyLimitBrand: unique symbol
 declare const bodyBrand: unique symbol
 
@@ -52,10 +51,9 @@ export type ResponseHead = Readonly<{
   headers: Headers
 }>
 export type Response = Readonly<{
-  readonly status: Status
-  readonly headers: Headers
-  readonly body: Bytes
-  readonly [responseBrand]: true
+  head: ResponseHead
+  body: Bytes
+  trailers: Headers
 }>
 export type HttpEvent =
   | Readonly<{ tag: "InformationalResponse"; value: ResponseHead }>
@@ -805,11 +803,11 @@ export function sendEmpty(
 }
 
 export function responseStatus(response: Response): Status {
-  return response.status
+  return response.head.status
 }
 
 export function responseHeaders(response: Response): Headers {
-  return response.headers
+  return response.head.headers
 }
 
 export function responseBody(response: Response): Bytes {
@@ -861,6 +859,7 @@ function sendApplicationRequest(
     )
     if (lengthValidation !== undefined) return serviceFailure(lengthValidation)
     let head: ResponseHead | undefined
+    let trailers: Headers = emptyHeaders
     let length = 0
     const chunks: Uint8Array[] = []
     const events = mapStreamError(
@@ -882,6 +881,8 @@ function sendApplicationRequest(
             }
             chunks.push(toUint8Array(event.value))
             length += event.value.length
+          } else if (event.tag === "ResponseTrailers") {
+            trailers = event.value
           }
         },
         events
@@ -899,11 +900,11 @@ function sendApplicationRequest(
       content.set(chunk, offset)
       offset += chunk.length
     }
-    const response = Object.freeze({
-      status: head.status,
-      headers: head.headers,
+    const response: Response = Object.freeze({
+      head,
       body: fromUint8Array(content),
-    }) as Response
+      trailers,
+    })
     return serviceSuccess(response)
   })
 }

@@ -3,7 +3,7 @@
 このfileは `inventory.json` から生成します。directoryの存在だけを実装済みの根拠にせず、
 `current` は通常product routeのtest evidenceを持つfixtureだけを表します。
 
-## Current product-route fixtures (82)
+## Current product-route fixtures (84)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
@@ -45,6 +45,8 @@
 | `foreign-task-single-flight` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `foreign-web-load` | `run` | `cli-build` | `crates/seseragi-cli/tests/build.rs` |
 | `hkt-erasure` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
+| `http-non-success-response` | `run` | `cli-run` | `crates/seseragi-cli/tests/http_fixtures.rs` |
+| `http-stream-events` | `run` | `cli-run` | `crates/seseragi-cli/tests/http_fixtures.rs` |
 | `imported-derived-json-codecs` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `imported-derived-structural` | `run` | `cli-run` | `crates/seseragi-cli/tests/run.rs` |
 | `inline-polymorphic-inference` | `run` | `cli-run`, `wasm-project` | `crates/seseragi-cli/tests/run.rs`<br>`apps/playground/tests/playground.integration.test.ts` |
@@ -90,12 +92,10 @@
 | `web-assets` | `run` | `cli-build` | `crates/seseragi-cli/tests/build.rs`<br>`crates/seseragi-cli/tests/dev.rs` |
 | `web-scene-interaction` | `compile` | `cli-build` | `apps/playground/tests/web-scene-interaction-browser.test.ts` |
 
-## Contract-only fixtures (12)
+## Contract-only fixtures (10)
 
 | Fixture | Phase | Runner | Evidence |
 | --- | --- | --- | --- |
-| `http-non-success-response` | `run` | `planned-conformance` | - |
-| `http-stream-events` | `run` | `planned-conformance` | - |
 | `imported-derived-show-debug` | `run` | `planned-conformance` | - |
 | `modules-cycle` | `diagnostic` | `planned-conformance` | - |
 | `modules-private-access` | `diagnostic` | `planned-conformance` | - |
