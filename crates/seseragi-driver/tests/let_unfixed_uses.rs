@@ -91,3 +91,20 @@ pub effect fn main = println $ show (value ())
     assert!(serialized.contains("Maybe<A>"), "{serialized}");
     assert!(!serialized.contains("Let"), "{serialized}");
 }
+
+#[test]
+fn a_lambda_relates_two_applications_of_one_type_constructor() {
+    // `x: F<A>` and `map f x: F<B>` meet in the two branches of the `if`.
+    let pure = r#"
+let choose = \f -> \c -> \x -> if c then map f x else x
+
+pub effect fn main = do { println "ok" }
+"#;
+    assert_eq!(diagnostics(pure), Vec::<String>::new());
+    let bound = r#"
+let choose = \f -> \c -> \x -> if c then flatMap f x else x
+
+pub effect fn main = do { println "ok" }
+"#;
+    assert_eq!(diagnostics(bound), Vec::<String>::new());
+}

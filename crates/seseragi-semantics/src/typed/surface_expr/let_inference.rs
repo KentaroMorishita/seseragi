@@ -1244,6 +1244,16 @@ impl Inference<'_, '_> {
         if !name.starts_with("?let") || arguments.is_empty() {
             return None;
         }
+        // `F<A>` and `F<B>` of the same variable only relate their arguments.
+        if let TypedType::Named {
+            name: other_name,
+            arguments: other_arguments,
+        } = other
+        {
+            if other_name == name {
+                return Some(self.unify_many(arguments, other_arguments));
+            }
+        }
         let (head, rest) = match other {
             TypedType::Named {
                 name: other_name,
