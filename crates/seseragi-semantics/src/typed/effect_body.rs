@@ -7,7 +7,7 @@ use seseragi_syntax::{ByteSpan, SurfaceDoItem, SurfaceExpr};
 use std::collections::BTreeMap;
 
 use super::pure_issues::{
-    ArrayIssue, ConditionalIssue, MatchIssue, PureCallIssue, RangeIssue, RecordIssue,
+    ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
 use super::semantic_types::{SemanticTypeKey, SemanticValueType};
 use super::surface_expr::{
@@ -29,6 +29,7 @@ pub(crate) struct EffectBodyAnalysis {
     pub(crate) semantic_type: SemanticTypeKey,
     pub(crate) conditional_issues: Vec<ConditionalIssue>,
     pub(crate) call_issues: Vec<PureCallIssue>,
+    pub(crate) monad_do_issues: Vec<MonadDoIssue>,
     pub(crate) array_issues: Vec<ArrayIssue>,
     pub(crate) record_issues: Vec<RecordIssue>,
     pub(crate) range_issues: Vec<RangeIssue>,
@@ -38,6 +39,7 @@ pub(crate) struct EffectBodyAnalysis {
 pub(super) struct EffectBodyIssues<'a> {
     pub(super) conditionals: &'a mut Vec<ConditionalIssue>,
     pub(super) calls: &'a mut Vec<PureCallIssue>,
+    pub(super) monad_dos: &'a mut Vec<MonadDoIssue>,
     pub(super) arrays: &'a mut Vec<ArrayIssue>,
     pub(super) records: &'a mut Vec<RecordIssue>,
     pub(super) ranges: &'a mut Vec<RangeIssue>,
@@ -62,6 +64,7 @@ pub(crate) fn analyze_effect_body_in_context(
 ) -> EffectBodyAnalysis {
     let mut conditional_issues = Vec::new();
     let mut call_issues = Vec::new();
+    let mut monad_do_issues = Vec::new();
     let mut array_issues = Vec::new();
     let mut record_issues = Vec::new();
     let mut range_issues = Vec::new();
@@ -73,6 +76,7 @@ pub(crate) fn analyze_effect_body_in_context(
         &mut EffectBodyIssues {
             conditionals: &mut conditional_issues,
             calls: &mut call_issues,
+            monad_dos: &mut monad_do_issues,
             arrays: &mut array_issues,
             records: &mut record_issues,
             ranges: &mut range_issues,
@@ -83,6 +87,7 @@ pub(crate) fn analyze_effect_body_in_context(
     let mut final_analysis = SurfaceExpressionAnalysis::valid(analysis.value);
     if conditional_issues.is_empty()
         && call_issues.is_empty()
+        && monad_do_issues.is_empty()
         && array_issues.is_empty()
         && record_issues.is_empty()
         && range_issues.is_empty()
@@ -98,6 +103,7 @@ pub(crate) fn analyze_effect_body_in_context(
         semantic_type,
         conditional_issues,
         call_issues,
+        monad_do_issues,
         array_issues,
         record_issues,
         range_issues,
@@ -576,6 +582,9 @@ fn type_do_block(
                 if let Some(issue) = binding.expression.pure_call_issue.clone() {
                     issues.calls.push(issue);
                 }
+                if let Some(issue) = binding.expression.monad_do_issue.clone() {
+                    issues.monad_dos.push(issue);
+                }
                 if let Some(issue) = binding.expression.array_issue.clone() {
                     issues.arrays.push(issue);
                 }
@@ -710,6 +719,9 @@ fn finish_expression_analysis(
     }
     if let Some(issue) = analysis.pure_call_issue {
         issues.calls.push(issue);
+    }
+    if let Some(issue) = analysis.monad_do_issue {
+        issues.monad_dos.push(issue);
     }
     issues.patterns.extend(analysis.match_issues);
     analysis.value

@@ -35,6 +35,7 @@ pub(super) fn collect_let_binding_diagnostics(
         || !analysis.match_issues.is_empty()
         || analysis.record_issue.is_some()
         || analysis.pure_call_issue.is_some()
+        || analysis.monad_do_issue.is_some()
     {
         super::array::collect_array_diagnostic(
             analysis.array_issue.as_ref(),
@@ -67,6 +68,12 @@ pub(super) fn collect_let_binding_diagnostics(
         if let Some(issue) = analysis.pure_call_issue {
             diagnostics.push(super::pure_call::call_diagnostic(issue, declaration, scope));
         }
+        super::monad_do::collect_monad_do_diagnostic(
+            analysis.monad_do_issue.as_ref(),
+            declaration,
+            scope,
+            diagnostics,
+        );
         return;
     }
 

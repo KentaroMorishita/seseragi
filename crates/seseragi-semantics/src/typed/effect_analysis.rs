@@ -3,7 +3,9 @@ use seseragi_syntax::{ByteSpan, SurfaceDecl, SurfaceExpr, Token, TokenKind};
 
 use super::effect_body::analyze_effect_body;
 use super::functions::typed_parameters_from_surface;
-use super::pure_issues::{ArrayIssue, MatchIssue, PureCallIssue, RangeIssue, RecordIssue};
+use super::pure_issues::{
+    ArrayIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
+};
 use super::type_ref::{effect_from_value_type, inferred_type_from_expr};
 use super::TypedResolution;
 
@@ -99,6 +101,7 @@ pub(crate) enum EffectFunctionIssue {
     },
     Conditional(super::pure_issues::ConditionalIssue),
     Call(PureCallIssue),
+    MonadDo(MonadDoIssue),
     Array(ArrayIssue),
     Record(RecordIssue),
     Range(RangeIssue),
@@ -203,11 +206,17 @@ pub(crate) fn validate_effect_function(
         return vec![EffectFunctionIssue::CompactContractClause { primary }];
     }
 
-    if !body_analysis.call_issues.is_empty() {
+    if !body_analysis.call_issues.is_empty() || !body_analysis.monad_do_issues.is_empty() {
         return body_analysis
             .call_issues
             .into_iter()
             .map(EffectFunctionIssue::Call)
+            .chain(
+                body_analysis
+                    .monad_do_issues
+                    .into_iter()
+                    .map(EffectFunctionIssue::MonadDo),
+            )
             .collect();
     }
 

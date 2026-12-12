@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.188] - 2026-12-13
+
+### Fixed
+
+- A `do` block whose `Monad` nothing fixes is now an error wherever it is written, on TS and native (#1739). Inside a top-level `let`, `let r = do { let z = 1; pure z }` used to compile, and the program then stopped with `_ is not defined`, or `SES-RUST-0001` on native. It now reports `SES-T0101` at `pure z`, as the body of a `fn` already did.
+  - An error inside such a block is reported too. With `fn f n: Int -> Int = n`, `let z = f "x"` in the block points at `"x"`; the body of a `fn` used to report only the missing `Monad`.
+  - A top-level `let` now also reports the other errors of its `do` block, which it used to accept: an action of another monad, such as `u <- Right 1` in a `Maybe<Int>` block, and a bind pattern that can fail, such as `Just u <- m`. `u <- Right 1` is also reported in a `Maybe` block passed as an argument in an `effect fn`.
+  - To fix a missing `Monad`, annotate the `let`, as in `let r: Maybe<Int> = do { … }`, or end the block with a value that names the monad, such as `Just z`.
+
 ## [0.62.187] - 2026-12-13
 
 ### Fixed

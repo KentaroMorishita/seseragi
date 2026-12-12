@@ -1,16 +1,25 @@
 use crate::typed::MonadDoIssue;
 use seseragi_syntax::{ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
-use super::type_labels::type_label;
+use super::type_labels::{type_label, TypeScope};
 
 pub(super) fn collect_monad_do_diagnostic(
     issue: Option<&MonadDoIssue>,
     function_span: ByteSpan,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(issue) = issue else {
         return;
     };
+    diagnostics.push(monad_do_diagnostic(issue, function_span, scope));
+}
+
+pub(super) fn monad_do_diagnostic(
+    issue: &MonadDoIssue,
+    function_span: ByteSpan,
+    scope: &TypeScope,
+) -> Diagnostic {
     let (message_key, primary, message) = match issue {
         MonadDoIssue::ResultTypeNotMonadic { expression, actual } => (
             "do.result-type-not-monadic",
@@ -45,7 +54,10 @@ pub(super) fn collect_monad_do_diagnostic(
             "do block requires a final monadic expression".to_owned(),
         ),
     };
-    diagnostics.push(Diagnostic {
+    if has_undetermined_type(issue, scope) {
+        scope.undetermined.note(primary, message_key);
+    }
+    Diagnostic {
         type_difference: None,
         id: String::new(),
         code: "SES-T0101".to_owned(),
@@ -64,7 +76,27 @@ pub(super) fn collect_monad_do_diagnostic(
             },
         }],
         fixes: Vec::new(),
-    });
+    }
+}
+
+/// Whether `issue` fails only where inference could not determine a type.
+/// Such an error may follow from another one.
+fn has_undetermined_type(issue: &MonadDoIssue, scope: &TypeScope) -> bool {
+    match issue {
+        MonadDoIssue::ResultTypeNotMonadic { expression, actual } => {
+            scope.undetermined.is(actual, *expression)
+        }
+        MonadDoIssue::ConstructorMismatch {
+            expression,
+            expected,
+            actual,
+        } => scope
+            .undetermined
+            .only_differ_there(expected, actual, *expression),
+        MonadDoIssue::RefutableBindPattern { .. } | MonadDoIssue::MissingFinalExpression { .. } => {
+            false
+        }
+    }
 }
 
 #[cfg(test)]

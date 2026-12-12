@@ -87,7 +87,7 @@ fn type_monad_do_with(
                 if monad.is_none() {
                     match DoMonad::infer(&actual, value.span(), base_context) {
                         Ok(selected) => monad = Some(selected),
-                        Err(invalid) => return invalid,
+                        Err(invalid) => return without_monad(merged, analysis, invalid),
                     }
                 }
                 let monad = monad.as_ref().expect("the do monad was selected");
@@ -113,7 +113,7 @@ fn type_monad_do_with(
                 if monad.is_none() {
                     match DoMonad::infer(&actual, value.span(), base_context) {
                         Ok(selected) => monad = Some(selected),
-                        Err(invalid) => return invalid,
+                        Err(invalid) => return without_monad(merged, analysis, invalid),
                     }
                 }
                 let constructor = &monad
@@ -234,7 +234,7 @@ fn type_monad_do_with(
     if monad.is_none() {
         match DoMonad::infer(&result_type, result.span(), base_context) {
             Ok(selected) => monad = Some(selected),
-            Err(invalid) => return invalid,
+            Err(invalid) => return without_monad(merged, result_analysis, invalid),
         }
     }
     let DoMonad {
@@ -648,6 +648,33 @@ fn apply_constructor(constructor: &TypedType, argument: TypedType) -> TypedType 
         }
         _ => TypedType::Hole,
     }
+}
+
+/// The analysis of a do block whose monad `action` had to fix and did not.
+/// `merged` has the errors of the statements before `action`, and `invalid`
+/// says why there is no monad.
+fn without_monad(
+    mut merged: SurfaceExpressionAnalysis,
+    mut action: SurfaceExpressionAnalysis,
+    invalid: SurfaceExpressionAnalysis,
+) -> SurfaceExpressionAnalysis {
+    // `pure z` finds no `Applicative` only because the monad is open, which
+    // `invalid` reports.
+    let lacks_only_the_monad = matches!(
+        &action.pure_call_issue,
+        Some(PureCallIssue::MissingInstance {
+            constraint,
+            unfixed_arguments: true,
+            ..
+        }) if matches!(constraint.name.as_str(), "Functor" | "Applicative" | "Monad")
+    );
+    if lacks_only_the_monad {
+        action.pure_call_issue = None;
+    }
+    merged.merge_issues_from(action);
+    merged.merge_issues_from(invalid);
+    merged.semantic_type = SemanticTypeKey::Invalid;
+    merged
 }
 
 fn invalid_do(origin: ByteSpan, issue: PureCallIssue) -> SurfaceExpressionAnalysis {

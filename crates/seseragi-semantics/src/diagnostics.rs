@@ -311,7 +311,12 @@ fn collect_pure_body_diagnostics(
         diagnostics,
     );
     pure_call::collect_pure_function_diagnostics(&analysis, span, scope, diagnostics);
-    monad_do::collect_monad_do_diagnostic(analysis.monad_do_issue.as_ref(), span, diagnostics);
+    monad_do::collect_monad_do_diagnostic(
+        analysis.monad_do_issue.as_ref(),
+        span,
+        scope,
+        diagnostics,
+    );
     match_expression::collect_match_diagnostics(&analysis.match_issues, scope, diagnostics);
 }
 
