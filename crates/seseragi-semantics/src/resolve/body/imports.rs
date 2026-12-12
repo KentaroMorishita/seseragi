@@ -69,6 +69,15 @@ pub(super) fn register_linked_imports(
                             export,
                         ),
                     });
+                    if namespace == SymbolNamespace::Trait {
+                        ensure_dependency_trait_methods(
+                            resolver,
+                            dependency,
+                            export,
+                            symbol,
+                            &mut resolved,
+                        );
+                    }
                 }
                 LinkedImport::Namespace {
                     local_name,
@@ -375,6 +384,65 @@ fn ensure_dependency_method(
         contract_trait_bindings: None,
         export,
     });
+}
+
+fn ensure_dependency_trait_methods(
+    resolver: &mut Resolver,
+    dependency: &LinkedDependency,
+    trait_export: &seseragi_syntax::InterfaceExport,
+    trait_symbol: crate::SymbolId,
+    resolved: &mut Vec<ResolvedImport>,
+) {
+    for method in &trait_export.methods {
+        let canonical = format!("{}::{}", trait_export.symbol, method.name);
+        let symbol = resolver.dependency_symbol(
+            SymbolNamespace::Value,
+            SymbolKind::TraitMethod,
+            &method.name,
+            canonical.clone(),
+        );
+        resolver.register_imported_trait_method(trait_symbol, &method.name, symbol);
+        if resolved.iter().any(|import| {
+            import.export.declaration_kind.as_deref() == Some("trait-method")
+                && import.export.symbol == canonical
+        }) {
+            continue;
+        }
+        let mut type_parameters = trait_export.scheme.type_parameters.clone();
+        type_parameters.extend(method.scheme.type_parameters.clone());
+        let export = seseragi_syntax::InterfaceExport {
+            symbol: canonical,
+            namespace: "method".to_owned(),
+            name: method.name.clone(),
+            deprecation: method.deprecation.clone(),
+            constructor_of: None,
+            call_arity: None,
+            visibility: seseragi_syntax::Visibility::Public,
+            declaration_kind: Some("trait-method".to_owned()),
+            declaration: method.origin,
+            scheme: seseragi_syntax::InterfaceScheme {
+                type_parameters,
+                constraints: method.scheme.constraints.clone(),
+                type_ref: method.scheme.type_ref.clone(),
+            },
+            methods: Vec::new(),
+            representation: None,
+        };
+        resolved.push(ResolvedImport {
+            reexported_as: None,
+            symbol,
+            specifier: dependency.specifier.clone(),
+            module: dependency.interface.module.clone(),
+            local_name: export.name.clone(),
+            origin: seseragi_syntax::ByteSpan { start: 0, end: 0 },
+            in_scope: false,
+            member_owner: Some(trait_symbol),
+            scheme_type_bindings: export_scheme_type_bindings(&dependency.interface, &export),
+            scheme_trait_bindings: export_scheme_trait_bindings(&dependency.interface, &export),
+            contract_trait_bindings: None,
+            export,
+        });
+    }
 }
 
 fn namespace(namespace: &str) -> Option<SymbolNamespace> {

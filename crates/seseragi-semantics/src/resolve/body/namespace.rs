@@ -232,6 +232,24 @@ impl Resolver {
         !is_member(SymbolNamespace::Value) && is_member(SymbolNamespace::Type)
     }
 
+    pub(super) fn has_namespace_member(
+        &self,
+        scope: ScopeId,
+        namespace: SymbolNamespace,
+        spelling: &str,
+    ) -> bool {
+        let Some((alias, member)) = spelling.split_once('.') else {
+            return false;
+        };
+        if self.lookup(scope, SymbolNamespace::Module, alias).is_none() {
+            return false;
+        }
+        matches!(
+            self.namespace_imports.member(alias, namespace, member),
+            Some(NamespaceMemberLookup::Member(_))
+        )
+    }
+
     pub(super) fn resolve_namespace_member(
         &mut self,
         scope: ScopeId,
@@ -282,6 +300,20 @@ impl Resolver {
             symbol,
             member.origin,
         );
+        let trait_methods = if namespace == SymbolNamespace::Trait {
+            Some((
+                member.specifier.clone(),
+                member.module.clone(),
+                member.export.clone(),
+                member.scheme_type_bindings.clone(),
+                member
+                    .contract_trait_bindings
+                    .clone()
+                    .or_else(|| member.scheme_trait_bindings.clone()),
+            ))
+        } else {
+            None
+        };
         self.namespace_imports.select(ResolvedImport {
             reexported_as: None,
             symbol,
@@ -296,6 +328,59 @@ impl Resolver {
             scheme_trait_bindings: member.scheme_trait_bindings,
             contract_trait_bindings: member.contract_trait_bindings,
         });
+        if let Some((
+            specifier,
+            module,
+            trait_export,
+            scheme_type_bindings,
+            scheme_trait_bindings,
+        )) = trait_methods
+        {
+            for method in &trait_export.methods {
+                let canonical = format!("{}::{}", trait_export.symbol, method.name);
+                let method_symbol = self.dependency_symbol(
+                    SymbolNamespace::Value,
+                    SymbolKind::TraitMethod,
+                    &method.name,
+                    canonical.clone(),
+                );
+                self.register_imported_trait_method(symbol, &method.name, method_symbol);
+                let mut type_parameters = trait_export.scheme.type_parameters.clone();
+                type_parameters.extend(method.scheme.type_parameters.clone());
+                let export = InterfaceExport {
+                    symbol: canonical,
+                    namespace: "method".to_owned(),
+                    name: method.name.clone(),
+                    deprecation: method.deprecation.clone(),
+                    constructor_of: None,
+                    call_arity: None,
+                    visibility: Visibility::Public,
+                    declaration_kind: Some("trait-method".to_owned()),
+                    declaration: method.origin,
+                    scheme: seseragi_syntax::InterfaceScheme {
+                        type_parameters,
+                        constraints: method.scheme.constraints.clone(),
+                        type_ref: method.scheme.type_ref.clone(),
+                    },
+                    methods: Vec::new(),
+                    representation: None,
+                };
+                self.namespace_imports.select(ResolvedImport {
+                    reexported_as: None,
+                    symbol: method_symbol,
+                    specifier: specifier.clone(),
+                    module: module.clone(),
+                    local_name: export.name.clone(),
+                    origin: ByteSpan { start: 0, end: 0 },
+                    in_scope: false,
+                    member_owner: Some(symbol),
+                    scheme_type_bindings: scheme_type_bindings.clone(),
+                    scheme_trait_bindings: scheme_trait_bindings.clone(),
+                    contract_trait_bindings: None,
+                    export,
+                });
+            }
+        }
         Ok(Some(symbol))
     }
 }
