@@ -291,6 +291,40 @@ fn an_annotated_lambda_does_not_change_a_type_the_value_fixes() {
     }
 }
 
+/// `map` and `flatMap` declare `A` and `B` themselves, so a caller's parameter
+/// of the same name must stay the caller's.
+#[test]
+fn an_annotation_may_name_any_type_parameter_of_the_caller() {
+    for name in ["A", "B", "F", "M", "T"] {
+        for source in [
+            format!("fn f<{name}> x: {name} -> Either<String, {name}> = Left \"x\" >>= \\n: {name} -> Right n\n"),
+            format!("fn f<E, {name}> x: E -> y: {name} -> Either<String, E> = Left \"x\" >>= \\n: {name} -> Right x\n"),
+            format!("fn f<{name}> x: {name} -> Maybe<{name}> = map (\\n: Maybe<{name}> -> x) (Just Nothing)\n"),
+            format!("fn f<{name}> x: {name} -> Array<{name}> = [] >>= \\n: {name} -> [n]\n"),
+        ] {
+            let analysis = analyze_module(CompileInput::new("f.ssrg", "fixture/f", &source));
+            assert!(
+                analysis.diagnostics.diagnostics.is_empty(),
+                "{source}: {:?}",
+                analysis.diagnostics
+            );
+        }
+        let source = format!(
+            "fn bad<{name}, C> y: C -> Either<String, {name}> = Right y >>= \\n: {name} -> Right n\n"
+        );
+        let analysis = analyze_module(CompileInput::new("bad.ssrg", "fixture/bad", &source));
+        assert!(
+            analysis
+                .diagnostics
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "SES-T0101"),
+            "{source}: {:?}",
+            analysis.diagnostics
+        );
+    }
+}
+
 /// A value must not be typed again at every level of nesting.
 #[test]
 fn nested_annotated_flat_maps_check_in_polynomial_time() {

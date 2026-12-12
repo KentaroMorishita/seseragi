@@ -13,6 +13,9 @@ fn chained -> Either<String, Int> = Left "x" >>= \n: Int -> Right (n + 1)
 // `A` here is the caller's type, not the one `Left "x"` leaves open.
 fn declared<A> x: A -> Either<String, A> = Left "x" >>= \n: Int -> Right x
 
+// `flatMap` declares a `B` of its own; this one is the caller's.
+fn renamed<B> x: B -> Either<String, B> = Left "x" >>= \n: B -> Right n
+
 fn nested -> Either<String, Int> =
   Left "x"
   >>= \n: Int -> Left "y"
@@ -46,6 +49,7 @@ fn size<A, B> f: (A -> B) -> tree: Tree<A> -> Int = match tree {
 pub effect fn main = do {
   println $ show (chained ())
   println $ show (declared 1)
+  println $ show (renamed 1)
   println $ show (nested ())
   println $ show (chosen False)
   println $ show (matched True)

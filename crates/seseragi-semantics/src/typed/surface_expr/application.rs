@@ -2245,11 +2245,12 @@ fn fill_from_annotated_lambdas(
         return expected;
     };
     let resolved = annotated.keys().cloned().collect();
+    // Masked before the annotations go in: an annotation may name a type
+    // parameter of the caller that is spelled like one of this function's.
     let known = |template: &TypedType| {
-        mask_unresolved_type_parameters(
-            &substitute_type_parameters(template, &annotated),
-            &signature.type_parameters,
-            &resolved,
+        substitute_type_parameters(
+            &mask_unresolved_type_parameters(template, &signature.type_parameters, &resolved),
+            &annotated,
         )
     };
     let higher_kinded = matches!(template, TypedType::Named { name, arguments }
