@@ -387,6 +387,9 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         EffectFunctionIssue::Call(issue) => {
             super::pure_call::call_diagnostic(issue, function, scope)
         }
+        EffectFunctionIssue::MonadDo(issue) => {
+            super::monad_do::monad_do_diagnostic(&issue, function, scope)
+        }
         EffectFunctionIssue::Array(issue) => {
             super::array::array_diagnostic(&issue, function, scope)
         }
