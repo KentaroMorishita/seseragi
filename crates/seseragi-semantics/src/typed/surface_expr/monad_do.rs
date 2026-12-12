@@ -419,10 +419,11 @@ pub(super) fn untyped_operand(origin: ByteSpan) -> SurfaceExpressionAnalysis {
     SurfaceExpressionAnalysis::valid_with_semantic_type(hole(origin), SemanticTypeKey::Invalid)
 }
 
-/// `pattern` with every name bound at the unfixed type, for a bind whose
-/// payload nothing fixes. Only a pattern that cannot fail is kept: a name, `_`,
-/// and tuples and records of those. `None` leaves the pattern as typed.
-fn unfixed_pattern(
+/// `pattern` with every name bound at the unfixed type, for a bind or a `let`
+/// whose value has a type that nothing fixes. Only a pattern that cannot fail
+/// is kept: a name, `_`, and tuples and records of those. `None` leaves the
+/// pattern as typed.
+pub(super) fn unfixed_pattern(
     pattern: &SurfacePattern,
     context: &PureExpressionContext<'_>,
 ) -> Option<crate::TypedPattern> {
@@ -490,7 +491,10 @@ fn monad_type_issue(
 /// `_ <- Nothing`, keeps its constructor's own type parameter, which names no
 /// type here. Like the element of `[]`, it becomes a hole, so no backend
 /// writes a type name that does not exist.
-fn unfixed_as_hole(type_ref: TypedType, context: &PureExpressionContext<'_>) -> TypedType {
+pub(super) fn unfixed_as_hole(
+    type_ref: TypedType,
+    context: &PureExpressionContext<'_>,
+) -> TypedType {
     match type_ref {
         TypedType::Named { name, arguments }
             if arguments.is_empty()

@@ -1,5 +1,23 @@
 # Change Log
 
+## [0.62.182] - 2026-12-12
+
+### Fixed
+
+- The runtime diagnostic JSON (`seseragi run --diagnostic-format json`) now names the function a failure happened in (#1666). The `function` of a Seseragi frame was always `<expression>`; after `fn boom n: Int -> Int = 1 / n`, a division by zero now reports `boom`.
+  - The name is the one the source gives to the innermost function: a local function, a lambda bound by `let`, a method, an operator such as `+`, or a top-level `let`. A lambda without a name reports the function around it.
+  - The frames of a foreign Task use the same names. A method or a function named after a JavaScript reserved word no longer shows the generated name, such as `__ssrg$source$default`.
+  - `function` is `null` when the source has no name for the frame, as the specification says. Placeholders such as `<module>` and `<foreign>` are no longer used.
+
+## [0.62.180] - 2026-12-12
+
+### Fixed
+
+- A name whose type nothing fixes, such as `y` after `y <- Nothing`, can now be compared, on TS and native (#1723). `pure (1 > y)` in such a `do` used to stop with the internal error `SES-I0001`, or `SES-RUST-0001` on native; it now gives `Nothing`.
+  - `y` takes its type from the other operand. This covers `<`, `<=`, `>`, `>=`, `==` and `!=`, and a value that holds the name, as in `(y, 1) > ("a", 1)` and `Just y == Just 1`.
+  - A comparison that leaves the type open is `SES-T0201`. This includes `y == y` and `y == Nothing`, which TS used to accept; `Nothing == Nothing` was already an error.
+- `let z = y` for such a `y` now keeps `z` on native. Using it used to stop with `unsupported reference z`.
+
 ## [0.62.179] - 2026-12-12
 
 ### Fixed
