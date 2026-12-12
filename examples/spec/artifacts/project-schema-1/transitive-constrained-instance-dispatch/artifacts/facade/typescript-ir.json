@@ -6,7 +6,8 @@
     {
       "source": "project/transitive-constrained-instance-dispatch/src/facade.ssrg",
       "start": 121,
-      "end": 141
+      "end": 141,
+      "function": "report"
     }
   ],
   "runtimeRequirements": [

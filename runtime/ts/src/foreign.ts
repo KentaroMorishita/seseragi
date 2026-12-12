@@ -15,7 +15,8 @@ import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
 
 export type RuntimeDiagnosticFrame = Readonly<{
   readonly language: "typescript" | "seseragi" | "interop"
-  readonly function: string
+  /** The name in the source, or null when the frame has none. */
+  readonly function: string | null
   readonly uri: string | null
   readonly range: Readonly<{
     readonly start: number
@@ -39,7 +40,7 @@ export type JsError = Readonly<{
   readonly observedFrame?: RuntimeDiagnosticFrame
   readonly adapterFrame: Readonly<{
     readonly language: "interop"
-    readonly function: string
+    readonly function: string | null
     readonly generated: true
   }>
 }>
@@ -294,9 +295,9 @@ function jsError(
   })
 }
 
-function labelFromObservedStack(stack: string | undefined): string {
+function labelFromObservedStack(stack: string | undefined): string | null {
   const match = stack?.match(/foreign task ([^ ]+) observed/)
-  return match?.[1] ?? "<foreign>"
+  return match?.[1] ?? null
 }
 
 export function renderJsErrorDiagnostic(
@@ -346,7 +347,7 @@ export function renderRuntimeDefectDiagnostic(
     source !== undefined
       ? {
           language: "seseragi",
-          function: "<expression>",
+          function: source.function ?? null,
           uri: source.uri,
           range: { start: source.start, end: source.end },
           generated: false,
@@ -452,7 +453,7 @@ function stackDiagnosticFrame(
   const end = start + new TextEncoder().encode(trimmed).length
   return {
     language: "typescript",
-    function: functionName ?? "<anonymous>",
+    function: functionName ?? null,
     uri: packageUri(url),
     range: { start, end },
     generated: false,

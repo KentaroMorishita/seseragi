@@ -16,7 +16,9 @@ pub(super) struct TypeScriptTypeContext {
     // Guards never expose an in-progress value or run user code. A panic can
     // leave fewer entries, but every retained entry remains valid, so poisoning
     // does not prevent later lowering from reusing or completing the registries.
-    runtime_sources: Arc<Mutex<BTreeMap<usize, crate::SourceSpan>>>,
+    runtime_sources: Arc<Mutex<BTreeMap<usize, super::TypeScriptRuntimeSource>>>,
+    /// The source name of the function being lowered, for runtime failures.
+    function: Option<String>,
     retain_runtime_sources: bool,
     imported_names: Arc<BTreeMap<String, String>>,
     polymorphic_bindings: BTreeSet<String>,
@@ -50,6 +52,7 @@ impl From<BTreeMap<String, String>> for TypeScriptTypeContext {
         Self {
             origin: None,
             runtime_sources: Default::default(),
+            function: None,
             retain_runtime_sources: false,
             imported_names: Arc::new(imported_names),
             polymorphic_bindings: Default::default(),
@@ -80,6 +83,16 @@ impl TypeScriptTypeContext {
         context
     }
 
+    /// Enters the function or top-level value that `symbol` names.
+    pub(super) fn in_function(mut self, symbol: &str) -> Self {
+        self.function = super::names::source_name(symbol);
+        self
+    }
+
+    pub(super) fn function(&self) -> Option<String> {
+        self.function.clone()
+    }
+
     pub(super) fn with_runtime_sources(mut self, enabled: bool) -> Self {
         self.retain_runtime_sources = enabled;
         self
@@ -95,11 +108,16 @@ impl TypeScriptTypeContext {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .entry(origin.start)
-            .or_insert(origin);
+            .or_insert_with(|| super::TypeScriptRuntimeSource {
+                source: origin.source,
+                start: origin.start,
+                end: origin.end,
+                function: self.function.clone(),
+            });
         name
     }
 
-    pub(super) fn runtime_sources(&self) -> Vec<crate::SourceSpan> {
+    pub(super) fn runtime_sources(&self) -> Vec<super::TypeScriptRuntimeSource> {
         self.runtime_sources
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -1483,7 +1501,15 @@ mod tests {
         poison(&context.closed_display_dictionaries);
         poison(&context.kind_requirements);
         assert_eq!(context.runtime_source(origin.clone()), source_name);
-        assert_eq!(context.runtime_sources(), [origin.clone()]);
+        assert_eq!(
+            context.runtime_sources(),
+            [crate::TypeScriptRuntimeSource {
+                source: origin.source.clone(),
+                start: origin.start,
+                end: origin.end,
+                function: None,
+            }]
+        );
         assert_eq!(
             context.closed_display_dictionary("first".into(), dictionary.clone()),
             first

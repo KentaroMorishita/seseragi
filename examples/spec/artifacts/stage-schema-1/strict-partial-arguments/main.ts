@@ -3,35 +3,35 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/string"
 import { intShow as _ssrg_show_intShow, maybeShow as _ssrg_show_maybeShow, charShow as _ssrg_show_charShow, boolShow as _ssrg_show_boolShow, arrayShow as _ssrg_show_arrayShow } from "@seseragi/runtime/show"
 import { index as _ssrg_array_index } from "@seseragi/runtime/array"
-const $ssrg$source147 = { file: "main.ssrg", line: 5, column: 63, uri: "seseragi://artifact/strict-partial-arguments", start: 147, end: 165 };
-const $ssrg$source156 = { file: "main.ssrg", line: 5, column: 72, uri: "seseragi://artifact/strict-partial-arguments", start: 156, end: 165 };
-const $ssrg$source237 = { file: "main.ssrg", line: 8, column: 67, uri: "seseragi://artifact/strict-partial-arguments", start: 237, end: 247 };
-const $ssrg$source538 = { file: "main.ssrg", line: 17, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 538, end: 548 };
-const $ssrg$source660 = { file: "main.ssrg", line: 20, column: 24, uri: "seseragi://artifact/strict-partial-arguments", start: 660, end: 670 };
-const $ssrg$source812 = { file: "main.ssrg", line: 24, column: 67, uri: "seseragi://artifact/strict-partial-arguments", start: 812, end: 821 };
-const $ssrg$source845 = { file: "main.ssrg", line: 25, column: 15, uri: "seseragi://artifact/strict-partial-arguments", start: 845, end: 856 };
-const $ssrg$source859 = { file: "main.ssrg", line: 26, column: 3, uri: "seseragi://artifact/strict-partial-arguments", start: 859, end: 868 };
-const $ssrg$source871 = { file: "main.ssrg", line: 26, column: 15, uri: "seseragi://artifact/strict-partial-arguments", start: 871, end: 880 };
-const $ssrg$source932 = { file: "main.ssrg", line: 30, column: 15, uri: "seseragi://artifact/strict-partial-arguments", start: 932, end: 946 };
-const $ssrg$source1014 = { file: "main.ssrg", line: 31, column: 68, uri: "seseragi://artifact/strict-partial-arguments", start: 1014, end: 1024 };
-const $ssrg$source1053 = { file: "main.ssrg", line: 32, column: 20, uri: "seseragi://artifact/strict-partial-arguments", start: 1053, end: 1069 };
-const $ssrg$source1060 = { file: "main.ssrg", line: 32, column: 27, uri: "seseragi://artifact/strict-partial-arguments", start: 1060, end: 1068 };
-const $ssrg$source1090 = { file: "main.ssrg", line: 33, column: 21, uri: "seseragi://artifact/strict-partial-arguments", start: 1090, end: 1116 };
-const $ssrg$source1139 = { file: "main.ssrg", line: 34, column: 23, uri: "seseragi://artifact/strict-partial-arguments", start: 1139, end: 1161 };
-const $ssrg$source1155 = { file: "main.ssrg", line: 34, column: 39, uri: "seseragi://artifact/strict-partial-arguments", start: 1155, end: 1160 };
-const $ssrg$source1192 = { file: "main.ssrg", line: 35, column: 31, uri: "seseragi://artifact/strict-partial-arguments", start: 1192, end: 1202 };
-const $ssrg$source1211 = { file: "main.ssrg", line: 37, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1211, end: 1220 };
-const $ssrg$source1226 = { file: "main.ssrg", line: 38, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1226, end: 1235 };
-const $ssrg$source1241 = { file: "main.ssrg", line: 39, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1241, end: 1255 };
-const $ssrg$source1261 = { file: "main.ssrg", line: 40, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1261, end: 1275 };
-const $ssrg$source1281 = { file: "main.ssrg", line: 41, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1281, end: 1296 };
-const $ssrg$source1302 = { file: "main.ssrg", line: 42, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1302, end: 1317 };
-const $ssrg$source1323 = { file: "main.ssrg", line: 43, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1323, end: 1340 };
-const $ssrg$source1346 = { file: "main.ssrg", line: 44, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1346, end: 1363 };
-const $ssrg$source1369 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1369, end: 1384 };
-const $ssrg$source1377 = { file: "main.ssrg", line: 45, column: 13, uri: "seseragi://artifact/strict-partial-arguments", start: 1377, end: 1383 };
-const $ssrg$source1390 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1390, end: 1403 };
-const $ssrg$source1409 = { file: "main.ssrg", line: 47, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1409, end: 1427 };
+const $ssrg$source147 = { file: "main.ssrg", line: 5, column: 63, uri: "seseragi://artifact/strict-partial-arguments", start: 147, end: 165, function: "show" };
+const $ssrg$source156 = { file: "main.ssrg", line: 5, column: 72, uri: "seseragi://artifact/strict-partial-arguments", start: 156, end: 165, function: "show" };
+const $ssrg$source237 = { file: "main.ssrg", line: 8, column: 67, uri: "seseragi://artifact/strict-partial-arguments", start: 237, end: 247, function: "prefix" };
+const $ssrg$source538 = { file: "main.ssrg", line: 17, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 538, end: 548, function: "render" };
+const $ssrg$source660 = { file: "main.ssrg", line: 20, column: 24, uri: "seseragi://artifact/strict-partial-arguments", start: 660, end: 670, function: "returned" };
+const $ssrg$source812 = { file: "main.ssrg", line: 24, column: 67, uri: "seseragi://artifact/strict-partial-arguments", start: 812, end: 821, function: "local" };
+const $ssrg$source845 = { file: "main.ssrg", line: 25, column: 15, uri: "seseragi://artifact/strict-partial-arguments", start: 845, end: 856, function: "higher" };
+const $ssrg$source859 = { file: "main.ssrg", line: 26, column: 3, uri: "seseragi://artifact/strict-partial-arguments", start: 859, end: 868, function: "higher" };
+const $ssrg$source871 = { file: "main.ssrg", line: 26, column: 15, uri: "seseragi://artifact/strict-partial-arguments", start: 871, end: 880, function: "higher" };
+const $ssrg$source932 = { file: "main.ssrg", line: 30, column: 15, uri: "seseragi://artifact/strict-partial-arguments", start: 932, end: 946, function: "probe" };
+const $ssrg$source1014 = { file: "main.ssrg", line: 31, column: 68, uri: "seseragi://artifact/strict-partial-arguments", start: 1014, end: 1024, function: "local" };
+const $ssrg$source1053 = { file: "main.ssrg", line: 32, column: 20, uri: "seseragi://artifact/strict-partial-arguments", start: 1053, end: 1069, function: "probe" };
+const $ssrg$source1060 = { file: "main.ssrg", line: 32, column: 27, uri: "seseragi://artifact/strict-partial-arguments", start: 1060, end: 1068, function: "probe" };
+const $ssrg$source1090 = { file: "main.ssrg", line: 33, column: 21, uri: "seseragi://artifact/strict-partial-arguments", start: 1090, end: 1116, function: "probe" };
+const $ssrg$source1139 = { file: "main.ssrg", line: 34, column: 23, uri: "seseragi://artifact/strict-partial-arguments", start: 1139, end: 1161, function: "probe" };
+const $ssrg$source1155 = { file: "main.ssrg", line: 34, column: 39, uri: "seseragi://artifact/strict-partial-arguments", start: 1155, end: 1160, function: "probe" };
+const $ssrg$source1192 = { file: "main.ssrg", line: 35, column: 31, uri: "seseragi://artifact/strict-partial-arguments", start: 1192, end: 1202, function: "renderValue" };
+const $ssrg$source1211 = { file: "main.ssrg", line: 37, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1211, end: 1220, function: "probe" };
+const $ssrg$source1226 = { file: "main.ssrg", line: 38, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1226, end: 1235, function: "probe" };
+const $ssrg$source1241 = { file: "main.ssrg", line: 39, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1241, end: 1255, function: "probe" };
+const $ssrg$source1261 = { file: "main.ssrg", line: 40, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1261, end: 1275, function: "probe" };
+const $ssrg$source1281 = { file: "main.ssrg", line: 41, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1281, end: 1296, function: "probe" };
+const $ssrg$source1302 = { file: "main.ssrg", line: 42, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1302, end: 1317, function: "probe" };
+const $ssrg$source1323 = { file: "main.ssrg", line: 43, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1323, end: 1340, function: "probe" };
+const $ssrg$source1346 = { file: "main.ssrg", line: 44, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1346, end: 1363, function: "probe" };
+const $ssrg$source1369 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1369, end: 1384, function: "probe" };
+const $ssrg$source1377 = { file: "main.ssrg", line: 45, column: 13, uri: "seseragi://artifact/strict-partial-arguments", start: 1377, end: 1383, function: "probe" };
+const $ssrg$source1390 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1390, end: 1403, function: "probe" };
+const $ssrg$source1409 = { file: "main.ssrg", line: 47, column: 5, uri: "seseragi://artifact/strict-partial-arguments", start: 1409, end: 1427, function: "probe" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

@@ -6,27 +6,32 @@
     {
       "source": "main.ssrg",
       "start": 45,
-      "end": 58
+      "end": 58,
+      "function": "evenSquares"
     },
     {
       "source": "main.ssrg",
       "start": 70,
-      "end": 79
+      "end": 79,
+      "function": "evenSquares"
     },
     {
       "source": "main.ssrg",
       "start": 81,
-      "end": 90
+      "end": 90,
+      "function": "evenSquares"
     },
     {
       "source": "main.ssrg",
       "start": 129,
-      "end": 143
+      "end": 143,
+      "function": "total"
     },
     {
       "source": "main.ssrg",
       "start": 325,
-      "end": 333
+      "end": 333,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

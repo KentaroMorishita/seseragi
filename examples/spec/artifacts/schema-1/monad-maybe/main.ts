@@ -4,31 +4,31 @@ import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seser
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/monad-maybe", start: 227, end: 240 };
-const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/monad-maybe", start: 234, end: 240 };
-const $ssrg$source455 = { file: "main.ssrg", line: 20, column: 37, uri: "seseragi://artifact/monad-maybe", start: 455, end: 465 };
-const $ssrg$source605 = { file: "main.ssrg", line: 24, column: 37, uri: "seseragi://artifact/monad-maybe", start: 605, end: 625 };
-const $ssrg$source612 = { file: "main.ssrg", line: 24, column: 44, uri: "seseragi://artifact/monad-maybe", start: 612, end: 625 };
-const $ssrg$source916 = { file: "main.ssrg", line: 38, column: 20, uri: "seseragi://artifact/monad-maybe", start: 916, end: 922 };
-const $ssrg$source1011 = { file: "main.ssrg", line: 45, column: 3, uri: "seseragi://artifact/monad-maybe", start: 1011, end: 1026 };
-const $ssrg$source1111 = { file: "main.ssrg", line: 50, column: 3, uri: "seseragi://artifact/monad-maybe", start: 1111, end: 1121 };
-const $ssrg$source1183 = { file: "main.ssrg", line: 53, column: 46, uri: "seseragi://artifact/monad-maybe", start: 1183, end: 1199 };
-const $ssrg$source1190 = { file: "main.ssrg", line: 53, column: 53, uri: "seseragi://artifact/monad-maybe", start: 1190, end: 1199 };
-const $ssrg$source1233 = { file: "main.ssrg", line: 54, column: 34, uri: "seseragi://artifact/monad-maybe", start: 1233, end: 1242 };
-const $ssrg$source1308 = { file: "main.ssrg", line: 57, column: 23, uri: "seseragi://artifact/monad-maybe", start: 1308, end: 1318 };
-const $ssrg$source1460 = { file: "main.ssrg", line: 63, column: 17, uri: "seseragi://artifact/monad-maybe", start: 1460, end: 1474 };
-const $ssrg$source1479 = { file: "main.ssrg", line: 64, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1479, end: 1489 };
-const $ssrg$source1698 = { file: "main.ssrg", line: 77, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1698, end: 1719 };
-const $ssrg$source1712 = { file: "main.ssrg", line: 77, column: 19, uri: "seseragi://artifact/monad-maybe", start: 1712, end: 1719 };
-const $ssrg$source1754 = { file: "main.ssrg", line: 81, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1754, end: 1768 };
-const $ssrg$source1773 = { file: "main.ssrg", line: 81, column: 24, uri: "seseragi://artifact/monad-maybe", start: 1773, end: 1780 };
-const $ssrg$source1815 = { file: "main.ssrg", line: 85, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1815, end: 1874 };
-const $ssrg$source1909 = { file: "main.ssrg", line: 91, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1909, end: 1942 };
-const $ssrg$source1977 = { file: "main.ssrg", line: 96, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1977, end: 2005 };
-const $ssrg$source1987 = { file: "main.ssrg", line: 96, column: 15, uri: "seseragi://artifact/monad-maybe", start: 1987, end: 1994 };
-const $ssrg$source1997 = { file: "main.ssrg", line: 96, column: 25, uri: "seseragi://artifact/monad-maybe", start: 1997, end: 2004 };
-const $ssrg$source2040 = { file: "main.ssrg", line: 100, column: 5, uri: "seseragi://artifact/monad-maybe", start: 2040, end: 2066 };
-const $ssrg$source2050 = { file: "main.ssrg", line: 100, column: 15, uri: "seseragi://artifact/monad-maybe", start: 2050, end: 2057 };
+const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/monad-maybe", start: 227, end: 240, function: "map" };
+const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/monad-maybe", start: 234, end: 240, function: "map" };
+const $ssrg$source455 = { file: "main.ssrg", line: 20, column: 37, uri: "seseragi://artifact/monad-maybe", start: 455, end: 465, function: "pure" };
+const $ssrg$source605 = { file: "main.ssrg", line: 24, column: 37, uri: "seseragi://artifact/monad-maybe", start: 605, end: 625, function: "apply" };
+const $ssrg$source612 = { file: "main.ssrg", line: 24, column: 44, uri: "seseragi://artifact/monad-maybe", start: 612, end: 625, function: "apply" };
+const $ssrg$source916 = { file: "main.ssrg", line: 38, column: 20, uri: "seseragi://artifact/monad-maybe", start: 916, end: 922, function: "flatMap" };
+const $ssrg$source1011 = { file: "main.ssrg", line: 45, column: 3, uri: "seseragi://artifact/monad-maybe", start: 1011, end: 1026, function: "bind" };
+const $ssrg$source1111 = { file: "main.ssrg", line: 50, column: 3, uri: "seseragi://artifact/monad-maybe", start: 1111, end: 1121, function: "liftAndBind" };
+const $ssrg$source1183 = { file: "main.ssrg", line: 53, column: 46, uri: "seseragi://artifact/monad-maybe", start: 1183, end: 1199, function: "incrementMaybe" };
+const $ssrg$source1190 = { file: "main.ssrg", line: 53, column: 53, uri: "seseragi://artifact/monad-maybe", start: 1190, end: 1199, function: "incrementMaybe" };
+const $ssrg$source1233 = { file: "main.ssrg", line: 54, column: 34, uri: "seseragi://artifact/monad-maybe", start: 1233, end: 1242, function: "increment" };
+const $ssrg$source1308 = { file: "main.ssrg", line: 57, column: 23, uri: "seseragi://artifact/monad-maybe", start: 1308, end: 1318, function: "stopAfter42" };
+const $ssrg$source1460 = { file: "main.ssrg", line: 63, column: 17, uri: "seseragi://artifact/monad-maybe", start: 1460, end: 1474, function: "addMaybe" };
+const $ssrg$source1479 = { file: "main.ssrg", line: 64, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1479, end: 1489, function: "addMaybe" };
+const $ssrg$source1698 = { file: "main.ssrg", line: 77, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1698, end: 1719, function: "main" };
+const $ssrg$source1712 = { file: "main.ssrg", line: 77, column: 19, uri: "seseragi://artifact/monad-maybe", start: 1712, end: 1719, function: "main" };
+const $ssrg$source1754 = { file: "main.ssrg", line: 81, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1754, end: 1768, function: "main" };
+const $ssrg$source1773 = { file: "main.ssrg", line: 81, column: 24, uri: "seseragi://artifact/monad-maybe", start: 1773, end: 1780, function: "main" };
+const $ssrg$source1815 = { file: "main.ssrg", line: 85, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1815, end: 1874, function: "main" };
+const $ssrg$source1909 = { file: "main.ssrg", line: 91, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1909, end: 1942, function: "main" };
+const $ssrg$source1977 = { file: "main.ssrg", line: 96, column: 5, uri: "seseragi://artifact/monad-maybe", start: 1977, end: 2005, function: "main" };
+const $ssrg$source1987 = { file: "main.ssrg", line: 96, column: 15, uri: "seseragi://artifact/monad-maybe", start: 1987, end: 1994, function: "main" };
+const $ssrg$source1997 = { file: "main.ssrg", line: 96, column: 25, uri: "seseragi://artifact/monad-maybe", start: 1997, end: 2004, function: "main" };
+const $ssrg$source2040 = { file: "main.ssrg", line: 100, column: 5, uri: "seseragi://artifact/monad-maybe", start: 2040, end: 2066, function: "main" };
+const $ssrg$source2050 = { file: "main.ssrg", line: 100, column: 15, uri: "seseragi://artifact/monad-maybe", start: 2050, end: 2057, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

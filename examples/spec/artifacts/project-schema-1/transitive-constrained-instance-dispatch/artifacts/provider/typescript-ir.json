@@ -6,12 +6,14 @@
     {
       "source": "project/transitive-constrained-instance-dispatch/src/provider.ssrg",
       "start": 356,
-      "end": 366
+      "end": 366,
+      "function": "inspect"
     },
     {
       "source": "project/transitive-constrained-instance-dispatch/src/provider.ssrg",
       "start": 433,
-      "end": 446
+      "end": 446,
+      "function": "report"
     }
   ],
   "runtimeRequirements": [

@@ -6,12 +6,14 @@
     {
       "source": "project/imported-constrained-instance-dispatch/src/domain.ssrg",
       "start": 354,
-      "end": 364
+      "end": 364,
+      "function": "inspect"
     },
     {
       "source": "project/imported-constrained-instance-dispatch/src/domain.ssrg",
       "start": 431,
-      "end": 444
+      "end": 444,
+      "function": "report"
     }
   ],
   "runtimeRequirements": [

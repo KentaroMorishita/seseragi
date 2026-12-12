@@ -6,27 +6,32 @@
     {
       "source": "main.ssrg",
       "start": 227,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 234,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 333,
-      "end": 349
+      "end": 349,
+      "function": "transform"
     },
     {
       "source": "main.ssrg",
       "start": 384,
-      "end": 393
+      "end": 393,
+      "function": "increment"
     },
     {
       "source": "main.ssrg",
       "start": 573,
-      "end": 580
+      "end": 580,
+      "function": "main"
     }
   ],
   "higherKinds": {

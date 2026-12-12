@@ -6,57 +6,68 @@
     {
       "source": "main.ssrg",
       "start": 121,
-      "end": 136
+      "end": 136,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 151,
-      "end": 165
+      "end": 165,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 185,
-      "end": 255
+      "end": 255,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 219,
-      "end": 247
+      "end": 247,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 237,
-      "end": 246
+      "end": 246,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 277,
-      "end": 336
+      "end": 336,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 311,
-      "end": 326
+      "end": 326,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 341,
-      "end": 353
+      "end": 353,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 358,
-      "end": 390
+      "end": 390,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 407,
-      "end": 414
+      "end": 414,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 419,
-      "end": 452
+      "end": 452,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

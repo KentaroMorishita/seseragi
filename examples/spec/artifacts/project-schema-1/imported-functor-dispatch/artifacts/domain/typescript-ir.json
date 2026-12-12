@@ -6,22 +6,26 @@
     {
       "source": "project/imported-functor-dispatch/src/domain.ssrg",
       "start": 227,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "project/imported-functor-dispatch/src/domain.ssrg",
       "start": 234,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "project/imported-functor-dispatch/src/domain.ssrg",
       "start": 283,
-      "end": 292
+      "end": 292,
+      "function": "increment"
     },
     {
       "source": "project/imported-functor-dispatch/src/domain.ssrg",
       "start": 369,
-      "end": 388
+      "end": 388,
+      "function": "incrementAll"
     }
   ],
   "higherKinds": {

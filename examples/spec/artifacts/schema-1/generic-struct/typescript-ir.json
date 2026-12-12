@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 322,
-      "end": 346
+      "end": 346,
+      "function": "main"
     }
   ],
   "higherKinds": {

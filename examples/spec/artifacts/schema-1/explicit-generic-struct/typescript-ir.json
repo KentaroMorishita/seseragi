@@ -6,12 +6,14 @@
     {
       "source": "main.ssrg",
       "start": 206,
-      "end": 247
+      "end": 247,
+      "function": "render"
     },
     {
       "source": "main.ssrg",
       "start": 272,
-      "end": 290
+      "end": 290,
+      "function": "main"
     }
   ],
   "higherKinds": {

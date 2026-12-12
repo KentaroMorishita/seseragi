@@ -4,31 +4,31 @@ import { intShow as _ssrg_show_intShow, intDebug as _ssrg_debug_intDebug, floatS
 import { subtract as _ssrg_int_subtract } from "@seseragi/runtime/int"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source201 = { file: "main.ssrg", line: 8, column: 25, uri: "seseragi://artifact/unary-operators", start: 201, end: 203 };
-const $ssrg$source293 = { file: "main.ssrg", line: 11, column: 24, uri: "seseragi://artifact/unary-operators", start: 293, end: 310 };
-const $ssrg$source342 = { file: "main.ssrg", line: 13, column: 31, uri: "seseragi://artifact/unary-operators", start: 342, end: 344 };
-const $ssrg$source346 = { file: "main.ssrg", line: 13, column: 35, uri: "seseragi://artifact/unary-operators", start: 346, end: 348 };
-const $ssrg$source350 = { file: "main.ssrg", line: 13, column: 39, uri: "seseragi://artifact/unary-operators", start: 350, end: 352 };
-const $ssrg$source491 = { file: "main.ssrg", line: 16, column: 38, uri: "seseragi://artifact/unary-operators", start: 491, end: 493 };
-const $ssrg$source573 = { file: "main.ssrg", line: 17, column: 65, uri: "seseragi://artifact/unary-operators", start: 573, end: 575 };
-const $ssrg$source651 = { file: "main.ssrg", line: 20, column: 15, uri: "seseragi://artifact/unary-operators", start: 651, end: 653 };
-const $ssrg$source743 = { file: "main.ssrg", line: 25, column: 38, uri: "seseragi://artifact/unary-operators", start: 743, end: 749 };
-const $ssrg$source954 = { file: "main.ssrg", line: 34, column: 36, uri: "seseragi://artifact/unary-operators", start: 954, end: 964 };
-const $ssrg$source1065 = { file: "main.ssrg", line: 41, column: 3, uri: "seseragi://artifact/unary-operators", start: 1065, end: 1077 };
-const $ssrg$source1111 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/unary-operators", start: 1111, end: 1126 };
-const $ssrg$source1131 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/unary-operators", start: 1131, end: 1133 };
-const $ssrg$source1182 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/unary-operators", start: 1182, end: 1184 };
-const $ssrg$source1216 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/unary-operators", start: 1216, end: 1218 };
-const $ssrg$source1252 = { file: "main.ssrg", line: 56, column: 5, uri: "seseragi://artifact/unary-operators", start: 1252, end: 1268 };
-const $ssrg$source1288 = { file: "main.ssrg", line: 59, column: 5, uri: "seseragi://artifact/unary-operators", start: 1288, end: 1306 };
-const $ssrg$source1326 = { file: "main.ssrg", line: 62, column: 5, uri: "seseragi://artifact/unary-operators", start: 1326, end: 1346 };
-const $ssrg$source1335 = { file: "main.ssrg", line: 62, column: 14, uri: "seseragi://artifact/unary-operators", start: 1335, end: 1345 };
-const $ssrg$source1342 = { file: "main.ssrg", line: 62, column: 21, uri: "seseragi://artifact/unary-operators", start: 1342, end: 1344 };
-const $ssrg$source1351 = { file: "main.ssrg", line: 63, column: 5, uri: "seseragi://artifact/unary-operators", start: 1351, end: 1375 };
-const $ssrg$source1360 = { file: "main.ssrg", line: 63, column: 14, uri: "seseragi://artifact/unary-operators", start: 1360, end: 1374 };
-const $ssrg$source1367 = { file: "main.ssrg", line: 63, column: 21, uri: "seseragi://artifact/unary-operators", start: 1367, end: 1369 };
-const $ssrg$source1371 = { file: "main.ssrg", line: 63, column: 25, uri: "seseragi://artifact/unary-operators", start: 1371, end: 1373 };
-const $ssrg$source1380 = { file: "main.ssrg", line: 64, column: 5, uri: "seseragi://artifact/unary-operators", start: 1380, end: 1382 };
+const $ssrg$source201 = { file: "main.ssrg", line: 8, column: 25, uri: "seseragi://artifact/unary-operators", start: 201, end: 203, function: "negative" };
+const $ssrg$source293 = { file: "main.ssrg", line: 11, column: 24, uri: "seseragi://artifact/unary-operators", start: 293, end: 310, function: "minimum" };
+const $ssrg$source342 = { file: "main.ssrg", line: 13, column: 31, uri: "seseragi://artifact/unary-operators", start: 342, end: 344, function: "values" };
+const $ssrg$source346 = { file: "main.ssrg", line: 13, column: 35, uri: "seseragi://artifact/unary-operators", start: 346, end: 348, function: "values" };
+const $ssrg$source350 = { file: "main.ssrg", line: 13, column: 39, uri: "seseragi://artifact/unary-operators", start: 350, end: 352, function: "values" };
+const $ssrg$source491 = { file: "main.ssrg", line: 16, column: 38, uri: "seseragi://artifact/unary-operators", start: 491, end: 493, function: "tuple" };
+const $ssrg$source573 = { file: "main.ssrg", line: 17, column: 65, uri: "seseragi://artifact/unary-operators", start: 573, end: 575, function: "record" };
+const $ssrg$source651 = { file: "main.ssrg", line: 20, column: 15, uri: "seseragi://artifact/unary-operators", start: 651, end: 653, function: "snapshot" };
+const $ssrg$source743 = { file: "main.ssrg", line: 25, column: 38, uri: "seseragi://artifact/unary-operators", start: 743, end: 749, function: "negateInt" };
+const $ssrg$source954 = { file: "main.ssrg", line: 34, column: 36, uri: "seseragi://artifact/unary-operators", start: 954, end: 964, function: "render" };
+const $ssrg$source1065 = { file: "main.ssrg", line: 41, column: 3, uri: "seseragi://artifact/unary-operators", start: 1065, end: 1077, function: "<~>" };
+const $ssrg$source1111 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/unary-operators", start: 1111, end: 1126, function: "main" };
+const $ssrg$source1131 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/unary-operators", start: 1131, end: 1133, function: "main" };
+const $ssrg$source1182 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/unary-operators", start: 1182, end: 1184, function: "main" };
+const $ssrg$source1216 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/unary-operators", start: 1216, end: 1218, function: "main" };
+const $ssrg$source1252 = { file: "main.ssrg", line: 56, column: 5, uri: "seseragi://artifact/unary-operators", start: 1252, end: 1268, function: "main" };
+const $ssrg$source1288 = { file: "main.ssrg", line: 59, column: 5, uri: "seseragi://artifact/unary-operators", start: 1288, end: 1306, function: "main" };
+const $ssrg$source1326 = { file: "main.ssrg", line: 62, column: 5, uri: "seseragi://artifact/unary-operators", start: 1326, end: 1346, function: "main" };
+const $ssrg$source1335 = { file: "main.ssrg", line: 62, column: 14, uri: "seseragi://artifact/unary-operators", start: 1335, end: 1345, function: "main" };
+const $ssrg$source1342 = { file: "main.ssrg", line: 62, column: 21, uri: "seseragi://artifact/unary-operators", start: 1342, end: 1344, function: "main" };
+const $ssrg$source1351 = { file: "main.ssrg", line: 63, column: 5, uri: "seseragi://artifact/unary-operators", start: 1351, end: 1375, function: "main" };
+const $ssrg$source1360 = { file: "main.ssrg", line: 63, column: 14, uri: "seseragi://artifact/unary-operators", start: 1360, end: 1374, function: "main" };
+const $ssrg$source1367 = { file: "main.ssrg", line: 63, column: 21, uri: "seseragi://artifact/unary-operators", start: 1367, end: 1369, function: "main" };
+const $ssrg$source1371 = { file: "main.ssrg", line: 63, column: 25, uri: "seseragi://artifact/unary-operators", start: 1371, end: 1373, function: "main" };
+const $ssrg$source1380 = { file: "main.ssrg", line: 64, column: 5, uri: "seseragi://artifact/unary-operators", start: 1380, end: 1382, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_debug_arrayDebug<number>(_ssrg_debug_intDebug); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

@@ -6,12 +6,14 @@
     {
       "source": "project/imported-newtype/src/main.ssrg",
       "start": 147,
-      "end": 153
+      "end": 153,
+      "function": "render"
     },
     {
       "source": "project/imported-newtype/src/main.ssrg",
       "start": 256,
-      "end": 270
+      "end": 270,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

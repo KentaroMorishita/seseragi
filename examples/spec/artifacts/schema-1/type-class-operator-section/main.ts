@@ -3,26 +3,26 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { Just as _ssrg_maybe_Just, maybeFunctor as _ssrg_maybe_functor, maybeApplicative as _ssrg_maybe_applicative, maybeMonad as _ssrg_maybe_monad, Nothing as _ssrg_maybe_Nothing } from "@seseragi/runtime/sum"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source110 = { file: "main.ssrg", line: 2, column: 34, uri: "seseragi://artifact/type-class-operator-section", start: 110, end: 119 };
-const $ssrg$source168 = { file: "main.ssrg", line: 5, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 168, end: 184 };
-const $ssrg$source175 = { file: "main.ssrg", line: 5, column: 10, uri: "seseragi://artifact/type-class-operator-section", start: 175, end: 184 };
-const $ssrg$source273 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 273, end: 302 };
-const $ssrg$source294 = { file: "main.ssrg", line: 10, column: 24, uri: "seseragi://artifact/type-class-operator-section", start: 294, end: 301 };
-const $ssrg$source377 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 377, end: 396 };
-const $ssrg$source388 = { file: "main.ssrg", line: 15, column: 14, uri: "seseragi://artifact/type-class-operator-section", start: 388, end: 395 };
-const $ssrg$source516 = { file: "main.ssrg", line: 21, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 516, end: 546 };
-const $ssrg$source641 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 641, end: 657 };
-const $ssrg$source983 = { file: "main.ssrg", line: 42, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 983, end: 1133 };
-const $ssrg$source993 = { file: "main.ssrg", line: 42, column: 13, uri: "seseragi://artifact/type-class-operator-section", start: 993, end: 1133 };
-const $ssrg$source1006 = { file: "main.ssrg", line: 43, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1006, end: 1019 };
-const $ssrg$source1015 = { file: "main.ssrg", line: 43, column: 14, uri: "seseragi://artifact/type-class-operator-section", start: 1015, end: 1018 };
-const $ssrg$source1025 = { file: "main.ssrg", line: 44, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1025, end: 1059 };
-const $ssrg$source1036 = { file: "main.ssrg", line: 44, column: 16, uri: "seseragi://artifact/type-class-operator-section", start: 1036, end: 1058 };
-const $ssrg$source1043 = { file: "main.ssrg", line: 44, column: 23, uri: "seseragi://artifact/type-class-operator-section", start: 1043, end: 1057 };
-const $ssrg$source1065 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1065, end: 1101 };
-const $ssrg$source1078 = { file: "main.ssrg", line: 45, column: 18, uri: "seseragi://artifact/type-class-operator-section", start: 1078, end: 1085 };
-const $ssrg$source1107 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1107, end: 1129 };
-const $ssrg$source1117 = { file: "main.ssrg", line: 46, column: 15, uri: "seseragi://artifact/type-class-operator-section", start: 1117, end: 1120 };
+const $ssrg$source110 = { file: "main.ssrg", line: 2, column: 34, uri: "seseragi://artifact/type-class-operator-section", start: 110, end: 119, function: "increment" };
+const $ssrg$source168 = { file: "main.ssrg", line: 5, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 168, end: 184, function: "incrementMaybe" };
+const $ssrg$source175 = { file: "main.ssrg", line: 5, column: 10, uri: "seseragi://artifact/type-class-operator-section", start: 175, end: 184, function: "incrementMaybe" };
+const $ssrg$source273 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 273, end: 302, function: "mapWith" };
+const $ssrg$source294 = { file: "main.ssrg", line: 10, column: 24, uri: "seseragi://artifact/type-class-operator-section", start: 294, end: 301, function: "mapWith" };
+const $ssrg$source377 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 377, end: 396, function: "applyWith" };
+const $ssrg$source388 = { file: "main.ssrg", line: 15, column: 14, uri: "seseragi://artifact/type-class-operator-section", start: 388, end: 395, function: "applyWith" };
+const $ssrg$source516 = { file: "main.ssrg", line: 21, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 516, end: 546, function: "bindWith" };
+const $ssrg$source641 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 641, end: 657, function: "bindGeneric" };
+const $ssrg$source983 = { file: "main.ssrg", line: 42, column: 3, uri: "seseragi://artifact/type-class-operator-section", start: 983, end: 1133, function: "main" };
+const $ssrg$source993 = { file: "main.ssrg", line: 42, column: 13, uri: "seseragi://artifact/type-class-operator-section", start: 993, end: 1133, function: "main" };
+const $ssrg$source1006 = { file: "main.ssrg", line: 43, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1006, end: 1019, function: "main" };
+const $ssrg$source1015 = { file: "main.ssrg", line: 43, column: 14, uri: "seseragi://artifact/type-class-operator-section", start: 1015, end: 1018, function: "main" };
+const $ssrg$source1025 = { file: "main.ssrg", line: 44, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1025, end: 1059, function: "main" };
+const $ssrg$source1036 = { file: "main.ssrg", line: 44, column: 16, uri: "seseragi://artifact/type-class-operator-section", start: 1036, end: 1058, function: "main" };
+const $ssrg$source1043 = { file: "main.ssrg", line: 44, column: 23, uri: "seseragi://artifact/type-class-operator-section", start: 1043, end: 1057, function: "main" };
+const $ssrg$source1065 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1065, end: 1101, function: "main" };
+const $ssrg$source1078 = { file: "main.ssrg", line: 45, column: 18, uri: "seseragi://artifact/type-class-operator-section", start: 1078, end: 1085, function: "main" };
+const $ssrg$source1107 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/type-class-operator-section", start: 1107, end: 1129, function: "main" };
+const $ssrg$source1117 = { file: "main.ssrg", line: 46, column: 15, uri: "seseragi://artifact/type-class-operator-section", start: 1117, end: 1120, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

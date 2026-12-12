@@ -467,9 +467,9 @@ fn compiles_a_higher_order_parameter_call_through_every_owned_stage() {
         with_unicode_header(concat!(
             "import { atSource as $ssrg$atSource } from \"@seseragi/runtime/effect\"\n",
             "import { add as _ssrg_int_add } from \"@seseragi/runtime/int\"\n",
-            "const $ssrg$source52 = { file: \"main.ssrg\", line: 1, column: 53, uri: \"seseragi://artifact/driver-higher-order\", start: 52, end: 59 };\n",
-            "const $ssrg$source97 = { file: \"main.ssrg\", line: 2, column: 38, uri: \"seseragi://artifact/driver-higher-order\", start: 97, end: 106 };\n",
-            "const $ssrg$source142 = { file: \"main.ssrg\", line: 3, column: 36, uri: \"seseragi://artifact/driver-higher-order\", start: 142, end: 163 };\n",
+            "const $ssrg$source52 = { file: \"main.ssrg\", line: 1, column: 53, uri: \"seseragi://artifact/driver-higher-order\", start: 52, end: 59, function: \"apply\" };\n",
+            "const $ssrg$source97 = { file: \"main.ssrg\", line: 2, column: 38, uri: \"seseragi://artifact/driver-higher-order\", start: 97, end: 106, function: \"increment\" };\n",
+            "const $ssrg$source142 = { file: \"main.ssrg\", line: 3, column: 36, uri: \"seseragi://artifact/driver-higher-order\", start: 142, end: 163, function: \"example\" };\n",
         ), concat!(
             "export const apply = (f: (argument: number) => number) => (value: number) => $ssrg$atSource($ssrg$source52, () => f(value), false)\n",
             "export const increment = (value: number) => _ssrg_int_add(value, 1, $ssrg$source97)\n",
@@ -545,7 +545,12 @@ fn passes_a_custom_operator_as_a_curried_function_value() {
     assert!(compiled.generated.typescript.contains(
         "return (__ssrg$partial$0: number) => __ssrg$partial$stage(__ssrg$partial$0)(__ssrg$instance$Difference$0)"
     ));
-    assert!(!compiled.generated.typescript.contains("<^>"));
+    // Only the name a failure reports keeps the operator's spelling.
+    assert!(!compiled
+        .generated
+        .typescript
+        .replace("function: \"<^>\"", "")
+        .contains("<^>"));
     assert_eq!(compiled.generated.typescript, EXPECTED_TYPESCRIPT);
 }
 

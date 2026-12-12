@@ -713,8 +713,9 @@ trait TypeAnnotationVisitor {
     /// final expression, a function body or a function signature.
     fn visit_inference_part(&mut self, _span: ByteSpan) {}
 
-    /// The `name` in `receiver.name`. Name resolution leaves it open, since
-    /// only the receiver's type tells which method or field it is.
+    /// The `name` in `receiver.name`, or an operator such as `+`. Name
+    /// resolution leaves it open, since only the type of the receiver or of the
+    /// operands tells which method, field or operator it is.
     fn visit_member_name(&mut self, _name: &str, _span: ByteSpan) {}
 }
 
@@ -1016,14 +1017,20 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
             receiver: function,
             index: argument,
             ..
-        }
-        | SurfaceExpr::Binary {
-            left: function,
-            right: argument,
-            ..
         } => {
             walk_expression_types(function, visit);
             walk_expression_types(argument, visit);
+        }
+        SurfaceExpr::Binary {
+            operator,
+            operator_span,
+            left,
+            right,
+            ..
+        } => {
+            visit.visit_member_name(operator, *operator_span);
+            walk_expression_types(left, visit);
+            walk_expression_types(right, visit);
         }
         SurfaceExpr::EffectfulFor { source, body, .. } => {
             walk_expression_types(source, visit);
@@ -1076,6 +1083,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
         SurfaceExpr::InfixChain { first, steps, .. } => {
             walk_expression_types(first, visit);
             for step in steps {
+                visit.visit_member_name(&step.operator, step.operator_span);
                 walk_expression_types(&step.operand, visit);
             }
         }

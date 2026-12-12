@@ -153,8 +153,9 @@ fn render_typescript_with_sources(module: &TypeScriptModule, source_text: &str) 
             characters.next();
         }
         output.push_str(&format!(
-            "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {:?}, start: {}, end: {} }};\n",
+            "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {:?}, start: {}, end: {}{} }};\n",
             origin.start, origin.source, format!("seseragi://{}", module.module), origin.start, origin.end,
+            origin.function.as_ref().map_or(String::new(), |name| format!(", function: {name:?}")),
         ));
     }
     output.push_str(&format!(
@@ -1595,7 +1596,10 @@ fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
                 })
             };
             format!(
-                "_ssrg_foreign_annotateTask({call}, {{ language: \"seseragi\", function: {function:?}, uri: {:?}, range: {{ start: {}, end: {} }}, generated: false }})",
+                "_ssrg_foreign_annotateTask({call}, {{ language: \"seseragi\", function: {}, uri: {:?}, range: {{ start: {}, end: {} }}, generated: false }})",
+                function
+                    .as_ref()
+                    .map_or("null".to_owned(), |name| format!("{name:?}")),
                 format!("seseragi://{module}"),
                 origin.start,
                 origin.end,

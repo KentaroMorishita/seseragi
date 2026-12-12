@@ -6,12 +6,14 @@
     {
       "source": "project/higher-kinded-alias-import/src/main.ssrg",
       "start": 149,
-      "end": 164
+      "end": 164,
+      "function": "useMaybe"
     },
     {
       "source": "project/higher-kinded-alias-import/src/main.ssrg",
       "start": 271,
-      "end": 287
+      "end": 287,
+      "function": "useEither"
     }
   ],
   "runtimeRequirements": [

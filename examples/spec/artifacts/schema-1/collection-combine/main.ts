@@ -4,33 +4,33 @@ import { combine as _ssrg_collection_combine, join as _ssrg_collection_join } fr
 import { arrayReducible as _ssrg_array_reducible, arrayMonoid as _ssrg_array_monoid, arraySemigroup as _ssrg_array_semigroup } from "@seseragi/runtime/array"
 import { stringMonoid as _ssrg_string_monoid, stringSemigroup as _ssrg_string_semigroup } from "@seseragi/runtime/string"
 import { listMonoid as _ssrg_list_monoid, fromArray as _ssrg_list_from_array, listReducible as _ssrg_list_reducible, listSemigroup as _ssrg_list_semigroup, type List as List } from "@seseragi/runtime/list"
-const $ssrg$source75 = { file: "main.ssrg", line: 3, column: 3, uri: "seseragi://artifact/collection-combine", start: 75, end: 89 };
-const $ssrg$source134 = { file: "main.ssrg", line: 6, column: 3, uri: "seseragi://artifact/collection-combine", start: 134, end: 164 };
-const $ssrg$source221 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/collection-combine", start: 221, end: 254 };
-const $ssrg$source298 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/collection-combine", start: 298, end: 331 };
-const $ssrg$source308 = { file: "main.ssrg", line: 12, column: 13, uri: "seseragi://artifact/collection-combine", start: 308, end: 330 };
-const $ssrg$source386 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/collection-combine", start: 386, end: 424 };
-const $ssrg$source467 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/collection-combine", start: 467, end: 499 };
-const $ssrg$source477 = { file: "main.ssrg", line: 18, column: 13, uri: "seseragi://artifact/collection-combine", start: 477, end: 498 };
-const $ssrg$source595 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/collection-combine", start: 595, end: 626 };
-const $ssrg$source610 = { file: "main.ssrg", line: 24, column: 18, uri: "seseragi://artifact/collection-combine", start: 610, end: 625 };
-const $ssrg$source696 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/collection-combine", start: 696, end: 713 };
-const $ssrg$source765 = { file: "main.ssrg", line: 31, column: 3, uri: "seseragi://artifact/collection-combine", start: 765, end: 797 };
-const $ssrg$source842 = { file: "main.ssrg", line: 34, column: 3, uri: "seseragi://artifact/collection-combine", start: 842, end: 863 };
-const $ssrg$source920 = { file: "main.ssrg", line: 37, column: 3, uri: "seseragi://artifact/collection-combine", start: 920, end: 947 };
-const $ssrg$source991 = { file: "main.ssrg", line: 40, column: 3, uri: "seseragi://artifact/collection-combine", start: 991, end: 1024 };
-const $ssrg$source1001 = { file: "main.ssrg", line: 40, column: 13, uri: "seseragi://artifact/collection-combine", start: 1001, end: 1023 };
-const $ssrg$source1079 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/collection-combine", start: 1079, end: 1107 };
-const $ssrg$source1150 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/collection-combine", start: 1150, end: 1182 };
-const $ssrg$source1160 = { file: "main.ssrg", line: 46, column: 13, uri: "seseragi://artifact/collection-combine", start: 1160, end: 1181 };
-const $ssrg$source1254 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/collection-combine", start: 1254, end: 1271 };
-const $ssrg$source1277 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/collection-combine", start: 1277, end: 1293 };
-const $ssrg$source1299 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/collection-combine", start: 1299, end: 1314 };
-const $ssrg$source1320 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/collection-combine", start: 1320, end: 1336 };
-const $ssrg$source1342 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/collection-combine", start: 1342, end: 1366 };
-const $ssrg$source1372 = { file: "main.ssrg", line: 55, column: 5, uri: "seseragi://artifact/collection-combine", start: 1372, end: 1389 };
-const $ssrg$source1395 = { file: "main.ssrg", line: 56, column: 5, uri: "seseragi://artifact/collection-combine", start: 1395, end: 1411 };
-const $ssrg$source1417 = { file: "main.ssrg", line: 57, column: 5, uri: "seseragi://artifact/collection-combine", start: 1417, end: 1432 };
+const $ssrg$source75 = { file: "main.ssrg", line: 3, column: 3, uri: "seseragi://artifact/collection-combine", start: 75, end: 89, function: "combineValues" };
+const $ssrg$source134 = { file: "main.ssrg", line: 6, column: 3, uri: "seseragi://artifact/collection-combine", start: 134, end: 164, function: "combinedString" };
+const $ssrg$source221 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/collection-combine", start: 221, end: 254, function: "combinedArrayValues" };
+const $ssrg$source298 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/collection-combine", start: 298, end: 331, function: "combinedArray" };
+const $ssrg$source308 = { file: "main.ssrg", line: 12, column: 13, uri: "seseragi://artifact/collection-combine", start: 308, end: 330, function: "combinedArray" };
+const $ssrg$source386 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/collection-combine", start: 386, end: 424, function: "combinedListValues" };
+const $ssrg$source467 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/collection-combine", start: 467, end: 499, function: "combinedList" };
+const $ssrg$source477 = { file: "main.ssrg", line: 18, column: 13, uri: "seseragi://artifact/collection-combine", start: 477, end: 498, function: "combinedList" };
+const $ssrg$source595 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/collection-combine", start: 595, end: 626, function: "combinedEmpty" };
+const $ssrg$source610 = { file: "main.ssrg", line: 24, column: 18, uri: "seseragi://artifact/collection-combine", start: 610, end: 625, function: "combinedEmpty" };
+const $ssrg$source696 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/collection-combine", start: 696, end: 713, function: "appendWithMonoid" };
+const $ssrg$source765 = { file: "main.ssrg", line: 31, column: 3, uri: "seseragi://artifact/collection-combine", start: 765, end: 797, function: "combinedViaSupertrait" };
+const $ssrg$source842 = { file: "main.ssrg", line: 34, column: 3, uri: "seseragi://artifact/collection-combine", start: 842, end: 863, function: "appendedString" };
+const $ssrg$source920 = { file: "main.ssrg", line: 37, column: 3, uri: "seseragi://artifact/collection-combine", start: 920, end: 947, function: "appendedArrayValues" };
+const $ssrg$source991 = { file: "main.ssrg", line: 40, column: 3, uri: "seseragi://artifact/collection-combine", start: 991, end: 1024, function: "appendedArray" };
+const $ssrg$source1001 = { file: "main.ssrg", line: 40, column: 13, uri: "seseragi://artifact/collection-combine", start: 1001, end: 1023, function: "appendedArray" };
+const $ssrg$source1079 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/collection-combine", start: 1079, end: 1107, function: "appendedListValues" };
+const $ssrg$source1150 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/collection-combine", start: 1150, end: 1182, function: "appendedList" };
+const $ssrg$source1160 = { file: "main.ssrg", line: 46, column: 13, uri: "seseragi://artifact/collection-combine", start: 1160, end: 1181, function: "appendedList" };
+const $ssrg$source1254 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/collection-combine", start: 1254, end: 1271, function: "collectionCombineResults" };
+const $ssrg$source1277 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/collection-combine", start: 1277, end: 1293, function: "collectionCombineResults" };
+const $ssrg$source1299 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/collection-combine", start: 1299, end: 1314, function: "collectionCombineResults" };
+const $ssrg$source1320 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/collection-combine", start: 1320, end: 1336, function: "collectionCombineResults" };
+const $ssrg$source1342 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/collection-combine", start: 1342, end: 1366, function: "collectionCombineResults" };
+const $ssrg$source1372 = { file: "main.ssrg", line: 55, column: 5, uri: "seseragi://artifact/collection-combine", start: 1372, end: 1389, function: "collectionCombineResults" };
+const $ssrg$source1395 = { file: "main.ssrg", line: 56, column: 5, uri: "seseragi://artifact/collection-combine", start: 1395, end: 1411, function: "collectionCombineResults" };
+const $ssrg$source1417 = { file: "main.ssrg", line: 57, column: 5, uri: "seseragi://artifact/collection-combine", start: 1417, end: 1432, function: "collectionCombineResults" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const combineValues = <C, A,>(values: C) => (__ssrg$evidence$0: Readonly<Record<string, (...args: any[]) => any>>) => (__ssrg$evidence$1: Readonly<Record<string, (...args: any[]) => any>>) => $ssrg$atSource($ssrg$source75, () => _ssrg_collection_combine(__ssrg$evidence$0, __ssrg$evidence$1, values), false)

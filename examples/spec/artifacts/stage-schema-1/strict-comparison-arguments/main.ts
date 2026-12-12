@@ -6,36 +6,36 @@ import { clampNumber as _ssrg_float_clampNumber, ieeeEq as _ssrg_float_ieeeEq } 
 import { append as _ssrg_list_append, fromArray as _ssrg_list_from_array, take as _ssrg_list_take, length as _ssrg_list_length, type List as List } from "@seseragi/runtime/list"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { boolShow as _ssrg_show_boolShow, arrayShow as _ssrg_show_arrayShow } from "@seseragi/runtime/show"
-const $ssrg$source248 = { file: "main.ssrg", line: 9, column: 62, uri: "seseragi://artifact/strict-comparison-arguments", start: 248, end: 261 };
-const $ssrg$source338 = { file: "main.ssrg", line: 11, column: 51, uri: "seseragi://artifact/strict-comparison-arguments", start: 338, end: 346 };
-const $ssrg$source406 = { file: "main.ssrg", line: 14, column: 27, uri: "seseragi://artifact/strict-comparison-arguments", start: 406, end: 411 };
-const $ssrg$source440 = { file: "main.ssrg", line: 15, column: 29, uri: "seseragi://artifact/strict-comparison-arguments", start: 440, end: 446 };
-const $ssrg$source476 = { file: "main.ssrg", line: 16, column: 30, uri: "seseragi://artifact/strict-comparison-arguments", start: 476, end: 481 };
-const $ssrg$source511 = { file: "main.ssrg", line: 17, column: 30, uri: "seseragi://artifact/strict-comparison-arguments", start: 511, end: 517 };
-const $ssrg$source549 = { file: "main.ssrg", line: 18, column: 32, uri: "seseragi://artifact/strict-comparison-arguments", start: 549, end: 557 };
-const $ssrg$source587 = { file: "main.ssrg", line: 19, column: 30, uri: "seseragi://artifact/strict-comparison-arguments", start: 587, end: 599 };
-const $ssrg$source592 = { file: "main.ssrg", line: 19, column: 35, uri: "seseragi://artifact/strict-comparison-arguments", start: 592, end: 598 };
-const $ssrg$source616 = { file: "main.ssrg", line: 20, column: 17, uri: "seseragi://artifact/strict-comparison-arguments", start: 616, end: 623 };
-const $ssrg$source638 = { file: "main.ssrg", line: 21, column: 15, uri: "seseragi://artifact/strict-comparison-arguments", start: 638, end: 665 };
-const $ssrg$source681 = { file: "main.ssrg", line: 22, column: 16, uri: "seseragi://artifact/strict-comparison-arguments", start: 681, end: 698 };
-const $ssrg$source736 = { file: "main.ssrg", line: 23, column: 38, uri: "seseragi://artifact/strict-comparison-arguments", start: 736, end: 748 };
-const $ssrg$source757 = { file: "main.ssrg", line: 25, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 757, end: 763 };
-const $ssrg$source769 = { file: "main.ssrg", line: 26, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 769, end: 775 };
-const $ssrg$source781 = { file: "main.ssrg", line: 27, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 781, end: 789 };
-const $ssrg$source795 = { file: "main.ssrg", line: 28, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 795, end: 804 };
-const $ssrg$source810 = { file: "main.ssrg", line: 29, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 810, end: 819 };
-const $ssrg$source825 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 825, end: 840 };
-const $ssrg$source846 = { file: "main.ssrg", line: 31, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 846, end: 861 };
-const $ssrg$source854 = { file: "main.ssrg", line: 31, column: 13, uri: "seseragi://artifact/strict-comparison-arguments", start: 854, end: 860 };
-const $ssrg$source867 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 867, end: 876 };
-const $ssrg$source889 = { file: "main.ssrg", line: 33, column: 12, uri: "seseragi://artifact/strict-comparison-arguments", start: 889, end: 899 };
-const $ssrg$source916 = { file: "main.ssrg", line: 33, column: 39, uri: "seseragi://artifact/strict-comparison-arguments", start: 916, end: 940 };
-const $ssrg$source973 = { file: "main.ssrg", line: 35, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 973, end: 1027 };
-const $ssrg$source987 = { file: "main.ssrg", line: 35, column: 19, uri: "seseragi://artifact/strict-comparison-arguments", start: 987, end: 1026 };
-const $ssrg$source993 = { file: "main.ssrg", line: 35, column: 25, uri: "seseragi://artifact/strict-comparison-arguments", start: 993, end: 1025 };
-const $ssrg$source1061 = { file: "main.ssrg", line: 42, column: 22, uri: "seseragi://artifact/strict-comparison-arguments", start: 1061, end: 1086 };
-const $ssrg$source1070 = { file: "main.ssrg", line: 42, column: 31, uri: "seseragi://artifact/strict-comparison-arguments", start: 1070, end: 1085 };
-const $ssrg$source1076 = { file: "main.ssrg", line: 42, column: 37, uri: "seseragi://artifact/strict-comparison-arguments", start: 1076, end: 1084 };
+const $ssrg$source248 = { file: "main.ssrg", line: 9, column: 62, uri: "seseragi://artifact/strict-comparison-arguments", start: 248, end: 261, function: "compare" };
+const $ssrg$source338 = { file: "main.ssrg", line: 11, column: 51, uri: "seseragi://artifact/strict-comparison-arguments", start: 338, end: 346, function: "lower" };
+const $ssrg$source406 = { file: "main.ssrg", line: 14, column: 27, uri: "seseragi://artifact/strict-comparison-arguments", start: 406, end: 411, function: "probe" };
+const $ssrg$source440 = { file: "main.ssrg", line: 15, column: 29, uri: "seseragi://artifact/strict-comparison-arguments", start: 440, end: 446, function: "probe" };
+const $ssrg$source476 = { file: "main.ssrg", line: 16, column: 30, uri: "seseragi://artifact/strict-comparison-arguments", start: 476, end: 481, function: "probe" };
+const $ssrg$source511 = { file: "main.ssrg", line: 17, column: 30, uri: "seseragi://artifact/strict-comparison-arguments", start: 511, end: 517, function: "probe" };
+const $ssrg$source549 = { file: "main.ssrg", line: 18, column: 32, uri: "seseragi://artifact/strict-comparison-arguments", start: 549, end: 557, function: "probe" };
+const $ssrg$source587 = { file: "main.ssrg", line: 19, column: 30, uri: "seseragi://artifact/strict-comparison-arguments", start: 587, end: 599, function: "probe" };
+const $ssrg$source592 = { file: "main.ssrg", line: 19, column: 35, uri: "seseragi://artifact/strict-comparison-arguments", start: 592, end: 598, function: "probe" };
+const $ssrg$source616 = { file: "main.ssrg", line: 20, column: 17, uri: "seseragi://artifact/strict-comparison-arguments", start: 616, end: 623, function: "probe" };
+const $ssrg$source638 = { file: "main.ssrg", line: 21, column: 15, uri: "seseragi://artifact/strict-comparison-arguments", start: 638, end: 665, function: "probe" };
+const $ssrg$source681 = { file: "main.ssrg", line: 22, column: 16, uri: "seseragi://artifact/strict-comparison-arguments", start: 681, end: 698, function: "probe" };
+const $ssrg$source736 = { file: "main.ssrg", line: 23, column: 38, uri: "seseragi://artifact/strict-comparison-arguments", start: 736, end: 748, function: "probe" };
+const $ssrg$source757 = { file: "main.ssrg", line: 25, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 757, end: 763, function: "probe" };
+const $ssrg$source769 = { file: "main.ssrg", line: 26, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 769, end: 775, function: "probe" };
+const $ssrg$source781 = { file: "main.ssrg", line: 27, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 781, end: 789, function: "probe" };
+const $ssrg$source795 = { file: "main.ssrg", line: 28, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 795, end: 804, function: "probe" };
+const $ssrg$source810 = { file: "main.ssrg", line: 29, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 810, end: 819, function: "probe" };
+const $ssrg$source825 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 825, end: 840, function: "probe" };
+const $ssrg$source846 = { file: "main.ssrg", line: 31, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 846, end: 861, function: "probe" };
+const $ssrg$source854 = { file: "main.ssrg", line: 31, column: 13, uri: "seseragi://artifact/strict-comparison-arguments", start: 854, end: 860, function: "probe" };
+const $ssrg$source867 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 867, end: 876, function: "probe" };
+const $ssrg$source889 = { file: "main.ssrg", line: 33, column: 12, uri: "seseragi://artifact/strict-comparison-arguments", start: 889, end: 899, function: "probe" };
+const $ssrg$source916 = { file: "main.ssrg", line: 33, column: 39, uri: "seseragi://artifact/strict-comparison-arguments", start: 916, end: 940, function: "probe" };
+const $ssrg$source973 = { file: "main.ssrg", line: 35, column: 5, uri: "seseragi://artifact/strict-comparison-arguments", start: 973, end: 1027, function: "probe" };
+const $ssrg$source987 = { file: "main.ssrg", line: 35, column: 19, uri: "seseragi://artifact/strict-comparison-arguments", start: 987, end: 1026, function: "probe" };
+const $ssrg$source993 = { file: "main.ssrg", line: 35, column: 25, uri: "seseragi://artifact/strict-comparison-arguments", start: 993, end: 1025, function: "probe" };
+const $ssrg$source1061 = { file: "main.ssrg", line: 42, column: 22, uri: "seseragi://artifact/strict-comparison-arguments", start: 1061, end: 1086, function: "main" };
+const $ssrg$source1070 = { file: "main.ssrg", line: 42, column: 31, uri: "seseragi://artifact/strict-comparison-arguments", start: 1070, end: 1085, function: "main" };
+const $ssrg$source1076 = { file: "main.ssrg", line: 42, column: 37, uri: "seseragi://artifact/strict-comparison-arguments", start: 1076, end: 1084, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_arrayShow<boolean>(_ssrg_show_boolShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

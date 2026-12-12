@@ -6,17 +6,20 @@
     {
       "source": "project/imported-show-debug-collection-evidence/src/main.ssrg",
       "start": 99,
-      "end": 110
+      "end": 110,
+      "function": "render"
     },
     {
       "source": "project/imported-show-debug-collection-evidence/src/main.ssrg",
       "start": 161,
-      "end": 172
+      "end": 172,
+      "function": "inspect"
     },
     {
       "source": "project/imported-show-debug-collection-evidence/src/main.ssrg",
       "start": 237,
-      "end": 257
+      "end": 257,
+      "function": "renderThroughImported"
     }
   ],
   "runtimeRequirements": [

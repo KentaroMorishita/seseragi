@@ -6,17 +6,20 @@
     {
       "source": "main.ssrg",
       "start": 149,
-      "end": 170
+      "end": 170,
+      "function": "addEither"
     },
     {
       "source": "main.ssrg",
       "start": 156,
-      "end": 170
+      "end": 170,
+      "function": "addEither"
     },
     {
       "source": "main.ssrg",
       "start": 286,
-      "end": 361
+      "end": 361,
+      "function": "addEitherExplicit"
     },
     {
       "source": "main.ssrg",
@@ -36,67 +39,80 @@
     {
       "source": "main.ssrg",
       "start": 446,
-      "end": 461
+      "end": 461,
+      "function": "render"
     },
     {
       "source": "main.ssrg",
       "start": 563,
-      "end": 594
+      "end": 594,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 574,
-      "end": 582
+      "end": 582,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 585,
-      "end": 593
+      "end": 593,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 629,
-      "end": 668
+      "end": 668,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 648,
-      "end": 656
+      "end": 656,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 659,
-      "end": 667
+      "end": 667,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 703,
-      "end": 740
+      "end": 740,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 714,
-      "end": 728
+      "end": 728,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 731,
-      "end": 739
+      "end": 739,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 775,
-      "end": 820
+      "end": 820,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 794,
-      "end": 808
+      "end": 808,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 811,
-      "end": 819
+      "end": 819,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

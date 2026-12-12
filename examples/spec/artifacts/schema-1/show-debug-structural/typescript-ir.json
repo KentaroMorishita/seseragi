@@ -6,87 +6,104 @@
     {
       "source": "main.ssrg",
       "start": 376,
-      "end": 386
+      "end": 386,
+      "function": "showTuple"
     },
     {
       "source": "main.ssrg",
       "start": 460,
-      "end": 471
+      "end": 471,
+      "function": "debugRecord"
     },
     {
       "source": "main.ssrg",
       "start": 580,
-      "end": 591
+      "end": 591,
+      "function": "debugNested"
     },
     {
       "source": "main.ssrg",
       "start": 673,
-      "end": 683
+      "end": 683,
+      "function": "showGeneric"
     },
     {
       "source": "main.ssrg",
       "start": 749,
-      "end": 760
+      "end": 760,
+      "function": "debugBadgeRecord"
     },
     {
       "source": "main.ssrg",
       "start": 794,
-      "end": 827
+      "end": 827,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 803,
-      "end": 826
+      "end": 826,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 832,
-      "end": 866
+      "end": 866,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 841,
-      "end": 865
+      "end": 865,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 871,
-      "end": 919
+      "end": 919,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 880,
-      "end": 918
+      "end": 918,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 924,
-      "end": 999
+      "end": 999,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 933,
-      "end": 998
+      "end": 998,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 963,
-      "end": 967
+      "end": 967,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 977,
-      "end": 982
+      "end": 982,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1004,
-      "end": 1048
+      "end": 1048,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1013,
-      "end": 1047
+      "end": 1047,
+      "function": "main"
     }
   ],
   "closedDisplayDictionaries": [

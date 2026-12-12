@@ -6,97 +6,116 @@
     {
       "source": "main.ssrg",
       "start": 147,
-      "end": 472
+      "end": 472,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 217,
-      "end": 256
+      "end": 256,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 262,
-      "end": 326
+      "end": 326,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 332,
-      "end": 462
+      "end": 462,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 378,
-      "end": 456
+      "end": 456,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 622,
-      "end": 632
+      "end": 632,
+      "function": "renderedPageWithMark"
     },
     {
       "source": "main.ssrg",
       "start": 654,
-      "end": 696
+      "end": 696,
+      "function": "renderedPageWithMark"
     },
     {
       "source": "main.ssrg",
       "start": 675,
-      "end": 695
+      "end": 695,
+      "function": "renderedPageWithMark"
     },
     {
       "source": "main.ssrg",
       "start": 824,
-      "end": 834
+      "end": 834,
+      "function": "renderedPageFromDocs"
     },
     {
       "source": "main.ssrg",
       "start": 860,
-      "end": 911
+      "end": 911,
+      "function": "renderedPageFromDocs"
     },
     {
       "source": "main.ssrg",
       "start": 983,
-      "end": 1047
+      "end": 1047,
+      "function": "renderedPage"
     },
     {
       "source": "main.ssrg",
       "start": 1005,
-      "end": 1046
+      "end": 1046,
+      "function": "renderedPage"
     },
     {
       "source": "main.ssrg",
       "start": 1165,
-      "end": 1175
+      "end": 1175,
+      "function": "renderRejected"
     },
     {
       "source": "main.ssrg",
       "start": 1250,
-      "end": 1305
+      "end": 1305,
+      "function": "rejectedScheme"
     },
     {
       "source": "main.ssrg",
       "start": 1266,
-      "end": 1304
+      "end": 1304,
+      "function": "rejectedScheme"
     },
     {
       "source": "main.ssrg",
       "start": 1379,
-      "end": 1404
+      "end": 1404,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1388,
-      "end": 1403
+      "end": 1403,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1409,
-      "end": 1436
+      "end": 1436,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1418,
-      "end": 1435
+      "end": 1435,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

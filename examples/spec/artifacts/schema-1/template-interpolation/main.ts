@@ -2,7 +2,7 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { boundedShow as _ssrg_show_boundedShow, stringShow as _ssrg_show_stringShow, type Show as _ssrg_show_Show } from "@seseragi/runtime/show"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source157 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/template-interpolation", start: 157, end: 181 };
+const $ssrg$source157 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/template-interpolation", start: 157, end: 181, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Badge =

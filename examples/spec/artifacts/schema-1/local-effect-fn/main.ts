@@ -4,34 +4,34 @@ import { println as _ssrg_console_println, type Console as Console, type Console
 import { effectApplicative as _ssrg_effect_applicative, flatMap as _ssrg_effect_flatMap, type Effect as Effect } from "@seseragi/runtime/effect"
 import { subtract as _ssrg_int_subtract } from "@seseragi/runtime/int"
 import { intShow as _ssrg_show_intShow, boolShow as _ssrg_show_boolShow, tupleShow as _ssrg_show_tupleShow } from "@seseragi/runtime/show"
-const $ssrg$source44 = { file: "main.ssrg", line: 2, column: 23, uri: "seseragi://artifact/local-effect-fn", start: 44, end: 68 };
-const $ssrg$source83 = { file: "main.ssrg", line: 4, column: 13, uri: "seseragi://artifact/local-effect-fn", start: 83, end: 92 };
-const $ssrg$source154 = { file: "main.ssrg", line: 8, column: 22, uri: "seseragi://artifact/local-effect-fn", start: 154, end: 178 };
-const $ssrg$source202 = { file: "main.ssrg", line: 9, column: 24, uri: "seseragi://artifact/local-effect-fn", start: 202, end: 212 };
-const $ssrg$source253 = { file: "main.ssrg", line: 10, column: 41, uri: "seseragi://artifact/local-effect-fn", start: 253, end: 263 };
-const $ssrg$source321 = { file: "main.ssrg", line: 11, column: 58, uri: "seseragi://artifact/local-effect-fn", start: 321, end: 338 };
-const $ssrg$source327 = { file: "main.ssrg", line: 11, column: 64, uri: "seseragi://artifact/local-effect-fn", start: 327, end: 337 };
-const $ssrg$source388 = { file: "main.ssrg", line: 12, column: 50, uri: "seseragi://artifact/local-effect-fn", start: 388, end: 394 };
-const $ssrg$source407 = { file: "main.ssrg", line: 12, column: 69, uri: "seseragi://artifact/local-effect-fn", start: 407, end: 412 };
-const $ssrg$source496 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 496, end: 516 };
-const $ssrg$source505 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 505, end: 515 };
-const $ssrg$source580 = { file: "main.ssrg", line: 17, column: 22, uri: "seseragi://artifact/local-effect-fn", start: 580, end: 586 };
-const $ssrg$source591 = { file: "main.ssrg", line: 18, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 591, end: 598 };
-const $ssrg$source645 = { file: "main.ssrg", line: 21, column: 22, uri: "seseragi://artifact/local-effect-fn", start: 645, end: 651 };
-const $ssrg$source679 = { file: "main.ssrg", line: 23, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 679, end: 686 };
-const $ssrg$source711 = { file: "main.ssrg", line: 26, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 711, end: 722 };
-const $ssrg$source727 = { file: "main.ssrg", line: 27, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 727, end: 736 };
-const $ssrg$source750 = { file: "main.ssrg", line: 28, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 750, end: 763 };
-const $ssrg$source778 = { file: "main.ssrg", line: 29, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 778, end: 788 };
-const $ssrg$source793 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 793, end: 823 };
-const $ssrg$source803 = { file: "main.ssrg", line: 30, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 803, end: 823 };
-const $ssrg$source838 = { file: "main.ssrg", line: 31, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 838, end: 845 };
-const $ssrg$source850 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 850, end: 871 };
-const $ssrg$source859 = { file: "main.ssrg", line: 32, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 859, end: 870 };
-const $ssrg$source888 = { file: "main.ssrg", line: 33, column: 17, uri: "seseragi://artifact/local-effect-fn", start: 888, end: 897 };
-const $ssrg$source902 = { file: "main.ssrg", line: 34, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 902, end: 918 };
-const $ssrg$source948 = { file: "main.ssrg", line: 36, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 948, end: 985 };
-const $ssrg$source958 = { file: "main.ssrg", line: 36, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 958, end: 985 };
+const $ssrg$source44 = { file: "main.ssrg", line: 2, column: 23, uri: "seseragi://artifact/local-effect-fn", start: 44, end: 68, function: "ignored" };
+const $ssrg$source83 = { file: "main.ssrg", line: 4, column: 13, uri: "seseragi://artifact/local-effect-fn", start: 83, end: 92, function: "quiet" };
+const $ssrg$source154 = { file: "main.ssrg", line: 8, column: 22, uri: "seseragi://artifact/local-effect-fn", start: 154, end: 178, function: "unused" };
+const $ssrg$source202 = { file: "main.ssrg", line: 9, column: 24, uri: "seseragi://artifact/local-effect-fn", start: 202, end: 212, function: "captured" };
+const $ssrg$source253 = { file: "main.ssrg", line: 10, column: 41, uri: "seseragi://artifact/local-effect-fn", start: 253, end: 263, function: "identity" };
+const $ssrg$source321 = { file: "main.ssrg", line: 11, column: 58, uri: "seseragi://artifact/local-effect-fn", start: 321, end: 338, function: "render" };
+const $ssrg$source327 = { file: "main.ssrg", line: 11, column: 64, uri: "seseragi://artifact/local-effect-fn", start: 327, end: 337, function: "render" };
+const $ssrg$source388 = { file: "main.ssrg", line: 12, column: 50, uri: "seseragi://artifact/local-effect-fn", start: 388, end: 394, function: "count" };
+const $ssrg$source407 = { file: "main.ssrg", line: 12, column: 69, uri: "seseragi://artifact/local-effect-fn", start: 407, end: 412, function: "count" };
+const $ssrg$source496 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 496, end: 516, function: "log" };
+const $ssrg$source505 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 505, end: 515, function: "log" };
+const $ssrg$source580 = { file: "main.ssrg", line: 17, column: 22, uri: "seseragi://artifact/local-effect-fn", start: 580, end: 586, function: "step" };
+const $ssrg$source591 = { file: "main.ssrg", line: 18, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 591, end: 598, function: "main" };
+const $ssrg$source645 = { file: "main.ssrg", line: 21, column: 22, uri: "seseragi://artifact/local-effect-fn", start: 645, end: 651, function: "step" };
+const $ssrg$source679 = { file: "main.ssrg", line: 23, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 679, end: 686, function: "main" };
+const $ssrg$source711 = { file: "main.ssrg", line: 26, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 711, end: 722, function: "main" };
+const $ssrg$source727 = { file: "main.ssrg", line: 27, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 727, end: 736, function: "main" };
+const $ssrg$source750 = { file: "main.ssrg", line: 28, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 750, end: 763, function: "main" };
+const $ssrg$source778 = { file: "main.ssrg", line: 29, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 778, end: 788, function: "main" };
+const $ssrg$source793 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 793, end: 823, function: "main" };
+const $ssrg$source803 = { file: "main.ssrg", line: 30, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 803, end: 823, function: "main" };
+const $ssrg$source838 = { file: "main.ssrg", line: 31, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 838, end: 845, function: "main" };
+const $ssrg$source850 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 850, end: 871, function: "main" };
+const $ssrg$source859 = { file: "main.ssrg", line: 32, column: 14, uri: "seseragi://artifact/local-effect-fn", start: 859, end: 870, function: "main" };
+const $ssrg$source888 = { file: "main.ssrg", line: 33, column: 17, uri: "seseragi://artifact/local-effect-fn", start: 888, end: 897, function: "main" };
+const $ssrg$source902 = { file: "main.ssrg", line: 34, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 902, end: 918, function: "main" };
+const $ssrg$source948 = { file: "main.ssrg", line: 36, column: 5, uri: "seseragi://artifact/local-effect-fn", start: 948, end: 985, function: "main" };
+const $ssrg$source958 = { file: "main.ssrg", line: 36, column: 15, uri: "seseragi://artifact/local-effect-fn", start: 958, end: 985, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_tupleShow<readonly [boolean, number]>(_ssrg_show_boolShow, _ssrg_show_intShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

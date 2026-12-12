@@ -6,97 +6,116 @@
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 398,
-      "end": 434
+      "end": 434,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 418,
-      "end": 433
+      "end": 433,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 486,
-      "end": 523
+      "end": 523,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 506,
-      "end": 522
+      "end": 522,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 580,
-      "end": 636
+      "end": 636,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 616,
-      "end": 621
+      "end": 621,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 639,
-      "end": 667
+      "end": 667,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 649,
-      "end": 667
+      "end": 667,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 670,
-      "end": 698
+      "end": 698,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 680,
-      "end": 698
+      "end": 698,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 718,
-      "end": 740
+      "end": 740,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 743,
-      "end": 762
+      "end": 762,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 753,
-      "end": 762
+      "end": 762,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 765,
-      "end": 799
+      "end": 799,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 775,
-      "end": 799
+      "end": 799,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 781,
-      "end": 798
+      "end": 798,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 979,
-      "end": 993
+      "end": 993,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 996,
-      "end": 1020
+      "end": 1020,
+      "function": "main"
     },
     {
       "source": "project/imported-validation/src/main.ssrg",
       "start": 1006,
-      "end": 1020
+      "end": 1020,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

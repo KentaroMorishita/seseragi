@@ -119,6 +119,16 @@ pub(crate) fn analyze_instances(
         }
     }
     for instance in &instances {
+        // The head of an `operator` in an `impl` repeats the types of its
+        // signature. One that is already reported there leaves the head open.
+        let reported = resolved.declarations.iter().any(|declaration| {
+            matches!(declaration, seseragi_syntax::SurfaceDecl::Instance { span, arguments, .. }
+                if *span == instance.origin
+                    && arguments.iter().any(|argument| resolution.arity_mismatches().within(argument)))
+        });
+        if reported {
+            continue;
+        }
         let erased_parameter = resolved.declarations.iter().any(|declaration| {
             matches!(declaration, seseragi_syntax::SurfaceDecl::Instance { span, type_parameters, arguments, .. }
                 if *span == instance.origin && contracts::has_unrepresented_parameters(resolved, *span, type_parameters, arguments))

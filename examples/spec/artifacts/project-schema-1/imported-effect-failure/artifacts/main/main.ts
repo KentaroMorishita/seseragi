@@ -3,9 +3,9 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { boundedShow as _ssrg_show_boundedShow, type Show as _ssrg_show_Show } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError, succeed as _ssrg_effect_succeed } from "@seseragi/runtime/effect"
-const $ssrg$source141 = { file: "project/imported-effect-failure/src/main.ssrg", line: 8, column: 5, uri: "seseragi://fixture/imported-effect-failure::main", start: 141, end: 180 };
-const $ssrg$source164 = { file: "project/imported-effect-failure/src/main.ssrg", line: 8, column: 28, uri: "seseragi://fixture/imported-effect-failure::main", start: 164, end: 179 };
-const $ssrg$source185 = { file: "project/imported-effect-failure/src/main.ssrg", line: 9, column: 5, uri: "seseragi://fixture/imported-effect-failure::main", start: 185, end: 195 };
+const $ssrg$source141 = { file: "project/imported-effect-failure/src/main.ssrg", line: 8, column: 5, uri: "seseragi://fixture/imported-effect-failure::main", start: 141, end: 180, function: "main" };
+const $ssrg$source164 = { file: "project/imported-effect-failure/src/main.ssrg", line: 8, column: 28, uri: "seseragi://fixture/imported-effect-failure::main", start: 164, end: 179, function: "main" };
+const $ssrg$source185 = { file: "project/imported-effect-failure/src/main.ssrg", line: 9, column: 5, uri: "seseragi://fixture/imported-effect-failure::main", start: 185, end: 195, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type AppError =

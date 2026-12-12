@@ -2,7 +2,7 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source322 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/generic-struct", start: 322, end: 346 };
+const $ssrg$source322 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/generic-struct", start: 322, end: 346, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

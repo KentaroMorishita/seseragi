@@ -50,7 +50,7 @@ pub struct TypeScriptModule {
     pub stage: String,
     pub module: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub runtime_sources: Vec<SourceSpan>,
+    pub runtime_sources: Vec<TypeScriptRuntimeSource>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub higher_kinds: Option<TypeScriptKinds>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -76,6 +76,19 @@ pub struct TypeScriptModule {
     pub bindings: Vec<TypeScriptBinding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub functions: Vec<TypeScriptFunction>,
+}
+
+/// The place an emitted expression reports when it fails.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TypeScriptRuntimeSource {
+    pub source: String,
+    pub start: usize,
+    pub end: usize,
+    /// The name the source gives to the innermost function or top-level value
+    /// around the expression. Code the compiler writes has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
 }
 
 /// Type-only witnesses for checked source type constructors. They introduce no
@@ -600,7 +613,8 @@ pub enum TypeScriptExpr {
     ForeignTaskCall {
         callee: String,
         arguments: Vec<TypeScriptExpr>,
-        function: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        function: Option<String>,
         module: String,
         origin: SourceSpan,
     },
@@ -1022,11 +1036,6 @@ pub fn lower_core_module_to_typescript_ir_with_options(
         .map(|binding| {
             collect_expr_runtime_requirements(&binding.value, &mut runtime_requirements);
             collect_expr_runtime_imports(&binding.value, &mut imports);
-            let mut binding_value_names = expression_value_names.clone();
-            binding_value_names.insert(
-                "__ssrg$foreign$function".to_owned(),
-                local_name(&binding.symbol),
-            );
             Ok(TypeScriptBinding::Const {
                 type_parameters: binding.type_parameters.clone(),
                 exported: binding.visibility == Visibility::Public,
@@ -1043,11 +1052,12 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                     !binding.type_parameters.is_empty(),
                     lower_core_expr_to_typescript(
                         binding.value,
-                        &binding_value_names,
+                        &expression_value_names,
                         &module_imports
                             .type_names
                             .with_parameters(&binding.type_parameters)
-                            .with_origin(&binding.origin),
+                            .with_origin(&binding.origin)
+                            .in_function(&binding.symbol),
                     )?,
                 ),
                 origin: binding.origin,
@@ -1069,7 +1079,8 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                 let scoped_types = module_imports
                     .type_names
                     .with_parameters(&function.type_parameters)
-                    .with_origin(&function.origin);
+                    .with_origin(&function.origin)
+                    .in_function(&function.symbol);
                 let scoped_types = if function
                     .type_parameters
                     .iter()
@@ -1112,14 +1123,9 @@ pub fn lower_core_module_to_typescript_ir_with_options(
                 }
                 collect_expr_runtime_requirements(&function.body, &mut runtime_requirements);
                 collect_expr_runtime_imports(&function.body, &mut imports);
-                let mut function_value_names = expression_value_names.clone();
-                function_value_names.insert(
-                    "__ssrg$foreign$function".to_owned(),
-                    module_value_name(&module.module, &function.symbol),
-                );
                 let body = lower_core_expr_to_typescript(
                     function.body,
-                    &function_value_names,
+                    &expression_value_names,
                     &scoped_types,
                 )?;
                 let is_async = typescript_expr_contains_await(&body);

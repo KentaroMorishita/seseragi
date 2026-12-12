@@ -6,12 +6,14 @@
     {
       "source": "main.ssrg",
       "start": 91,
-      "end": 109
+      "end": 109,
+      "function": "foldPair"
     },
     {
       "source": "main.ssrg",
       "start": 164,
-      "end": 190
+      "end": 190,
+      "function": "addPair"
     }
   ],
   "runtimeRequirements": [

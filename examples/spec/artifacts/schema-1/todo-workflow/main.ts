@@ -3,18 +3,18 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { append as _ssrg_array_append, filter as _ssrg_array_filter, arrayReducible as _ssrg_array_reducible, arrayFunctor as _ssrg_array_functor } from "@seseragi/runtime/array"
 import { intShow as _ssrg_show_intShow, stringShow as _ssrg_show_stringShow } from "@seseragi/runtime/show"
 import { join as _ssrg_collection_join } from "@seseragi/runtime/collection"
-const $ssrg$source307 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/todo-workflow", start: 307, end: 334 };
-const $ssrg$source475 = { file: "main.ssrg", line: 21, column: 3, uri: "seseragi://artifact/todo-workflow", start: 475, end: 509 };
-const $ssrg$source490 = { file: "main.ssrg", line: 21, column: 18, uri: "seseragi://artifact/todo-workflow", start: 490, end: 501 };
-const $ssrg$source613 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/todo-workflow", start: 613, end: 642 };
-const $ssrg$source761 = { file: "main.ssrg", line: 33, column: 3, uri: "seseragi://artifact/todo-workflow", start: 761, end: 794 };
-const $ssrg$source773 = { file: "main.ssrg", line: 33, column: 15, uri: "seseragi://artifact/todo-workflow", start: 773, end: 794 };
-const $ssrg$source865 = { file: "main.ssrg", line: 36, column: 18, uri: "seseragi://artifact/todo-workflow", start: 865, end: 938 };
-const $ssrg$source959 = { file: "main.ssrg", line: 37, column: 21, uri: "seseragi://artifact/todo-workflow", start: 959, end: 980 };
-const $ssrg$source1000 = { file: "main.ssrg", line: 38, column: 20, uri: "seseragi://artifact/todo-workflow", start: 1000, end: 1023 };
-const $ssrg$source1047 = { file: "main.ssrg", line: 41, column: 19, uri: "seseragi://artifact/todo-workflow", start: 1047, end: 1067 };
-const $ssrg$source1092 = { file: "main.ssrg", line: 42, column: 22, uri: "seseragi://artifact/todo-workflow", start: 1092, end: 1115 };
-const $ssrg$source1134 = { file: "main.ssrg", line: 43, column: 16, uri: "seseragi://artifact/todo-workflow", start: 1134, end: 1156 };
+const $ssrg$source307 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/todo-workflow", start: 307, end: 334, function: "addTodo" };
+const $ssrg$source475 = { file: "main.ssrg", line: 21, column: 3, uri: "seseragi://artifact/todo-workflow", start: 475, end: 509, function: "removeTodo" };
+const $ssrg$source490 = { file: "main.ssrg", line: 21, column: 18, uri: "seseragi://artifact/todo-workflow", start: 490, end: 501, function: "removeTodo" };
+const $ssrg$source613 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/todo-workflow", start: 613, end: 642, function: "urgentTodos" };
+const $ssrg$source761 = { file: "main.ssrg", line: 33, column: 3, uri: "seseragi://artifact/todo-workflow", start: 761, end: 794, function: "renderTodos" };
+const $ssrg$source773 = { file: "main.ssrg", line: 33, column: 15, uri: "seseragi://artifact/todo-workflow", start: 773, end: 794, function: "renderTodos" };
+const $ssrg$source865 = { file: "main.ssrg", line: 36, column: 18, uri: "seseragi://artifact/todo-workflow", start: 865, end: 938, function: "todoWorkflow" };
+const $ssrg$source959 = { file: "main.ssrg", line: 37, column: 21, uri: "seseragi://artifact/todo-workflow", start: 959, end: 980, function: "todoWorkflow" };
+const $ssrg$source1000 = { file: "main.ssrg", line: 38, column: 20, uri: "seseragi://artifact/todo-workflow", start: 1000, end: 1023, function: "todoWorkflow" };
+const $ssrg$source1047 = { file: "main.ssrg", line: 41, column: 19, uri: "seseragi://artifact/todo-workflow", start: 1047, end: 1067, function: "todoWorkflow" };
+const $ssrg$source1092 = { file: "main.ssrg", line: 42, column: 22, uri: "seseragi://artifact/todo-workflow", start: 1092, end: 1115, function: "todoWorkflow" };
+const $ssrg$source1134 = { file: "main.ssrg", line: 43, column: 16, uri: "seseragi://artifact/todo-workflow", start: 1134, end: 1156, function: "todoWorkflow" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 declare const __ssrg$brand$Todo: unique symbol;

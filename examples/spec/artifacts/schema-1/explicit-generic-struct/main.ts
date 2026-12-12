@@ -2,8 +2,8 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/string"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source206 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/explicit-generic-struct", start: 206, end: 247 };
-const $ssrg$source272 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/explicit-generic-struct", start: 272, end: 290 };
+const $ssrg$source206 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/explicit-generic-struct", start: 206, end: 247, function: "render" };
+const $ssrg$source272 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/explicit-generic-struct", start: 272, end: 290, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

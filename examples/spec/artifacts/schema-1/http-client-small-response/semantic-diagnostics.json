@@ -147,42 +147,6 @@
     },
     {
       "id": "d5",
-      "code": "SES-T0101",
-      "severity": "Error",
-      "messageKey": "effect.bind-value-not-effect",
-      "message": "This position requires an Effect value",
-      "primary": {
-        "start": 412,
-        "end": 504
-      },
-      "related": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 399,
-            "end": 504
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 399,
-            "end": 504
-          }
-        }
-      ],
-      "notes": [],
-      "helps": [
-        "Use an Effect-producing operation here, or bind a pure value with let."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d6",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -218,7 +182,7 @@
       "actualType": null
     },
     {
-      "id": "d7",
+      "id": "d6",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -254,7 +218,7 @@
       "actualType": null
     },
     {
-      "id": "d8",
+      "id": "d7",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -290,43 +254,7 @@
       "actualType": null
     },
     {
-      "id": "d9",
-      "code": "SES-T0101",
-      "severity": "Error",
-      "messageKey": "effect.bind-value-not-effect",
-      "message": "This position requires an Effect value",
-      "primary": {
-        "start": 526,
-        "end": 699
-      },
-      "related": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 509,
-            "end": 699
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 509,
-            "end": 699
-          }
-        }
-      ],
-      "notes": [],
-      "helps": [
-        "Use an Effect-producing operation here, or bind a pure value with let."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d10",
+      "id": "d8",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -362,7 +290,7 @@
       "actualType": null
     },
     {
-      "id": "d11",
+      "id": "d9",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -398,7 +326,7 @@
       "actualType": null
     },
     {
-      "id": "d12",
+      "id": "d10",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -434,7 +362,7 @@
       "actualType": null
     },
     {
-      "id": "d13",
+      "id": "d11",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -470,7 +398,7 @@
       "actualType": null
     },
     {
-      "id": "d14",
+      "id": "d12",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -506,43 +434,7 @@
       "actualType": null
     },
     {
-      "id": "d15",
-      "code": "SES-T0101",
-      "severity": "Error",
-      "messageKey": "effect.bind-value-not-effect",
-      "message": "This position requires an Effect value",
-      "primary": {
-        "start": 718,
-        "end": 843
-      },
-      "related": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 704,
-            "end": 843
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 704,
-            "end": 843
-          }
-        }
-      ],
-      "notes": [],
-      "helps": [
-        "Use an Effect-producing operation here, or bind a pure value with let."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d16",
+      "id": "d13",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -578,7 +470,7 @@
       "actualType": null
     },
     {
-      "id": "d17",
+      "id": "d14",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -614,7 +506,7 @@
       "actualType": null
     },
     {
-      "id": "d18",
+      "id": "d15",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -650,43 +542,7 @@
       "actualType": null
     },
     {
-      "id": "d19",
-      "code": "SES-T0101",
-      "severity": "Error",
-      "messageKey": "effect.bind-value-not-effect",
-      "message": "This position requires an Effect value",
-      "primary": {
-        "start": 866,
-        "end": 960
-      },
-      "related": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 848,
-            "end": 960
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 848,
-            "end": 960
-          }
-        }
-      ],
-      "notes": [],
-      "helps": [
-        "Use an Effect-producing operation here, or bind a pure value with let."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d20",
+      "id": "d16",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -722,7 +578,7 @@
       "actualType": null
     },
     {
-      "id": "d21",
+      "id": "d17",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -758,7 +614,7 @@
       "actualType": null
     },
     {
-      "id": "d22",
+      "id": "d18",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -794,7 +650,7 @@
       "actualType": null
     },
     {
-      "id": "d23",
+      "id": "d19",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -830,7 +686,7 @@
       "actualType": null
     },
     {
-      "id": "d24",
+      "id": "d20",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -866,7 +722,7 @@
       "actualType": null
     },
     {
-      "id": "d25",
+      "id": "d21",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -902,7 +758,7 @@
       "actualType": null
     },
     {
-      "id": "d26",
+      "id": "d22",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",

@@ -6,12 +6,14 @@
     {
       "source": "project/imported-higher-order-functor/src/main.ssrg",
       "start": 71,
-      "end": 80
+      "end": 80,
+      "function": "increment"
     },
     {
       "source": "project/imported-higher-order-functor/src/main.ssrg",
       "start": 280,
-      "end": 287
+      "end": 287,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

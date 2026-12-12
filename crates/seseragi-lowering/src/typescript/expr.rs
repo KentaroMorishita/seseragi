@@ -586,10 +586,7 @@ fn lower_structural_expr(
                     TypeScriptExpr::ForeignTaskCall {
                         callee: callee_name,
                         arguments,
-                        function: imported_values
-                            .get("__ssrg$foreign$function")
-                            .cloned()
-                            .unwrap_or_else(|| "<module>".to_owned()),
+                        function: imported_types.function(),
                         module: imported_values
                             .get("__ssrg$foreign$module")
                             .cloned()
@@ -1703,10 +1700,7 @@ fn lower_call(
                 TypeScriptExpr::ForeignTaskCall {
                     callee,
                     arguments,
-                    function: imported_values
-                        .get("__ssrg$foreign$function")
-                        .cloned()
-                        .unwrap_or_else(|| "<module>".to_owned()),
+                    function: imported_types.function(),
                     module: imported_values
                         .get("__ssrg$foreign$module")
                         .cloned()
@@ -3063,11 +3057,14 @@ fn lower_core_statement_to_typescript(
                             .with_parameters(&type_parameters)
                             .erasing_unbound_names(),
                     )?,
-                    initializer: lower_core_expr_to_typescript(
-                        value,
-                        imported_values,
-                        &imported_types.with_parameters(&type_parameters),
-                    )?,
+                    initializer: {
+                        let scoped_types = imported_types.with_parameters(&type_parameters);
+                        let scoped_types = match &value {
+                            CoreExpr::Lambda { .. } => scoped_types.in_function(&name),
+                            _ => scoped_types,
+                        };
+                        lower_core_expr_to_typescript(value, imported_values, &scoped_types)?
+                    },
                     type_parameters,
                     name: safe_identifier(&name),
                     origin,
@@ -3103,7 +3100,9 @@ fn lower_core_statement_to_typescript(
                 body,
                 origin,
             } => {
-                let scoped_types = imported_types.with_parameters(&type_parameters);
+                let scoped_types = imported_types
+                    .with_parameters(&type_parameters)
+                    .in_function(&name);
                 let imported_types = &scoped_types;
                 let type_constructor_parameters = type_parameters
                     .iter()

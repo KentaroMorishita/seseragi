@@ -4,23 +4,23 @@ import { intShow as _ssrg_show_intShow, stringShow as _ssrg_show_stringShow, tup
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { exclusive as _ssrg_range_exclusive, inclusive as _ssrg_range_inclusive } from "@seseragi/runtime/range"
-const $ssrg$source376 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 376, end: 386 };
-const $ssrg$source460 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 460, end: 471 };
-const $ssrg$source580 = { file: "main.ssrg", line: 35, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 580, end: 591 };
-const $ssrg$source673 = { file: "main.ssrg", line: 41, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 673, end: 683 };
-const $ssrg$source749 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 749, end: 760 };
-const $ssrg$source794 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 794, end: 827 };
-const $ssrg$source803 = { file: "main.ssrg", line: 50, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 803, end: 826 };
-const $ssrg$source832 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 832, end: 866 };
-const $ssrg$source841 = { file: "main.ssrg", line: 51, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 841, end: 865 };
-const $ssrg$source871 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 871, end: 919 };
-const $ssrg$source880 = { file: "main.ssrg", line: 52, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 880, end: 918 };
-const $ssrg$source924 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 924, end: 999 };
-const $ssrg$source933 = { file: "main.ssrg", line: 53, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 933, end: 998 };
-const $ssrg$source963 = { file: "main.ssrg", line: 54, column: 17, uri: "seseragi://artifact/show-debug-structural", start: 963, end: 967 };
-const $ssrg$source977 = { file: "main.ssrg", line: 54, column: 31, uri: "seseragi://artifact/show-debug-structural", start: 977, end: 982 };
-const $ssrg$source1004 = { file: "main.ssrg", line: 56, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 1004, end: 1048 };
-const $ssrg$source1013 = { file: "main.ssrg", line: 56, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 1013, end: 1047 };
+const $ssrg$source376 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 376, end: 386, function: "showTuple" };
+const $ssrg$source460 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 460, end: 471, function: "debugRecord" };
+const $ssrg$source580 = { file: "main.ssrg", line: 35, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 580, end: 591, function: "debugNested" };
+const $ssrg$source673 = { file: "main.ssrg", line: 41, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 673, end: 683, function: "showGeneric" };
+const $ssrg$source749 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/show-debug-structural", start: 749, end: 760, function: "debugBadgeRecord" };
+const $ssrg$source794 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 794, end: 827, function: "main" };
+const $ssrg$source803 = { file: "main.ssrg", line: 50, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 803, end: 826, function: "main" };
+const $ssrg$source832 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 832, end: 866, function: "main" };
+const $ssrg$source841 = { file: "main.ssrg", line: 51, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 841, end: 865, function: "main" };
+const $ssrg$source871 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 871, end: 919, function: "main" };
+const $ssrg$source880 = { file: "main.ssrg", line: 52, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 880, end: 918, function: "main" };
+const $ssrg$source924 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 924, end: 999, function: "main" };
+const $ssrg$source933 = { file: "main.ssrg", line: 53, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 933, end: 998, function: "main" };
+const $ssrg$source963 = { file: "main.ssrg", line: 54, column: 17, uri: "seseragi://artifact/show-debug-structural", start: 963, end: 967, function: "main" };
+const $ssrg$source977 = { file: "main.ssrg", line: 54, column: 31, uri: "seseragi://artifact/show-debug-structural", start: 977, end: 982, function: "main" };
+const $ssrg$source1004 = { file: "main.ssrg", line: 56, column: 5, uri: "seseragi://artifact/show-debug-structural", start: 1004, end: 1048, function: "main" };
+const $ssrg$source1013 = { file: "main.ssrg", line: 56, column: 14, uri: "seseragi://artifact/show-debug-structural", start: 1013, end: 1047, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_tupleShow<readonly [number, string]>(_ssrg_show_intShow, _ssrg_show_stringShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

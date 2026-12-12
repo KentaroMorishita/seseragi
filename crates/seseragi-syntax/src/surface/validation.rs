@@ -320,6 +320,13 @@ impl SurfaceParser<'_> {
                                             .expect("method header"),
                                     ));
                                 }
+                                Ok(prefix)
+                                    if self.raw_at(prefix.keyword) == Some("operator")
+                                        && self.parse_impl_member(member, member_end).is_none() =>
+                                {
+                                    diagnostics
+                                        .push(self.impl_operator_error(prefix.keyword, member_end));
+                                }
                                 Ok(_) => {}
                             }
                         }
@@ -362,6 +369,36 @@ impl SurfaceParser<'_> {
                     _ => {}
                 }
             }
+        }
+    }
+
+    /// Why an `operator` in an `impl` does not parse. The impl target gives
+    /// `self` its type, so `self: Box` is the mistake to point at; any other
+    /// one is reported for the whole header.
+    fn impl_operator_error(&self, keyword: usize, end: usize) -> Diagnostic {
+        let header_end = self
+            .find_top_level_token(keyword, end, TokenKind::OperatorEquals)
+            .unwrap_or(end);
+        let annotated_self = self
+            .next_significant_token(keyword + 1, header_end)
+            .and_then(|spelling| self.operator_spelling(spelling))
+            .and_then(|(_, after)| self.next_significant_token(after, header_end))
+            .filter(|index| self.raw_at(*index) == Some("self"))
+            .and_then(|index| {
+                let colon = self.next_significant_token(index + 1, header_end)?;
+                (self.kind_at(colon) == Some(TokenKind::PunctuationColon)).then_some(())?;
+                let arrow = self
+                    .find_top_level_token(colon, header_end, TokenKind::OperatorArrow)
+                    .unwrap_or(header_end);
+                self.declaration_span(index, arrow)
+            });
+        match annotated_self {
+            Some(span) => error("parser.operator-self-annotation", span),
+            None => error(
+                "parser.operator-signature-required",
+                self.declaration_span(keyword, header_end)
+                    .expect("operator header"),
+            ),
         }
     }
 

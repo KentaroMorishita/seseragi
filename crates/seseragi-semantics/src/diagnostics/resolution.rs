@@ -7,13 +7,15 @@ use seseragi_syntax::{
 pub(super) fn collect_resolution_diagnostics(
     resolved: &ResolvedModule,
     source: &str,
+    undetermined: &super::derived::UndeterminedErrors,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for issue in &resolved.issues {
         let primary = byte_range(issue.primary);
+        // An error about the open type of a name follows from the name.
         if diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.primary == primary)
+            .any(|diagnostic| diagnostic.primary == primary && !undetermined.is_noted(diagnostic))
         {
             continue;
         }

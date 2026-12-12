@@ -6,142 +6,170 @@
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 157,
-      "end": 165
+      "end": 165,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 177,
-      "end": 205
+      "end": 205,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 187,
-      "end": 205
+      "end": 205,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 193,
-      "end": 204
+      "end": 204,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 210,
-      "end": 240
+      "end": 240,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 220,
-      "end": 240
+      "end": 240,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 226,
-      "end": 239
+      "end": 239,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 245,
-      "end": 266
+      "end": 266,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 255,
-      "end": 266
+      "end": 266,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 271,
-      "end": 306
+      "end": 306,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 281,
-      "end": 306
+      "end": 306,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 287,
-      "end": 305
+      "end": 305,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 297,
-      "end": 305
+      "end": 305,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 311,
-      "end": 342
+      "end": 342,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 321,
-      "end": 342
+      "end": 342,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 327,
-      "end": 341
+      "end": 341,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 334,
-      "end": 340
+      "end": 340,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 347,
-      "end": 383
+      "end": 383,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 357,
-      "end": 383
+      "end": 383,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 363,
-      "end": 382
+      "end": 382,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 371,
-      "end": 381
+      "end": 381,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 388,
-      "end": 421
+      "end": 421,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 398,
-      "end": 421
+      "end": 421,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 404,
-      "end": 420
+      "end": 420,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 426,
-      "end": 463
+      "end": 463,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 436,
-      "end": 463
+      "end": 463,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 442,
-      "end": 462
+      "end": 462,
+      "function": "main"
     },
     {
       "source": "project/opaque-struct/src/main.ssrg",
       "start": 448,
-      "end": 461
+      "end": 461,
+      "function": "main"
     }
   ],
   "closedDisplayDictionaries": [
