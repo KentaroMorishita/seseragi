@@ -1,0 +1,60 @@
+// `y <- Nothing` binds a name whose type nothing fixes. A comparison takes that
+// type from its other operand.
+fn greater x: Int -> y: Int -> Bool = x > y
+
+let left: Maybe<Bool> = do {
+  y <- Nothing
+  pure (1 > y)
+}
+
+let right: Maybe<Bool> = do {
+  y <- Nothing
+  pure (y > 1)
+}
+
+let others: Maybe<Array<Bool>> = do {
+  y <- Nothing
+  pure [1 < y, y <= 1, 1 >= y, 1 == y, y != 1]
+}
+
+let strings: Maybe<Bool> = do {
+  y <- Nothing
+  pure (y >= "s" && "s" < y)
+}
+
+let parts: Either<String, Bool> = do {
+  (p, q) <- Left "x"
+  pure ((p, 1) > ("a", 1) || Just q == Just 1 || [p] == ["b"])
+}
+
+let fields: Maybe<Bool> = do {
+  { v, w } <- Nothing
+  pure (v >= 1 || w != True)
+}
+
+// `z` takes over the open type.
+let renamed: Maybe<Bool> = do {
+  y <- Nothing
+  let z = y
+  let w = {
+    let inner = z
+    inner > 2
+  }
+  pure (w && z == 1)
+}
+
+let chained: Maybe<Bool> = Nothing >>= \y -> Just (1 > y && greater y 2)
+
+let mapped: Maybe<Int> = Nothing >>= \x -> map (\y -> y) (Just x)
+
+pub effect fn main = do {
+  println $ show left
+  println $ show right
+  println $ show others
+  println $ show strings
+  println $ show parts
+  println $ show fields
+  println $ show renamed
+  println $ show chained
+  println $ show mapped
+}

@@ -1418,7 +1418,30 @@ fn type_template(
     result
 }
 
+/// Types a name. A value that nothing fixes the type of, such as `y` after
+/// `y <- Nothing`, takes the type its position asks for.
 fn type_name(
+    name: &str,
+    span: ByteSpan,
+    context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
+    let mut analysis = type_declared_name(name, span, context);
+    if analysis.has_issues() || context.target(span).is_none() {
+        return analysis;
+    }
+    if let TypedExpr::Variable { type_ref, .. } = &mut analysis.value {
+        if let Some(expected) = context.expected().filter(|expected| {
+            *type_ref == TypedType::Hole
+                && !crate::typed::typed_type_contains_hole(&expected.type_ref)
+        }) {
+            *type_ref = expected.type_ref.clone();
+            analysis.semantic_type = expected.key.clone();
+        }
+    }
+    analysis
+}
+
+fn type_declared_name(
     name: &str,
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
