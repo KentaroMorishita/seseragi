@@ -9,6 +9,15 @@
 - `value >>= \n -> body` now gives the same result as `do { n <- value; body }` when nothing fixes the payload of `value` (#1715). `Nothing >>= \n -> Just (n + 1)` used to fail on TS and native with `SES-T0101` (Lambda parameter type unresolved), and `Left "x" >>= \n -> Right (n + 1)` with a missing `Add` instance; they now print `Nothing` and `Left x`.
   - A bind whose payload is fixed, such as `(a, b) <- Just (1, 2)` or `Just 4 >>= \n -> Just (n + 1)`, is unchanged.
 
+## [0.62.173] - 2026-12-12
+
+### Fixed
+
+- A `_` written where a value type belongs is now a compile error at the `_`, `SES-T0606`, on TS and native (#1706). Spec 2.10 allows `_` only to declare a type constructor parameter (`M<_>`) or to partly apply a type constructor (`Either<String, _>`, a struct literal's explicit type argument).
+  - This covers `let` annotations, function parameters and results, struct fields, record fields, tuple elements, function types, aliases, ADT payloads, newtypes and lambda parameters, as in `let n: _ = 1`, `fn make -> _ = 1` or `struct Box { value: _ }`.
+  - `let r: { a: Int, b: _ } = { a: "x", b: 1 }` used to compile and run, so `r.a` held a `String` although the annotation said `Int`. It now stops at the `_`.
+  - The error is the only one for that `_`: a value given for it does not also report `SES-T0101`. The rest of the type is still checked, so `fn first t: (Int, _)` called as `first ("x", 1)` also reports `SES-T0101` for the `Int` part.
+
 ## [0.62.172] - 2026-12-12
 
 ### Fixed

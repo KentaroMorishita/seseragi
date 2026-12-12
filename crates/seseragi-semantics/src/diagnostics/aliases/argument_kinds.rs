@@ -100,6 +100,59 @@ pub(super) fn collect_type_arity_diagnostics(
     });
 }
 
+/// Spec 2.10: the hole `_` only declares a type constructor parameter
+/// (`M<_>`) or partly applies a type constructor (`Either<String, _>`, a
+/// struct literal's explicit type argument). A `_` written where a value type
+/// belongs, as in `let n: _ = 1` or `(Int, _)`, is an error at the `_`.
+/// A `_` that is a type argument is left to `SES-T0601`.
+pub(super) fn collect_value_type_hole_diagnostics(
+    declarations: &[SurfaceDecl],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut holes = ValueTypeHoles {
+        allowed: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    walk_module_types(declarations, &mut holes);
+    diagnostics.extend(
+        holes
+            .found
+            .into_iter()
+            .map(|span| error("SES-T0606", "type.hole-in-value-type", span)),
+    );
+}
+
+/// `walk_type` visits a node before its children, so a type argument or a
+/// constructor position is marked allowed before it is visited itself.
+struct ValueTypeHoles {
+    allowed: BTreeSet<(usize, usize)>,
+    found: Vec<ByteSpan>,
+}
+
+impl TypeAnnotationVisitor for ValueTypeHoles {
+    fn visit_constructor_position(&mut self, type_ref: &TypeRef) {
+        if let TypeRef::Hole { span } = type_ref {
+            self.allowed.insert((span.start, span.end));
+        }
+    }
+
+    fn visit_type(&mut self, type_ref: &TypeRef) {
+        match type_ref {
+            TypeRef::Named { arguments, .. } => {
+                for argument in arguments {
+                    if let TypeRef::Hole { span } = argument {
+                        self.allowed.insert((span.start, span.end));
+                    }
+                }
+            }
+            TypeRef::Hole { span } if !self.allowed.contains(&(span.start, span.end)) => {
+                self.found.push(*span);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Sorts named type arguments by what their position accepts.
 struct Positions<'a> {
     resolved: &'a ResolvedModule,

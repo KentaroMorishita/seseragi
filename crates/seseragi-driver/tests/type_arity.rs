@@ -304,3 +304,123 @@ fn a_struct_field_with_every_type_argument_still_checks_its_value() {
         .collect::<Vec<_>>();
     assert_eq!(codes, vec!["SES-T0101"], "{source}");
 }
+
+/// Spec 2.10: `_` cannot stand for a value type. The error is at the `_`,
+/// and a value checked against it is not reported again.
+#[test]
+fn a_hole_in_a_value_type_is_reported_once_at_the_hole() {
+    for declarations in [
+        "fn local -> Int = {\n  let n: _ = 1\n  n\n}",
+        "let n: _ = 1",
+        "fn f x: _ -> Int = 0\nfn use -> Int = f 1",
+        "fn make -> _ = 1",
+        "struct Box { value: _ }\nfn make -> Box = Box { value: 1 }",
+        "fn local -> Int = {\n  let r: { a: Int, b: _ } = { a: 1, b: \"x\" }\n  r.a\n}",
+        "fn local -> Int = {\n  let t: (Int, _) = (1, \"x\")\n  0\n}",
+        "fn first t: (Int, _) -> Int = 0\nfn use -> Int = first (1, \"x\")",
+        "fn apply f: (_ -> Int) -> Int = 0",
+        "alias Two = (Int, _)",
+        "type Shape = | Shape _",
+        "newtype Wrap = _",
+        "let pick = \\x: _ -> 0",
+    ] {
+        let source = format!("{declarations}\n{MAIN}");
+        let error = compile_module(CompileInput::new("hole.ssrg", "fixture/type-hole", &source))
+            .expect_err("a `_` in a value type must stop the build");
+        let errors = error
+            .diagnostics
+            .iter()
+            .inspect(|d| {
+                if d.code == "SES-T0606" {
+                    assert_ne!(d.message(), d.message_key);
+                    assert!(!d.helps().is_empty());
+                }
+            })
+            .map(|d| {
+                (
+                    d.code.as_str(),
+                    d.message_key.as_str(),
+                    &source[d.primary.start..d.primary.end],
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            errors,
+            vec![("SES-T0606", "type.hole-in-value-type", "_")],
+            "{source}"
+        );
+    }
+}
+
+/// The value no longer runs with a field of the wrong type (#1706).
+#[test]
+fn a_let_annotation_with_a_hole_does_not_compile() {
+    let source = "pub effect fn main -> Unit with Console fails ConsoleError = {\n  \
+                  let r: { a: Int, b: _ } = { a: \"x\", b: 1 }\n  \
+                  println $ show r.a\n}\n";
+    let error = compile_module(CompileInput::new("hole.ssrg", "fixture/type-hole", source))
+        .expect_err("the annotation hole must stop the build");
+    assert!(
+        error
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "SES-T0606" && &source[d.primary.start..d.primary.end] == "_"),
+        "{error:#?}"
+    );
+}
+
+/// The rest of a type around the hole is still checked.
+#[test]
+fn the_type_around_a_hole_is_still_checked() {
+    let source =
+        format!("fn first t: (Int, _) -> Int = 0\nfn use -> Int = first (\"x\", 1)\n{MAIN}");
+    let error =
+        compile_module(CompileInput::new("hole.ssrg", "fixture/type-hole", &source)).unwrap_err();
+    let codes = error
+        .diagnostics
+        .iter()
+        .map(|d| d.code.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(codes, vec!["SES-T0606", "SES-T0101"], "{error:#?}");
+}
+
+/// A type parameter declaration, a partly applied type constructor and a
+/// local effect function without a return type keep compiling.
+#[test]
+fn holes_outside_value_types_remain_valid() {
+    let source = format!(
+        "{DATA}\
+         alias Apply<F<_>, A> = F<A>\n\
+         alias Partial<A> = Apply<Either<String, _>, A>\n\
+         fn partial value: Partial<Int> -> Int = 0\n\
+         fn generic<M<_>> m: M<Int> -> Int = 0\n\
+         trait Measure<F<_>> {{\n  fn measure<A> value: F<A> -> Int\n}}\n\
+         instance Measure<Either<String, _>> {{\n  \
+           fn measure<A> value: Either<String, A> -> Int = 0\n\
+         }}\n\
+         fn local -> Int = {{\n  \
+           effect fn greet -> Unit with Console fails ConsoleError = println \"hi\"\n  \
+           0\n\
+         }}\n\
+         {MAIN}"
+    );
+    compile_module(CompileInput::new(
+        "valid.ssrg",
+        "fixture/type-hole",
+        &source,
+    ))
+    .unwrap_or_else(|error| panic!("{source}\n{error:#?}"));
+
+    // `Box<_> { ... }` still fails only because nothing fixes `_`.
+    let source = format!("struct Box<A> {{ value: A }}\nlet box = Box<_> {{ value: 1 }}\n{MAIN}");
+    let error = compile_module(CompileInput::new(
+        "struct.ssrg",
+        "fixture/type-hole",
+        &source,
+    ))
+    .unwrap_err();
+    assert!(
+        error.diagnostics.iter().all(|d| d.code != "SES-T0606"),
+        "{error:#?}"
+    );
+}
