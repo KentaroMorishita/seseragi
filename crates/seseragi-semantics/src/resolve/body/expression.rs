@@ -44,7 +44,10 @@ pub(super) fn resolve_expression(
                     if let Some(qualified_owner) =
                         qualified_module_member(resolver, scope, receiver)
                     {
-                        if resolver.has_namespace_member(
+                        if resolver.is_namespace_nullary_constructor(scope, &qualified_owner) {
+                            resolve_expression(resolver, scope, receiver);
+                            handled = true;
+                        } else if resolver.has_namespace_member(
                             scope,
                             SymbolNamespace::Trait,
                             &qualified_owner,

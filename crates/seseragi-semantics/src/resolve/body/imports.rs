@@ -46,6 +46,15 @@ pub(super) fn register_linked_imports(
                         symbol,
                         *origin,
                     );
+                    if namespace == SymbolNamespace::Value
+                        && export.declaration_kind.as_deref() == Some("constructor")
+                        && !matches!(
+                            export.scheme.type_ref,
+                            seseragi_syntax::InterfaceType::Function { .. }
+                        )
+                    {
+                        resolver.register_nullary_constructor(symbol);
+                    }
                     resolved.push(ResolvedImport {
                         reexported_as: None,
                         symbol,

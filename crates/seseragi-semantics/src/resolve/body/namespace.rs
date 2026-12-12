@@ -232,6 +232,25 @@ impl Resolver {
         !is_member(SymbolNamespace::Value) && is_member(SymbolNamespace::Type)
     }
 
+    pub(super) fn is_namespace_nullary_constructor(&self, scope: ScopeId, spelling: &str) -> bool {
+        let Some((alias, member)) = spelling.split_once('.') else {
+            return false;
+        };
+        if self.lookup(scope, SymbolNamespace::Module, alias).is_none() {
+            return false;
+        }
+        matches!(
+            self.namespace_imports
+                .member(alias, SymbolNamespace::Value, member),
+            Some(NamespaceMemberLookup::Member(member))
+                if member.export.declaration_kind.as_deref() == Some("constructor")
+                    && !matches!(
+                        member.export.scheme.type_ref,
+                        seseragi_syntax::InterfaceType::Function { .. }
+                    )
+        )
+    }
+
     pub(super) fn has_namespace_member(
         &self,
         scope: ScopeId,

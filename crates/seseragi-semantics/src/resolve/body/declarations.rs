@@ -47,15 +47,15 @@ pub(super) fn register_module_declarations(resolver: &mut Resolver, declarations
             } => {
                 resolver.register_module(SymbolNamespace::Type, SymbolKind::Type, name, *name_span);
                 for variant in variants {
-                    if variant.payload.is_none() {
-                        resolver.register_nullary_constructor(&variant.name);
-                    }
-                    resolver.register_module(
+                    let id = resolver.register_module(
                         SymbolNamespace::Value,
                         SymbolKind::Constructor,
                         &variant.name,
                         variant.name_span,
                     );
+                    if variant.payload.is_none() {
+                        resolver.register_nullary_constructor(id);
+                    }
                 }
             }
             SurfaceDecl::Newtype {

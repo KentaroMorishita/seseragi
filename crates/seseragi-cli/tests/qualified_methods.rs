@@ -288,3 +288,87 @@ pub effect fn main = do {
         "unexpected stderr:\n{private_err}"
     );
 }
+
+#[test]
+fn nullary_constructors_and_types_sharing_trait_names_preserve_method_calls() {
+    // 1. Nullary constructors with names matching Prelude or local traits
+    //    keep value-receiver method calls (both 0-arg and extra-arg), and a
+    //    local struct sharing a Prelude trait name resolves Type.method first.
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("main.ssrg");
+    fs::write(
+        &file,
+        r#"type Op =
+  | Add
+  | Sub
+
+impl Op {
+  fn label self: Op -> String =
+    match self {
+      Add -> "add"
+      Sub -> "sub"
+    }
+  fn run self: Op -> n: Int -> String =
+    match self {
+      Add -> "add:" + show n
+      Sub -> "sub:" + show n
+    }
+}
+
+trait Red<T> {
+  fn paint value: T -> String
+}
+type Light = | Red
+impl Light {
+  fn label self: Light -> String = "red-light"
+}
+
+struct Show { n: Int }
+impl Show {
+  fn get self: Show -> Int = self.n
+}
+
+pub effect fn main = do {
+  println (Add.label + "|" + Sub.label + "|" + Add.run 1 + "|" + Red.label + "|" + show (Show.get (Show { n: 5 })))
+}
+"#,
+    )
+    .unwrap();
+
+    let expected = "add|sub|add:1|red-light|5\n";
+    let (ts, native) = run_both_targets(&file, scratch.path());
+    assert_eq!(ts, expected);
+    assert_eq!(native, expected);
+
+    // 2. Imported nullary constructor sharing its type name (named, aliased,
+    //    and namespace-qualified) keeps value-receiver method calls.
+    let lib = r#"pub type Empty = | Empty
+impl Empty {
+  pub fn label self: Empty -> String = "e"
+}
+"#;
+    for main in [
+        "import { Empty } from \"./lib\"\npub effect fn main = println Empty.label\n",
+        "import { Empty as E } from \"./lib\"\npub effect fn main = println E.label\n",
+        "import * as lib from \"./lib\"\npub effect fn main = println lib.Empty.label\n",
+    ] {
+        let pkg_dir = tempfile::tempdir().unwrap();
+        let package = pkg_dir.path().join("package");
+        let src = package.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("lib.ssrg"), lib).unwrap();
+        fs::write(src.join("main.ssrg"), main).unwrap();
+        fs::write(
+            package.join("seseragi.toml"),
+            "[package]\nname = \"fixture/nullary-method-receiver\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n[run]\nentry = \"main\"\ntarget = \"process\"\n",
+        )
+        .unwrap();
+        successful(bounded(
+            cli().args(["lock", "update"]).arg(&package),
+            pkg_dir.path(),
+        ));
+        let (ts, native) = run_both_targets(&package, pkg_dir.path());
+        assert_eq!(ts, "e\n", "{main}");
+        assert_eq!(native, "e\n", "{main}");
+    }
+}

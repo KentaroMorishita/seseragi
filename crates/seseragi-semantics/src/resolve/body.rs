@@ -246,7 +246,7 @@ pub(super) struct Resolver {
     names: BTreeMap<(ScopeId, SymbolNamespace, String), SymbolId>,
     trait_methods: BTreeMap<(ScopeId, String), Vec<SymbolId>>,
     trait_methods_by_trait: BTreeMap<(SymbolId, String), SymbolId>,
-    nullary_constructors: std::collections::BTreeSet<String>,
+    nullary_constructors: std::collections::BTreeSet<SymbolId>,
     dependency_symbols: BTreeMap<(SymbolNamespace, String), SymbolId>,
     prelude_names: BTreeMap<(SymbolNamespace, String), SymbolId>,
     /// Hidden imports behind Prelude constructors that a standard module
@@ -430,8 +430,8 @@ impl Resolver {
         )
     }
 
-    pub(super) fn register_nullary_constructor(&mut self, name: &str) {
-        self.nullary_constructors.insert(name.to_owned());
+    pub(super) fn register_nullary_constructor(&mut self, id: SymbolId) {
+        self.nullary_constructors.insert(id);
     }
 
     pub(super) fn register_imported_trait_method(
@@ -526,21 +526,27 @@ impl Resolver {
         }
     }
 
+    fn is_value_receiver(&self, scope: ScopeId, name: &str) -> bool {
+        let Some(value_id) = self.lookup(scope, SymbolNamespace::Value, name) else {
+            return false;
+        };
+        self.symbols
+            .get(value_id.0 as usize)
+            .is_some_and(|symbol| symbol.kind != SymbolKind::Constructor)
+            || self.nullary_constructors.contains(&value_id)
+    }
+
     pub(super) fn resolve_direct_trait(&mut self, scope: ScopeId, name: &str) -> Option<SymbolId> {
-        if self.is_module_binding(scope, name) {
+        if self.is_module_binding(scope, name) || self.is_value_receiver(scope, name) {
             return None;
         }
-        if let Some(value_id) = self.lookup(scope, SymbolNamespace::Value, name) {
-            if self
-                .symbols
-                .get(value_id.0 as usize)
-                .is_some_and(|symbol| symbol.kind != SymbolKind::Constructor)
-            {
-                return None;
-            }
+        if let Some(trait_id) = self.lookup(scope, SymbolNamespace::Trait, name) {
+            return Some(trait_id);
         }
-        self.lookup(scope, SymbolNamespace::Trait, name)
-            .or_else(|| self.ensure_prelude(SymbolNamespace::Trait, name))
+        if self.lookup(scope, SymbolNamespace::Type, name).is_some() {
+            return None;
+        }
+        self.ensure_prelude(SymbolNamespace::Trait, name)
     }
 
     pub(super) fn resolve_direct_type(
@@ -549,17 +555,8 @@ impl Resolver {
         name: &str,
         receiver_span: ByteSpan,
     ) -> Option<SymbolId> {
-        if self.is_module_binding(scope, name) || self.nullary_constructors.contains(name) {
+        if self.is_module_binding(scope, name) || self.is_value_receiver(scope, name) {
             return None;
-        }
-        if let Some(value_id) = self.lookup(scope, SymbolNamespace::Value, name) {
-            if self
-                .symbols
-                .get(value_id.0 as usize)
-                .is_some_and(|symbol| symbol.kind != SymbolKind::Constructor)
-            {
-                return None;
-            }
         }
         let type_id = self.lookup(scope, SymbolNamespace::Type, name)?;
         self.references.push(ResolvedReference {
