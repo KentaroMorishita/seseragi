@@ -9,7 +9,7 @@ mod generic;
 pub(crate) use generic::{
     evidence_type, infer_type_parameters, instantiated_application,
     instantiated_application_indexed, instantiated_application_result_type,
-    substitute_type_parameters, InstantiatedApplication,
+    split_constructor_application, substitute_type_parameters, InstantiatedApplication,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]

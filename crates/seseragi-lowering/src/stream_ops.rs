@@ -9,15 +9,21 @@ pub(crate) struct RuntimeStreamOperation {
 
 macro_rules! operation {
     ($name:literal, $feature:literal, $export:literal) => {
+        operation!($name, $feature, $export, "@seseragi/runtime/stream")
+    };
+    ($name:literal, $feature:literal, $export:literal, $module:literal) => {
         RuntimeStreamOperation {
             runtime_feature: $feature,
             local_name: concat!("_ssrg_stream_", $name),
-            module: "@seseragi/runtime/stream",
+            module: $module,
             export_name: $export,
             source_map_name: $export,
         }
     };
 }
+
+// Operations that read or write a Signal come from `stream-signal`, so a
+// program that does not use them does not carry the Signal runtime.
 
 const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
     (
@@ -143,7 +149,8 @@ const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
         operation!(
             "fromSignalBuffered",
             "stream.signal.buffered",
-            "fromSignalBuffered"
+            "fromSignalBuffered",
+            "@seseragi/runtime/stream-signal"
         ),
     ),
     (
@@ -151,7 +158,8 @@ const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
         operation!(
             "fromSignalDropping",
             "stream.signal.dropping",
-            "fromSignalDropping"
+            "fromSignalDropping",
+            "@seseragi/runtime/stream-signal"
         ),
     ),
     (
@@ -159,12 +167,18 @@ const OPERATIONS: &[(&str, RuntimeStreamOperation)] = &[
         operation!(
             "fromSignalLatest",
             "stream.signal.latest",
-            "fromSignalLatest"
+            "fromSignalLatest",
+            "@seseragi/runtime/stream-signal"
         ),
     ),
     (
         "std/stream::runIntoSignal",
-        operation!("runIntoSignal", "stream.signal.run-into", "runIntoSignal"),
+        operation!(
+            "runIntoSignal",
+            "stream.signal.run-into",
+            "runIntoSignal",
+            "@seseragi/runtime/stream-signal"
+        ),
     ),
     (
         "std/stream::runCollect",

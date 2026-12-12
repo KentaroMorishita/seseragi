@@ -1146,19 +1146,34 @@ pub(crate) fn type_known_application_with_explicit(
         });
     let expected_application = context.expected().or(solved_result.as_ref());
     let inferred_arguments = inferred_call.map(|call| call.arguments);
-    let argument_order = argument_nodes
+    // Arguments that need a callable context wait for the others. Among them,
+    // an unannotated lambda goes last: in `filter (\x -> x > 2) (map f xs)`,
+    // the `map` call also waits, and only its result fixes `x`.
+    let mut argument_order = argument_nodes
         .iter()
         .enumerate()
-        .filter(|(_, argument)| !requires_callable_context(argument, context))
-        .chain(
-            argument_nodes
-                .iter()
-                .enumerate()
-                .filter(|(_, argument)| requires_callable_context(argument, context)),
-        )
-        .map(|(index, _)| index)
+        .map(|(index, argument)| {
+            let stage = if !requires_callable_context(argument, context) {
+                0
+            } else if is_unannotated_lambda(argument) {
+                2
+            } else {
+                1
+            };
+            (stage, index)
+        })
         .collect::<Vec<_>>();
-    for index in argument_order {
+    argument_order.sort();
+    let argument_order = argument_order
+        .into_iter()
+        .map(|(_, index)| index)
+        .collect::<Vec<_>>();
+    // An argument that is a call whose own type arguments stay open, as
+    // `effects.fail "x"` in `map (\_: Unit -> 0) (effects.fail "x")`, is typed
+    // once more after the others, which may fix them.
+    let mut argument_order = std::collections::VecDeque::from(argument_order);
+    let mut retried = std::collections::BTreeSet::new();
+    while let Some(index) = argument_order.pop_front() {
         let argument = argument_nodes[index];
         let indexed_arguments = semantic_arguments
             .iter()
@@ -1226,6 +1241,13 @@ pub(crate) fn type_known_application_with_explicit(
             expected.filter(|expected| !needs_fewer_services(argument, expected, context));
         let argument_context = context.with_expected(expected);
         let analysis = type_argument(argument, &argument_context);
+        if !argument_order.is_empty()
+            && has_open_type_arguments(&analysis, argument)
+            && retried.insert(index)
+        {
+            argument_order.push_back(index);
+            continue;
+        }
         semantic_arguments[index] = Some(SemanticValueType {
             type_ref: application_argument_type_from_expr(&analysis.value),
             key: analysis.semantic_type.clone(),
@@ -2227,30 +2249,11 @@ fn bind_expected(
                     .iter()
                     .any(|parameter| parameter.arity > 0 && parameter.name == *name) =>
         {
-            let actual_arguments = match actual {
-                TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
-                    arguments
-                }
-                _ => return,
-            };
-            if actual_arguments.len() >= arguments.len() {
-                let offset = actual_arguments.len() - arguments.len();
-                let constructor = match actual {
-                    TypedType::Named { name, .. } => TypedType::Named {
-                        name: name.clone(),
-                        arguments: actual_arguments[..offset].to_vec(),
-                    },
-                    TypedType::ExternalNamed {
-                        name, canonical, ..
-                    } => TypedType::ExternalNamed {
-                        name: name.clone(),
-                        canonical: canonical.clone(),
-                        arguments: actual_arguments[..offset].to_vec(),
-                    },
-                    _ => return,
-                };
+            if let Some((constructor, applied)) =
+                crate::typed::functions::split_constructor_application(actual, arguments.len())
+            {
                 bindings.entry(name.clone()).or_insert(constructor);
-                for (template, actual) in arguments.iter().zip(&actual_arguments[offset..]) {
+                for (template, actual) in arguments.iter().zip(applied) {
                     bind_expected(template, actual, parameters, bindings);
                 }
             }
@@ -2558,27 +2561,43 @@ fn lambda_expectation_with_holes(
         .then(|| context.semantic_value_from_typed_type(&parameter))
 }
 
+/// Whether `argument` is a call whose own type arguments its arguments and
+/// expected type left open (`call.type-arguments-unresolved` at the call
+/// itself, not at a call inside it).
+fn has_open_type_arguments(analysis: &SurfaceExpressionAnalysis, argument: &SurfaceExpr) -> bool {
+    let mut call = argument;
+    while let SurfaceExpr::Grouped { value, .. } = call {
+        call = value;
+    }
+    matches!(
+        &analysis.pure_call_issue,
+        Some(PureCallIssue::AmbiguousTypeArguments { call: span }) if *span == call.span()
+    )
+}
+
+/// A lambda without a parameter annotation, in parentheses or not.
+fn is_unannotated_lambda(expression: &SurfaceExpr) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => is_unannotated_lambda(value),
+        SurfaceExpr::Lambda { parameter, .. } => parameter.type_ref.is_none(),
+        _ => false,
+    }
+}
+
 /// A constructor application or an array that holds a lambda without a
 /// parameter annotation, such as `Just (\x -> x * 2)` on the left of `<*>`,
 /// takes its parameter type from the other arguments, so it is typed after them.
 fn wraps_unannotated_lambda(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
-    fn unannotated_lambda(expression: &SurfaceExpr) -> bool {
-        match expression {
-            SurfaceExpr::Grouped { value, .. } => unannotated_lambda(value),
-            SurfaceExpr::Lambda { parameter, .. } => parameter.type_ref.is_none(),
-            _ => false,
-        }
-    }
     match expression {
         SurfaceExpr::Grouped { value, .. } => wraps_unannotated_lambda(value, context),
         SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
-            elements.iter().any(unannotated_lambda)
+            elements.iter().any(is_unannotated_lambda)
         }
         SurfaceExpr::Application { .. } if waits_for_expected_type(expression, context) => {
             flatten_application(expression)
                 .1
                 .into_iter()
-                .any(unannotated_lambda)
+                .any(is_unannotated_lambda)
         }
         // The left side of an applicative chain, as the `(\x y -> x + y) <$>
         // Just 2` in `... <*> Just 3`: only the later operand fixes `y`.
@@ -2607,7 +2626,7 @@ fn wraps_unannotated_lambda(expression: &SurfaceExpr, context: &PureExpressionCo
                 });
             (applicative || succeed)
                 && arguments.into_iter().any(|argument| {
-                    unannotated_lambda(argument) || wraps_unannotated_lambda(argument, context)
+                    is_unannotated_lambda(argument) || wraps_unannotated_lambda(argument, context)
                 })
         }
         _ => false,
