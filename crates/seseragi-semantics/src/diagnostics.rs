@@ -77,7 +77,12 @@ pub(crate) fn semantic_diagnostics_from_resolved(
             !resolution::follows_from_unresolved_type(resolved, diagnostic, &unresolved_types)
         });
     }
-    resolution::collect_resolution_diagnostics(resolved, source, &mut diagnostics);
+    resolution::collect_resolution_diagnostics(
+        resolved,
+        source,
+        &scope.undetermined,
+        &mut diagnostics,
+    );
     expression_annotation::guide_expression_annotations(&mut diagnostics, resolved, source);
     let html_missing_prop_ranges = diagnostics
         .iter()
@@ -100,6 +105,16 @@ pub(crate) fn semantic_diagnostics_from_resolved(
             || !primary_diagnostics.iter().any(|primary| {
                 diagnostic.primary.start <= primary.end && primary.start <= diagnostic.primary.end
             })
+    });
+    // An `operator` in an `impl` is also checked as an instance, which finds the
+    // same errors again.
+    let mut written = Vec::<Diagnostic>::new();
+    diagnostics.retain(|diagnostic| {
+        let first = !written.contains(diagnostic);
+        if first {
+            written.push(diagnostic.clone());
+        }
+        first
     });
     scope
         .undetermined
@@ -387,14 +402,10 @@ mod tests {
         );
 
         assert_eq!(diagnostics.diagnostics.len(), 1);
-        assert_eq!(diagnostics.diagnostics[0].code, "SES-T0101");
+        assert_eq!(diagnostics.diagnostics[0].code, "SES-N0001");
         assert_eq!(
             diagnostics.diagnostics[0].primary,
             ByteRange { start: 29, end: 33 }
-        );
-        assert_eq!(
-            diagnostics.diagnostics[0].related[0].primary,
-            ByteRange { start: 0, end: 35 }
         );
     }
 
@@ -406,7 +417,7 @@ mod tests {
         );
 
         assert_eq!(diagnostics.diagnostics.len(), 1);
-        assert_eq!(diagnostics.diagnostics[0].code, "SES-T0101");
+        assert_eq!(diagnostics.diagnostics[0].code, "SES-N0001");
         assert_eq!(
             diagnostics.diagnostics[0].primary,
             ByteRange { start: 46, end: 50 }
@@ -1160,7 +1171,7 @@ fails Never =
     fn reports_non_effect_value_in_explicit_do_bind() {
         let diagnostics = semantic_diagnostics(
             "artifact/invalid-do-bind/main.ssrg",
-            "effect fn main -> Unit\nwith Console\nfails ConsoleError =\n  do { ignored <- missing }\n",
+            "effect fn main -> Unit\nwith Console\nfails ConsoleError =\n  do { ignored <- 1 }\n",
         );
 
         assert_eq!(diagnostics.diagnostics.len(), 1);
@@ -1175,7 +1186,7 @@ fails Never =
     fn reports_non_effect_statement_in_explicit_do_block() {
         let diagnostics = semantic_diagnostics(
             "artifact/invalid-explicit-do/main.ssrg",
-            "effect fn main -> Unit\nwith Console\nfails ConsoleError =\n  do { missing }\n",
+            "effect fn main -> Unit\nwith Console\nfails ConsoleError =\n  do { 1 }\n",
         );
 
         assert_eq!(diagnostics.diagnostics.len(), 1);

@@ -2,7 +2,7 @@ use crate::{ResolvedModule, SymbolKind, SymbolNamespace, TypedConstraint};
 use seseragi_syntax::{
     ByteSpan, InterfaceType, SurfaceDecl, SurfaceMethod, TypeParameter, TypeRef,
 };
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 mod model;
 mod types;
@@ -203,7 +203,13 @@ fn validate_instance(
         });
         return issues;
     }
+    let mismatches = resolution.arity_mismatches();
     for (parameter, argument) in parameters.iter().zip(arguments) {
+        // The argument itself is already reported, as in the result type
+        // `Maybe` of an `operator`.
+        if matches!(*mismatches.holed(argument), TypeRef::Hole { .. }) {
+            continue;
+        }
         let Some(actual) = type_ref_arity(resolved, instance_parameters, argument) else {
             continue;
         };
@@ -255,6 +261,11 @@ fn validate_instance(
         }
     }
 
+    let instance_arguments = arguments
+        .iter()
+        .map(|argument| mismatches.holed(argument).into_owned())
+        .collect::<Vec<_>>();
+    let arguments_reported = arguments.iter().any(|argument| mismatches.within(argument));
     let expected_methods = match &contract {
         TraitContract::Local { methods, .. } => methods
             .iter()
@@ -288,20 +299,35 @@ fn validate_instance(
                 contract: contract_method_span(expected_method, contract_span),
             });
         }
+        let holed_implementation = without_reported_types(implementation, mismatches);
+        let comparison = |expected_reported: bool| {
+            if arguments_reported
+                || expected_reported
+                || matches!(holed_implementation, Cow::Owned(_))
+            {
+                types::Comparison::AroundHoles
+            } else {
+                types::Comparison::Exact
+            }
+        };
         let matches = match (&contract, expected_method) {
             (
                 TraitContract::Local {
                     parameters, span, ..
                 },
                 TraitMethodContract::Local(expected),
-            ) => types::method_contract_matches(
-                resolved,
-                *span,
-                parameters,
-                arguments,
-                expected,
-                implementation,
-            ),
+            ) => {
+                let expected = without_reported_types(expected, mismatches);
+                types::method_contract_matches(
+                    resolved,
+                    *span,
+                    parameters,
+                    &instance_arguments,
+                    &expected,
+                    &holed_implementation,
+                    comparison(matches!(expected, Cow::Owned(_))),
+                )
+            }
             (
                 TraitContract::Imported {
                     name,
@@ -314,9 +340,9 @@ fn validate_instance(
                 TraitMethodContract::Imported(expected),
             ) => types::imported_method_contract_matches(
                 resolved,
-                arguments,
+                &instance_arguments,
                 expected,
-                implementation,
+                &holed_implementation,
                 types::ImportedMethodContext {
                     trait_parameters: parameters,
                     bindings,
@@ -324,6 +350,7 @@ fn validate_instance(
                     trait_name: name,
                     trait_canonical: canonical,
                 },
+                comparison(false),
             ),
             _ => None,
         };
@@ -345,6 +372,47 @@ fn validate_instance(
         }
     }
     issues
+}
+
+/// `method` with a hole for each type that `mismatches` reports. It is
+/// borrowed when there is none.
+fn without_reported_types<'a>(
+    method: &'a SurfaceMethod,
+    mismatches: &crate::diagnostics::TypeArityMismatches,
+) -> Cow<'a, SurfaceMethod> {
+    let types = method
+        .parameters
+        .iter()
+        .map(|parameter| &parameter.type_ref)
+        .chain([&method.return_type])
+        .chain(
+            method
+                .constraints
+                .iter()
+                .flat_map(|constraint| &constraint.arguments),
+        );
+    if !types
+        .into_iter()
+        .any(|type_ref| mismatches.within(type_ref))
+    {
+        return Cow::Borrowed(method);
+    }
+    let mut method = method.clone();
+    let types = method
+        .parameters
+        .iter_mut()
+        .map(|parameter| &mut parameter.type_ref)
+        .chain([&mut method.return_type])
+        .chain(
+            method
+                .constraints
+                .iter_mut()
+                .flat_map(|constraint| &mut constraint.arguments),
+        );
+    for type_ref in types {
+        *type_ref = mismatches.without_mismatches(type_ref);
+    }
+    Cow::Owned(method)
 }
 
 fn render_constraint(constraint: &TypedConstraint) -> String {

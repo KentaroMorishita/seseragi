@@ -30,6 +30,92 @@ pub(super) fn diagnostic_from_issue(
     function: ByteSpan,
     scope: &TypeScope,
 ) -> Diagnostic {
+    let type_origins = undetermined_type_origins(&issue, scope);
+    let diagnostic = diagnostic(issue, function, scope);
+    if let Some(origins) = type_origins {
+        let primary = ByteSpan {
+            start: diagnostic.primary.start,
+            end: diagnostic.primary.end,
+        };
+        scope
+            .undetermined
+            .note_from(primary, &diagnostic.message_key, origins);
+    }
+    diagnostic
+}
+
+/// Where the types of `issue` come from, when it fails only where inference
+/// could not determine a type. Such an error may follow from another one.
+fn undetermined_type_origins(
+    issue: &EffectFunctionIssue,
+    scope: &TypeScope,
+) -> Option<Vec<ByteSpan>> {
+    let undetermined = &scope.undetermined;
+    match issue {
+        EffectFunctionIssue::DoStatementNotEffect { primary, actual }
+        | EffectFunctionIssue::BindValueNotEffect {
+            primary, actual, ..
+        }
+        | EffectFunctionIssue::CompactBodyNotEffect { primary, actual }
+        | EffectFunctionIssue::MapErrorMapperNotFunction { primary, actual }
+        | EffectFunctionIssue::MapErrorSourceNotEffect { primary, actual }
+        | EffectFunctionIssue::FromEitherSourceNotEither { primary, actual } => {
+            undetermined.is(actual, *primary).then(|| vec![*primary])
+        }
+        // The primary span is the declared type, and the other type comes from
+        // the body.
+        EffectFunctionIssue::ExplicitSuccessMismatch {
+            primary,
+            declared,
+            actual,
+            origin,
+        } => undetermined
+            .only_differ_there(declared, actual, *origin)
+            .then(|| vec![*primary, *origin]),
+        EffectFunctionIssue::ExplicitFailureMismatch {
+            primary,
+            declared,
+            failures,
+        } => failures
+            .iter()
+            .all(|failure| {
+                undetermined.only_differ_there(declared, &failure.failure, failure.origin)
+            })
+            .then(|| {
+                failures
+                    .iter()
+                    .map(|failure| failure.origin)
+                    .chain([*primary])
+                    .collect()
+            }),
+        EffectFunctionIssue::ExplicitEnvironmentMismatch {
+            primary,
+            declared,
+            operations,
+        } => operations
+            .iter()
+            .all(|operation| {
+                undetermined.only_lacks_there(declared, &operation.environment, operation.origin)
+            })
+            .then(|| {
+                operations
+                    .iter()
+                    .map(|operation| operation.origin)
+                    .chain([*primary])
+                    .collect()
+            }),
+        EffectFunctionIssue::MapErrorFailureMismatch {
+            primary,
+            expected,
+            actual,
+        } => undetermined
+            .only_differ_there(expected, actual, *primary)
+            .then(|| vec![*primary]),
+        _ => None,
+    }
+}
+
+fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope) -> Diagnostic {
     match issue {
         EffectFunctionIssue::CompactContractClause { primary } => Diagnostic {
             type_difference: None,
@@ -171,7 +257,7 @@ pub(super) fn diagnostic_from_issue(
                 fixes: Vec::new(),
             }
         }
-        EffectFunctionIssue::DoStatementNotEffect { primary } => Diagnostic {
+        EffectFunctionIssue::DoStatementNotEffect { primary, .. } => Diagnostic {
             type_difference: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
@@ -181,7 +267,7 @@ pub(super) fn diagnostic_from_issue(
             related: vec![related("explicit effect function", function)],
             fixes: Vec::new(),
         },
-        EffectFunctionIssue::BindValueNotEffect { primary, bind } => Diagnostic {
+        EffectFunctionIssue::BindValueNotEffect { primary, bind, .. } => Diagnostic {
             type_difference: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
@@ -191,7 +277,7 @@ pub(super) fn diagnostic_from_issue(
             related: vec![related("do bind statement", bind)],
             fixes: Vec::new(),
         },
-        EffectFunctionIssue::CompactBodyNotEffect { primary } => Diagnostic {
+        EffectFunctionIssue::CompactBodyNotEffect { primary, .. } => Diagnostic {
             type_difference: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
@@ -217,7 +303,7 @@ pub(super) fn diagnostic_from_issue(
             )],
             fixes: Vec::new(),
         },
-        EffectFunctionIssue::MapErrorSourceNotEffect { primary } => Diagnostic {
+        EffectFunctionIssue::MapErrorSourceNotEffect { primary, .. } => Diagnostic {
             type_difference: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
