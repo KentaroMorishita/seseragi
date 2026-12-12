@@ -144,6 +144,7 @@ impl<'a> TypedResolution<'a> {
             super::effect_body::analyze_effect_body(body, &typed_parameters, self, Vec::new());
         if !analysis.conditional_issues.is_empty()
             || !analysis.call_issues.is_empty()
+            || !analysis.monad_do_issues.is_empty()
             || !analysis.array_issues.is_empty()
             || !analysis.record_issues.is_empty()
             || !analysis.range_issues.is_empty()

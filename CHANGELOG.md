@@ -9,6 +9,24 @@
   - Inherent `impl` methods on structs, ADTs, and newtypes (`Foo.get f`, `Pair.swap p`, `domain.Counter.value c`) work as calls and function values, while private imported methods remain rejected.
   - Missing method names on a known trait or type (`Eq.nope`, `Foo.nope`) report that the trait or type has no such method instead of reporting the trait or type as undefined.
 
+## [0.62.188] - 2026-12-13
+
+### Fixed
+
+- A `do` block whose `Monad` nothing fixes is now an error wherever it is written, on TS and native (#1739). Inside a top-level `let`, `let r = do { let z = 1; pure z }` used to compile, and the program then stopped with `_ is not defined`, or `SES-RUST-0001` on native. It now reports `SES-T0101` at `pure z`, as the body of a `fn` already did.
+  - An error inside such a block is reported too. With `fn f n: Int -> Int = n`, `let z = f "x"` in the block points at `"x"`; the body of a `fn` used to report only the missing `Monad`.
+  - A top-level `let` now also reports the other errors of its `do` block, which it used to accept: an action of another monad, such as `u <- Right 1` in a `Maybe<Int>` block, and a bind pattern that can fail, such as `Just u <- m`. `u <- Right 1` is also reported in a `Maybe` block passed as an argument in an `effect fn`.
+  - To fix a missing `Monad`, annotate the `let`, as in `let r: Maybe<Int> = do { … }`, or end the block with a value that names the monad, such as `Just z`.
+
+## [0.62.187] - 2026-12-13
+
+### Fixed
+
+- An `operator` or `instance` whose head or signature has an error is now reported once, on TS and native (#1740).
+  - After `operator + self -> other: Box -> Nope = self` in `impl Box`, a use such as `Box { v: 1 } + Box { v: 2 }` no longer adds `SES-T0201` (`no Add instance matches the inferred call arguments`). Only the `SES-N0001` at `Nope` remains. The same holds for an `instance Add<Box, Box, Nope>`, and a later `show a` of the result adds nothing either.
+  - A `_` written directly in an instance head, as in `instance Add<Box, Box, _>`, is now `SES-T0606` (`` `_` cannot stand for a value type ``), as anywhere else a value type belongs. `SES-T0101` about the instance head and about the method signature no longer follows it.
+  - A use whose operand types have no instance at all, such as `1 + "x"`, still reports `SES-T0201`.
+
 ## [0.62.186] - 2026-12-13
 
 ### Fixed

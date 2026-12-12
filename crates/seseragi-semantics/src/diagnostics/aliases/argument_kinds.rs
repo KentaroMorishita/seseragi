@@ -1,5 +1,7 @@
 //! Check explicit nominal type arguments even when no value uses the annotation.
-use super::{error, type_ref_span, type_target, walk_module_types, TypeAnnotationVisitor};
+use super::{
+    error, type_ref_span, type_target, walk_module_types, walk_type, TypeAnnotationVisitor,
+};
 use crate::{ResolvedModule, SymbolId, SymbolKind};
 use seseragi_syntax::{ByteSpan, Diagnostic, SurfaceDecl, TypeParameter, TypeRef};
 use std::collections::{BTreeMap, BTreeSet};
@@ -114,6 +116,35 @@ pub(super) fn collect_value_type_hole_diagnostics(
         found: Vec::new(),
     };
     walk_module_types(declarations, &mut holes);
+    // An instance head names the types the instance is for, so a `_` there,
+    // as in `instance Add<Box, Box, _>`, is a value type left out. Inside a
+    // head argument, `Box<_>` still partly applies a constructor. The heads
+    // that an `impl` writes for its `operator`s repeat the operator's
+    // signature, which the walk above already checks.
+    let operators = declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            SurfaceDecl::Impl { members, .. } => Some(members),
+            _ => None,
+        })
+        .flatten()
+        .map(|member| {
+            let span = member.span();
+            (span.start, span.end)
+        })
+        .collect::<BTreeSet<_>>();
+    for declaration in declarations {
+        if let SurfaceDecl::Instance {
+            arguments, span, ..
+        } = declaration
+        {
+            if !operators.contains(&(span.start, span.end)) {
+                for argument in arguments {
+                    walk_type(argument, &mut holes);
+                }
+            }
+        }
+    }
     diagnostics.extend(
         holes
             .found
