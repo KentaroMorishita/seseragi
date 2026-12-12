@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.187] - 2026-12-13
+
+### Fixed
+
+- An `operator` or `instance` whose head or signature has an error is now reported once, on TS and native (#1740).
+  - After `operator + self -> other: Box -> Nope = self` in `impl Box`, a use such as `Box { v: 1 } + Box { v: 2 }` no longer adds `SES-T0201` (`no Add instance matches the inferred call arguments`). Only the `SES-N0001` at `Nope` remains.
+  - A `_` written directly in an instance head, as in `instance Add<Box, Box, _>`, is now `SES-T0606` (`` `_` cannot stand for a value type ``), as anywhere else a value type belongs. `SES-T0101` about the instance head and about the method signature no longer follows it.
+  - A use whose operand types have no instance at all, such as `1 + "x"`, still reports `SES-T0201`.
+
 ## [0.62.184] - 2026-12-13
 
 ### Fixed
