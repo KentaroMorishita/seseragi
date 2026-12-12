@@ -6,7 +6,8 @@
     {
       "source": "project/imported-inherent-method/src/domain.ssrg",
       "start": 189,
-      "end": 209
+      "end": 209,
+      "function": "map"
     }
   ],
   "higherKinds": {

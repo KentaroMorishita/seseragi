@@ -6,97 +6,116 @@
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 570,
-      "end": 588
+      "end": 588,
+      "function": "update"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 695,
-      "end": 731
+      "end": 731,
+      "function": "dispatch"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 711,
-      "end": 724
+      "end": 724,
+      "function": "dispatch"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 941,
-      "end": 1163
+      "end": 1163,
+      "function": "appView"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 978,
-      "end": 1081
+      "end": 1081,
+      "function": "appView"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1009,
-      "end": 1035
+      "end": 1035,
+      "function": "appView"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1089,
-      "end": 1153
+      "end": 1153,
+      "function": "appView"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1126,
-      "end": 1149
+      "end": 1149,
+      "function": "appView"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1398,
-      "end": 1448
+      "end": 1448,
+      "function": "page"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1614,
-      "end": 1654
+      "end": 1654,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1668,
-      "end": 1693
+      "end": 1693,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1708,
-      "end": 1733
+      "end": 1733,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1746,
-      "end": 1759
+      "end": 1759,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1775,
-      "end": 1814
+      "end": 1814,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1788,
-      "end": 1804
+      "end": 1804,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1833,
-      "end": 1845
+      "end": 1845,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1897,
-      "end": 1913
+      "end": 1913,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1990,
-      "end": 2044
+      "end": 2044,
+      "function": "start"
     },
     {
       "source": "project/feature-module-composition/src/app.ssrg",
       "start": 1999,
-      "end": 2020
+      "end": 2020,
+      "function": "start"
     }
   ],
   "runtimeRequirements": [

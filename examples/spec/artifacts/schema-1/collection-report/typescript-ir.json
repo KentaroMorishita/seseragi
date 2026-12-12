@@ -6,37 +6,44 @@
     {
       "source": "main.ssrg",
       "start": 442,
-      "end": 476
+      "end": 476,
+      "function": "totalSales"
     },
     {
       "source": "main.ssrg",
       "start": 545,
-      "end": 575
+      "end": 575,
+      "function": "report"
     },
     {
       "source": "main.ssrg",
       "start": 590,
-      "end": 619
+      "end": 619,
+      "function": "report"
     },
     {
       "source": "main.ssrg",
       "start": 634,
-      "end": 659
+      "end": 659,
+      "function": "report"
     },
     {
       "source": "main.ssrg",
       "start": 663,
-      "end": 737
+      "end": 737,
+      "function": "report"
     },
     {
       "source": "main.ssrg",
       "start": 693,
-      "end": 708
+      "end": 708,
+      "function": "report"
     },
     {
       "source": "main.ssrg",
       "start": 790,
-      "end": 802
+      "end": 802,
+      "function": "collectionReport"
     }
   ],
   "runtimeRequirements": [

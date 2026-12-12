@@ -23,8 +23,12 @@ pub fn canonical_typescript(
         let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
         let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
         let uri = format!("seseragi://{}", compiled.typescript_ir.module);
+        let function = origin
+            .function
+            .as_ref()
+            .map_or(String::new(), |name| format!(", function: {name:?}"));
         let declaration = format!(
-            "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {uri:?}, start: {}, end: {} }};",
+            "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {uri:?}, start: {}, end: {}{function} }};",
             origin.start, origin.source, origin.start, origin.end
         );
         assert_eq!(
@@ -35,7 +39,7 @@ pub fn canonical_typescript(
         result = result.replace(
             &declaration,
             &format!(
-                "const $ssrg$canonicalSource{index} = {{ file: {:?}, uri: {uri:?} }};",
+                "const $ssrg$canonicalSource{index} = {{ file: {:?}, uri: {uri:?}{function} }};",
                 origin.source
             ),
         );

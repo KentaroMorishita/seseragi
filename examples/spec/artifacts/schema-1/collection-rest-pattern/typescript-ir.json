@@ -6,32 +6,38 @@
     {
       "source": "main.ssrg",
       "start": 158,
-      "end": 170
+      "end": 170,
+      "function": "loop"
     },
     {
       "source": "main.ssrg",
       "start": 186,
-      "end": 199
+      "end": 199,
+      "function": "sumArray"
     },
     {
       "source": "main.ssrg",
       "start": 360,
-      "end": 372
+      "end": 372,
+      "function": "loop"
     },
     {
       "source": "main.ssrg",
       "start": 388,
-      "end": 401
+      "end": 401,
+      "function": "sumList"
     },
     {
       "source": "main.ssrg",
       "start": 474,
-      "end": 495
+      "end": 495,
+      "function": "collectionRestWorks"
     },
     {
       "source": "main.ssrg",
       "start": 514,
-      "end": 535
+      "end": 535,
+      "function": "collectionRestWorks"
     }
   ],
   "runtimeRequirements": [

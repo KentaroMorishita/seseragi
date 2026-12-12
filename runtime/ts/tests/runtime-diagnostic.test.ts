@@ -28,6 +28,7 @@ const inner: RuntimeSource = {
   uri: "seseragi://fixture/inner",
   start: 42,
   end: 47,
+  function: "divideAll",
 }
 const outer: RuntimeSource = { ...inner, line: 9, column: 7 }
 
@@ -111,7 +112,7 @@ test("reports the innermost source without changing a thrown error's identity", 
         frames: [
           {
             language: "seseragi",
-            function: "<expression>",
+            function: "divideAll",
             uri: "seseragi://fixture/inner",
             range: { start: 42, end: 47 },
             generated: false,
@@ -120,6 +121,20 @@ test("reports the innermost source without changing a thrown error's identity", 
       },
     ],
   })
+})
+
+test("a source without a function name renders null", () => {
+  const { function: _name, ...unnamed } = inner
+  let observed: unknown
+  try {
+    divide(1, 0, unnamed)
+  } catch (error) {
+    observed = error
+  }
+  expect(
+    JSON.parse(renderRuntimeDefectDiagnostic(observed, () => undefined))
+      .groups[0].frames[0].function
+  ).toBeNull()
 })
 
 test("keeps primitive defects readable and handles missing source information", () => {

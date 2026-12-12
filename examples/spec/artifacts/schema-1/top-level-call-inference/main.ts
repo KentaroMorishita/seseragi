@@ -6,30 +6,30 @@ import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { fromArray as _ssrg_list_from_array, type List as List } from "@seseragi/runtime/list"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source306 = { file: "main.ssrg", line: 16, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 306, end: 318 };
-const $ssrg$source312 = { file: "main.ssrg", line: 16, column: 11, uri: "seseragi://artifact/top-level-call-inference", start: 312, end: 317 };
-const $ssrg$source365 = { file: "main.ssrg", line: 20, column: 3, uri: "seseragi://artifact/top-level-call-inference", start: 365, end: 375 };
-const $ssrg$source428 = { file: "main.ssrg", line: 23, column: 3, uri: "seseragi://artifact/top-level-call-inference", start: 428, end: 439 };
-const $ssrg$source583 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/top-level-call-inference", start: 583, end: 595 };
-const $ssrg$source663 = { file: "main.ssrg", line: 37, column: 15, uri: "seseragi://artifact/top-level-call-inference", start: 663, end: 691 };
-const $ssrg$source673 = { file: "main.ssrg", line: 37, column: 25, uri: "seseragi://artifact/top-level-call-inference", start: 673, end: 680 };
-const $ssrg$source683 = { file: "main.ssrg", line: 37, column: 35, uri: "seseragi://artifact/top-level-call-inference", start: 683, end: 690 };
-const $ssrg$source706 = { file: "main.ssrg", line: 38, column: 15, uri: "seseragi://artifact/top-level-call-inference", start: 706, end: 732 };
-const $ssrg$source716 = { file: "main.ssrg", line: 38, column: 25, uri: "seseragi://artifact/top-level-call-inference", start: 716, end: 723 };
-const $ssrg$source747 = { file: "main.ssrg", line: 39, column: 15, uri: "seseragi://artifact/top-level-call-inference", start: 747, end: 759 };
-const $ssrg$source778 = { file: "main.ssrg", line: 40, column: 19, uri: "seseragi://artifact/top-level-call-inference", start: 778, end: 791 };
-const $ssrg$source809 = { file: "main.ssrg", line: 41, column: 18, uri: "seseragi://artifact/top-level-call-inference", start: 809, end: 821 };
-const $ssrg$source838 = { file: "main.ssrg", line: 42, column: 17, uri: "seseragi://artifact/top-level-call-inference", start: 838, end: 849 };
-const $ssrg$source868 = { file: "main.ssrg", line: 43, column: 19, uri: "seseragi://artifact/top-level-call-inference", start: 868, end: 881 };
-const $ssrg$source897 = { file: "main.ssrg", line: 44, column: 16, uri: "seseragi://artifact/top-level-call-inference", start: 897, end: 907 };
-const $ssrg$source941 = { file: "main.ssrg", line: 48, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 941, end: 954 };
-const $ssrg$source970 = { file: "main.ssrg", line: 49, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 970, end: 983 };
-const $ssrg$source999 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 999, end: 1012 };
-const $ssrg$source1028 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1028, end: 1045 };
-const $ssrg$source1061 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1061, end: 1077 };
-const $ssrg$source1093 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1093, end: 1108 };
-const $ssrg$source1124 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1124, end: 1141 };
-const $ssrg$source1157 = { file: "main.ssrg", line: 55, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1157, end: 1171 };
+const $ssrg$source306 = { file: "main.ssrg", line: 16, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 306, end: 318, function: "addMaybe" };
+const $ssrg$source312 = { file: "main.ssrg", line: 16, column: 11, uri: "seseragi://artifact/top-level-call-inference", start: 312, end: 317, function: "addMaybe" };
+const $ssrg$source365 = { file: "main.ssrg", line: 20, column: 3, uri: "seseragi://artifact/top-level-call-inference", start: 365, end: 375, function: "wrapMaybe" };
+const $ssrg$source428 = { file: "main.ssrg", line: 23, column: 3, uri: "seseragi://artifact/top-level-call-inference", start: 428, end: 439, function: "wrapEither" };
+const $ssrg$source583 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/top-level-call-inference", start: 583, end: 595, function: "wrapPacket" };
+const $ssrg$source663 = { file: "main.ssrg", line: 37, column: 15, uri: "seseragi://artifact/top-level-call-inference", start: 663, end: 691, function: "success" };
+const $ssrg$source673 = { file: "main.ssrg", line: 37, column: 25, uri: "seseragi://artifact/top-level-call-inference", start: 673, end: 680, function: "success" };
+const $ssrg$source683 = { file: "main.ssrg", line: 37, column: 35, uri: "seseragi://artifact/top-level-call-inference", start: 683, end: 690, function: "success" };
+const $ssrg$source706 = { file: "main.ssrg", line: 38, column: 15, uri: "seseragi://artifact/top-level-call-inference", start: 706, end: 732, function: "stopped" };
+const $ssrg$source716 = { file: "main.ssrg", line: 38, column: 25, uri: "seseragi://artifact/top-level-call-inference", start: 716, end: 723, function: "stopped" };
+const $ssrg$source747 = { file: "main.ssrg", line: 39, column: 15, uri: "seseragi://artifact/top-level-call-inference", start: 747, end: 759, function: "wrapped" };
+const $ssrg$source778 = { file: "main.ssrg", line: 40, column: 19, uri: "seseragi://artifact/top-level-call-inference", start: 778, end: 791, function: "eitherValue" };
+const $ssrg$source809 = { file: "main.ssrg", line: 41, column: 18, uri: "seseragi://artifact/top-level-call-inference", start: 809, end: 821, function: "arrayValue" };
+const $ssrg$source838 = { file: "main.ssrg", line: 42, column: 17, uri: "seseragi://artifact/top-level-call-inference", start: 838, end: 849, function: "listValue" };
+const $ssrg$source868 = { file: "main.ssrg", line: 43, column: 19, uri: "seseragi://artifact/top-level-call-inference", start: 868, end: 881, function: "packetValue" };
+const $ssrg$source897 = { file: "main.ssrg", line: 44, column: 16, uri: "seseragi://artifact/top-level-call-inference", start: 897, end: 907, function: "boxValue" };
+const $ssrg$source941 = { file: "main.ssrg", line: 48, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 941, end: 954, function: "main" };
+const $ssrg$source970 = { file: "main.ssrg", line: 49, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 970, end: 983, function: "main" };
+const $ssrg$source999 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 999, end: 1012, function: "main" };
+const $ssrg$source1028 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1028, end: 1045, function: "main" };
+const $ssrg$source1061 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1061, end: 1077, function: "main" };
+const $ssrg$source1093 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1093, end: 1108, function: "main" };
+const $ssrg$source1124 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1124, end: 1141, function: "main" };
+const $ssrg$source1157 = { file: "main.ssrg", line: 55, column: 5, uri: "seseragi://artifact/top-level-call-inference", start: 1157, end: 1171, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

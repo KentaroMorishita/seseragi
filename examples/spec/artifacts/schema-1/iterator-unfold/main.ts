@@ -4,13 +4,13 @@ import { Just as _ssrg_maybe_Just, Nothing as _ssrg_maybe_Nothing } from "@seser
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { next as _ssrg_iterator_next, unfold as _ssrg_iterator_unfold, type Iterator as Iterator } from "@seseragi/runtime/iterator"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source71 = { file: "main.ssrg", line: 3, column: 5, uri: "seseragi://artifact/iterator-unfold", start: 71, end: 98 };
-const $ssrg$source86 = { file: "main.ssrg", line: 3, column: 20, uri: "seseragi://artifact/iterator-unfold", start: 86, end: 97 };
-const $ssrg$source174 = { file: "main.ssrg", line: 8, column: 10, uri: "seseragi://artifact/iterator-unfold", start: 174, end: 187 };
-const $ssrg$source189 = { file: "main.ssrg", line: 8, column: 25, uri: "seseragi://artifact/iterator-unfold", start: 189, end: 202 };
-const $ssrg$source305 = { file: "main.ssrg", line: 11, column: 16, uri: "seseragi://artifact/iterator-unfold", start: 305, end: 318 };
-const $ssrg$source320 = { file: "main.ssrg", line: 11, column: 31, uri: "seseragi://artifact/iterator-unfold", start: 320, end: 334 };
-const $ssrg$source678 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/iterator-unfold", start: 678, end: 691 };
+const $ssrg$source71 = { file: "main.ssrg", line: 3, column: 5, uri: "seseragi://artifact/iterator-unfold", start: 71, end: 98, function: "step" };
+const $ssrg$source86 = { file: "main.ssrg", line: 3, column: 20, uri: "seseragi://artifact/iterator-unfold", start: 86, end: 97, function: "step" };
+const $ssrg$source174 = { file: "main.ssrg", line: 8, column: 10, uri: "seseragi://artifact/iterator-unfold", start: 174, end: 187, function: "render" };
+const $ssrg$source189 = { file: "main.ssrg", line: 8, column: 25, uri: "seseragi://artifact/iterator-unfold", start: 189, end: 202, function: "render" };
+const $ssrg$source305 = { file: "main.ssrg", line: 11, column: 16, uri: "seseragi://artifact/iterator-unfold", start: 305, end: 318, function: "render" };
+const $ssrg$source320 = { file: "main.ssrg", line: 11, column: 31, uri: "seseragi://artifact/iterator-unfold", start: 320, end: 334, function: "render" };
+const $ssrg$source678 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/iterator-unfold", start: 678, end: 691, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const step = (current: number) => current <= 3 ? $ssrg$atSource($ssrg$source71, () => _ssrg_maybe_Just([current, _ssrg_int_add(current, 1, $ssrg$source86)] as const), false) : _ssrg_maybe_Nothing

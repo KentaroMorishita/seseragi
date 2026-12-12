@@ -6,7 +6,8 @@
     {
       "source": "project/imported-effect-console/src/main.ssrg",
       "start": 61,
-      "end": 77
+      "end": 77,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

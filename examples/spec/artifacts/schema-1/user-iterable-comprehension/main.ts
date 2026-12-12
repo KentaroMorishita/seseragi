@@ -6,19 +6,19 @@ import { Just as _ssrg_maybe_Just, Nothing as _ssrg_maybe_Nothing } from "@seser
 import { add as _ssrg_int_add, multiply as _ssrg_int_multiply, remainder as _ssrg_int_remainder } from "@seseragi/runtime/int"
 import { reduce as _ssrg_array_reduce } from "@seseragi/runtime/array"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source132 = { file: "main.ssrg", line: 6, column: 5, uri: "seseragi://artifact/user-iterable-comprehension", start: 132, end: 159 };
-const $ssrg$source147 = { file: "main.ssrg", line: 6, column: 20, uri: "seseragi://artifact/user-iterable-comprehension", start: 147, end: 158 };
-const $ssrg$source310 = { file: "main.ssrg", line: 13, column: 26, uri: "seseragi://artifact/user-iterable-comprehension", start: 310, end: 334 };
-const $ssrg$source318 = { file: "main.ssrg", line: 13, column: 34, uri: "seseragi://artifact/user-iterable-comprehension", start: 318, end: 331 };
-const $ssrg$source508 = { file: "main.ssrg", line: 21, column: 26, uri: "seseragi://artifact/user-iterable-comprehension", start: 508, end: 539 };
-const $ssrg$source529 = { file: "main.ssrg", line: 21, column: 47, uri: "seseragi://artifact/user-iterable-comprehension", start: 529, end: 538 };
-const $ssrg$source600 = { file: "main.ssrg", line: 26, column: 4, uri: "seseragi://artifact/user-iterable-comprehension", start: 600, end: 613 };
-const $ssrg$source633 = { file: "main.ssrg", line: 26, column: 37, uri: "seseragi://artifact/user-iterable-comprehension", start: 633, end: 642 };
-const $ssrg$source695 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/user-iterable-comprehension", start: 695, end: 707 };
-const $ssrg$source766 = { file: "main.ssrg", line: 33, column: 3, uri: "seseragi://artifact/user-iterable-comprehension", start: 766, end: 793 };
-const $ssrg$source847 = { file: "main.ssrg", line: 38, column: 5, uri: "seseragi://artifact/user-iterable-comprehension", start: 847, end: 867 };
-const $ssrg$source889 = { file: "main.ssrg", line: 39, column: 5, uri: "seseragi://artifact/user-iterable-comprehension", start: 889, end: 904 };
-const $ssrg$source1097 = { file: "main.ssrg", line: 49, column: 3, uri: "seseragi://artifact/user-iterable-comprehension", start: 1097, end: 1108 };
+const $ssrg$source132 = { file: "main.ssrg", line: 6, column: 5, uri: "seseragi://artifact/user-iterable-comprehension", start: 132, end: 159, function: "advance" };
+const $ssrg$source147 = { file: "main.ssrg", line: 6, column: 20, uri: "seseragi://artifact/user-iterable-comprehension", start: 147, end: 158, function: "advance" };
+const $ssrg$source310 = { file: "main.ssrg", line: 13, column: 26, uri: "seseragi://artifact/user-iterable-comprehension", start: 310, end: 334, function: "iterate" };
+const $ssrg$source318 = { file: "main.ssrg", line: 13, column: 34, uri: "seseragi://artifact/user-iterable-comprehension", start: 318, end: 331, function: "iterate" };
+const $ssrg$source508 = { file: "main.ssrg", line: 21, column: 26, uri: "seseragi://artifact/user-iterable-comprehension", start: 508, end: 539, function: "reduce" };
+const $ssrg$source529 = { file: "main.ssrg", line: 21, column: 47, uri: "seseragi://artifact/user-iterable-comprehension", start: 529, end: 538, function: "reduce" };
+const $ssrg$source600 = { file: "main.ssrg", line: 26, column: 4, uri: "seseragi://artifact/user-iterable-comprehension", start: 600, end: 613, function: "oddSquares" };
+const $ssrg$source633 = { file: "main.ssrg", line: 26, column: 37, uri: "seseragi://artifact/user-iterable-comprehension", start: 633, end: 642, function: "oddSquares" };
+const $ssrg$source695 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/user-iterable-comprehension", start: 695, end: 707, function: "addInt" };
+const $ssrg$source766 = { file: "main.ssrg", line: 33, column: 3, uri: "seseragi://artifact/user-iterable-comprehension", start: 766, end: 793, function: "total" };
+const $ssrg$source847 = { file: "main.ssrg", line: 38, column: 5, uri: "seseragi://artifact/user-iterable-comprehension", start: 847, end: 867, function: "totals" };
+const $ssrg$source889 = { file: "main.ssrg", line: 39, column: 5, uri: "seseragi://artifact/user-iterable-comprehension", start: 889, end: 904, function: "totals" };
+const $ssrg$source1097 = { file: "main.ssrg", line: 49, column: 3, uri: "seseragi://artifact/user-iterable-comprehension", start: 1097, end: 1108, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Countdown =

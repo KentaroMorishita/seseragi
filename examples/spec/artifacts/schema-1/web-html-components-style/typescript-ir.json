@@ -6,62 +6,74 @@
     {
       "source": "main.ssrg",
       "start": 83,
-      "end": 262
+      "end": 262,
+      "function": "cardStyle"
     },
     {
       "source": "main.ssrg",
       "start": 329,
-      "end": 650
+      "end": 650,
+      "function": "card"
     },
     {
       "source": "main.ssrg",
       "start": 419,
-      "end": 524
+      "end": 524,
+      "function": "card"
     },
     {
       "source": "main.ssrg",
       "start": 444,
-      "end": 491
+      "end": 491,
+      "function": "card"
     },
     {
       "source": "main.ssrg",
       "start": 532,
-      "end": 640
+      "end": 640,
+      "function": "card"
     },
     {
       "source": "main.ssrg",
       "start": 556,
-      "end": 606
+      "end": 606,
+      "function": "card"
     },
     {
       "source": "main.ssrg",
       "start": 685,
-      "end": 1019
+      "end": 1019,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 787,
-      "end": 946
+      "end": 946,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 954,
-      "end": 1009
+      "end": 1009,
+      "function": "page"
     },
     {
       "source": "main.ssrg",
       "start": 1084,
-      "end": 1123
+      "end": 1123,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1094,
-      "end": 1123
+      "end": 1123,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1115,
-      "end": 1122
+      "end": 1122,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

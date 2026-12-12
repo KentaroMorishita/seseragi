@@ -6,7 +6,8 @@
     {
       "source": "project/imported-generic-instance-dispatch/src/domain.ssrg",
       "start": 221,
-      "end": 234
+      "end": 234,
+      "function": "report"
     }
   ],
   "runtimeRequirements": [

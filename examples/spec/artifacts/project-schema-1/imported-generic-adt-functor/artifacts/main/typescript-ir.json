@@ -6,12 +6,14 @@
     {
       "source": "project/imported-generic-adt-functor/src/main.ssrg",
       "start": 83,
-      "end": 92
+      "end": 92,
+      "function": "increment"
     },
     {
       "source": "project/imported-generic-adt-functor/src/main.ssrg",
       "start": 272,
-      "end": 280
+      "end": 280,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

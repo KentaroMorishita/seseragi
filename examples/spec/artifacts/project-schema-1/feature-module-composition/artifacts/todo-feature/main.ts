@@ -7,25 +7,25 @@ import { update as _ssrg_signal_update, make as _ssrg_signal_make, map as _ssrg_
 import { join as _ssrg_collection_join } from "@seseragi/runtime/collection"
 import { section as _ssrg_html_section, h2 as _ssrg_html_h2, type InputEvent as InputEvent, type Html as Html } from "@seseragi/runtime/html"
 import { flatMap as _ssrg_effect_flatMap, succeed as _ssrg_effect_succeed, type Effect as Effect } from "@seseragi/runtime/effect"
-const $ssrg$source641 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 26, column: 16, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 641, end: 680 };
-const $ssrg$source844 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 34, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 844, end: 880 };
-const $ssrg$source860 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 34, column: 19, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 860, end: 873 };
-const $ssrg$source938 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 37, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 938, end: 962 };
-const $ssrg$source1082 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 43, column: 5, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1082, end: 1213 };
-const $ssrg$source1145 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 45, column: 35, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1145, end: 1179 };
-const $ssrg$source1161 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 45, column: 51, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1161, end: 1178 };
-const $ssrg$source1188 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 46, column: 8, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1188, end: 1212 };
-const $ssrg$source1331 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 52, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1331, end: 1390 };
-const $ssrg$source1341 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 52, column: 13, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1341, end: 1364 };
-const $ssrg$source1367 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 52, column: 39, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1367, end: 1389 };
-const $ssrg$source1500 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 57, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1500, end: 1642 };
-const $ssrg$source1537 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 59, column: 7, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1537, end: 1559 };
-const $ssrg$source1567 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 60, column: 7, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1567, end: 1589 };
-const $ssrg$source1597 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 61, column: 7, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1597, end: 1632 };
-const $ssrg$source1747 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 69, column: 14, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1747, end: 1796 };
-const $ssrg$source1801 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 70, column: 5, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1801, end: 1841 };
-const $ssrg$source1811 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 70, column: 15, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1811, end: 1841 };
-const $ssrg$source1824 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 70, column: 28, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1824, end: 1834 };
+const $ssrg$source641 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 26, column: 16, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 641, end: 680, function: "update" };
+const $ssrg$source844 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 34, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 844, end: 880, function: "dispatch" };
+const $ssrg$source860 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 34, column: 19, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 860, end: 873, function: "dispatch" };
+const $ssrg$source938 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 37, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 938, end: 962, function: "draftAction" };
+const $ssrg$source1082 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 43, column: 5, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1082, end: 1213, function: "formView" };
+const $ssrg$source1145 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 45, column: 35, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1145, end: 1179, function: "formView" };
+const $ssrg$source1161 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 45, column: 51, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1161, end: 1178, function: "formView" };
+const $ssrg$source1188 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 46, column: 8, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1188, end: 1212, function: "formView" };
+const $ssrg$source1331 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 52, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1331, end: 1390, function: "listView" };
+const $ssrg$source1341 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 52, column: 13, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1341, end: 1364, function: "listView" };
+const $ssrg$source1367 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 52, column: 39, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1367, end: 1389, function: "listView" };
+const $ssrg$source1500 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 57, column: 3, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1500, end: 1642, function: "view" };
+const $ssrg$source1537 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 59, column: 7, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1537, end: 1559, function: "view" };
+const $ssrg$source1567 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 60, column: 7, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1567, end: 1589, function: "view" };
+const $ssrg$source1597 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 61, column: 7, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1597, end: 1632, function: "view" };
+const $ssrg$source1747 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 69, column: 14, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1747, end: 1796, function: "create" };
+const $ssrg$source1801 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 70, column: 5, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1801, end: 1841, function: "create" };
+const $ssrg$source1811 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 70, column: 15, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1811, end: 1841, function: "create" };
+const $ssrg$source1824 = { file: "project/feature-module-composition/src/todo/feature.ssrg", line: 70, column: 28, uri: "seseragi://fixture/feature-module-composition::todo/feature", start: 1824, end: 1834, function: "create" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type TodoAction =

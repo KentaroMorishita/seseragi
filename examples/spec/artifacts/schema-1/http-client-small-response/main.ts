@@ -5,12 +5,12 @@ import { flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError, fro
 import { parseUrl as _ssrg_http_client_parseUrl, withRequestHeader as _ssrg_http_client_withRequestHeader, request as _ssrg_http_client_request, post as _ssrg_http_client_post, sendBytes as _ssrg_http_client_sendBytes, defaultBodyLimit as _ssrg_http_client_defaultBodyLimit, responseBody as _ssrg_http_client_responseBody, type HttpBuildError as HttpBuildError, type HttpError as HttpError, type HttpUrl as HttpUrl, type Request as Request, type Method as Method, type Response as Response, type HttpClient as HttpClient, type HttpBodyLimit as HttpBodyLimit } from "@seseragi/runtime/http-client"
 import { fromInts as _ssrg_bytes_fromInts, type ByteError as ByteError, type Bytes as Bytes } from "@seseragi/runtime/bytes"
 import { decodeUtf8 as _ssrg_text_decodeUtf8, type Utf8DecodeError as Utf8DecodeError } from "@seseragi/runtime/text"
-const $ssrg$source412 = { file: "main.ssrg", line: 17, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 412, end: 433 };
-const $ssrg$source526 = { file: "main.ssrg", line: 21, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 526, end: 552 };
-const $ssrg$source718 = { file: "main.ssrg", line: 26, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 718, end: 772 };
-const $ssrg$source866 = { file: "main.ssrg", line: 30, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 866, end: 920 };
-const $ssrg$source882 = { file: "main.ssrg", line: 30, column: 23, uri: "seseragi://artifact/http-client-small-response", start: 882, end: 906 };
-const $ssrg$source965 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/http-client-small-response", start: 965, end: 991 };
+const $ssrg$source412 = { file: "main.ssrg", line: 17, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 412, end: 433, function: "fetch" };
+const $ssrg$source526 = { file: "main.ssrg", line: 21, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 526, end: 552, function: "fetch" };
+const $ssrg$source718 = { file: "main.ssrg", line: 26, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 718, end: 772, function: "fetch" };
+const $ssrg$source866 = { file: "main.ssrg", line: 30, column: 7, uri: "seseragi://artifact/http-client-small-response", start: 866, end: 920, function: "fetch" };
+const $ssrg$source882 = { file: "main.ssrg", line: 30, column: 23, uri: "seseragi://artifact/http-client-small-response", start: 882, end: 906, function: "fetch" };
+const $ssrg$source965 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/http-client-small-response", start: 965, end: 991, function: "fetch" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type AppError =

@@ -6,127 +6,152 @@
     {
       "source": "main.ssrg",
       "start": 227,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 234,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 455,
-      "end": 465
+      "end": 465,
+      "function": "pure"
     },
     {
       "source": "main.ssrg",
       "start": 605,
-      "end": 625
+      "end": 625,
+      "function": "apply"
     },
     {
       "source": "main.ssrg",
       "start": 612,
-      "end": 625
+      "end": 625,
+      "function": "apply"
     },
     {
       "source": "main.ssrg",
       "start": 916,
-      "end": 922
+      "end": 922,
+      "function": "flatMap"
     },
     {
       "source": "main.ssrg",
       "start": 1011,
-      "end": 1026
+      "end": 1026,
+      "function": "bind"
     },
     {
       "source": "main.ssrg",
       "start": 1111,
-      "end": 1121
+      "end": 1121,
+      "function": "liftAndBind"
     },
     {
       "source": "main.ssrg",
       "start": 1183,
-      "end": 1199
+      "end": 1199,
+      "function": "incrementMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 1190,
-      "end": 1199
+      "end": 1199,
+      "function": "incrementMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 1233,
-      "end": 1242
+      "end": 1242,
+      "function": "increment"
     },
     {
       "source": "main.ssrg",
       "start": 1308,
-      "end": 1318
+      "end": 1318,
+      "function": "stopAfter42"
     },
     {
       "source": "main.ssrg",
       "start": 1460,
-      "end": 1474
+      "end": 1474,
+      "function": "addMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 1479,
-      "end": 1489
+      "end": 1489,
+      "function": "addMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 1698,
-      "end": 1719
+      "end": 1719,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1712,
-      "end": 1719
+      "end": 1719,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1754,
-      "end": 1768
+      "end": 1768,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1773,
-      "end": 1780
+      "end": 1780,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1815,
-      "end": 1874
+      "end": 1874,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1909,
-      "end": 1942
+      "end": 1942,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1977,
-      "end": 2005
+      "end": 2005,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1987,
-      "end": 1994
+      "end": 1994,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1997,
-      "end": 2004
+      "end": 2004,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 2040,
-      "end": 2066
+      "end": 2066,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 2050,
-      "end": 2057
+      "end": 2057,
+      "function": "main"
     }
   ],
   "higherKinds": {

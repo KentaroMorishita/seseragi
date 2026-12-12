@@ -6,12 +6,14 @@
     {
       "source": "project/imported-instance-dispatch/src/main.ssrg",
       "start": 108,
-      "end": 133
+      "end": 133,
+      "function": "main"
     },
     {
       "source": "project/imported-instance-dispatch/src/main.ssrg",
       "start": 117,
-      "end": 132
+      "end": 132,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

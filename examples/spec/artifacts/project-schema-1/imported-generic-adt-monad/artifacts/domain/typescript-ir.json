@@ -6,37 +6,44 @@
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 274,
-      "end": 288
+      "end": 288,
+      "function": "map"
     },
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 282,
-      "end": 288
+      "end": 288,
+      "function": "map"
     },
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 499,
-      "end": 510
+      "end": 510,
+      "function": "pure"
     },
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 646,
-      "end": 667
+      "end": 667,
+      "function": "apply"
     },
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 654,
-      "end": 667
+      "end": 667,
+      "function": "apply"
     },
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 907,
-      "end": 913
+      "end": 913,
+      "function": "flatMap"
     },
     {
       "source": "project/imported-generic-adt-monad/src/domain.ssrg",
       "start": 1010,
-      "end": 1025
+      "end": 1025,
+      "function": "bind"
     }
   ],
   "higherKinds": {

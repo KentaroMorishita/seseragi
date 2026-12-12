@@ -6,32 +6,38 @@
     {
       "source": "project/imported-validation/src/operations.ssrg",
       "start": 304,
-      "end": 310
+      "end": 310,
+      "function": "combine"
     },
     {
       "source": "project/imported-validation/src/operations.ssrg",
       "start": 438,
-      "end": 451
+      "end": 451,
+      "function": "same"
     },
     {
       "source": "project/imported-validation/src/operations.ssrg",
       "start": 535,
-      "end": 545
+      "end": 545,
+      "function": "display"
     },
     {
       "source": "project/imported-validation/src/operations.ssrg",
       "start": 631,
-      "end": 642
+      "end": 642,
+      "function": "inspect"
     },
     {
       "source": "project/imported-validation/src/operations.ssrg",
       "start": 751,
-      "end": 772
+      "end": 772,
+      "function": "errors"
     },
     {
       "source": "project/imported-validation/src/operations.ssrg",
       "start": 864,
-      "end": 889
+      "end": 889,
+      "function": "convert"
     }
   ],
   "runtimeRequirements": [

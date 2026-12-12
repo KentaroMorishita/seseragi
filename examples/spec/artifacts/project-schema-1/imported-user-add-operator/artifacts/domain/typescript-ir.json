@@ -6,12 +6,14 @@
     {
       "source": "project/imported-user-add-operator/src/domain.ssrg",
       "start": 152,
-      "end": 174
+      "end": 174,
+      "function": "add"
     },
     {
       "source": "project/imported-user-add-operator/src/domain.ssrg",
       "start": 160,
-      "end": 173
+      "end": 173,
+      "function": "add"
     }
   ],
   "runtimeRequirements": [

@@ -6,72 +6,86 @@
     {
       "source": "main.ssrg",
       "start": 45,
-      "end": 54
+      "end": 54,
+      "function": "increment"
     },
     {
       "source": "main.ssrg",
       "start": 93,
-      "end": 100
+      "end": 100,
+      "function": "source"
     },
     {
       "source": "main.ssrg",
       "start": 157,
-      "end": 171
+      "end": 171,
+      "function": "liftedIncrement"
     },
     {
       "source": "main.ssrg",
       "start": 237,
-      "end": 254
+      "end": 254,
+      "function": "plusTen"
     },
     {
       "source": "main.ssrg",
       "start": 244,
-      "end": 254
+      "end": 254,
+      "function": "plusTen"
     },
     {
       "source": "main.ssrg",
       "start": 293,
-      "end": 313
+      "end": 313,
+      "function": "mapped"
     },
     {
       "source": "main.ssrg",
       "start": 355,
-      "end": 383
+      "end": 383,
+      "function": "applied"
     },
     {
       "source": "main.ssrg",
       "start": 423,
-      "end": 445
+      "end": 445,
+      "function": "chained"
     },
     {
       "source": "main.ssrg",
       "start": 577,
-      "end": 618
+      "end": 618,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 587,
-      "end": 618
+      "end": 618,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 652,
-      "end": 696
+      "end": 696,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 662,
-      "end": 696
+      "end": 696,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 730,
-      "end": 776
+      "end": 776,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 740,
-      "end": 776
+      "end": 776,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

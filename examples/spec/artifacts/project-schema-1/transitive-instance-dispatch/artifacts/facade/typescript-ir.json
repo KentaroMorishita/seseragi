@@ -6,7 +6,8 @@
     {
       "source": "project/transitive-instance-dispatch/src/facade.ssrg",
       "start": 183,
-      "end": 205
+      "end": 205,
+      "function": "describe"
     }
   ],
   "runtimeRequirements": [

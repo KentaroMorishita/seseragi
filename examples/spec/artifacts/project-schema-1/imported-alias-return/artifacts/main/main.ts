@@ -6,22 +6,22 @@ import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/stri
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { intShow as _ssrg_show_intShow, boolShow as _ssrg_show_boolShow } from "@seseragi/runtime/show"
-const $ssrg$source187 = { file: "project/imported-alias-return/src/main.ssrg", line: 5, column: 34, uri: "seseragi://fixture/imported-alias-return::main", start: 187, end: 197 };
-const $ssrg$source280 = { file: "project/imported-alias-return/src/main.ssrg", line: 7, column: 14, uri: "seseragi://fixture/imported-alias-return::main", start: 280, end: 299 };
-const $ssrg$source289 = { file: "project/imported-alias-return/src/main.ssrg", line: 7, column: 23, uri: "seseragi://fixture/imported-alias-return::main", start: 289, end: 299 };
-const $ssrg$source328 = { file: "project/imported-alias-return/src/main.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 328, end: 353 };
-const $ssrg$source337 = { file: "project/imported-alias-return/src/main.ssrg", line: 9, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 337, end: 352 };
-const $ssrg$source343 = { file: "project/imported-alias-return/src/main.ssrg", line: 9, column: 18, uri: "seseragi://fixture/imported-alias-return::main", start: 343, end: 351 };
-const $ssrg$source368 = { file: "project/imported-alias-return/src/main.ssrg", line: 10, column: 15, uri: "seseragi://fixture/imported-alias-return::main", start: 368, end: 382 };
-const $ssrg$source374 = { file: "project/imported-alias-return/src/main.ssrg", line: 10, column: 21, uri: "seseragi://fixture/imported-alias-return::main", start: 374, end: 381 };
-const $ssrg$source385 = { file: "project/imported-alias-return/src/main.ssrg", line: 11, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 385, end: 409 };
-const $ssrg$source394 = { file: "project/imported-alias-return/src/main.ssrg", line: 11, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 394, end: 408 };
-const $ssrg$source436 = { file: "project/imported-alias-return/src/main.ssrg", line: 12, column: 27, uri: "seseragi://fixture/imported-alias-return::main", start: 436, end: 454 };
-const $ssrg$source442 = { file: "project/imported-alias-return/src/main.ssrg", line: 12, column: 33, uri: "seseragi://fixture/imported-alias-return::main", start: 442, end: 453 };
-const $ssrg$source457 = { file: "project/imported-alias-return/src/main.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 457, end: 477 };
-const $ssrg$source466 = { file: "project/imported-alias-return/src/main.ssrg", line: 13, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 466, end: 476 };
-const $ssrg$source480 = { file: "project/imported-alias-return/src/main.ssrg", line: 14, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 480, end: 502 };
-const $ssrg$source489 = { file: "project/imported-alias-return/src/main.ssrg", line: 14, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 489, end: 501 };
+const $ssrg$source187 = { file: "project/imported-alias-return/src/main.ssrg", line: 5, column: 34, uri: "seseragi://fixture/imported-alias-return::main", start: 187, end: 197, function: "read" };
+const $ssrg$source280 = { file: "project/imported-alias-return/src/main.ssrg", line: 7, column: 14, uri: "seseragi://fixture/imported-alias-return::main", start: 280, end: 299, function: "hold" };
+const $ssrg$source289 = { file: "project/imported-alias-return/src/main.ssrg", line: 7, column: 23, uri: "seseragi://fixture/imported-alias-return::main", start: 289, end: 299, function: "hold" };
+const $ssrg$source328 = { file: "project/imported-alias-return/src/main.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 328, end: 353, function: "main" };
+const $ssrg$source337 = { file: "project/imported-alias-return/src/main.ssrg", line: 9, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 337, end: 352, function: "main" };
+const $ssrg$source343 = { file: "project/imported-alias-return/src/main.ssrg", line: 9, column: 18, uri: "seseragi://fixture/imported-alias-return::main", start: 343, end: 351, function: "main" };
+const $ssrg$source368 = { file: "project/imported-alias-return/src/main.ssrg", line: 10, column: 15, uri: "seseragi://fixture/imported-alias-return::main", start: 368, end: 382, function: "main" };
+const $ssrg$source374 = { file: "project/imported-alias-return/src/main.ssrg", line: 10, column: 21, uri: "seseragi://fixture/imported-alias-return::main", start: 374, end: 381, function: "main" };
+const $ssrg$source385 = { file: "project/imported-alias-return/src/main.ssrg", line: 11, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 385, end: 409, function: "main" };
+const $ssrg$source394 = { file: "project/imported-alias-return/src/main.ssrg", line: 11, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 394, end: 408, function: "main" };
+const $ssrg$source436 = { file: "project/imported-alias-return/src/main.ssrg", line: 12, column: 27, uri: "seseragi://fixture/imported-alias-return::main", start: 436, end: 454, function: "forward" };
+const $ssrg$source442 = { file: "project/imported-alias-return/src/main.ssrg", line: 12, column: 33, uri: "seseragi://fixture/imported-alias-return::main", start: 442, end: 453, function: "forward" };
+const $ssrg$source457 = { file: "project/imported-alias-return/src/main.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 457, end: 477, function: "main" };
+const $ssrg$source466 = { file: "project/imported-alias-return/src/main.ssrg", line: 13, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 466, end: 476, function: "main" };
+const $ssrg$source480 = { file: "project/imported-alias-return/src/main.ssrg", line: 14, column: 3, uri: "seseragi://fixture/imported-alias-return::main", start: 480, end: 502, function: "main" };
+const $ssrg$source489 = { file: "project/imported-alias-return/src/main.ssrg", line: 14, column: 12, uri: "seseragi://fixture/imported-alias-return::main", start: 489, end: 501, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Box<A> =

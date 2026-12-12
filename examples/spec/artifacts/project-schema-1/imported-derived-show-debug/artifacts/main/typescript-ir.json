@@ -6,12 +6,14 @@
     {
       "source": "project/imported-derived-show-debug/src/main.ssrg",
       "start": 89,
-      "end": 99
+      "end": 99,
+      "function": "render"
     },
     {
       "source": "project/imported-derived-show-debug/src/main.ssrg",
       "start": 150,
-      "end": 161
+      "end": 161,
+      "function": "inspect"
     }
   ],
   "runtimeRequirements": [

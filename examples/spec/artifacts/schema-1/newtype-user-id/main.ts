@@ -1,8 +1,8 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source138 = { file: "main.ssrg", line: 9, column: 9, uri: "seseragi://artifact/newtype-user-id", start: 138, end: 144 };
-const $ssrg$source254 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/newtype-user-id", start: 254, end: 268 };
+const $ssrg$source138 = { file: "main.ssrg", line: 9, column: 9, uri: "seseragi://artifact/newtype-user-id", start: 138, end: 144, function: "render" };
+const $ssrg$source254 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/newtype-user-id", start: 254, end: 268, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type UserId =

@@ -6,122 +6,146 @@
     {
       "source": "main.ssrg",
       "start": 306,
-      "end": 318
+      "end": 318,
+      "function": "addMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 312,
-      "end": 317
+      "end": 317,
+      "function": "addMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 365,
-      "end": 375
+      "end": 375,
+      "function": "wrapMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 428,
-      "end": 439
+      "end": 439,
+      "function": "wrapEither"
     },
     {
       "source": "main.ssrg",
       "start": 583,
-      "end": 595
+      "end": 595,
+      "function": "wrapPacket"
     },
     {
       "source": "main.ssrg",
       "start": 663,
-      "end": 691
+      "end": 691,
+      "function": "success"
     },
     {
       "source": "main.ssrg",
       "start": 673,
-      "end": 680
+      "end": 680,
+      "function": "success"
     },
     {
       "source": "main.ssrg",
       "start": 683,
-      "end": 690
+      "end": 690,
+      "function": "success"
     },
     {
       "source": "main.ssrg",
       "start": 706,
-      "end": 732
+      "end": 732,
+      "function": "stopped"
     },
     {
       "source": "main.ssrg",
       "start": 716,
-      "end": 723
+      "end": 723,
+      "function": "stopped"
     },
     {
       "source": "main.ssrg",
       "start": 747,
-      "end": 759
+      "end": 759,
+      "function": "wrapped"
     },
     {
       "source": "main.ssrg",
       "start": 778,
-      "end": 791
+      "end": 791,
+      "function": "eitherValue"
     },
     {
       "source": "main.ssrg",
       "start": 809,
-      "end": 821
+      "end": 821,
+      "function": "arrayValue"
     },
     {
       "source": "main.ssrg",
       "start": 838,
-      "end": 849
+      "end": 849,
+      "function": "listValue"
     },
     {
       "source": "main.ssrg",
       "start": 868,
-      "end": 881
+      "end": 881,
+      "function": "packetValue"
     },
     {
       "source": "main.ssrg",
       "start": 897,
-      "end": 907
+      "end": 907,
+      "function": "boxValue"
     },
     {
       "source": "main.ssrg",
       "start": 941,
-      "end": 954
+      "end": 954,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 970,
-      "end": 983
+      "end": 983,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 999,
-      "end": 1012
+      "end": 1012,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1028,
-      "end": 1045
+      "end": 1045,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1061,
-      "end": 1077
+      "end": 1077,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1093,
-      "end": 1108
+      "end": 1108,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1124,
-      "end": 1141
+      "end": 1141,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1157,
-      "end": 1171
+      "end": 1171,
+      "function": "main"
     }
   ],
   "higherKinds": {

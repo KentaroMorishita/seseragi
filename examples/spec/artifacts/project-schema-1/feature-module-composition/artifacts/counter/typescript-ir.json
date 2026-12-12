@@ -6,77 +6,92 @@
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 345,
-      "end": 360
+      "end": 360,
+      "function": "update"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 402,
-      "end": 417
+      "end": 417,
+      "function": "update"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 532,
-      "end": 568
+      "end": 568,
+      "function": "dispatch"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 548,
-      "end": 561
+      "end": 561,
+      "function": "dispatch"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 703,
-      "end": 977
+      "end": 977,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 740,
-      "end": 805
+      "end": 805,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 763,
-      "end": 787
+      "end": 787,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 813,
-      "end": 878
+      "end": 878,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 836,
-      "end": 860
+      "end": 860,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 886,
-      "end": 913
+      "end": 913,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 921,
-      "end": 967
+      "end": 967,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 1096,
-      "end": 1136
+      "end": 1136,
+      "function": "create"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 1141,
-      "end": 1187
+      "end": 1187,
+      "function": "create"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 1151,
-      "end": 1187
+      "end": 1187,
+      "function": "create"
     },
     {
       "source": "project/feature-module-composition/src/counter.ssrg",
       "start": 1164,
-      "end": 1180
+      "end": 1180,
+      "function": "create"
     }
   ],
   "runtimeRequirements": [

@@ -5,39 +5,39 @@ import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { boolShow as _ssrg_show_boolShow, tupleShow as _ssrg_show_tupleShow } from "@seseragi/runtime/show"
-const $ssrg$source282 = { file: "main.ssrg", line: 9, column: 56, uri: "seseragi://artifact/user-ord-operator", start: 282, end: 312 };
-const $ssrg$source528 = { file: "main.ssrg", line: 14, column: 66, uri: "seseragi://artifact/user-ord-operator", start: 528, end: 540 };
-const $ssrg$source611 = { file: "main.ssrg", line: 16, column: 70, uri: "seseragi://artifact/user-ord-operator", start: 611, end: 623 };
-const $ssrg$source792 = { file: "main.ssrg", line: 19, column: 43, uri: "seseragi://artifact/user-ord-operator", start: 792, end: 801 };
-const $ssrg$source917 = { file: "main.ssrg", line: 23, column: 25, uri: "seseragi://artifact/user-ord-operator", start: 917, end: 945 };
-const $ssrg$source973 = { file: "main.ssrg", line: 24, column: 28, uri: "seseragi://artifact/user-ord-operator", start: 973, end: 985 };
-const $ssrg$source1011 = { file: "main.ssrg", line: 25, column: 26, uri: "seseragi://artifact/user-ord-operator", start: 1011, end: 1031 };
-const $ssrg$source1059 = { file: "main.ssrg", line: 26, column: 28, uri: "seseragi://artifact/user-ord-operator", start: 1059, end: 1081 };
-const $ssrg$source1154 = { file: "main.ssrg", line: 28, column: 32, uri: "seseragi://artifact/user-ord-operator", start: 1154, end: 1178 };
-const $ssrg$source1181 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1181, end: 1227 };
-const $ssrg$source1235 = { file: "main.ssrg", line: 30, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1235, end: 1263 };
-const $ssrg$source1271 = { file: "main.ssrg", line: 31, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1271, end: 1322 };
-const $ssrg$source1330 = { file: "main.ssrg", line: 32, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1330, end: 1366 };
-const $ssrg$source1374 = { file: "main.ssrg", line: 33, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1374, end: 1434 };
-const $ssrg$source1442 = { file: "main.ssrg", line: 34, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1442, end: 1494 };
-const $ssrg$source1502 = { file: "main.ssrg", line: 35, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1502, end: 1560 };
-const $ssrg$source1568 = { file: "main.ssrg", line: 36, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1568, end: 1591 };
-const $ssrg$source1604 = { file: "main.ssrg", line: 37, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1604, end: 1626 };
-const $ssrg$source1726 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1726, end: 1791 };
-const $ssrg$source1736 = { file: "main.ssrg", line: 43, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1736, end: 1791 };
-const $ssrg$source1794 = { file: "main.ssrg", line: 44, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1794, end: 1855 };
-const $ssrg$source1804 = { file: "main.ssrg", line: 44, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1804, end: 1855 };
-const $ssrg$source1858 = { file: "main.ssrg", line: 45, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1858, end: 1923 };
-const $ssrg$source1868 = { file: "main.ssrg", line: 45, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1868, end: 1923 };
-const $ssrg$source1926 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1926, end: 1992 };
-const $ssrg$source1936 = { file: "main.ssrg", line: 46, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1936, end: 1992 };
-const $ssrg$source1942 = { file: "main.ssrg", line: 46, column: 19, uri: "seseragi://artifact/user-ord-operator", start: 1942, end: 1958 };
-const $ssrg$source1960 = { file: "main.ssrg", line: 46, column: 37, uri: "seseragi://artifact/user-ord-operator", start: 1960, end: 1979 };
-const $ssrg$source1981 = { file: "main.ssrg", line: 46, column: 58, uri: "seseragi://artifact/user-ord-operator", start: 1981, end: 1991 };
-const $ssrg$source1995 = { file: "main.ssrg", line: 47, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1995, end: 2052 };
-const $ssrg$source2005 = { file: "main.ssrg", line: 47, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 2005, end: 2052 };
-const $ssrg$source2055 = { file: "main.ssrg", line: 48, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 2055, end: 2086 };
-const $ssrg$source2065 = { file: "main.ssrg", line: 48, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 2065, end: 2086 };
+const $ssrg$source282 = { file: "main.ssrg", line: 9, column: 56, uri: "seseragi://artifact/user-ord-operator", start: 282, end: 312, function: "compare" };
+const $ssrg$source528 = { file: "main.ssrg", line: 14, column: 66, uri: "seseragi://artifact/user-ord-operator", start: 528, end: 540, function: "apply" };
+const $ssrg$source611 = { file: "main.ssrg", line: 16, column: 70, uri: "seseragi://artifact/user-ord-operator", start: 611, end: 623, function: "arithmeticApply" };
+const $ssrg$source792 = { file: "main.ssrg", line: 19, column: 43, uri: "seseragi://artifact/user-ord-operator", start: 792, end: 801, function: "partial" };
+const $ssrg$source917 = { file: "main.ssrg", line: 23, column: 25, uri: "seseragi://artifact/user-ord-operator", start: 917, end: 945, function: "section" };
+const $ssrg$source973 = { file: "main.ssrg", line: 24, column: 28, uri: "seseragi://artifact/user-ord-operator", start: 973, end: 985, function: "section" };
+const $ssrg$source1011 = { file: "main.ssrg", line: 25, column: 26, uri: "seseragi://artifact/user-ord-operator", start: 1011, end: 1031, function: "section" };
+const $ssrg$source1059 = { file: "main.ssrg", line: 26, column: 28, uri: "seseragi://artifact/user-ord-operator", start: 1059, end: 1081, function: "section" };
+const $ssrg$source1154 = { file: "main.ssrg", line: 28, column: 32, uri: "seseragi://artifact/user-ord-operator", start: 1154, end: 1178, function: "section" };
+const $ssrg$source1181 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1181, end: 1227, function: "section" };
+const $ssrg$source1235 = { file: "main.ssrg", line: 30, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1235, end: 1263, function: "section" };
+const $ssrg$source1271 = { file: "main.ssrg", line: 31, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1271, end: 1322, function: "section" };
+const $ssrg$source1330 = { file: "main.ssrg", line: 32, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1330, end: 1366, function: "section" };
+const $ssrg$source1374 = { file: "main.ssrg", line: 33, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1374, end: 1434, function: "section" };
+const $ssrg$source1442 = { file: "main.ssrg", line: 34, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1442, end: 1494, function: "section" };
+const $ssrg$source1502 = { file: "main.ssrg", line: 35, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1502, end: 1560, function: "section" };
+const $ssrg$source1568 = { file: "main.ssrg", line: 36, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1568, end: 1591, function: "section" };
+const $ssrg$source1604 = { file: "main.ssrg", line: 37, column: 8, uri: "seseragi://artifact/user-ord-operator", start: 1604, end: 1626, function: "section" };
+const $ssrg$source1726 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1726, end: 1791, function: "main" };
+const $ssrg$source1736 = { file: "main.ssrg", line: 43, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1736, end: 1791, function: "main" };
+const $ssrg$source1794 = { file: "main.ssrg", line: 44, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1794, end: 1855, function: "main" };
+const $ssrg$source1804 = { file: "main.ssrg", line: 44, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1804, end: 1855, function: "main" };
+const $ssrg$source1858 = { file: "main.ssrg", line: 45, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1858, end: 1923, function: "main" };
+const $ssrg$source1868 = { file: "main.ssrg", line: 45, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1868, end: 1923, function: "main" };
+const $ssrg$source1926 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1926, end: 1992, function: "main" };
+const $ssrg$source1936 = { file: "main.ssrg", line: 46, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 1936, end: 1992, function: "main" };
+const $ssrg$source1942 = { file: "main.ssrg", line: 46, column: 19, uri: "seseragi://artifact/user-ord-operator", start: 1942, end: 1958, function: "main" };
+const $ssrg$source1960 = { file: "main.ssrg", line: 46, column: 37, uri: "seseragi://artifact/user-ord-operator", start: 1960, end: 1979, function: "main" };
+const $ssrg$source1981 = { file: "main.ssrg", line: 46, column: 58, uri: "seseragi://artifact/user-ord-operator", start: 1981, end: 1991, function: "main" };
+const $ssrg$source1995 = { file: "main.ssrg", line: 47, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 1995, end: 2052, function: "main" };
+const $ssrg$source2005 = { file: "main.ssrg", line: 47, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 2005, end: 2052, function: "main" };
+const $ssrg$source2055 = { file: "main.ssrg", line: 48, column: 3, uri: "seseragi://artifact/user-ord-operator", start: 2055, end: 2086, function: "main" };
+const $ssrg$source2065 = { file: "main.ssrg", line: 48, column: 13, uri: "seseragi://artifact/user-ord-operator", start: 2065, end: 2086, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_tupleShow<readonly [boolean, boolean, boolean, boolean]>(_ssrg_show_boolShow, _ssrg_show_boolShow, _ssrg_show_boolShow, _ssrg_show_boolShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

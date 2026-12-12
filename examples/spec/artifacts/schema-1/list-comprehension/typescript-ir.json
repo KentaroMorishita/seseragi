@@ -6,22 +6,26 @@
     {
       "source": "main.ssrg",
       "start": 51,
-      "end": 64
+      "end": 64,
+      "function": "oddSquares"
     },
     {
       "source": "main.ssrg",
       "start": 84,
-      "end": 93
+      "end": 93,
+      "function": "oddSquares"
     },
     {
       "source": "main.ssrg",
       "start": 139,
-      "end": 165
+      "end": 165,
+      "function": "total"
     },
     {
       "source": "main.ssrg",
       "start": 320,
-      "end": 354
+      "end": 354,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

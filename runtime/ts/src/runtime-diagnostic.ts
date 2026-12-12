@@ -5,6 +5,8 @@ export type RuntimeSource = Readonly<{
   readonly uri: string
   readonly start: number
   readonly end: number
+  /** The source name of the function the expression is in. */
+  readonly function?: string
 }>
 
 const defectSources = new WeakMap<object, RuntimeSource>()

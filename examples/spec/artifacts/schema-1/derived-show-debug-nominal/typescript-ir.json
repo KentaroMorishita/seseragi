@@ -6,82 +6,98 @@
     {
       "source": "main.ssrg",
       "start": 488,
-      "end": 515
+      "end": 515,
+      "function": "packet"
     },
     {
       "source": "main.ssrg",
       "start": 496,
-      "end": 504
+      "end": 504,
+      "function": "packet"
     },
     {
       "source": "main.ssrg",
       "start": 506,
-      "end": 514
+      "end": 514,
+      "function": "packet"
     },
     {
       "source": "main.ssrg",
       "start": 655,
-      "end": 660
+      "end": 660,
+      "function": "envelope"
     },
     {
       "source": "main.ssrg",
       "start": 767,
-      "end": 774
+      "end": 774,
+      "function": "stats"
     },
     {
       "source": "main.ssrg",
       "start": 830,
-      "end": 851
+      "end": 851,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 839,
-      "end": 850
+      "end": 850,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 856,
-      "end": 880
+      "end": 880,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 865,
-      "end": 879
+      "end": 879,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 885,
-      "end": 906
+      "end": 906,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 894,
-      "end": 905
+      "end": 905,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 911,
-      "end": 937
+      "end": 937,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 920,
-      "end": 936
+      "end": 936,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 926,
-      "end": 935
+      "end": 935,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 942,
-      "end": 962
+      "end": 962,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 951,
-      "end": 961
+      "end": 961,
+      "function": "main"
     }
   ],
   "higherKinds": {

@@ -6,82 +6,98 @@
     {
       "source": "main.ssrg",
       "start": 117,
-      "end": 156
+      "end": 156,
+      "function": "showArray"
     },
     {
       "source": "main.ssrg",
       "start": 202,
-      "end": 241
+      "end": 241,
+      "function": "showList"
     },
     {
       "source": "main.ssrg",
       "start": 313,
-      "end": 347
+      "end": 347,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 323,
-      "end": 346
+      "end": 346,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 353,
-      "end": 389
+      "end": 389,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 364,
-      "end": 388
+      "end": 388,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 395,
-      "end": 446
+      "end": 446,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 406,
-      "end": 445
+      "end": 445,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 421,
-      "end": 444
+      "end": 444,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 452,
-      "end": 503
+      "end": 503,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 462,
-      "end": 502
+      "end": 502,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 477,
-      "end": 501
+      "end": 501,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 509,
-      "end": 536
+      "end": 536,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 519,
-      "end": 535
+      "end": 535,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 542,
-      "end": 571
+      "end": 571,
+      "function": "collectionConvertResults"
     },
     {
       "source": "main.ssrg",
       "start": 553,
-      "end": 570
+      "end": 570,
+      "function": "collectionConvertResults"
     }
   ],
   "runtimeRequirements": [

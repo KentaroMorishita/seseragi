@@ -6,22 +6,26 @@
     {
       "source": "main.ssrg",
       "start": 180,
-      "end": 202
+      "end": 202,
+      "function": "countdown"
     },
     {
       "source": "main.ssrg",
       "start": 190,
-      "end": 201
+      "end": 201,
+      "function": "countdown"
     },
     {
       "source": "main.ssrg",
       "start": 229,
-      "end": 240
+      "end": 240,
+      "function": "countdown"
     },
     {
       "source": "main.ssrg",
       "start": 245,
-      "end": 256
+      "end": 256,
+      "function": "localFunctionWorks"
     }
   ],
   "runtimeRequirements": [

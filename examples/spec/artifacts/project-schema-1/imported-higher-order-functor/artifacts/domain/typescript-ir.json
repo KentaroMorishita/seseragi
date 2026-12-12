@@ -6,17 +6,20 @@
     {
       "source": "project/imported-higher-order-functor/src/domain.ssrg",
       "start": 227,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "project/imported-higher-order-functor/src/domain.ssrg",
       "start": 234,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "project/imported-higher-order-functor/src/domain.ssrg",
       "start": 341,
-      "end": 352
+      "end": 352,
+      "function": "transform"
     }
   ],
   "higherKinds": {

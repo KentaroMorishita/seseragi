@@ -1,12 +1,12 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { DispatchPreventDefault as _ssrg_html_DispatchPreventDefault, DispatchStopPropagation as _ssrg_html_DispatchStopPropagation, DispatchPreventDefaultAndStop as _ssrg_html_DispatchPreventDefaultAndStop, div as _ssrg_html_div, type MouseEvent as MouseEvent, type EventAction as EventAction, type PointerEvent as PointerEvent, type ScrollEvent as ScrollEvent, type Html as Html } from "@seseragi/runtime/html"
-const $ssrg$source191 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 191, end: 245 };
-const $ssrg$source220 = { file: "main.ssrg", line: 10, column: 32, uri: "seseragi://artifact/web-pointer-events", start: 220, end: 244 };
-const $ssrg$source321 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 321, end: 381 };
-const $ssrg$source351 = { file: "main.ssrg", line: 13, column: 33, uri: "seseragi://artifact/web-pointer-events", start: 351, end: 380 };
-const $ssrg$source455 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 455, end: 498 };
-const $ssrg$source537 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 537, end: 883 };
+const $ssrg$source191 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 191, end: 245, function: "mouseAction" };
+const $ssrg$source220 = { file: "main.ssrg", line: 10, column: 32, uri: "seseragi://artifact/web-pointer-events", start: 220, end: 244, function: "mouseAction" };
+const $ssrg$source321 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 321, end: 381, function: "pointerAction" };
+const $ssrg$source351 = { file: "main.ssrg", line: 13, column: 33, uri: "seseragi://artifact/web-pointer-events", start: 351, end: 380, function: "pointerAction" };
+const $ssrg$source455 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 455, end: 498, function: "scrollAction" };
+const $ssrg$source537 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/web-pointer-events", start: 537, end: 883, function: "view" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Action =

@@ -45,8 +45,9 @@ fn comparable_typescript(compiled: &crate::CompiledModule, source: &str) -> Stri
         let line = prefix.bytes().filter(|byte| *byte == b'\n').count() + 1;
         let column = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
         let declaration = format!(
-            "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {:?}, start: {}, end: {} }};\n",
+            "const $ssrg$source{} = {{ file: {:?}, line: {line}, column: {column}, uri: {:?}, start: {}, end: {}{} }};\n",
             origin.start, origin.source, format!("seseragi://{}", compiled.typescript_ir.module), origin.start, origin.end,
+            origin.function.as_ref().map_or(String::new(), |name| format!(", function: {name:?}")),
         );
         assert_eq!(output.matches(&declaration).count(), 1);
         output = output.replace(&declaration, "").replace(

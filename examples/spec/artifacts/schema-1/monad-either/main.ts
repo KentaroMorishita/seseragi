@@ -5,25 +5,25 @@ import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/string"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source149 = { file: "main.ssrg", line: 8, column: 5, uri: "seseragi://artifact/monad-either", start: 149, end: 170 };
-const $ssrg$source156 = { file: "main.ssrg", line: 8, column: 12, uri: "seseragi://artifact/monad-either", start: 156, end: 170 };
-const $ssrg$source286 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/monad-either", start: 286, end: 361 };
+const $ssrg$source149 = { file: "main.ssrg", line: 8, column: 5, uri: "seseragi://artifact/monad-either", start: 149, end: 170, function: "addEither" };
+const $ssrg$source156 = { file: "main.ssrg", line: 8, column: 12, uri: "seseragi://artifact/monad-either", start: 156, end: 170, function: "addEither" };
+const $ssrg$source286 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/monad-either", start: 286, end: 361, function: "addEitherExplicit" };
 const $ssrg$source310 = { file: "main.ssrg", line: 16, column: 5, uri: "seseragi://artifact/monad-either", start: 310, end: 360 };
 const $ssrg$source338 = { file: "main.ssrg", line: 17, column: 7, uri: "seseragi://artifact/monad-either", start: 338, end: 359 };
 const $ssrg$source345 = { file: "main.ssrg", line: 17, column: 14, uri: "seseragi://artifact/monad-either", start: 345, end: 359 };
-const $ssrg$source446 = { file: "main.ssrg", line: 21, column: 19, uri: "seseragi://artifact/monad-either", start: 446, end: 461 };
-const $ssrg$source563 = { file: "main.ssrg", line: 28, column: 5, uri: "seseragi://artifact/monad-either", start: 563, end: 594 };
-const $ssrg$source574 = { file: "main.ssrg", line: 28, column: 16, uri: "seseragi://artifact/monad-either", start: 574, end: 582 };
-const $ssrg$source585 = { file: "main.ssrg", line: 28, column: 27, uri: "seseragi://artifact/monad-either", start: 585, end: 593 };
-const $ssrg$source629 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/monad-either", start: 629, end: 668 };
-const $ssrg$source648 = { file: "main.ssrg", line: 32, column: 24, uri: "seseragi://artifact/monad-either", start: 648, end: 656 };
-const $ssrg$source659 = { file: "main.ssrg", line: 32, column: 35, uri: "seseragi://artifact/monad-either", start: 659, end: 667 };
-const $ssrg$source703 = { file: "main.ssrg", line: 36, column: 5, uri: "seseragi://artifact/monad-either", start: 703, end: 740 };
-const $ssrg$source714 = { file: "main.ssrg", line: 36, column: 16, uri: "seseragi://artifact/monad-either", start: 714, end: 728 };
-const $ssrg$source731 = { file: "main.ssrg", line: 36, column: 33, uri: "seseragi://artifact/monad-either", start: 731, end: 739 };
-const $ssrg$source775 = { file: "main.ssrg", line: 40, column: 5, uri: "seseragi://artifact/monad-either", start: 775, end: 820 };
-const $ssrg$source794 = { file: "main.ssrg", line: 40, column: 24, uri: "seseragi://artifact/monad-either", start: 794, end: 808 };
-const $ssrg$source811 = { file: "main.ssrg", line: 40, column: 41, uri: "seseragi://artifact/monad-either", start: 811, end: 819 };
+const $ssrg$source446 = { file: "main.ssrg", line: 21, column: 19, uri: "seseragi://artifact/monad-either", start: 446, end: 461, function: "render" };
+const $ssrg$source563 = { file: "main.ssrg", line: 28, column: 5, uri: "seseragi://artifact/monad-either", start: 563, end: 594, function: "main" };
+const $ssrg$source574 = { file: "main.ssrg", line: 28, column: 16, uri: "seseragi://artifact/monad-either", start: 574, end: 582, function: "main" };
+const $ssrg$source585 = { file: "main.ssrg", line: 28, column: 27, uri: "seseragi://artifact/monad-either", start: 585, end: 593, function: "main" };
+const $ssrg$source629 = { file: "main.ssrg", line: 32, column: 5, uri: "seseragi://artifact/monad-either", start: 629, end: 668, function: "main" };
+const $ssrg$source648 = { file: "main.ssrg", line: 32, column: 24, uri: "seseragi://artifact/monad-either", start: 648, end: 656, function: "main" };
+const $ssrg$source659 = { file: "main.ssrg", line: 32, column: 35, uri: "seseragi://artifact/monad-either", start: 659, end: 667, function: "main" };
+const $ssrg$source703 = { file: "main.ssrg", line: 36, column: 5, uri: "seseragi://artifact/monad-either", start: 703, end: 740, function: "main" };
+const $ssrg$source714 = { file: "main.ssrg", line: 36, column: 16, uri: "seseragi://artifact/monad-either", start: 714, end: 728, function: "main" };
+const $ssrg$source731 = { file: "main.ssrg", line: 36, column: 33, uri: "seseragi://artifact/monad-either", start: 731, end: 739, function: "main" };
+const $ssrg$source775 = { file: "main.ssrg", line: 40, column: 5, uri: "seseragi://artifact/monad-either", start: 775, end: 820, function: "main" };
+const $ssrg$source794 = { file: "main.ssrg", line: 40, column: 24, uri: "seseragi://artifact/monad-either", start: 794, end: 808, function: "main" };
+const $ssrg$source811 = { file: "main.ssrg", line: 40, column: 41, uri: "seseragi://artifact/monad-either", start: 811, end: 819, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const addEither = (left: { readonly tag: "Left"; readonly value: string } | { readonly tag: "Right"; readonly value: number }) => (right: { readonly tag: "Left"; readonly value: string } | { readonly tag: "Right"; readonly value: number }) => _ssrg_either_monad["flatMap"]((first: number) => _ssrg_either_monad["flatMap"]((second: number) => $ssrg$atSource($ssrg$source149, () => ((_ssrg_either_applicative["pure"](_ssrg_int_add(first, second, $ssrg$source156))) as { readonly tag: "Left"; readonly value: string } | { readonly tag: "Right"; readonly value: number }), false))(right))(left)

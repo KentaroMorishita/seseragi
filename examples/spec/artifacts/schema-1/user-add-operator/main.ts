@@ -3,12 +3,12 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { reduce as _ssrg_array_reduce } from "@seseragi/runtime/array"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source219 = { file: "main.ssrg", line: 8, column: 22, uri: "seseragi://artifact/user-add-operator", start: 219, end: 240 };
-const $ssrg$source226 = { file: "main.ssrg", line: 8, column: 29, uri: "seseragi://artifact/user-add-operator", start: 226, end: 239 };
-const $ssrg$source302 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/user-add-operator", start: 302, end: 315 };
-const $ssrg$source358 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/user-add-operator", start: 358, end: 390 };
-const $ssrg$source378 = { file: "main.ssrg", line: 17, column: 14, uri: "seseragi://artifact/user-add-operator", start: 378, end: 385 };
-const $ssrg$source546 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/user-add-operator", start: 546, end: 569 };
+const $ssrg$source219 = { file: "main.ssrg", line: 8, column: 22, uri: "seseragi://artifact/user-add-operator", start: 219, end: 240, function: "add" };
+const $ssrg$source226 = { file: "main.ssrg", line: 8, column: 29, uri: "seseragi://artifact/user-add-operator", start: 226, end: 239, function: "add" };
+const $ssrg$source302 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/user-add-operator", start: 302, end: 315, function: "addBonus" };
+const $ssrg$source358 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/user-add-operator", start: 358, end: 390, function: "total" };
+const $ssrg$source378 = { file: "main.ssrg", line: 17, column: 14, uri: "seseragi://artifact/user-add-operator", start: 378, end: 385, function: "total" };
+const $ssrg$source546 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/user-add-operator", start: 546, end: 569, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Score =

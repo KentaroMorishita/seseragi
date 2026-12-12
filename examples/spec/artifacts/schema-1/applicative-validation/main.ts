@@ -2,33 +2,33 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source354 = { file: "main.ssrg", line: 16, column: 21, uri: "seseragi://artifact/applicative-validation", start: 354, end: 368 };
-const $ssrg$source362 = { file: "main.ssrg", line: 16, column: 29, uri: "seseragi://artifact/applicative-validation", start: 362, end: 368 };
-const $ssrg$source393 = { file: "main.ssrg", line: 17, column: 25, uri: "seseragi://artifact/applicative-validation", start: 393, end: 407 };
-const $ssrg$source658 = { file: "main.ssrg", line: 29, column: 18, uri: "seseragi://artifact/applicative-validation", start: 658, end: 677 };
-const $ssrg$source704 = { file: "main.ssrg", line: 30, column: 27, uri: "seseragi://artifact/applicative-validation", start: 704, end: 741 };
-const $ssrg$source717 = { file: "main.ssrg", line: 30, column: 40, uri: "seseragi://artifact/applicative-validation", start: 717, end: 740 };
-const $ssrg$source835 = { file: "main.ssrg", line: 34, column: 45, uri: "seseragi://artifact/applicative-validation", start: 835, end: 846 };
-const $ssrg$source1024 = { file: "main.ssrg", line: 41, column: 39, uri: "seseragi://artifact/applicative-validation", start: 1024, end: 1045 };
-const $ssrg$source1032 = { file: "main.ssrg", line: 41, column: 47, uri: "seseragi://artifact/applicative-validation", start: 1032, end: 1045 };
-const $ssrg$source1085 = { file: "main.ssrg", line: 42, column: 40, uri: "seseragi://artifact/applicative-validation", start: 1085, end: 1118 };
-const $ssrg$source1095 = { file: "main.ssrg", line: 42, column: 50, uri: "seseragi://artifact/applicative-validation", start: 1095, end: 1118 };
-const $ssrg$source1148 = { file: "main.ssrg", line: 43, column: 30, uri: "seseragi://artifact/applicative-validation", start: 1148, end: 1162 };
-const $ssrg$source1192 = { file: "main.ssrg", line: 44, column: 30, uri: "seseragi://artifact/applicative-validation", start: 1192, end: 1206 };
-const $ssrg$source1366 = { file: "main.ssrg", line: 56, column: 3, uri: "seseragi://artifact/applicative-validation", start: 1366, end: 1382 };
-const $ssrg$source1469 = { file: "main.ssrg", line: 59, column: 22, uri: "seseragi://artifact/applicative-validation", start: 1469, end: 1495 };
-const $ssrg$source1479 = { file: "main.ssrg", line: 59, column: 32, uri: "seseragi://artifact/applicative-validation", start: 1479, end: 1495 };
-const $ssrg$source1501 = { file: "main.ssrg", line: 59, column: 54, uri: "seseragi://artifact/applicative-validation", start: 1501, end: 1511 };
-const $ssrg$source1587 = { file: "main.ssrg", line: 62, column: 19, uri: "seseragi://artifact/applicative-validation", start: 1587, end: 1596 };
-const $ssrg$source1602 = { file: "main.ssrg", line: 62, column: 34, uri: "seseragi://artifact/applicative-validation", start: 1602, end: 1633 };
-const $ssrg$source1612 = { file: "main.ssrg", line: 62, column: 44, uri: "seseragi://artifact/applicative-validation", start: 1612, end: 1633 };
-const $ssrg$source1711 = { file: "main.ssrg", line: 65, column: 3, uri: "seseragi://artifact/applicative-validation", start: 1711, end: 1724 };
-const $ssrg$source1731 = { file: "main.ssrg", line: 66, column: 7, uri: "seseragi://artifact/applicative-validation", start: 1731, end: 1748 };
-const $ssrg$source1755 = { file: "main.ssrg", line: 67, column: 7, uri: "seseragi://artifact/applicative-validation", start: 1755, end: 1770 };
-const $ssrg$source2067 = { file: "main.ssrg", line: 77, column: 39, uri: "seseragi://artifact/applicative-validation", start: 2067, end: 2098 };
-const $ssrg$source2261 = { file: "main.ssrg", line: 84, column: 23, uri: "seseragi://artifact/applicative-validation", start: 2261, end: 2280 };
-const $ssrg$source2318 = { file: "main.ssrg", line: 89, column: 5, uri: "seseragi://artifact/applicative-validation", start: 2318, end: 2335 };
-const $ssrg$source2370 = { file: "main.ssrg", line: 93, column: 5, uri: "seseragi://artifact/applicative-validation", start: 2370, end: 2391 };
+const $ssrg$source354 = { file: "main.ssrg", line: 16, column: 21, uri: "seseragi://artifact/applicative-validation", start: 354, end: 368, function: "map" };
+const $ssrg$source362 = { file: "main.ssrg", line: 16, column: 29, uri: "seseragi://artifact/applicative-validation", start: 362, end: 368, function: "map" };
+const $ssrg$source393 = { file: "main.ssrg", line: 17, column: 25, uri: "seseragi://artifact/applicative-validation", start: 393, end: 407, function: "map" };
+const $ssrg$source658 = { file: "main.ssrg", line: 29, column: 18, uri: "seseragi://artifact/applicative-validation", start: 658, end: 677, function: "appendErrors" };
+const $ssrg$source704 = { file: "main.ssrg", line: 30, column: 27, uri: "seseragi://artifact/applicative-validation", start: 704, end: 741, function: "appendErrors" };
+const $ssrg$source717 = { file: "main.ssrg", line: 30, column: 40, uri: "seseragi://artifact/applicative-validation", start: 717, end: 740, function: "appendErrors" };
+const $ssrg$source835 = { file: "main.ssrg", line: 34, column: 45, uri: "seseragi://artifact/applicative-validation", start: 835, end: 846, function: "pure" };
+const $ssrg$source1024 = { file: "main.ssrg", line: 41, column: 39, uri: "seseragi://artifact/applicative-validation", start: 1024, end: 1045, function: "apply" };
+const $ssrg$source1032 = { file: "main.ssrg", line: 41, column: 47, uri: "seseragi://artifact/applicative-validation", start: 1032, end: 1045, function: "apply" };
+const $ssrg$source1085 = { file: "main.ssrg", line: 42, column: 40, uri: "seseragi://artifact/applicative-validation", start: 1085, end: 1118, function: "apply" };
+const $ssrg$source1095 = { file: "main.ssrg", line: 42, column: 50, uri: "seseragi://artifact/applicative-validation", start: 1095, end: 1118, function: "apply" };
+const $ssrg$source1148 = { file: "main.ssrg", line: 43, column: 30, uri: "seseragi://artifact/applicative-validation", start: 1148, end: 1162, function: "apply" };
+const $ssrg$source1192 = { file: "main.ssrg", line: 44, column: 30, uri: "seseragi://artifact/applicative-validation", start: 1192, end: 1206, function: "apply" };
+const $ssrg$source1366 = { file: "main.ssrg", line: 56, column: 3, uri: "seseragi://artifact/applicative-validation", start: 1366, end: 1382, function: "makeUser" };
+const $ssrg$source1469 = { file: "main.ssrg", line: 59, column: 22, uri: "seseragi://artifact/applicative-validation", start: 1469, end: 1495, function: "validateName" };
+const $ssrg$source1479 = { file: "main.ssrg", line: 59, column: 32, uri: "seseragi://artifact/applicative-validation", start: 1479, end: 1495, function: "validateName" };
+const $ssrg$source1501 = { file: "main.ssrg", line: 59, column: 54, uri: "seseragi://artifact/applicative-validation", start: 1501, end: 1511, function: "validateName" };
+const $ssrg$source1587 = { file: "main.ssrg", line: 62, column: 19, uri: "seseragi://artifact/applicative-validation", start: 1587, end: 1596, function: "validateAge" };
+const $ssrg$source1602 = { file: "main.ssrg", line: 62, column: 34, uri: "seseragi://artifact/applicative-validation", start: 1602, end: 1633, function: "validateAge" };
+const $ssrg$source1612 = { file: "main.ssrg", line: 62, column: 44, uri: "seseragi://artifact/applicative-validation", start: 1612, end: 1633, function: "validateAge" };
+const $ssrg$source1711 = { file: "main.ssrg", line: 65, column: 3, uri: "seseragi://artifact/applicative-validation", start: 1711, end: 1724, function: "validateUser" };
+const $ssrg$source1731 = { file: "main.ssrg", line: 66, column: 7, uri: "seseragi://artifact/applicative-validation", start: 1731, end: 1748, function: "validateUser" };
+const $ssrg$source1755 = { file: "main.ssrg", line: 67, column: 7, uri: "seseragi://artifact/applicative-validation", start: 1755, end: 1770, function: "validateUser" };
+const $ssrg$source2067 = { file: "main.ssrg", line: 77, column: 39, uri: "seseragi://artifact/applicative-validation", start: 2067, end: 2098, function: "renderErrors" };
+const $ssrg$source2261 = { file: "main.ssrg", line: 84, column: 23, uri: "seseragi://artifact/applicative-validation", start: 2261, end: 2280, function: "render" };
+const $ssrg$source2318 = { file: "main.ssrg", line: 89, column: 5, uri: "seseragi://artifact/applicative-validation", start: 2318, end: 2335, function: "main" };
+const $ssrg$source2370 = { file: "main.ssrg", line: 93, column: 5, uri: "seseragi://artifact/applicative-validation", start: 2370, end: 2391, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

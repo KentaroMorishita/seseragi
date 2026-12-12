@@ -6,27 +6,32 @@
     {
       "source": "main.ssrg",
       "start": 160,
-      "end": 173
+      "end": 173,
+      "function": "loop"
     },
     {
       "source": "main.ssrg",
       "start": 181,
-      "end": 195
+      "end": 195,
+      "function": "loop"
     },
     {
       "source": "main.ssrg",
       "start": 200,
-      "end": 214
+      "end": 214,
+      "function": "fibonacci"
     },
     {
       "source": "main.ssrg",
       "start": 286,
-      "end": 301
+      "end": 301,
+      "function": "fibonacciLines"
     },
     {
       "source": "main.ssrg",
       "start": 315,
-      "end": 321
+      "end": 321,
+      "function": "fibonacciLines"
     }
   ],
   "runtimeRequirements": [

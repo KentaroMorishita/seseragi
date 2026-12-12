@@ -6,22 +6,26 @@
     {
       "source": "project/imported-user-add-operator/src/main.ssrg",
       "start": 94,
-      "end": 107
+      "end": 107,
+      "function": "addBonus"
     },
     {
       "source": "project/imported-user-add-operator/src/main.ssrg",
       "start": 150,
-      "end": 183
+      "end": 183,
+      "function": "total"
     },
     {
       "source": "project/imported-user-add-operator/src/main.ssrg",
       "start": 170,
-      "end": 178
+      "end": 178,
+      "function": "total"
     },
     {
       "source": "project/imported-user-add-operator/src/main.ssrg",
       "start": 344,
-      "end": 367
+      "end": 367,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

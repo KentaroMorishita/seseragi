@@ -6,7 +6,8 @@
     {
       "source": "project/imported-show-debug-collection-evidence/src/domain.ssrg",
       "start": 575,
-      "end": 587
+      "end": 587,
+      "function": "renderImported"
     }
   ],
   "runtimeRequirements": [

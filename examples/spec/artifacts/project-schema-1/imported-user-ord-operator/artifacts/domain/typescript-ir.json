@@ -6,7 +6,8 @@
     {
       "source": "project/imported-user-ord-operator/src/domain.ssrg",
       "start": 204,
-      "end": 234
+      "end": 234,
+      "function": "compare"
     }
   ],
   "runtimeRequirements": [

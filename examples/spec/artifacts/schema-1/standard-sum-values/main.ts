@@ -1,9 +1,9 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Right as _ssrg_either_Right, Left as _ssrg_either_Left, Just as _ssrg_maybe_Just, Nothing as _ssrg_maybe_Nothing } from "@seseragi/runtime/sum"
-const $ssrg$source200 = { file: "main.ssrg", line: 8, column: 4, uri: "seseragi://artifact/standard-sum-values", start: 200, end: 210 };
-const $ssrg$source212 = { file: "main.ssrg", line: 8, column: 16, uri: "seseragi://artifact/standard-sum-values", start: 212, end: 228 };
-const $ssrg$source230 = { file: "main.ssrg", line: 8, column: 34, uri: "seseragi://artifact/standard-sum-values", start: 230, end: 239 };
+const $ssrg$source200 = { file: "main.ssrg", line: 8, column: 4, uri: "seseragi://artifact/standard-sum-values", start: 200, end: 210, function: "standardSumValues" };
+const $ssrg$source212 = { file: "main.ssrg", line: 8, column: 16, uri: "seseragi://artifact/standard-sum-values", start: 212, end: 228, function: "standardSumValues" };
+const $ssrg$source230 = { file: "main.ssrg", line: 8, column: 34, uri: "seseragi://artifact/standard-sum-values", start: 230, end: 239, function: "standardSumValues" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Hand =

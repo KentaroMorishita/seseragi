@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 56,
-      "end": 68
+      "end": 68,
+      "function": "reject"
     }
   ],
   "runtimeRequirements": [

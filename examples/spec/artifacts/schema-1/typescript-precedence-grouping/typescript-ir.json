@@ -6,102 +6,122 @@
     {
       "source": "main.ssrg",
       "start": 35,
-      "end": 64
+      "end": 64,
+      "function": "ratio"
     },
     {
       "source": "main.ssrg",
       "start": 36,
-      "end": 47
+      "end": 47,
+      "function": "ratio"
     },
     {
       "source": "main.ssrg",
       "start": 52,
-      "end": 63
+      "end": 63,
+      "function": "ratio"
     },
     {
       "source": "main.ssrg",
       "start": 135,
-      "end": 162
+      "end": 162,
+      "function": "averageDifference"
     },
     {
       "source": "main.ssrg",
       "start": 136,
-      "end": 155
+      "end": 155,
+      "function": "averageDifference"
     },
     {
       "source": "main.ssrg",
       "start": 200,
-      "end": 211
+      "end": 211,
+      "function": "double"
     },
     {
       "source": "main.ssrg",
       "start": 244,
-      "end": 275
+      "end": 275,
+      "function": "groupedThroughPipeline"
     },
     {
       "source": "main.ssrg",
       "start": 245,
-      "end": 262
+      "end": 262,
+      "function": "groupedThroughPipeline"
     },
     {
       "source": "main.ssrg",
       "start": 246,
-      "end": 255
+      "end": 255,
+      "function": "groupedThroughPipeline"
     },
     {
       "source": "main.ssrg",
       "start": 309,
-      "end": 358
+      "end": 358,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 318,
-      "end": 357
+      "end": 357,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 325,
-      "end": 334
+      "end": 334,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 336,
-      "end": 345
+      "end": 345,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 347,
-      "end": 356
+      "end": 356,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 363,
-      "end": 433
+      "end": 433,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 372,
-      "end": 432
+      "end": 432,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 379,
-      "end": 404
+      "end": 404,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 406,
-      "end": 431
+      "end": 431,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 438,
-      "end": 476
+      "end": 476,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 447,
-      "end": 475
+      "end": 475,
+      "function": "main"
     }
   ],
   "closedDisplayDictionaries": [

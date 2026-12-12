@@ -6,22 +6,26 @@
     {
       "source": "main.ssrg",
       "start": 45,
-      "end": 55
+      "end": 55,
+      "function": "fizzBuzz"
     },
     {
       "source": "main.ssrg",
       "start": 57,
-      "end": 67
+      "end": 67,
+      "function": "fizzBuzz"
     },
     {
       "source": "main.ssrg",
       "start": 219,
-      "end": 234
+      "end": 234,
+      "function": "fizzBuzzValues"
     },
     {
       "source": "main.ssrg",
       "start": 247,
-      "end": 253
+      "end": 253,
+      "function": "fizzBuzzValues"
     }
   ],
   "runtimeRequirements": [

@@ -1,18 +1,18 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { subtract as _ssrg_int_subtract, add as _ssrg_int_add } from "@seseragi/runtime/int"
-const $ssrg$source77 = { file: "main.ssrg", line: 2, column: 33, uri: "seseragi://artifact/tail-currying", start: 77, end: 108 };
-const $ssrg$source86 = { file: "main.ssrg", line: 2, column: 42, uri: "seseragi://artifact/tail-currying", start: 86, end: 95 };
-const $ssrg$source98 = { file: "main.ssrg", line: 2, column: 54, uri: "seseragi://artifact/tail-currying", start: 98, end: 107 };
-const $ssrg$source216 = { file: "main.ssrg", line: 5, column: 42, uri: "seseragi://artifact/tail-currying", start: 216, end: 225 };
-const $ssrg$source325 = { file: "main.ssrg", line: 8, column: 41, uri: "seseragi://artifact/tail-currying", start: 325, end: 334 };
-const $ssrg$source396 = { file: "main.ssrg", line: 11, column: 17, uri: "seseragi://artifact/tail-currying", start: 396, end: 405 };
-const $ssrg$source420 = { file: "main.ssrg", line: 12, column: 15, uri: "seseragi://artifact/tail-currying", start: 420, end: 429 };
-const $ssrg$source445 = { file: "main.ssrg", line: 13, column: 16, uri: "seseragi://artifact/tail-currying", start: 445, end: 454 };
-const $ssrg$source469 = { file: "main.ssrg", line: 14, column: 15, uri: "seseragi://artifact/tail-currying", start: 469, end: 489 };
-const $ssrg$source519 = { file: "main.ssrg", line: 15, column: 30, uri: "seseragi://artifact/tail-currying", start: 519, end: 532 };
-const $ssrg$source564 = { file: "main.ssrg", line: 16, column: 32, uri: "seseragi://artifact/tail-currying", start: 564, end: 572 };
-const $ssrg$source581 = { file: "main.ssrg", line: 16, column: 49, uri: "seseragi://artifact/tail-currying", start: 581, end: 592 };
+const $ssrg$source77 = { file: "main.ssrg", line: 2, column: 33, uri: "seseragi://artifact/tail-currying", start: 77, end: 108, function: "advance" };
+const $ssrg$source86 = { file: "main.ssrg", line: 2, column: 42, uri: "seseragi://artifact/tail-currying", start: 86, end: 95, function: "advance" };
+const $ssrg$source98 = { file: "main.ssrg", line: 2, column: 54, uri: "seseragi://artifact/tail-currying", start: 98, end: 107, function: "advance" };
+const $ssrg$source216 = { file: "main.ssrg", line: 5, column: 42, uri: "seseragi://artifact/tail-currying", start: 216, end: 225, function: "capture" };
+const $ssrg$source325 = { file: "main.ssrg", line: 8, column: 41, uri: "seseragi://artifact/tail-currying", start: 325, end: 334, function: "repeat" };
+const $ssrg$source396 = { file: "main.ssrg", line: 11, column: 17, uri: "seseragi://artifact/tail-currying", start: 396, end: 405, function: "tailCurryingWorks" };
+const $ssrg$source420 = { file: "main.ssrg", line: 12, column: 15, uri: "seseragi://artifact/tail-currying", start: 420, end: 429, function: "tailCurryingWorks" };
+const $ssrg$source445 = { file: "main.ssrg", line: 13, column: 16, uri: "seseragi://artifact/tail-currying", start: 445, end: 454, function: "tailCurryingWorks" };
+const $ssrg$source469 = { file: "main.ssrg", line: 14, column: 15, uri: "seseragi://artifact/tail-currying", start: 469, end: 489, function: "tailCurryingWorks" };
+const $ssrg$source519 = { file: "main.ssrg", line: 15, column: 30, uri: "seseragi://artifact/tail-currying", start: 519, end: 532, function: "tailCurryingWorks" };
+const $ssrg$source564 = { file: "main.ssrg", line: 16, column: 32, uri: "seseragi://artifact/tail-currying", start: 564, end: 572, function: "tailCurryingWorks" };
+const $ssrg$source581 = { file: "main.ssrg", line: 16, column: 49, uri: "seseragi://artifact/tail-currying", start: 581, end: 592, function: "tailCurryingWorks" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const advance: (argument: number) => (argument: number) => number = (count: number) => (value: number) => { let $ssrg$scalarSlot0: number = count;let $ssrg$scalarSlot1: number = value; while (true) { const count: number = $ssrg$scalarSlot0;const value: number = $ssrg$scalarSlot1; if (((count) as number) === 0) { return value; } else { const $ssrg$scalarNext0 = $ssrg$atSource($ssrg$source77, () => _ssrg_int_subtract(count, 1, $ssrg$source86), false);const $ssrg$scalarNext1 = $ssrg$atSource($ssrg$source77, () => _ssrg_int_add(value, 1, $ssrg$source98), false);$ssrg$scalarSlot0 = $ssrg$scalarNext0;$ssrg$scalarSlot1 = $ssrg$scalarNext1;continue; } } }

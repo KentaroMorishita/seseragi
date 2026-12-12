@@ -7,26 +7,26 @@ import { arrayTraversable as _ssrg_array_traversable } from "@seseragi/runtime/a
 import { listTraversable as _ssrg_list_traversable, fromArray as _ssrg_list_from_array, nonEmptyListTraversable as _ssrg_non_empty_list_traversable, consNonEmpty as _ssrg_non_empty_list_cons, type List as List, type NonEmptyList as NonEmptyList } from "@seseragi/runtime/list"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { intShow as _ssrg_show_intShow, arrayShow as _ssrg_show_arrayShow, maybeShow as _ssrg_show_maybeShow, stringShow as _ssrg_show_stringShow, listShow as _ssrg_show_listShow, eitherShow as _ssrg_show_eitherShow, nonEmptyListShow as _ssrg_show_nonEmptyListShow } from "@seseragi/runtime/show"
-const $ssrg$source115 = { file: "main.ssrg", line: 4, column: 21, uri: "seseragi://artifact/traversable", start: 115, end: 133 };
-const $ssrg$source122 = { file: "main.ssrg", line: 4, column: 28, uri: "seseragi://artifact/traversable", start: 122, end: 132 };
-const $ssrg$source139 = { file: "main.ssrg", line: 4, column: 45, uri: "seseragi://artifact/traversable", start: 139, end: 153 };
-const $ssrg$source214 = { file: "main.ssrg", line: 7, column: 34, uri: "seseragi://artifact/traversable", start: 214, end: 266 };
-const $ssrg$source239 = { file: "main.ssrg", line: 7, column: 59, uri: "seseragi://artifact/traversable", start: 239, end: 255 };
-const $ssrg$source245 = { file: "main.ssrg", line: 7, column: 65, uri: "seseragi://artifact/traversable", start: 245, end: 254 };
-const $ssrg$source307 = { file: "main.ssrg", line: 8, column: 41, uri: "seseragi://artifact/traversable", start: 307, end: 331 };
-const $ssrg$source374 = { file: "main.ssrg", line: 9, column: 43, uri: "seseragi://artifact/traversable", start: 374, end: 401 };
-const $ssrg$source458 = { file: "main.ssrg", line: 11, column: 5, uri: "seseragi://artifact/traversable", start: 458, end: 544 };
-const $ssrg$source483 = { file: "main.ssrg", line: 11, column: 30, uri: "seseragi://artifact/traversable", start: 483, end: 499 };
-const $ssrg$source489 = { file: "main.ssrg", line: 11, column: 36, uri: "seseragi://artifact/traversable", start: 489, end: 498 };
-const $ssrg$source502 = { file: "main.ssrg", line: 11, column: 49, uri: "seseragi://artifact/traversable", start: 502, end: 543 };
-const $ssrg$source547 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/traversable", start: 547, end: 567 };
-const $ssrg$source557 = { file: "main.ssrg", line: 15, column: 13, uri: "seseragi://artifact/traversable", start: 557, end: 567 };
-const $ssrg$source570 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/traversable", start: 570, end: 589 };
-const $ssrg$source580 = { file: "main.ssrg", line: 16, column: 13, uri: "seseragi://artifact/traversable", start: 580, end: 589 };
-const $ssrg$source592 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/traversable", start: 592, end: 613 };
-const $ssrg$source602 = { file: "main.ssrg", line: 17, column: 13, uri: "seseragi://artifact/traversable", start: 602, end: 613 };
-const $ssrg$source616 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/traversable", start: 616, end: 639 };
-const $ssrg$source626 = { file: "main.ssrg", line: 18, column: 13, uri: "seseragi://artifact/traversable", start: 626, end: 639 };
+const $ssrg$source115 = { file: "main.ssrg", line: 4, column: 21, uri: "seseragi://artifact/traversable", start: 115, end: 133, function: "checked" };
+const $ssrg$source122 = { file: "main.ssrg", line: 4, column: 28, uri: "seseragi://artifact/traversable", start: 122, end: 132, function: "checked" };
+const $ssrg$source139 = { file: "main.ssrg", line: 4, column: 45, uri: "seseragi://artifact/traversable", start: 139, end: 153, function: "checked" };
+const $ssrg$source214 = { file: "main.ssrg", line: 7, column: 34, uri: "seseragi://artifact/traversable", start: 214, end: 266, function: "main" };
+const $ssrg$source239 = { file: "main.ssrg", line: 7, column: 59, uri: "seseragi://artifact/traversable", start: 239, end: 255, function: "main" };
+const $ssrg$source245 = { file: "main.ssrg", line: 7, column: 65, uri: "seseragi://artifact/traversable", start: 245, end: 254, function: "main" };
+const $ssrg$source307 = { file: "main.ssrg", line: 8, column: 41, uri: "seseragi://artifact/traversable", start: 307, end: 331, function: "main" };
+const $ssrg$source374 = { file: "main.ssrg", line: 9, column: 43, uri: "seseragi://artifact/traversable", start: 374, end: 401, function: "main" };
+const $ssrg$source458 = { file: "main.ssrg", line: 11, column: 5, uri: "seseragi://artifact/traversable", start: 458, end: 544, function: "main" };
+const $ssrg$source483 = { file: "main.ssrg", line: 11, column: 30, uri: "seseragi://artifact/traversable", start: 483, end: 499, function: "main" };
+const $ssrg$source489 = { file: "main.ssrg", line: 11, column: 36, uri: "seseragi://artifact/traversable", start: 489, end: 498, function: "main" };
+const $ssrg$source502 = { file: "main.ssrg", line: 11, column: 49, uri: "seseragi://artifact/traversable", start: 502, end: 543, function: "main" };
+const $ssrg$source547 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/traversable", start: 547, end: 567, function: "main" };
+const $ssrg$source557 = { file: "main.ssrg", line: 15, column: 13, uri: "seseragi://artifact/traversable", start: 557, end: 567, function: "main" };
+const $ssrg$source570 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/traversable", start: 570, end: 589, function: "main" };
+const $ssrg$source580 = { file: "main.ssrg", line: 16, column: 13, uri: "seseragi://artifact/traversable", start: 580, end: 589, function: "main" };
+const $ssrg$source592 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/traversable", start: 592, end: 613, function: "main" };
+const $ssrg$source602 = { file: "main.ssrg", line: 17, column: 13, uri: "seseragi://artifact/traversable", start: 602, end: 613, function: "main" };
+const $ssrg$source616 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/traversable", start: 616, end: 639, function: "main" };
+const $ssrg$source626 = { file: "main.ssrg", line: 18, column: 13, uri: "seseragi://artifact/traversable", start: 626, end: 639, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_maybeShow<ReadonlyArray<number>>(_ssrg_show_arrayShow<number>(_ssrg_show_intShow)); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

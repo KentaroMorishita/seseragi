@@ -1,12 +1,12 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source274 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 14, column: 21, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 274, end: 288 };
-const $ssrg$source282 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 14, column: 29, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 282, end: 288 };
-const $ssrg$source499 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 25, column: 35, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 499, end: 510 };
-const $ssrg$source646 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 29, column: 39, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 646, end: 667 };
-const $ssrg$source654 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 29, column: 47, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 654, end: 667 };
-const $ssrg$source907 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 41, column: 21, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 907, end: 913 };
-const $ssrg$source1010 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 50, column: 3, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 1010, end: 1025 };
+const $ssrg$source274 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 14, column: 21, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 274, end: 288, function: "map" };
+const $ssrg$source282 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 14, column: 29, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 282, end: 288, function: "map" };
+const $ssrg$source499 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 25, column: 35, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 499, end: 510, function: "pure" };
+const $ssrg$source646 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 29, column: 39, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 646, end: 667, function: "apply" };
+const $ssrg$source654 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 29, column: 47, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 654, end: 667, function: "apply" };
+const $ssrg$source907 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 41, column: 21, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 907, end: 913, function: "flatMap" };
+const $ssrg$source1010 = { file: "project/imported-generic-adt-monad/src/domain.ssrg", line: 50, column: 3, uri: "seseragi://fixture/imported-generic-adt-monad::domain", start: 1010, end: 1025, function: "bind" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

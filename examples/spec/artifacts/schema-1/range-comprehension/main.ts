@@ -4,11 +4,11 @@ import { multiply as _ssrg_int_multiply, remainder as _ssrg_int_remainder, add a
 import { collectMap as _ssrg_range_comprehend, inclusive as _ssrg_range_inclusive } from "@seseragi/runtime/range"
 import { reduce as _ssrg_array_reduce } from "@seseragi/runtime/array"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source45 = { file: "main.ssrg", line: 2, column: 4, uri: "seseragi://artifact/range-comprehension", start: 45, end: 58 };
-const $ssrg$source70 = { file: "main.ssrg", line: 2, column: 29, uri: "seseragi://artifact/range-comprehension", start: 70, end: 79 };
-const $ssrg$source81 = { file: "main.ssrg", line: 2, column: 40, uri: "seseragi://artifact/range-comprehension", start: 81, end: 90 };
-const $ssrg$source129 = { file: "main.ssrg", line: 5, column: 3, uri: "seseragi://artifact/range-comprehension", start: 129, end: 143 };
-const $ssrg$source325 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/range-comprehension", start: 325, end: 333 };
+const $ssrg$source45 = { file: "main.ssrg", line: 2, column: 4, uri: "seseragi://artifact/range-comprehension", start: 45, end: 58, function: "evenSquares" };
+const $ssrg$source70 = { file: "main.ssrg", line: 2, column: 29, uri: "seseragi://artifact/range-comprehension", start: 70, end: 79, function: "evenSquares" };
+const $ssrg$source81 = { file: "main.ssrg", line: 2, column: 40, uri: "seseragi://artifact/range-comprehension", start: 81, end: 90, function: "evenSquares" };
+const $ssrg$source129 = { file: "main.ssrg", line: 5, column: 3, uri: "seseragi://artifact/range-comprehension", start: 129, end: 143, function: "total" };
+const $ssrg$source325 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/range-comprehension", start: 325, end: 333, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const evenSquares = (limit: number) => _ssrg_range_comprehend($ssrg$atSource($ssrg$source70, () => _ssrg_range_inclusive(1, limit), false), (value) => ((_ssrg_int_remainder(value, 2, $ssrg$source81)) as number) === 0, (value) => _ssrg_int_multiply(value, value, $ssrg$source45))

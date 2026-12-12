@@ -5,13 +5,13 @@ import { fromArray as _ssrg_list_from_array, reduce as _ssrg_list_reduce, listFu
 import { stringShow as _ssrg_show_stringShow, intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source33 = { file: "main.ssrg", line: 1, column: 34, uri: "seseragi://artifact/list-monad", start: 33, end: 42 };
-const $ssrg$source89 = { file: "main.ssrg", line: 3, column: 46, uri: "seseragi://artifact/list-monad", start: 89, end: 99 };
-const $ssrg$source138 = { file: "main.ssrg", line: 5, column: 37, uri: "seseragi://artifact/list-monad", start: 138, end: 157 };
-const $ssrg$source263 = { file: "main.ssrg", line: 11, column: 5, uri: "seseragi://artifact/list-monad", start: 263, end: 287 };
-const $ssrg$source346 = { file: "main.ssrg", line: 16, column: 5, uri: "seseragi://artifact/list-monad", start: 346, end: 378 };
-const $ssrg$source353 = { file: "main.ssrg", line: 16, column: 12, uri: "seseragi://artifact/list-monad", start: 353, end: 367 };
-const $ssrg$source439 = { file: "main.ssrg", line: 21, column: 5, uri: "seseragi://artifact/list-monad", start: 439, end: 461 };
+const $ssrg$source33 = { file: "main.ssrg", line: 1, column: 34, uri: "seseragi://artifact/list-monad", start: 33, end: 42, function: "increment" };
+const $ssrg$source89 = { file: "main.ssrg", line: 3, column: 46, uri: "seseragi://artifact/list-monad", start: 89, end: 99, function: "expand" };
+const $ssrg$source138 = { file: "main.ssrg", line: 5, column: 37, uri: "seseragi://artifact/list-monad", start: 138, end: 157, function: "total" };
+const $ssrg$source263 = { file: "main.ssrg", line: 11, column: 5, uri: "seseragi://artifact/list-monad", start: 263, end: 287, function: "main" };
+const $ssrg$source346 = { file: "main.ssrg", line: 16, column: 5, uri: "seseragi://artifact/list-monad", start: 346, end: 378, function: "main" };
+const $ssrg$source353 = { file: "main.ssrg", line: 16, column: 12, uri: "seseragi://artifact/list-monad", start: 353, end: 367, function: "main" };
+const $ssrg$source439 = { file: "main.ssrg", line: 21, column: 5, uri: "seseragi://artifact/list-monad", start: 439, end: 461, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const increment = (value: number) => _ssrg_int_add(value, 1, $ssrg$source33)
