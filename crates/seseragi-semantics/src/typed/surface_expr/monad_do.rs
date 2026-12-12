@@ -1,5 +1,7 @@
 use crate::{TypedConstraint, TypedExpr, TypedMonadDoStatement, TypedType};
-use seseragi_syntax::{ByteSpan, SurfaceDoItem, SurfaceExpr, SurfacePattern};
+use seseragi_syntax::{
+    ByteSpan, SurfaceDoItem, SurfaceExpr, SurfaceLambdaParameter, SurfacePattern,
+};
 use std::collections::BTreeMap;
 
 use super::pattern::type_pattern;
@@ -14,6 +16,18 @@ pub(super) fn type_monad_do(
     result: Option<&SurfaceExpr>,
     origin: ByteSpan,
     base_context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
+    type_monad_do_with(items, result, origin, base_context, None)
+}
+
+/// `bound_value` is the analysis of the first bind's value, when the caller
+/// has typed it already.
+fn type_monad_do_with(
+    items: &[SurfaceDoItem],
+    result: Option<&SurfaceExpr>,
+    origin: ByteSpan,
+    base_context: &PureExpressionContext<'_>,
+    mut bound_value: Option<SurfaceExpressionAnalysis>,
 ) -> SurfaceExpressionAnalysis {
     // Spec 4.13: the expected type, the first bind, or the final expression
     // fixes the monad `M`.
@@ -92,7 +106,9 @@ pub(super) fn type_monad_do(
                 value,
                 span,
             } => {
-                let analysis = type_surface_expression(value, &context);
+                let analysis = bound_value
+                    .take()
+                    .unwrap_or_else(|| type_surface_expression(value, &context));
                 let actual = inferred_type_from_expr(&analysis.value);
                 if monad.is_none() {
                     match DoMonad::infer(&actual, value.span(), base_context) {
@@ -331,39 +347,75 @@ impl DoMonad {
 /// `value >>= \name -> body` where nothing fixes the payload of `value`, as in
 /// `Nothing >>= \n -> Just (n + 1)`, types as `do { name <- value; body }`.
 /// The lambda never runs, so its parameter takes the unfixed type there too,
-/// and both forms give the same result. `None` when the payload is fixed or
-/// the right operand is not a lambda; the call is typed as usual then.
-pub(super) fn type_unfixed_flat_map(
-    value: &SurfaceExpr,
-    function: &SurfaceExpr,
-    origin: ByteSpan,
-    context: &PureExpressionContext<'_>,
-) -> Option<SurfaceExpressionAnalysis> {
-    let mut function = function;
-    while let SurfaceExpr::Grouped { value, .. } = function {
-        function = value;
+/// and both forms give the same result.
+pub(super) struct UnfixedFlatMap<'e> {
+    value: &'e SurfaceExpr,
+    function: &'e SurfaceExpr,
+    parameter: &'e SurfaceLambdaParameter,
+    body: &'e SurfaceExpr,
+}
+
+impl<'e> UnfixedFlatMap<'e> {
+    /// `None` unless the right operand is a lambda without a parameter type.
+    /// An annotation gives the parameter its type, and the body is checked
+    /// against it as in any other call.
+    pub(super) fn new(value: &'e SurfaceExpr, function: &'e SurfaceExpr) -> Option<Self> {
+        let mut lambda = function;
+        while let SurfaceExpr::Grouped { value, .. } = lambda {
+            lambda = value;
+        }
+        match lambda {
+            SurfaceExpr::Lambda {
+                parameter, body, ..
+            } if parameter.type_ref.is_none() => Some(Self {
+                value,
+                function,
+                parameter,
+                body,
+            }),
+            _ => None,
+        }
     }
-    let SurfaceExpr::Lambda {
-        parameter, body, ..
-    } = function
-    else {
-        return None;
-    };
-    let analysis = type_surface_expression(value, &context.without_expected());
-    let (_, payload) = monad_parts(&inferred_type_from_expr(&analysis.value))?;
-    if unfixed_as_hole(payload, context) != TypedType::Hole {
-        return None;
+
+    pub(super) fn is_function(&self, operand: &SurfaceExpr) -> bool {
+        std::ptr::eq(operand, self.function)
     }
-    let bind = SurfaceDoItem::Bind {
-        pattern: SurfacePattern::Name {
-            name: parameter.name.clone(),
-            name_span: parameter.name_span,
-            span: parameter.name_span,
-        },
-        value: value.clone(),
-        span: value.span(),
-    };
-    Some(type_monad_do(&[bind], Some(body.as_ref()), origin, context))
+
+    /// Whether `operand` is the value and `analysis` leaves its payload open.
+    pub(super) fn is_unfixed_value(
+        &self,
+        operand: &SurfaceExpr,
+        analysis: &SurfaceExpressionAnalysis,
+        context: &PureExpressionContext<'_>,
+    ) -> bool {
+        std::ptr::eq(operand, self.value)
+            && monad_parts(&inferred_type_from_expr(&analysis.value))
+                .is_some_and(|(_, payload)| unfixed_as_hole(payload, context) == TypedType::Hole)
+    }
+
+    /// Types the `do` form with the analysis the value already has.
+    pub(super) fn type_as_do(
+        &self,
+        value: SurfaceExpressionAnalysis,
+        origin: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> SurfaceExpressionAnalysis {
+        let bind = SurfaceDoItem::Bind {
+            pattern: SurfacePattern::Name {
+                name: self.parameter.name.clone(),
+                name_span: self.parameter.name_span,
+                span: self.parameter.name_span,
+            },
+            value: self.value.clone(),
+            span: self.value.span(),
+        };
+        type_monad_do_with(&[bind], Some(self.body), origin, context, Some(value))
+    }
+}
+
+/// Stands in for an operand whose call is typed again in another form.
+pub(super) fn untyped_operand(origin: ByteSpan) -> SurfaceExpressionAnalysis {
+    SurfaceExpressionAnalysis::valid_with_semantic_type(hole(origin), SemanticTypeKey::Invalid)
 }
 
 /// `pattern` with every name bound at the unfixed type, for a bind whose
@@ -379,7 +431,7 @@ fn unfixed_pattern(
             name_span,
             span,
         } => crate::TypedPattern::Binding {
-            // A lambda parameter, for `type_unfixed_flat_map`.
+            // A lambda parameter, for `UnfixedFlatMap`.
             symbol: context
                 .binding_symbol(*name_span)
                 .or_else(|| context.lambda_parameter_symbol(*name_span))?,

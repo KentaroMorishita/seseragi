@@ -91,6 +91,14 @@ fn flatAnnotated -> Maybe<Int> = Nothing >>= \n: Int -> Just (n + 1)
 
 fn flatFixed -> Maybe<Int> = Just 4 >>= \n -> Just (n + 1)
 
+fn flatChain -> Maybe<Int> =
+  Nothing >>= (\x -> Just (x + 1)) >>= (\y -> Just (y + 1))
+
+fn flatNested -> Either<String, Int> =
+  Right 1 >>= \x -> Left "v" >>= \y -> Right (x + y)
+
+fn flatGeneric<T> value: T -> Maybe<T> = Just value >>= \x -> Just x
+
 pub effect fn main = do {
   println $ show (stop ())
   println $ show (again ())
@@ -111,4 +119,7 @@ pub effect fn main = do {
   println $ show (flatLeft ())
   println $ show (flatAnnotated ())
   println $ show (flatFixed ())
+  println $ show (flatChain ())
+  println $ show (flatNested ())
+  println $ show (flatGeneric 6)
 }
