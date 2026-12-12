@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { createEffectExecution, unit } from "../src/effect"
 import { make, planSet, read, set, subscribe, transaction } from "../src/signal"
 import * as streams from "../src/stream"
+import * as signalStreams from "../src/stream-signal"
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -18,7 +19,7 @@ async function open<Value>(stream: streams.Stream<unknown, never, Value>) {
 test("a full buffered stream makes the transaction wait until a pull", async () => {
   const source = await make(0)({})
   const cursor = await open(
-    streams.fromSignalBuffered(streams.EmitCurrent, capacity(1), source)
+    signalStreams.fromSignalBuffered(streams.EmitCurrent, capacity(1), source)
   )
   let committed = false
   const pending = Promise.resolve(set(1, source)({})).then(() => {
@@ -36,7 +37,7 @@ test("a full buffered stream makes the transaction wait until a pull", async () 
 test("closing the stream lets a waiting transaction finish and unsubscribes", async () => {
   const source = await make(0)({})
   const cursor = await open(
-    streams.fromSignalBuffered(streams.EmitCurrent, capacity(1), source)
+    signalStreams.fromSignalBuffered(streams.EmitCurrent, capacity(1), source)
   )
   const pending = Promise.resolve(set(1, source)({}))
   await tick()
@@ -50,7 +51,7 @@ test("closing the stream lets a waiting transaction finish and unsubscribes", as
 test("a pull that waits for a change ends when the stream closes", async () => {
   const source = await make(0)({})
   const cursor = await open(
-    streams.fromSignalLatest(streams.ChangesOnly, source)
+    signalStreams.fromSignalLatest(streams.ChangesOnly, source)
   )
   const next = cursor.next()
   await tick()
@@ -61,7 +62,7 @@ test("a pull that waits for a change ends when the stream closes", async () => {
 test("ChangesOnly skips the current value and keeps only the newest change", async () => {
   const source = await make(0)({})
   const cursor = await open(
-    streams.fromSignalLatest(streams.ChangesOnly, source)
+    signalStreams.fromSignalLatest(streams.ChangesOnly, source)
   )
   await set(1, source)({})
   await set(2, source)({})
@@ -79,7 +80,7 @@ test("runIntoSignal sets each value in its own transaction", async () => {
     },
     target
   )({})
-  await streams.runIntoSignal(target, streams.fromArray([1, 2, 3]))(
+  await signalStreams.runIntoSignal(target, streams.fromArray([1, 2, 3]))(
     {},
     createEffectExecution().context
   )
@@ -88,7 +89,9 @@ test("runIntoSignal sets each value in its own transaction", async () => {
 
 test("a change committed while the stream opens is not lost", async () => {
   const source = await make(0)({})
-  const opening = open(streams.fromSignalLatest(streams.EmitCurrent, source))
+  const opening = open(
+    signalStreams.fromSignalLatest(streams.EmitCurrent, source)
+  )
   const setting = Promise.resolve(set(1, source)({}))
   const cursor = await opening
   await setting
@@ -124,7 +127,7 @@ test("a stream opened while a publication notifies skips changes it already hold
   // The observer of `first` waits, so `second` has not been notified yet.
   await reaching
   const cursor = await open(
-    streams.fromSignalBuffered(streams.ChangesOnly, capacity(4), second)
+    signalStreams.fromSignalBuffered(streams.ChangesOnly, capacity(4), second)
   )
   resume()
   await publishing
