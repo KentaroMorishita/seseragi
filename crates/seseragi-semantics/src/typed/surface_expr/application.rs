@@ -776,18 +776,6 @@ pub(crate) fn type_application_with(
     if let Some(construction) = namespace_struct::normalize(callee, &argument_nodes, context) {
         return type_argument(&construction, context);
     }
-    // The resolver writes `value >>= function` as `>>=` applied to both
-    // operands in source order.
-    if let (SurfaceExpr::Name { name, .. }, [value, function]) = (callee, argument_nodes.as_slice())
-    {
-        if name == ">>=" {
-            if let Some(analysis) =
-                super::monad_do::type_unfixed_flat_map(value, function, expression.span(), context)
-            {
-                return analysis;
-            }
-        }
-    }
     let explicit_type_arguments = explicit_type_arguments(callee);
     if let SurfaceExpr::Member {
         receiver,
@@ -928,6 +916,22 @@ pub(crate) fn type_application_with(
         signature.semantic_parameters.swap(0, 1);
         let mut method_arguments = argument_nodes.clone();
         method_arguments.swap(0, 1);
+        if let [value, function] = argument_nodes.as_slice() {
+            if signature.symbol == ">>=" {
+                if let Some(flat_map) = super::monad_do::UnfixedFlatMap::new(value, function) {
+                    return type_lambda_flat_map(
+                        flat_map,
+                        signature,
+                        explicit_type_arguments,
+                        callee_span,
+                        &method_arguments,
+                        expression.span(),
+                        context,
+                        &mut type_argument,
+                    );
+                }
+            }
+        }
         let mut analysis = type_known_application_with_explicit(
             signature,
             explicit_type_arguments,
@@ -937,14 +941,7 @@ pub(crate) fn type_application_with(
             context,
             type_argument,
         );
-        if let TypedExpr::Call { arguments, .. } = &mut analysis.value {
-            arguments.swap(0, 1);
-        }
-        if let Some(PureCallIssue::ArgumentType { index, .. }) = &mut analysis.pure_call_issue {
-            if *index < 2 {
-                *index = 1 - *index;
-            }
-        }
+        restore_source_operands(&mut analysis);
         return analysis;
     }
 
@@ -957,6 +954,77 @@ pub(crate) fn type_application_with(
         context,
         type_argument,
     )
+}
+
+/// Puts the operands of a call typed in method order back in source order.
+fn restore_source_operands(analysis: &mut SurfaceExpressionAnalysis) {
+    if let TypedExpr::Call { arguments, .. } = &mut analysis.value {
+        arguments.swap(0, 1);
+    }
+    if let Some(PureCallIssue::ArgumentType { index, .. }) = &mut analysis.pure_call_issue {
+        if *index < 2 {
+            *index = 1 - *index;
+        }
+    }
+}
+
+/// Types `value >>= \\name -> body`. The value is typed before the lambda, so
+/// whether its payload is fixed is known without typing either operand twice;
+/// typing one twice would double the work at every step of a chain.
+#[allow(clippy::too_many_arguments)]
+fn type_lambda_flat_map(
+    flat_map: super::monad_do::UnfixedFlatMap<'_>,
+    mut signature: TopLevelPureFunction,
+    explicit_type_arguments: Option<&[TypeRef]>,
+    callee_span: ByteSpan,
+    method_arguments: &[&SurfaceExpr],
+    expression_span: ByteSpan,
+    context: &PureExpressionContext<'_>,
+    type_argument: &mut dyn FnMut(
+        &SurfaceExpr,
+        &PureExpressionContext<'_>,
+    ) -> SurfaceExpressionAnalysis,
+) -> SurfaceExpressionAnalysis {
+    // A bare generic value such as `Nothing` waits for context as a lambda
+    // does, which would put the lambda first. Source order types it first.
+    let mut arguments = method_arguments.to_vec();
+    let source_order = requires_callable_context(arguments[1], context);
+    if source_order {
+        signature.parameters.swap(0, 1);
+        signature.semantic_parameters.swap(0, 1);
+        arguments.swap(0, 1);
+    }
+    let mut latest_value = None;
+    let mut unfixed_value: Option<Box<SurfaceExpressionAnalysis>> = None;
+    let mut analysis = Box::new(type_known_application_with_explicit(
+        signature,
+        explicit_type_arguments,
+        callee_span,
+        &arguments,
+        expression_span,
+        context,
+        |argument: &SurfaceExpr, argument_context: &PureExpressionContext<'_>| {
+            if flat_map.is_function(argument) {
+                unfixed_value = unfixed_value.take().or_else(|| latest_value.take());
+                if unfixed_value.is_some() {
+                    return super::monad_do::untyped_operand(argument.span());
+                }
+            }
+            let analysis = type_argument(argument, argument_context);
+            if flat_map.is_unfixed_value(argument, &analysis, context) {
+                latest_value = Some(Box::new(analysis.clone()));
+            }
+            analysis
+        },
+    ));
+    if let Some(value) = unfixed_value {
+        drop(analysis);
+        return flat_map.type_as_do(*value, expression_span, context);
+    }
+    if !source_order {
+        restore_source_operands(&mut analysis);
+    }
+    *analysis
 }
 
 pub(super) fn type_inherent_method_member(

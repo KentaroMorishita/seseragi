@@ -16,3 +16,6 @@ Nothing
 Left w
 Nothing
 Just 5
+Nothing
+Left v
+Just 6

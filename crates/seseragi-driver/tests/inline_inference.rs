@@ -218,3 +218,50 @@ fn deep -> Effect<{{ console: String }}, Never, Int> = {calls}
         started.elapsed()
     );
 }
+
+#[test]
+fn chained_flat_maps_check_in_polynomial_time() {
+    let depth = 16;
+    for start in ["Just 1", "Nothing"] {
+        let left = (0..depth)
+            .map(|step| format!(" >>= (\\x{step} -> Just (x{step} + 1))"))
+            .collect::<String>();
+        let right = (0..depth)
+            .map(|step| format!("{start} >>= \\x{step} -> "))
+            .collect::<String>();
+        let source = format!(
+            "fn left -> Maybe<Int> = {start}{left}\nfn right -> Maybe<Int> = {right}Just 1\n"
+        );
+        let started = std::time::Instant::now();
+        let analysis = analyze_module(CompileInput::new("chain.ssrg", "fixture/chain", &source));
+        assert!(
+            analysis.diagnostics.diagnostics.is_empty(),
+            "{start}: {:?}",
+            analysis.diagnostics
+        );
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "checking {depth} chained binds from {start} took {:?}",
+            started.elapsed()
+        );
+    }
+}
+
+#[test]
+fn flat_map_checks_an_annotated_lambda_after_an_unfixed_value() {
+    for (body, code) in [("takesInt n", "SES-T0101"), ("Just (n + 1)", "SES-T0201")] {
+        let source = format!(
+            "fn takesInt n: Int -> Maybe<Int> = Just n\nfn bad -> Maybe<Int> = Nothing >>= \\n: String -> {body}\n"
+        );
+        let analysis = analyze_module(CompileInput::new("bad.ssrg", "fixture/bad", &source));
+        assert!(
+            analysis
+                .diagnostics
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == code),
+            "{body}: {:?}",
+            analysis.diagnostics
+        );
+    }
+}
