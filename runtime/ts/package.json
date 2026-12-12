@@ -57,6 +57,10 @@
       "types": "./src/stream.ts",
       "default": "./src/stream.ts"
     },
+    "./stream-signal": {
+      "types": "./src/stream-signal.ts",
+      "default": "./src/stream-signal.ts"
+    },
     "./sse": {
       "types": "./src/sse.ts",
       "default": "./src/sse.ts"

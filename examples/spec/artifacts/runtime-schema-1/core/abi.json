@@ -5981,7 +5981,7 @@
       "typescript": "function",
       "boundary": "Signal subscription whose observer waits while the buffer is full",
       "import": {
-        "module": "@seseragi/runtime/stream",
+        "module": "@seseragi/runtime/stream-signal",
         "export": "fromSignalBuffered"
       }
     },
@@ -5991,7 +5991,7 @@
       "typescript": "function",
       "boundary": "Signal subscription whose full buffer drops by strategy",
       "import": {
-        "module": "@seseragi/runtime/stream",
+        "module": "@seseragi/runtime/stream-signal",
         "export": "fromSignalDropping"
       }
     },
@@ -6001,7 +6001,7 @@
       "typescript": "function",
       "boundary": "Signal subscription that keeps only the newest unconsumed value",
       "import": {
-        "module": "@seseragi/runtime/stream",
+        "module": "@seseragi/runtime/stream-signal",
         "export": "fromSignalLatest"
       }
     },
@@ -6011,7 +6011,7 @@
       "typescript": "function",
       "boundary": "terminal that sets each value on a MutableSignal in its own transaction",
       "import": {
-        "module": "@seseragi/runtime/stream",
+        "module": "@seseragi/runtime/stream-signal",
         "export": "runIntoSignal"
       }
     },

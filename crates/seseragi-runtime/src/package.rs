@@ -146,6 +146,10 @@ const FILES: &[(&str, &str)] = &[
         "src/stream.ts",
         include_str!("../../../runtime/ts/src/stream.ts"),
     ),
+    (
+        "src/stream-signal.ts",
+        include_str!("../../../runtime/ts/src/stream-signal.ts"),
+    ),
     ("src/sse.ts", include_str!("../../../runtime/ts/src/sse.ts")),
     ("src/ref.ts", include_str!("../../../runtime/ts/src/ref.ts")),
     ("src/int.ts", include_str!("../../../runtime/ts/src/int.ts")),
