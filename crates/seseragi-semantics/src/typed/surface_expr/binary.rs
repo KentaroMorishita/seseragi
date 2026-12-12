@@ -7,7 +7,7 @@ use super::{
 };
 use crate::typed::pure_issues::{PureCallIssue, RangeIssue};
 use crate::typed::semantic_types::{semantic_values_have_same_identity, SemanticValueType};
-use crate::typed::type_ref::inferred_type_from_expr;
+use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
 pub(super) fn type_binary(
     operator: &str,
@@ -43,18 +43,21 @@ pub(super) fn type_binary(
     // Both sides open but unifiable (`w == Nothing`): the ambiguity is the
     // missing instance below, as for `Nothing == Nothing`, not a mismatch.
     let unified_open = matches!(&solved, Some(Some((None, None))));
-    let left = type_surface_expression(left, &operand_context.with_expected(left_expected));
-    let right = type_surface_expression(right, &operand_context.with_expected(right_expected));
-    let left_type = inferred_type_from_expr(&left.value);
-    let right_type = inferred_type_from_expr(&right.value);
-    let left_value_type = SemanticValueType {
-        type_ref: left_type.clone(),
-        key: left.semantic_type.clone(),
-    };
-    let right_value_type = SemanticValueType {
-        type_ref: right_type.clone(),
-        key: right.semantic_type.clone(),
-    };
+    let (left_source, right_source) = (left, right);
+    let mut left =
+        type_surface_expression(left_source, &operand_context.with_expected(left_expected));
+    let mut right =
+        type_surface_expression(right_source, &operand_context.with_expected(right_expected));
+    type_open_operands(
+        operator,
+        [left_source, right_source],
+        [&mut left, &mut right],
+        &operand_context,
+    );
+    let left_value_type = value_type(&left);
+    let right_value_type = value_type(&right);
+    let left_type = left_value_type.type_ref.clone();
+    let right_type = right_value_type.type_ref.clone();
     let left_evidence_type = context.evidence_type(&left_value_type);
     let right_evidence_type = context.evidence_type(&right_value_type);
     let mut missing_instance = None;
@@ -104,19 +107,18 @@ pub(super) fn type_binary(
             });
             (TypedType::Hole, Vec::new())
         } else {
-            match context.select_binary_same_type_evidence(
+            match select_operand_evidence(
                 standard.trait_name,
-                left_evidence_type.clone(),
-                right_evidence_type.clone(),
+                &left_evidence_type,
+                &right_evidence_type,
+                context,
             ) {
                 Ok(evidence) => (named_type("Bool"), vec![evidence]),
                 Err(constraint) => {
-                    if left_type != TypedType::Hole && right_type != TypedType::Hole {
-                        missing_instance = Some(PureCallIssue::MissingInstance {
-                            callee: operator_span,
-                            constraint,
-                        });
-                    }
+                    missing_instance = Some(PureCallIssue::MissingInstance {
+                        callee: operator_span,
+                        constraint,
+                    });
                     (TypedType::Hole, Vec::new())
                 }
             }
@@ -181,6 +183,85 @@ pub(super) fn type_binary(
     result.range_issue = result.range_issue.or(range_issue);
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
     result
+}
+
+/// `y > 1` after `y <- Nothing`: nothing but the other operand fixes the type
+/// of `y`, so types it again with that type. Kept out of `type_binary`, whose
+/// frame repeats at every level of a nested expression.
+#[inline(never)]
+fn type_open_operands(
+    operator: &str,
+    sources: [&SurfaceExpr; 2],
+    [left, right]: [&mut SurfaceExpressionAnalysis; 2],
+    context: &PureExpressionContext<'_>,
+) {
+    if !standard_operator(operator).is_some_and(|operator| {
+        matches!(
+            operator.kind,
+            StandardOperatorKind::Equality | StandardOperatorKind::Comparison
+        )
+    }) {
+        return;
+    }
+    let types = [value_type(left), value_type(right)];
+    // An operand with an error stays open for that reason. Typing it again
+    // would double the work at every level around it.
+    if !left.has_issues() {
+        if let Some(filled) = filled_from(&types[0], &types[1], context) {
+            *left = type_surface_expression(sources[0], &context.with_expected(Some(filled)));
+        }
+    }
+    if !right.has_issues() {
+        if let Some(filled) = filled_from(&types[1], &types[0], context) {
+            *right = type_surface_expression(sources[1], &context.with_expected(Some(filled)));
+        }
+    }
+}
+
+/// An operand that name resolution reports stays open. The other one still
+/// says which instance the operator needs.
+#[inline(never)]
+fn select_operand_evidence(
+    trait_name: &str,
+    left: &TypedType,
+    right: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> Result<crate::TypedCallEvidence, crate::TypedConstraint> {
+    let known = |operand: &TypedType, other: &TypedType| {
+        if *operand == TypedType::Hole {
+            other.clone()
+        } else {
+            operand.clone()
+        }
+    };
+    context.select_binary_same_type_evidence(trait_name, known(left, right), known(right, left))
+}
+
+fn value_type(analysis: &SurfaceExpressionAnalysis) -> SemanticValueType {
+    SemanticValueType {
+        type_ref: inferred_type_from_expr(&analysis.value),
+        key: analysis.semantic_type.clone(),
+    }
+}
+
+/// The type of `operand` with the parts that nothing fixes taken from `other`.
+/// `None` when it has no such part, or when `other` leaves one open too.
+fn filled_from(
+    operand: &SemanticValueType,
+    other: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    if operand.type_ref == TypedType::Hole {
+        return (!typed_type_contains_hole(&other.type_ref)).then(|| other.clone());
+    }
+    // `Just y` keeps the type parameter of `Just` in place of the type of `y`.
+    let open = super::monad_do::unfixed_as_hole(operand.type_ref.clone(), context);
+    if !typed_type_contains_hole(&open) {
+        return None;
+    }
+    let known = super::monad_do::unfixed_as_hole(other.type_ref.clone(), context);
+    let filled = super::application::fill_holes(&open, &known);
+    (!typed_type_contains_hole(&filled)).then(|| context.semantic_value_from_typed_type(&filled))
 }
 
 fn binary_result_type(operator: &str, left: &TypedExpr, right: &TypedExpr) -> TypedType {

@@ -2412,7 +2412,7 @@ fn leaves_type_open(expression: &SurfaceExpr, context: &PureExpressionContext<'_
     }
 }
 
-fn fill_holes(open: &TypedType, known: &TypedType) -> TypedType {
+pub(super) fn fill_holes(open: &TypedType, known: &TypedType) -> TypedType {
     match (open, known) {
         (TypedType::Hole, known) => known.clone(),
         (
