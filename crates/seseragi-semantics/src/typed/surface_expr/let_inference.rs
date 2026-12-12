@@ -696,6 +696,127 @@ pub(super) fn infer_collection_element(
         .then(|| context.semantic_value_from_typed_type(&value))
 }
 
+/// Whether an expression names a value whose type keeps its own parameters
+/// open, such as `w` after `let w = Nothing`, or `Nothing` itself. Without an
+/// expected type the checker types such a value with those parameters left
+/// open, so a sibling must fix them first.
+pub(super) fn names_open_value(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let mut expression = expression;
+    while let SurfaceExpr::Grouped { value, .. } = expression {
+        expression = value;
+    }
+    matches!(
+        expression,
+        SurfaceExpr::Name {
+            type_arguments: None,
+            ..
+        } | SurfaceExpr::Member {
+            type_arguments: None,
+            ..
+        }
+    ) && context
+        .target(expression.span())
+        .and_then(|target| context.callable_value(target))
+        .is_some_and(|callable| {
+            !callable.type_parameters.is_empty() && callable.parameters.is_empty()
+        })
+}
+
+/// The operand types of a standard operator, solved together: `Nothing` in
+/// `Nothing == Just 1`, or `w` after `let w = Nothing`, takes `Maybe<Int>`
+/// from the other side. An operand stays `None` when the equations leave it
+/// open. The outer `None` means the operands do not unify at all; the
+/// ordinary checker reports that.
+pub(super) fn infer_binary_operands(
+    standard: &seseragi_syntax::StandardOperator,
+    left: &SurfaceExpr,
+    right: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> Option<(Option<SemanticValueType>, Option<SemanticValueType>)> {
+    let environment = inference_environment(context);
+    let mut inference = Inference {
+        prefix: left.span().start,
+        next: 0,
+        substitutions: BTreeMap::new(),
+        obligations: Vec::new(),
+        context,
+        open_field_receivers: false,
+        value_variables: BTreeSet::new(),
+    };
+    let left = inference.expression(left, &environment)?;
+    let right = inference.expression(right, &environment)?;
+    inference.standard_binary(standard, left.clone(), right.clone())?;
+    inference.solve_outputs()?;
+    let solved = |value: &TypedType| {
+        let value = inference.resolve(value);
+        (!mentions_inference_variable(&value) && !typed_type_contains_hole(&value))
+            .then(|| context.semantic_value_from_typed_type(&value))
+    };
+    Some((solved(&left), solved(&right)))
+}
+
+/// The type of a match scrutinee that names an open value, solved from its
+/// arms and the expected result: `w` in `match w { Just v -> v; Nothing -> 0 }`
+/// after `let w = Nothing` takes `Maybe<Int>` from `v` being an `Int`. An arm
+/// this solver cannot type, or whose result does not fit, adds no equation;
+/// the ordinary checker reports it.
+pub(super) fn infer_match_scrutinee(
+    scrutinee: &SurfaceExpr,
+    arms: &[seseragi_syntax::SurfaceMatchArm],
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let environment = inference_environment(context);
+    let mut inference = Inference {
+        prefix: scrutinee.span().start,
+        next: 0,
+        substitutions: BTreeMap::new(),
+        obligations: Vec::new(),
+        context,
+        open_field_receivers: false,
+        value_variables: BTreeSet::new(),
+    };
+    let input = inference.expression(scrutinee, &environment)?;
+    let result = inference.fresh();
+    if let Some(expected) = context
+        .expected()
+        .filter(|expected| !typed_type_contains_hole(&expected.type_ref))
+    {
+        inference.unify(&result, &expected.type_ref)?;
+    }
+    for arm in arms {
+        let before = inference.clone();
+        let input = context.semantic_value_from_typed_type(&inference.resolve(&input));
+        let pattern = super::pattern::type_pattern(&arm.pattern, &input, context);
+        if pattern.invalid || !pattern.issues.is_empty() {
+            continue;
+        }
+        let mut environment = environment.clone();
+        for (symbol, value) in pattern.locals {
+            environment.insert(
+                symbol,
+                Scheme {
+                    value: context.evidence_type(&value),
+                    quantified: BTreeSet::new(),
+                    constraints: Vec::new(),
+                },
+            );
+        }
+        let fits = inference
+            .expression(&arm.body, &environment)
+            .and_then(|body| inference.unify(&result, &body));
+        if fits.is_none() {
+            inference = before;
+        }
+    }
+    inference.solve_outputs()?;
+    let value = inference.resolve(&input);
+    (!mentions_inference_variable(&value) && !typed_type_contains_hole(&value))
+        .then(|| context.semantic_value_from_typed_type(&value))
+}
+
 fn inference_environment(context: &PureExpressionContext<'_>) -> BTreeMap<SymbolId, Scheme> {
     context
         .parameters
@@ -931,6 +1052,39 @@ impl Inference<'_, '_> {
                 return self.resolve(replacement);
             }
         }
+        // `?let1_0<A>` once `?let1_0` stands for `Maybe` reads `Maybe<A>`.
+        if let TypedType::Named { name, arguments } = value {
+            if let Some(replacement) = name
+                .starts_with("?let")
+                .then(|| self.substitutions.get(name))
+                .flatten()
+            {
+                let applied = arguments.iter().map(|argument| self.resolve(argument));
+                match self.resolve(replacement) {
+                    TypedType::Named {
+                        name,
+                        arguments: head,
+                    } => {
+                        return TypedType::Named {
+                            name,
+                            arguments: head.into_iter().chain(applied).collect(),
+                        }
+                    }
+                    TypedType::ExternalNamed {
+                        name,
+                        canonical,
+                        arguments: head,
+                    } => {
+                        return TypedType::ExternalNamed {
+                            name,
+                            canonical,
+                            arguments: head.into_iter().chain(applied).collect(),
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         match map_children(value, |child| self.resolve(child)) {
             TypedType::RequirementMerge { operands } => {
                 crate::typed::type_ref::normalize_requirement_merge(operands)
@@ -979,6 +1133,16 @@ impl Inference<'_, '_> {
             }
             self.substitutions.insert(name.to_owned(), other.clone());
             return Some(());
+        }
+        // A type constructor variable applied to arguments, such as the
+        // `F<A>` of `map`, meets a nominal application: `F<A>` and
+        // `Maybe<Int>` give `F = Maybe` and `A = Int`, and `F<A>` and
+        // `Either<String, Int>` give `F = Either<String>`.
+        if let Some(solved) = self.unify_applied_variable(&left, &right) {
+            return solved;
+        }
+        if let Some(solved) = self.unify_applied_variable(&right, &left) {
+            return solved;
         }
         // A named import and an interface return can spell the same nominal
         // differently. Compare the resolved owner and expanded arguments;
@@ -1066,6 +1230,56 @@ impl Inference<'_, '_> {
             }
             _ => None,
         }
+    }
+    /// `None` when `applied` is not a variable applied to arguments;
+    /// otherwise whether it unifies with `other`.
+    fn unify_applied_variable(
+        &mut self,
+        applied: &TypedType,
+        other: &TypedType,
+    ) -> Option<Option<()>> {
+        let TypedType::Named { name, arguments } = applied else {
+            return None;
+        };
+        if !name.starts_with("?let") || arguments.is_empty() {
+            return None;
+        }
+        let (head, rest) = match other {
+            TypedType::Named {
+                name: other_name,
+                arguments: other_arguments,
+            } if other_arguments.len() >= arguments.len() => {
+                let split = other_arguments.len() - arguments.len();
+                (
+                    TypedType::Named {
+                        name: other_name.clone(),
+                        arguments: other_arguments[..split].to_vec(),
+                    },
+                    &other_arguments[split..],
+                )
+            }
+            TypedType::ExternalNamed {
+                name: other_name,
+                canonical,
+                arguments: other_arguments,
+            } if other_arguments.len() >= arguments.len() => {
+                let split = other_arguments.len() - arguments.len();
+                (
+                    TypedType::ExternalNamed {
+                        name: other_name.clone(),
+                        canonical: canonical.clone(),
+                        arguments: other_arguments[..split].to_vec(),
+                    },
+                    &other_arguments[split..],
+                )
+            }
+            _ => return Some(None),
+        };
+        if mentions_named_variable(&head, name) {
+            return Some(None);
+        }
+        self.substitutions.insert(name.clone(), head);
+        Some(self.unify_many(arguments, rest))
     }
     fn unify_many(&mut self, left: &[TypedType], right: &[TypedType]) -> Option<()> {
         if left.len() != right.len() {
@@ -1568,6 +1782,17 @@ fn mentions_inference_variable(value: &TypedType) -> bool {
     let mut found = matches!(value, TypedType::Named { name, .. } if name.starts_with("?let"));
     map_children(value, |child| {
         found |= mentions_inference_variable(child);
+        child.clone()
+    });
+    found
+}
+
+/// Whether `value` mentions the inference variable `name`, also as the head
+/// of an application.
+fn mentions_named_variable(value: &TypedType, name: &str) -> bool {
+    let mut found = matches!(value, TypedType::Named { name: named, .. } if named == name);
+    map_children(value, |child| {
+        found |= mentions_named_variable(child, name);
         child.clone()
     });
     found
