@@ -77,13 +77,15 @@ pub(crate) fn semantic_diagnostics_from_resolved(
             !resolution::follows_from_unresolved_type(resolved, diagnostic, &unresolved_types)
         });
     }
+    // Before name resolution: a type written as an annotation is not an
+    // unresolved value name.
+    expression_annotation::guide_expression_annotations(&mut diagnostics, resolved, source);
     resolution::collect_resolution_diagnostics(
         resolved,
         source,
         &scope.undetermined,
         &mut diagnostics,
     );
-    expression_annotation::guide_expression_annotations(&mut diagnostics, resolved, source);
     let html_missing_prop_ranges = diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.message_key == "web.html.missing-required-prop")
