@@ -219,8 +219,10 @@ impl UndeterminedErrors {
             .map(|diagnostic| byte_span(diagnostic.primary))
             .collect::<Vec<_>>();
         // A missing instance follows from a cause only when the instance that
-        // could meet it failed. Otherwise it is a cause itself, such as the
-        // `+` in `1 + "x"` for a later use of its result.
+        // could meet it failed. Either way, a later use of its result, as
+        // `show a` after `let a = 1 + "x"`, follows from it: a dropped one
+        // still leads there, since an `instance` has no name that a use
+        // could reach it by.
         let missing_instances = self.missing_instances.borrow();
         let mut sources = TypeSources::new(resolved, causes);
         let mut derived = BTreeSet::new();
@@ -231,9 +233,8 @@ impl UndeterminedErrors {
             };
             if sources.declares_failed_instance(constraint) {
                 derived.insert(key);
-            } else {
-                sources.causes.push(byte_span(diagnostic.primary));
             }
+            sources.causes.push(byte_span(diagnostic.primary));
         }
         if sources.causes.is_empty() {
             return;

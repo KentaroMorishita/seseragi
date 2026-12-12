@@ -289,6 +289,26 @@ fn a_use_of_a_failed_operator_does_not_repeat_its_error() {
             &[cause],
         );
     }
+    // Nor is a later use of the result, which has no type.
+    for declaration in [
+        "instance Add<Box, Box, Nope> {\n  fn add self: Box -> other: Box -> Box = self\n}",
+        "impl Box {\n  operator + self -> other: Box -> Nope = self\n}",
+    ] {
+        for main in [
+            SHOW_A,
+            "pub effect fn main = do { println $ show [a] }\n",
+            "pub effect fn main = do { println $ show (a == a) }\n",
+        ] {
+            assert_errors(
+                &format!(
+                    "struct Box {{ v: Int }}\n{declaration}\n\
+                     let a = Box {{ v: 1 }} + Box {{ v: 2 }}"
+                ),
+                main,
+                &[("SES-N0001", "Nope")],
+            );
+        }
+    }
 }
 
 /// A `_` in an instance head is a value type left out, as anywhere else a
