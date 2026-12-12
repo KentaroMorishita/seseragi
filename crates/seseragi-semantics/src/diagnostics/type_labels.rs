@@ -95,12 +95,14 @@ fn rename(document: &mut TypeDocument, renames: &BTreeMap<String, String>) {
 pub(crate) struct TypeScope {
     /// `None` marks a name that more than one type or a type parameter uses.
     names: BTreeMap<String, Option<String>>,
+    pub(super) undetermined: super::derived::UndeterminedErrors,
 }
 
 impl TypeScope {
     pub(crate) fn new(resolved: &crate::ResolvedModule) -> Self {
         let mut scope = Self {
             names: BTreeMap::new(),
+            undetermined: super::derived::UndeterminedErrors::new(resolved),
         };
         for symbol in &resolved.symbols {
             match symbol.kind {
@@ -121,6 +123,7 @@ impl TypeScope {
     pub(crate) fn empty() -> Self {
         Self {
             names: BTreeMap::new(),
+            undetermined: super::derived::UndeterminedErrors::empty(),
         }
     }
 

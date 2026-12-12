@@ -653,44 +653,6 @@
     },
     {
       "id": "d19",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 985,
-        "end": 989
-      },
-      "related": [
-        {
-          "message": "no Show<hex.HexDecodeError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 875,
-            "end": 1040
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Show<hex.HexDecodeError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 875,
-            "end": 1040
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d20",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -726,7 +688,7 @@
       "actualType": null
     },
     {
-      "id": "d21",
+      "id": "d20",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -762,45 +724,7 @@
       "actualType": null
     },
     {
-      "id": "d22",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 1161,
-        "end": 1165
-      },
-      "related": [
-        {
-          "message": "no Show<base64.Base64DecodeError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 1042,
-            "end": 1216
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Show<base64.Base64DecodeError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 1042,
-            "end": 1216
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d23",
+      "id": "d21",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -836,7 +760,7 @@
       "actualType": null
     },
     {
-      "id": "d24",
+      "id": "d22",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -872,7 +796,7 @@
       "actualType": null
     },
     {
-      "id": "d25",
+      "id": "d23",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -908,7 +832,7 @@
       "actualType": null
     },
     {
-      "id": "d26",
+      "id": "d24",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -944,7 +868,7 @@
       "actualType": null
     },
     {
-      "id": "d27",
+      "id": "d25",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -980,7 +904,7 @@
       "actualType": null
     },
     {
-      "id": "d28",
+      "id": "d26",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1016,7 +940,7 @@
       "actualType": null
     },
     {
-      "id": "d29",
+      "id": "d27",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1052,7 +976,7 @@
       "actualType": null
     },
     {
-      "id": "d30",
+      "id": "d28",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1088,7 +1012,7 @@
       "actualType": null
     },
     {
-      "id": "d31",
+      "id": "d29",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1124,7 +1048,7 @@
       "actualType": null
     },
     {
-      "id": "d32",
+      "id": "d30",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1160,7 +1084,7 @@
       "actualType": null
     },
     {
-      "id": "d33",
+      "id": "d31",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1196,7 +1120,7 @@
       "actualType": null
     },
     {
-      "id": "d34",
+      "id": "d32",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1232,7 +1156,7 @@
       "actualType": null
     },
     {
-      "id": "d35",
+      "id": "d33",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1268,7 +1192,7 @@
       "actualType": null
     },
     {
-      "id": "d36",
+      "id": "d34",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1304,7 +1228,7 @@
       "actualType": null
     },
     {
-      "id": "d37",
+      "id": "d35",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1340,7 +1264,7 @@
       "actualType": null
     },
     {
-      "id": "d38",
+      "id": "d36",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",

@@ -111,6 +111,7 @@ fn type_comprehension(
                                 Some(crate::typed::pure_issues::PureCallIssue::MissingInstance {
                                     callee: source.span(),
                                     constraint,
+                                    unfixed_arguments: false,
                                 });
                             children.push(source_analysis);
                             continue;

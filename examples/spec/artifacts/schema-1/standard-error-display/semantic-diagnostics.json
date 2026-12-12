@@ -41,44 +41,6 @@
     },
     {
       "id": "d2",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 127,
-        "end": 131
-      },
-      "related": [
-        {
-          "message": "no Show<dom.DomError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 73,
-            "end": 137
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Show<dom.DomError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 73,
-            "end": 137
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d3",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -114,45 +76,7 @@
       "actualType": null
     },
     {
-      "id": "d4",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 194,
-        "end": 199
-      },
-      "related": [
-        {
-          "message": "no Debug<dom.DomError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 139,
-            "end": 205
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Debug<dom.DomError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 139,
-            "end": 205
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d5",
+      "id": "d3",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -188,45 +112,7 @@
       "actualType": null
     },
     {
-      "id": "d6",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 283,
-        "end": 287
-      },
-      "related": [
-        {
-          "message": "no Show<dom.DomRuntimeError<String>> instance matches the inferred call arguments",
-          "primary": {
-            "start": 207,
-            "end": 293
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Show<dom.DomRuntimeError<String>> instance matches the inferred call arguments",
-          "primary": {
-            "start": 207,
-            "end": 293
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d7",
+      "id": "d4",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -262,45 +148,7 @@
       "actualType": null
     },
     {
-      "id": "d8",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 372,
-        "end": 377
-      },
-      "related": [
-        {
-          "message": "no Debug<dom.DomRuntimeError<String>> instance matches the inferred call arguments",
-          "primary": {
-            "start": 295,
-            "end": 383
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Debug<dom.DomRuntimeError<String>> instance matches the inferred call arguments",
-          "primary": {
-            "start": 295,
-            "end": 383
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d9",
+      "id": "d5",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -336,45 +184,7 @@
       "actualType": null
     },
     {
-      "id": "d10",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 452,
-        "end": 456
-      },
-      "related": [
-        {
-          "message": "no Show<html.HtmlBuildError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 385,
-            "end": 462
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Show<html.HtmlBuildError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 385,
-            "end": 462
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d11",
+      "id": "d6",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -410,45 +220,7 @@
       "actualType": null
     },
     {
-      "id": "d12",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 532,
-        "end": 537
-      },
-      "related": [
-        {
-          "message": "no Debug<html.HtmlBuildError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 464,
-            "end": 543
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Debug<html.HtmlBuildError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 464,
-            "end": 543
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d13",
+      "id": "d7",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -484,7 +256,7 @@
       "actualType": null
     },
     {
-      "id": "d14",
+      "id": "d8",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",

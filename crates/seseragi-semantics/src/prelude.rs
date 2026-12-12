@@ -3842,6 +3842,20 @@ pub(crate) fn trait_by_name(name: &str) -> Option<&'static PreludeTrait> {
     TRAITS.iter().find(|trait_spec| trait_spec.name == name)
 }
 
+/// The arguments that select an instance of `constraint`. The last argument
+/// of a Prelude trait with more than one, such as the result of `Add` or the
+/// element of `Iterable`, follows from the others, so it can stay open in a
+/// constraint whose operands are known.
+pub(crate) fn selecting_arguments(constraint: &crate::TypedConstraint) -> &[crate::TypedType] {
+    let arguments = constraint.arguments.as_slice();
+    let has_result = trait_by_name(&constraint.name)
+        .is_some_and(|declaration| declaration.type_parameters.len() > 1);
+    match arguments.split_last() {
+        Some((_, selecting)) if has_result && !selecting.is_empty() => selecting,
+        _ => arguments,
+    }
+}
+
 pub(crate) fn trait_by_canonical(canonical: &str) -> Option<&'static PreludeTrait> {
     TRAITS
         .iter()
