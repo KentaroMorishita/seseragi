@@ -130,15 +130,12 @@ fn type_monad_do_with(
                 if let Some(type_ref) = payload.map(|payload| unfixed_as_hole(payload, &context)) {
                     let pattern_input = base_context.semantic_value_from_typed_type(&type_ref);
                     let mut pattern_analysis = type_pattern(pattern, &pattern_input, &context);
-                    // A value whose payload nothing fixes, such as `Nothing`
-                    // or `Left "x"`, never reaches the next statement, but a
-                    // later statement may still name what it binds. Keep
-                    // every name, also in a tuple or record pattern, so that
-                    // targets bind it, with the unfixed type.
-                    if type_ref == TypedType::Hole {
-                        if let Some(typed) = unfixed_pattern(pattern, &context) {
-                            pattern_analysis.typed = typed;
-                        }
+                    // `1 <- Nothing`: a target cannot test a value whose type
+                    // nothing fixes in a bind, and none ever arrives.
+                    if type_ref == TypedType::Hole && can_fail(&pattern_analysis.typed) {
+                        pattern_analysis.typed = crate::TypedPattern::Invalid {
+                            origin: pattern.span(),
+                        };
                     }
                     if pattern_analysis.is_refutable() {
                         merged.monad_do_issue = merged.monad_do_issue.take().or(Some(
@@ -419,57 +416,16 @@ pub(super) fn untyped_operand(origin: ByteSpan) -> SurfaceExpressionAnalysis {
     SurfaceExpressionAnalysis::valid_with_semantic_type(hole(origin), SemanticTypeKey::Invalid)
 }
 
-/// `pattern` with every name bound at the unfixed type, for a bind or a `let`
-/// whose value has a type that nothing fixes. Only a pattern that cannot fail
-/// is kept: a name, `_`, and tuples and records of those. `None` leaves the
-/// pattern as typed.
-pub(super) fn unfixed_pattern(
-    pattern: &SurfacePattern,
-    context: &PureExpressionContext<'_>,
-) -> Option<crate::TypedPattern> {
-    Some(match pattern {
-        SurfacePattern::Name {
-            name,
-            name_span,
-            span,
-        } => crate::TypedPattern::Binding {
-            // A lambda parameter, for `UnfixedFlatMap`.
-            symbol: context
-                .binding_symbol(*name_span)
-                .or_else(|| context.lambda_parameter_symbol(*name_span))?,
-            name: name.clone(),
-            type_ref: TypedType::Hole,
-            origin: *span,
-        },
-        SurfacePattern::Wildcard { span } => crate::TypedPattern::Wildcard {
-            type_ref: TypedType::Hole,
-            origin: *span,
-        },
-        SurfacePattern::Tuple { elements, span } => crate::TypedPattern::Tuple {
-            elements: elements
-                .iter()
-                .map(|element| unfixed_pattern(element, context))
-                .collect::<Option<_>>()?,
-            type_ref: TypedType::Hole,
-            origin: *span,
-        },
-        SurfacePattern::Record { fields, span } => crate::TypedPattern::Record {
-            fields: fields
-                .iter()
-                .map(|field| {
-                    Some(crate::TypedRecordPatternField {
-                        name: field.name.clone(),
-                        optional: field.optional,
-                        pattern: unfixed_pattern(&field.pattern, context)?,
-                        origin: field.span,
-                    })
-                })
-                .collect::<Option<_>>()?,
-            type_ref: TypedType::Hole,
-            origin: *span,
-        },
-        _ => return None,
-    })
+/// Whether `pattern` has a part that some value does not match.
+fn can_fail(pattern: &crate::TypedPattern) -> bool {
+    match pattern {
+        crate::TypedPattern::Binding { .. } | crate::TypedPattern::Wildcard { .. } => false,
+        crate::TypedPattern::Tuple { elements, .. } => elements.iter().any(can_fail),
+        crate::TypedPattern::Record { fields, .. } => {
+            fields.iter().any(|field| can_fail(&field.pattern))
+        }
+        _ => true,
+    }
 }
 
 fn monad_type_issue(
