@@ -95,6 +95,46 @@ fn a_template_does_not_hide_another_error() {
     assert_eq!(source_errors(source), [call]);
 }
 
+/// A template is a `String` even when it shows a value without a type, so the
+/// expression around it has no mismatch of its own.
+#[test]
+fn a_template_with_an_error_is_still_a_string() {
+    for (definition, shown, error) in [
+        ("y <- Nothing", "y", ("SES-T0201", "y")),
+        ("let t = nope", "t", ("SES-N0001", "nope")),
+        ("let t = 1", "nope", ("SES-N0001", "nope")),
+    ] {
+        for value in [
+            "@ == \"a\"",
+            "\"a\" < @",
+            "[@] == [\"b\"]",
+            "(@, 1) == (\"b\", 1)",
+            "Just @ == Just \"b\"",
+            "if @ == \"a\" then True else False",
+            "@ + \"b\" == \"a\"",
+        ] {
+            let value = value.replace('@', &format!("`${{{shown}}}`"));
+            let source =
+                format!("let a: Maybe<Bool> = do {{\n  {definition}\n  pure ({value})\n}}\n");
+            assert_eq!(
+                source_errors(&source),
+                [(error.0.to_owned(), error.1.to_owned())],
+                "{source}"
+            );
+        }
+    }
+}
+
+/// A call error inside a template goes before the mismatch around it.
+#[test]
+fn a_call_error_inside_a_template_comes_first() {
+    let source = "fn f n: Int -> Int = n\nlet a: Int = f `${f \"x\"}`\n";
+    assert_eq!(
+        source_errors(source),
+        [("SES-T0101".to_owned(), "\"x\"".to_owned())]
+    );
+}
+
 /// A template reports its error from anywhere in an expression.
 #[test]
 fn a_template_inside_an_expression_reports_its_error() {

@@ -1371,7 +1371,6 @@ fn type_template(
     let mut children = Vec::new();
     let mut missing_instance = None;
     let mut unfixed_show_issue = None;
-    let mut invalid_interpolation = false;
     for part in parts {
         match part {
             SurfaceTemplatePart::Text { value, span } => {
@@ -1387,7 +1386,6 @@ fn type_template(
                 let invalid = analysis.has_issues()
                     || analysis.semantic_type == SemanticTypeKey::Invalid
                     || super::type_ref::typed_type_contains_hole(&type_ref);
-                invalid_interpolation |= invalid;
                 let (trait_identity, evidence) = if invalid {
                     if let Some(constraint) = unfixed_show_constraint(value, &analysis, context) {
                         unfixed_show_issue.get_or_insert(PureCallIssue::MissingInstance {
@@ -1429,17 +1427,18 @@ fn type_template(
             type_ref: named_type("String"),
             origin: span,
         },
-        if invalid_interpolation || missing_instance.is_some() {
-            SemanticTypeKey::Invalid
-        } else {
-            SemanticTypeKey::Other
-        },
+        SemanticTypeKey::Other,
     );
     for child in children {
         result.merge_issues_from(child);
     }
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
     result.unfixed_show_issue = result.unfixed_show_issue.or(unfixed_show_issue);
+    // A template is a `String` whatever it shows. Only a call error inside it
+    // goes before a mismatch around it, as the one to fix first.
+    if result.pure_call_issue.is_some() {
+        result.semantic_type = SemanticTypeKey::Invalid;
+    }
     result
 }
 
