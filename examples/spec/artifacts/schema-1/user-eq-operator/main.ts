@@ -1,10 +1,10 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source275 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/user-eq-operator", start: 275, end: 288 };
-const $ssrg$source533 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/user-eq-operator", start: 533, end: 588 };
-const $ssrg$source534 = { file: "main.ssrg", line: 28, column: 4, uri: "seseragi://artifact/user-eq-operator", start: 534, end: 550 };
-const $ssrg$source552 = { file: "main.ssrg", line: 28, column: 22, uri: "seseragi://artifact/user-eq-operator", start: 552, end: 575 };
+const $ssrg$source275 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/user-eq-operator", start: 275, end: 288, function: "same" };
+const $ssrg$source533 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/user-eq-operator", start: 533, end: 588, function: "main" };
+const $ssrg$source534 = { file: "main.ssrg", line: 28, column: 4, uri: "seseragi://artifact/user-eq-operator", start: 534, end: 550, function: "main" };
+const $ssrg$source552 = { file: "main.ssrg", line: 28, column: 22, uri: "seseragi://artifact/user-eq-operator", start: 552, end: 575, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Status =

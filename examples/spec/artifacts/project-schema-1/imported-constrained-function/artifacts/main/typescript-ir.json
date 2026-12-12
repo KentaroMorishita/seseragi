@@ -6,12 +6,14 @@
     {
       "source": "project/imported-constrained-function/src/main.ssrg",
       "start": 216,
-      "end": 241
+      "end": 241,
+      "function": "main"
     },
     {
       "source": "project/imported-constrained-function/src/main.ssrg",
       "start": 225,
-      "end": 240
+      "end": 240,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

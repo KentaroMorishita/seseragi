@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 37,
-      "end": 42
+      "end": 42,
+      "function": "add"
     }
   ],
   "runtimeRequirements": [

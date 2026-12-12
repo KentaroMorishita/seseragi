@@ -3,11 +3,11 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { exclusive as _ssrg_range_exclusive, inclusive as _ssrg_range_inclusive, reduce as _ssrg_range_reduce } from "@seseragi/runtime/range"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source46 = { file: "main.ssrg", line: 1, column: 47, uri: "seseragi://artifact/range-reduce", start: 46, end: 51 };
-const $ssrg$source99 = { file: "main.ssrg", line: 3, column: 47, uri: "seseragi://artifact/range-reduce", start: 99, end: 105 };
-const $ssrg$source162 = { file: "main.ssrg", line: 7, column: 5, uri: "seseragi://artifact/range-reduce", start: 162, end: 180 };
-const $ssrg$source202 = { file: "main.ssrg", line: 8, column: 5, uri: "seseragi://artifact/range-reduce", start: 202, end: 220 };
-const $ssrg$source450 = { file: "main.ssrg", line: 21, column: 3, uri: "seseragi://artifact/range-reduce", start: 450, end: 469 };
+const $ssrg$source46 = { file: "main.ssrg", line: 1, column: 47, uri: "seseragi://artifact/range-reduce", start: 46, end: 51, function: "exclusiveValues" };
+const $ssrg$source99 = { file: "main.ssrg", line: 3, column: 47, uri: "seseragi://artifact/range-reduce", start: 99, end: 105, function: "inclusiveValues" };
+const $ssrg$source162 = { file: "main.ssrg", line: 7, column: 5, uri: "seseragi://artifact/range-reduce", start: 162, end: 180, function: "totalsAreCorrect" };
+const $ssrg$source202 = { file: "main.ssrg", line: 8, column: 5, uri: "seseragi://artifact/range-reduce", start: 202, end: 220, function: "totalsAreCorrect" };
+const $ssrg$source450 = { file: "main.ssrg", line: 21, column: 3, uri: "seseragi://artifact/range-reduce", start: 450, end: 469, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const exclusiveValues = (unit: undefined) => $ssrg$atSource($ssrg$source46, () => _ssrg_range_exclusive(1, 10), false)

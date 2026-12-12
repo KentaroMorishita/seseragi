@@ -1,9 +1,9 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source323 = { file: "main.ssrg", line: 20, column: 5, uri: "seseragi://artifact/method-constraint-dispatch", start: 323, end: 334 };
-const $ssrg$source401 = { file: "main.ssrg", line: 26, column: 3, uri: "seseragi://artifact/method-constraint-dispatch", start: 401, end: 424 };
-const $ssrg$source410 = { file: "main.ssrg", line: 26, column: 12, uri: "seseragi://artifact/method-constraint-dispatch", start: 410, end: 423 };
+const $ssrg$source323 = { file: "main.ssrg", line: 20, column: 5, uri: "seseragi://artifact/method-constraint-dispatch", start: 323, end: 334, function: "render" };
+const $ssrg$source401 = { file: "main.ssrg", line: 26, column: 3, uri: "seseragi://artifact/method-constraint-dispatch", start: 401, end: 424, function: "main" };
+const $ssrg$source410 = { file: "main.ssrg", line: 26, column: 12, uri: "seseragi://artifact/method-constraint-dispatch", start: 410, end: 423, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Badge =

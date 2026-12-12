@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 167,
-      "end": 180
+      "end": 180,
+      "function": "wrap"
     }
   ],
   "runtimeRequirements": [

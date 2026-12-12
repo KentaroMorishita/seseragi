@@ -2,7 +2,7 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { stringShow as _ssrg_show_stringShow, intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source355 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/struct-profile", start: 355, end: 401 };
+const $ssrg$source355 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/struct-profile", start: 355, end: 401, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 declare const __ssrg$brand$Player: unique symbol;

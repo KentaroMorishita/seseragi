@@ -6,7 +6,8 @@
     {
       "source": "project/imported-functor-dispatch/src/main.ssrg",
       "start": 241,
-      "end": 248
+      "end": 248,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

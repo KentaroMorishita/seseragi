@@ -6,107 +6,128 @@
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 104,
-      "end": 121
+      "end": 121,
+      "function": "incrementBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 112,
-      "end": 121
+      "end": 121,
+      "function": "incrementBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 381,
-      "end": 403
+      "end": 403,
+      "function": "addBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 389,
-      "end": 403
+      "end": 403,
+      "function": "addBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 579,
-      "end": 612
+      "end": 612,
+      "function": "incrementProfileBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 617,
-      "end": 658
+      "end": 658,
+      "function": "incrementProfileBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 625,
-      "end": 658
+      "end": 658,
+      "function": "incrementProfileBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 645,
-      "end": 657
+      "end": 657,
+      "function": "incrementProfileBox"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 942,
-      "end": 969
+      "end": 969,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 950,
-      "end": 969
+      "end": 969,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 974,
-      "end": 1029
+      "end": 1029,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1082,
-      "end": 1119
+      "end": 1119,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1092,
-      "end": 1119
+      "end": 1119,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1100,
-      "end": 1119
+      "end": 1119,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1124,
-      "end": 1180
+      "end": 1180,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1186,
-      "end": 1194
+      "end": 1194,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1254,
-      "end": 1282
+      "end": 1282,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1262,
-      "end": 1270
+      "end": 1270,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1273,
-      "end": 1281
+      "end": 1281,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1317,
-      "end": 1344
+      "end": 1344,
+      "function": "main"
     },
     {
       "source": "project/imported-generic-adt-monad/src/main.ssrg",
       "start": 1324,
-      "end": 1343
+      "end": 1343,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

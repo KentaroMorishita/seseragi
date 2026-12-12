@@ -2,11 +2,11 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
-const $ssrg$source406 = { file: "main.ssrg", line: 21, column: 20, uri: "seseragi://artifact/constrained-instance-dispatch", start: 406, end: 416 };
-const $ssrg$source471 = { file: "main.ssrg", line: 25, column: 46, uri: "seseragi://artifact/constrained-instance-dispatch", start: 471, end: 483 };
-const $ssrg$source548 = { file: "main.ssrg", line: 30, column: 3, uri: "seseragi://artifact/constrained-instance-dispatch", start: 548, end: 577 };
-const $ssrg$source557 = { file: "main.ssrg", line: 30, column: 12, uri: "seseragi://artifact/constrained-instance-dispatch", start: 557, end: 576 };
-const $ssrg$source564 = { file: "main.ssrg", line: 30, column: 19, uri: "seseragi://artifact/constrained-instance-dispatch", start: 564, end: 575 };
+const $ssrg$source406 = { file: "main.ssrg", line: 21, column: 20, uri: "seseragi://artifact/constrained-instance-dispatch", start: 406, end: 416, function: "render" };
+const $ssrg$source471 = { file: "main.ssrg", line: 25, column: 46, uri: "seseragi://artifact/constrained-instance-dispatch", start: 471, end: 483, function: "label" };
+const $ssrg$source548 = { file: "main.ssrg", line: 30, column: 3, uri: "seseragi://artifact/constrained-instance-dispatch", start: 548, end: 577, function: "main" };
+const $ssrg$source557 = { file: "main.ssrg", line: 30, column: 12, uri: "seseragi://artifact/constrained-instance-dispatch", start: 557, end: 576, function: "main" };
+const $ssrg$source564 = { file: "main.ssrg", line: 30, column: 19, uri: "seseragi://artifact/constrained-instance-dispatch", start: 564, end: 575, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Badge =

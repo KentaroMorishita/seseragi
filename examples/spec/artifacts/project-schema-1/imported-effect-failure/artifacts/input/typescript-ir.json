@@ -6,12 +6,14 @@
     {
       "source": "project/imported-effect-failure/src/input.ssrg",
       "start": 100,
-      "end": 125
+      "end": 125,
+      "function": "reject"
     },
     {
       "source": "project/imported-effect-failure/src/input.ssrg",
       "start": 106,
-      "end": 124
+      "end": 124,
+      "function": "reject"
     }
   ],
   "runtimeRequirements": [

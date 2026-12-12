@@ -3,9 +3,9 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { maybeSequence as _ssrg_maybe_sequence, eitherSequence as _ssrg_either_sequence, maybeMonoid as _ssrg_maybe_monoid } from "@seseragi/runtime/sum"
 import { arrayReducible as _ssrg_array_reducible } from "@seseragi/runtime/array"
 import { combine as _ssrg_collection_combine } from "@seseragi/runtime/collection"
-const $ssrg$source156 = { file: "project/imported-maybe-either/src/operations.ssrg", line: 5, column: 3, uri: "seseragi://fixture/imported-maybe-either::operations", start: 156, end: 177 };
-const $ssrg$source281 = { file: "project/imported-maybe-either/src/operations.ssrg", line: 10, column: 3, uri: "seseragi://fixture/imported-maybe-either::operations", start: 281, end: 303 };
-const $ssrg$source386 = { file: "project/imported-maybe-either/src/operations.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-maybe-either::operations", start: 386, end: 400 };
+const $ssrg$source156 = { file: "project/imported-maybe-either/src/operations.ssrg", line: 5, column: 3, uri: "seseragi://fixture/imported-maybe-either::operations", start: 156, end: 177, function: "gather" };
+const $ssrg$source281 = { file: "project/imported-maybe-either/src/operations.ssrg", line: 10, column: 3, uri: "seseragi://fixture/imported-maybe-either::operations", start: 281, end: 303, function: "gatherEither" };
+const $ssrg$source386 = { file: "project/imported-maybe-either/src/operations.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-maybe-either::operations", start: 386, end: 400, function: "accumulated" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

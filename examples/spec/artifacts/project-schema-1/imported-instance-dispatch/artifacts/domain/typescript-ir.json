@@ -6,7 +6,8 @@
     {
       "source": "project/imported-instance-dispatch/src/domain.ssrg",
       "start": 220,
-      "end": 231
+      "end": 231,
+      "function": "describe"
     }
   ],
   "runtimeRequirements": [

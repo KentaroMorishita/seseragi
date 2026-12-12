@@ -6,17 +6,20 @@
     {
       "source": "project/transitive-instance-dispatch/src/main.ssrg",
       "start": 108,
-      "end": 138
+      "end": 138,
+      "function": "main"
     },
     {
       "source": "project/transitive-instance-dispatch/src/main.ssrg",
       "start": 117,
-      "end": 137
+      "end": 137,
+      "function": "main"
     },
     {
       "source": "project/transitive-instance-dispatch/src/main.ssrg",
       "start": 127,
-      "end": 136
+      "end": 136,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

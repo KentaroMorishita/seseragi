@@ -1,11 +1,11 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Right as _ssrg_either_Right, Left as _ssrg_either_Left } from "@seseragi/runtime/sum"
-const $ssrg$source194 = { file: "main.ssrg", line: 11, column: 15, uri: "seseragi://artifact/parse-hand-either", start: 194, end: 204 };
-const $ssrg$source220 = { file: "main.ssrg", line: 12, column: 16, uri: "seseragi://artifact/parse-hand-either", start: 220, end: 231 };
-const $ssrg$source250 = { file: "main.ssrg", line: 13, column: 19, uri: "seseragi://artifact/parse-hand-either", start: 250, end: 264 };
-const $ssrg$source278 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/parse-hand-either", start: 278, end: 302 };
-const $ssrg$source284 = { file: "main.ssrg", line: 14, column: 20, uri: "seseragi://artifact/parse-hand-either", start: 284, end: 301 };
+const $ssrg$source194 = { file: "main.ssrg", line: 11, column: 15, uri: "seseragi://artifact/parse-hand-either", start: 194, end: 204, function: "parseHand" };
+const $ssrg$source220 = { file: "main.ssrg", line: 12, column: 16, uri: "seseragi://artifact/parse-hand-either", start: 220, end: 231, function: "parseHand" };
+const $ssrg$source250 = { file: "main.ssrg", line: 13, column: 19, uri: "seseragi://artifact/parse-hand-either", start: 250, end: 264, function: "parseHand" };
+const $ssrg$source278 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/parse-hand-either", start: 278, end: 302, function: "parseHand" };
+const $ssrg$source284 = { file: "main.ssrg", line: 14, column: 20, uri: "seseragi://artifact/parse-hand-either", start: 284, end: 301, function: "parseHand" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Hand =

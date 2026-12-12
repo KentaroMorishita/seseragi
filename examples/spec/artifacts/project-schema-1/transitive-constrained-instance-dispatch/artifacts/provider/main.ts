@@ -1,7 +1,7 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source356 = { file: "project/transitive-constrained-instance-dispatch/src/provider.ssrg", line: 18, column: 20, uri: "seseragi://fixture/transitive-constrained-instance-dispatch::provider", start: 356, end: 366 };
-const $ssrg$source433 = { file: "project/transitive-constrained-instance-dispatch/src/provider.ssrg", line: 24, column: 3, uri: "seseragi://fixture/transitive-constrained-instance-dispatch::provider", start: 433, end: 446 };
+const $ssrg$source356 = { file: "project/transitive-constrained-instance-dispatch/src/provider.ssrg", line: 18, column: 20, uri: "seseragi://fixture/transitive-constrained-instance-dispatch::provider", start: 356, end: 366, function: "inspect" };
+const $ssrg$source433 = { file: "project/transitive-constrained-instance-dispatch/src/provider.ssrg", line: 24, column: 3, uri: "seseragi://fixture/transitive-constrained-instance-dispatch::provider", start: 433, end: 446, function: "report" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export const __ssrg$instance$Ready$0 = { "ready": (value: number) => "transitive constrained ready" } as const;

@@ -6,22 +6,26 @@
     {
       "source": "project/self-tail-loop/src/main.ssrg",
       "start": 89,
-      "end": 126
+      "end": 126,
+      "function": "sumTo"
     },
     {
       "source": "project/self-tail-loop/src/main.ssrg",
       "start": 96,
-      "end": 107
+      "end": 107,
+      "function": "sumTo"
     },
     {
       "source": "project/self-tail-loop/src/main.ssrg",
       "start": 110,
-      "end": 125
+      "end": 125,
+      "function": "sumTo"
     },
     {
       "source": "project/self-tail-loop/src/main.ssrg",
       "start": 176,
-      "end": 190
+      "end": 190,
+      "function": "selfTailLoopWorks"
     }
   ],
   "runtimeRequirements": [

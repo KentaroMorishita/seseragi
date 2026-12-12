@@ -6,37 +6,44 @@
     {
       "source": "project/imported-user-ord-operator/src/main.ssrg",
       "start": 255,
-      "end": 320
+      "end": 320,
+      "function": "main"
     },
     {
       "source": "project/imported-user-ord-operator/src/main.ssrg",
       "start": 265,
-      "end": 320
+      "end": 320,
+      "function": "main"
     },
     {
       "source": "project/imported-user-ord-operator/src/main.ssrg",
       "start": 323,
-      "end": 395
+      "end": 395,
+      "function": "main"
     },
     {
       "source": "project/imported-user-ord-operator/src/main.ssrg",
       "start": 333,
-      "end": 395
+      "end": 395,
+      "function": "main"
     },
     {
       "source": "project/imported-user-ord-operator/src/main.ssrg",
       "start": 339,
-      "end": 355
+      "end": 355,
+      "function": "main"
     },
     {
       "source": "project/imported-user-ord-operator/src/main.ssrg",
       "start": 357,
-      "end": 378
+      "end": 378,
+      "function": "main"
     },
     {
       "source": "project/imported-user-ord-operator/src/main.ssrg",
       "start": 380,
-      "end": 394
+      "end": 394,
+      "function": "main"
     }
   ],
   "closedDisplayDictionaries": [

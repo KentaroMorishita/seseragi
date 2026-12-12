@@ -6,12 +6,14 @@
     {
       "source": "project/imported-generic-effect/src/domain.ssrg",
       "start": 93,
-      "end": 113
+      "end": 113,
+      "function": "announce"
     },
     {
       "source": "project/imported-generic-effect/src/domain.ssrg",
       "start": 102,
-      "end": 112
+      "end": 112,
+      "function": "announce"
     }
   ],
   "runtimeRequirements": [

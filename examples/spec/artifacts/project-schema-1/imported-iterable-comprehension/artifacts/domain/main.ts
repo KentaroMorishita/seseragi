@@ -4,12 +4,12 @@ import { unfold as _ssrg_iterator_unfold, type Iterator as Iterator } from "@ses
 import { reduce as _ssrg_range_reduce, inclusive as _ssrg_range_inclusive } from "@seseragi/runtime/range"
 import { Just as _ssrg_maybe_Just, Nothing as _ssrg_maybe_Nothing } from "@seseragi/runtime/sum"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
-const $ssrg$source132 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 6, column: 5, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 132, end: 159 };
-const $ssrg$source147 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 6, column: 20, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 147, end: 158 };
-const $ssrg$source310 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 13, column: 26, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 310, end: 334 };
-const $ssrg$source318 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 13, column: 34, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 318, end: 331 };
-const $ssrg$source508 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 21, column: 26, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 508, end: 539 };
-const $ssrg$source529 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 21, column: 47, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 529, end: 538 };
+const $ssrg$source132 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 6, column: 5, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 132, end: 159, function: "advance" };
+const $ssrg$source147 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 6, column: 20, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 147, end: 158, function: "advance" };
+const $ssrg$source310 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 13, column: 26, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 310, end: 334, function: "iterate" };
+const $ssrg$source318 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 13, column: 34, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 318, end: 331, function: "iterate" };
+const $ssrg$source508 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 21, column: 26, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 508, end: 539, function: "reduce" };
+const $ssrg$source529 = { file: "project/imported-iterable-comprehension/src/domain.ssrg", line: 21, column: 47, uri: "seseragi://fixture/imported-iterable-comprehension::domain", start: 529, end: 538, function: "reduce" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Countdown =

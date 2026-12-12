@@ -8,6 +8,15 @@
   - The call takes the type constructor from its argument: `Maybe`, a list, or `Either<Int>`.
   - The same holds when the function uses `flatMap` instead of `map`, as in `choose (\n -> Just (n + 1)) True (Just 1)`.
 
+## [0.62.182] - 2026-12-12
+
+### Fixed
+
+- The runtime diagnostic JSON (`seseragi run --diagnostic-format json`) now names the function a failure happened in (#1666). The `function` of a Seseragi frame was always `<expression>`; after `fn boom n: Int -> Int = 1 / n`, a division by zero now reports `boom`.
+  - The name is the one the source gives to the innermost function: a local function, a lambda bound by `let`, a method, an operator such as `+`, or a top-level `let`. A lambda without a name reports the function around it.
+  - The frames of a foreign Task use the same names. A method or a function named after a JavaScript reserved word no longer shows the generated name, such as `__ssrg$source$default`.
+  - `function` is `null` when the source has no name for the frame, as the specification says. Placeholders such as `<module>` and `<foreign>` are no longer used.
+
 ## [0.62.181] - 2026-12-12
 
 ### Fixed

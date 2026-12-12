@@ -3,20 +3,20 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { format as _ssrg_int_format, parse as _ssrg_int_parse, checkedAdd as _ssrg_int_checkedAdd, maxValue as _ssrg_int_maxValue, saturatingSubtract as _ssrg_int_saturatingSubtract, minValue as _ssrg_int_minValue, formatRadix as _ssrg_int_formatRadix, type IntParseError as IntParseError } from "@seseragi/runtime/int"
 import { format as _ssrg_float_format, fromInt as _ssrg_float_fromInt, toInt as _ssrg_float_toInt, totalCompare as _ssrg_float_totalCompare, type FloatConversionError as FloatConversionError } from "@seseragi/runtime/float"
 import { HalfEven as _ssrg_number_HalfEven, type RoundingMode as RoundingMode } from "@seseragi/runtime/number"
-const $ssrg$source238 = { file: "main.ssrg", line: 8, column: 21, uri: "seseragi://artifact/numeric-safe-api", start: 238, end: 256 };
-const $ssrg$source368 = { file: "main.ssrg", line: 14, column: 21, uri: "seseragi://artifact/numeric-safe-api", start: 368, end: 387 };
-const $ssrg$source687 = { file: "main.ssrg", line: 26, column: 22, uri: "seseragi://artifact/numeric-safe-api", start: 687, end: 706 };
-const $ssrg$source942 = { file: "main.ssrg", line: 38, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 942, end: 986 };
-const $ssrg$source956 = { file: "main.ssrg", line: 38, column: 17, uri: "seseragi://artifact/numeric-safe-api", start: 956, end: 985 };
-const $ssrg$source990 = { file: "main.ssrg", line: 39, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 990, end: 1040 };
-const $ssrg$source1003 = { file: "main.ssrg", line: 39, column: 16, uri: "seseragi://artifact/numeric-safe-api", start: 1003, end: 1039 };
-const $ssrg$source1022 = { file: "main.ssrg", line: 39, column: 35, uri: "seseragi://artifact/numeric-safe-api", start: 1022, end: 1038 };
-const $ssrg$source1044 = { file: "main.ssrg", line: 40, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1044, end: 1088 };
-const $ssrg$source1071 = { file: "main.ssrg", line: 40, column: 30, uri: "seseragi://artifact/numeric-safe-api", start: 1071, end: 1087 };
-const $ssrg$source1092 = { file: "main.ssrg", line: 41, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1092, end: 1115 };
-const $ssrg$source1138 = { file: "main.ssrg", line: 42, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1138, end: 1155 };
-const $ssrg$source1176 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1176, end: 1209 };
-const $ssrg$source1232 = { file: "main.ssrg", line: 44, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1232, end: 1262 };
+const $ssrg$source238 = { file: "main.ssrg", line: 8, column: 21, uri: "seseragi://artifact/numeric-safe-api", start: 238, end: 256, function: "renderParsed" };
+const $ssrg$source368 = { file: "main.ssrg", line: 14, column: 21, uri: "seseragi://artifact/numeric-safe-api", start: 368, end: 387, function: "renderMaybe" };
+const $ssrg$source687 = { file: "main.ssrg", line: 26, column: 22, uri: "seseragi://artifact/numeric-safe-api", start: 687, end: 706, function: "renderConverted" };
+const $ssrg$source942 = { file: "main.ssrg", line: 38, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 942, end: 986, function: "numericSafeApi" };
+const $ssrg$source956 = { file: "main.ssrg", line: 38, column: 17, uri: "seseragi://artifact/numeric-safe-api", start: 956, end: 985, function: "numericSafeApi" };
+const $ssrg$source990 = { file: "main.ssrg", line: 39, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 990, end: 1040, function: "numericSafeApi" };
+const $ssrg$source1003 = { file: "main.ssrg", line: 39, column: 16, uri: "seseragi://artifact/numeric-safe-api", start: 1003, end: 1039, function: "numericSafeApi" };
+const $ssrg$source1022 = { file: "main.ssrg", line: 39, column: 35, uri: "seseragi://artifact/numeric-safe-api", start: 1022, end: 1038, function: "numericSafeApi" };
+const $ssrg$source1044 = { file: "main.ssrg", line: 40, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1044, end: 1088, function: "numericSafeApi" };
+const $ssrg$source1071 = { file: "main.ssrg", line: 40, column: 30, uri: "seseragi://artifact/numeric-safe-api", start: 1071, end: 1087, function: "numericSafeApi" };
+const $ssrg$source1092 = { file: "main.ssrg", line: 41, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1092, end: 1115, function: "numericSafeApi" };
+const $ssrg$source1138 = { file: "main.ssrg", line: 42, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1138, end: 1155, function: "numericSafeApi" };
+const $ssrg$source1176 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1176, end: 1209, function: "numericSafeApi" };
+const $ssrg$source1232 = { file: "main.ssrg", line: 44, column: 3, uri: "seseragi://artifact/numeric-safe-api", start: 1232, end: 1262, function: "numericSafeApi" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const renderParsed = (value: { readonly tag: "Left"; readonly value: IntParseError } | { readonly tag: "Right"; readonly value: number }) => (($ssrg_match: { readonly tag: "Left"; readonly value: IntParseError } | { readonly tag: "Right"; readonly value: number }): string => $ssrg_match.tag === "Left" ? "parse error" : $ssrg_match.tag === "Right" ? ((parsed: number): string => $ssrg$atSource($ssrg$source238, () => _ssrg_int_format(parsed), false))($ssrg_match.value) : ((): never => { throw new globalThis.Error("non-exhaustive Seseragi match"); })())(value)

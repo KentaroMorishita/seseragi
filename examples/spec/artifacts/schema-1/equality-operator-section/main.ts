@@ -2,17 +2,17 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { intEq as _ssrg_int_eq_dictionary } from "@seseragi/runtime/equality"
-const $ssrg$source426 = { file: "main.ssrg", line: 20, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 426, end: 444 };
-const $ssrg$source545 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 545, end: 563 };
-const $ssrg$source654 = { file: "main.ssrg", line: 34, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 654, end: 672 };
-const $ssrg$source736 = { file: "main.ssrg", line: 38, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 736, end: 765 };
-const $ssrg$source1035 = { file: "main.ssrg", line: 49, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 1035, end: 1237 };
-const $ssrg$source1045 = { file: "main.ssrg", line: 49, column: 13, uri: "seseragi://artifact/equality-operator-section", start: 1045, end: 1237 };
-const $ssrg$source1058 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1058, end: 1090 };
-const $ssrg$source1096 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1096, end: 1130 };
-const $ssrg$source1136 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1136, end: 1165 };
-const $ssrg$source1171 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1171, end: 1200 };
-const $ssrg$source1206 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1206, end: 1233 };
+const $ssrg$source426 = { file: "main.ssrg", line: 20, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 426, end: 444, function: "applyComparison" };
+const $ssrg$source545 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 545, end: 563, function: "applyIntComparison" };
+const $ssrg$source654 = { file: "main.ssrg", line: 34, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 654, end: 672, function: "applyEquality" };
+const $ssrg$source736 = { file: "main.ssrg", line: 38, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 736, end: 765, function: "genericSame" };
+const $ssrg$source1035 = { file: "main.ssrg", line: 49, column: 3, uri: "seseragi://artifact/equality-operator-section", start: 1035, end: 1237, function: "main" };
+const $ssrg$source1045 = { file: "main.ssrg", line: 49, column: 13, uri: "seseragi://artifact/equality-operator-section", start: 1045, end: 1237, function: "main" };
+const $ssrg$source1058 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1058, end: 1090, function: "main" };
+const $ssrg$source1096 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1096, end: 1130, function: "main" };
+const $ssrg$source1136 = { file: "main.ssrg", line: 52, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1136, end: 1165, function: "main" };
+const $ssrg$source1171 = { file: "main.ssrg", line: 53, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1171, end: 1200, function: "main" };
+const $ssrg$source1206 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/equality-operator-section", start: 1206, end: 1233, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Status =

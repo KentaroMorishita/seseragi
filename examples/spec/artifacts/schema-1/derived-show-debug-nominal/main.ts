@@ -5,22 +5,22 @@ import { inclusive as _ssrg_range_inclusive } from "@seseragi/runtime/range"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source488 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/derived-show-debug-nominal", start: 488, end: 515 };
-const $ssrg$source496 = { file: "main.ssrg", line: 24, column: 11, uri: "seseragi://artifact/derived-show-debug-nominal", start: 496, end: 504 };
-const $ssrg$source506 = { file: "main.ssrg", line: 24, column: 21, uri: "seseragi://artifact/derived-show-debug-nominal", start: 506, end: 514 };
-const $ssrg$source655 = { file: "main.ssrg", line: 32, column: 12, uri: "seseragi://artifact/derived-show-debug-nominal", start: 655, end: 660 };
-const $ssrg$source767 = { file: "main.ssrg", line: 39, column: 12, uri: "seseragi://artifact/derived-show-debug-nominal", start: 767, end: 774 };
-const $ssrg$source830 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 830, end: 851 };
-const $ssrg$source839 = { file: "main.ssrg", line: 45, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 839, end: 850 };
-const $ssrg$source856 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 856, end: 880 };
-const $ssrg$source865 = { file: "main.ssrg", line: 46, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 865, end: 879 };
-const $ssrg$source885 = { file: "main.ssrg", line: 47, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 885, end: 906 };
-const $ssrg$source894 = { file: "main.ssrg", line: 47, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 894, end: 905 };
-const $ssrg$source911 = { file: "main.ssrg", line: 48, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 911, end: 937 };
-const $ssrg$source920 = { file: "main.ssrg", line: 48, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 920, end: 936 };
-const $ssrg$source926 = { file: "main.ssrg", line: 48, column: 20, uri: "seseragi://artifact/derived-show-debug-nominal", start: 926, end: 935 };
-const $ssrg$source942 = { file: "main.ssrg", line: 49, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 942, end: 962 };
-const $ssrg$source951 = { file: "main.ssrg", line: 49, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 951, end: 961 };
+const $ssrg$source488 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/derived-show-debug-nominal", start: 488, end: 515, function: "packet" };
+const $ssrg$source496 = { file: "main.ssrg", line: 24, column: 11, uri: "seseragi://artifact/derived-show-debug-nominal", start: 496, end: 504, function: "packet" };
+const $ssrg$source506 = { file: "main.ssrg", line: 24, column: 21, uri: "seseragi://artifact/derived-show-debug-nominal", start: 506, end: 514, function: "packet" };
+const $ssrg$source655 = { file: "main.ssrg", line: 32, column: 12, uri: "seseragi://artifact/derived-show-debug-nominal", start: 655, end: 660, function: "envelope" };
+const $ssrg$source767 = { file: "main.ssrg", line: 39, column: 12, uri: "seseragi://artifact/derived-show-debug-nominal", start: 767, end: 774, function: "stats" };
+const $ssrg$source830 = { file: "main.ssrg", line: 45, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 830, end: 851, function: "main" };
+const $ssrg$source839 = { file: "main.ssrg", line: 45, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 839, end: 850, function: "main" };
+const $ssrg$source856 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 856, end: 880, function: "main" };
+const $ssrg$source865 = { file: "main.ssrg", line: 46, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 865, end: 879, function: "main" };
+const $ssrg$source885 = { file: "main.ssrg", line: 47, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 885, end: 906, function: "main" };
+const $ssrg$source894 = { file: "main.ssrg", line: 47, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 894, end: 905, function: "main" };
+const $ssrg$source911 = { file: "main.ssrg", line: 48, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 911, end: 937, function: "main" };
+const $ssrg$source920 = { file: "main.ssrg", line: 48, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 920, end: 936, function: "main" };
+const $ssrg$source926 = { file: "main.ssrg", line: 48, column: 20, uri: "seseragi://artifact/derived-show-debug-nominal", start: 926, end: 935, function: "main" };
+const $ssrg$source942 = { file: "main.ssrg", line: 49, column: 5, uri: "seseragi://artifact/derived-show-debug-nominal", start: 942, end: 962, function: "main" };
+const $ssrg$source951 = { file: "main.ssrg", line: 49, column: 14, uri: "seseragi://artifact/derived-show-debug-nominal", start: 951, end: 961, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

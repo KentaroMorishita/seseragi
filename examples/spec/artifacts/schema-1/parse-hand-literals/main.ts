@@ -1,9 +1,9 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source186 = { file: "main.ssrg", line: 12, column: 15, uri: "seseragi://artifact/parse-hand-literals", start: 186, end: 197 };
-const $ssrg$source213 = { file: "main.ssrg", line: 13, column: 16, uri: "seseragi://artifact/parse-hand-literals", start: 213, end: 225 };
-const $ssrg$source244 = { file: "main.ssrg", line: 14, column: 19, uri: "seseragi://artifact/parse-hand-literals", start: 244, end: 259 };
-const $ssrg$source273 = { file: "main.ssrg", line: 15, column: 14, uri: "seseragi://artifact/parse-hand-literals", start: 273, end: 290 };
+const $ssrg$source186 = { file: "main.ssrg", line: 12, column: 15, uri: "seseragi://artifact/parse-hand-literals", start: 186, end: 197, function: "parseHand" };
+const $ssrg$source213 = { file: "main.ssrg", line: 13, column: 16, uri: "seseragi://artifact/parse-hand-literals", start: 213, end: 225, function: "parseHand" };
+const $ssrg$source244 = { file: "main.ssrg", line: 14, column: 19, uri: "seseragi://artifact/parse-hand-literals", start: 244, end: 259, function: "parseHand" };
+const $ssrg$source273 = { file: "main.ssrg", line: 15, column: 14, uri: "seseragi://artifact/parse-hand-literals", start: 273, end: 290, function: "parseHand" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Hand =

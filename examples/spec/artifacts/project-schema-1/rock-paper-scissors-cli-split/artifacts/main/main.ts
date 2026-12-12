@@ -5,14 +5,14 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { boundedShow as _ssrg_show_boundedShow, consoleErrorShow as _ssrg_show_consoleErrorShow, type Show as _ssrg_show_Show } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println, type ConsoleError as ConsoleError } from "@seseragi/runtime/console"
-const $ssrg$source233 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 10, column: 14, uri: "seseragi://fixture/rps-cli-split::main", start: 233, end: 268 };
-const $ssrg$source256 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 10, column: 37, uri: "seseragi://fixture/rps-cli-split::main", start: 256, end: 267 };
-const $ssrg$source283 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 11, column: 15, uri: "seseragi://fixture/rps-cli-split::main", start: 283, end: 318 };
-const $ssrg$source306 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 11, column: 38, uri: "seseragi://fixture/rps-cli-split::main", start: 306, end: 317 };
-const $ssrg$source337 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 12, column: 19, uri: "seseragi://fixture/rps-cli-split::main", start: 337, end: 356 };
-const $ssrg$source361 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 13, column: 5, uri: "seseragi://fixture/rps-cli-split::main", start: 361, end: 418 };
-const $ssrg$source386 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 13, column: 30, uri: "seseragi://fixture/rps-cli-split::main", start: 386, end: 417 };
-const $ssrg$source395 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 13, column: 39, uri: "seseragi://fixture/rps-cli-split::main", start: 395, end: 416 };
+const $ssrg$source233 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 10, column: 14, uri: "seseragi://fixture/rps-cli-split::main", start: 233, end: 268, function: "main" };
+const $ssrg$source256 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 10, column: 37, uri: "seseragi://fixture/rps-cli-split::main", start: 256, end: 267, function: "main" };
+const $ssrg$source283 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 11, column: 15, uri: "seseragi://fixture/rps-cli-split::main", start: 283, end: 318, function: "main" };
+const $ssrg$source306 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 11, column: 38, uri: "seseragi://fixture/rps-cli-split::main", start: 306, end: 317, function: "main" };
+const $ssrg$source337 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 12, column: 19, uri: "seseragi://fixture/rps-cli-split::main", start: 337, end: 356, function: "main" };
+const $ssrg$source361 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 13, column: 5, uri: "seseragi://fixture/rps-cli-split::main", start: 361, end: 418, function: "main" };
+const $ssrg$source386 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 13, column: 30, uri: "seseragi://fixture/rps-cli-split::main", start: 386, end: 417, function: "main" };
+const $ssrg$source395 = { file: "project/rock-paper-scissors-cli-split/src/main.ssrg", line: 13, column: 39, uri: "seseragi://fixture/rps-cli-split::main", start: 395, end: 416, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type AppError =

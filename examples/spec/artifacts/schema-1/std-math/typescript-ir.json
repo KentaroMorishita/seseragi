@@ -6,17 +6,20 @@
     {
       "source": "main.ssrg",
       "start": 453,
-      "end": 462
+      "end": 462,
+      "function": "partial"
     },
     {
       "source": "main.ssrg",
       "start": 487,
-      "end": 505
+      "end": 505,
+      "function": "length"
     },
     {
       "source": "main.ssrg",
       "start": 530,
-      "end": 541
+      "end": 541,
+      "function": "result"
     }
   ],
   "runtimeRequirements": [

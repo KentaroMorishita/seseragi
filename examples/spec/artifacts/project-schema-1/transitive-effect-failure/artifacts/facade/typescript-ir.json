@@ -6,7 +6,8 @@
     {
       "source": "project/transitive-effect-failure/src/facade.ssrg",
       "start": 85,
-      "end": 97
+      "end": 97,
+      "function": "rejectViaFacade"
     }
   ],
   "runtimeRequirements": [

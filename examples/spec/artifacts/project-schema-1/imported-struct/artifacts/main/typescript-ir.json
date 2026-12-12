@@ -6,12 +6,14 @@
     {
       "source": "project/imported-struct/src/main.ssrg",
       "start": 185,
-      "end": 211
+      "end": 211,
+      "function": "render"
     },
     {
       "source": "project/imported-struct/src/main.ssrg",
       "start": 240,
-      "end": 286
+      "end": 286,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

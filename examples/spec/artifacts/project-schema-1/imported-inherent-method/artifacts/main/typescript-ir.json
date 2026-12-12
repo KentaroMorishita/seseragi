@@ -6,32 +6,38 @@
     {
       "source": "project/imported-inherent-method/src/main.ssrg",
       "start": 66,
-      "end": 110
+      "end": 110,
+      "function": "evaluate"
     },
     {
       "source": "project/imported-inherent-method/src/main.ssrg",
       "start": 67,
-      "end": 105
+      "end": 105,
+      "function": "evaluate"
     },
     {
       "source": "project/imported-inherent-method/src/main.ssrg",
       "start": 68,
-      "end": 77
+      "end": 77,
+      "function": "evaluate"
     },
     {
       "source": "project/imported-inherent-method/src/main.ssrg",
       "start": 93,
-      "end": 104
+      "end": 104,
+      "function": "evaluate"
     },
     {
       "source": "project/imported-inherent-method/src/main.ssrg",
       "start": 175,
-      "end": 227
+      "end": 227,
+      "function": "main"
     },
     {
       "source": "project/imported-inherent-method/src/main.ssrg",
       "start": 214,
-      "end": 225
+      "end": 225,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

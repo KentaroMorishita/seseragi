@@ -6,47 +6,56 @@
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 195,
-      "end": 224
+      "end": 224,
+      "function": "canonicalize"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 290,
-      "end": 311
+      "end": 311,
+      "function": "takeScalars"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 390,
-      "end": 409
+      "end": 409,
+      "function": "takeGraphemes"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 454,
-      "end": 472
+      "end": 472,
+      "function": "normalize"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 549,
-      "end": 566
+      "end": 566,
+      "function": "scalarSlice"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 654,
-      "end": 673
+      "end": 673,
+      "function": "graphemeSlice"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 719,
-      "end": 743
+      "end": 743,
+      "function": "character"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 778,
-      "end": 798
+      "end": 798,
+      "function": "point"
     },
     {
       "source": "project/imported-unicode/src/operations.ssrg",
       "start": 858,
-      "end": 869
+      "end": 869,
+      "function": "inspectError"
     }
   ],
   "runtimeRequirements": [

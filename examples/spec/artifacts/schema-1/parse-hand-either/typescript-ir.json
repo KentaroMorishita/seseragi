@@ -6,27 +6,32 @@
     {
       "source": "main.ssrg",
       "start": 194,
-      "end": 204
+      "end": 204,
+      "function": "parseHand"
     },
     {
       "source": "main.ssrg",
       "start": 220,
-      "end": 231
+      "end": 231,
+      "function": "parseHand"
     },
     {
       "source": "main.ssrg",
       "start": 250,
-      "end": 264
+      "end": 264,
+      "function": "parseHand"
     },
     {
       "source": "main.ssrg",
       "start": 278,
-      "end": 302
+      "end": 302,
+      "function": "parseHand"
     },
     {
       "source": "main.ssrg",
       "start": 284,
-      "end": 301
+      "end": 301,
+      "function": "parseHand"
     }
   ],
   "runtimeRequirements": [

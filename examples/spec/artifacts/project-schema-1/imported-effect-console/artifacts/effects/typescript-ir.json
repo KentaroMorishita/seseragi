@@ -6,7 +6,8 @@
     {
       "source": "project/imported-effect-console/src/effects.ssrg",
       "start": 83,
-      "end": 98
+      "end": 98,
+      "function": "announce"
     }
   ],
   "runtimeRequirements": [
