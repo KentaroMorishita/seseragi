@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.185] - 2026-12-13
+
+### Fixed
+
+- A name whose type nothing fixes, such as `y` after `y <- Nothing`, can now be used in a calculation, a `match` and a destructuring `let` on native too (#1732). `y + 1 > 2`, `match y { 1 -> p, _ -> q }` and `let (p, q) = (1, y)` used to stop with `SES-RUST-0001`.
+  - An operand whose type is open takes it from the other operand or from the expected type. An `instance Add<Meters, Int, Meters>` of your own no longer decides that the `y` of `y + 1` is `Meters`.
+  - Showing such a name in a template, as in `` `${y}` ``, is now `SES-T0201`, the same as `show y`. It used to stop with `SES-I0001` or `SES-RUST-0001`.
+- Conditions that nest comparisons no longer double the checking time with each level.
+
 ## [0.62.184] - 2026-12-13
 
 ### Fixed

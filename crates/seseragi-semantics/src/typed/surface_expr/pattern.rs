@@ -13,6 +13,7 @@ use super::{PureExpressionContext, SurfaceExpressionAnalysis};
 mod literal;
 mod record;
 mod struct_pattern;
+mod unfixed;
 
 pub(super) use literal::LiteralPattern;
 use literal::{type_boolean_pattern, type_integer_pattern, type_string_pattern};
@@ -111,14 +112,7 @@ pub(crate) fn type_pattern_binding(
     // stage before a same-spelled quantified parameter is introduced.
     let input = expected.unwrap_or_else(|| expression_context.hydrate_semantic_value(actual));
     let surface_pattern = pattern;
-    let mut pattern = type_pattern(pattern, &input, &expression_context);
-    // `let z = y` after `y <- Nothing`: targets still bind `z`.
-    if input.type_ref == TypedType::Hole {
-        if let Some(typed) = super::monad_do::unfixed_pattern(surface_pattern, &expression_context)
-        {
-            pattern.typed = typed;
-        }
-    }
+    let pattern = type_pattern(pattern, &input, &expression_context);
     let inferred = inferred.filter(|_| expression.pure_call_issue.is_none());
     let mut component_callables = Vec::new();
     let mut component_type_parameters = Vec::new();
@@ -196,7 +190,11 @@ pub(crate) fn type_pattern(
     context: &PureExpressionContext<'_>,
 ) -> PatternAnalysis {
     if expected.key == SemanticTypeKey::Invalid {
-        return suppressed_invalid(pattern_span(pattern));
+        let mut analysis = suppressed_invalid(pattern_span(pattern));
+        if expected.type_ref == TypedType::Hole {
+            analysis.typed = unfixed::typed_pattern(pattern, context);
+        }
+        return analysis;
     }
     match pattern {
         SurfacePattern::Integer { raw, span } => type_integer_pattern(raw, *span, expected),
