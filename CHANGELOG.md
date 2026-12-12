@@ -9,6 +9,17 @@
   - The frames of a foreign Task use the same names. A method or a function named after a JavaScript reserved word no longer shows the generated name, such as `__ssrg$source$default`.
   - `function` is `null` when the source has no name for the frame, as the specification says. Placeholders such as `<module>` and `<foreign>` are no longer used.
 
+## [0.62.181] - 2026-12-12
+
+### Fixed
+
+- One mistake in an `effect fn`, a `do` block, a trait method or an `impl` operator is now reported once, where it has to be fixed, on TS and native (#1730).
+  - `x <- nope` with an undefined `nope` reports `SES-N0001`. It used to report only `This position requires an Effect value`. The same holds for `nope` as a `do` statement or as the body of an `effect fn`.
+  - An error in the body of an `effect fn` no longer adds an error where its result is bound, or one about a success, failure or environment type that the source never wrote, such as `body succeeds with A`.
+  - A `_` or a type with the wrong number of arguments in a trait method or an `operator` is reported once, without a signature, instance head or missing instance error beside it.
+  - `x <- 1`, a body that does not have the declared type, and a method that differs from its trait elsewhere are still reported.
+- An `operator` in an `impl` whose header does not parse is now a syntax error (`SES-P0001`). It used to be dropped without a message. `operator + self: Box -> other: Box -> Box` points at `self: Box`: the impl target gives `self` its type, so write `self` alone.
+
 ## [0.62.180] - 2026-12-12
 
 ### Fixed

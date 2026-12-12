@@ -155,3 +155,50 @@ fn distinguishes_record_type_headers_from_declaration_bodies() {
         );
     }
 }
+
+#[test]
+fn rejects_an_impl_operator_whose_header_does_not_parse() {
+    for (member, key, highlighted) in [
+        (
+            "operator + self: Box -> other: Box -> Box = self",
+            "parser.operator-self-annotation",
+            "self: Box",
+        ),
+        (
+            "pub operator == self: Box -> other: Box -> Bool = True",
+            "parser.operator-self-annotation",
+            "self: Box",
+        ),
+        (
+            "operator + left: Box -> other: Box -> Box = left",
+            "parser.operator-signature-required",
+            "operator + left: Box -> other: Box -> Box",
+        ),
+        (
+            "operator + self -> other: Box = self",
+            "parser.operator-signature-required",
+            "operator + self -> other: Box",
+        ),
+        (
+            "operator + self -> other: Box -> Box",
+            "parser.operator-signature-required",
+            "operator + self -> other: Box -> Box",
+        ),
+    ] {
+        assert_error(
+            &format!("struct Box {{ value: Int }}\nimpl Box {{\n  {member}\n}}\n"),
+            key,
+            highlighted,
+        );
+    }
+}
+
+#[test]
+fn accepts_an_annotated_self_in_an_impl_method() {
+    let artifact = parse_diagnostics(
+        "main.ssrg",
+        "struct Box { value: Int }\nimpl Box {\n  fn unwrap self: Box -> Int = self.value\n  \
+         operator + self -> other: Box -> Box = other\n}\n",
+    );
+    assert!(artifact.diagnostics.is_empty(), "{artifact:?}");
+}

@@ -272,6 +272,110 @@ pub(super) struct ImportedMethodContext<'a> {
     pub(super) trait_canonical: &'a str,
 }
 
+/// How a method is compared with its trait contract.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Comparison {
+    /// Both signatures are written correctly, so they must be the same.
+    Exact,
+    /// A type in one of them is already reported and is a hole here, so only
+    /// the types around the holes are compared.
+    AroundHoles,
+}
+
+impl Comparison {
+    fn matches(self, expected: Option<ContractMethod>, actual: Option<ContractMethod>) -> bool {
+        match (self, expected, actual) {
+            (Self::Exact, Some(expected), Some(actual)) => expected == actual,
+            (Self::AroundHoles, Some(expected), Some(actual)) => {
+                agree_around_holes(&expected.type_ref, &actual.type_ref)
+                    && expected.constraints.len() == actual.constraints.len()
+                    && expected.constraints.iter().all(|expected| {
+                        actual.constraints.iter().any(|actual| {
+                            expected.trait_identity == actual.trait_identity
+                                && all_agree_around_holes(&expected.arguments, &actual.arguments)
+                        })
+                    })
+            }
+            // An unproved alias contract is not permission to skip signature
+            // checking, unless the reported type is what left it unproved.
+            (comparison, _, _) => comparison == Self::AroundHoles,
+        }
+    }
+}
+
+fn all_agree_around_holes(expected: &[ContractType], actual: &[ContractType]) -> bool {
+    expected.len() == actual.len()
+        && expected
+            .iter()
+            .zip(actual)
+            .all(|(expected, actual)| agree_around_holes(expected, actual))
+}
+
+fn agree_around_holes(expected: &ContractType, actual: &ContractType) -> bool {
+    match (expected, actual) {
+        (ContractType::Hole, _) | (_, ContractType::Hole) => true,
+        (
+            ContractType::TypeFunction {
+                parameter_kinds: expected_kinds,
+                body: expected,
+            },
+            ContractType::TypeFunction {
+                parameter_kinds: actual_kinds,
+                body: actual,
+            },
+        ) => expected_kinds == actual_kinds && agree_around_holes(expected, actual),
+        (
+            ContractType::Apply {
+                constructor: expected_constructor,
+                arguments: expected,
+            },
+            ContractType::Apply {
+                constructor: actual_constructor,
+                arguments: actual,
+            },
+        ) => {
+            agree_around_holes(expected_constructor, actual_constructor)
+                && all_agree_around_holes(expected, actual)
+        }
+        (
+            ContractType::Function {
+                parameter: expected_parameter,
+                result: expected_result,
+            },
+            ContractType::Function {
+                parameter: actual_parameter,
+                result: actual_result,
+            },
+        ) => {
+            agree_around_holes(expected_parameter, actual_parameter)
+                && agree_around_holes(expected_result, actual_result)
+        }
+        (
+            ContractType::Record {
+                closed: expected_closed,
+                fields: expected,
+            },
+            ContractType::Record {
+                closed: actual_closed,
+                fields: actual,
+            },
+        ) => {
+            expected_closed == actual_closed
+                && expected.len() == actual.len()
+                && expected.iter().zip(actual).all(|(expected, actual)| {
+                    expected.0 == actual.0
+                        && expected.1 == actual.1
+                        && agree_around_holes(&expected.2, &actual.2)
+                })
+        }
+        (ContractType::Tuple(expected), ContractType::Tuple(actual))
+        | (ContractType::RequirementMerge(expected), ContractType::RequirementMerge(actual)) => {
+            all_agree_around_holes(expected, actual)
+        }
+        _ => expected == actual,
+    }
+}
+
 pub(super) fn method_contract_matches(
     resolved: &ResolvedModule,
     trait_span: seseragi_syntax::ByteSpan,
@@ -279,6 +383,7 @@ pub(super) fn method_contract_matches(
     instance_arguments: &[TypeRef],
     expected: &SurfaceMethod,
     actual: &SurfaceMethod,
+    comparison: Comparison,
 ) -> Option<bool> {
     if trait_parameters.len() != instance_arguments.len()
         || expected.type_parameters.len() != actual.type_parameters.len()
@@ -309,16 +414,10 @@ pub(super) fn method_contract_matches(
         .collect::<Vec<_>>();
     let expected = contract_method(resolved, expected, &expected_binders, &substitutions)?;
     let actual = contract_method(resolved, actual, &actual_binders, &BTreeMap::new())?;
-    // An unproved alias contract is not permission to skip signature checking.
-    Some(
-        match (
-            aliases::normalize(resolved, expected, &expected_arities),
-            aliases::normalize(resolved, actual, &actual_arities),
-        ) {
-            (Some(expected), Some(actual)) => expected == actual,
-            _ => false,
-        },
-    )
+    Some(comparison.matches(
+        aliases::normalize(resolved, expected, &expected_arities),
+        aliases::normalize(resolved, actual, &actual_arities),
+    ))
 }
 
 pub(super) fn imported_method_contract_matches(
@@ -327,6 +426,7 @@ pub(super) fn imported_method_contract_matches(
     expected: &InterfaceMethod,
     actual: &SurfaceMethod,
     context: ImportedMethodContext<'_>,
+    comparison: Comparison,
 ) -> Option<bool> {
     if context.trait_parameters.len() != instance_arguments.len()
         || expected.scheme.type_parameters.len() != actual.type_parameters.len()
@@ -366,16 +466,10 @@ pub(super) fn imported_method_contract_matches(
         context.trait_canonical,
     )?;
     let actual = contract_method(resolved, actual, &actual_binders, &BTreeMap::new())?;
-    // An unproved alias contract is not permission to skip signature checking.
-    Some(
-        match (
-            aliases::normalize(resolved, expected, &expected_arities),
-            aliases::normalize(resolved, actual, &actual_arities),
-        ) {
-            (Some(expected), Some(actual)) => expected == actual,
-            _ => false,
-        },
-    )
+    Some(comparison.matches(
+        aliases::normalize(resolved, expected, &expected_arities),
+        aliases::normalize(resolved, actual, &actual_arities),
+    ))
 }
 
 fn contract_method(

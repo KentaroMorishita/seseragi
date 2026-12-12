@@ -20,7 +20,8 @@ pub(super) struct UndeterminedErrors {
     type_parameters: Vec<(String, ByteSpan)>,
     /// The type names that name resolution reports, some of them qualified.
     unresolved: BTreeSet<String>,
-    errors: RefCell<BTreeSet<(usize, usize, String)>>,
+    /// Each error with the parts of the source that its types come from.
+    errors: RefCell<BTreeMap<(usize, usize, String), Vec<ByteSpan>>>,
 }
 
 impl UndeterminedErrors {
@@ -72,9 +73,21 @@ impl UndeterminedErrors {
     }
 
     pub(super) fn note(&self, primary: ByteSpan, message_key: &str) {
+        self.note_from(primary, message_key, vec![primary]);
+    }
+
+    /// Notes an error at `primary` whose types come from `origins`.
+    pub(super) fn note_from(&self, primary: ByteSpan, message_key: &str, origins: Vec<ByteSpan>) {
         self.errors
             .borrow_mut()
-            .insert((primary.start, primary.end, message_key.to_owned()));
+            .entry((primary.start, primary.end, message_key.to_owned()))
+            .or_default()
+            .extend(origins);
+    }
+
+    /// Whether `diagnostic` was noted, so it may follow from another error.
+    pub(super) fn is_noted(&self, diagnostic: &Diagnostic) -> bool {
+        self.errors.borrow().contains_key(&key(diagnostic))
     }
 
     /// Whether inference left `type_ref`, met at `at`, open: it is a hole, a
@@ -107,6 +120,36 @@ impl UndeterminedErrors {
     ) -> bool {
         (self.contains(expected, at) || self.contains(actual, at))
             && self.agree_elsewhere(expected, actual, at)
+    }
+
+    /// Whether the environment `declared` lacks nothing of `actual` apart from
+    /// the types that inference left open.
+    pub(super) fn only_lacks_there(
+        &self,
+        declared: &TypedType,
+        actual: &TypedType,
+        at: ByteSpan,
+    ) -> bool {
+        let (
+            TypedType::Record {
+                fields: declared_fields,
+                ..
+            },
+            TypedType::Record {
+                fields: actual_fields,
+                ..
+            },
+        ) = (declared, actual)
+        else {
+            return self.is(actual, at);
+        };
+        (self.contains(declared, at) || self.contains(actual, at))
+            && actual_fields.iter().all(|actual| {
+                declared_fields.iter().any(|declared| {
+                    declared.name == actual.name
+                        && self.agree_elsewhere(&declared.type_ref, &actual.type_ref, at)
+                })
+            })
     }
 
     fn agree_elsewhere(&self, expected: &TypedType, actual: &TypedType, at: ByteSpan) -> bool {
@@ -142,20 +185,14 @@ impl UndeterminedErrors {
         diagnostics: &mut Vec<Diagnostic>,
     ) {
         let errors = self.errors.borrow();
-        let is_noted = |diagnostic: &Diagnostic| {
-            errors.contains(&(
-                diagnostic.primary.start,
-                diagnostic.primary.end,
-                diagnostic.message_key.clone(),
-            ))
-        };
-        if !diagnostics.iter().any(is_noted) {
+        if !diagnostics.iter().any(|error| self.is_noted(error)) {
             return;
         }
         let causes = diagnostics
             .iter()
             .filter(|diagnostic| {
-                matches!(diagnostic.severity, DiagnosticSeverity::Error) && !is_noted(diagnostic)
+                matches!(diagnostic.severity, DiagnosticSeverity::Error)
+                    && !self.is_noted(diagnostic)
             })
             .map(|diagnostic| byte_span(diagnostic.primary))
             .collect::<Vec<_>>();
@@ -164,7 +201,9 @@ impl UndeterminedErrors {
         }
         let sources = TypeSources::new(resolved, causes);
         diagnostics.retain(|diagnostic| {
-            !is_noted(diagnostic) || !sources.reach_cause(byte_span(diagnostic.primary))
+            errors
+                .get(&key(diagnostic))
+                .is_none_or(|origins| !sources.reach_cause(origins))
         });
     }
 }
@@ -199,11 +238,15 @@ impl<'a> TypeSources<'a> {
                     _ => None,
                 })
                 .flatten()
-                .filter_map(|member| match member {
+                .map(|member| match member {
                     SurfaceImplMember::Method { method, .. } => {
-                        Some((method.name.as_str(), method.name_span))
+                        (method.name.as_str(), method.name_span)
                     }
-                    SurfaceImplMember::Operator { .. } => None,
+                    SurfaceImplMember::Operator {
+                        spelling,
+                        spelling_span,
+                        ..
+                    } => (spelling.as_str(), *spelling_span),
                 })
                 .collect(),
             causes,
@@ -219,10 +262,13 @@ impl<'a> TypeSources<'a> {
             .copied()
     }
 
-    /// Whether the types at `span` depend on a part that has a cause.
-    fn reach_cause(&self, span: ByteSpan) -> bool {
+    /// Whether the types at `origins` depend on a part that has a cause.
+    fn reach_cause(&self, origins: &[ByteSpan]) -> bool {
         let mut seen = BTreeSet::new();
-        let mut pending = self.part(span).into_iter().collect::<Vec<_>>();
+        let mut pending = origins
+            .iter()
+            .filter_map(|origin| self.part(*origin))
+            .collect::<Vec<_>>();
         while let Some(part) = pending.pop() {
             if !seen.insert((part.start, part.end)) {
                 continue;
@@ -238,7 +284,8 @@ impl<'a> TypeSources<'a> {
                     .filter_map(|reference| self.declared_at.get(&reference.target?))
                     .filter_map(|origin| self.part(*origin)),
             );
-            // Any method of that name may be the one, whichever type has it.
+            // Any method or operator of that name may be the one, whichever
+            // type has it.
             pending.extend(
                 self.parts
                     .member_names
@@ -293,6 +340,14 @@ fn have_same_constructor(left: &TypedType, right: &TypedType) -> bool {
 
 fn contains(outer: ByteSpan, inner: ByteSpan) -> bool {
     outer.start <= inner.start && inner.end <= outer.end
+}
+
+fn key(diagnostic: &Diagnostic) -> (usize, usize, String) {
+    (
+        diagnostic.primary.start,
+        diagnostic.primary.end,
+        diagnostic.message_key.clone(),
+    )
 }
 
 fn byte_span(range: ByteRange) -> ByteSpan {
