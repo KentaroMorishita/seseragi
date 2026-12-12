@@ -299,6 +299,24 @@ impl Backend<'_> {
                     .ok_or("Rust backend: missing concurrent argument type")?,
             );
         }
+        // A name bound in a do block from a value whose payload nothing
+        // fixes, such as `n` in `n <- Left "x"`, has no type of its own; the
+        // call's result type fixes the parameter it fills.
+        if input.iter().any(|ty| matches!(ty, CoreType::Hole)) {
+            let fixed = self.ground_unconstrained(&result, scope);
+            let fixed = self.local_canonical_type(&fixed, scope)?;
+            let mut slots = BTreeMap::new();
+            if match_contract(&expected, &fixed, &mut slots) {
+                for (ty, parameter) in input.iter_mut().zip(&parameters) {
+                    if let (CoreType::Hole, CoreType::Named { name, arguments }) = (&ty, parameter)
+                    {
+                        if let (true, Some(slot)) = (arguments.is_empty(), slots.get(name)) {
+                            *ty = slot.clone();
+                        }
+                    }
+                }
+            }
+        }
         let actual = self.ground_unconstrained(&arrow(&input, result), scope);
         // Check kinds before canonical erasure, including every applied slot.
         if self.declared_method_type_kind(&actual, scope) != Some(0) {
