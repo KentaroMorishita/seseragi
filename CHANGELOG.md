@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.178] - 2026-12-12
+
+### Fixed
+
+- A lambda that annotates its parameter can now follow a value whose type is only partly known (#1722). `Left "x" >>= \n: Int -> Right (n + 1)` used to fail with `SES-T0101`, naming a type `A` that the source never wrote; it now gives `Left x`, on TS and native.
+  - This covers `>>=`, `flatMap`, `map` and `<$>`, values chosen by `if`, `match` or a block, and empty arrays and lists such as `[] >>= \n: Int -> [n + 1]`.
+  - An annotation that disagrees with a type the value fixes, as in `Right 1 >>= \n: String -> Right n`, is still `SES-T0101`.
+- An argument type error inside an operand of `>>=` or `<$>` now reports the argument's own position. It could report "argument 2" for the first argument of a nested call.
+
 ## [0.62.177] - 2026-12-12
 
 ### Fixed

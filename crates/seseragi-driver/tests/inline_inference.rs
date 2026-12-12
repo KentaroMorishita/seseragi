@@ -265,3 +265,90 @@ fn flat_map_checks_an_annotated_lambda_after_an_unfixed_value() {
         );
     }
 }
+
+#[test]
+fn an_annotated_lambda_does_not_change_a_type_the_value_fixes() {
+    for source in [
+        "let bad = Right 1 >>= \\n: String -> Right n\n",
+        "let bad = map (\\n: String -> n) (Just 1)\n",
+        "let bad = [1] >>= \\n: String -> [n]\n",
+        "let bad = (if True then Right 1 else Left \"y\") >>= \\n: String -> Right n\n",
+        // `A` is the caller's type here, although `Left` leaves one open with
+        // the same spelling.
+        "fn bad<A> x: Either<String, A> -> Either<String, Int> = x >>= \\n: Int -> Right n\n",
+        "fn bad<A> x: A -> Either<String, Int> = Right x >>= \\n: Int -> Right n\n",
+    ] {
+        let analysis = analyze_module(CompileInput::new("bad.ssrg", "fixture/bad", source));
+        assert!(
+            analysis
+                .diagnostics
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "SES-T0101"),
+            "{source}: {:?}",
+            analysis.diagnostics
+        );
+    }
+}
+
+/// `map` and `flatMap` declare `A` and `B` themselves, so a caller's parameter
+/// of the same name must stay the caller's.
+#[test]
+fn an_annotation_may_name_any_type_parameter_of_the_caller() {
+    for name in ["A", "B", "F", "M", "T"] {
+        for source in [
+            format!("fn f<{name}> x: {name} -> Either<String, {name}> = Left \"x\" >>= \\n: {name} -> Right n\n"),
+            format!("fn f<E, {name}> x: E -> y: {name} -> Either<String, E> = Left \"x\" >>= \\n: {name} -> Right x\n"),
+            format!("fn f<{name}> x: {name} -> Maybe<{name}> = map (\\n: Maybe<{name}> -> x) (Just Nothing)\n"),
+            format!("fn f<{name}> x: {name} -> Array<{name}> = [] >>= \\n: {name} -> [n]\n"),
+        ] {
+            let analysis = analyze_module(CompileInput::new("f.ssrg", "fixture/f", &source));
+            assert!(
+                analysis.diagnostics.diagnostics.is_empty(),
+                "{source}: {:?}",
+                analysis.diagnostics
+            );
+        }
+        let source = format!(
+            "fn bad<{name}, C> y: C -> Either<String, {name}> = Right y >>= \\n: {name} -> Right n\n"
+        );
+        let analysis = analyze_module(CompileInput::new("bad.ssrg", "fixture/bad", &source));
+        assert!(
+            analysis
+                .diagnostics
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "SES-T0101"),
+            "{source}: {:?}",
+            analysis.diagnostics
+        );
+    }
+}
+
+/// A value must not be typed again at every level of nesting.
+#[test]
+fn nested_annotated_flat_maps_check_in_polynomial_time() {
+    let nested = (0..10).fold("\"x\"".to_owned(), |value, index| {
+        format!("(Left {value} >>= \\n{index}: Int -> Right (n{index} + 1))")
+    });
+    let source = format!("fn one<A> x: A -> Int = 1\nlet count = one {nested}\n");
+    let started = std::time::Instant::now();
+    let analysis = analyze_module(CompileInput::new("deep.ssrg", "fixture/deep", &source));
+    assert!(
+        analysis.diagnostics.diagnostics.is_empty(),
+        "{:?}",
+        analysis.diagnostics
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+}
+
+#[test]
+fn an_issue_inside_a_flat_map_operand_counts_its_own_arguments() {
+    let source = "let bad = Right 1 >>= \\n: String -> Right n\n";
+    let analysis = analyze_module(CompileInput::new("bad.ssrg", "fixture/bad", source));
+    let text = format!("{:?}", analysis.diagnostics);
+    assert!(
+        text.contains("argument 1 expected String, received Int"),
+        "{text}"
+    );
+}

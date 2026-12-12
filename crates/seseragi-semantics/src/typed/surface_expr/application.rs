@@ -941,7 +941,7 @@ pub(crate) fn type_application_with(
             context,
             type_argument,
         );
-        restore_source_operands(&mut analysis);
+        restore_source_operands(&mut analysis, &method_arguments);
         return analysis;
     }
 
@@ -956,13 +956,17 @@ pub(crate) fn type_application_with(
     )
 }
 
-/// Puts the operands of a call typed in method order back in source order.
-fn restore_source_operands(analysis: &mut SurfaceExpressionAnalysis) {
+/// Puts the operands of a call typed in method order back in source order. An
+/// issue found inside an operand counts the arguments of its own call.
+fn restore_source_operands(analysis: &mut SurfaceExpressionAnalysis, operands: &[&SurfaceExpr]) {
     if let TypedExpr::Call { arguments, .. } = &mut analysis.value {
         arguments.swap(0, 1);
     }
-    if let Some(PureCallIssue::ArgumentType { index, .. }) = &mut analysis.pure_call_issue {
-        if *index < 2 {
+    if let Some(PureCallIssue::ArgumentType {
+        argument, index, ..
+    }) = &mut analysis.pure_call_issue
+    {
+        if *index < 2 && operands.iter().any(|operand| operand.span() == *argument) {
             *index = 1 - *index;
         }
     }
@@ -1022,7 +1026,7 @@ fn type_lambda_flat_map(
         return flat_map.type_as_do(*value, expression_span, context);
     }
     if !source_order {
-        restore_source_operands(&mut analysis);
+        restore_source_operands(&mut analysis, method_arguments);
     }
     *analysis
 }
@@ -1237,6 +1241,14 @@ pub(crate) fn type_known_application_with_explicit(
                     context,
                 )
             });
+        let expected = fill_from_annotated_lambdas(
+            expected,
+            &signature,
+            index,
+            argument_nodes,
+            &semantic_arguments,
+            context,
+        );
         let expected =
             expected.filter(|expected| !needs_fewer_services(argument, expected, context));
         let argument_context = context.with_expected(expected);
@@ -2196,6 +2208,274 @@ fn retypes_against_expected(expression: &SurfaceExpr, context: &PureExpressionCo
     }
 }
 
+/// Adds what a later lambda's parameter annotations say about this argument,
+/// as `\n: Int -> n + 1` says that the `Left "x"` mapped over holds an `Int`.
+/// Typed on its own, `Left "x"` keeps the type parameter of `Left`, which the
+/// annotation would not match.
+///
+/// Only an argument whose own parts may leave its type open takes the
+/// annotation. It is typed once: typing it again after the lambda would double
+/// the work at every level of nesting.
+#[inline(never)]
+fn fill_from_annotated_lambdas(
+    expected: Option<SemanticValueType>,
+    signature: &TopLevelPureFunction,
+    index: usize,
+    argument_nodes: &[&SurfaceExpr],
+    typed_arguments: &[Option<SemanticValueType>],
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let argument = argument_nodes[index];
+    if !leaves_type_open(argument, context) {
+        return expected;
+    }
+    let mut annotated = BTreeMap::new();
+    for (later, lambda) in argument_nodes.iter().enumerate() {
+        if later != index && typed_arguments[later].is_none() {
+            if let Some(template) = signature.parameters.get(later) {
+                bind_annotations(lambda, template, signature, context, &mut annotated);
+            }
+        }
+    }
+    let Some(template) = signature
+        .parameters
+        .get(index)
+        .filter(|_| !annotated.is_empty())
+    else {
+        return expected;
+    };
+    let resolved = annotated.keys().cloned().collect();
+    // Masked before the annotations go in: an annotation may name a type
+    // parameter of the caller that is spelled like one of this function's.
+    let known = |template: &TypedType| {
+        substitute_type_parameters(
+            &mask_unresolved_type_parameters(template, &signature.type_parameters, &resolved),
+            &annotated,
+        )
+    };
+    let higher_kinded = matches!(template, TypedType::Named { name, arguments }
+        if !arguments.is_empty()
+            && signature.type_parameters.iter().any(|parameter| parameter.name == *name));
+    let annotated_type = match template {
+        // `F<A>` says nothing about `F`, so the value gives the constructor.
+        TypedType::Named { arguments, .. } if higher_kinded => {
+            let shape = expected
+                .as_ref()
+                .map(|expected| expected.type_ref.clone())
+                .or_else(|| open_value_shape(argument, context));
+            let Some(mut shape) = shape else {
+                return expected;
+            };
+            let (TypedType::Named {
+                arguments: slots, ..
+            }
+            | TypedType::ExternalNamed {
+                arguments: slots, ..
+            }) = &mut shape
+            else {
+                return expected;
+            };
+            let Some(offset) = slots.len().checked_sub(arguments.len()) else {
+                return expected;
+            };
+            for (slot, argument) in slots[offset..].iter_mut().zip(arguments) {
+                *slot = fill_holes(slot, &known(argument));
+            }
+            shape
+        }
+        template => known(template),
+    };
+    let filled = match &expected {
+        Some(expected) => fill_holes(&expected.type_ref, &annotated_type),
+        None => annotated_type,
+    };
+    if filled == TypedType::Hole
+        || expected
+            .as_ref()
+            .is_some_and(|expected| expected.type_ref == filled)
+    {
+        return expected;
+    }
+    Some(context.semantic_value_from_typed_type(&filled))
+}
+
+/// Binds the type parameters that the annotations of a lambda given for
+/// `template` fix, one parameter after another for a curried lambda.
+fn bind_annotations(
+    lambda: &SurfaceExpr,
+    template: &TypedType,
+    signature: &TopLevelPureFunction,
+    context: &PureExpressionContext<'_>,
+    bindings: &mut BTreeMap<String, TypedType>,
+) {
+    match (lambda, template) {
+        (SurfaceExpr::Grouped { value, .. }, _) => {
+            bind_annotations(value, template, signature, context, bindings);
+        }
+        (
+            SurfaceExpr::Lambda {
+                parameter, body, ..
+            },
+            TypedType::Function {
+                parameter: expected,
+                result,
+            },
+        ) => {
+            if let Some(type_ref) = &parameter.type_ref {
+                bind_expected(
+                    expected,
+                    &context.semantic_value_from_type_ref(type_ref).type_ref,
+                    &signature.type_parameters,
+                    bindings,
+                );
+            }
+            bind_annotations(body, result, signature, context, bindings);
+        }
+        _ => {}
+    }
+}
+
+/// The type constructor of a value that `leaves_type_open`, with every
+/// argument a hole, as `Either<_, _>` for `Left "x"`. `None` when reading the
+/// expression does not tell.
+fn open_value_shape(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> Option<TypedType> {
+    let collection = |name: &str| TypedType::Named {
+        name: name.to_owned(),
+        arguments: vec![TypedType::Hole],
+    };
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => open_value_shape(value, context),
+        SurfaceExpr::Array { .. } => Some(collection("Array")),
+        SurfaceExpr::List { .. } => Some(collection("List")),
+        SurfaceExpr::If {
+            then_branch,
+            else_branch,
+            ..
+        } => open_value_shape(then_branch, context)
+            .or_else(|| open_value_shape(else_branch, context)),
+        SurfaceExpr::Match { arms, .. } => arms
+            .iter()
+            .find_map(|arm| open_value_shape(&arm.body, context)),
+        SurfaceExpr::Block { result, .. } => open_value_shape(result, context),
+        SurfaceExpr::Struct {
+            name, name_span, ..
+        } => {
+            let owner = context.type_target(*name_span)?;
+            let structure = context.semantic_types().struct_type(owner)?;
+            Some(TypedType::Named {
+                name: name.clone(),
+                arguments: vec![TypedType::Hole; structure.type_parameters.len()],
+            })
+        }
+        _ if waits_for_expected_type(expression, context) => {
+            let (head, arguments) = flatten_application(expression);
+            let constructor = context.callable_value(context.target(head.span())?)?;
+            (arguments.len() == constructor.parameters.len()).then(|| {
+                mask_unresolved_type_parameters(
+                    &constructor.result,
+                    &constructor.type_parameters,
+                    &Default::default(),
+                )
+            })
+        }
+        _ => None,
+    }
+}
+
+/// A value whose own parts may not fix its whole type: a constructor such as
+/// `Left "x"`, an empty array or list, or a form that holds or returns one.
+fn leaves_type_open(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => leaves_type_open(value, context),
+        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
+            elements.is_empty()
+                || elements
+                    .iter()
+                    .any(|element| leaves_type_open(element, context))
+        }
+        SurfaceExpr::If {
+            then_branch,
+            else_branch,
+            ..
+        } => leaves_type_open(then_branch, context) || leaves_type_open(else_branch, context),
+        SurfaceExpr::Match { arms, .. } => {
+            arms.iter().any(|arm| leaves_type_open(&arm.body, context))
+        }
+        SurfaceExpr::Block { result, .. } => leaves_type_open(result, context),
+        SurfaceExpr::Struct { items, .. } => items
+            .iter()
+            .any(|item| leaves_type_open(item.value(), context)),
+        _ => retypes_against_expected(expression, context),
+    }
+}
+
+fn fill_holes(open: &TypedType, known: &TypedType) -> TypedType {
+    match (open, known) {
+        (TypedType::Hole, known) => known.clone(),
+        (
+            TypedType::Named { name, arguments },
+            TypedType::Named {
+                name: known_name,
+                arguments: known_arguments,
+            },
+        ) if name == known_name && arguments.len() == known_arguments.len() => TypedType::Named {
+            name: name.clone(),
+            arguments: arguments
+                .iter()
+                .zip(known_arguments)
+                .map(|(open, known)| fill_holes(open, known))
+                .collect(),
+        },
+        (
+            TypedType::ExternalNamed {
+                name,
+                canonical,
+                arguments,
+            },
+            TypedType::ExternalNamed {
+                canonical: known_canonical,
+                arguments: known_arguments,
+                ..
+            },
+        ) if canonical == known_canonical && arguments.len() == known_arguments.len() => {
+            TypedType::ExternalNamed {
+                name: name.clone(),
+                canonical: canonical.clone(),
+                arguments: arguments
+                    .iter()
+                    .zip(known_arguments)
+                    .map(|(open, known)| fill_holes(open, known))
+                    .collect(),
+            }
+        }
+        (
+            TypedType::Function { parameter, result },
+            TypedType::Function {
+                parameter: known_parameter,
+                result: known_result,
+            },
+        ) => TypedType::Function {
+            parameter: Box::new(fill_holes(parameter, known_parameter)),
+            result: Box::new(fill_holes(result, known_result)),
+        },
+        (TypedType::Tuple { elements }, TypedType::Tuple { elements: known })
+            if elements.len() == known.len() =>
+        {
+            TypedType::Tuple {
+                elements: elements
+                    .iter()
+                    .zip(known)
+                    .map(|(open, known)| fill_holes(open, known))
+                    .collect(),
+            }
+        }
+        (open, _) => open.clone(),
+    }
+}
+
 fn requires_callable_context(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
@@ -2398,71 +2678,6 @@ fn fill_open_lambda_expectation(
     expected_application: Option<&crate::typed::semantic_types::SemanticValueType>,
     context: &PureExpressionContext<'_>,
 ) -> crate::typed::semantic_types::SemanticValueType {
-    fn fill(open: &TypedType, known: &TypedType) -> TypedType {
-        match (open, known) {
-            (TypedType::Hole, known) => known.clone(),
-            (
-                TypedType::Named { name, arguments },
-                TypedType::Named {
-                    name: known_name,
-                    arguments: known_arguments,
-                },
-            ) if name == known_name && arguments.len() == known_arguments.len() => {
-                TypedType::Named {
-                    name: name.clone(),
-                    arguments: arguments
-                        .iter()
-                        .zip(known_arguments)
-                        .map(|(open, known)| fill(open, known))
-                        .collect(),
-                }
-            }
-            (
-                TypedType::ExternalNamed {
-                    name,
-                    canonical,
-                    arguments,
-                },
-                TypedType::ExternalNamed {
-                    canonical: known_canonical,
-                    arguments: known_arguments,
-                    ..
-                },
-            ) if canonical == known_canonical && arguments.len() == known_arguments.len() => {
-                TypedType::ExternalNamed {
-                    name: name.clone(),
-                    canonical: canonical.clone(),
-                    arguments: arguments
-                        .iter()
-                        .zip(known_arguments)
-                        .map(|(open, known)| fill(open, known))
-                        .collect(),
-                }
-            }
-            (
-                TypedType::Function { parameter, result },
-                TypedType::Function {
-                    parameter: known_parameter,
-                    result: known_result,
-                },
-            ) => TypedType::Function {
-                parameter: Box::new(fill(parameter, known_parameter)),
-                result: Box::new(fill(result, known_result)),
-            },
-            (TypedType::Tuple { elements }, TypedType::Tuple { elements: known })
-                if elements.len() == known.len() =>
-            {
-                TypedType::Tuple {
-                    elements: elements
-                        .iter()
-                        .zip(known)
-                        .map(|(open, known)| fill(open, known))
-                        .collect(),
-                }
-            }
-            (open, _) => open.clone(),
-        }
-    }
     let lambda_like = {
         let mut value = argument;
         while let SurfaceExpr::Grouped { value: inner, .. } = value {
@@ -2504,7 +2719,7 @@ fn fill_open_lambda_expectation(
         &signature.type_parameters,
         &resolved,
     );
-    let filled = fill(&expected.type_ref, &known);
+    let filled = fill_holes(&expected.type_ref, &known);
     if filled == expected.type_ref {
         return expected;
     }
