@@ -6,32 +6,38 @@
     {
       "source": "main.ssrg",
       "start": 185,
-      "end": 262
+      "end": 262,
+      "function": "keyAction"
     },
     {
       "source": "main.ssrg",
       "start": 241,
-      "end": 261
+      "end": 261,
+      "function": "keyAction"
     },
     {
       "source": "main.ssrg",
       "start": 359,
-      "end": 379
+      "end": 379,
+      "function": "taskKey"
     },
     {
       "source": "main.ssrg",
       "start": 507,
-      "end": 676
+      "end": 676,
+      "function": "view"
     },
     {
       "source": "main.ssrg",
       "start": 742,
-      "end": 841
+      "end": 841,
+      "function": "taskView"
     },
     {
       "source": "main.ssrg",
       "start": 792,
-      "end": 806
+      "end": 806,
+      "function": "taskView"
     }
   ],
   "runtimeRequirements": [

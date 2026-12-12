@@ -1,9 +1,9 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source273 = { file: "main.ssrg", line: 17, column: 39, uri: "seseragi://artifact/user-instance-dictionary", start: 273, end: 285 };
-const $ssrg$source396 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/user-instance-dictionary", start: 396, end: 418 };
-const $ssrg$source405 = { file: "main.ssrg", line: 24, column: 12, uri: "seseragi://artifact/user-instance-dictionary", start: 405, end: 417 };
+const $ssrg$source273 = { file: "main.ssrg", line: 17, column: 39, uri: "seseragi://artifact/user-instance-dictionary", start: 273, end: 285, function: "label" };
+const $ssrg$source396 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/user-instance-dictionary", start: 396, end: 418, function: "main" };
+const $ssrg$source405 = { file: "main.ssrg", line: 24, column: 12, uri: "seseragi://artifact/user-instance-dictionary", start: 405, end: 417, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Badge =

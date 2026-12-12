@@ -42,10 +42,10 @@ pub use lexer::{is_custom_operator_candidate, is_identifier_spelling, lex};
 pub use literal::{decode_char_literal, decode_string_literal, LiteralDecodeError};
 pub use source::{LineColumn, LineIndex, SourceSnapshot, Span};
 pub use standard_operator::{
-    declarable_standard_operator, impl_operator_instances, operator_section_policy,
-    standard_operator, standard_operators, standard_trait_operator, standard_trait_operators,
-    OperatorAssociativity, OperatorSectionPolicy, StandardOperator, StandardOperatorKind,
-    StandardTraitOperator,
+    declarable_standard_operator, impl_operator_instances, impl_operator_spelling,
+    operator_section_policy, standard_operator, standard_operators, standard_trait_operator,
+    standard_trait_operators, OperatorAssociativity, OperatorSectionPolicy, StandardOperator,
+    StandardOperatorKind, StandardTraitOperator,
 };
 pub use surface::{
     parse_surface_ast, ByteSpan, ForeignCallKind, ForeignCallMode, SurfaceBlockItem,

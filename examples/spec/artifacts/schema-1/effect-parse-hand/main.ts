@@ -3,13 +3,13 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { boundedShow as _ssrg_show_boundedShow, stringShow as _ssrg_show_stringShow, type Show as _ssrg_show_Show } from "@seseragi/runtime/show"
 import { Right as _ssrg_either_Right, Left as _ssrg_either_Left } from "@seseragi/runtime/sum"
 import { fromEither as _ssrg_effect_fromEither } from "@seseragi/runtime/effect"
-const $ssrg$source204 = { file: "main.ssrg", line: 11, column: 15, uri: "seseragi://artifact/effect-parse-hand", start: 204, end: 214 };
-const $ssrg$source230 = { file: "main.ssrg", line: 12, column: 16, uri: "seseragi://artifact/effect-parse-hand", start: 230, end: 241 };
-const $ssrg$source260 = { file: "main.ssrg", line: 13, column: 19, uri: "seseragi://artifact/effect-parse-hand", start: 260, end: 274 };
-const $ssrg$source288 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/effect-parse-hand", start: 288, end: 312 };
-const $ssrg$source294 = { file: "main.ssrg", line: 14, column: 20, uri: "seseragi://artifact/effect-parse-hand", start: 294, end: 311 };
-const $ssrg$source356 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/effect-parse-hand", start: 356, end: 384 };
-const $ssrg$source368 = { file: "main.ssrg", line: 18, column: 15, uri: "seseragi://artifact/effect-parse-hand", start: 368, end: 383 };
+const $ssrg$source204 = { file: "main.ssrg", line: 11, column: 15, uri: "seseragi://artifact/effect-parse-hand", start: 204, end: 214, function: "parseHand" };
+const $ssrg$source230 = { file: "main.ssrg", line: 12, column: 16, uri: "seseragi://artifact/effect-parse-hand", start: 230, end: 241, function: "parseHand" };
+const $ssrg$source260 = { file: "main.ssrg", line: 13, column: 19, uri: "seseragi://artifact/effect-parse-hand", start: 260, end: 274, function: "parseHand" };
+const $ssrg$source288 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/effect-parse-hand", start: 288, end: 312, function: "parseHand" };
+const $ssrg$source294 = { file: "main.ssrg", line: 14, column: 20, uri: "seseragi://artifact/effect-parse-hand", start: 294, end: 311, function: "parseHand" };
+const $ssrg$source356 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/effect-parse-hand", start: 356, end: 384, function: "parse" };
+const $ssrg$source368 = { file: "main.ssrg", line: 18, column: 15, uri: "seseragi://artifact/effect-parse-hand", start: 368, end: 383, function: "parse" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Hand =

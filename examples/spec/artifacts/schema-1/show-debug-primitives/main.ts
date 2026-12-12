@@ -4,32 +4,32 @@ import { Nothing as _ssrg_maybe_Nothing, Right as _ssrg_either_Right } from "@se
 import { intShow as _ssrg_show_intShow, intDebug as _ssrg_debug_intDebug, floatShow as _ssrg_show_floatShow, floatDebug as _ssrg_debug_floatDebug, neverShow as _ssrg_show_neverShow, neverDebug as _ssrg_debug_neverDebug, boolShow as _ssrg_show_boolShow, boolDebug as _ssrg_debug_boolDebug, unitShow as _ssrg_show_unitShow, unitDebug as _ssrg_debug_unitDebug, charShow as _ssrg_show_charShow, charDebug as _ssrg_debug_charDebug, stringDebug as _ssrg_debug_stringDebug, maybeShow as _ssrg_show_maybeShow, eitherDebug as _ssrg_debug_eitherDebug } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source40 = { file: "main.ssrg", line: 2, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 40, end: 50 };
-const $ssrg$source93 = { file: "main.ssrg", line: 5, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 93, end: 104 };
-const $ssrg$source150 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 150, end: 160 };
-const $ssrg$source207 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 207, end: 218 };
-const $ssrg$source264 = { file: "main.ssrg", line: 14, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 264, end: 274 };
-const $ssrg$source321 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 321, end: 332 };
-const $ssrg$source376 = { file: "main.ssrg", line: 20, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 376, end: 386 };
-const $ssrg$source431 = { file: "main.ssrg", line: 23, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 431, end: 442 };
-const $ssrg$source486 = { file: "main.ssrg", line: 26, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 486, end: 496 };
-const $ssrg$source541 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 541, end: 552 };
-const $ssrg$source596 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 596, end: 606 };
-const $ssrg$source651 = { file: "main.ssrg", line: 35, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 651, end: 662 };
-const $ssrg$source711 = { file: "main.ssrg", line: 38, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 711, end: 722 };
-const $ssrg$source799 = { file: "main.ssrg", line: 42, column: 40, uri: "seseragi://artifact/show-debug-primitives", start: 799, end: 812 };
-const $ssrg$source846 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 846, end: 864 };
-const $ssrg$source855 = { file: "main.ssrg", line: 46, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 855, end: 863 };
-const $ssrg$source869 = { file: "main.ssrg", line: 47, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 869, end: 890 };
-const $ssrg$source878 = { file: "main.ssrg", line: 47, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 878, end: 889 };
-const $ssrg$source895 = { file: "main.ssrg", line: 48, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 895, end: 920 };
-const $ssrg$source904 = { file: "main.ssrg", line: 48, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 904, end: 919 };
-const $ssrg$source925 = { file: "main.ssrg", line: 49, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 925, end: 944 };
-const $ssrg$source934 = { file: "main.ssrg", line: 49, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 934, end: 943 };
-const $ssrg$source949 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 949, end: 966 };
-const $ssrg$source958 = { file: "main.ssrg", line: 50, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 958, end: 965 };
-const $ssrg$source971 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 971, end: 1005 };
-const $ssrg$source980 = { file: "main.ssrg", line: 51, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 980, end: 1004 };
+const $ssrg$source40 = { file: "main.ssrg", line: 2, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 40, end: 50, function: "showInt" };
+const $ssrg$source93 = { file: "main.ssrg", line: 5, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 93, end: 104, function: "debugInt" };
+const $ssrg$source150 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 150, end: 160, function: "showFloat" };
+const $ssrg$source207 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 207, end: 218, function: "debugFloat" };
+const $ssrg$source264 = { file: "main.ssrg", line: 14, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 264, end: 274, function: "showNever" };
+const $ssrg$source321 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 321, end: 332, function: "debugNever" };
+const $ssrg$source376 = { file: "main.ssrg", line: 20, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 376, end: 386, function: "showBool" };
+const $ssrg$source431 = { file: "main.ssrg", line: 23, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 431, end: 442, function: "debugBool" };
+const $ssrg$source486 = { file: "main.ssrg", line: 26, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 486, end: 496, function: "showUnit" };
+const $ssrg$source541 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 541, end: 552, function: "debugUnit" };
+const $ssrg$source596 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 596, end: 606, function: "showChar" };
+const $ssrg$source651 = { file: "main.ssrg", line: 35, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 651, end: 662, function: "debugChar" };
+const $ssrg$source711 = { file: "main.ssrg", line: 38, column: 3, uri: "seseragi://artifact/show-debug-primitives", start: 711, end: 722, function: "debugString" };
+const $ssrg$source799 = { file: "main.ssrg", line: 42, column: 40, uri: "seseragi://artifact/show-debug-primitives", start: 799, end: 812, function: "available" };
+const $ssrg$source846 = { file: "main.ssrg", line: 46, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 846, end: 864, function: "main" };
+const $ssrg$source855 = { file: "main.ssrg", line: 46, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 855, end: 863, function: "main" };
+const $ssrg$source869 = { file: "main.ssrg", line: 47, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 869, end: 890, function: "main" };
+const $ssrg$source878 = { file: "main.ssrg", line: 47, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 878, end: 889, function: "main" };
+const $ssrg$source895 = { file: "main.ssrg", line: 48, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 895, end: 920, function: "main" };
+const $ssrg$source904 = { file: "main.ssrg", line: 48, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 904, end: 919, function: "main" };
+const $ssrg$source925 = { file: "main.ssrg", line: 49, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 925, end: 944, function: "main" };
+const $ssrg$source934 = { file: "main.ssrg", line: 49, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 934, end: 943, function: "main" };
+const $ssrg$source949 = { file: "main.ssrg", line: 50, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 949, end: 966, function: "main" };
+const $ssrg$source958 = { file: "main.ssrg", line: 50, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 958, end: 965, function: "main" };
+const $ssrg$source971 = { file: "main.ssrg", line: 51, column: 5, uri: "seseragi://artifact/show-debug-primitives", start: 971, end: 1005, function: "main" };
+const $ssrg$source980 = { file: "main.ssrg", line: 51, column: 14, uri: "seseragi://artifact/show-debug-primitives", start: 980, end: 1004, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export const showInt = (value: number) => $ssrg$atSource($ssrg$source40, () => ((_ssrg_show_intShow["show"](value)) as string), false)

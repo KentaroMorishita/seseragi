@@ -2,10 +2,10 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
-const $ssrg$source227 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 9, column: 20, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 227, end: 240 };
-const $ssrg$source234 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 9, column: 27, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 234, end: 240 };
-const $ssrg$source283 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 13, column: 34, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 283, end: 292 };
-const $ssrg$source369 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 19, column: 3, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 369, end: 388 };
+const $ssrg$source227 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 9, column: 20, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 227, end: 240, function: "map" };
+const $ssrg$source234 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 9, column: 27, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 234, end: 240, function: "map" };
+const $ssrg$source283 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 13, column: 34, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 283, end: 292, function: "increment" };
+const $ssrg$source369 = { file: "project/imported-functor-dispatch/src/domain.ssrg", line: 19, column: 3, uri: "seseragi://fixture/imported-functor-dispatch::domain", start: 369, end: 388, function: "incrementAll" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

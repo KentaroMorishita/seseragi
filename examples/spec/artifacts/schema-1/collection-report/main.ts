@@ -4,13 +4,13 @@ import { stringShow as _ssrg_show_stringShow, intShow as _ssrg_show_intShow } fr
 import { arrayReducible as _ssrg_array_reducible, collectMap as _ssrg_array_comprehend, filter as _ssrg_array_filter, arrayFunctor as _ssrg_array_functor } from "@seseragi/runtime/array"
 import { intZero as _ssrg_int_zero, intAdd as _ssrg_int_add_dictionary } from "@seseragi/runtime/int"
 import { sum as _ssrg_collection_sum, join as _ssrg_collection_join } from "@seseragi/runtime/collection"
-const $ssrg$source442 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/collection-report", start: 442, end: 476 };
-const $ssrg$source545 = { file: "main.ssrg", line: 25, column: 24, uri: "seseragi://artifact/collection-report", start: 545, end: 575 };
-const $ssrg$source590 = { file: "main.ssrg", line: 26, column: 15, uri: "seseragi://artifact/collection-report", start: 590, end: 619 };
-const $ssrg$source634 = { file: "main.ssrg", line: 27, column: 15, uri: "seseragi://artifact/collection-report", start: 634, end: 659 };
-const $ssrg$source663 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/collection-report", start: 663, end: 737 };
-const $ssrg$source693 = { file: "main.ssrg", line: 30, column: 19, uri: "seseragi://artifact/collection-report", start: 693, end: 708 };
-const $ssrg$source790 = { file: "main.ssrg", line: 36, column: 3, uri: "seseragi://artifact/collection-report", start: 790, end: 802 };
+const $ssrg$source442 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/collection-report", start: 442, end: 476, function: "totalSales" };
+const $ssrg$source545 = { file: "main.ssrg", line: 25, column: 24, uri: "seseragi://artifact/collection-report", start: 545, end: 575, function: "report" };
+const $ssrg$source590 = { file: "main.ssrg", line: 26, column: 15, uri: "seseragi://artifact/collection-report", start: 590, end: 619, function: "report" };
+const $ssrg$source634 = { file: "main.ssrg", line: 27, column: 15, uri: "seseragi://artifact/collection-report", start: 634, end: 659, function: "report" };
+const $ssrg$source663 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/collection-report", start: 663, end: 737, function: "report" };
+const $ssrg$source693 = { file: "main.ssrg", line: 30, column: 19, uri: "seseragi://artifact/collection-report", start: 693, end: 708, function: "report" };
+const $ssrg$source790 = { file: "main.ssrg", line: 36, column: 3, uri: "seseragi://artifact/collection-report", start: 790, end: 802, function: "collectionReport" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 declare const __ssrg$brand$Sale: unique symbol;

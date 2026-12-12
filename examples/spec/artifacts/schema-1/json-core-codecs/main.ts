@@ -3,14 +3,14 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { boolJsonEncode as _ssrg_bool_json_encode, stringJsonEncode as _ssrg_string_json_encode, intJsonEncode as _ssrg_int_json_encode, recordJsonEncode as _ssrg_record_json_encode, encodeString as _ssrg_json_encodeString, boolJsonDecode as _ssrg_bool_json_decode, stringJsonDecode as _ssrg_string_json_decode, intJsonDecode as _ssrg_int_json_decode, recordJsonDecode as _ssrg_record_json_decode, decodeString as _ssrg_json_decodeString, type JsonReadError as JsonReadError } from "@seseragi/runtime/json"
 import { Left as _ssrg_either_Left, Right as _ssrg_either_Right } from "@seseragi/runtime/sum"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source118 = { file: "main.ssrg", line: 4, column: 3, uri: "seseragi://artifact/json-core-codecs", start: 118, end: 141 };
-const $ssrg$source256 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/json-core-codecs", start: 256, end: 278 };
-const $ssrg$source358 = { file: "main.ssrg", line: 11, column: 9, uri: "seseragi://artifact/json-core-codecs", start: 358, end: 375 };
-const $ssrg$source396 = { file: "main.ssrg", line: 12, column: 19, uri: "seseragi://artifact/json-core-codecs", start: 396, end: 406 };
-const $ssrg$source426 = { file: "main.ssrg", line: 13, column: 20, uri: "seseragi://artifact/json-core-codecs", start: 426, end: 452 };
-const $ssrg$source433 = { file: "main.ssrg", line: 13, column: 27, uri: "seseragi://artifact/json-core-codecs", start: 433, end: 451 };
-const $ssrg$source521 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/json-core-codecs", start: 521, end: 584 };
-const $ssrg$source531 = { file: "main.ssrg", line: 17, column: 13, uri: "seseragi://artifact/json-core-codecs", start: 531, end: 584 };
+const $ssrg$source118 = { file: "main.ssrg", line: 4, column: 3, uri: "seseragi://artifact/json-core-codecs", start: 118, end: 141, function: "encodeRecord" };
+const $ssrg$source256 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/json-core-codecs", start: 256, end: 278, function: "decodeRecord" };
+const $ssrg$source358 = { file: "main.ssrg", line: 11, column: 9, uri: "seseragi://artifact/json-core-codecs", start: 358, end: 375, function: "normalize" };
+const $ssrg$source396 = { file: "main.ssrg", line: 12, column: 19, uri: "seseragi://artifact/json-core-codecs", start: 396, end: 406, function: "normalize" };
+const $ssrg$source426 = { file: "main.ssrg", line: 13, column: 20, uri: "seseragi://artifact/json-core-codecs", start: 426, end: 452, function: "normalize" };
+const $ssrg$source433 = { file: "main.ssrg", line: 13, column: 27, uri: "seseragi://artifact/json-core-codecs", start: 433, end: 451, function: "normalize" };
+const $ssrg$source521 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/json-core-codecs", start: 521, end: 584, function: "main" };
+const $ssrg$source531 = { file: "main.ssrg", line: 17, column: 13, uri: "seseragi://artifact/json-core-codecs", start: 531, end: 584, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export const encodeRecord = (value: { readonly "active": boolean; readonly "name": string; readonly "score": number }) => $ssrg$atSource($ssrg$source118, () => _ssrg_json_encodeString(value, _ssrg_record_json_encode<{ readonly "active": boolean; readonly "name": string; readonly "score": number }>(["active", "name", "score"] as const, [false, false, false] as const, _ssrg_bool_json_encode, _ssrg_string_json_encode, _ssrg_int_json_encode)), false)

@@ -6,22 +6,26 @@
     {
       "source": "main.ssrg",
       "start": 189,
-      "end": 198
+      "end": 198,
+      "function": "label"
     },
     {
       "source": "main.ssrg",
       "start": 263,
-      "end": 287
+      "end": 287,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 272,
-      "end": 286
+      "end": 286,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 279,
-      "end": 285
+      "end": 285,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

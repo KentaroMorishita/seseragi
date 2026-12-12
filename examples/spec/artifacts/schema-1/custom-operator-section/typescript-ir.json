@@ -6,52 +6,62 @@
     {
       "source": "main.ssrg",
       "start": 251,
-      "end": 263
+      "end": 263,
+      "function": "difference"
     },
     {
       "source": "main.ssrg",
       "start": 343,
-      "end": 364
+      "end": 364,
+      "function": "<^>"
     },
     {
       "source": "main.ssrg",
       "start": 451,
-      "end": 466
+      "end": 466,
+      "function": "applyPair"
     },
     {
       "source": "main.ssrg",
       "start": 530,
-      "end": 540
+      "end": 540,
+      "function": "applyOne"
     },
     {
       "source": "main.ssrg",
       "start": 583,
-      "end": 608
+      "end": 608,
+      "function": "subtractFromTen"
     },
     {
       "source": "main.ssrg",
       "start": 593,
-      "end": 601
+      "end": 601,
+      "function": "subtractFromTen"
     },
     {
       "source": "main.ssrg",
       "start": 673,
-      "end": 774
+      "end": 774,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 722,
-      "end": 742
+      "end": 742,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 733,
-      "end": 736
+      "end": 736,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 755,
-      "end": 772
+      "end": 772,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

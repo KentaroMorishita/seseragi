@@ -6,22 +6,26 @@
     {
       "source": "project/type-alias-modules/src/main.ssrg",
       "start": 247,
-      "end": 300
+      "end": 300,
+      "function": "main"
     },
     {
       "source": "project/type-alias-modules/src/main.ssrg",
       "start": 257,
-      "end": 300
+      "end": 300,
+      "function": "main"
     },
     {
       "source": "project/type-alias-modules/src/main.ssrg",
       "start": 267,
-      "end": 300
+      "end": 300,
+      "function": "main"
     },
     {
       "source": "project/type-alias-modules/src/main.ssrg",
       "start": 274,
-      "end": 300
+      "end": 300,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

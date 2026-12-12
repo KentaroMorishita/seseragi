@@ -6,57 +6,68 @@
     {
       "source": "main.ssrg",
       "start": 61,
-      "end": 71
+      "end": 71,
+      "function": "sumValues"
     },
     {
       "source": "main.ssrg",
       "start": 157,
-      "end": 175
+      "end": 175,
+      "function": "arrayTotal"
     },
     {
       "source": "main.ssrg",
       "start": 212,
-      "end": 235
+      "end": 235,
+      "function": "listTotal"
     },
     {
       "source": "main.ssrg",
       "start": 273,
-      "end": 290
+      "end": 290,
+      "function": "rangeTotal"
     },
     {
       "source": "main.ssrg",
       "start": 284,
-      "end": 289
+      "end": 289,
+      "function": "rangeTotal"
     },
     {
       "source": "main.ssrg",
       "start": 328,
-      "end": 354
+      "end": 354,
+      "function": "emptyTotal"
     },
     {
       "source": "main.ssrg",
       "start": 339,
-      "end": 353
+      "end": 353,
+      "function": "emptyTotal"
     },
     {
       "source": "main.ssrg",
       "start": 425,
-      "end": 438
+      "end": 438,
+      "function": "collectionSumResults"
     },
     {
       "source": "main.ssrg",
       "start": 449,
-      "end": 461
+      "end": 461,
+      "function": "collectionSumResults"
     },
     {
       "source": "main.ssrg",
       "start": 472,
-      "end": 485
+      "end": 485,
+      "function": "collectionSumResults"
     },
     {
       "source": "main.ssrg",
       "start": 496,
-      "end": 509
+      "end": 509,
+      "function": "collectionSumResults"
     }
   ],
   "runtimeRequirements": [

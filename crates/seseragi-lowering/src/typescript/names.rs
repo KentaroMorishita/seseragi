@@ -81,6 +81,19 @@ pub(super) fn safe_identifier(name: &str) -> String {
     output
 }
 
+/// The name a user wrote for `symbol`, or `None` for a name the compiler made.
+pub(super) fn source_name(symbol: &str) -> Option<String> {
+    let name = match symbol.find("operator(") {
+        Some(start) if start == 0 || symbol[..start].ends_with("::") => symbol[start..]
+            .strip_prefix("operator(")?
+            .strip_suffix(')')?,
+        _ => symbol.rsplit_once("::").map_or(symbol, |(_, name)| name),
+    };
+    // `$` appears in operators, but never in a source identifier.
+    let generated = name.contains('$') && name.contains(|c: char| c.is_alphanumeric());
+    (!name.is_empty() && !generated).then(|| name.to_owned())
+}
+
 pub(super) fn local_name(symbol: &str) -> String {
     if let Some(name) = canonical_operator_name(symbol) {
         return name;
@@ -130,7 +143,23 @@ fn canonical_operator_name(symbol: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{local_name, module_value_name, safe_identifier, RESERVED_TYPESCRIPT_WORDS};
+    use super::{
+        local_name, module_value_name, safe_identifier, source_name, RESERVED_TYPESCRIPT_WORDS,
+    };
+
+    #[test]
+    fn source_names_keep_the_spelling_of_the_source() {
+        for (symbol, name) in [
+            ("demo::main::boom'", Some("boom'")),
+            ("demo::Score::default", Some("default")),
+            ("inner", Some("inner")),
+            ("demo::operator(<$>)", Some("<$>")),
+            ("operator(::)", Some("::")),
+            ("demo::__ssrg$method$Score$show", None),
+        ] {
+            assert_eq!(source_name(symbol).as_deref(), name, "{symbol}");
+        }
+    }
 
     #[test]
     fn preserves_simple_identifiers() {

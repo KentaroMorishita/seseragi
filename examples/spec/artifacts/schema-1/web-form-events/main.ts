@@ -1,19 +1,19 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { form as _ssrg_html_form, label as _ssrg_html_label, input as _ssrg_html_input, textarea as _ssrg_html_textarea, select as _ssrg_html_select, option as _ssrg_html_option, button as _ssrg_html_button, type InputEvent as InputEvent, type ChangeEvent as ChangeEvent, type Html as Html } from "@seseragi/runtime/html"
-const $ssrg$source179 = { file: "main.ssrg", line: 9, column: 51, uri: "seseragi://artifact/web-form-events", start: 179, end: 203 };
-const $ssrg$source298 = { file: "main.ssrg", line: 12, column: 19, uri: "seseragi://artifact/web-form-events", start: 298, end: 320 };
-const $ssrg$source413 = { file: "main.ssrg", line: 16, column: 67, uri: "seseragi://artifact/web-form-events", start: 413, end: 1267 };
-const $ssrg$source466 = { file: "main.ssrg", line: 19, column: 5, uri: "seseragi://artifact/web-form-events", start: 466, end: 516 };
-const $ssrg$source522 = { file: "main.ssrg", line: 20, column: 5, uri: "seseragi://artifact/web-form-events", start: 522, end: 778 };
-const $ssrg$source748 = { file: "main.ssrg", line: 28, column: 45, uri: "seseragi://artifact/web-form-events", start: 748, end: 772 };
-const $ssrg$source784 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/web-form-events", start: 784, end: 940 };
-const $ssrg$source910 = { file: "main.ssrg", line: 34, column: 45, uri: "seseragi://artifact/web-form-events", start: 910, end: 934 };
-const $ssrg$source946 = { file: "main.ssrg", line: 36, column: 5, uri: "seseragi://artifact/web-form-events", start: 946, end: 1103 };
-const $ssrg$source1004 = { file: "main.ssrg", line: 37, column: 45, uri: "seseragi://artifact/web-form-events", start: 1004, end: 1028 };
-const $ssrg$source1046 = { file: "main.ssrg", line: 38, column: 17, uri: "seseragi://artifact/web-form-events", start: 1046, end: 1097 };
-const $ssrg$source1109 = { file: "main.ssrg", line: 40, column: 5, uri: "seseragi://artifact/web-form-events", start: 1109, end: 1179 };
-const $ssrg$source1185 = { file: "main.ssrg", line: 41, column: 5, uri: "seseragi://artifact/web-form-events", start: 1185, end: 1261 };
+const $ssrg$source179 = { file: "main.ssrg", line: 9, column: 51, uri: "seseragi://artifact/web-form-events", start: 179, end: 203, function: "draftAction" };
+const $ssrg$source298 = { file: "main.ssrg", line: 12, column: 19, uri: "seseragi://artifact/web-form-events", start: 298, end: 320, function: "checkedAction" };
+const $ssrg$source413 = { file: "main.ssrg", line: 16, column: 67, uri: "seseragi://artifact/web-form-events", start: 413, end: 1267, function: "view" };
+const $ssrg$source466 = { file: "main.ssrg", line: 19, column: 5, uri: "seseragi://artifact/web-form-events", start: 466, end: 516, function: "view" };
+const $ssrg$source522 = { file: "main.ssrg", line: 20, column: 5, uri: "seseragi://artifact/web-form-events", start: 522, end: 778, function: "view" };
+const $ssrg$source748 = { file: "main.ssrg", line: 28, column: 45, uri: "seseragi://artifact/web-form-events", start: 748, end: 772, function: "view" };
+const $ssrg$source784 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/web-form-events", start: 784, end: 940, function: "view" };
+const $ssrg$source910 = { file: "main.ssrg", line: 34, column: 45, uri: "seseragi://artifact/web-form-events", start: 910, end: 934, function: "view" };
+const $ssrg$source946 = { file: "main.ssrg", line: 36, column: 5, uri: "seseragi://artifact/web-form-events", start: 946, end: 1103, function: "view" };
+const $ssrg$source1004 = { file: "main.ssrg", line: 37, column: 45, uri: "seseragi://artifact/web-form-events", start: 1004, end: 1028, function: "view" };
+const $ssrg$source1046 = { file: "main.ssrg", line: 38, column: 17, uri: "seseragi://artifact/web-form-events", start: 1046, end: 1097, function: "view" };
+const $ssrg$source1109 = { file: "main.ssrg", line: 40, column: 5, uri: "seseragi://artifact/web-form-events", start: 1109, end: 1179, function: "view" };
+const $ssrg$source1185 = { file: "main.ssrg", line: 41, column: 5, uri: "seseragi://artifact/web-form-events", start: 1185, end: 1261, function: "view" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Action =

@@ -6,17 +6,20 @@
     {
       "source": "main.ssrg",
       "start": 152,
-      "end": 199
+      "end": 199,
+      "function": "rejectUnknownHand"
     },
     {
       "source": "main.ssrg",
       "start": 174,
-      "end": 198
+      "end": 198,
+      "function": "rejectUnknownHand"
     },
     {
       "source": "main.ssrg",
       "start": 180,
-      "end": 197
+      "end": 197,
+      "function": "rejectUnknownHand"
     }
   ],
   "runtimeRequirements": [

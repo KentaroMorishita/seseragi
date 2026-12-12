@@ -1,6 +1,6 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source167 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/adt-constructors", start: 167, end: 180 };
+const $ssrg$source167 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/adt-constructors", start: 167, end: 180, function: "wrap" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Hand =

@@ -4,15 +4,15 @@ import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/stri
 import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source297 = { file: "main.ssrg", line: 11, column: 34, uri: "seseragi://artifact/record-profile", start: 297, end: 314 };
-const $ssrg$source338 = { file: "main.ssrg", line: 12, column: 24, uri: "seseragi://artifact/record-profile", start: 338, end: 350 };
-const $ssrg$source467 = { file: "main.ssrg", line: 17, column: 16, uri: "seseragi://artifact/record-profile", start: 467, end: 504 };
-const $ssrg$source488 = { file: "main.ssrg", line: 17, column: 37, uri: "seseragi://artifact/record-profile", start: 488, end: 504 };
-const $ssrg$source523 = { file: "main.ssrg", line: 18, column: 19, uri: "seseragi://artifact/record-profile", start: 523, end: 535 };
-const $ssrg$source538 = { file: "main.ssrg", line: 18, column: 34, uri: "seseragi://artifact/record-profile", start: 538, end: 554 };
-const $ssrg$source603 = { file: "main.ssrg", line: 23, column: 16, uri: "seseragi://artifact/record-profile", start: 603, end: 619 };
-const $ssrg$source625 = { file: "main.ssrg", line: 25, column: 5, uri: "seseragi://artifact/record-profile", start: 625, end: 650 };
-const $ssrg$source671 = { file: "main.ssrg", line: 29, column: 5, uri: "seseragi://artifact/record-profile", start: 671, end: 720 };
+const $ssrg$source297 = { file: "main.ssrg", line: 11, column: 34, uri: "seseragi://artifact/record-profile", start: 297, end: 314, function: "renderLabeled" };
+const $ssrg$source338 = { file: "main.ssrg", line: 12, column: 24, uri: "seseragi://artifact/record-profile", start: 338, end: 350, function: "renderLabeled" };
+const $ssrg$source467 = { file: "main.ssrg", line: 17, column: 16, uri: "seseragi://artifact/record-profile", start: 467, end: 504, function: "renderProfile" };
+const $ssrg$source488 = { file: "main.ssrg", line: 17, column: 37, uri: "seseragi://artifact/record-profile", start: 488, end: 504, function: "renderProfile" };
+const $ssrg$source523 = { file: "main.ssrg", line: 18, column: 19, uri: "seseragi://artifact/record-profile", start: 523, end: 535, function: "renderProfile" };
+const $ssrg$source538 = { file: "main.ssrg", line: 18, column: 34, uri: "seseragi://artifact/record-profile", start: 538, end: 554, function: "renderProfile" };
+const $ssrg$source603 = { file: "main.ssrg", line: 23, column: 16, uri: "seseragi://artifact/record-profile", start: 603, end: 619, function: "main" };
+const $ssrg$source625 = { file: "main.ssrg", line: 25, column: 5, uri: "seseragi://artifact/record-profile", start: 625, end: 650, function: "main" };
+const $ssrg$source671 = { file: "main.ssrg", line: 29, column: 5, uri: "seseragi://artifact/record-profile", start: 671, end: 720, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const profile = (name: string) => (score: number) => (<$ssrg_record_type,>($ssrg_record: $ssrg_record_type) => $ssrg_record as $ssrg_record_type & { readonly [K in keyof globalThis.Object as K extends keyof $ssrg_record_type ? never : K]?: never })(({ "name": name, "score": score } as const))

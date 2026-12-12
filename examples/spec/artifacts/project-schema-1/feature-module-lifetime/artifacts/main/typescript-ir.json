@@ -6,7 +6,8 @@
     {
       "source": "project/feature-module-lifetime/src/main.ssrg",
       "start": 52,
-      "end": 60
+      "end": 60,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

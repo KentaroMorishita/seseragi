@@ -1,7 +1,7 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source354 = { file: "project/imported-constrained-instance-dispatch/src/domain.ssrg", line: 18, column: 20, uri: "seseragi://fixture/imported-constrained-instance-dispatch::domain", start: 354, end: 364 };
-const $ssrg$source431 = { file: "project/imported-constrained-instance-dispatch/src/domain.ssrg", line: 24, column: 3, uri: "seseragi://fixture/imported-constrained-instance-dispatch::domain", start: 431, end: 444 };
+const $ssrg$source354 = { file: "project/imported-constrained-instance-dispatch/src/domain.ssrg", line: 18, column: 20, uri: "seseragi://fixture/imported-constrained-instance-dispatch::domain", start: 354, end: 364, function: "inspect" };
+const $ssrg$source431 = { file: "project/imported-constrained-instance-dispatch/src/domain.ssrg", line: 24, column: 3, uri: "seseragi://fixture/imported-constrained-instance-dispatch::domain", start: 431, end: 444, function: "report" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export const __ssrg$instance$Ready$0 = { "ready": (value: number) => "imported constrained ready" } as const;

@@ -6,22 +6,26 @@
     {
       "source": "main.ssrg",
       "start": 248,
-      "end": 256
+      "end": 256,
+      "function": "nested"
     },
     {
       "source": "main.ssrg",
       "start": 258,
-      "end": 270
+      "end": 270,
+      "function": "nested"
     },
     {
       "source": "main.ssrg",
       "start": 299,
-      "end": 316
+      "end": 316,
+      "function": "tuple"
     },
     {
       "source": "main.ssrg",
       "start": 318,
-      "end": 332
+      "end": 332,
+      "function": "tuple"
     }
   ],
   "closedDisplayDictionaries": [

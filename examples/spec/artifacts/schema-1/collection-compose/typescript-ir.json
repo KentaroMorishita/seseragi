@@ -6,97 +6,116 @@
     {
       "source": "main.ssrg",
       "start": 117,
-      "end": 156
+      "end": 156,
+      "function": "showArray"
     },
     {
       "source": "main.ssrg",
       "start": 202,
-      "end": 241
+      "end": 241,
+      "function": "showList"
     },
     {
       "source": "main.ssrg",
       "start": 390,
-      "end": 432
+      "end": 432,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 401,
-      "end": 431
+      "end": 431,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 438,
-      "end": 480
+      "end": 480,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 448,
-      "end": 479
+      "end": 479,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 486,
-      "end": 532
+      "end": 532,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 497,
-      "end": 531
+      "end": 531,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 538,
-      "end": 578
+      "end": 578,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 548,
-      "end": 577
+      "end": 577,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 562,
-      "end": 576
+      "end": 576,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 584,
-      "end": 620
+      "end": 620,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 595,
-      "end": 619
+      "end": 619,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 626,
-      "end": 661
+      "end": 661,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 636,
-      "end": 660
+      "end": 660,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 667,
-      "end": 695
+      "end": 695,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 678,
-      "end": 694
+      "end": 694,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 701,
-      "end": 728
+      "end": 728,
+      "function": "collectionComposeResults"
     },
     {
       "source": "main.ssrg",
       "start": 711,
-      "end": 727
+      "end": 727,
+      "function": "collectionComposeResults"
     }
   ],
   "runtimeRequirements": [

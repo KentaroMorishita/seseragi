@@ -6,21 +6,21 @@ import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { intShow as _ssrg_show_intShow, maybeShow as _ssrg_show_maybeShow, listShow as _ssrg_show_listShow, boolShow as _ssrg_show_boolShow } from "@seseragi/runtime/show"
 import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
 import { intEq as _ssrg_int_eq_dictionary, listEq as _ssrg_list_eq_dictionary } from "@seseragi/runtime/equality"
-const $ssrg$source210 = { file: "main.ssrg", line: 7, column: 16, uri: "seseragi://artifact/list-cons", start: 210, end: 215 };
-const $ssrg$source244 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/list-cons", start: 244, end: 280 };
-const $ssrg$source254 = { file: "main.ssrg", line: 9, column: 13, uri: "seseragi://artifact/list-cons", start: 254, end: 280 };
-const $ssrg$source272 = { file: "main.ssrg", line: 9, column: 31, uri: "seseragi://artifact/list-cons", start: 272, end: 278 };
-const $ssrg$source283 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/list-cons", start: 283, end: 304 };
-const $ssrg$source293 = { file: "main.ssrg", line: 10, column: 13, uri: "seseragi://artifact/list-cons", start: 293, end: 304 };
-const $ssrg$source307 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/list-cons", start: 307, end: 340 };
-const $ssrg$source317 = { file: "main.ssrg", line: 11, column: 13, uri: "seseragi://artifact/list-cons", start: 317, end: 340 };
-const $ssrg$source323 = { file: "main.ssrg", line: 11, column: 19, uri: "seseragi://artifact/list-cons", start: 323, end: 339 };
-const $ssrg$source343 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/list-cons", start: 343, end: 372 };
-const $ssrg$source353 = { file: "main.ssrg", line: 12, column: 13, uri: "seseragi://artifact/list-cons", start: 353, end: 372 };
-const $ssrg$source359 = { file: "main.ssrg", line: 12, column: 19, uri: "seseragi://artifact/list-cons", start: 359, end: 371 };
-const $ssrg$source375 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/list-cons", start: 375, end: 424 };
-const $ssrg$source385 = { file: "main.ssrg", line: 13, column: 13, uri: "seseragi://artifact/list-cons", start: 385, end: 424 };
-const $ssrg$source391 = { file: "main.ssrg", line: 13, column: 19, uri: "seseragi://artifact/list-cons", start: 391, end: 406 };
+const $ssrg$source210 = { file: "main.ssrg", line: 7, column: 16, uri: "seseragi://artifact/list-cons", start: 210, end: 215, function: "withFour" };
+const $ssrg$source244 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/list-cons", start: 244, end: 280, function: "main" };
+const $ssrg$source254 = { file: "main.ssrg", line: 9, column: 13, uri: "seseragi://artifact/list-cons", start: 254, end: 280, function: "main" };
+const $ssrg$source272 = { file: "main.ssrg", line: 9, column: 31, uri: "seseragi://artifact/list-cons", start: 272, end: 278, function: "main" };
+const $ssrg$source283 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/list-cons", start: 283, end: 304, function: "main" };
+const $ssrg$source293 = { file: "main.ssrg", line: 10, column: 13, uri: "seseragi://artifact/list-cons", start: 293, end: 304, function: "main" };
+const $ssrg$source307 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/list-cons", start: 307, end: 340, function: "main" };
+const $ssrg$source317 = { file: "main.ssrg", line: 11, column: 13, uri: "seseragi://artifact/list-cons", start: 317, end: 340, function: "main" };
+const $ssrg$source323 = { file: "main.ssrg", line: 11, column: 19, uri: "seseragi://artifact/list-cons", start: 323, end: 339, function: "main" };
+const $ssrg$source343 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/list-cons", start: 343, end: 372, function: "main" };
+const $ssrg$source353 = { file: "main.ssrg", line: 12, column: 13, uri: "seseragi://artifact/list-cons", start: 353, end: 372, function: "main" };
+const $ssrg$source359 = { file: "main.ssrg", line: 12, column: 19, uri: "seseragi://artifact/list-cons", start: 359, end: 371, function: "main" };
+const $ssrg$source375 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/list-cons", start: 375, end: 424, function: "main" };
+const $ssrg$source385 = { file: "main.ssrg", line: 13, column: 13, uri: "seseragi://artifact/list-cons", start: 385, end: 424, function: "main" };
+const $ssrg$source391 = { file: "main.ssrg", line: 13, column: 19, uri: "seseragi://artifact/list-cons", start: 391, end: 406, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_listShow<{ readonly tag: "Nothing" } | { readonly tag: "Just"; readonly value: number }>(_ssrg_show_maybeShow<number>(_ssrg_show_intShow)); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

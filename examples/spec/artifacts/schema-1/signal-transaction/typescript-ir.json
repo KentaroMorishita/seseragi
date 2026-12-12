@@ -6,77 +6,92 @@
     {
       "source": "main.ssrg",
       "start": 68,
-      "end": 81
+      "end": 81,
+      "function": "twice"
     },
     {
       "source": "main.ssrg",
       "start": 122,
-      "end": 134
+      "end": 134,
+      "function": "add"
     },
     {
       "source": "main.ssrg",
       "start": 216,
-      "end": 231
+      "end": 231,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 245,
-      "end": 259
+      "end": 259,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 278,
-      "end": 300
+      "end": 300,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 317,
-      "end": 350
+      "end": 350,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 369,
-      "end": 387
+      "end": 387,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 410,
-      "end": 456
+      "end": 456,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 445,
-      "end": 455
+      "end": 455,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 462,
-      "end": 472
+      "end": 472,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 477,
-      "end": 549
+      "end": 549,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 505,
-      "end": 517
+      "end": 517,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 525,
-      "end": 542
+      "end": 542,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 566,
-      "end": 572
+      "end": 572,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 577,
-      "end": 607
+      "end": 607,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

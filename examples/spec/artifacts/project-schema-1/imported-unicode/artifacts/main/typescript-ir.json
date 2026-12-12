@@ -6,82 +6,98 @@
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 260,
-      "end": 286
+      "end": 286,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 270,
-      "end": 286
+      "end": 286,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 289,
-      "end": 318
+      "end": 318,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 299,
-      "end": 318
+      "end": 318,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 305,
-      "end": 317
+      "end": 317,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 321,
-      "end": 362
+      "end": 362,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 331,
-      "end": 362
+      "end": 362,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 337,
-      "end": 361
+      "end": 361,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 365,
-      "end": 440
+      "end": 440,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 376,
-      "end": 396
+      "end": 396,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 402,
-      "end": 438
+      "end": 438,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 417,
-      "end": 437
+      "end": 437,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 443,
-      "end": 529
+      "end": 529,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 453,
-      "end": 529
+      "end": 529,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 471,
-      "end": 528
+      "end": 528,
+      "function": "main"
     },
     {
       "source": "project/imported-unicode/src/main.ssrg",
       "start": 504,
-      "end": 507
+      "end": 507,
+      "function": "main"
     }
   ],
   "closedDisplayDictionaries": [

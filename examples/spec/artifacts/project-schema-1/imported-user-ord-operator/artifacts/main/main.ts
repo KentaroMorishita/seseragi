@@ -4,13 +4,13 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { boolShow as _ssrg_show_boolShow, tupleShow as _ssrg_show_tupleShow } from "@seseragi/runtime/show"
-const $ssrg$source255 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 255, end: 320 };
-const $ssrg$source265 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 9, column: 13, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 265, end: 320 };
-const $ssrg$source323 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 3, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 323, end: 395 };
-const $ssrg$source333 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 13, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 333, end: 395 };
-const $ssrg$source339 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 19, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 339, end: 355 };
-const $ssrg$source357 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 37, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 357, end: 378 };
-const $ssrg$source380 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 60, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 380, end: 394 };
+const $ssrg$source255 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 9, column: 3, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 255, end: 320, function: "main" };
+const $ssrg$source265 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 9, column: 13, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 265, end: 320, function: "main" };
+const $ssrg$source323 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 3, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 323, end: 395, function: "main" };
+const $ssrg$source333 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 13, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 333, end: 395, function: "main" };
+const $ssrg$source339 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 19, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 339, end: 355, function: "main" };
+const $ssrg$source357 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 37, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 357, end: 378, function: "main" };
+const $ssrg$source380 = { file: "project/imported-user-ord-operator/src/main.ssrg", line: 10, column: 60, uri: "seseragi://fixture/imported-user-ord-operator::main", start: 380, end: 394, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_tupleShow<readonly [boolean, boolean, boolean, boolean]>(_ssrg_show_boolShow, _ssrg_show_boolShow, _ssrg_show_boolShow, _ssrg_show_boolShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

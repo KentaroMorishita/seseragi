@@ -4,8 +4,8 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
-const $ssrg$source71 = { file: "project/imported-higher-order-functor/src/main.ssrg", line: 3, column: 34, uri: "seseragi://fixture/imported-higher-order-functor::main", start: 71, end: 80 };
-const $ssrg$source280 = { file: "project/imported-higher-order-functor/src/main.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-higher-order-functor::main", start: 280, end: 287 };
+const $ssrg$source71 = { file: "project/imported-higher-order-functor/src/main.ssrg", line: 3, column: 34, uri: "seseragi://fixture/imported-higher-order-functor::main", start: 71, end: 80, function: "increment" };
+const $ssrg$source280 = { file: "project/imported-higher-order-functor/src/main.ssrg", line: 13, column: 3, uri: "seseragi://fixture/imported-higher-order-functor::main", start: 280, end: 287, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const increment = (value: number) => _ssrg_int_add(value, 1, $ssrg$source71)

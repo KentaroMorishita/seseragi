@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 27,
-      "end": 42
+      "end": 42,
+      "function": "announce"
     }
   ],
   "runtimeRequirements": [

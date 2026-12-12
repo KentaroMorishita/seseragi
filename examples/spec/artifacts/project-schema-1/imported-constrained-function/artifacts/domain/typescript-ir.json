@@ -6,7 +6,8 @@
     {
       "source": "project/imported-constrained-function/src/domain.ssrg",
       "start": 111,
-      "end": 122
+      "end": 122,
+      "function": "describe"
     }
   ],
   "runtimeRequirements": [

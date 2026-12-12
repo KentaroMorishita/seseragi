@@ -2,9 +2,9 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/string"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source240 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/partial-constrained-function", start: 240, end: 251 };
-const $ssrg$source322 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/partial-constrained-function", start: 322, end: 333 };
-const $ssrg$source358 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/partial-constrained-function", start: 358, end: 378 };
+const $ssrg$source240 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/partial-constrained-function", start: 240, end: 251, function: "describe" };
+const $ssrg$source322 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/partial-constrained-function", start: 322, end: 333, function: "applyLabel" };
+const $ssrg$source358 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/partial-constrained-function", start: 358, end: 378, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Badge =

@@ -6,22 +6,26 @@
     {
       "source": "project/namespace-generic-call/src/main.ssrg",
       "start": 431,
-      "end": 488
+      "end": 488,
+      "function": "run"
     },
     {
       "source": "project/namespace-generic-call/src/main.ssrg",
       "start": 448,
-      "end": 487
+      "end": 487,
+      "function": "run"
     },
     {
       "source": "project/namespace-generic-call/src/main.ssrg",
       "start": 456,
-      "end": 486
+      "end": 486,
+      "function": "run"
     },
     {
       "source": "project/namespace-generic-call/src/main.ssrg",
       "start": 473,
-      "end": 485
+      "end": 485,
+      "function": "run"
     }
   ],
   "runtimeRequirements": [

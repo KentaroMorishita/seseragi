@@ -3,16 +3,16 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { floatDebug as _ssrg_debug_floatDebug, arrayDebug as _ssrg_debug_arrayDebug, tupleDebug as _ssrg_debug_tupleDebug, recordDebug as _ssrg_debug_recordDebug, floatShow as _ssrg_show_floatShow } from "@seseragi/runtime/show"
-const $ssrg$source375 = { file: "main.ssrg", line: 13, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 375, end: 397 };
-const $ssrg$source384 = { file: "main.ssrg", line: 13, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 384, end: 396 };
-const $ssrg$source402 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 402, end: 422 };
-const $ssrg$source411 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 411, end: 421 };
-const $ssrg$source427 = { file: "main.ssrg", line: 15, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 427, end: 449 };
-const $ssrg$source436 = { file: "main.ssrg", line: 15, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 436, end: 448 };
-const $ssrg$source454 = { file: "main.ssrg", line: 16, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 454, end: 472 };
-const $ssrg$source463 = { file: "main.ssrg", line: 16, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 463, end: 471 };
-const $ssrg$source477 = { file: "main.ssrg", line: 17, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 477, end: 512 };
-const $ssrg$source486 = { file: "main.ssrg", line: 17, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 486, end: 511 };
+const $ssrg$source375 = { file: "main.ssrg", line: 13, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 375, end: 397, function: "main" };
+const $ssrg$source384 = { file: "main.ssrg", line: 13, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 384, end: 396, function: "main" };
+const $ssrg$source402 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 402, end: 422, function: "main" };
+const $ssrg$source411 = { file: "main.ssrg", line: 14, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 411, end: 421, function: "main" };
+const $ssrg$source427 = { file: "main.ssrg", line: 15, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 427, end: 449, function: "main" };
+const $ssrg$source436 = { file: "main.ssrg", line: 15, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 436, end: 448, function: "main" };
+const $ssrg$source454 = { file: "main.ssrg", line: 16, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 454, end: 472, function: "main" };
+const $ssrg$source463 = { file: "main.ssrg", line: 16, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 463, end: 471, function: "main" };
+const $ssrg$source477 = { file: "main.ssrg", line: 17, column: 5, uri: "seseragi://artifact/float-literal-lowering", start: 477, end: 512, function: "main" };
+const $ssrg$source486 = { file: "main.ssrg", line: 17, column: 14, uri: "seseragi://artifact/float-literal-lowering", start: 486, end: 511, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_debug_arrayDebug<number>(_ssrg_debug_floatDebug); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

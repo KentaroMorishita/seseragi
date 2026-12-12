@@ -6,62 +6,74 @@
     {
       "source": "main.ssrg",
       "start": 307,
-      "end": 334
+      "end": 334,
+      "function": "addTodo"
     },
     {
       "source": "main.ssrg",
       "start": 475,
-      "end": 509
+      "end": 509,
+      "function": "removeTodo"
     },
     {
       "source": "main.ssrg",
       "start": 490,
-      "end": 501
+      "end": 501,
+      "function": "removeTodo"
     },
     {
       "source": "main.ssrg",
       "start": 613,
-      "end": 642
+      "end": 642,
+      "function": "urgentTodos"
     },
     {
       "source": "main.ssrg",
       "start": 761,
-      "end": 794
+      "end": 794,
+      "function": "renderTodos"
     },
     {
       "source": "main.ssrg",
       "start": 773,
-      "end": 794
+      "end": 794,
+      "function": "renderTodos"
     },
     {
       "source": "main.ssrg",
       "start": 865,
-      "end": 938
+      "end": 938,
+      "function": "todoWorkflow"
     },
     {
       "source": "main.ssrg",
       "start": 959,
-      "end": 980
+      "end": 980,
+      "function": "todoWorkflow"
     },
     {
       "source": "main.ssrg",
       "start": 1000,
-      "end": 1023
+      "end": 1023,
+      "function": "todoWorkflow"
     },
     {
       "source": "main.ssrg",
       "start": 1047,
-      "end": 1067
+      "end": 1067,
+      "function": "todoWorkflow"
     },
     {
       "source": "main.ssrg",
       "start": 1092,
-      "end": 1115
+      "end": 1115,
+      "function": "todoWorkflow"
     },
     {
       "source": "main.ssrg",
       "start": 1134,
-      "end": 1156
+      "end": 1156,
+      "function": "todoWorkflow"
     }
   ],
   "runtimeRequirements": [

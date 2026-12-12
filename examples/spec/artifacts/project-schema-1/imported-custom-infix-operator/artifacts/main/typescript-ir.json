@@ -6,22 +6,26 @@
     {
       "source": "project/imported-custom-infix-operator/src/main.ssrg",
       "start": 79,
-      "end": 93
+      "end": 93,
+      "function": "calculate"
     },
     {
       "source": "project/imported-custom-infix-operator/src/main.ssrg",
       "start": 86,
-      "end": 93
+      "end": 93,
+      "function": "calculate"
     },
     {
       "source": "project/imported-custom-infix-operator/src/main.ssrg",
       "start": 158,
-      "end": 206
+      "end": 206,
+      "function": "main"
     },
     {
       "source": "project/imported-custom-infix-operator/src/main.ssrg",
       "start": 192,
-      "end": 204
+      "end": 204,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

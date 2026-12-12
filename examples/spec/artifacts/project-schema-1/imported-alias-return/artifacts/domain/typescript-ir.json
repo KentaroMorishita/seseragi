@@ -6,7 +6,8 @@
     {
       "source": "project/imported-alias-return/src/domain.ssrg",
       "start": 127,
-      "end": 136
+      "end": 136,
+      "function": "boxed"
     }
   ],
   "higherKinds": {

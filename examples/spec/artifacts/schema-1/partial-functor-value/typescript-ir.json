@@ -6,32 +6,38 @@
     {
       "source": "main.ssrg",
       "start": 227,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 234,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 283,
-      "end": 292
+      "end": 292,
+      "function": "increment"
     },
     {
       "source": "main.ssrg",
       "start": 389,
-      "end": 401
+      "end": 401,
+      "function": "applyMapper"
     },
     {
       "source": "main.ssrg",
       "start": 572,
-      "end": 579
+      "end": 579,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 598,
-      "end": 611
+      "end": 611,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [
