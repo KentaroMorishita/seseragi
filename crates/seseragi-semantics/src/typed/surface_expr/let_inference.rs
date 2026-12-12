@@ -193,17 +193,28 @@ pub(crate) fn infer(
             .filter(|_| context.operator_target(*span).is_some()),
         _ => None,
     };
+    // `row.first` reads a field; `list.map` or `Option.None` names a value.
+    let field_read = matches!(
+        ungrouped,
+        SurfaceExpr::Member {
+            span,
+            type_arguments: None,
+            ..
+        } if context.target(*span).is_none() && context.operator_target(*span).is_none()
+    );
     if operator_reference.is_none() && !matches!(ungrouped, SurfaceExpr::Lambda { .. }) {
-        if matches!(
-            ungrouped,
-            SurfaceExpr::Name {
-                type_arguments: None,
-                ..
-            } | SurfaceExpr::Member {
-                type_arguments: None,
-                ..
-            }
-        ) {
+        if !field_read
+            && matches!(
+                ungrouped,
+                SurfaceExpr::Name {
+                    type_arguments: None,
+                    ..
+                } | SurfaceExpr::Member {
+                    type_arguments: None,
+                    ..
+                }
+            )
+        {
             let mut signature = context
                 .target(ungrouped.span())
                 .or_else(|| context.operator_target(ungrouped.span()))
@@ -292,14 +303,19 @@ pub(crate) fn infer(
             }
             return None;
         }
-        // A tuple of such values, such as `(Nothing, 1)`, follows the same
-        // rule; a destructuring `let` splits its scheme by name. A record is
-        // left out: a field read such as `row.first` does not instantiate
-        // the scheme of its receiver.
-        if !matches!(
-            ungrouped,
-            SurfaceExpr::Application { .. } | SurfaceExpr::Tuple { .. }
-        ) {
+        // A tuple or record of such values, such as `(Nothing, 1)` or
+        // `{ first: Nothing }`, follows the same rule; a destructuring `let`
+        // splits its scheme by name. So does a field read of such a record,
+        // `row.first`: where a type is expected, the checker instantiates
+        // the receiver's scheme from the field's expected type.
+        if !field_read
+            && !matches!(
+                ungrouped,
+                SurfaceExpr::Application { .. }
+                    | SurfaceExpr::Tuple { .. }
+                    | SurfaceExpr::Record { .. }
+            )
+        {
             return None;
         }
     }

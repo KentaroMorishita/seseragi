@@ -9,6 +9,15 @@
   - `let r: { a: Int, b: _ } = { a: "x", b: 1 }` used to compile and run, so `r.a` held a `String` although the annotation said `Int`. It now stops at the `_`.
   - The error is the only one for that `_`: a value given for it does not also report `SES-T0101`. The rest of the type is still checked, so `fn first t: (Int, _)` called as `first ("x", 1)` also reports `SES-T0101` for the `Int` part.
 
+## [0.62.172] - 2026-12-12
+
+### Fixed
+
+- A `let` of a record keeps a type nothing fixes, as `let none = Nothing` does, on TS and native (#1697).
+  - After `let row = { first: Nothing, second: 2 }`, `orZero row.first` with `orZero: Maybe<Int> -> Int` used to fail with `expected Maybe<Int>, received Maybe<A>`. A field read now fixes the record's open types from the type expected where it is used, so `row.first` can also be passed to a `Maybe<String>` parameter. Nested reads (`row.inner.first`), spreads (`{ ...row, third: 3 }`), `let first = row.first` and top-level records work the same way.
+  - `let { first, second } = { first: Nothing, second: 2 }` gives each name the open type of its own field, as a tuple pattern does.
+  - In the TypeScript output, a use of such a value writes the open types that the use does not fix, such as the type of a field it does not read, as `unknown`, so the output passes the strict type check.
+
 ## [0.62.171] - 2026-12-12
 
 ### Fixed
