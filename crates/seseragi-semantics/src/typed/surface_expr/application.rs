@@ -1160,6 +1160,20 @@ pub(crate) fn type_known_application_with_explicit(
         .collect::<Vec<_>>();
     for index in argument_order {
         let argument = argument_nodes[index];
+        for (open, retyped) in retype_for_annotated_lambda(
+            &signature,
+            index,
+            argument_nodes,
+            &semantic_arguments,
+            context,
+            &mut type_argument,
+        ) {
+            semantic_arguments[open] = Some(SemanticValueType {
+                type_ref: application_argument_type_from_expr(&retyped.value),
+                key: retyped.semantic_type.clone(),
+            });
+            analyses[open] = Some(retyped);
+        }
         let indexed_arguments = semantic_arguments
             .iter()
             .enumerate()
@@ -2171,6 +2185,125 @@ fn retypes_against_expected(expression: &SurfaceExpr, context: &PureExpressionCo
             .iter()
             .any(|item| retypes_against_expected(item.value(), context)),
         _ => waits_for_expected_type(expression, context),
+    }
+}
+
+/// Types the earlier arguments again whose open types the lambda at `index`
+/// annotates, as `map (\n: Int -> n + 1) (Left "x")` does with `Int`. Typed on
+/// its own, `Left "x"` keeps the type parameter of `Left`, which the annotation
+/// would not match.
+///
+/// The open parameter is not looked for by name: the enclosing function may
+/// declare a type parameter spelled the same. Only a value that really left it
+/// open types against the annotated type, so any other mismatch stays for the
+/// lambda to report.
+fn retype_for_annotated_lambda(
+    signature: &TopLevelPureFunction,
+    index: usize,
+    argument_nodes: &[&SurfaceExpr],
+    semantic_arguments: &[Option<SemanticValueType>],
+    context: &PureExpressionContext<'_>,
+    type_argument: &mut impl FnMut(
+        &SurfaceExpr,
+        &PureExpressionContext<'_>,
+    ) -> SurfaceExpressionAnalysis,
+) -> Vec<(usize, SurfaceExpressionAnalysis)> {
+    let mut annotated = BTreeMap::new();
+    let mut lambda = argument_nodes[index];
+    let Some(mut template) = signature.parameters.get(index) else {
+        return Vec::new();
+    };
+    loop {
+        match (lambda, template) {
+            (SurfaceExpr::Grouped { value, .. }, _) => lambda = value,
+            (
+                SurfaceExpr::Lambda {
+                    parameter, body, ..
+                },
+                TypedType::Function {
+                    parameter: expected,
+                    result,
+                },
+            ) => {
+                if let Some(type_ref) = &parameter.type_ref {
+                    bind_expected(
+                        expected,
+                        &context.semantic_value_from_type_ref(type_ref).type_ref,
+                        &signature.type_parameters,
+                        &mut annotated,
+                    );
+                }
+                lambda = body;
+                template = result;
+            }
+            _ => break,
+        }
+    }
+    if annotated.is_empty() {
+        return Vec::new();
+    }
+    semantic_arguments
+        .iter()
+        .enumerate()
+        .filter_map(|(open, actual)| Some((open, actual.as_ref()?)))
+        .filter(|(open, _)| leaves_type_open(argument_nodes[*open], context))
+        .filter_map(|(open, actual)| {
+            let template = signature.parameters.get(open)?;
+            // The value itself fixes what the annotation does not, such
+            // as the `Either<String, _>` that `F` stands for in `F<A>`.
+            let mut bindings = annotated.clone();
+            bind_expected(
+                template,
+                &actual.type_ref,
+                &signature.type_parameters,
+                &mut bindings,
+            );
+            let expected = context
+                .semantic_value_from_typed_type(&substitute_type_parameters(template, &bindings));
+            // The element type of `[]` is a hole, which any type matches.
+            let fits = !typed_type_contains_hole(&actual.type_ref)
+                && semantic_values_are_compatible(&expected, actual);
+            if typed_type_contains_hole(&expected.type_ref) || fits {
+                return None;
+            }
+            let retyped = type_argument(
+                argument_nodes[open],
+                &context.with_expected(Some(expected.clone())),
+            );
+            let retyped_type = SemanticValueType {
+                type_ref: application_argument_type_from_expr(&retyped.value),
+                key: retyped.semantic_type.clone(),
+            };
+            (!retyped.has_issues() && semantic_values_are_compatible(&expected, &retyped_type))
+                .then_some((open, retyped))
+        })
+        .collect()
+}
+
+/// A value whose own parts may not fix its whole type: a constructor such as
+/// `Left "x"`, an empty array or list, or a form that holds or returns one.
+fn leaves_type_open(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => leaves_type_open(value, context),
+        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
+            elements.is_empty()
+                || elements
+                    .iter()
+                    .any(|element| leaves_type_open(element, context))
+        }
+        SurfaceExpr::If {
+            then_branch,
+            else_branch,
+            ..
+        } => leaves_type_open(then_branch, context) || leaves_type_open(else_branch, context),
+        SurfaceExpr::Match { arms, .. } => {
+            arms.iter().any(|arm| leaves_type_open(&arm.body, context))
+        }
+        SurfaceExpr::Block { result, .. } => leaves_type_open(result, context),
+        SurfaceExpr::Struct { items, .. } => items
+            .iter()
+            .any(|item| leaves_type_open(item.value(), context)),
+        _ => retypes_against_expected(expression, context),
     }
 }
 

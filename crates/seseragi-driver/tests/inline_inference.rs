@@ -265,3 +265,45 @@ fn flat_map_checks_an_annotated_lambda_after_an_unfixed_value() {
         );
     }
 }
+
+#[test]
+fn an_annotated_lambda_does_not_change_a_type_the_value_fixes() {
+    for source in [
+        "let bad = Right 1 >>= \\n: String -> Right n\n",
+        "let bad = map (\\n: String -> n) (Just 1)\n",
+        "let bad = [1] >>= \\n: String -> [n]\n",
+        "let bad = (if True then Right 1 else Left \"y\") >>= \\n: String -> Right n\n",
+        // `A` is the caller's type here, although `Left` leaves one open with
+        // the same spelling.
+        "fn bad<A> x: Either<String, A> -> Either<String, Int> = x >>= \\n: Int -> Right n\n",
+        "fn bad<A> x: A -> Either<String, Int> = Right x >>= \\n: Int -> Right n\n",
+    ] {
+        let analysis = analyze_module(CompileInput::new("bad.ssrg", "fixture/bad", source));
+        assert!(
+            analysis
+                .diagnostics
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "SES-T0101"),
+            "{source}: {:?}",
+            analysis.diagnostics
+        );
+    }
+}
+
+/// Typing an open value again must not double at every level of nesting.
+#[test]
+fn nested_annotated_flat_maps_check_in_polynomial_time() {
+    let nested = (0..8).fold("\"x\"".to_owned(), |value, index| {
+        format!("(Left {value} >>= \\n{index}: Int -> Right (n{index} + 1))")
+    });
+    let source = format!("fn one<A> x: A -> Int = 1\nlet count = one {nested}\n");
+    let started = std::time::Instant::now();
+    let analysis = analyze_module(CompileInput::new("deep.ssrg", "fixture/deep", &source));
+    assert!(
+        analysis.diagnostics.diagnostics.is_empty(),
+        "{:?}",
+        analysis.diagnostics
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+}

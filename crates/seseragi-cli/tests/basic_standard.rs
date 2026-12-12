@@ -449,6 +449,16 @@ fn monad_do_binds_with_unfixed_payloads_match_strict_ts_and_native() {
 }
 
 #[test]
+fn annotated_lambdas_after_open_values_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/annotated-lambda-open-values.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/annotated-lambda-open-values.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn provide_with_extra_fields_matches_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/effect-provide-width.ssrg"),
