@@ -2,6 +2,11 @@
 //! (#1683). Each such type is written with its full name, so a module's own
 //! `Never` is told apart from the Prelude's. A type keeps its short name when
 //! the name means only that type.
+//!
+//! `effects.die` fails with the Prelude's `Never` and never succeeds, so
+//! `effects.die "x" |> effects.mapError (\_ -> Fake)` is a value whose success
+//! is the Prelude's `Never`. It is bound with `let` first, so the mismatch is
+//! reported against the declared result of the function.
 
 use std::{fs, process::Command};
 
@@ -55,7 +60,10 @@ fn tells_an_imported_never_from_the_prelude_never() {
     let stderr = lint(
         "import * as effects from \"std/effect\"\n\
          import { Never, Fake } from \"./errors\"\n\n\
-         fn quiet -> Effect<{}, Never, Never> = effects.fail Fake\n\n\
+         fn quiet -> Effect<{}, Never, Never> = {\n\
+           let failing = effects.die \"x\" |> effects.mapError (\\_ -> Fake)\n\
+           failing\n\
+         }\n\n\
          pub effect fn main = println \"ok\"\n",
     );
 
@@ -87,7 +95,10 @@ fn tells_a_module_never_from_the_prelude_never() {
     let stderr = lint_file(
         "import * as effects from \"std/effect\"\n\n\
          type Never =\n  | Fake\n\n\
-         fn quiet -> Effect<{}, Never, Never> = effects.fail Fake\n\n\
+         fn quiet -> Effect<{}, Never, Never> = {\n\
+           let failing = effects.die \"x\" |> effects.mapError (\\_ -> Fake)\n\
+           failing\n\
+         }\n\n\
          pub effect fn main = println \"ok\"\n",
     );
 
@@ -109,7 +120,10 @@ fn tells_a_module_never_from_the_prelude_never() {
 fn tells_a_type_parameter_never_from_the_prelude_never() {
     let stderr = lint_file(
         "import * as effects from \"std/effect\"\n\n\
-         fn quiet<Never> failure: Never -> Effect<{}, Never, Int> = effects.fail failure\n\n\
+         fn quiet<Never> failure: Never -> Effect<{}, Never, Int> = {\n\
+           let failing = effects.die \"x\" |> effects.mapError (\\_ -> failure)\n\
+           failing\n\
+         }\n\n\
          pub effect fn main = println \"ok\"\n",
     );
 
@@ -126,7 +140,10 @@ fn keeps_short_names_when_each_name_means_one_type() {
     let stderr = lint_file(
         "import * as effects from \"std/effect\"\n\n\
          type Oops =\n  | Fake\n\n\
-         fn quiet -> Effect<{}, Oops, Int> = effects.fail Fake\n\n\
+         fn quiet -> Effect<{}, Oops, Int> = {\n\
+           let failing = effects.die \"x\" |> effects.mapError (\\_ -> Fake)\n\
+           failing\n\
+         }\n\n\
          pub effect fn main = println \"ok\"\n",
     );
 

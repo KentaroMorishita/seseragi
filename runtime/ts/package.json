@@ -1,6 +1,6 @@
 {
   "name": "@seseragi/runtime",
-  "version": "0.62.175",
+  "version": "0.62.176",
   "private": true,
   "description": "Minimal TypeScript runtime ABI for the Rust Seseragi compiler",
   "type": "module",
@@ -56,6 +56,10 @@
     "./stream": {
       "types": "./src/stream.ts",
       "default": "./src/stream.ts"
+    },
+    "./stream-signal": {
+      "types": "./src/stream-signal.ts",
+      "default": "./src/stream-signal.ts"
     },
     "./sse": {
       "types": "./src/sse.ts",

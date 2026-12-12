@@ -6,8 +6,8 @@
     {
       "code": "SES-N0001",
       "severity": "Error",
-      "primary": { "start": 278, "end": 296, "text": "MutableSignal<Int>" },
-      "labels": ["write `signals.MutableSignal`, or add `import { MutableSignal } from \"std/signal\"`"]
+      "primary": { "start": 262, "end": 270, "text": "Ref<Int>" },
+      "labels": ["write `refs.Ref`, or add `import { Ref } from \"std/ref\"`"]
     }
   ]
 }

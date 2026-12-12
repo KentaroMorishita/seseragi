@@ -350,14 +350,11 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
             fs::write(cwd.join("copy.bin"), b"old output").unwrap();
             fs::write(&input, format!("copy\n{path}\n")).unwrap();
             let (expected, bytes) = match path {
+                // A source that fails, even when it fails to open, is a source
+                // failure, so `writeChunks` reports it as `Left` (spec 10.14).
                 "missing" | "directory" => (
                     format!(
-                        "Left {} {}\n",
-                        if path == "missing" || cfg!(windows) {
-                            "Right"
-                        } else {
-                            "Left"
-                        },
+                        "Left Left {}\n",
                         error(
                             "ReadFile",
                             path,

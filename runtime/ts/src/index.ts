@@ -1090,9 +1090,6 @@ export {
   fromEffect as streamFromEffect,
   fromIterable as streamFromIterable,
   fromPull as streamFromPull,
-  fromSignalBuffered,
-  fromSignalDropping,
-  fromSignalLatest,
   map as mapStream,
   mapError as mapStreamError,
   merge as mergeStreams,
@@ -1100,7 +1097,6 @@ export {
   runCollect as collectStream,
   runFold as foldStream,
   runForEach as forEachStream,
-  runIntoSignal,
   singleton as singletonStream,
   streamApplicative,
   streamFunctor,
@@ -1110,6 +1106,12 @@ export {
   unfold as unfoldStream,
   zip as zipStreams,
 } from "./stream"
+export {
+  fromSignalBuffered,
+  fromSignalDropping,
+  fromSignalLatest,
+  runIntoSignal,
+} from "./stream-signal"
 export { stringMonoid, stringSemigroup } from "./string"
 export type { Either, Maybe, Ordering } from "./sum"
 export {

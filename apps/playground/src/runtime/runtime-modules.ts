@@ -88,20 +88,21 @@ import * as module83 from "../../../../runtime/ts/src/sqlite.ts"
 import * as module84 from "../../../../runtime/ts/src/sse.ts"
 import * as module85 from "../../../../runtime/ts/src/storage.ts"
 import * as module86 from "../../../../runtime/ts/src/stream.ts"
-import * as module87 from "../../../../runtime/ts/src/string.ts"
-import * as module88 from "../../../../runtime/ts/src/sum.ts"
-import * as module89 from "../../../../runtime/ts/src/svg.ts"
-import * as module90 from "../../../../runtime/ts/src/test.ts"
-import * as module91 from "../../../../runtime/ts/src/text.ts"
-import * as module92 from "../../../../runtime/ts/src/time.ts"
-import * as module93 from "../../../../runtime/ts/src/timezone-rules.js"
-import * as module94 from "../../../../runtime/ts/src/transformer.ts"
-import * as module95 from "../../../../runtime/ts/src/unicode.ts"
-import * as module96 from "../../../../runtime/ts/src/unicode-version.ts"
-import * as module97 from "../../../../runtime/ts/src/validation.ts"
-import * as module98 from "../../../../runtime/ts/src/web-file.ts"
-import * as module99 from "../../../../runtime/ts/src/websocket.ts"
-import * as module100 from "../../../../runtime/ts/src/websocket-host-provider.ts"
+import * as module87 from "../../../../runtime/ts/src/stream-signal.ts"
+import * as module88 from "../../../../runtime/ts/src/string.ts"
+import * as module89 from "../../../../runtime/ts/src/sum.ts"
+import * as module90 from "../../../../runtime/ts/src/svg.ts"
+import * as module91 from "../../../../runtime/ts/src/test.ts"
+import * as module92 from "../../../../runtime/ts/src/text.ts"
+import * as module93 from "../../../../runtime/ts/src/time.ts"
+import * as module94 from "../../../../runtime/ts/src/timezone-rules.js"
+import * as module95 from "../../../../runtime/ts/src/transformer.ts"
+import * as module96 from "../../../../runtime/ts/src/unicode.ts"
+import * as module97 from "../../../../runtime/ts/src/unicode-version.ts"
+import * as module98 from "../../../../runtime/ts/src/validation.ts"
+import * as module99 from "../../../../runtime/ts/src/web-file.ts"
+import * as module100 from "../../../../runtime/ts/src/websocket.ts"
+import * as module101 from "../../../../runtime/ts/src/websocket-host-provider.ts"
 
 export const runtimeModules: Readonly<Record<string, unknown>> = {
   "@seseragi/runtime/array": module8,
@@ -186,20 +187,21 @@ export const runtimeModules: Readonly<Record<string, unknown>> = {
   "@seseragi/runtime/stdin": module23,
   "@seseragi/runtime/storage": module85,
   "@seseragi/runtime/stream": module86,
-  "@seseragi/runtime/string": module87,
-  "@seseragi/runtime/sum": module88,
-  "@seseragi/runtime/svg": module89,
-  "@seseragi/runtime/test": module90,
-  "@seseragi/runtime/text": module91,
-  "@seseragi/runtime/time": module92,
-  "@seseragi/runtime/timezone-rules": module93,
-  "@seseragi/runtime/transformer": module94,
-  "@seseragi/runtime/unicode": module95,
-  "@seseragi/runtime/unicode-version": module96,
-  "@seseragi/runtime/validation": module97,
-  "@seseragi/runtime/web-file": module98,
-  "@seseragi/runtime/websocket": module99,
-  "@seseragi/runtime/websocket-host-provider": module100,
+  "@seseragi/runtime/stream-signal": module87,
+  "@seseragi/runtime/string": module88,
+  "@seseragi/runtime/sum": module89,
+  "@seseragi/runtime/svg": module90,
+  "@seseragi/runtime/test": module91,
+  "@seseragi/runtime/text": module92,
+  "@seseragi/runtime/time": module93,
+  "@seseragi/runtime/timezone-rules": module94,
+  "@seseragi/runtime/transformer": module95,
+  "@seseragi/runtime/unicode": module96,
+  "@seseragi/runtime/unicode-version": module97,
+  "@seseragi/runtime/validation": module98,
+  "@seseragi/runtime/web-file": module99,
+  "@seseragi/runtime/websocket": module100,
+  "@seseragi/runtime/websocket-host-provider": module101,
   "seseragi/runtime-browser/clock": module0,
   "seseragi/runtime-browser/entropy": module1,
   "seseragi/runtime-browser/http-client": module2,
