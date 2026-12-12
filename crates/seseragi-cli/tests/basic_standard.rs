@@ -479,6 +479,16 @@ fn comparisons_of_unfixed_binds_match_strict_ts_and_native() {
 }
 
 #[test]
+fn uses_of_unfixed_binds_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/unfixed-bind-uses.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/unfixed-bind-uses.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn annotated_lambdas_after_open_values_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/annotated-lambda-open-values.ssrg"),
