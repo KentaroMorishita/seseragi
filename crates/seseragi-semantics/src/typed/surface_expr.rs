@@ -47,6 +47,8 @@ pub(crate) struct PureExpressionContext<'a> {
     deferred_method_value: bool,
     resolution: &'a TypedResolution<'a>,
     expected: Option<SemanticValueType>,
+    /// Shared by the expressions inside one comparison.
+    retyped: Option<binary::RetypedComparisons>,
 }
 
 impl<'a> PureExpressionContext<'a> {
@@ -64,6 +66,7 @@ impl<'a> PureExpressionContext<'a> {
             deferred_method_value: false,
             resolution,
             expected: None,
+            retyped: None,
         }
     }
 
@@ -79,6 +82,7 @@ impl<'a> PureExpressionContext<'a> {
             deferred_method_value: self.deferred_method_value,
             resolution: self.resolution,
             expected,
+            retyped: self.retyped.clone(),
         }
     }
 
@@ -826,6 +830,7 @@ impl<'a> PureExpressionContext<'a> {
             deferred_method_value: self.deferred_method_value,
             resolution: self.resolution,
             expected: self.expected.clone(),
+            retyped: self.retyped.clone(),
         }
     }
 
@@ -848,6 +853,11 @@ pub(crate) struct SurfaceExpressionAnalysis {
     pub(crate) record_issue: Option<RecordIssue>,
     pub(crate) range_issue: Option<RangeIssue>,
     pub(crate) pure_call_issue: Option<PureCallIssue>,
+    /// A template shows a value whose type nothing fixes. The type may be
+    /// unknown because of an error elsewhere, so this never takes the place of
+    /// a `pure_call_issue`; `analyze_resolved_expression` reports it when the
+    /// whole expression has none.
+    unfixed_show_issue: Option<PureCallIssue>,
     // Computed callees must retain their argument error through enclosing
     // calls without changing the existing priority of ordinary call issues.
     pub(super) prioritize_computed_argument_issue: bool,
@@ -865,6 +875,7 @@ impl SurfaceExpressionAnalysis {
             record_issue: None,
             range_issue: None,
             pure_call_issue: None,
+            unfixed_show_issue: None,
             prioritize_computed_argument_issue: false,
             monad_do_issue: None,
             match_issues: Vec::new(),
@@ -883,6 +894,7 @@ impl SurfaceExpressionAnalysis {
             record_issue: None,
             range_issue: None,
             pure_call_issue: None,
+            unfixed_show_issue: None,
             prioritize_computed_argument_issue: false,
             monad_do_issue: None,
             match_issues: Vec::new(),
@@ -896,6 +908,7 @@ impl SurfaceExpressionAnalysis {
             || self.record_issue.is_some()
             || self.range_issue.is_some()
             || self.pure_call_issue.is_some()
+            || self.unfixed_show_issue.is_some()
             || self.monad_do_issue.is_some()
             || !self.match_issues.is_empty()
     }
@@ -909,6 +922,7 @@ impl SurfaceExpressionAnalysis {
             self.pure_call_issue = child.pure_call_issue;
             self.prioritize_computed_argument_issue = child.prioritize_computed_argument_issue;
         }
+        self.unfixed_show_issue = self.unfixed_show_issue.take().or(child.unfixed_show_issue);
         self.monad_do_issue = self.monad_do_issue.take().or(child.monad_do_issue);
         self.match_issues.extend(child.match_issues);
     }
@@ -920,7 +934,9 @@ pub(crate) fn analyze_resolved_expression(
 ) -> SurfaceExpressionAnalysis {
     let scoped_context = context.with_lexical_scope(expression.span());
     let mut analysis = type_surface_expression(expression, &scoped_context);
+    let unfixed_show_issue = analysis.unfixed_show_issue.take();
     ensure_recovery_hole_issue(&mut analysis);
+    analysis.pure_call_issue = analysis.pure_call_issue.or(unfixed_show_issue);
     analysis
 }
 
@@ -1354,7 +1370,7 @@ fn type_template(
     let mut typed_parts = Vec::with_capacity(parts.len());
     let mut children = Vec::new();
     let mut missing_instance = None;
-    let mut invalid_interpolation = false;
+    let mut unfixed_show_issue = None;
     for part in parts {
         match part {
             SurfaceTemplatePart::Text { value, span } => {
@@ -1370,8 +1386,14 @@ fn type_template(
                 let invalid = analysis.has_issues()
                     || analysis.semantic_type == SemanticTypeKey::Invalid
                     || super::type_ref::typed_type_contains_hole(&type_ref);
-                invalid_interpolation |= invalid;
                 let (trait_identity, evidence) = if invalid {
+                    if let Some(constraint) = unfixed_show_constraint(value, &analysis, context) {
+                        unfixed_show_issue.get_or_insert(PureCallIssue::MissingInstance {
+                            callee: value.span(),
+                            constraint,
+                            unfixed_arguments: false,
+                        });
+                    }
                     ("std/prelude::Show".to_owned(), None)
                 } else {
                     match context.select_show_evidence(SemanticValueType {
@@ -1405,17 +1427,39 @@ fn type_template(
             type_ref: named_type("String"),
             origin: span,
         },
-        if invalid_interpolation || missing_instance.is_some() {
-            SemanticTypeKey::Invalid
-        } else {
-            SemanticTypeKey::Other
-        },
+        SemanticTypeKey::Other,
     );
     for child in children {
         result.merge_issues_from(child);
     }
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
+    result.unfixed_show_issue = result.unfixed_show_issue.or(unfixed_show_issue);
+    // A template is a `String` whatever it shows. Only a call error inside it
+    // goes before a mismatch around it, as the one to fix first.
+    if result.pure_call_issue.is_some() {
+        result.semantic_type = SemanticTypeKey::Invalid;
+    }
     result
+}
+
+/// `${y}` after `y <- Nothing` asks for a `Show` of a type that nothing fixes,
+/// as `show y` does. A hole left by a name that does not resolve has its own
+/// diagnostic.
+fn unfixed_show_constraint(
+    value: &SurfaceExpr,
+    analysis: &SurfaceExpressionAnalysis,
+    context: &PureExpressionContext<'_>,
+) -> Option<TypedConstraint> {
+    let mut ungrouped = value;
+    while let SurfaceExpr::Grouped { value, .. } = ungrouped {
+        ungrouped = value;
+    }
+    let unresolved =
+        matches!(ungrouped, SurfaceExpr::Name { .. }) && context.target(ungrouped.span()).is_none();
+    (!analysis.has_issues() && !unresolved).then(|| TypedConstraint {
+        name: "Show".to_owned(),
+        arguments: vec![super::type_ref::inferred_type_from_expr(&analysis.value)],
+    })
 }
 
 /// Types a name. A value that nothing fixes the type of, such as `y` after

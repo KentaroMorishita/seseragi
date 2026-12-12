@@ -1,0 +1,116 @@
+// Nothing fixes the type of `y` after `y <- Nothing`. Arithmetic takes it from
+// the place the result goes to, and a pattern keeps the names it binds.
+type Shape =
+  | Dot
+  | Box Int
+
+struct Point { x: Int }
+
+struct Meters { n: Int }
+
+instance Eq<Meters> {
+  fn eq left: Meters -> right: Meters -> Bool = left.n == right.n
+}
+
+instance Add<Meters, Int, Meters> {
+  fn add value: Meters -> count: Int -> Meters = Meters { n: value.n + count }
+}
+
+let sums: Maybe<Bool> = do {
+  y <- Nothing
+  let total: Int = y + 1
+  pure (
+    y + 1 > 2 && 2 < 1 + y && y + 1 == total && y * y > 1 && (y + 1) * 2 - y > 2 && (if y > 1 then
+      y
+    else
+      y) + 1 > 2 && y + "a" == "b"
+  )
+}
+
+let instances: Maybe<Bool> = do {
+  y <- Nothing
+  pure (y + 1 == Meters { n: 3 })
+}
+
+let literals: Maybe<Int> = do {
+  y <- Nothing
+  let number = match y {
+    1 -> 1
+    _ -> 2
+  }
+  let text = match y {
+    "a" -> 1
+    _ -> 2
+  }
+  let char = match y {
+    'a' -> 1
+    _ -> 2
+  }
+  let flag = match y {
+    True -> 1
+    False -> 2
+  }
+  pure (number + text + char + flag)
+}
+
+let constructors: Maybe<Int> = do {
+  y <- Nothing
+  let payload = match y {
+    Just v -> v
+    Nothing -> 2
+  }
+  let shape = match y {
+    Dot -> 0
+    Box n -> n
+  }
+  let point = match y {
+    Point { x } -> x
+  }
+  pure (payload + shape + point)
+}
+
+let collections: Maybe<Int> = do {
+  y <- Nothing
+  let array = match y {
+    [] -> 0
+    [head, ...rest] -> head
+  }
+  let list = match y {
+    `[] -> 0
+    `[head, ...rest] -> head
+  }
+  let pair = match (1, y) {
+    (1, 2) -> 1
+    (_, z) when z > 1 -> z
+    _ -> 3
+  }
+  pure (array + list + pair)
+}
+
+let destructured: Maybe<Int> = do {
+  y <- Nothing
+  let (p, q) = (1, y)
+  let (r, (s, _)) = (1, (y, 2))
+  let { a, b } = { a: 1, b: y }
+  let inner = {
+    let (v, w) = (1, y)
+    if w > v then w else v
+  }
+  pure (if q > p && s > r && b > a then q else inner)
+}
+
+let chained: Maybe<Int> = Nothing >>= \y -> Just (match y {
+    1 -> 1
+    _ -> 2
+  }
+)
+
+pub effect fn main = do {
+  println $ show sums
+  println $ show instances
+  println $ show literals
+  println $ show constructors
+  println $ show collections
+  println $ show destructured
+  println $ show chained
+}
