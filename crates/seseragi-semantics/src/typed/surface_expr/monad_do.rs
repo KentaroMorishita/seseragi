@@ -1,3 +1,5 @@
+mod joined;
+
 use crate::{TypedConstraint, TypedExpr, TypedMonadDoStatement, TypedType};
 use seseragi_syntax::{
     ByteSpan, SurfaceDoItem, SurfaceExpr, SurfaceLambdaParameter, SurfacePattern,
@@ -70,7 +72,7 @@ fn type_monad_do_with(
             .unwrap_or(SemanticTypeKey::Invalid),
     );
 
-    for item in items {
+    for (index, item) in items.iter().enumerate() {
         let context = base_context
             .with_locals(locals.clone())
             .with_inferred_callables(inferred_callables.clone())
@@ -85,7 +87,12 @@ fn type_monad_do_with(
                 let analysis = type_surface_expression(value, &context);
                 let actual = inferred_type_from_expr(&analysis.value);
                 if monad.is_none() {
-                    match DoMonad::infer(&actual, value.span(), base_context) {
+                    let actions = joined::Actions {
+                        items: &items[index..],
+                        result,
+                        origin,
+                    };
+                    match DoMonad::infer(&actual, value.span(), &actions, &context) {
                         Ok(selected) => monad = Some(selected),
                         Err(invalid) => return without_monad(merged, analysis, invalid),
                     }
@@ -111,7 +118,12 @@ fn type_monad_do_with(
                     .unwrap_or_else(|| type_surface_expression(value, &context));
                 let actual = inferred_type_from_expr(&analysis.value);
                 if monad.is_none() {
-                    match DoMonad::infer(&actual, value.span(), base_context) {
+                    let actions = joined::Actions {
+                        items: &items[index..],
+                        result,
+                        origin,
+                    };
+                    match DoMonad::infer(&actual, value.span(), &actions, &context) {
                         Ok(selected) => monad = Some(selected),
                         Err(invalid) => return without_monad(merged, analysis, invalid),
                     }
@@ -232,7 +244,12 @@ fn type_monad_do_with(
     let result_analysis = type_surface_expression(result, &result_context);
     let result_type = inferred_type_from_expr(&result_analysis.value);
     if monad.is_none() {
-        match DoMonad::infer(&result_type, result.span(), base_context) {
+        let actions = joined::Actions {
+            items: &[],
+            result: Some(result),
+            origin,
+        };
+        match DoMonad::infer(&result_type, result.span(), &actions, &result_context) {
             Ok(selected) => monad = Some(selected),
             Err(invalid) => return without_monad(merged, result_analysis, invalid),
         }
@@ -257,6 +274,18 @@ fn type_monad_do_with(
             }
             None => (expected.type_ref, expected.key),
         },
+        // The final expression may need fewer services than the block.
+        None if widens(&constructor) => {
+            match monad_payload(&constructor, &result_type, &result_context) {
+                Some(payload) => {
+                    let type_ref = apply_constructor(&constructor, payload);
+                    let key = base_context.semantic_value_from_typed_type(&type_ref).key;
+                    let key = with_payload_of(key, &result_analysis.semantic_type);
+                    (type_ref, key)
+                }
+                None => (result_type, result_analysis.semantic_type.clone()),
+            }
+        }
         None => (result_type, result_analysis.semantic_type.clone()),
     };
     let result_value = result_analysis.value.clone();
@@ -285,14 +314,10 @@ impl DoMonad {
     fn infer(
         actual: &TypedType,
         origin: ByteSpan,
+        actions: &joined::Actions<'_>,
         context: &PureExpressionContext<'_>,
     ) -> Result<Self, SurfaceExpressionAnalysis> {
-        // An Effect or Stream do block joins the services and failures of
-        // all its actions, which one action cannot fix; the Effect body
-        // checker types those blocks.
-        let Some((constructor, _)) =
-            monad_parts(actual).filter(|(constructor, _)| !widens(&partial(constructor)))
-        else {
+        let Some((constructor, _)) = monad_parts(actual) else {
             return Err(invalid_monad_do(
                 origin,
                 MonadDoIssue::ResultTypeNotMonadic {
@@ -301,7 +326,13 @@ impl DoMonad {
                 },
             ));
         };
-        Self::select(partial(&constructor), origin, context)
+        let mut constructor = partial(&constructor);
+        // An Effect or Stream do block joins the services and failures of
+        // all its actions, which one action cannot fix.
+        if widens(&constructor) {
+            constructor = actions.joined_constructor(constructor, context);
+        }
+        Self::select(constructor, origin, context)
     }
 
     fn select(
@@ -621,6 +652,27 @@ fn monad_parts(type_ref: &TypedType) -> Option<(TypedType, TypedType)> {
         )),
         _ => None,
     }
+}
+
+/// `key` with its payload taken from `result`, which knows which declaration a
+/// type name in the payload means.
+fn with_payload_of(mut key: SemanticTypeKey, result: &SemanticTypeKey) -> SemanticTypeKey {
+    if let (
+        SemanticTypeKey::NamedGeneric { arguments, .. }
+        | SemanticTypeKey::ExternalNominal { arguments, .. },
+        SemanticTypeKey::NamedGeneric {
+            arguments: result, ..
+        }
+        | SemanticTypeKey::ExternalNominal {
+            arguments: result, ..
+        },
+    ) = (&mut key, result)
+    {
+        if let (Some(payload), Some(result)) = (arguments.last_mut(), result.last()) {
+            *payload = result.clone();
+        }
+    }
+    key
 }
 
 fn apply_constructor(constructor: &TypedType, argument: TypedType) -> TypedType {

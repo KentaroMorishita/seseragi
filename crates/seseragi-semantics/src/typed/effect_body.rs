@@ -498,6 +498,44 @@ fn effect_application(
     Some((operation, arguments, success_semantic))
 }
 
+/// The type of every action of a do block that runs as an Effect. The caller
+/// types the block again against the Effect they join, and reports its errors.
+pub(super) fn do_action_types(
+    items: &[SurfaceDoItem],
+    result: Option<&SurfaceExpr>,
+    origin: ByteSpan,
+    context: &PureExpressionContext<'_>,
+    resolution: &TypedResolution<'_>,
+) -> Vec<crate::TypedType> {
+    let mut issues = EffectBodyIssues {
+        conditionals: &mut Vec::new(),
+        calls: &mut Vec::new(),
+        monad_dos: &mut Vec::new(),
+        arrays: &mut Vec::new(),
+        records: &mut Vec::new(),
+        ranges: &mut Vec::new(),
+        patterns: &mut Vec::new(),
+    };
+    let block = type_do_block(items, result, origin, context, resolution, &mut issues);
+    let TypedExpr::DoBlock {
+        statements, result, ..
+    } = block.value
+    else {
+        return Vec::new();
+    };
+    statements
+        .iter()
+        .filter_map(|statement| match statement {
+            TypedDoStatement::Effect { value } | TypedDoStatement::Bind { value, .. } => {
+                Some(value)
+            }
+            TypedDoStatement::PureLet { .. } => None,
+        })
+        .chain([result.as_ref()])
+        .map(application_argument_type_from_expr)
+        .collect()
+}
+
 fn type_do_block(
     items: &[SurfaceDoItem],
     result: Option<&SurfaceExpr>,

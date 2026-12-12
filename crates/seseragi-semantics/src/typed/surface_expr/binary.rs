@@ -78,6 +78,12 @@ pub(super) fn type_binary(
         // An open operand matches every instance, so one that happens to be in
         // scope must not fix its type.
         if left_type == TypedType::Hole || right_type == TypedType::Hole {
+            missing_instance = unfilled_arithmetic(
+                standard.trait_name,
+                operator_span,
+                [&left, &right],
+                context.expected(),
+            );
             (TypedType::Hole, Vec::new())
         } else {
             match context.select_binary_operator_evidence(
@@ -296,16 +302,26 @@ fn type_open_operands(
     }
     let mut retyped = false;
     let types = [value_type(left), value_type(right)];
+    // `y + 1 == 2.5`: no operand can make up for the `Eq` that `Float` lacks,
+    // so leave them open and let the comparison report that.
+    let comparable = |filled: &SemanticValueType| {
+        let operand = context.evidence_type(filled);
+        standard_operator(operator).is_some_and(|standard| {
+            context
+                .select_binary_same_type_evidence(standard.trait_name, operand.clone(), operand)
+                .is_ok()
+        })
+    };
     // An operand with an error stays open for that reason. Typing it again
     // would double the work at every level around it.
     if !left.has_issues() {
-        if let Some(filled) = filled_from(&types[0], &types[1], context) {
+        if let Some(filled) = filled_from(&types[0], &types[1], context).filter(comparable) {
             *left = type_surface_expression(sources[0], &context.with_expected(Some(filled)));
             retyped = true;
         }
     }
     if !right.has_issues() {
-        if let Some(filled) = filled_from(&types[1], &types[0], context) {
+        if let Some(filled) = filled_from(&types[1], &types[0], context).filter(comparable) {
             *right = type_surface_expression(sources[1], &context.with_expected(Some(filled)));
             retyped = true;
         }
@@ -368,6 +384,29 @@ fn type_open_arithmetic(
     if open[1] {
         *right = type_surface_expression(sources[1], &operand_context);
     }
+}
+
+/// `y + 1` where a `String` is expected: `type_open_arithmetic` found no type
+/// for the open operand, so no instance gives what the expression needs.
+#[inline(never)]
+fn unfilled_arithmetic(
+    trait_name: &str,
+    operator: ByteSpan,
+    operands: [&SurfaceExpressionAnalysis; 2],
+    expected: Option<&SemanticValueType>,
+) -> Option<PureCallIssue> {
+    expected.filter(|expected| !typed_type_contains_hole(&expected.type_ref))?;
+    if operands.iter().any(|operand| operand.has_issues()) {
+        return None;
+    }
+    Some(PureCallIssue::MissingInstance {
+        callee: operator,
+        constraint: crate::TypedConstraint {
+            name: trait_name.to_owned(),
+            arguments: operands.map(|operand| value_type(operand).type_ref).into(),
+        },
+        unfixed_arguments: true,
+    })
 }
 
 /// An operand that name resolution reports stays open. The other one still
