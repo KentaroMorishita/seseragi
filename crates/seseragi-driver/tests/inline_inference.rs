@@ -291,10 +291,10 @@ fn an_annotated_lambda_does_not_change_a_type_the_value_fixes() {
     }
 }
 
-/// Typing an open value again must not double at every level of nesting.
+/// A value must not be typed again at every level of nesting.
 #[test]
 fn nested_annotated_flat_maps_check_in_polynomial_time() {
-    let nested = (0..8).fold("\"x\"".to_owned(), |value, index| {
+    let nested = (0..10).fold("\"x\"".to_owned(), |value, index| {
         format!("(Left {value} >>= \\n{index}: Int -> Right (n{index} + 1))")
     });
     let source = format!("fn one<A> x: A -> Int = 1\nlet count = one {nested}\n");
@@ -306,4 +306,15 @@ fn nested_annotated_flat_maps_check_in_polynomial_time() {
         analysis.diagnostics
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(20));
+}
+
+#[test]
+fn an_issue_inside_a_flat_map_operand_counts_its_own_arguments() {
+    let source = "let bad = Right 1 >>= \\n: String -> Right n\n";
+    let analysis = analyze_module(CompileInput::new("bad.ssrg", "fixture/bad", source));
+    let text = format!("{:?}", analysis.diagnostics);
+    assert!(
+        text.contains("argument 1 expected String, received Int"),
+        "{text}"
+    );
 }

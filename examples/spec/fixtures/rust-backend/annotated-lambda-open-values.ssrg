@@ -2,6 +2,10 @@
 // open, such as the second type argument of `Left "x"`.
 struct Box<A> { value: Maybe<A>, }
 
+instance Functor<Box> {
+  fn map<A, B> f: (A -> B) -> box: Box<A> -> Box<B> = Box { value: map f box.value }
+}
+
 type Tree<A> = | Leaf | Node (Tree<A>, A, Tree<A>)
 
 fn chained -> Either<String, Int> = Left "x" >>= \n: Int -> Right (n + 1)
@@ -50,6 +54,7 @@ pub effect fn main = do {
   println $ show ((\n: Int -> n + 1) <$> Left "x")
   println $ show (both (\n: Int -> \s: String -> n) (Left "p") (Left "q"))
   println $ show (run (Box { value: Nothing }) (\n: Int -> n + 1))
+  println $ show (map (\n: Int -> n + 1) (Box { value: Nothing })).value
   println $ show (size (\n: Int -> n + 1) Leaf)
   println $ show (map (\n: Int -> n + 1) [])
   println $ show ([] >>= \n: Int -> [n + 1])
