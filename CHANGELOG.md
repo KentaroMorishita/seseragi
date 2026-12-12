@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.179] - 2026-12-12
+
+### Fixed
+
+- A type error is no longer reported again at each use of the value it affects, on TS and native (#1720). After `fn f x: Int -> Maybe = Just x` and `let a = f 1`, `show a` used to add `SES-T0201` (`no Show<A> instance`) to the `SES-T0601` at `Maybe`, although no `A` is written in the source. Now only the `SES-T0601` is reported.
+  - This covers an unknown name, a type with the wrong number of arguments and a `_` in a value type. It follows the value through a `let`, a function result, a method result, a field, a destructuring pattern and a lambda parameter.
+  - `map (\_: _ -> Score 0) (effects.fail "expected")` no longer adds `Generic call type arguments could not be inferred`, and a later lambda in a `|>` chain no longer adds `argument 2 expected B, received Int`.
+  - A type that a namespace does not export, such as `arrays.Nope`, no longer adds a type mismatch (`SES-T0101`) for the value given to it.
+  - An error about a known type, such as a struct without `Show`, and an error that does not depend on another one are still reported.
+
 ## [0.62.176] - 2026-12-12
 
 ### Fixed
