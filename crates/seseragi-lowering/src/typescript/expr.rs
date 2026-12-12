@@ -2989,6 +2989,31 @@ fn lower_effect_operation(
     })
 }
 
+fn read_as_never(statement: TypeScriptStatement) -> TypeScriptStatement {
+    let TypeScriptStatement::PureLet {
+        type_parameters,
+        name,
+        initializer,
+        initializer_in_outer_scope,
+        origin,
+        ..
+    } = statement
+    else {
+        return statement;
+    };
+    TypeScriptStatement::PureLet {
+        type_parameters,
+        name,
+        type_ref: TypeScriptType::Never,
+        initializer: TypeScriptExpr::CheckedResult {
+            value: Box::new(initializer),
+            type_ref: TypeScriptType::Never,
+        },
+        initializer_in_outer_scope,
+        origin,
+    }
+}
+
 fn lower_core_statement_to_typescript(
     statement: CoreStatement,
     imported_values: &BTreeMap<String, String>,
@@ -3012,37 +3037,47 @@ fn lower_core_statement_to_typescript(
                 type_ref,
                 value,
                 origin,
-            } => TypeScriptStatement::PureLet {
-                // Non-recursive let initializers resolve before introducing the
-                // new binding. A JS const would otherwise capture outer references
-                // with the same name in its temporal dead zone, including lambdas.
-                initializer_in_outer_scope: crate::core_free_variables(&value).map_or(
-                    true,
-                    |free| {
-                        free.names.iter().any(|reference| {
-                            imported_values
-                                .get(reference)
-                                .cloned()
-                                .unwrap_or_else(|| local_name(reference))
-                                == safe_identifier(&name)
-                        })
-                    },
-                ),
-                type_ref: type_ref_from_core_type(
-                    &type_ref,
-                    &imported_types
-                        .with_parameters(&type_parameters)
-                        .erasing_unbound_names(),
-                )?,
-                initializer: lower_core_expr_to_typescript(
-                    value,
-                    imported_values,
-                    &imported_types.with_parameters(&type_parameters),
-                )?,
-                type_parameters,
-                name: safe_identifier(&name),
-                origin,
-            },
+            } => {
+                // `let z = y` after `y <- Nothing` never runs, and `z` is read
+                // as `never`, as `y` is, so that it fits any use.
+                let unfixed = type_ref == CoreType::Hole && type_parameters.is_empty();
+                let statement = TypeScriptStatement::PureLet {
+                    // Non-recursive let initializers resolve before introducing the
+                    // new binding. A JS const would otherwise capture outer references
+                    // with the same name in its temporal dead zone, including lambdas.
+                    initializer_in_outer_scope: crate::core_free_variables(&value).map_or(
+                        true,
+                        |free| {
+                            free.names.iter().any(|reference| {
+                                imported_values
+                                    .get(reference)
+                                    .cloned()
+                                    .unwrap_or_else(|| local_name(reference))
+                                    == safe_identifier(&name)
+                            })
+                        },
+                    ),
+                    type_ref: type_ref_from_core_type(
+                        &type_ref,
+                        &imported_types
+                            .with_parameters(&type_parameters)
+                            .erasing_unbound_names(),
+                    )?,
+                    initializer: lower_core_expr_to_typescript(
+                        value,
+                        imported_values,
+                        &imported_types.with_parameters(&type_parameters),
+                    )?,
+                    type_parameters,
+                    name: safe_identifier(&name),
+                    origin,
+                };
+                if unfixed {
+                    read_as_never(statement)
+                } else {
+                    statement
+                }
+            }
             CoreStatement::Bind {
                 name,
                 type_ref,
