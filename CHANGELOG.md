@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.184] - 2026-12-13
+
+### Fixed
+
+- The fields of `http.Response` can now be read, as the specification says, on TS and native (#1666). `response.body` and `response.head.status` used to fail with `SES-T0101` (`field access requires a record, received Response`).
+  - `head` holds the `version`, `status` and `headers`, `body` holds the `Bytes`, and `trailers` holds the headers that follow a chunked body.
+  - `responseStatus`, `responseHeaders` and `responseBody` keep working.
+
 ## [0.62.182] - 2026-12-12
 
 ### Fixed
