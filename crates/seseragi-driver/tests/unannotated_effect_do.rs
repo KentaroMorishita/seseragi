@@ -109,6 +109,85 @@ fn an_effect_block_needs_no_annotation() {
     }
 }
 
+/// A generic parameter `Effect<R, E, A>` leaves the monad to the block.
+#[test]
+fn an_effect_block_fixes_the_type_of_a_generic_parameter() {
+    for declaration in [
+        "let b = same (do { println \"a\"; println \"b\" })",
+        "let b = same (do { n <- succeed 1; pure (n + 1) })",
+        "fn b u: Unit -> Int = {\n  let r = same (do { println \"a\"; println \"b\" })\n  1\n}",
+    ] {
+        let source =
+            format!("fn same<R, E, A> e: Effect<R, E, A> -> Effect<R, E, A> = e\n{declaration}\n");
+        assert_eq!(errors(&source), [], "{source}");
+    }
+}
+
+/// Only the final expression succeeds with the value of the block.
+#[test]
+fn a_dropped_action_keeps_its_own_success_type() {
+    for block in [
+        "do { same (acquire ()) release; succeed () }",
+        "do { _ <- same (acquire ()) release; succeed () }",
+    ] {
+        for statement in [
+            format!("let e: Effect<{{}}, Never, Unit> = {block}"),
+            format!("let e = {block}"),
+            format!("_ <- fork ({block})"),
+        ] {
+            let source = format!(
+                "import {{ fork }} from \"std/effect\"\n\
+                 fn acquire u: Unit -> Effect<{{}}, Never, Int> = succeed 1\n\
+                 fn release n: Int -> Unit = ()\n\
+                 fn same<R, E, A> e: Effect<R, E, A> -> f: (A -> Unit) -> Effect<R, E, A> = e\n\
+                 effect fn b = do {{\n  {statement}\n  println \"c\"\n}}\n"
+            );
+            assert_eq!(errors(&source), [], "{source}");
+        }
+    }
+}
+
+/// An Effect body runs the blocks inside it as Effects too, so each of their
+/// actions has to be one.
+#[test]
+fn a_block_inside_an_effect_body_reports_an_action_of_another_type() {
+    const MISMATCH: &str = "do.monad-constructor-mismatch";
+    for (block, key, at) in [
+        ("do { Just 1; println \"b\" }", MISMATCH, "Just 1"),
+        ("do { 1; println \"b\" }", MISMATCH, "1"),
+        ("do { n <- Just 1; println \"b\" }", MISMATCH, "Just 1"),
+        ("do { println \"b\"; () }", MISMATCH, "()"),
+        (
+            "do { do { Just 1; println \"c\" }; println \"b\" }",
+            MISMATCH,
+            "Just 1",
+        ),
+        ("do { println \"b\"; nope }", "name.unresolved", "nope"),
+        (
+            "do { println \"b\"; let n = 1 }",
+            "do.missing-final-expression",
+            "do { println \"b\"; let n = 1 }",
+        ),
+    ] {
+        for statement in [
+            format!("let e = {block}"),
+            format!("_ <- fork ({block})"),
+            format!("forEach (\\_ -> {block}) [1]"),
+            format!("if True then {block} else println \"d\""),
+        ] {
+            let source = format!(
+                "import {{ fork }} from \"std/effect\"\n\
+                 effect fn b = do {{\n  {statement}\n  println \"c\"\n}}\n"
+            );
+            assert_eq!(
+                errors(&source),
+                [(key.to_owned(), at.to_owned())],
+                "{source}"
+            );
+        }
+    }
+}
+
 /// The block has the type that its annotation would spell.
 #[test]
 fn an_effect_block_joins_its_services_and_its_failure() {

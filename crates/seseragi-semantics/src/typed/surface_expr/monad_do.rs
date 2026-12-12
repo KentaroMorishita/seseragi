@@ -596,9 +596,7 @@ fn partial(type_ref: &TypedType) -> TypedType {
 // An expected type whose constructor has an unfixed argument, as the
 // `StateT<Int, _, _>` of an argument the call has not fixed yet. A `_`
 // nested inside an argument, as in `MaybeT<Effect<R, E, _>, A>`, is the
-// written spelling of a partly applied base monad instead. Effect and
-// Stream keep their own expectation: the Effect body checker joins their
-// services and failures.
+// written spelling of a partly applied base monad instead.
 fn names_an_open_monad(expected: &TypedType) -> bool {
     let Some((constructor, _)) = monad_parts(expected) else {
         return false;
@@ -609,18 +607,9 @@ fn names_an_open_monad(expected: &TypedType) -> bool {
         }
         _ => return false,
     };
-    let effect_like = match &constructor {
-        TypedType::Named { name, .. } => name == "Effect",
-        TypedType::ExternalNamed { canonical, .. } => matches!(
-            canonical.as_str(),
-            "std/prelude::Effect" | "std/stream::Stream"
-        ),
-        _ => false,
-    };
-    !effect_like
-        && arguments
-            .iter()
-            .any(|argument| matches!(argument, TypedType::Hole))
+    arguments
+        .iter()
+        .any(|argument| matches!(argument, TypedType::Hole))
 }
 
 // The expected type with its open payload replaced by the payload of the

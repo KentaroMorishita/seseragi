@@ -6,6 +6,7 @@ use crate::{
 use seseragi_syntax::{ByteSpan, SurfaceDoItem, SurfaceExpr};
 use std::collections::BTreeMap;
 
+use super::effect_analysis::{expression_origin, is_effect_expression};
 use super::pure_issues::{
     ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
@@ -37,6 +38,9 @@ pub(crate) struct EffectBodyAnalysis {
 }
 
 pub(super) struct EffectBodyIssues<'a> {
+    /// The body's own do block, whose statements `effect_analysis` checks
+    /// together with the contract of the function.
+    own_block: Option<ByteSpan>,
     pub(super) conditionals: &'a mut Vec<ConditionalIssue>,
     pub(super) calls: &'a mut Vec<PureCallIssue>,
     pub(super) monad_dos: &'a mut Vec<MonadDoIssue>,
@@ -69,11 +73,16 @@ pub(crate) fn analyze_effect_body_in_context(
     let mut record_issues = Vec::new();
     let mut range_issues = Vec::new();
     let mut pattern_issues = Vec::new();
+    let mut own_body = body;
+    while let SurfaceExpr::Grouped { value, .. } = own_body {
+        own_body = value;
+    }
     let analysis = type_effect_expression_analysis(
         body,
         &context,
         resolution,
         &mut EffectBodyIssues {
+            own_block: Some(own_body.span()),
             conditionals: &mut conditional_issues,
             calls: &mut call_issues,
             monad_dos: &mut monad_do_issues,
@@ -301,7 +310,13 @@ fn type_effect_expression_analysis(
         if let Some(analysis) = type_non_effect_do(expression, items, context, issues) {
             return analysis;
         }
-        return type_do_block(items, result.as_deref(), *span, context, resolution, issues);
+        let analysis = type_do_block(items, result.as_deref(), *span, context, resolution, issues);
+        if issues.own_block != Some(*span) {
+            if let Some(issue) = nested_block_issue(&analysis.value, result.is_some()) {
+                issues.monad_dos.push(issue);
+            }
+        }
+        return analysis;
     }
 
     if matches!(expression, SurfaceExpr::Application { .. }) {
@@ -508,6 +523,7 @@ pub(super) fn do_action_types(
     resolution: &TypedResolution<'_>,
 ) -> Vec<crate::TypedType> {
     let mut issues = EffectBodyIssues {
+        own_block: None,
         conditionals: &mut Vec::new(),
         calls: &mut Vec::new(),
         monad_dos: &mut Vec::new(),
@@ -558,6 +574,13 @@ fn type_do_block(
             .with_inferred_callables(inferred_callables.clone());
         match item {
             SurfaceDoItem::Expression { value, .. } => {
+                // Only the final expression succeeds with the block's value.
+                let context = context.with_expected(
+                    context
+                        .expected()
+                        .and_then(|expected| with_open_success(&expected.type_ref))
+                        .map(|expected| context.semantic_value_from_typed_type(&expected)),
+                );
                 statements.push(TypedDoStatement::Effect {
                     value: type_effect_expression(value, &context, resolution, issues),
                 });
@@ -714,6 +737,56 @@ fn type_do_block(
         }
     }
     SurfaceExpressionAnalysis::valid_with_semantic_type(value, key)
+}
+
+/// The first action of a do block inside an Effect body that is no Effect.
+fn nested_block_issue(block: &TypedExpr, has_result: bool) -> Option<MonadDoIssue> {
+    let TypedExpr::DoBlock {
+        statements,
+        result,
+        origin,
+    } = block
+    else {
+        return None;
+    };
+    if !has_result {
+        return Some(MonadDoIssue::MissingFinalExpression { do_block: *origin });
+    }
+    let action = statements
+        .iter()
+        .filter_map(|statement| match statement {
+            TypedDoStatement::Effect { value } | TypedDoStatement::Bind { value, .. } => {
+                Some(value)
+            }
+            TypedDoStatement::PureLet { .. } => None,
+        })
+        .chain([result.as_ref()])
+        .find(|action| !is_effect_expression(action))?;
+    let actual = inferred_type_from_expr(action);
+    // An action without a type has its own error.
+    if actual == crate::TypedType::Hole {
+        return None;
+    }
+    Some(MonadDoIssue::ConstructorMismatch {
+        expression: expression_origin(action),
+        expected: with_open_success(&application_argument_type_from_expr(block))?,
+        actual,
+    })
+}
+
+/// The expected type of an action whose value the block drops.
+fn with_open_success(expected: &crate::TypedType) -> Option<crate::TypedType> {
+    let mut open = expected.clone();
+    match &mut open {
+        crate::TypedType::Named { arguments, .. }
+        | crate::TypedType::ExternalNamed { arguments, .. }
+            if arguments.len() == 3 =>
+        {
+            arguments[2] = crate::TypedType::Hole;
+            Some(open)
+        }
+        _ => None,
+    }
 }
 
 fn effect_success_semantic(analysis: &SurfaceExpressionAnalysis) -> Option<&SemanticValueType> {

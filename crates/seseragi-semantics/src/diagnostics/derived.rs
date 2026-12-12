@@ -8,8 +8,8 @@ use std::{
 
 use crate::{ResolvedModule, SymbolId, SymbolKind, TypedConstraint, TypedType};
 use seseragi_syntax::{
-    ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, SurfaceDecl, SurfaceImplMember,
-    TypeParameter, TypeRef,
+    standard_operator, ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, SurfaceDecl,
+    SurfaceImplMember, SurfaceMethod, TypeParameter, TypeRef,
 };
 
 /// The errors whose types are not fully determined, noted while the
@@ -317,6 +317,9 @@ impl<'a> TypeSources<'a> {
             if self.causes.iter().any(|cause| contains(part, *cause)) {
                 return true;
             }
+            if self.uses_failed_instance(part) {
+                return true;
+            }
             pending.extend(
                 self.resolved
                     .references
@@ -341,10 +344,57 @@ impl<'a> TypeSources<'a> {
 }
 
 impl TypeSources<'_> {
+    /// Whether `part` uses a trait method, or its operator, of an instance
+    /// whose head or signature has a cause, as `a + b` with a broken
+    /// `instance Add<Box, Box, _>`. The instance may give the use its type.
+    fn uses_failed_instance(&self, part: ByteSpan) -> bool {
+        let functions = self
+            .resolved
+            .references
+            .iter()
+            .filter(|reference| contains(part, reference.origin))
+            .filter_map(|reference| {
+                let target = reference.target?;
+                self.resolved.symbols.iter().find(|symbol| {
+                    symbol.id == target
+                        && matches!(
+                            symbol.kind,
+                            SymbolKind::TraitMethod | SymbolKind::Imported | SymbolKind::Prelude
+                        )
+                })
+            })
+            .map(|symbol| symbol.spelling.as_str());
+        let operators = self
+            .parts
+            .member_names
+            .iter()
+            .filter(|(_, origin)| contains(part, *origin))
+            .filter_map(|(name, _)| Some(standard_operator(name)?.method_name));
+        let used = functions.chain(operators).collect::<BTreeSet<_>>();
+        self.resolved.declarations.iter().any(|declaration| {
+            matches!(declaration, SurfaceDecl::Instance { methods, span, .. }
+                if methods.iter().any(|method| used.contains(method.name.as_str()))
+                    && self.instance_has_cause(*span, methods))
+        })
+    }
+
+    /// An error in a method body leaves the instance.
+    fn instance_has_cause(&self, instance: ByteSpan, methods: &[SurfaceMethod]) -> bool {
+        self.causes.iter().any(|cause| {
+            contains(instance, *cause)
+                && !methods.iter().any(|method| {
+                    method
+                        .body
+                        .as_ref()
+                        .is_some_and(|body| contains(body.span(), *cause))
+                })
+        })
+    }
+
     /// Whether the module declares an instance that could meet `constraint`,
     /// written as `instance` or as an `operator` in an `impl`, whose head or
     /// signature has a cause. Such an instance never takes effect, so a use
-    /// that needs it fails too. An error in a method body leaves the instance.
+    /// that needs it fails too.
     fn declares_failed_instance(&self, constraint: &TypedConstraint) -> bool {
         let selecting = crate::prelude::selecting_arguments(constraint);
         self.resolved.declarations.iter().any(|declaration| {
@@ -367,15 +417,7 @@ impl TypeSources<'_> {
                             .iter()
                             .any(|cause| contains(super::aliases::type_ref_span(written), *cause))
                 })
-                && self.causes.iter().any(|cause| {
-                    contains(*span, *cause)
-                        && !methods.iter().any(|method| {
-                            method
-                                .body
-                                .as_ref()
-                                .is_some_and(|body| contains(body.span(), *cause))
-                        })
-                })
+                && self.instance_has_cause(*span, methods)
         })
     }
 }
