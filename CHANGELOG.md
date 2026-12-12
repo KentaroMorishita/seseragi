@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.175] - 2026-12-12
+
+### Fixed
+
+- A `let` binding of a constructor value such as `Left "x"` now keeps the missing side of `Either` open for each use (#1712). The payload still fixes the left side to `String`. This also works when destructuring a tuple or reading a record field.
+
 ## [0.62.174] - 2026-12-12
 
 ### Fixed

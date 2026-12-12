@@ -19,6 +19,23 @@ fn orEmpty m: Maybe<String> -> String = match m {
   Nothing -> "empty"
 }
 
+fn takesEither e: Either<String, String> -> Int = 1
+
+fn leftSingle -> Int = {
+  let w = Left "x"
+  takesEither w
+}
+
+fn leftTuple -> Int = {
+  let (p, _) = (Left "x", 2)
+  takesEither p
+}
+
+fn leftRecord -> Int = {
+  let row = { first: Left "x", second: 2 }
+  takesEither row.first
+}
+
 fn tuple -> Int = {
   let (p, _) = (Nothing, 1)
   orZero p
@@ -124,6 +141,9 @@ fn topDestructured -> String = {
 }
 
 pub effect fn main = do {
+  println $ show (leftSingle ())
+  println $ show (leftTuple ())
+  println $ show (leftRecord ())
   println $ show (tuple ())
   println (tupleTwice ())
   println (tupleBoth ())

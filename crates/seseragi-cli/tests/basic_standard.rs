@@ -429,6 +429,16 @@ fn destructured_lets_with_unfixed_types_match_strict_ts_and_native() {
 }
 
 #[test]
+fn top_level_record_destructuring_with_unfixed_types_matches_strict_ts_and_native() {
+    compare(
+        &root().join("crates/seseragi-cli/tests/fixtures/let-top-level-record-destructured.ssrg"),
+        &[Case::success(include_bytes!(
+            "fixtures/let-top-level-record-destructured.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn monad_do_lets_with_unfixed_types_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/monad-do-unfixed-values.ssrg"),
