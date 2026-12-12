@@ -9,6 +9,12 @@
   - A top-level `let` now also reports the other errors of its `do` block, which it used to accept: an action of another monad, such as `u <- Right 1` in a `Maybe<Int>` block, and a bind pattern that can fail, such as `Just u <- m`. `u <- Right 1` is also reported in a `Maybe` block passed as an argument in an `effect fn`.
   - To fix a missing `Monad`, annotate the `let`, as in `let r: Maybe<Int> = do { … }`, or end the block with a value that names the monad, such as `Just z`.
 
+## [0.62.186] - 2026-12-13
+
+### Fixed
+
+- A type written after `:` in an expression, as in `(Nothing: Maybe<Int>)`, gets a single error again, with the help to write the type on a `let`. Since 0.62.181 it also said that `Maybe` is not defined (`SES-N0001`).
+
 ## [0.62.185] - 2026-12-13
 
 ### Fixed

@@ -387,3 +387,18 @@ fn the_module_compiles_once_the_cause_is_fixed() {
         assert!(compile_module(input).is_ok());
     }
 }
+
+#[test]
+fn a_type_written_as_an_annotation_is_not_also_an_unresolved_name() {
+    for (declarations, cause) in [
+        ("let a = (Nothing: Maybe<Int>)", "Maybe<Int>"),
+        ("let a = (1: Int)", "Int"),
+        ("struct Box { v: Int }\nlet a = (1: Box)", "Box"),
+        ("fn f x: Int -> Int = (x: Int)\nlet a = 1", "Int"),
+    ] {
+        assert_errors(declarations, MAIN, &[("SES-T0101", cause)]);
+    }
+    // A name that is no type stays unresolved.
+    assert_errors("let a = (1: nope)", MAIN, &[("SES-N0001", "nope")]);
+    assert_errors("let a = (1: Nope)", MAIN, &[("SES-N0001", "Nope")]);
+}
