@@ -61,7 +61,7 @@ fn index_rejects_user_types_that_shadow_builtin_names() {
             "array.index-receiver-not-array",
         ),
         (
-            "fn read<Array> values: Array<Int> -> Maybe<Int> = values[0]",
+            "fn read<Array> values: Array -> Maybe<Int> = values[0]",
             "array.index-receiver-not-array",
         ),
         (
@@ -75,4 +75,23 @@ fn index_rejects_user_types_that_shadow_builtin_names() {
             "{source}\n{diagnostics:#?}"
         );
     }
+}
+
+#[test]
+fn index_on_a_type_parameter_with_type_arguments_reports_only_the_arity() {
+    // A type parameter takes no type arguments, so `Array<Int>` is
+    // `SES-T0601`. The parameter is a hole after that, and indexing it must
+    // not add a second error that restates the first.
+    let source = "fn read<Array> values: Array<Int> -> Maybe<Int> = values[0]";
+    let diagnostics = seseragi_semantics::semantic_diagnostics("shadow-index.ssrg", source);
+    let keys = diagnostics
+        .diagnostics
+        .iter()
+        .map(|d| (d.code.as_str(), d.message_key.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        keys,
+        [("SES-T0601", "type.arity-mismatch")],
+        "{diagnostics:#?}"
+    );
 }
