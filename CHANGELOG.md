@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.187] - 2026-12-13
+## [0.62.188] - 2026-12-13
 
 ### Fixed
 
@@ -8,6 +8,7 @@
   - An error inside such a block is reported too. With `fn f n: Int -> Int = n`, `let z = f "x"` in the block points at `"x"`; the body of a `fn` used to report only the missing `Monad`.
   - A top-level `let` now also reports the other errors of its `do` block, which it used to accept: an action of another monad, such as `u <- Right 1` in a `Maybe<Int>` block, and a bind pattern that can fail, such as `Just u <- m`. `u <- Right 1` is also reported in a `Maybe` block passed as an argument in an `effect fn`.
   - To fix a missing `Monad`, annotate the `let`, as in `let r: Maybe<Int> = do { … }`, or end the block with a value that names the monad, such as `Just z`.
+
 ## [0.62.184] - 2026-12-13
 
 ### Fixed
