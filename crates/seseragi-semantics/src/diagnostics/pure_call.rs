@@ -22,6 +22,7 @@ pub(super) fn call_diagnostic(
     function_span: seseragi_syntax::ByteSpan,
     scope: &TypeScope,
 ) -> Diagnostic {
+    let undetermined = has_undetermined_type(&issue, scope);
     let (code, message_key, primary, related_message, type_difference) = match issue {
         PureCallIssue::LocalEffect { issue, function } => {
             return super::effect::diagnostic_from_issue(*issue, function, scope)
@@ -111,7 +112,9 @@ pub(super) fn call_diagnostic(
                 difference,
             )
         }
-        PureCallIssue::MissingInstance { callee, constraint } => (
+        PureCallIssue::MissingInstance {
+            callee, constraint, ..
+        } => (
             "SES-T0201",
             "instance.missing",
             callee,
@@ -248,6 +251,9 @@ pub(super) fn call_diagnostic(
             None,
         ),
     };
+    if undetermined {
+        scope.undetermined.note(primary, message_key);
+    }
     Diagnostic {
         type_difference,
         id: String::new(),
@@ -267,6 +273,72 @@ pub(super) fn call_diagnostic(
             },
         }],
         fixes: Vec::new(),
+    }
+}
+
+/// Whether `issue` fails only where inference could not determine a type.
+/// Such an error may follow from another one.
+fn has_undetermined_type(issue: &PureCallIssue, scope: &TypeScope) -> bool {
+    let undetermined = &scope.undetermined;
+    match issue {
+        PureCallIssue::MissingInstance {
+            callee,
+            constraint,
+            unfixed_arguments,
+        } => {
+            *unfixed_arguments
+                || crate::prelude::selecting_arguments(constraint)
+                    .iter()
+                    .any(|argument| undetermined.contains(argument, *callee))
+        }
+        PureCallIssue::AmbiguousTypeArguments { .. }
+        | PureCallIssue::CallableTypeUnresolved { .. }
+        | PureCallIssue::LambdaParameterTypeUnresolved { .. }
+        | PureCallIssue::InvalidExpression { .. } => true,
+        PureCallIssue::UnaryOperandType {
+            operand: at,
+            actual,
+            ..
+        }
+        | PureCallIssue::EffectfulForBodyNotEffect { body: at, actual }
+        | PureCallIssue::EffectfulForBodyNotUnit { body: at, actual } => {
+            undetermined.is(actual, *at)
+        }
+        PureCallIssue::ArgumentType {
+            argument: at,
+            expected,
+            actual,
+            ..
+        }
+        | PureCallIssue::LambdaParameterTypeMismatch {
+            parameter: at,
+            expected,
+            actual,
+        }
+        | PureCallIssue::LambdaBodyTypeMismatch {
+            body: at,
+            expected,
+            actual,
+        }
+        | PureCallIssue::LocalBindingTypeMismatch {
+            binding: at,
+            expected,
+            actual,
+        }
+        | PureCallIssue::LocalFunctionBodyTypeMismatch {
+            body: at,
+            expected,
+            actual,
+        } => undetermined.only_differ_there(expected, actual, *at),
+        PureCallIssue::PolymorphicRecursion { .. }
+        | PureCallIssue::LocalEffect { .. }
+        | PureCallIssue::Arity { .. }
+        | PureCallIssue::TypeArgumentArity { .. }
+        | PureCallIssue::TraitMethodAmbiguous { .. }
+        | PureCallIssue::TraitMethodNoMatch { .. }
+        | PureCallIssue::ForeignGenericCodecRequired { .. }
+        | PureCallIssue::RefutableBindingPattern { .. }
+        | PureCallIssue::EffectfulForRefutablePattern { .. } => false,
     }
 }
 
