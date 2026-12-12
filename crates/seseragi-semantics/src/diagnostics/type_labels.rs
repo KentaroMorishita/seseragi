@@ -3,7 +3,88 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::TypeDocument;
 
 pub(super) fn type_label(type_ref: &crate::TypedType) -> String {
-    TypeDocument::from_typed_type(type_ref).render(crate::TypeRenderOptions::default())
+    let mut documents = [TypeDocument::from_typed_type(type_ref)];
+    readable_let_parameters(&mut documents);
+    let [document] = documents;
+    document.render(crate::TypeRenderOptions::default())
+}
+
+/// Whether `name` is a parameter the checker made up for a `let` whose type
+/// stays open, such as the `Let35T0` of `p` after `let (p, _) = (Nothing, 1)`.
+fn is_let_parameter(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("Let") else {
+        return false;
+    };
+    let rest = rest.trim_end_matches('_');
+    let Some((start, index)) = rest.split_once('T') else {
+        return false;
+    };
+    !start.is_empty()
+        && !index.is_empty()
+        && start.bytes().all(|byte| byte.is_ascii_digit())
+        && index.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Writes each made-up `let` parameter of one message with a letter, as a
+/// declared parameter such as the `A` of `Nothing` reads, so the reader
+/// never sees the checker's internal name. A letter another type in the
+/// message already uses is skipped.
+fn readable_let_parameters(documents: &mut [TypeDocument]) {
+    let mut names = BTreeSet::new();
+    for document in documents.iter() {
+        collect_names(document, &mut names);
+    }
+    let made_up = names
+        .iter()
+        .filter(|name| is_let_parameter(name))
+        .cloned()
+        .collect::<Vec<_>>();
+    if made_up.is_empty() {
+        return;
+    }
+    let mut letters = (b'A'..=b'Z')
+        .map(|letter| char::from(letter).to_string())
+        .chain((1..).flat_map(|round| {
+            (b'A'..=b'Z').map(move |letter| format!("{}{round}", char::from(letter)))
+        }))
+        .filter(|letter| !names.contains(letter));
+    let renames = made_up
+        .into_iter()
+        .map(|name| (name, letters.next().expect("letters never run out")))
+        .collect::<BTreeMap<_, _>>();
+    for document in documents.iter_mut() {
+        rename(document, &renames);
+    }
+}
+
+fn collect_names(document: &TypeDocument, names: &mut BTreeSet<String>) {
+    match document {
+        TypeDocument::Named { name, .. }
+        | TypeDocument::Variable { name, .. }
+        | TypeDocument::TypeConstructor { name, .. } => {
+            names.insert(name.clone());
+        }
+        _ => {}
+    }
+    for child in children(document) {
+        collect_names(child, names);
+    }
+}
+
+fn rename(document: &mut TypeDocument, renames: &BTreeMap<String, String>) {
+    match document {
+        TypeDocument::Named { name, .. }
+        | TypeDocument::Variable { name, .. }
+        | TypeDocument::TypeConstructor { name, .. } => {
+            if let Some(renamed) = renames.get(name) {
+                *name = renamed.clone();
+            }
+        }
+        _ => {}
+    }
+    for child in children_mut(document) {
+        rename(child, renames);
+    }
 }
 
 /// Which type each short type name means in the module whose diagnostics are
@@ -85,6 +166,7 @@ impl TypeScope {
             self.shorten(document);
         }
         qualify_shared_names(&mut documents);
+        readable_let_parameters(&mut documents);
         documents
     }
 
@@ -250,6 +332,26 @@ mod tests {
             type_label(&type_ref),
             "{ callback?: (Int -> String), ... } -> Array<String>"
         );
+    }
+
+    #[test]
+    fn writes_a_made_up_let_parameter_with_an_unused_letter() {
+        let maybe = |argument| crate::TypedType::Named {
+            name: "Maybe".to_owned(),
+            arguments: vec![argument],
+        };
+        assert_eq!(type_label(&maybe(named("Let36T0"))), "Maybe<A>");
+        let (expected, actual) = type_label_pair(
+            &maybe(named("Let36T0_")),
+            &maybe(named("A")),
+            &TypeScope::empty(),
+        );
+        assert_eq!(
+            (expected.as_str(), actual.as_str()),
+            ("Maybe<B>", "Maybe<A>")
+        );
+        assert!(!is_let_parameter("Letter"));
+        assert!(!is_let_parameter("LetT0"));
     }
 
     fn named(name: &str) -> crate::TypedType {

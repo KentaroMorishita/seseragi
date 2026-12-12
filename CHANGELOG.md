@@ -10,6 +10,17 @@
   - A type that a namespace does not export, such as `arrays.Nope`, no longer adds a type mismatch (`SES-T0101`) for the value given to it.
   - An error about a known type, such as a struct without `Show`, and an error that does not depend on another one are still reported.
 
+## [0.62.177] - 2026-12-12
+
+### Fixed
+
+- A value whose type stays open, such as `w` after `let w = Nothing` or `Nothing` itself, now takes its type where it is used, on TS and native (#1721). It used to work only as a function argument.
+  - As a `match` scrutinee, the arms fix it: `match w { Nothing -> 0; Just v -> v }` with an `Int` result used to fail with `SES-T0101` (`expected Int`, `actual A`) and now gives `0`. This also covers a top-level `let` and a name a tuple pattern binds, as in `let (w, _) = (Nothing, 1)`.
+  - Beside `==` or another standard operator, the other side fixes it: `w == Just 1` and `Nothing == Just 1` used to fail with `expected Maybe<A>, received Maybe<Int>` and now give `False`.
+  - As the argument a lambda's parameter type comes from, the result the call must have fixes it: `orZero (map (\v -> v) w)` with `orZero: Maybe<Int> -> Int` used to fail with `Lambda parameter type unresolved` and now gives `0`.
+  - A use that leaves the type open is still an error. `w == Nothing` now reports the missing `Eq` instance (`SES-T0201`), as `Nothing == Nothing` does, instead of `expected Maybe<A>, received Maybe<A>`. `Just v -> v + 1` and `map (\v -> v + 1) w` stay errors too: an `Int` result of `v + 1` does not choose the type of `v`.
+- A type error about a name a tuple pattern binds, such as `w` after `let (w, _) = (Nothing, 1)`, now writes its open type with a letter (`Maybe<A>`) instead of the checker's internal name (`Maybe<Let36T0>`).
+
 ## [0.62.176] - 2026-12-12
 
 ### Fixed

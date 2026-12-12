@@ -26,8 +26,25 @@ pub(super) fn type_binary(
     let operand_context = context.without_expected();
     let left_span = left.span();
     let right_span = right.span();
-    let left = type_surface_expression(left, &operand_context);
-    let right = type_surface_expression(right, &operand_context);
+    // `Nothing == Just 1`, or `w == Just 1` after `let w = Nothing`: an open
+    // operand takes its type from the other side, solved together.
+    let solved = standard_operator(operator)
+        .filter(|_| {
+            super::let_inference::names_open_value(left, context)
+                || super::let_inference::names_open_value(right, context)
+        })
+        .map(|standard| {
+            super::let_inference::infer_binary_operands(standard, left, right, context)
+        });
+    let (left_expected, right_expected) = match &solved {
+        Some(Some((left, right))) => (left.clone(), right.clone()),
+        _ => (None, None),
+    };
+    // Both sides open but unifiable (`w == Nothing`): the ambiguity is the
+    // missing instance below, as for `Nothing == Nothing`, not a mismatch.
+    let unified_open = matches!(&solved, Some(Some((None, None))));
+    let left = type_surface_expression(left, &operand_context.with_expected(left_expected));
+    let right = type_surface_expression(right, &operand_context.with_expected(right_expected));
     let left_type = inferred_type_from_expr(&left.value);
     let right_type = inferred_type_from_expr(&right.value);
     let left_value_type = SemanticValueType {
@@ -77,6 +94,7 @@ pub(super) fn type_binary(
         // selecting evidence; equal display names cannot prove nominal identity.
         if left_type != TypedType::Hole
             && right_type != TypedType::Hole
+            && !unified_open
             && !semantic_values_have_same_identity(&left_value_type, &right_value_type)
         {
             missing_instance = Some(PureCallIssue::ArgumentType {
