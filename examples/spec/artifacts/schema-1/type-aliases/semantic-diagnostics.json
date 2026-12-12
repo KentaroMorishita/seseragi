@@ -185,42 +185,6 @@
     },
     {
       "id": "d6",
-      "code": "SES-T0101",
-      "severity": "Error",
-      "messageKey": "effect.bind-value-not-effect",
-      "message": "This position requires an Effect value",
-      "primary": {
-        "start": 1280,
-        "end": 1295
-      },
-      "related": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 1271,
-            "end": 1295
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "do bind statement",
-          "primary": {
-            "start": 1271,
-            "end": 1295
-          }
-        }
-      ],
-      "notes": [],
-      "helps": [
-        "Use an Effect-producing operation here, or bind a pure value with let."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d7",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",

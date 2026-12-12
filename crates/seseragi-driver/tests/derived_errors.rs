@@ -133,6 +133,129 @@ fn a_use_of_a_local_value_does_not_repeat_its_error() {
     );
 }
 
+#[test]
+fn an_effect_function_does_not_repeat_the_error_of_a_value() {
+    const UNDEFINED: (&str, &str) = ("SES-N0001", "nope");
+    const HOLE: (&str, &str) = ("SES-T0606", "_");
+    for (declarations, main, cause) in [
+        (
+            "effect fn load n: Int = nope n",
+            "pub effect fn main = do {\n  x <- load 1\n  println \"done\"\n}\n",
+            UNDEFINED,
+        ),
+        // The undefined name is itself where the Effect is expected.
+        (
+            "",
+            "pub effect fn main = do {\n  x <- nope\n  println $ show 1\n}\n",
+            UNDEFINED,
+        ),
+        (
+            "",
+            "pub effect fn main = do {\n  nope\n  println \"x\"\n}\n",
+            UNDEFINED,
+        ),
+        (
+            "",
+            "pub effect fn main = do {\n  println \"x\"\n  nope\n}\n",
+            UNDEFINED,
+        ),
+        ("", "pub effect fn main = nope\n", UNDEFINED),
+        (
+            "",
+            "pub effect fn main = do {\n  let t = nope\n  x <- t\n  println \"x\"\n}\n",
+            UNDEFINED,
+        ),
+        ("effect fn f n: Int -> Int = nope", MAIN, UNDEFINED),
+        (
+            "effect fn load n: Int -> Int = do {\n  pure (nope + n)\n}",
+            "pub effect fn main = do {\n  x <- load 1\n  println $ show x\n}\n",
+            UNDEFINED,
+        ),
+        (
+            "effect fn f n: Int -> Int = do {\n  let y = nope\n  pure y\n}",
+            MAIN,
+            UNDEFINED,
+        ),
+        (
+            "effect fn f n: Int -> Int\nfails String = fail nope",
+            MAIN,
+            UNDEFINED,
+        ),
+        ("effect fn f n: Int -> _ = pure n", MAIN, HOLE),
+        (
+            "effect fn f n: Int -> Int\nfails _ = fail \"x\"",
+            MAIN,
+            HOLE,
+        ),
+        (
+            "effect fn f n: Int -> Unit\nwith console: _\nfails ConsoleError = println \"x\"",
+            MAIN,
+            HOLE,
+        ),
+    ] {
+        assert_errors(declarations, main, &[cause]);
+    }
+}
+
+#[test]
+fn an_instance_does_not_repeat_the_error_of_a_signature() {
+    for (contract, implementation, cause) in [
+        ("_", "String = \"box\"", ("SES-T0606", "_")),
+        ("String", "_ = \"box\"", ("SES-T0606", "_")),
+        ("Maybe", "Maybe<Int> = Just 1", ("SES-T0601", "Maybe")),
+    ] {
+        assert_errors(
+            &format!(
+                "struct Box {{ value: Int }}\n\
+                 trait Describe<A> {{\n  fn describe self: A -> {contract}\n}}\n\
+                 instance Describe<Box> {{\n  fn describe self: Box -> {implementation}\n}}"
+            ),
+            MAIN,
+            &[cause],
+        );
+    }
+}
+
+#[test]
+fn an_impl_operator_reports_its_signature_once() {
+    for (operator, cause) in [
+        (
+            "operator + self -> other: Box -> _ = self",
+            ("SES-T0606", "_"),
+        ),
+        (
+            "operator + self -> other: _ -> Box = self",
+            ("SES-T0606", "_"),
+        ),
+        (
+            "operator + self -> other: Box -> Maybe = Just 1",
+            ("SES-T0601", "Maybe"),
+        ),
+        (
+            "operator == self -> other: Box -> _ = True",
+            ("SES-T0606", "_"),
+        ),
+        (
+            "operator == self -> other: _ -> Bool = True",
+            ("SES-T0606", "_"),
+        ),
+    ] {
+        assert_errors(
+            &format!("struct Box {{ value: Int }}\nimpl Box {{\n  {operator}\n}}"),
+            MAIN,
+            &[cause],
+        );
+    }
+    // Neither does a use of the result.
+    assert_errors(
+        "struct Box { value: Int }\n\
+         impl Box {\n  operator + self -> other: Box -> _ = Box { value: self.value + other.value }\n}\n\
+         let c = Box { value: 1 } + Box { value: 2 }",
+        "pub effect fn main = do { println $ show c.value }\n",
+        &[("SES-T0606", "_")],
+    );
+}
+
 /// Each module also has an error that the second one does not come from.
 #[test]
 fn an_error_with_its_own_cause_stays() {
@@ -184,6 +307,35 @@ fn an_error_with_its_own_cause_stays() {
             ("SES-T0606", "_"),
             ("SES-T0101", "\"x\""),
         ),
+        // The value is known and is not an Effect.
+        (
+            "let b = nope",
+            "pub effect fn main = do {\n  x <- 1\n  println \"x\"\n}\n",
+            ("SES-N0001", "nope"),
+            ("SES-T0101", "1"),
+        ),
+        (
+            "let b = nope\neffect fn f n: Int -> Int = pure \"x\"",
+            MAIN,
+            ("SES-N0001", "nope"),
+            ("SES-E0001", "Int"),
+        ),
+        // The operand differs beside the result that is not known.
+        (
+            "struct Box { value: Int }\n\
+             trait Join<A> {\n  fn join self: A -> x: Int -> _\n}\n\
+             instance Join<Box> {\n  fn join self: Box -> x: String -> String = x\n}",
+            MAIN,
+            ("SES-T0606", "_"),
+            ("SES-T0101", "fn join self: Box -> x: String -> String = x"),
+        ),
+        (
+            "struct Box { value: Int }\nstruct Q { v: Int }\n\
+             impl Box {\n  operator + self -> other: Box -> _ = self\n}\nlet a = Q { v: 1 }",
+            SHOW_A,
+            ("SES-T0606", "_"),
+            ("SES-T0201", "show"),
+        ),
         // The type is open, but not because of the other error.
         (
             "import * as effects from \"std/effect\"\nlet b = nope\n\
@@ -209,6 +361,20 @@ fn an_open_type_without_another_error_is_still_reported() {
         "import * as effects from \"std/effect\"\nlet e = effects.fail \"x\"",
         MAIN,
         &[("SES-T0101", "effects.fail \"x\"")],
+    );
+}
+
+#[test]
+fn an_effect_function_error_without_another_error_is_still_reported() {
+    assert_errors(
+        "",
+        "pub effect fn main = do {\n  x <- 1\n  println \"x\"\n}\n",
+        &[("SES-T0101", "1")],
+    );
+    assert_errors(
+        "effect fn f n: Int -> Int = pure \"x\"",
+        MAIN,
+        &[("SES-E0001", "Int")],
     );
 }
 

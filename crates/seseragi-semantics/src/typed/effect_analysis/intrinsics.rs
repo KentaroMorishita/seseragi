@@ -191,6 +191,7 @@ fn collect_map_error_issues(
         None => {
             issues.push(EffectFunctionIssue::MapErrorSourceNotEffect {
                 primary: expression_origin(source),
+                actual: source_type,
             });
             return;
         }

@@ -68,9 +68,11 @@ pub(super) fn collect_impl_diagnostics(
             });
             continue;
         };
-        // A target with the wrong number of type arguments already fails with
-        // `SES-T0601` or `SES-T0604`, so no type is compared with it.
-        let target_comparable = !resolution.arity_mismatches().within(target);
+        // A type with the wrong number of type arguments, or a `_`, already
+        // fails with `SES-T0601`, `SES-T0604` or `SES-T0606`, so no type is
+        // compared with it.
+        let comparable = |type_ref: &TypeRef| !resolution.arity_mismatches().within(type_ref);
+        let target_comparable = comparable(target);
 
         for member in members {
             let method = match member {
@@ -113,6 +115,7 @@ pub(super) fn collect_impl_diagnostics(
                     }
                     if operator.kind == seseragi_syntax::StandardOperatorKind::Equality
                         && target_comparable
+                        && comparable(&parameters[0].type_ref)
                         && !resolution.same_semantic_type(&parameters[0].type_ref, target)
                     {
                         diagnostics.push(invalid_operator_signature(
@@ -123,6 +126,7 @@ pub(super) fn collect_impl_diagnostics(
                         continue;
                     }
                     if operator.kind == seseragi_syntax::StandardOperatorKind::Equality
+                        && comparable(return_type)
                         && !resolution.type_has_canonical_identity(return_type, "std/prelude::Bool")
                     {
                         diagnostics.push(invalid_operator_signature(
@@ -150,7 +154,9 @@ pub(super) fn collect_impl_diagnostics(
                 ));
                 continue;
             }
-            if target_comparable && !resolution.same_semantic_type(&self_parameter.type_ref, target)
+            if target_comparable
+                && comparable(&self_parameter.type_ref)
+                && !resolution.same_semantic_type(&self_parameter.type_ref, target)
             {
                 diagnostics.push(invalid_self_diagnostic(
                     type_ref_span(&self_parameter.type_ref),
