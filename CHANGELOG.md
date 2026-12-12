@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.183] - 2026-12-13
+
+### Fixed
+
+- A `let` function that leaves its type constructor open can now be called, on TS and native (#1729). `let choose = \f -> \c -> \x -> if c then map f x else x` used to stop `choose (\n -> n + 1) True (Just 1)` with `SES-T0101` (`expected A<Int>, received Maybe<Int>`); it now gives `Just 2`.
+  - The call takes the type constructor from its argument: `Maybe`, a list, or `Either<Int>`.
+  - The same holds when the function uses `flatMap` instead of `map`, as in `choose (\n -> Just (n + 1)) True (Just 1)`.
+
 ## [0.62.182] - 2026-12-12
 
 ### Fixed

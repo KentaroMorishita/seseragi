@@ -453,10 +453,16 @@ pub(crate) fn infer(
             .collect(),
         identities,
         value: substitute_type_parameters(&value, &substitutions),
+        // A variable the value applies, the `F` of `F<A>` in
+        // `\f -> \x -> map f x`, is a type constructor. A call decides it
+        // from the argument's constructor (`Maybe` of `Maybe<Int>`).
         parameters: substitutions
-            .values()
-            .map(|value| match value {
-                TypedType::Named { name, .. } => TypeParameter::value(name.clone()),
+            .iter()
+            .map(|(variable, parameter)| match parameter {
+                TypedType::Named { name, .. } => match applied_arity(&value, variable) {
+                    0 => TypeParameter::value(name.clone()),
+                    arity => TypeParameter::constructor(name.clone(), arity),
+                },
                 _ => unreachable!(),
             })
             .collect(),
@@ -1815,6 +1821,23 @@ fn mentions_named(value: &TypedType, name: &str) -> bool {
         child.clone()
     });
     found
+}
+
+/// How many arguments `value` applies the variable `name` to, as `1` for the
+/// `F` of `F<A>`; `0` when it never appears applied.
+fn applied_arity(value: &TypedType, name: &str) -> u32 {
+    let mut arity = match value {
+        TypedType::Named {
+            name: named,
+            arguments,
+        } if named == name => arguments.len() as u32,
+        _ => 0,
+    };
+    map_children(value, |child| {
+        arity = arity.max(applied_arity(child, name));
+        child.clone()
+    });
+    arity
 }
 
 fn variable(value: &TypedType) -> Option<&str> {
