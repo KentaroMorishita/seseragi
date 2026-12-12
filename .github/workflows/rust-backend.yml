@@ -431,14 +431,13 @@ jobs:
           bun build runtime/ts/probes/tuple-display.ts --target=node --outfile target/tuple-display.mjs
           node target/tuple-display.mjs
           bun target/tuple-display.mjs
+      # The whole driver suite runs here: a semantics change that alters a
+      # diagnostic shows up in a driver test that a hand-picked list can miss.
       - name: Verify shared frontend boundary
         run: |
-          cargo test --locked -p seseragi-driver --lib core_compile::tests
-          cargo test --locked -p seseragi-driver --test variance --test struct_construction_kind
+          cargo test --locked -p seseragi-driver --no-fail-fast
           cargo test --locked -p seseragi-semantics --lib typed::let_inference_tests
-          cargo test --locked -p seseragi-driver --test captured_primitive_identity
           cargo test --locked -p seseragi-lowering --lib core_analysis::scalar
-          cargo test --locked -p seseragi-driver --test scalar_globals
       - name: Compare the CLI Rust target with TypeScript execution
         run: |
           cargo test --locked -p seseragi-cli --test rust_backend --test native_toolchain
