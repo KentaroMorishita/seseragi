@@ -1,2 +1,2 @@
 pub effect fn greet =
-  do { name }
+  do { 1 }

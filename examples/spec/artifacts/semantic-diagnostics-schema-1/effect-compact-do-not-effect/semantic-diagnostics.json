@@ -11,14 +11,14 @@
       "message": "This position requires an Effect value",
       "primary": {
         "start": 29,
-        "end": 33
+        "end": 30
       },
       "related": [
         {
           "message": "compact inferred effect function",
           "primary": {
             "start": 0,
-            "end": 35
+            "end": 32
           }
         }
       ],
@@ -27,7 +27,7 @@
           "message": "compact inferred effect function",
           "primary": {
             "start": 0,
-            "end": 35
+            "end": 32
           }
         }
       ],

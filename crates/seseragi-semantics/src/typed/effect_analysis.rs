@@ -64,13 +64,16 @@ pub(crate) enum EffectFunctionIssue {
     },
     DoStatementNotEffect {
         primary: ByteSpan,
+        actual: TypedType,
     },
     BindValueNotEffect {
         primary: ByteSpan,
         bind: ByteSpan,
+        actual: TypedType,
     },
     CompactBodyNotEffect {
         primary: ByteSpan,
+        actual: TypedType,
     },
     MapErrorMapperNotFunction {
         primary: ByteSpan,
@@ -78,6 +81,7 @@ pub(crate) enum EffectFunctionIssue {
     },
     MapErrorSourceNotEffect {
         primary: ByteSpan,
+        actual: TypedType,
     },
     MapErrorFailureMismatch {
         primary: ByteSpan,
@@ -220,10 +224,12 @@ pub(crate) fn validate_effect_function(
         let issue = if *inferred_contract {
             EffectFunctionIssue::CompactBodyNotEffect {
                 primary: expression_origin(&typed_body),
+                actual: inferred_type_from_expr(&typed_body),
             }
         } else {
             EffectFunctionIssue::DoStatementNotEffect {
                 primary: expression_origin(&typed_body),
+                actual: inferred_type_from_expr(&typed_body),
             }
         };
         return vec![issue];
@@ -280,6 +286,7 @@ fn invalid_bind_issues(
                 EffectFunctionIssue::BindValueNotEffect {
                     primary,
                     bind: *origin,
+                    actual: inferred_type_from_expr(value),
                 },
             )
         })
@@ -301,6 +308,7 @@ fn invalid_statement_issues(body: &TypedExpr, inferred_contract: bool) -> Vec<Ef
             };
             (!is_effect_expression(value)).then(|| EffectFunctionIssue::DoStatementNotEffect {
                 primary: expression_origin(value),
+                actual: inferred_type_from_expr(value),
             })
         })
         .collect::<Vec<_>>();
@@ -308,10 +316,12 @@ fn invalid_statement_issues(body: &TypedExpr, inferred_contract: bool) -> Vec<Ef
         issues.push(if inferred_contract {
             EffectFunctionIssue::CompactBodyNotEffect {
                 primary: expression_origin(result),
+                actual: inferred_type_from_expr(result),
             }
         } else {
             EffectFunctionIssue::DoStatementNotEffect {
                 primary: expression_origin(result),
+                actual: inferred_type_from_expr(result),
             }
         });
     }

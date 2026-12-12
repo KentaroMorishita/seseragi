@@ -216,6 +216,12 @@ impl Diagnostic {
             "parser.function-annotations-required" => {
                 "Ordinary functions require parameter and result type annotations".to_owned()
             }
+            "parser.operator-self-annotation" => {
+                "The `self` of an operator takes no type annotation".to_owned()
+            }
+            "parser.operator-signature-required" => {
+                "An operator takes `self`, one typed operand and a result type".to_owned()
+            }
             "parser.trait-method-body-forbidden" => {
                 "Trait methods declare signatures without implementation bodies".to_owned()
             }
@@ -479,6 +485,12 @@ impl Diagnostic {
             }
             "parser.function-annotations-required" => {
                 "Write each parameter as name: Type and end the signature with -> ResultType."
+            }
+            "parser.operator-self-annotation" => {
+                "Write `self` alone, as in `operator + self -> other: T -> T`. Its type is the type that the impl names."
+            }
+            "parser.operator-signature-required" => {
+                "Write the operator as `operator + self -> other: T -> T = ...`."
             }
             "parser.trait-method-body-forbidden" => {
                 "Move the method implementation into an instance declaration."
