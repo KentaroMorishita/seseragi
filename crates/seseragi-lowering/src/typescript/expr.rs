@@ -655,7 +655,41 @@ fn lower_structural_expr(
             );
             let mut scoped = imported_types.clone();
             let mut lowered = Vec::with_capacity(statements.len());
+            // The name of the latest bind whose payload nothing fixes.
+            let mut unfixed_value: Option<String> = None;
             for statement in statements {
+                // A pattern such as `(a, b) <- Nothing` binds a temporary and
+                // then takes each name from it. Nothing after that bind runs,
+                // so each name with no type of its own is the temporary read
+                // as `never`, as the temporary itself is below.
+                if let (
+                    Some(value),
+                    CoreMonadDoStatement::PureLet {
+                        type_parameters,
+                        name,
+                        type_ref: CoreType::Hole,
+                        origin,
+                        ..
+                    },
+                ) = (&unfixed_value, &statement)
+                {
+                    if type_parameters.is_empty() {
+                        lowered.push(TypeScriptStatement::PureLet {
+                            type_parameters: Vec::new(),
+                            name: safe_identifier(name),
+                            type_ref: TypeScriptType::Never,
+                            initializer: TypeScriptExpr::CheckedResult {
+                                value: Box::new(TypeScriptExpr::Identifier {
+                                    name: value.clone(),
+                                }),
+                                type_ref: TypeScriptType::Never,
+                            },
+                            initializer_in_outer_scope: false,
+                            origin: origin.clone(),
+                        });
+                        continue;
+                    }
+                }
                 let generic = match &statement {
                     CoreMonadDoStatement::PureLet {
                         type_parameters,
@@ -687,6 +721,7 @@ fn lower_structural_expr(
                 // again as `never` so that later statements may use it at
                 // any type.
                 if let Some((name, origin)) = unfixed {
+                    unfixed_value = Some(name.clone());
                     lowered.push(TypeScriptStatement::PureLet {
                         type_parameters: Vec::new(),
                         name: name.clone(),
