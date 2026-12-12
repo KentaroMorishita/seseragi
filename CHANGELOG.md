@@ -9,6 +9,15 @@
   - A top-level `let` now also reports the other errors of its `do` block, which it used to accept: an action of another monad, such as `u <- Right 1` in a `Maybe<Int>` block, and a bind pattern that can fail, such as `Just u <- m`. `u <- Right 1` is also reported in a `Maybe` block passed as an argument in an `effect fn`.
   - To fix a missing `Monad`, annotate the `let`, as in `let r: Maybe<Int> = do { … }`, or end the block with a value that names the monad, such as `Just z`.
 
+## [0.62.187] - 2026-12-13
+
+### Fixed
+
+- An `operator` or `instance` whose head or signature has an error is now reported once, on TS and native (#1740).
+  - After `operator + self -> other: Box -> Nope = self` in `impl Box`, a use such as `Box { v: 1 } + Box { v: 2 }` no longer adds `SES-T0201` (`no Add instance matches the inferred call arguments`). Only the `SES-N0001` at `Nope` remains. The same holds for an `instance Add<Box, Box, Nope>`, and a later `show a` of the result adds nothing either.
+  - A `_` written directly in an instance head, as in `instance Add<Box, Box, _>`, is now `SES-T0606` (`` `_` cannot stand for a value type ``), as anywhere else a value type belongs. `SES-T0101` about the instance head and about the method signature no longer follows it.
+  - A use whose operand types have no instance at all, such as `1 + "x"`, still reports `SES-T0201`.
+
 ## [0.62.186] - 2026-12-13
 
 ### Fixed

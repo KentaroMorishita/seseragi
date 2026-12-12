@@ -23,6 +23,10 @@ pub(super) fn call_diagnostic(
     scope: &TypeScope,
 ) -> Diagnostic {
     let undetermined = has_undetermined_type(&issue, scope);
+    let missing_constraint = match &issue {
+        PureCallIssue::MissingInstance { constraint, .. } => Some(constraint.clone()),
+        _ => None,
+    };
     let (code, message_key, primary, related_message, type_difference) = match issue {
         PureCallIssue::LocalEffect { issue, function } => {
             return super::effect::diagnostic_from_issue(*issue, function, scope)
@@ -253,6 +257,10 @@ pub(super) fn call_diagnostic(
     };
     if undetermined {
         scope.undetermined.note(primary, message_key);
+    } else if let Some(constraint) = &missing_constraint {
+        scope
+            .undetermined
+            .note_missing_instance(primary, message_key, constraint);
     }
     Diagnostic {
         type_difference,

@@ -6,9 +6,10 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
-use crate::{ResolvedModule, SymbolId, SymbolKind, TypedType};
+use crate::{ResolvedModule, SymbolId, SymbolKind, TypedConstraint, TypedType};
 use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, SurfaceDecl, SurfaceImplMember,
+    TypeParameter, TypeRef,
 };
 
 /// The errors whose types are not fully determined, noted while the
@@ -22,6 +23,9 @@ pub(super) struct UndeterminedErrors {
     unresolved: BTreeSet<String>,
     /// Each error with the parts of the source that its types come from.
     errors: RefCell<BTreeMap<(usize, usize, String), Vec<ByteSpan>>>,
+    /// Each error that a missing trait instance causes, with the constraint
+    /// that no instance met.
+    missing_instances: RefCell<BTreeMap<(usize, usize, String), TypedConstraint>>,
 }
 
 impl UndeterminedErrors {
@@ -59,6 +63,7 @@ impl UndeterminedErrors {
                 .map(str::to_owned)
                 .collect(),
             errors: RefCell::default(),
+            missing_instances: RefCell::default(),
         }
     }
 
@@ -69,6 +74,7 @@ impl UndeterminedErrors {
             type_parameters: Vec::new(),
             unresolved: BTreeSet::new(),
             errors: RefCell::default(),
+            missing_instances: RefCell::default(),
         }
     }
 
@@ -85,9 +91,25 @@ impl UndeterminedErrors {
             .extend(origins);
     }
 
+    /// Notes an error at `primary` because no instance meets `constraint`.
+    /// An instance or an `operator` declared for it may have failed itself.
+    pub(super) fn note_missing_instance(
+        &self,
+        primary: ByteSpan,
+        message_key: &str,
+        constraint: &TypedConstraint,
+    ) {
+        self.missing_instances.borrow_mut().insert(
+            (primary.start, primary.end, message_key.to_owned()),
+            constraint.clone(),
+        );
+    }
+
     /// Whether `diagnostic` was noted, so it may follow from another error.
     pub(super) fn is_noted(&self, diagnostic: &Diagnostic) -> bool {
-        self.errors.borrow().contains_key(&key(diagnostic))
+        let key = key(diagnostic);
+        self.errors.borrow().contains_key(&key)
+            || self.missing_instances.borrow().contains_key(&key)
     }
 
     /// Whether inference left `type_ref`, met at `at`, open: it is a hole, a
@@ -196,14 +218,33 @@ impl UndeterminedErrors {
             })
             .map(|diagnostic| byte_span(diagnostic.primary))
             .collect::<Vec<_>>();
-        if causes.is_empty() {
+        // A missing instance follows from a cause only when the instance that
+        // could meet it failed. Either way, a later use of its result, as
+        // `show a` after `let a = 1 + "x"`, follows from it: a dropped one
+        // still leads there, since an `instance` has no name that a use
+        // could reach it by.
+        let missing_instances = self.missing_instances.borrow();
+        let mut sources = TypeSources::new(resolved, causes);
+        let mut derived = BTreeSet::new();
+        for diagnostic in diagnostics.iter() {
+            let key = key(diagnostic);
+            let Some(constraint) = missing_instances.get(&key) else {
+                continue;
+            };
+            if sources.declares_failed_instance(constraint) {
+                derived.insert(key);
+            }
+            sources.causes.push(byte_span(diagnostic.primary));
+        }
+        if sources.causes.is_empty() {
             return;
         }
-        let sources = TypeSources::new(resolved, causes);
         diagnostics.retain(|diagnostic| {
-            errors
-                .get(&key(diagnostic))
-                .is_none_or(|origins| !sources.reach_cause(origins))
+            let key = key(diagnostic);
+            !derived.contains(&key)
+                && errors
+                    .get(&key)
+                    .is_none_or(|origins| !sources.reach_cause(origins))
         });
     }
 }
@@ -297,6 +338,64 @@ impl<'a> TypeSources<'a> {
         }
         false
     }
+}
+
+impl TypeSources<'_> {
+    /// Whether the module declares an instance that could meet `constraint`,
+    /// written as `instance` or as an `operator` in an `impl`, whose head or
+    /// signature has a cause. Such an instance never takes effect, so a use
+    /// that needs it fails too. An error in a method body leaves the instance.
+    fn declares_failed_instance(&self, constraint: &TypedConstraint) -> bool {
+        let selecting = crate::prelude::selecting_arguments(constraint);
+        self.resolved.declarations.iter().any(|declaration| {
+            let SurfaceDecl::Instance {
+                type_parameters,
+                trait_name,
+                arguments,
+                methods,
+                span,
+                ..
+            } = declaration
+            else {
+                return false;
+            };
+            last_segment(trait_name) == last_segment(&constraint.name)
+                && selecting.iter().zip(arguments).all(|(wanted, written)| {
+                    may_meet(wanted, written, type_parameters)
+                        || self
+                            .causes
+                            .iter()
+                            .any(|cause| contains(super::aliases::type_ref_span(written), *cause))
+                })
+                && self.causes.iter().any(|cause| {
+                    contains(*span, *cause)
+                        && !methods.iter().any(|method| {
+                            method
+                                .body
+                                .as_ref()
+                                .is_some_and(|body| contains(body.span(), *cause))
+                        })
+                })
+        })
+    }
+}
+
+/// Whether the instance head argument `written` may be the type `wanted`:
+/// only two different type names rule it out.
+fn may_meet(wanted: &TypedType, written: &TypeRef, parameters: &[TypeParameter]) -> bool {
+    match (wanted, written) {
+        (TypedType::Named { name: wanted, .. }, TypeRef::Named { name: written, .. }) => {
+            parameters
+                .iter()
+                .any(|parameter| parameter.name == *written)
+                || last_segment(wanted) == last_segment(written)
+        }
+        _ => true,
+    }
+}
+
+fn last_segment(name: &str) -> &str {
+    name.rsplit(['.', ':']).next().unwrap_or(name)
 }
 
 fn children(type_ref: &TypedType) -> Vec<&TypedType> {

@@ -673,7 +673,7 @@ fn declaration_type_parameters(
     }
 }
 
-fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
+pub(super) fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
     match type_ref {
         TypeRef::Named { span, .. }
         | TypeRef::Hole { span }
