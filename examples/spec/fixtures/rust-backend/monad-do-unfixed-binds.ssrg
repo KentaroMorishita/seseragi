@@ -1,7 +1,9 @@
 // A bind in a monad do from a value whose payload nothing fixes, such as
 // `n <- Nothing` or `n <- Left "x"`, never reaches the next statement. A later
-// statement may still name what it binds; both targets compile it and
-// short-circuit at that value. A bind whose payload is fixed is unchanged.
+// statement may still name what it binds, also from a tuple or record
+// pattern; both targets compile it and short-circuit at that value. A bind
+// whose payload is fixed is unchanged. `>>=` with a lambda gives the same
+// result as the do form.
 import * as maybeT from "std/transformer/maybe"
 import { MaybeT } from "std/transformer/maybe"
 
@@ -61,6 +63,34 @@ fn fixed -> MaybeT<Maybe, Int> = do {
   pure (n + 1)
 }
 
+fn pair -> Maybe<Int> = do {
+  (a, b) <- Nothing
+  pure (a + b)
+}
+
+fn leftPair -> Either<String, Int> = do {
+  (a, b) <- Left "z"
+  Right (a + b)
+}
+
+fn fromRecord -> Maybe<Int> = do {
+  { x, y: (p, _) } <- Nothing
+  Just (x + p)
+}
+
+fn fixedPair -> Maybe<Int> = do {
+  (a, b) <- Just (1, 2)
+  pure (a + b)
+}
+
+fn flatStop -> Maybe<Int> = Nothing >>= \n -> Just (n + 1)
+
+fn flatLeft -> Either<String, Int> = Left "w" >>= (\n -> Right (n + 1))
+
+fn flatAnnotated -> Maybe<Int> = Nothing >>= \n: Int -> Just (n + 1)
+
+fn flatFixed -> Maybe<Int> = Just 4 >>= \n -> Just (n + 1)
+
 pub effect fn main = do {
   println $ show (stop ())
   println $ show (again ())
@@ -73,4 +103,12 @@ pub effect fn main = do {
   effectResult <- maybeT.run (inEffect ())
   println $ show effectResult
   println $ show (maybeT.run (fixed ()))
+  println $ show (pair ())
+  println $ show (leftPair ())
+  println $ show (fromRecord ())
+  println $ show (fixedPair ())
+  println $ show (flatStop ())
+  println $ show (flatLeft ())
+  println $ show (flatAnnotated ())
+  println $ show (flatFixed ())
 }

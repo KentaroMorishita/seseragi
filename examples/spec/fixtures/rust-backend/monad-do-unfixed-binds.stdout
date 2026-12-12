@@ -8,3 +8,11 @@ Left y
 Just Nothing
 Nothing
 Just (Just 4)
+Nothing
+Left z
+Nothing
+Just 3
+Nothing
+Left w
+Nothing
+Just 5
