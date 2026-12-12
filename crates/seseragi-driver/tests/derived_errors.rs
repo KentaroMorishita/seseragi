@@ -256,6 +256,77 @@ fn an_impl_operator_reports_its_signature_once() {
     );
 }
 
+/// An `operator` or an `instance` whose signature fails never takes effect,
+/// so the operator it declares is not reported again where it is used.
+#[test]
+fn a_use_of_a_failed_operator_does_not_repeat_its_error() {
+    const ADD: &str = "let a = Box { v: 1 } + Box { v: 2 }";
+    for (declaration, use_site, cause) in [
+        (
+            "impl Box {\n  operator + self -> other: Box -> Nope = self\n}",
+            ADD,
+            ("SES-N0001", "Nope"),
+        ),
+        (
+            "impl Box {\n  operator + self -> other: Nope -> Box = self\n}",
+            ADD,
+            ("SES-N0001", "Nope"),
+        ),
+        (
+            "instance Add<Box, Box, Nope> {\n  fn add self: Box -> other: Box -> Box = self\n}",
+            ADD,
+            ("SES-N0001", "Nope"),
+        ),
+        (
+            "impl Box {\n  operator == self -> other: Nope -> Bool = True\n}",
+            "let a = Box { v: 1 } == Box { v: 2 }",
+            ("SES-T0505", "Nope"),
+        ),
+    ] {
+        assert_errors(
+            &format!("struct Box {{ v: Int }}\n{declaration}\n{use_site}"),
+            MAIN,
+            &[cause],
+        );
+    }
+    // Nor is a later use of the result, which has no type.
+    for declaration in [
+        "instance Add<Box, Box, Nope> {\n  fn add self: Box -> other: Box -> Box = self\n}",
+        "impl Box {\n  operator + self -> other: Box -> Nope = self\n}",
+    ] {
+        for main in [
+            SHOW_A,
+            "pub effect fn main = do { println $ show [a] }\n",
+            "pub effect fn main = do { println $ show (a == a) }\n",
+        ] {
+            assert_errors(
+                &format!(
+                    "struct Box {{ v: Int }}\n{declaration}\n\
+                     let a = Box {{ v: 1 }} + Box {{ v: 2 }}"
+                ),
+                main,
+                &[("SES-N0001", "Nope")],
+            );
+        }
+    }
+}
+
+/// A `_` in an instance head is a value type left out, as anywhere else a
+/// value type belongs. It is the only error: the head and the methods that
+/// repeat its types are not reported again.
+#[test]
+fn a_hole_in_an_instance_head_is_reported_once() {
+    for declarations in [
+        "struct Box { v: Int }\n\
+         instance Add<Box, Box, _> {\n  fn add self: Box -> other: Box -> Box = self\n}",
+        "struct Box { v: Int }\n\
+         instance Add<Box, _, Box> {\n  fn add self: Box -> other: Box -> Box = self\n}",
+        "instance Show<_> {\n  fn show self: Int -> String = \"x\"\n}",
+    ] {
+        assert_errors(declarations, MAIN, &[("SES-T0606", "_")]);
+    }
+}
+
 /// Each module also has an error that the second one does not come from.
 #[test]
 fn an_error_with_its_own_cause_stays() {
@@ -335,6 +406,34 @@ fn an_error_with_its_own_cause_stays() {
             SHOW_A,
             ("SES-T0606", "_"),
             ("SES-T0201", "show"),
+        ),
+        // The operands have no instance, and the failed operator is for
+        // another type.
+        (
+            "struct Box { v: Int }\nstruct Q { v: Int }\n\
+             impl Box {\n  operator + self -> other: Box -> Nope = self\n}\n\
+             let a = Q { v: 1 } + Q { v: 2 }",
+            MAIN,
+            ("SES-N0001", "Nope"),
+            ("SES-T0201", "+"),
+        ),
+        (
+            "struct Box { v: Int }\n\
+             impl Box {\n  operator + self -> other: Box -> Nope = self\n}\n\
+             let a = Box { v: 1 } + 1",
+            MAIN,
+            ("SES-N0001", "Nope"),
+            ("SES-T0201", "+"),
+        ),
+        // Only the body of the operator fails, so the operator still exists
+        // and the other operand type has none.
+        (
+            "struct Box { v: Int }\n\
+             impl Box {\n  operator + self -> other: Box -> Box = nope\n}\n\
+             let a = Box { v: 1 } + 1",
+            MAIN,
+            ("SES-N0001", "nope"),
+            ("SES-T0201", "+"),
         ),
         // The type is open, but not because of the other error.
         (
