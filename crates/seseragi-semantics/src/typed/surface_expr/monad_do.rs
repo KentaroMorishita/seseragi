@@ -116,24 +116,12 @@ pub(super) fn type_monad_do(
                     let mut pattern_analysis = type_pattern(pattern, &pattern_input, &context);
                     // A value whose payload nothing fixes, such as `Nothing`
                     // or `Left "x"`, never reaches the next statement, but a
-                    // later statement may still name what it binds. Keep the
-                    // name so that targets bind it, with the unfixed type.
-                    if let (
-                        TypedType::Hole,
-                        SurfacePattern::Name {
-                            name,
-                            name_span,
-                            span,
-                        },
-                    ) = (&type_ref, pattern)
-                    {
-                        if let Some(symbol) = context.binding_symbol(*name_span) {
-                            pattern_analysis.typed = crate::TypedPattern::Binding {
-                                symbol,
-                                name: name.clone(),
-                                type_ref: TypedType::Hole,
-                                origin: *span,
-                            };
+                    // later statement may still name what it binds. Keep
+                    // every name, also in a tuple or record pattern, so that
+                    // targets bind it, with the unfixed type.
+                    if type_ref == TypedType::Hole {
+                        if let Some(typed) = unfixed_pattern(pattern, &context) {
+                            pattern_analysis.typed = typed;
                         }
                     }
                     if pattern_analysis.is_refutable() {
@@ -338,6 +326,96 @@ impl DoMonad {
             intermediate,
         })
     }
+}
+
+/// `value >>= \name -> body` where nothing fixes the payload of `value`, as in
+/// `Nothing >>= \n -> Just (n + 1)`, types as `do { name <- value; body }`.
+/// The lambda never runs, so its parameter takes the unfixed type there too,
+/// and both forms give the same result. `None` when the payload is fixed or
+/// the right operand is not a lambda; the call is typed as usual then.
+pub(super) fn type_unfixed_flat_map(
+    value: &SurfaceExpr,
+    function: &SurfaceExpr,
+    origin: ByteSpan,
+    context: &PureExpressionContext<'_>,
+) -> Option<SurfaceExpressionAnalysis> {
+    let mut function = function;
+    while let SurfaceExpr::Grouped { value, .. } = function {
+        function = value;
+    }
+    let SurfaceExpr::Lambda {
+        parameter, body, ..
+    } = function
+    else {
+        return None;
+    };
+    let analysis = type_surface_expression(value, &context.without_expected());
+    let (_, payload) = monad_parts(&inferred_type_from_expr(&analysis.value))?;
+    if unfixed_as_hole(payload, context) != TypedType::Hole {
+        return None;
+    }
+    let bind = SurfaceDoItem::Bind {
+        pattern: SurfacePattern::Name {
+            name: parameter.name.clone(),
+            name_span: parameter.name_span,
+            span: parameter.name_span,
+        },
+        value: value.clone(),
+        span: value.span(),
+    };
+    Some(type_monad_do(&[bind], Some(body.as_ref()), origin, context))
+}
+
+/// `pattern` with every name bound at the unfixed type, for a bind whose
+/// payload nothing fixes. Only a pattern that cannot fail is kept: a name, `_`,
+/// and tuples and records of those. `None` leaves the pattern as typed.
+fn unfixed_pattern(
+    pattern: &SurfacePattern,
+    context: &PureExpressionContext<'_>,
+) -> Option<crate::TypedPattern> {
+    Some(match pattern {
+        SurfacePattern::Name {
+            name,
+            name_span,
+            span,
+        } => crate::TypedPattern::Binding {
+            // A lambda parameter, for `type_unfixed_flat_map`.
+            symbol: context
+                .binding_symbol(*name_span)
+                .or_else(|| context.lambda_parameter_symbol(*name_span))?,
+            name: name.clone(),
+            type_ref: TypedType::Hole,
+            origin: *span,
+        },
+        SurfacePattern::Wildcard { span } => crate::TypedPattern::Wildcard {
+            type_ref: TypedType::Hole,
+            origin: *span,
+        },
+        SurfacePattern::Tuple { elements, span } => crate::TypedPattern::Tuple {
+            elements: elements
+                .iter()
+                .map(|element| unfixed_pattern(element, context))
+                .collect::<Option<_>>()?,
+            type_ref: TypedType::Hole,
+            origin: *span,
+        },
+        SurfacePattern::Record { fields, span } => crate::TypedPattern::Record {
+            fields: fields
+                .iter()
+                .map(|field| {
+                    Some(crate::TypedRecordPatternField {
+                        name: field.name.clone(),
+                        optional: field.optional,
+                        pattern: unfixed_pattern(&field.pattern, context)?,
+                        origin: field.span,
+                    })
+                })
+                .collect::<Option<_>>()?,
+            type_ref: TypedType::Hole,
+            origin: *span,
+        },
+        _ => return None,
+    })
 }
 
 fn monad_type_issue(

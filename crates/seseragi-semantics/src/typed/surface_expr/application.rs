@@ -776,6 +776,18 @@ pub(crate) fn type_application_with(
     if let Some(construction) = namespace_struct::normalize(callee, &argument_nodes, context) {
         return type_argument(&construction, context);
     }
+    // The resolver writes `value >>= function` as `>>=` applied to both
+    // operands in source order.
+    if let (SurfaceExpr::Name { name, .. }, [value, function]) = (callee, argument_nodes.as_slice())
+    {
+        if name == ">>=" {
+            if let Some(analysis) =
+                super::monad_do::type_unfixed_flat_map(value, function, expression.span(), context)
+            {
+                return analysis;
+            }
+        }
+    }
     let explicit_type_arguments = explicit_type_arguments(callee);
     if let SurfaceExpr::Member {
         receiver,
