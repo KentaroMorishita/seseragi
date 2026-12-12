@@ -6,17 +6,20 @@
     {
       "source": "project/imported-maybe-either/src/operations.ssrg",
       "start": 156,
-      "end": 177
+      "end": 177,
+      "function": "gather"
     },
     {
       "source": "project/imported-maybe-either/src/operations.ssrg",
       "start": 281,
-      "end": 303
+      "end": 303,
+      "function": "gatherEither"
     },
     {
       "source": "project/imported-maybe-either/src/operations.ssrg",
       "start": 386,
-      "end": 400
+      "end": 400,
+      "function": "accumulated"
     }
   ],
   "higherKinds": {

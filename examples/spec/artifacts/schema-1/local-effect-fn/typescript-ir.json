@@ -6,142 +6,170 @@
     {
       "source": "main.ssrg",
       "start": 44,
-      "end": 68
+      "end": 68,
+      "function": "ignored"
     },
     {
       "source": "main.ssrg",
       "start": 83,
-      "end": 92
+      "end": 92,
+      "function": "quiet"
     },
     {
       "source": "main.ssrg",
       "start": 154,
-      "end": 178
+      "end": 178,
+      "function": "unused"
     },
     {
       "source": "main.ssrg",
       "start": 202,
-      "end": 212
+      "end": 212,
+      "function": "captured"
     },
     {
       "source": "main.ssrg",
       "start": 253,
-      "end": 263
+      "end": 263,
+      "function": "identity"
     },
     {
       "source": "main.ssrg",
       "start": 321,
-      "end": 338
+      "end": 338,
+      "function": "render"
     },
     {
       "source": "main.ssrg",
       "start": 327,
-      "end": 337
+      "end": 337,
+      "function": "render"
     },
     {
       "source": "main.ssrg",
       "start": 388,
-      "end": 394
+      "end": 394,
+      "function": "count"
     },
     {
       "source": "main.ssrg",
       "start": 407,
-      "end": 412
+      "end": 412,
+      "function": "count"
     },
     {
       "source": "main.ssrg",
       "start": 496,
-      "end": 516
+      "end": 516,
+      "function": "log"
     },
     {
       "source": "main.ssrg",
       "start": 505,
-      "end": 515
+      "end": 515,
+      "function": "log"
     },
     {
       "source": "main.ssrg",
       "start": 580,
-      "end": 586
+      "end": 586,
+      "function": "step"
     },
     {
       "source": "main.ssrg",
       "start": 591,
-      "end": 598
+      "end": 598,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 645,
-      "end": 651
+      "end": 651,
+      "function": "step"
     },
     {
       "source": "main.ssrg",
       "start": 679,
-      "end": 686
+      "end": 686,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 711,
-      "end": 722
+      "end": 722,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 727,
-      "end": 736
+      "end": 736,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 750,
-      "end": 763
+      "end": 763,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 778,
-      "end": 788
+      "end": 788,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 793,
-      "end": 823
+      "end": 823,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 803,
-      "end": 823
+      "end": 823,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 838,
-      "end": 845
+      "end": 845,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 850,
-      "end": 871
+      "end": 871,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 859,
-      "end": 870
+      "end": 870,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 888,
-      "end": 897
+      "end": 897,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 902,
-      "end": 918
+      "end": 918,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 948,
-      "end": 985
+      "end": 985,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 958,
-      "end": 985
+      "end": 985,
+      "function": "main"
     }
   ],
   "closedDisplayDictionaries": [

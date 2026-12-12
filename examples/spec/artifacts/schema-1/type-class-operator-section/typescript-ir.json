@@ -6,102 +6,122 @@
     {
       "source": "main.ssrg",
       "start": 110,
-      "end": 119
+      "end": 119,
+      "function": "increment"
     },
     {
       "source": "main.ssrg",
       "start": 168,
-      "end": 184
+      "end": 184,
+      "function": "incrementMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 175,
-      "end": 184
+      "end": 184,
+      "function": "incrementMaybe"
     },
     {
       "source": "main.ssrg",
       "start": 273,
-      "end": 302
+      "end": 302,
+      "function": "mapWith"
     },
     {
       "source": "main.ssrg",
       "start": 294,
-      "end": 301
+      "end": 301,
+      "function": "mapWith"
     },
     {
       "source": "main.ssrg",
       "start": 377,
-      "end": 396
+      "end": 396,
+      "function": "applyWith"
     },
     {
       "source": "main.ssrg",
       "start": 388,
-      "end": 395
+      "end": 395,
+      "function": "applyWith"
     },
     {
       "source": "main.ssrg",
       "start": 516,
-      "end": 546
+      "end": 546,
+      "function": "bindWith"
     },
     {
       "source": "main.ssrg",
       "start": 641,
-      "end": 657
+      "end": 657,
+      "function": "bindGeneric"
     },
     {
       "source": "main.ssrg",
       "start": 983,
-      "end": 1133
+      "end": 1133,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 993,
-      "end": 1133
+      "end": 1133,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1006,
-      "end": 1019
+      "end": 1019,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1015,
-      "end": 1018
+      "end": 1018,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1025,
-      "end": 1059
+      "end": 1059,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1036,
-      "end": 1058
+      "end": 1058,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1043,
-      "end": 1057
+      "end": 1057,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1065,
-      "end": 1101
+      "end": 1101,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1078,
-      "end": 1085
+      "end": 1085,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1107,
-      "end": 1129
+      "end": 1129,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1117,
-      "end": 1120
+      "end": 1120,
+      "function": "main"
     }
   ],
   "higherKinds": {

@@ -1,15 +1,15 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { add as _ssrg_int_add, subtract as _ssrg_int_subtract } from "@seseragi/runtime/int"
-const $ssrg$source365 = { file: "main.ssrg", line: 17, column: 31, uri: "seseragi://artifact/match-shapes", start: 365, end: 375 };
-const $ssrg$source545 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/match-shapes", start: 545, end: 568 };
-const $ssrg$source552 = { file: "main.ssrg", line: 27, column: 10, uri: "seseragi://artifact/match-shapes", start: 552, end: 567 };
-const $ssrg$source560 = { file: "main.ssrg", line: 27, column: 18, uri: "seseragi://artifact/match-shapes", start: 560, end: 566 };
-const $ssrg$source577 = { file: "main.ssrg", line: 27, column: 35, uri: "seseragi://artifact/match-shapes", start: 577, end: 588 };
-const $ssrg$source585 = { file: "main.ssrg", line: 27, column: 43, uri: "seseragi://artifact/match-shapes", start: 585, end: 587 };
-const $ssrg$source600 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/match-shapes", start: 600, end: 614 };
-const $ssrg$source623 = { file: "main.ssrg", line: 28, column: 26, uri: "seseragi://artifact/match-shapes", start: 623, end: 638 };
-const $ssrg$source649 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/match-shapes", start: 649, end: 664 };
+const $ssrg$source365 = { file: "main.ssrg", line: 17, column: 31, uri: "seseragi://artifact/match-shapes", start: 365, end: 375, function: "pair" };
+const $ssrg$source545 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/match-shapes", start: 545, end: 568, function: "matchShapesWork" };
+const $ssrg$source552 = { file: "main.ssrg", line: 27, column: 10, uri: "seseragi://artifact/match-shapes", start: 552, end: 567, function: "matchShapesWork" };
+const $ssrg$source560 = { file: "main.ssrg", line: 27, column: 18, uri: "seseragi://artifact/match-shapes", start: 560, end: 566, function: "matchShapesWork" };
+const $ssrg$source577 = { file: "main.ssrg", line: 27, column: 35, uri: "seseragi://artifact/match-shapes", start: 577, end: 588, function: "matchShapesWork" };
+const $ssrg$source585 = { file: "main.ssrg", line: 27, column: 43, uri: "seseragi://artifact/match-shapes", start: 585, end: 587, function: "matchShapesWork" };
+const $ssrg$source600 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/match-shapes", start: 600, end: 614, function: "matchShapesWork" };
+const $ssrg$source623 = { file: "main.ssrg", line: 28, column: 26, uri: "seseragi://artifact/match-shapes", start: 623, end: 638, function: "matchShapesWork" };
+const $ssrg$source649 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/match-shapes", start: 649, end: 664, function: "matchShapesWork" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Tree =

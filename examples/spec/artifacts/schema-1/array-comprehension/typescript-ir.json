@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 51,
-      "end": 63
+      "end": 63,
+      "function": "selectedPairs"
     }
   ],
   "runtimeRequirements": [

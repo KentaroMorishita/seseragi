@@ -4,25 +4,25 @@ import { div as _ssrg_html_div, p as _ssrg_html_p, button as _ssrg_html_button, 
 import { htmlBuildErrorShow as _ssrg_show_htmlBuildErrorShow } from "@seseragi/runtime/show"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source147 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/web-html-ssr", start: 147, end: 472 };
-const $ssrg$source217 = { file: "main.ssrg", line: 13, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 217, end: 256 };
-const $ssrg$source262 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 262, end: 326 };
-const $ssrg$source332 = { file: "main.ssrg", line: 18, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 332, end: 462 };
-const $ssrg$source378 = { file: "main.ssrg", line: 20, column: 17, uri: "seseragi://artifact/web-html-ssr", start: 378, end: 456 };
-const $ssrg$source622 = { file: "main.ssrg", line: 32, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 622, end: 632 };
-const $ssrg$source654 = { file: "main.ssrg", line: 33, column: 22, uri: "seseragi://artifact/web-html-ssr", start: 654, end: 696 };
-const $ssrg$source675 = { file: "main.ssrg", line: 33, column: 43, uri: "seseragi://artifact/web-html-ssr", start: 675, end: 695 };
-const $ssrg$source824 = { file: "main.ssrg", line: 39, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 824, end: 834 };
-const $ssrg$source860 = { file: "main.ssrg", line: 41, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 860, end: 911 };
-const $ssrg$source983 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/web-html-ssr", start: 983, end: 1047 };
-const $ssrg$source1005 = { file: "main.ssrg", line: 46, column: 25, uri: "seseragi://artifact/web-html-ssr", start: 1005, end: 1046 };
-const $ssrg$source1165 = { file: "main.ssrg", line: 51, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 1165, end: 1175 };
-const $ssrg$source1250 = { file: "main.ssrg", line: 56, column: 3, uri: "seseragi://artifact/web-html-ssr", start: 1250, end: 1305 };
-const $ssrg$source1266 = { file: "main.ssrg", line: 56, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 1266, end: 1304 };
-const $ssrg$source1379 = { file: "main.ssrg", line: 62, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 1379, end: 1404 };
-const $ssrg$source1388 = { file: "main.ssrg", line: 62, column: 14, uri: "seseragi://artifact/web-html-ssr", start: 1388, end: 1403 };
-const $ssrg$source1409 = { file: "main.ssrg", line: 63, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 1409, end: 1436 };
-const $ssrg$source1418 = { file: "main.ssrg", line: 63, column: 14, uri: "seseragi://artifact/web-html-ssr", start: 1418, end: 1435 };
+const $ssrg$source147 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/web-html-ssr", start: 147, end: 472, function: "page" };
+const $ssrg$source217 = { file: "main.ssrg", line: 13, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 217, end: 256, function: "page" };
+const $ssrg$source262 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 262, end: 326, function: "page" };
+const $ssrg$source332 = { file: "main.ssrg", line: 18, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 332, end: 462, function: "page" };
+const $ssrg$source378 = { file: "main.ssrg", line: 20, column: 17, uri: "seseragi://artifact/web-html-ssr", start: 378, end: 456, function: "page" };
+const $ssrg$source622 = { file: "main.ssrg", line: 32, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 622, end: 632, function: "renderedPageWithMark" };
+const $ssrg$source654 = { file: "main.ssrg", line: 33, column: 22, uri: "seseragi://artifact/web-html-ssr", start: 654, end: 696, function: "renderedPageWithMark" };
+const $ssrg$source675 = { file: "main.ssrg", line: 33, column: 43, uri: "seseragi://artifact/web-html-ssr", start: 675, end: 695, function: "renderedPageWithMark" };
+const $ssrg$source824 = { file: "main.ssrg", line: 39, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 824, end: 834, function: "renderedPageFromDocs" };
+const $ssrg$source860 = { file: "main.ssrg", line: 41, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 860, end: 911, function: "renderedPageFromDocs" };
+const $ssrg$source983 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/web-html-ssr", start: 983, end: 1047, function: "renderedPage" };
+const $ssrg$source1005 = { file: "main.ssrg", line: 46, column: 25, uri: "seseragi://artifact/web-html-ssr", start: 1005, end: 1046, function: "renderedPage" };
+const $ssrg$source1165 = { file: "main.ssrg", line: 51, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 1165, end: 1175, function: "renderRejected" };
+const $ssrg$source1250 = { file: "main.ssrg", line: 56, column: 3, uri: "seseragi://artifact/web-html-ssr", start: 1250, end: 1305, function: "rejectedScheme" };
+const $ssrg$source1266 = { file: "main.ssrg", line: 56, column: 19, uri: "seseragi://artifact/web-html-ssr", start: 1266, end: 1304, function: "rejectedScheme" };
+const $ssrg$source1379 = { file: "main.ssrg", line: 62, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 1379, end: 1404, function: "main" };
+const $ssrg$source1388 = { file: "main.ssrg", line: 62, column: 14, uri: "seseragi://artifact/web-html-ssr", start: 1388, end: 1403, function: "main" };
+const $ssrg$source1409 = { file: "main.ssrg", line: 63, column: 5, uri: "seseragi://artifact/web-html-ssr", start: 1409, end: 1436, function: "main" };
+const $ssrg$source1418 = { file: "main.ssrg", line: 63, column: 14, uri: "seseragi://artifact/web-html-ssr", start: 1418, end: 1435, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Action =

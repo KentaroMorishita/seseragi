@@ -6,137 +6,164 @@
     {
       "source": "main.ssrg",
       "start": 75,
-      "end": 89
+      "end": 89,
+      "function": "combineValues"
     },
     {
       "source": "main.ssrg",
       "start": 134,
-      "end": 164
+      "end": 164,
+      "function": "combinedString"
     },
     {
       "source": "main.ssrg",
       "start": 221,
-      "end": 254
+      "end": 254,
+      "function": "combinedArrayValues"
     },
     {
       "source": "main.ssrg",
       "start": 298,
-      "end": 331
+      "end": 331,
+      "function": "combinedArray"
     },
     {
       "source": "main.ssrg",
       "start": 308,
-      "end": 330
+      "end": 330,
+      "function": "combinedArray"
     },
     {
       "source": "main.ssrg",
       "start": 386,
-      "end": 424
+      "end": 424,
+      "function": "combinedListValues"
     },
     {
       "source": "main.ssrg",
       "start": 467,
-      "end": 499
+      "end": 499,
+      "function": "combinedList"
     },
     {
       "source": "main.ssrg",
       "start": 477,
-      "end": 498
+      "end": 498,
+      "function": "combinedList"
     },
     {
       "source": "main.ssrg",
       "start": 595,
-      "end": 626
+      "end": 626,
+      "function": "combinedEmpty"
     },
     {
       "source": "main.ssrg",
       "start": 610,
-      "end": 625
+      "end": 625,
+      "function": "combinedEmpty"
     },
     {
       "source": "main.ssrg",
       "start": 696,
-      "end": 713
+      "end": 713,
+      "function": "appendWithMonoid"
     },
     {
       "source": "main.ssrg",
       "start": 765,
-      "end": 797
+      "end": 797,
+      "function": "combinedViaSupertrait"
     },
     {
       "source": "main.ssrg",
       "start": 842,
-      "end": 863
+      "end": 863,
+      "function": "appendedString"
     },
     {
       "source": "main.ssrg",
       "start": 920,
-      "end": 947
+      "end": 947,
+      "function": "appendedArrayValues"
     },
     {
       "source": "main.ssrg",
       "start": 991,
-      "end": 1024
+      "end": 1024,
+      "function": "appendedArray"
     },
     {
       "source": "main.ssrg",
       "start": 1001,
-      "end": 1023
+      "end": 1023,
+      "function": "appendedArray"
     },
     {
       "source": "main.ssrg",
       "start": 1079,
-      "end": 1107
+      "end": 1107,
+      "function": "appendedListValues"
     },
     {
       "source": "main.ssrg",
       "start": 1150,
-      "end": 1182
+      "end": 1182,
+      "function": "appendedList"
     },
     {
       "source": "main.ssrg",
       "start": 1160,
-      "end": 1181
+      "end": 1181,
+      "function": "appendedList"
     },
     {
       "source": "main.ssrg",
       "start": 1254,
-      "end": 1271
+      "end": 1271,
+      "function": "collectionCombineResults"
     },
     {
       "source": "main.ssrg",
       "start": 1277,
-      "end": 1293
+      "end": 1293,
+      "function": "collectionCombineResults"
     },
     {
       "source": "main.ssrg",
       "start": 1299,
-      "end": 1314
+      "end": 1314,
+      "function": "collectionCombineResults"
     },
     {
       "source": "main.ssrg",
       "start": 1320,
-      "end": 1336
+      "end": 1336,
+      "function": "collectionCombineResults"
     },
     {
       "source": "main.ssrg",
       "start": 1342,
-      "end": 1366
+      "end": 1366,
+      "function": "collectionCombineResults"
     },
     {
       "source": "main.ssrg",
       "start": 1372,
-      "end": 1389
+      "end": 1389,
+      "function": "collectionCombineResults"
     },
     {
       "source": "main.ssrg",
       "start": 1395,
-      "end": 1411
+      "end": 1411,
+      "function": "collectionCombineResults"
     },
     {
       "source": "main.ssrg",
       "start": 1417,
-      "end": 1432
+      "end": 1432,
+      "function": "collectionCombineResults"
     }
   ],
   "runtimeRequirements": [

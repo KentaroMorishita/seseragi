@@ -6,17 +6,20 @@
     {
       "source": "main.ssrg",
       "start": 200,
-      "end": 210
+      "end": 210,
+      "function": "standardSumValues"
     },
     {
       "source": "main.ssrg",
       "start": 212,
-      "end": 228
+      "end": 228,
+      "function": "standardSumValues"
     },
     {
       "source": "main.ssrg",
       "start": 230,
-      "end": 239
+      "end": 239,
+      "function": "standardSumValues"
     }
   ],
   "runtimeRequirements": [

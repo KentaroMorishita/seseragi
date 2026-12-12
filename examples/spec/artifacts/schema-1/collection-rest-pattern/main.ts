@@ -2,12 +2,12 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { fromArray as _ssrg_list_from_array, type List as List } from "@seseragi/runtime/list"
-const $ssrg$source158 = { file: "main.ssrg", line: 5, column: 32, uri: "seseragi://artifact/collection-rest-pattern", start: 158, end: 170 };
-const $ssrg$source186 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/collection-rest-pattern", start: 186, end: 199 };
-const $ssrg$source360 = { file: "main.ssrg", line: 15, column: 33, uri: "seseragi://artifact/collection-rest-pattern", start: 360, end: 372 };
-const $ssrg$source388 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/collection-rest-pattern", start: 388, end: 401 };
-const $ssrg$source474 = { file: "main.ssrg", line: 22, column: 20, uri: "seseragi://artifact/collection-rest-pattern", start: 474, end: 495 };
-const $ssrg$source514 = { file: "main.ssrg", line: 23, column: 19, uri: "seseragi://artifact/collection-rest-pattern", start: 514, end: 535 };
+const $ssrg$source158 = { file: "main.ssrg", line: 5, column: 32, uri: "seseragi://artifact/collection-rest-pattern", start: 158, end: 170, function: "loop" };
+const $ssrg$source186 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/collection-rest-pattern", start: 186, end: 199, function: "sumArray" };
+const $ssrg$source360 = { file: "main.ssrg", line: 15, column: 33, uri: "seseragi://artifact/collection-rest-pattern", start: 360, end: 372, function: "loop" };
+const $ssrg$source388 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/collection-rest-pattern", start: 388, end: 401, function: "sumList" };
+const $ssrg$source474 = { file: "main.ssrg", line: 22, column: 20, uri: "seseragi://artifact/collection-rest-pattern", start: 474, end: 495, function: "collectionRestWorks" };
+const $ssrg$source514 = { file: "main.ssrg", line: 23, column: 19, uri: "seseragi://artifact/collection-rest-pattern", start: 514, end: 535, function: "collectionRestWorks" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const sumArray = (values: ReadonlyArray<number>) => (() => { const loop = (total: number) => (rest: ReadonlyArray<number>) => { const $ssrg$tail = {}; let $ssrg$tailSlot0: number = total; let $ssrg$tailSlot1: ReadonlyArray<number> = rest; while (true) { const total: number = $ssrg$tailSlot0; const rest: ReadonlyArray<number> = $ssrg$tailSlot1; const $ssrg$result = (($ssrg_match: ReadonlyArray<number>): number => $ssrg_match.length === 0 ? total : ((head: number, tail: ReadonlyArray<number>): number => (($ssrg$tailSlot0 = _ssrg_int_add(total, head, $ssrg$source158), $ssrg$tailSlot1 = tail, $ssrg$tail) as never))($ssrg_match[0], $ssrg_match.slice(1)))(rest); if (($ssrg$result as unknown) === $ssrg$tail) { continue; } return $ssrg$result; } }; return $ssrg$atSource($ssrg$source186, () => loop(0)(values), false); })()

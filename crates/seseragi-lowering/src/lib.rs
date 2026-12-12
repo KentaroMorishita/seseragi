@@ -79,9 +79,9 @@ pub use typescript::{
     TypeScriptInstanceImplementation, TypeScriptInstanceMethod, TypeScriptKindConstructor,
     TypeScriptKinds, TypeScriptLoweringError, TypeScriptLoweringOptions, TypeScriptModule,
     TypeScriptOutputPlan, TypeScriptParameter, TypeScriptRecordTypeField,
-    TypeScriptRecordValueItem, TypeScriptShowDictionaryReference, TypeScriptSourceImport,
-    TypeScriptSourceImportBinding, TypeScriptStatement, TypeScriptStruct, TypeScriptType,
-    TypeScriptTypeImport,
+    TypeScriptRecordValueItem, TypeScriptRuntimeSource, TypeScriptShowDictionaryReference,
+    TypeScriptSourceImport, TypeScriptSourceImportBinding, TypeScriptStatement, TypeScriptStruct,
+    TypeScriptType, TypeScriptTypeImport,
 };
 
 #[cfg(test)]

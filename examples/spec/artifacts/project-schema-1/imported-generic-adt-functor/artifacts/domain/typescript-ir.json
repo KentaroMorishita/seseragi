@@ -6,17 +6,20 @@
     {
       "source": "project/imported-generic-adt-functor/src/domain.ssrg",
       "start": 228,
-      "end": 242
+      "end": 242,
+      "function": "map"
     },
     {
       "source": "project/imported-generic-adt-functor/src/domain.ssrg",
       "start": 236,
-      "end": 242
+      "end": 242,
+      "function": "map"
     },
     {
       "source": "project/imported-generic-adt-functor/src/domain.ssrg",
       "start": 343,
-      "end": 354
+      "end": 354,
+      "function": "transform"
     }
   ],
   "higherKinds": {

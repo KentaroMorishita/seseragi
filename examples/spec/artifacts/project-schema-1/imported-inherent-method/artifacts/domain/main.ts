@@ -1,6 +1,6 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
-const $ssrg$source189 = { file: "project/imported-inherent-method/src/domain.ssrg", line: 10, column: 18, uri: "seseragi://fixture/imported-inherent-method::domain", start: 189, end: 209 };
+const $ssrg$source189 = { file: "project/imported-inherent-method/src/domain.ssrg", line: 10, column: 18, uri: "seseragi://fixture/imported-inherent-method::domain", start: 189, end: 209, function: "map" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

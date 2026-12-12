@@ -3,17 +3,17 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/applicative-maybe", start: 227, end: 240 };
-const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/applicative-maybe", start: 234, end: 240 };
-const $ssrg$source455 = { file: "main.ssrg", line: 20, column: 37, uri: "seseragi://artifact/applicative-maybe", start: 455, end: 465 };
-const $ssrg$source605 = { file: "main.ssrg", line: 24, column: 37, uri: "seseragi://artifact/applicative-maybe", start: 605, end: 625 };
-const $ssrg$source612 = { file: "main.ssrg", line: 24, column: 44, uri: "seseragi://artifact/applicative-maybe", start: 612, end: 625 };
-const $ssrg$source738 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/applicative-maybe", start: 738, end: 749 };
-const $ssrg$source848 = { file: "main.ssrg", line: 37, column: 3, uri: "seseragi://artifact/applicative-maybe", start: 848, end: 867 };
-const $ssrg$source932 = { file: "main.ssrg", line: 42, column: 3, uri: "seseragi://artifact/applicative-maybe", start: 932, end: 942 };
-const $ssrg$source977 = { file: "main.ssrg", line: 44, column: 34, uri: "seseragi://artifact/applicative-maybe", start: 977, end: 986 };
-const $ssrg$source1166 = { file: "main.ssrg", line: 55, column: 5, uri: "seseragi://artifact/applicative-maybe", start: 1166, end: 1173 };
-const $ssrg$source1219 = { file: "main.ssrg", line: 57, column: 22, uri: "seseragi://artifact/applicative-maybe", start: 1219, end: 1235 };
+const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/applicative-maybe", start: 227, end: 240, function: "map" };
+const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/applicative-maybe", start: 234, end: 240, function: "map" };
+const $ssrg$source455 = { file: "main.ssrg", line: 20, column: 37, uri: "seseragi://artifact/applicative-maybe", start: 455, end: 465, function: "pure" };
+const $ssrg$source605 = { file: "main.ssrg", line: 24, column: 37, uri: "seseragi://artifact/applicative-maybe", start: 605, end: 625, function: "apply" };
+const $ssrg$source612 = { file: "main.ssrg", line: 24, column: 44, uri: "seseragi://artifact/applicative-maybe", start: 612, end: 625, function: "apply" };
+const $ssrg$source738 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/applicative-maybe", start: 738, end: 749, function: "mapped" };
+const $ssrg$source848 = { file: "main.ssrg", line: 37, column: 3, uri: "seseragi://artifact/applicative-maybe", start: 848, end: 867, function: "applyWrapped" };
+const $ssrg$source932 = { file: "main.ssrg", line: 42, column: 3, uri: "seseragi://artifact/applicative-maybe", start: 932, end: 942, function: "lifted" };
+const $ssrg$source977 = { file: "main.ssrg", line: 44, column: 34, uri: "seseragi://artifact/applicative-maybe", start: 977, end: 986, function: "increment" };
+const $ssrg$source1166 = { file: "main.ssrg", line: 55, column: 5, uri: "seseragi://artifact/applicative-maybe", start: 1166, end: 1173, function: "main" };
+const $ssrg$source1219 = { file: "main.ssrg", line: 57, column: 22, uri: "seseragi://artifact/applicative-maybe", start: 1219, end: 1235, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

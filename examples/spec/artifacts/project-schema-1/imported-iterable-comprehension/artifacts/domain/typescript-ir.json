@@ -6,32 +6,38 @@
     {
       "source": "project/imported-iterable-comprehension/src/domain.ssrg",
       "start": 132,
-      "end": 159
+      "end": 159,
+      "function": "advance"
     },
     {
       "source": "project/imported-iterable-comprehension/src/domain.ssrg",
       "start": 147,
-      "end": 158
+      "end": 158,
+      "function": "advance"
     },
     {
       "source": "project/imported-iterable-comprehension/src/domain.ssrg",
       "start": 310,
-      "end": 334
+      "end": 334,
+      "function": "iterate"
     },
     {
       "source": "project/imported-iterable-comprehension/src/domain.ssrg",
       "start": 318,
-      "end": 331
+      "end": 331,
+      "function": "iterate"
     },
     {
       "source": "project/imported-iterable-comprehension/src/domain.ssrg",
       "start": 508,
-      "end": 539
+      "end": 539,
+      "function": "reduce"
     },
     {
       "source": "project/imported-iterable-comprehension/src/domain.ssrg",
       "start": 529,
-      "end": 538
+      "end": 538,
+      "function": "reduce"
     }
   ],
   "runtimeRequirements": [

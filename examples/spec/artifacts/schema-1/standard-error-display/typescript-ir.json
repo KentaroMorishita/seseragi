@@ -6,62 +6,74 @@
     {
       "source": "main.ssrg",
       "start": 127,
-      "end": 137
+      "end": 137,
+      "function": "showDomError"
     },
     {
       "source": "main.ssrg",
       "start": 194,
-      "end": 205
+      "end": 205,
+      "function": "debugDomError"
     },
     {
       "source": "main.ssrg",
       "start": 283,
-      "end": 293
+      "end": 293,
+      "function": "showDomRuntimeError"
     },
     {
       "source": "main.ssrg",
       "start": 372,
-      "end": 383
+      "end": 383,
+      "function": "debugDomRuntimeError"
     },
     {
       "source": "main.ssrg",
       "start": 452,
-      "end": 462
+      "end": 462,
+      "function": "showHtmlBuildError"
     },
     {
       "source": "main.ssrg",
       "start": 532,
-      "end": 543
+      "end": 543,
+      "function": "debugHtmlBuildError"
     },
     {
       "source": "main.ssrg",
       "start": 577,
-      "end": 620
+      "end": 620,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 586,
-      "end": 619
+      "end": 619,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 592,
-      "end": 618
+      "end": 618,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 625,
-      "end": 669
+      "end": 669,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 634,
-      "end": 668
+      "end": 668,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 641,
-      "end": 667
+      "end": 667,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

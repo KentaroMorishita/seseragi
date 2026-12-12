@@ -6,17 +6,20 @@
     {
       "source": "project/feature-module-composition/src/todo/form.ssrg",
       "start": 208,
-      "end": 455
+      "end": 455,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/todo/form.ssrg",
       "start": 256,
-      "end": 384
+      "end": 384,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/todo/form.ssrg",
       "start": 392,
-      "end": 445
+      "end": 445,
+      "function": "view"
     }
   ],
   "runtimeRequirements": [

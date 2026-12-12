@@ -6,32 +6,32 @@ import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { intShow as _ssrg_show_intShow, maybeShow as _ssrg_show_maybeShow, boolShow as _ssrg_show_boolShow } from "@seseragi/runtime/show"
 import { subtract as _ssrg_int_subtract } from "@seseragi/runtime/int"
 import { intEq as _ssrg_int_eq_dictionary, maybeEq as _ssrg_maybe_eq_dictionary } from "@seseragi/runtime/equality"
-const $ssrg$source176 = { file: "main.ssrg", line: 5, column: 12, uri: "seseragi://artifact/array-index", start: 176, end: 187 };
-const $ssrg$source216 = { file: "main.ssrg", line: 7, column: 3, uri: "seseragi://artifact/array-index", start: 216, end: 240 };
-const $ssrg$source226 = { file: "main.ssrg", line: 7, column: 13, uri: "seseragi://artifact/array-index", start: 226, end: 240 };
-const $ssrg$source243 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/array-index", start: 243, end: 267 };
-const $ssrg$source253 = { file: "main.ssrg", line: 8, column: 13, uri: "seseragi://artifact/array-index", start: 253, end: 267 };
-const $ssrg$source270 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/array-index", start: 270, end: 294 };
-const $ssrg$source280 = { file: "main.ssrg", line: 9, column: 13, uri: "seseragi://artifact/array-index", start: 280, end: 294 };
-const $ssrg$source297 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/array-index", start: 297, end: 322 };
-const $ssrg$source307 = { file: "main.ssrg", line: 10, column: 13, uri: "seseragi://artifact/array-index", start: 307, end: 322 };
-const $ssrg$source319 = { file: "main.ssrg", line: 10, column: 25, uri: "seseragi://artifact/array-index", start: 319, end: 321 };
-const $ssrg$source325 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/array-index", start: 325, end: 349 };
-const $ssrg$source335 = { file: "main.ssrg", line: 11, column: 13, uri: "seseragi://artifact/array-index", start: 335, end: 349 };
-const $ssrg$source352 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/array-index", start: 352, end: 377 };
-const $ssrg$source362 = { file: "main.ssrg", line: 12, column: 13, uri: "seseragi://artifact/array-index", start: 362, end: 377 };
-const $ssrg$source380 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/array-index", start: 380, end: 403 };
-const $ssrg$source390 = { file: "main.ssrg", line: 13, column: 13, uri: "seseragi://artifact/array-index", start: 390, end: 403 };
-const $ssrg$source406 = { file: "main.ssrg", line: 14, column: 3, uri: "seseragi://artifact/array-index", start: 406, end: 429 };
-const $ssrg$source416 = { file: "main.ssrg", line: 14, column: 13, uri: "seseragi://artifact/array-index", start: 416, end: 429 };
-const $ssrg$source422 = { file: "main.ssrg", line: 14, column: 19, uri: "seseragi://artifact/array-index", start: 422, end: 428 };
-const $ssrg$source432 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/array-index", start: 432, end: 462 };
-const $ssrg$source442 = { file: "main.ssrg", line: 15, column: 13, uri: "seseragi://artifact/array-index", start: 442, end: 462 };
-const $ssrg$source448 = { file: "main.ssrg", line: 15, column: 19, uri: "seseragi://artifact/array-index", start: 448, end: 461 };
-const $ssrg$source465 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/array-index", start: 465, end: 514 };
-const $ssrg$source475 = { file: "main.ssrg", line: 16, column: 13, uri: "seseragi://artifact/array-index", start: 475, end: 514 };
-const $ssrg$source481 = { file: "main.ssrg", line: 16, column: 19, uri: "seseragi://artifact/array-index", start: 481, end: 513 };
-const $ssrg$source494 = { file: "main.ssrg", line: 16, column: 32, uri: "seseragi://artifact/array-index", start: 494, end: 513 };
+const $ssrg$source176 = { file: "main.ssrg", line: 5, column: 12, uri: "seseragi://artifact/array-index", start: 176, end: 187, function: "read" };
+const $ssrg$source216 = { file: "main.ssrg", line: 7, column: 3, uri: "seseragi://artifact/array-index", start: 216, end: 240, function: "main" };
+const $ssrg$source226 = { file: "main.ssrg", line: 7, column: 13, uri: "seseragi://artifact/array-index", start: 226, end: 240, function: "main" };
+const $ssrg$source243 = { file: "main.ssrg", line: 8, column: 3, uri: "seseragi://artifact/array-index", start: 243, end: 267, function: "main" };
+const $ssrg$source253 = { file: "main.ssrg", line: 8, column: 13, uri: "seseragi://artifact/array-index", start: 253, end: 267, function: "main" };
+const $ssrg$source270 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/array-index", start: 270, end: 294, function: "main" };
+const $ssrg$source280 = { file: "main.ssrg", line: 9, column: 13, uri: "seseragi://artifact/array-index", start: 280, end: 294, function: "main" };
+const $ssrg$source297 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/array-index", start: 297, end: 322, function: "main" };
+const $ssrg$source307 = { file: "main.ssrg", line: 10, column: 13, uri: "seseragi://artifact/array-index", start: 307, end: 322, function: "main" };
+const $ssrg$source319 = { file: "main.ssrg", line: 10, column: 25, uri: "seseragi://artifact/array-index", start: 319, end: 321, function: "main" };
+const $ssrg$source325 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/array-index", start: 325, end: 349, function: "main" };
+const $ssrg$source335 = { file: "main.ssrg", line: 11, column: 13, uri: "seseragi://artifact/array-index", start: 335, end: 349, function: "main" };
+const $ssrg$source352 = { file: "main.ssrg", line: 12, column: 3, uri: "seseragi://artifact/array-index", start: 352, end: 377, function: "main" };
+const $ssrg$source362 = { file: "main.ssrg", line: 12, column: 13, uri: "seseragi://artifact/array-index", start: 362, end: 377, function: "main" };
+const $ssrg$source380 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/array-index", start: 380, end: 403, function: "main" };
+const $ssrg$source390 = { file: "main.ssrg", line: 13, column: 13, uri: "seseragi://artifact/array-index", start: 390, end: 403, function: "main" };
+const $ssrg$source406 = { file: "main.ssrg", line: 14, column: 3, uri: "seseragi://artifact/array-index", start: 406, end: 429, function: "main" };
+const $ssrg$source416 = { file: "main.ssrg", line: 14, column: 13, uri: "seseragi://artifact/array-index", start: 416, end: 429, function: "main" };
+const $ssrg$source422 = { file: "main.ssrg", line: 14, column: 19, uri: "seseragi://artifact/array-index", start: 422, end: 428, function: "main" };
+const $ssrg$source432 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/array-index", start: 432, end: 462, function: "main" };
+const $ssrg$source442 = { file: "main.ssrg", line: 15, column: 13, uri: "seseragi://artifact/array-index", start: 442, end: 462, function: "main" };
+const $ssrg$source448 = { file: "main.ssrg", line: 15, column: 19, uri: "seseragi://artifact/array-index", start: 448, end: 461, function: "main" };
+const $ssrg$source465 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/array-index", start: 465, end: 514, function: "main" };
+const $ssrg$source475 = { file: "main.ssrg", line: 16, column: 13, uri: "seseragi://artifact/array-index", start: 475, end: 514, function: "main" };
+const $ssrg$source481 = { file: "main.ssrg", line: 16, column: 19, uri: "seseragi://artifact/array-index", start: 481, end: 513, function: "main" };
+const $ssrg$source494 = { file: "main.ssrg", line: 16, column: 32, uri: "seseragi://artifact/array-index", start: 494, end: 513, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_maybeShow<number>(_ssrg_show_intShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

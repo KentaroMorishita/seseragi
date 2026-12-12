@@ -6,17 +6,20 @@
     {
       "source": "project/feature-module-composition/src/todo/list.ssrg",
       "start": 148,
-      "end": 280
+      "end": 280,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/todo/list.ssrg",
       "start": 185,
-      "end": 234
+      "end": 234,
+      "function": "view"
     },
     {
       "source": "project/feature-module-composition/src/todo/list.ssrg",
       "start": 242,
-      "end": 270
+      "end": 270,
+      "function": "view"
     }
   ],
   "runtimeRequirements": [

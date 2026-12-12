@@ -3,14 +3,14 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/polymorphic-partial-functor", start: 227, end: 240 };
-const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/polymorphic-partial-functor", start: 234, end: 240 };
-const $ssrg$source337 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 337, end: 348 };
-const $ssrg$source433 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 433, end: 445 };
-const $ssrg$source538 = { file: "main.ssrg", line: 31, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 538, end: 569 };
-const $ssrg$source551 = { file: "main.ssrg", line: 31, column: 16, uri: "seseragi://artifact/polymorphic-partial-functor", start: 551, end: 562 };
-const $ssrg$source604 = { file: "main.ssrg", line: 33, column: 34, uri: "seseragi://artifact/polymorphic-partial-functor", start: 604, end: 613 };
-const $ssrg$source784 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 784, end: 791 };
+const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/polymorphic-partial-functor", start: 227, end: 240, function: "map" };
+const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/polymorphic-partial-functor", start: 234, end: 240, function: "map" };
+const $ssrg$source337 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 337, end: 348, function: "transform" };
+const $ssrg$source433 = { file: "main.ssrg", line: 24, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 433, end: 445, function: "applyMapper" };
+const $ssrg$source538 = { file: "main.ssrg", line: 31, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 538, end: 569, function: "transformWith" };
+const $ssrg$source551 = { file: "main.ssrg", line: 31, column: 16, uri: "seseragi://artifact/polymorphic-partial-functor", start: 551, end: 562, function: "transformWith" };
+const $ssrg$source604 = { file: "main.ssrg", line: 33, column: 34, uri: "seseragi://artifact/polymorphic-partial-functor", start: 604, end: 613, function: "increment" };
+const $ssrg$source784 = { file: "main.ssrg", line: 43, column: 3, uri: "seseragi://artifact/polymorphic-partial-functor", start: 784, end: 791, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

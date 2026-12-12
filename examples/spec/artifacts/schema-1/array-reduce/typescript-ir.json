@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 47,
-      "end": 82
+      "end": 82,
+      "function": "arrayReduceWorks"
     }
   ],
   "runtimeRequirements": [

@@ -6,17 +6,20 @@
     {
       "source": "project/imported-effect-failure/src/main.ssrg",
       "start": 141,
-      "end": 180
+      "end": 180,
+      "function": "main"
     },
     {
       "source": "project/imported-effect-failure/src/main.ssrg",
       "start": 164,
-      "end": 179
+      "end": 179,
+      "function": "main"
     },
     {
       "source": "project/imported-effect-failure/src/main.ssrg",
       "start": 185,
-      "end": 195
+      "end": 195,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

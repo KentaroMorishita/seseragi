@@ -2,10 +2,10 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { boundedShow as _ssrg_show_boundedShow, type Show as _ssrg_show_Show } from "@seseragi/runtime/show"
 import { succeed as _ssrg_effect_succeed, flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError, fail as _ssrg_effect_fail } from "@seseragi/runtime/effect"
-const $ssrg$source160 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 160, end: 170 };
-const $ssrg$source227 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 227, end: 257 };
-const $ssrg$source245 = { file: "main.ssrg", line: 14, column: 23, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 245, end: 256 };
-const $ssrg$source262 = { file: "main.ssrg", line: 15, column: 5, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 262, end: 272 };
+const $ssrg$source160 = { file: "main.ssrg", line: 9, column: 3, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 160, end: 170, function: "infallible" };
+const $ssrg$source227 = { file: "main.ssrg", line: 14, column: 5, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 227, end: 257, function: "main" };
+const $ssrg$source245 = { file: "main.ssrg", line: 14, column: 23, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 245, end: 256, function: "main" };
+const $ssrg$source262 = { file: "main.ssrg", line: 15, column: 5, uri: "seseragi://artifact/effect-explicit-failure-contract", start: 262, end: 272, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type SourceError =

@@ -168,6 +168,18 @@ pub fn declarable_standard_operator(spelling: &str) -> Option<&'static StandardO
     standard_operator(spelling).filter(|operator| operator.declarable)
 }
 
+/// The operator an `impl` writes to define `method_name` of `trait_name`.
+pub fn impl_operator_spelling(trait_name: &str, method_name: &str) -> Option<&'static str> {
+    STANDARD_OPERATORS
+        .iter()
+        .find(|operator| {
+            operator.declarable
+                && operator.trait_name == trait_name
+                && operator.method_name == method_name
+        })
+        .map(|operator| operator.spelling)
+}
+
 pub fn impl_operator_instances(declaration: &SurfaceDecl) -> Vec<SurfaceDecl> {
     let SurfaceDecl::Impl {
         type_parameters,
@@ -264,6 +276,9 @@ mod tests {
         assert_eq!(trait_name, "Add");
         assert_eq!(arguments.len(), 3);
         assert_eq!(methods[0].name, "add");
+        assert_eq!(impl_operator_spelling("Add", "add"), Some("+"));
+        assert_eq!(impl_operator_spelling("Eq", "eq"), Some("=="));
+        assert_eq!(impl_operator_spelling("Show", "show"), None);
         assert_eq!(methods[0].parameters[0].name, "self");
         assert_eq!(methods[0].parameters.len(), 2);
     }

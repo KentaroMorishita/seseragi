@@ -3,14 +3,14 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { subtract as _ssrg_int_subtract } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
-const $ssrg$source124 = { file: "main.ssrg", line: 2, column: 40, uri: "seseragi://artifact/custom-infix-operator", start: 124, end: 138 };
-const $ssrg$source131 = { file: "main.ssrg", line: 2, column: 47, uri: "seseragi://artifact/custom-infix-operator", start: 131, end: 138 };
-const $ssrg$source177 = { file: "main.ssrg", line: 3, column: 39, uri: "seseragi://artifact/custom-infix-operator", start: 177, end: 185 };
-const $ssrg$source252 = { file: "main.ssrg", line: 7, column: 3, uri: "seseragi://artifact/custom-infix-operator", start: 252, end: 264 };
-const $ssrg$source325 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/custom-infix-operator", start: 325, end: 337 };
-const $ssrg$source402 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/custom-infix-operator", start: 402, end: 480 };
-const $ssrg$source433 = { file: "main.ssrg", line: 16, column: 34, uri: "seseragi://artifact/custom-infix-operator", start: 433, end: 451 };
-const $ssrg$source461 = { file: "main.ssrg", line: 16, column: 62, uri: "seseragi://artifact/custom-infix-operator", start: 461, end: 478 };
+const $ssrg$source124 = { file: "main.ssrg", line: 2, column: 40, uri: "seseragi://artifact/custom-infix-operator", start: 124, end: 138, function: "rightAssociated" };
+const $ssrg$source131 = { file: "main.ssrg", line: 2, column: 47, uri: "seseragi://artifact/custom-infix-operator", start: 131, end: 138, function: "rightAssociated" };
+const $ssrg$source177 = { file: "main.ssrg", line: 3, column: 39, uri: "seseragi://artifact/custom-infix-operator", start: 177, end: 185, function: "leftAssociated" };
+const $ssrg$source252 = { file: "main.ssrg", line: 7, column: 3, uri: "seseragi://artifact/custom-infix-operator", start: 252, end: 264, function: "<^>" };
+const $ssrg$source325 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/custom-infix-operator", start: 325, end: 337, function: "<~>" };
+const $ssrg$source402 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/custom-infix-operator", start: 402, end: 480, function: "main" };
+const $ssrg$source433 = { file: "main.ssrg", line: 16, column: 34, uri: "seseragi://artifact/custom-infix-operator", start: 433, end: 451, function: "main" };
+const $ssrg$source461 = { file: "main.ssrg", line: 16, column: 62, uri: "seseragi://artifact/custom-infix-operator", start: 461, end: 478, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const rightAssociated = (unit: undefined) => $ssrg$atSource($ssrg$source124, () => __ssrg$operator$3c5e3e(10)($ssrg$atSource($ssrg$source131, () => __ssrg$operator$3c5e3e(3)(2), false)), false)

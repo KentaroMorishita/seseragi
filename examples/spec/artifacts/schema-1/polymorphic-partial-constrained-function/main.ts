@@ -2,11 +2,11 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { stringAdd as _ssrg_string_add_dictionary } from "@seseragi/runtime/string"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source240 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 240, end: 251 };
-const $ssrg$source322 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 322, end: 333 };
-const $ssrg$source389 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 389, end: 416 };
-const $ssrg$source401 = { file: "main.ssrg", line: 28, column: 15, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 401, end: 415 };
-const $ssrg$source441 = { file: "main.ssrg", line: 31, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 441, end: 458 };
+const $ssrg$source240 = { file: "main.ssrg", line: 17, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 240, end: 251, function: "describe" };
+const $ssrg$source322 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 322, end: 333, function: "applyLabel" };
+const $ssrg$source389 = { file: "main.ssrg", line: 28, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 389, end: 416, function: "label" };
+const $ssrg$source401 = { file: "main.ssrg", line: 28, column: 15, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 401, end: 415, function: "label" };
+const $ssrg$source441 = { file: "main.ssrg", line: 31, column: 3, uri: "seseragi://artifact/polymorphic-partial-constrained-function", start: 441, end: 458, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Badge =

@@ -5,19 +5,19 @@ import { Right as _ssrg_either_Right, Left as _ssrg_either_Left } from "@seserag
 import { flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError, fromEither as _ssrg_effect_fromEither } from "@seseragi/runtime/effect"
 import { readLine as _ssrg_stdin_readLine, type StdinError as StdinError } from "@seseragi/runtime/stdin"
 import { println as _ssrg_console_println, type ConsoleError as ConsoleError } from "@seseragi/runtime/console"
-const $ssrg$source324 = { file: "main.ssrg", line: 18, column: 13, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 324, end: 334 };
-const $ssrg$source348 = { file: "main.ssrg", line: 19, column: 14, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 348, end: 359 };
-const $ssrg$source376 = { file: "main.ssrg", line: 20, column: 17, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 376, end: 390 };
-const $ssrg$source402 = { file: "main.ssrg", line: 21, column: 12, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 402, end: 426 };
-const $ssrg$source408 = { file: "main.ssrg", line: 21, column: 18, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 408, end: 425 };
-const $ssrg$source520 = { file: "main.ssrg", line: 25, column: 14, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 520, end: 535 };
-const $ssrg$source551 = { file: "main.ssrg", line: 26, column: 16, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 551, end: 565 };
-const $ssrg$source1038 = { file: "main.ssrg", line: 46, column: 17, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1038, end: 1049 };
-const $ssrg$source1086 = { file: "main.ssrg", line: 47, column: 12, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1086, end: 1110 };
-const $ssrg$source1142 = { file: "main.ssrg", line: 48, column: 18, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1142, end: 1153 };
-const $ssrg$source1191 = { file: "main.ssrg", line: 49, column: 13, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1191, end: 1216 };
-const $ssrg$source1247 = { file: "main.ssrg", line: 50, column: 17, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1247, end: 1269 };
-const $ssrg$source1272 = { file: "main.ssrg", line: 51, column: 3, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1272, end: 1296 };
+const $ssrg$source324 = { file: "main.ssrg", line: 18, column: 13, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 324, end: 334, function: "parseHand" };
+const $ssrg$source348 = { file: "main.ssrg", line: 19, column: 14, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 348, end: 359, function: "parseHand" };
+const $ssrg$source376 = { file: "main.ssrg", line: 20, column: 17, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 376, end: 390, function: "parseHand" };
+const $ssrg$source402 = { file: "main.ssrg", line: 21, column: 12, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 402, end: 426, function: "parseHand" };
+const $ssrg$source408 = { file: "main.ssrg", line: 21, column: 18, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 408, end: 425, function: "parseHand" };
+const $ssrg$source520 = { file: "main.ssrg", line: 25, column: 14, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 520, end: 535, function: "parseInput" };
+const $ssrg$source551 = { file: "main.ssrg", line: 26, column: 16, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 551, end: 565, function: "parseInput" };
+const $ssrg$source1038 = { file: "main.ssrg", line: 46, column: 17, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1038, end: 1049, function: "main" };
+const $ssrg$source1086 = { file: "main.ssrg", line: 47, column: 12, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1086, end: 1110, function: "main" };
+const $ssrg$source1142 = { file: "main.ssrg", line: 48, column: 18, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1142, end: 1153, function: "main" };
+const $ssrg$source1191 = { file: "main.ssrg", line: 49, column: 13, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1191, end: 1216, function: "main" };
+const $ssrg$source1247 = { file: "main.ssrg", line: 50, column: 17, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1247, end: 1269, function: "main" };
+const $ssrg$source1272 = { file: "main.ssrg", line: 51, column: 3, uri: "seseragi://artifact/rock-paper-scissors-cli", start: 1272, end: 1296, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 export type Hand =

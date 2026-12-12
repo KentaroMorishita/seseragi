@@ -5,34 +5,34 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
 import { intShow as _ssrg_show_intShow, boolShow as _ssrg_show_boolShow, arrayShow as _ssrg_show_arrayShow } from "@seseragi/runtime/show"
-const $ssrg$source157 = { file: "project/opaque-struct/src/main.ssrg", line: 15, column: 16, uri: "seseragi://fixture/opaque-struct::main", start: 157, end: 165 };
-const $ssrg$source177 = { file: "project/opaque-struct/src/main.ssrg", line: 17, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 177, end: 205 };
-const $ssrg$source187 = { file: "project/opaque-struct/src/main.ssrg", line: 17, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 187, end: 205 };
-const $ssrg$source193 = { file: "project/opaque-struct/src/main.ssrg", line: 17, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 193, end: 204 };
-const $ssrg$source210 = { file: "project/opaque-struct/src/main.ssrg", line: 18, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 210, end: 240 };
-const $ssrg$source220 = { file: "project/opaque-struct/src/main.ssrg", line: 18, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 220, end: 240 };
-const $ssrg$source226 = { file: "project/opaque-struct/src/main.ssrg", line: 18, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 226, end: 239 };
-const $ssrg$source245 = { file: "project/opaque-struct/src/main.ssrg", line: 19, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 245, end: 266 };
-const $ssrg$source255 = { file: "project/opaque-struct/src/main.ssrg", line: 19, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 255, end: 266 };
-const $ssrg$source271 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 271, end: 306 };
-const $ssrg$source281 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 281, end: 306 };
-const $ssrg$source287 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 287, end: 305 };
-const $ssrg$source297 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 31, uri: "seseragi://fixture/opaque-struct::main", start: 297, end: 305 };
-const $ssrg$source311 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 311, end: 342 };
-const $ssrg$source321 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 321, end: 342 };
-const $ssrg$source327 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 327, end: 341 };
-const $ssrg$source334 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 28, uri: "seseragi://fixture/opaque-struct::main", start: 334, end: 340 };
-const $ssrg$source347 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 347, end: 383 };
-const $ssrg$source357 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 357, end: 383 };
-const $ssrg$source363 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 363, end: 382 };
-const $ssrg$source371 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 29, uri: "seseragi://fixture/opaque-struct::main", start: 371, end: 381 };
-const $ssrg$source388 = { file: "project/opaque-struct/src/main.ssrg", line: 23, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 388, end: 421 };
-const $ssrg$source398 = { file: "project/opaque-struct/src/main.ssrg", line: 23, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 398, end: 421 };
-const $ssrg$source404 = { file: "project/opaque-struct/src/main.ssrg", line: 23, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 404, end: 420 };
-const $ssrg$source426 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 426, end: 463 };
-const $ssrg$source436 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 436, end: 463 };
-const $ssrg$source442 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 442, end: 462 };
-const $ssrg$source448 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 27, uri: "seseragi://fixture/opaque-struct::main", start: 448, end: 461 };
+const $ssrg$source157 = { file: "project/opaque-struct/src/main.ssrg", line: 15, column: 16, uri: "seseragi://fixture/opaque-struct::main", start: 157, end: 165, function: "main" };
+const $ssrg$source177 = { file: "project/opaque-struct/src/main.ssrg", line: 17, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 177, end: 205, function: "main" };
+const $ssrg$source187 = { file: "project/opaque-struct/src/main.ssrg", line: 17, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 187, end: 205, function: "main" };
+const $ssrg$source193 = { file: "project/opaque-struct/src/main.ssrg", line: 17, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 193, end: 204, function: "main" };
+const $ssrg$source210 = { file: "project/opaque-struct/src/main.ssrg", line: 18, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 210, end: 240, function: "main" };
+const $ssrg$source220 = { file: "project/opaque-struct/src/main.ssrg", line: 18, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 220, end: 240, function: "main" };
+const $ssrg$source226 = { file: "project/opaque-struct/src/main.ssrg", line: 18, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 226, end: 239, function: "main" };
+const $ssrg$source245 = { file: "project/opaque-struct/src/main.ssrg", line: 19, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 245, end: 266, function: "main" };
+const $ssrg$source255 = { file: "project/opaque-struct/src/main.ssrg", line: 19, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 255, end: 266, function: "main" };
+const $ssrg$source271 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 271, end: 306, function: "main" };
+const $ssrg$source281 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 281, end: 306, function: "main" };
+const $ssrg$source287 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 287, end: 305, function: "main" };
+const $ssrg$source297 = { file: "project/opaque-struct/src/main.ssrg", line: 20, column: 31, uri: "seseragi://fixture/opaque-struct::main", start: 297, end: 305, function: "main" };
+const $ssrg$source311 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 311, end: 342, function: "main" };
+const $ssrg$source321 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 321, end: 342, function: "main" };
+const $ssrg$source327 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 327, end: 341, function: "main" };
+const $ssrg$source334 = { file: "project/opaque-struct/src/main.ssrg", line: 21, column: 28, uri: "seseragi://fixture/opaque-struct::main", start: 334, end: 340, function: "main" };
+const $ssrg$source347 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 347, end: 383, function: "main" };
+const $ssrg$source357 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 357, end: 383, function: "main" };
+const $ssrg$source363 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 363, end: 382, function: "main" };
+const $ssrg$source371 = { file: "project/opaque-struct/src/main.ssrg", line: 22, column: 29, uri: "seseragi://fixture/opaque-struct::main", start: 371, end: 381, function: "main" };
+const $ssrg$source388 = { file: "project/opaque-struct/src/main.ssrg", line: 23, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 388, end: 421, function: "main" };
+const $ssrg$source398 = { file: "project/opaque-struct/src/main.ssrg", line: 23, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 398, end: 421, function: "main" };
+const $ssrg$source404 = { file: "project/opaque-struct/src/main.ssrg", line: 23, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 404, end: 420, function: "main" };
+const $ssrg$source426 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 5, uri: "seseragi://fixture/opaque-struct::main", start: 426, end: 463, function: "main" };
+const $ssrg$source436 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 15, uri: "seseragi://fixture/opaque-struct::main", start: 436, end: 463, function: "main" };
+const $ssrg$source442 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 21, uri: "seseragi://fixture/opaque-struct::main", start: 442, end: 462, function: "main" };
+const $ssrg$source448 = { file: "project/opaque-struct/src/main.ssrg", line: 24, column: 27, uri: "seseragi://fixture/opaque-struct::main", start: 448, end: 461, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const $ssrg$closedDisplay$0 = (() => { const create = () => _ssrg_show_arrayShow<number>(_ssrg_show_intShow); return (<T,>(make: () => T) => { let value: T | undefined; return (): T => (value ??= make()); })(create); })()

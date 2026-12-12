@@ -6,21 +6,21 @@ import { button as _ssrg_html_button, type Html as Html } from "@seseragi/runtim
 import { intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
 import { succeed as _ssrg_effect_succeed, flatMap as _ssrg_effect_flatMap, type Effect as Effect } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println, type Console as Console } from "@seseragi/runtime/console"
-const $ssrg$source614 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/type-aliases", start: 614, end: 629 };
-const $ssrg$source873 = { file: "main.ssrg", line: 34, column: 3, uri: "seseragi://artifact/type-aliases", start: 873, end: 920 };
-const $ssrg$source904 = { file: "main.ssrg", line: 34, column: 34, uri: "seseragi://artifact/type-aliases", start: 904, end: 913 };
-const $ssrg$source996 = { file: "main.ssrg", line: 39, column: 3, uri: "seseragi://artifact/type-aliases", start: 996, end: 1070 };
-const $ssrg$source1023 = { file: "main.ssrg", line: 40, column: 14, uri: "seseragi://artifact/type-aliases", start: 1023, end: 1038 };
-const $ssrg$source1135 = { file: "main.ssrg", line: 45, column: 3, uri: "seseragi://artifact/type-aliases", start: 1135, end: 1165 };
-const $ssrg$source1148 = { file: "main.ssrg", line: 45, column: 16, uri: "seseragi://artifact/type-aliases", start: 1148, end: 1158 };
-const $ssrg$source1187 = { file: "main.ssrg", line: 47, column: 21, uri: "seseragi://artifact/type-aliases", start: 1187, end: 1197 };
-const $ssrg$source1280 = { file: "main.ssrg", line: 53, column: 14, uri: "seseragi://artifact/type-aliases", start: 1280, end: 1295 };
-const $ssrg$source1300 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/type-aliases", start: 1300, end: 1315 };
-const $ssrg$source1335 = { file: "main.ssrg", line: 55, column: 20, uri: "seseragi://artifact/type-aliases", start: 1335, end: 1348 };
-const $ssrg$source1364 = { file: "main.ssrg", line: 56, column: 16, uri: "seseragi://artifact/type-aliases", start: 1364, end: 1370 };
-const $ssrg$source1388 = { file: "main.ssrg", line: 57, column: 18, uri: "seseragi://artifact/type-aliases", start: 1388, end: 1415 };
-const $ssrg$source1395 = { file: "main.ssrg", line: 57, column: 25, uri: "seseragi://artifact/type-aliases", start: 1395, end: 1415 };
-const $ssrg$source1420 = { file: "main.ssrg", line: 58, column: 5, uri: "seseragi://artifact/type-aliases", start: 1420, end: 1475 };
+const $ssrg$source614 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/type-aliases", start: 614, end: 629, function: "apply" };
+const $ssrg$source873 = { file: "main.ssrg", line: 34, column: 3, uri: "seseragi://artifact/type-aliases", start: 873, end: 920, function: "increment" };
+const $ssrg$source904 = { file: "main.ssrg", line: 34, column: 34, uri: "seseragi://artifact/type-aliases", start: 904, end: 913, function: "increment" };
+const $ssrg$source996 = { file: "main.ssrg", line: 39, column: 3, uri: "seseragi://artifact/type-aliases", start: 996, end: 1070, function: "view" };
+const $ssrg$source1023 = { file: "main.ssrg", line: 40, column: 14, uri: "seseragi://artifact/type-aliases", start: 1023, end: 1038, function: "view" };
+const $ssrg$source1135 = { file: "main.ssrg", line: 45, column: 3, uri: "seseragi://artifact/type-aliases", start: 1135, end: 1165, function: "content" };
+const $ssrg$source1148 = { file: "main.ssrg", line: 45, column: 16, uri: "seseragi://artifact/type-aliases", start: 1148, end: 1158, function: "content" };
+const $ssrg$source1187 = { file: "main.ssrg", line: 47, column: 21, uri: "seseragi://artifact/type-aliases", start: 1187, end: 1197, function: "compact" };
+const $ssrg$source1280 = { file: "main.ssrg", line: 53, column: 14, uri: "seseragi://artifact/type-aliases", start: 1280, end: 1295, function: "main" };
+const $ssrg$source1300 = { file: "main.ssrg", line: 54, column: 5, uri: "seseragi://artifact/type-aliases", start: 1300, end: 1315, function: "main" };
+const $ssrg$source1335 = { file: "main.ssrg", line: 55, column: 20, uri: "seseragi://artifact/type-aliases", start: 1335, end: 1348, function: "main" };
+const $ssrg$source1364 = { file: "main.ssrg", line: 56, column: 16, uri: "seseragi://artifact/type-aliases", start: 1364, end: 1370, function: "main" };
+const $ssrg$source1388 = { file: "main.ssrg", line: 57, column: 18, uri: "seseragi://artifact/type-aliases", start: 1388, end: 1415, function: "main" };
+const $ssrg$source1395 = { file: "main.ssrg", line: 57, column: 25, uri: "seseragi://artifact/type-aliases", start: 1395, end: 1415, function: "main" };
+const $ssrg$source1420 = { file: "main.ssrg", line: 58, column: 5, uri: "seseragi://artifact/type-aliases", start: 1420, end: 1475, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type AppError =

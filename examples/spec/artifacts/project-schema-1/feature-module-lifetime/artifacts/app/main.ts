@@ -5,36 +5,36 @@ import { update as _ssrg_signal_update, constant as _ssrg_signal_constant, make 
 import { section as _ssrg_html_section, button as _ssrg_html_button, p as _ssrg_html_p, main as _ssrg_html_main, type Html as Html } from "@seseragi/runtime/html"
 import { flatMap as _ssrg_effect_flatMap, mapError as _ssrg_effect_mapError, type Effect as Effect } from "@seseragi/runtime/effect"
 import { query as _ssrg_dom_query, run as _ssrg_dom_run, defaultOptions as _ssrg_dom_defaultOptions, type DomTarget as DomTarget, type DomError as DomError, type Dom as Dom, type DomRuntimeError as DomRuntimeError, type DomOptions as DomOptions } from "@seseragi/runtime/dom"
-const $ssrg$source573 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 23, column: 55, uri: "seseragi://fixture/feature-module-lifetime::app", start: 573, end: 595 };
-const $ssrg$source652 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 24, column: 55, uri: "seseragi://fixture/feature-module-lifetime::app", start: 652, end: 673 };
-const $ssrg$source733 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 25, column: 58, uri: "seseragi://fixture/feature-module-lifetime::app", start: 733, end: 757 };
-const $ssrg$source870 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 31, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 870, end: 906 };
-const $ssrg$source886 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 31, column: 19, uri: "seseragi://fixture/feature-module-lifetime::app", start: 886, end: 899 };
-const $ssrg$source1024 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 36, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1024, end: 1546 };
-const $ssrg$source1061 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 38, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1061, end: 1165 };
-const $ssrg$source1092 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 39, column: 18, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1092, end: 1118 };
-const $ssrg$source1173 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 42, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1173, end: 1271 };
-const $ssrg$source1204 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 43, column: 18, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1204, end: 1231 };
-const $ssrg$source1279 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 46, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1279, end: 1380 };
-const $ssrg$source1310 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 47, column: 18, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1310, end: 1337 };
-const $ssrg$source1388 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 50, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1388, end: 1536 };
-const $ssrg$source1600 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 60, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1600, end: 1656 };
-const $ssrg$source1945 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 68, column: 8, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1945, end: 1973 };
-const $ssrg$source1964 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 68, column: 27, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1964, end: 1973 };
-const $ssrg$source2189 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 75, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2189, end: 2311 };
-const $ssrg$source2475 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 88, column: 15, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2475, end: 2580 };
-const $ssrg$source2594 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 93, column: 14, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2594, end: 2619 };
-const $ssrg$source2634 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 94, column: 15, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2634, end: 2659 };
-const $ssrg$source2679 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 95, column: 20, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2679, end: 2706 };
-const $ssrg$source2724 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 97, column: 17, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2724, end: 2760 };
-const $ssrg$source2737 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 97, column: 30, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2737, end: 2752 };
-const $ssrg$source2782 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 98, column: 22, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2782, end: 2835 };
-const $ssrg$source2860 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 100, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2860, end: 2879 };
-const $ssrg$source2903 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 101, column: 14, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2903, end: 3012 };
-const $ssrg$source2957 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 102, column: 37, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2957, end: 2994 };
-const $ssrg$source3054 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 107, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 3054, end: 3070 };
-const $ssrg$source3146 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 109, column: 5, uri: "seseragi://fixture/feature-module-lifetime::app", start: 3146, end: 3200 };
-const $ssrg$source3155 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 109, column: 14, uri: "seseragi://fixture/feature-module-lifetime::app", start: 3155, end: 3176 };
+const $ssrg$source573 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 23, column: 55, uri: "seseragi://fixture/feature-module-lifetime::app", start: 573, end: 595, function: "update" };
+const $ssrg$source652 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 24, column: 55, uri: "seseragi://fixture/feature-module-lifetime::app", start: 652, end: 673, function: "update" };
+const $ssrg$source733 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 25, column: 58, uri: "seseragi://fixture/feature-module-lifetime::app", start: 733, end: 757, function: "update" };
+const $ssrg$source870 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 31, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 870, end: 906, function: "dispatch" };
+const $ssrg$source886 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 31, column: 19, uri: "seseragi://fixture/feature-module-lifetime::app", start: 886, end: 899, function: "dispatch" };
+const $ssrg$source1024 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 36, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1024, end: 1546, function: "controls" };
+const $ssrg$source1061 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 38, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1061, end: 1165, function: "controls" };
+const $ssrg$source1092 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 39, column: 18, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1092, end: 1118, function: "controls" };
+const $ssrg$source1173 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 42, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1173, end: 1271, function: "controls" };
+const $ssrg$source1204 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 43, column: 18, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1204, end: 1231, function: "controls" };
+const $ssrg$source1279 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 46, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1279, end: 1380, function: "controls" };
+const $ssrg$source1310 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 47, column: 18, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1310, end: 1337, function: "controls" };
+const $ssrg$source1388 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 50, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1388, end: 1536, function: "controls" };
+const $ssrg$source1600 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 60, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1600, end: 1656, function: "hidden" };
+const $ssrg$source1945 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 68, column: 8, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1945, end: 1973, function: "selectFirst" };
+const $ssrg$source1964 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 68, column: 27, uri: "seseragi://fixture/feature-module-lifetime::app", start: 1964, end: 1973, function: "selectFirst" };
+const $ssrg$source2189 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 75, column: 3, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2189, end: 2311, function: "page" };
+const $ssrg$source2475 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 88, column: 15, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2475, end: 2580, function: "start" };
+const $ssrg$source2594 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 93, column: 14, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2594, end: 2619, function: "start" };
+const $ssrg$source2634 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 94, column: 15, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2634, end: 2659, function: "start" };
+const $ssrg$source2679 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 95, column: 20, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2679, end: 2706, function: "start" };
+const $ssrg$source2724 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 97, column: 17, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2724, end: 2760, function: "start" };
+const $ssrg$source2737 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 97, column: 30, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2737, end: 2752, function: "start" };
+const $ssrg$source2782 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 98, column: 22, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2782, end: 2835, function: "start" };
+const $ssrg$source2860 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 100, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2860, end: 2879, function: "start" };
+const $ssrg$source2903 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 101, column: 14, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2903, end: 3012, function: "start" };
+const $ssrg$source2957 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 102, column: 37, uri: "seseragi://fixture/feature-module-lifetime::app", start: 2957, end: 2994, function: "start" };
+const $ssrg$source3054 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 107, column: 7, uri: "seseragi://fixture/feature-module-lifetime::app", start: 3054, end: 3070, function: "start" };
+const $ssrg$source3146 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 109, column: 5, uri: "seseragi://fixture/feature-module-lifetime::app", start: 3146, end: 3200, function: "start" };
+const $ssrg$source3155 = { file: "project/feature-module-lifetime/src/app.ssrg", line: 109, column: 14, uri: "seseragi://fixture/feature-module-lifetime::app", start: 3155, end: 3176, function: "start" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type LayoutAction =

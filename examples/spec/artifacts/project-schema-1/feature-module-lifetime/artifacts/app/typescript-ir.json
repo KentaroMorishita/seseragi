@@ -6,152 +6,182 @@
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 573,
-      "end": 595
+      "end": 595,
+      "function": "update"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 652,
-      "end": 673
+      "end": 673,
+      "function": "update"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 733,
-      "end": 757
+      "end": 757,
+      "function": "update"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 870,
-      "end": 906
+      "end": 906,
+      "function": "dispatch"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 886,
-      "end": 899
+      "end": 899,
+      "function": "dispatch"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1024,
-      "end": 1546
+      "end": 1546,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1061,
-      "end": 1165
+      "end": 1165,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1092,
-      "end": 1118
+      "end": 1118,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1173,
-      "end": 1271
+      "end": 1271,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1204,
-      "end": 1231
+      "end": 1231,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1279,
-      "end": 1380
+      "end": 1380,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1310,
-      "end": 1337
+      "end": 1337,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1388,
-      "end": 1536
+      "end": 1536,
+      "function": "controls"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1600,
-      "end": 1656
+      "end": 1656,
+      "function": "hidden"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1945,
-      "end": 1973
+      "end": 1973,
+      "function": "selectFirst"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 1964,
-      "end": 1973
+      "end": 1973,
+      "function": "selectFirst"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2189,
-      "end": 2311
+      "end": 2311,
+      "function": "page"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2475,
-      "end": 2580
+      "end": 2580,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2594,
-      "end": 2619
+      "end": 2619,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2634,
-      "end": 2659
+      "end": 2659,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2679,
-      "end": 2706
+      "end": 2706,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2724,
-      "end": 2760
+      "end": 2760,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2737,
-      "end": 2752
+      "end": 2752,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2782,
-      "end": 2835
+      "end": 2835,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2860,
-      "end": 2879
+      "end": 2879,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2903,
-      "end": 3012
+      "end": 3012,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 2957,
-      "end": 2994
+      "end": 2994,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 3054,
-      "end": 3070
+      "end": 3070,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 3146,
-      "end": 3200
+      "end": 3200,
+      "function": "start"
     },
     {
       "source": "project/feature-module-lifetime/src/app.ssrg",
       "start": 3155,
-      "end": 3176
+      "end": 3176,
+      "function": "start"
     }
   ],
   "runtimeRequirements": [

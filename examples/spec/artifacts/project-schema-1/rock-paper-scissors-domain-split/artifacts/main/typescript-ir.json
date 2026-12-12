@@ -6,32 +6,38 @@
     {
       "source": "project/rock-paper-scissors-domain-split/src/main.ssrg",
       "start": 266,
-      "end": 301
+      "end": 301,
+      "function": "play"
     },
     {
       "source": "project/rock-paper-scissors-domain-split/src/main.ssrg",
       "start": 281,
-      "end": 300
+      "end": 300,
+      "function": "play"
     },
     {
       "source": "project/rock-paper-scissors-domain-split/src/main.ssrg",
       "start": 350,
-      "end": 408
+      "end": 408,
+      "function": "openingMessage"
     },
     {
       "source": "project/rock-paper-scissors-domain-split/src/main.ssrg",
       "start": 360,
-      "end": 407
+      "end": 407,
+      "function": "openingMessage"
     },
     {
       "source": "project/rock-paper-scissors-domain-split/src/main.ssrg",
       "start": 375,
-      "end": 406
+      "end": 406,
+      "function": "openingMessage"
     },
     {
       "source": "project/rock-paper-scissors-domain-split/src/main.ssrg",
       "start": 385,
-      "end": 405
+      "end": 405,
+      "function": "openingMessage"
     }
   ],
   "runtimeRequirements": [

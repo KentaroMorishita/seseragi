@@ -6,22 +6,26 @@
     {
       "source": "project/imported-user-eq-operator/src/main.ssrg",
       "start": 106,
-      "end": 119
+      "end": 119,
+      "function": "same"
     },
     {
       "source": "project/imported-user-eq-operator/src/main.ssrg",
       "start": 377,
-      "end": 432
+      "end": 432,
+      "function": "main"
     },
     {
       "source": "project/imported-user-eq-operator/src/main.ssrg",
       "start": 378,
-      "end": 394
+      "end": 394,
+      "function": "main"
     },
     {
       "source": "project/imported-user-eq-operator/src/main.ssrg",
       "start": 396,
-      "end": 419
+      "end": 419,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

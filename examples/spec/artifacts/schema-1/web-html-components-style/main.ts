@@ -2,18 +2,18 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { style as _ssrg_html_style, section as _ssrg_html_section, h2 as _ssrg_html_h2, p as _ssrg_html_p, main as _ssrg_html_main, h1 as _ssrg_html_h1, renderToString as _ssrg_html_renderToString, type Style as Style, type Html as Html } from "@seseragi/runtime/html"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source83 = { file: "main.ssrg", line: 7, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 83, end: 262 };
-const $ssrg$source329 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 329, end: 650 };
-const $ssrg$source419 = { file: "main.ssrg", line: 20, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 419, end: 524 };
-const $ssrg$source444 = { file: "main.ssrg", line: 21, column: 16, uri: "seseragi://artifact/web-html-components-style", start: 444, end: 491 };
-const $ssrg$source532 = { file: "main.ssrg", line: 24, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 532, end: 640 };
-const $ssrg$source556 = { file: "main.ssrg", line: 25, column: 16, uri: "seseragi://artifact/web-html-components-style", start: 556, end: 606 };
-const $ssrg$source685 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 685, end: 1019 };
-const $ssrg$source787 = { file: "main.ssrg", line: 36, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 787, end: 946 };
-const $ssrg$source954 = { file: "main.ssrg", line: 41, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 954, end: 1009 };
-const $ssrg$source1084 = { file: "main.ssrg", line: 48, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 1084, end: 1123 };
-const $ssrg$source1094 = { file: "main.ssrg", line: 48, column: 13, uri: "seseragi://artifact/web-html-components-style", start: 1094, end: 1123 };
-const $ssrg$source1115 = { file: "main.ssrg", line: 48, column: 34, uri: "seseragi://artifact/web-html-components-style", start: 1115, end: 1122 };
+const $ssrg$source83 = { file: "main.ssrg", line: 7, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 83, end: 262, function: "cardStyle" };
+const $ssrg$source329 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 329, end: 650, function: "card" };
+const $ssrg$source419 = { file: "main.ssrg", line: 20, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 419, end: 524, function: "card" };
+const $ssrg$source444 = { file: "main.ssrg", line: 21, column: 16, uri: "seseragi://artifact/web-html-components-style", start: 444, end: 491, function: "card" };
+const $ssrg$source532 = { file: "main.ssrg", line: 24, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 532, end: 640, function: "card" };
+const $ssrg$source556 = { file: "main.ssrg", line: 25, column: 16, uri: "seseragi://artifact/web-html-components-style", start: 556, end: 606, function: "card" };
+const $ssrg$source685 = { file: "main.ssrg", line: 32, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 685, end: 1019, function: "page" };
+const $ssrg$source787 = { file: "main.ssrg", line: 36, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 787, end: 946, function: "page" };
+const $ssrg$source954 = { file: "main.ssrg", line: 41, column: 7, uri: "seseragi://artifact/web-html-components-style", start: 954, end: 1009, function: "page" };
+const $ssrg$source1084 = { file: "main.ssrg", line: 48, column: 3, uri: "seseragi://artifact/web-html-components-style", start: 1084, end: 1123, function: "main" };
+const $ssrg$source1094 = { file: "main.ssrg", line: 48, column: 13, uri: "seseragi://artifact/web-html-components-style", start: 1094, end: 1123, function: "main" };
+const $ssrg$source1115 = { file: "main.ssrg", line: 48, column: 34, uri: "seseragi://artifact/web-html-components-style", start: 1115, end: 1122, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Action =

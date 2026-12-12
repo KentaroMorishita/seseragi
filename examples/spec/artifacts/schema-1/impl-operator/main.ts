@@ -3,12 +3,12 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { intShow as _ssrg_show_intShow } from "@seseragi/runtime/show"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source107 = { file: "main.ssrg", line: 7, column: 20, uri: "seseragi://artifact/impl-operator", start: 107, end: 125 };
-const $ssrg$source240 = { file: "main.ssrg", line: 14, column: 3, uri: "seseragi://artifact/impl-operator", start: 240, end: 264 };
-const $ssrg$source306 = { file: "main.ssrg", line: 17, column: 6, uri: "seseragi://artifact/impl-operator", start: 306, end: 334 };
-const $ssrg$source509 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/impl-operator", start: 509, end: 536 };
-const $ssrg$source519 = { file: "main.ssrg", line: 27, column: 13, uri: "seseragi://artifact/impl-operator", start: 519, end: 536 };
-const $ssrg$source528 = { file: "main.ssrg", line: 27, column: 22, uri: "seseragi://artifact/impl-operator", start: 528, end: 536 };
+const $ssrg$source107 = { file: "main.ssrg", line: 7, column: 20, uri: "seseragi://artifact/impl-operator", start: 107, end: 125, function: "+" };
+const $ssrg$source240 = { file: "main.ssrg", line: 14, column: 3, uri: "seseragi://artifact/impl-operator", start: 240, end: 264, function: "total" };
+const $ssrg$source306 = { file: "main.ssrg", line: 17, column: 6, uri: "seseragi://artifact/impl-operator", start: 306, end: 334, function: "render" };
+const $ssrg$source509 = { file: "main.ssrg", line: 27, column: 3, uri: "seseragi://artifact/impl-operator", start: 509, end: 536, function: "main" };
+const $ssrg$source519 = { file: "main.ssrg", line: 27, column: 13, uri: "seseragi://artifact/impl-operator", start: 519, end: 536, function: "main" };
+const $ssrg$source528 = { file: "main.ssrg", line: 27, column: 22, uri: "seseragi://artifact/impl-operator", start: 528, end: 536, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 declare const __ssrg$brand$Score: unique symbol;

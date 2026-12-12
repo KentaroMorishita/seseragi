@@ -6,37 +6,44 @@
     {
       "source": "main.ssrg",
       "start": 111,
-      "end": 288
+      "end": 288,
+      "function": "totalBeforeNegative"
     },
     {
       "source": "main.ssrg",
       "start": 125,
-      "end": 127
+      "end": 127,
+      "function": "totalBeforeNegative"
     },
     {
       "source": "main.ssrg",
       "start": 214,
-      "end": 236
+      "end": 236,
+      "function": "totalBeforeNegative"
     },
     {
       "source": "main.ssrg",
       "start": 252,
-      "end": 284
+      "end": 284,
+      "function": "totalBeforeNegative"
     },
     {
       "source": "main.ssrg",
       "start": 270,
-      "end": 283
+      "end": 283,
+      "function": "totalBeforeNegative"
     },
     {
       "source": "main.ssrg",
       "start": 362,
-      "end": 446
+      "end": 446,
+      "function": "stopAtThree"
     },
     {
       "source": "main.ssrg",
       "start": 462,
-      "end": 507
+      "end": 507,
+      "function": "stopped"
     }
   ],
   "runtimeRequirements": [

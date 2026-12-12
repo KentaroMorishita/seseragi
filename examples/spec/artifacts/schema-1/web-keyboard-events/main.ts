@@ -2,12 +2,12 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Dispatch as _ssrg_html_Dispatch, IgnoreEvent as _ssrg_html_IgnoreEvent, button as _ssrg_html_button, type KeyboardEvent as KeyboardEvent, type EventAction as EventAction, type Html as Html } from "@seseragi/runtime/html"
 import { type Effect as Effect } from "@seseragi/runtime/effect"
-const $ssrg$source185 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 185, end: 262 };
-const $ssrg$source241 = { file: "main.ssrg", line: 10, column: 59, uri: "seseragi://artifact/web-keyboard-events", start: 241, end: 261 };
-const $ssrg$source359 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 359, end: 379 };
-const $ssrg$source507 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 507, end: 676 };
-const $ssrg$source742 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 742, end: 841 };
-const $ssrg$source792 = { file: "main.ssrg", line: 31, column: 16, uri: "seseragi://artifact/web-keyboard-events", start: 792, end: 806 };
+const $ssrg$source185 = { file: "main.ssrg", line: 10, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 185, end: 262, function: "keyAction" };
+const $ssrg$source241 = { file: "main.ssrg", line: 10, column: 59, uri: "seseragi://artifact/web-keyboard-events", start: 241, end: 261, function: "keyAction" };
+const $ssrg$source359 = { file: "main.ssrg", line: 13, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 359, end: 379, function: "taskKey" };
+const $ssrg$source507 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 507, end: 676, function: "view" };
+const $ssrg$source742 = { file: "main.ssrg", line: 29, column: 3, uri: "seseragi://artifact/web-keyboard-events", start: 742, end: 841, function: "taskView" };
+const $ssrg$source792 = { file: "main.ssrg", line: 31, column: 16, uri: "seseragi://artifact/web-keyboard-events", start: 792, end: 806, function: "taskView" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type Action =

@@ -3,11 +3,11 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Nothing as _ssrg_maybe_Nothing, Just as _ssrg_maybe_Just } from "@seseragi/runtime/sum"
 import { add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/functor-maybe", start: 227, end: 240 };
-const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/functor-maybe", start: 234, end: 240 };
-const $ssrg$source333 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/functor-maybe", start: 333, end: 349 };
-const $ssrg$source384 = { file: "main.ssrg", line: 19, column: 34, uri: "seseragi://artifact/functor-maybe", start: 384, end: 393 };
-const $ssrg$source573 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/functor-maybe", start: 573, end: 580 };
+const $ssrg$source227 = { file: "main.ssrg", line: 9, column: 20, uri: "seseragi://artifact/functor-maybe", start: 227, end: 240, function: "map" };
+const $ssrg$source234 = { file: "main.ssrg", line: 9, column: 27, uri: "seseragi://artifact/functor-maybe", start: 234, end: 240, function: "map" };
+const $ssrg$source333 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/functor-maybe", start: 333, end: 349, function: "transform" };
+const $ssrg$source384 = { file: "main.ssrg", line: 19, column: 34, uri: "seseragi://artifact/functor-maybe", start: 384, end: 393, function: "increment" };
+const $ssrg$source573 = { file: "main.ssrg", line: 30, column: 5, uri: "seseragi://artifact/functor-maybe", start: 573, end: 580, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

@@ -4,15 +4,15 @@ import { collectMap as _ssrg_array_comprehend, reduce as _ssrg_array_reduce } fr
 import { Just as _ssrg_maybe_Just, Nothing as _ssrg_maybe_Nothing } from "@seseragi/runtime/sum"
 import { remainder as _ssrg_int_remainder, add as _ssrg_int_add } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source74 = { file: "main.ssrg", line: 3, column: 22, uri: "seseragi://artifact/comprehension-pattern-filter", start: 74, end: 80 };
-const $ssrg$source91 = { file: "main.ssrg", line: 3, column: 39, uri: "seseragi://artifact/comprehension-pattern-filter", start: 91, end: 97 };
-const $ssrg$source99 = { file: "main.ssrg", line: 3, column: 47, uri: "seseragi://artifact/comprehension-pattern-filter", start: 99, end: 105 };
-const $ssrg$source114 = { file: "main.ssrg", line: 4, column: 7, uri: "seseragi://artifact/comprehension-pattern-filter", start: 114, end: 123 };
-const $ssrg$source273 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/comprehension-pattern-filter", start: 273, end: 289 };
-const $ssrg$source348 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/comprehension-pattern-filter", start: 348, end: 365 };
-const $ssrg$source568 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/comprehension-pattern-filter", start: 568, end: 621 };
-const $ssrg$source569 = { file: "main.ssrg", line: 25, column: 4, uri: "seseragi://artifact/comprehension-pattern-filter", start: 569, end: 584 };
-const $ssrg$source586 = { file: "main.ssrg", line: 25, column: 21, uri: "seseragi://artifact/comprehension-pattern-filter", start: 586, end: 602 };
+const $ssrg$source74 = { file: "main.ssrg", line: 3, column: 22, uri: "seseragi://artifact/comprehension-pattern-filter", start: 74, end: 80, function: "presentValues" };
+const $ssrg$source91 = { file: "main.ssrg", line: 3, column: 39, uri: "seseragi://artifact/comprehension-pattern-filter", start: 91, end: 97, function: "presentValues" };
+const $ssrg$source99 = { file: "main.ssrg", line: 3, column: 47, uri: "seseragi://artifact/comprehension-pattern-filter", start: 99, end: 105, function: "presentValues" };
+const $ssrg$source114 = { file: "main.ssrg", line: 4, column: 7, uri: "seseragi://artifact/comprehension-pattern-filter", start: 114, end: 123, function: "presentValues" };
+const $ssrg$source273 = { file: "main.ssrg", line: 11, column: 3, uri: "seseragi://artifact/comprehension-pattern-filter", start: 273, end: 289, function: "presentTotal" };
+const $ssrg$source348 = { file: "main.ssrg", line: 15, column: 3, uri: "seseragi://artifact/comprehension-pattern-filter", start: 348, end: 365, function: "matchingTotal" };
+const $ssrg$source568 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/comprehension-pattern-filter", start: 568, end: 621, function: "main" };
+const $ssrg$source569 = { file: "main.ssrg", line: 25, column: 4, uri: "seseragi://artifact/comprehension-pattern-filter", start: 569, end: 584, function: "main" };
+const $ssrg$source586 = { file: "main.ssrg", line: 25, column: 21, uri: "seseragi://artifact/comprehension-pattern-filter", start: 586, end: 602, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const presentValues = (unit: undefined) => _ssrg_array_comprehend([$ssrg$atSource($ssrg$source74, () => _ssrg_maybe_Just(1), false), _ssrg_maybe_Nothing, $ssrg$atSource($ssrg$source91, () => _ssrg_maybe_Just(3), false), $ssrg$atSource($ssrg$source99, () => _ssrg_maybe_Just(4), false)], ($ssrg_item0) => (($ssrg_match: { readonly tag: "Nothing" } | { readonly tag: "Just"; readonly value: number }): boolean => $ssrg_match.tag === "Just" && ((value: number): boolean => ((_ssrg_int_remainder(value, 2, $ssrg$source114)) as number) === 1)($ssrg_match.value) ? ((value: number): boolean => true)($ssrg_match.value) : false)($ssrg_item0), ($ssrg_item0) => (($ssrg_match: { readonly tag: "Nothing" } | { readonly tag: "Just"; readonly value: number }): number => $ssrg_match.tag === "Just" ? ((value: number): number => value)($ssrg_match.value) : ((): never => { throw new globalThis.Error("non-exhaustive Seseragi match"); })())($ssrg_item0))

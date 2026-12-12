@@ -6,7 +6,8 @@
     {
       "source": "project/transitive-instance-dispatch/src/provider.ssrg",
       "start": 220,
-      "end": 231
+      "end": 231,
+      "function": "describe"
     }
   ],
   "runtimeRequirements": [

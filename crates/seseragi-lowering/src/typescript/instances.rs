@@ -453,7 +453,9 @@ fn lower_instance(
             TypeScriptInstanceImplementation::UserDefined {
                 methods: methods
                     .iter()
-                    .map(|method| lower_method(method, context, runtime_requirements, imports))
+                    .map(|method| {
+                        lower_method(instance, method, context, runtime_requirements, imports)
+                    })
                     .collect::<Lowered<_>>()?,
             }
         }
@@ -655,7 +657,17 @@ fn push_derived_json_helper(
     Ok(())
 }
 
+/// An operator in an `impl` becomes an instance that covers the same source as
+/// its one method. Its source name is the operator, not the trait method.
+fn method_source_name<'a>(instance: &CoreInstance, method: &'a CoreInstanceMethod) -> &'a str {
+    (instance.origin == method.origin)
+        .then(|| seseragi_syntax::impl_operator_spelling(&instance.trait_name, &method.name))
+        .flatten()
+        .unwrap_or(&method.name)
+}
+
 fn lower_method(
+    instance: &CoreInstance,
     method: &CoreInstanceMethod,
     context: &InstanceLoweringContext<'_>,
     runtime_requirements: &mut Vec<String>,
@@ -664,7 +676,8 @@ fn lower_method(
     let scoped_types = context
         .imported_type_names
         .with_parameters(&method.type_parameters)
-        .with_origin(&method.origin);
+        .with_origin(&method.origin)
+        .in_function(method_source_name(instance, method));
     let type_constructor_parameters = method
         .type_parameters
         .iter()

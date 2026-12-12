@@ -6,42 +6,50 @@
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 233,
-      "end": 268
+      "end": 268,
+      "function": "main"
     },
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 256,
-      "end": 267
+      "end": 267,
+      "function": "main"
     },
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 283,
-      "end": 318
+      "end": 318,
+      "function": "main"
     },
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 306,
-      "end": 317
+      "end": 317,
+      "function": "main"
     },
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 337,
-      "end": 356
+      "end": 356,
+      "function": "main"
     },
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 361,
-      "end": 418
+      "end": 418,
+      "function": "main"
     },
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 386,
-      "end": 417
+      "end": 417,
+      "function": "main"
     },
     {
       "source": "project/rock-paper-scissors-cli-split/src/main.ssrg",
       "start": 395,
-      "end": 416
+      "end": 416,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

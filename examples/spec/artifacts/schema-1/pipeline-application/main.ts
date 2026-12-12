@@ -2,10 +2,10 @@ import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/ru
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { add as _ssrg_int_add, multiply as _ssrg_int_multiply } from "@seseragi/runtime/int"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source215 = { file: "main.ssrg", line: 3, column: 43, uri: "seseragi://artifact/pipeline-application", start: 215, end: 229 };
-const $ssrg$source261 = { file: "main.ssrg", line: 5, column: 31, uri: "seseragi://artifact/pipeline-application", start: 261, end: 270 };
-const $ssrg$source452 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/pipeline-application", start: 452, end: 511 };
-const $ssrg$source466 = { file: "main.ssrg", line: 17, column: 5, uri: "seseragi://artifact/pipeline-application", start: 466, end: 481 };
+const $ssrg$source215 = { file: "main.ssrg", line: 3, column: 43, uri: "seseragi://artifact/pipeline-application", start: 215, end: 229, function: "add" };
+const $ssrg$source261 = { file: "main.ssrg", line: 5, column: 31, uri: "seseragi://artifact/pipeline-application", start: 261, end: 270, function: "double" };
+const $ssrg$source452 = { file: "main.ssrg", line: 16, column: 3, uri: "seseragi://artifact/pipeline-application", start: 452, end: 511, function: "main" };
+const $ssrg$source466 = { file: "main.ssrg", line: 17, column: 5, uri: "seseragi://artifact/pipeline-application", start: 466, end: 481, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 const add = (offset: number) => (value: number) => _ssrg_int_add(offset, value, $ssrg$source215)

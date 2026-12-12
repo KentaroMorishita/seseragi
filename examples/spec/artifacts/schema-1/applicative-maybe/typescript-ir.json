@@ -6,57 +6,68 @@
     {
       "source": "main.ssrg",
       "start": 227,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 234,
-      "end": 240
+      "end": 240,
+      "function": "map"
     },
     {
       "source": "main.ssrg",
       "start": 455,
-      "end": 465
+      "end": 465,
+      "function": "pure"
     },
     {
       "source": "main.ssrg",
       "start": 605,
-      "end": 625
+      "end": 625,
+      "function": "apply"
     },
     {
       "source": "main.ssrg",
       "start": 612,
-      "end": 625
+      "end": 625,
+      "function": "apply"
     },
     {
       "source": "main.ssrg",
       "start": 738,
-      "end": 749
+      "end": 749,
+      "function": "mapped"
     },
     {
       "source": "main.ssrg",
       "start": 848,
-      "end": 867
+      "end": 867,
+      "function": "applyWrapped"
     },
     {
       "source": "main.ssrg",
       "start": 932,
-      "end": 942
+      "end": 942,
+      "function": "lifted"
     },
     {
       "source": "main.ssrg",
       "start": 977,
-      "end": 986
+      "end": 986,
+      "function": "increment"
     },
     {
       "source": "main.ssrg",
       "start": 1166,
-      "end": 1173
+      "end": 1173,
+      "function": "main"
     },
     {
       "source": "main.ssrg",
       "start": 1219,
-      "end": 1235
+      "end": 1235,
+      "function": "main"
     }
   ],
   "higherKinds": {

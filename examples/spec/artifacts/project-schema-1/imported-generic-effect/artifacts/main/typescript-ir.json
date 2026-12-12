@@ -6,7 +6,8 @@
     {
       "source": "project/imported-generic-effect/src/main.ssrg",
       "start": 60,
-      "end": 85
+      "end": 85,
+      "function": "main"
     }
   ],
   "runtimeRequirements": [

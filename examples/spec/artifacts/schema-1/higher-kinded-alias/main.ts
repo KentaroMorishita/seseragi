@@ -1,11 +1,11 @@
 import { assertUnicodeVersion as $ssrg$assertUnicodeVersion } from "@seseragi/runtime/unicode-version"
 import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { Just as _ssrg_maybe_Just, Right as _ssrg_either_Right } from "@seseragi/runtime/sum"
-const $ssrg$source284 = { file: "main.ssrg", line: 12, column: 41, uri: "seseragi://artifact/higher-kinded-alias", start: 284, end: 291 };
-const $ssrg$source342 = { file: "main.ssrg", line: 13, column: 51, uri: "seseragi://artifact/higher-kinded-alias", start: 342, end: 350 };
-const $ssrg$source384 = { file: "main.ssrg", line: 14, column: 34, uri: "seseragi://artifact/higher-kinded-alias", start: 384, end: 392 };
-const $ssrg$source477 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/higher-kinded-alias", start: 477, end: 484 };
-const $ssrg$source582 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/higher-kinded-alias", start: 582, end: 589 };
+const $ssrg$source284 = { file: "main.ssrg", line: 12, column: 41, uri: "seseragi://artifact/higher-kinded-alias", start: 284, end: 291, function: "optional" };
+const $ssrg$source342 = { file: "main.ssrg", line: 13, column: 51, uri: "seseragi://artifact/higher-kinded-alias", start: 342, end: 350, function: "either" };
+const $ssrg$source384 = { file: "main.ssrg", line: 14, column: 34, uri: "seseragi://artifact/higher-kinded-alias", start: 384, end: 392, function: "boxed" };
+const $ssrg$source477 = { file: "main.ssrg", line: 18, column: 3, uri: "seseragi://artifact/higher-kinded-alias", start: 477, end: 484, function: "runOptional" };
+const $ssrg$source582 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/higher-kinded-alias", start: 582, end: 589, function: "runEither" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 interface $ssrg$Kind<Args extends readonly unknown[] = readonly unknown[]> { readonly args: Args; readonly type: unknown }

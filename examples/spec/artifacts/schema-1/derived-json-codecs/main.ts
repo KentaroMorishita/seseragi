@@ -3,34 +3,34 @@ import { atSource as $ssrg$atSource } from "@seseragi/runtime/effect"
 import { stringJsonEncode as _ssrg_string_json_encode, derivedStructJsonEncode as _ssrg_json_derivedstruct_encode, stringJsonDecode as _ssrg_string_json_decode, derivedStructJsonDecode as _ssrg_json_derivedstruct_decode, intJsonEncode as _ssrg_int_json_encode, derivedNewtypeJsonEncode as _ssrg_json_derivednewtype_encode, intJsonDecode as _ssrg_int_json_decode, derivedNewtypeJsonDecode as _ssrg_json_derivednewtype_decode, tupleJsonEncode as _ssrg_tuple_json_encode, derivedAdtJsonEncode as _ssrg_json_derivedadt_encode, tupleJsonDecode as _ssrg_tuple_json_decode, derivedAdtJsonDecode as _ssrg_json_derivedadt_decode, recordJsonEncode as _ssrg_record_json_encode, recordJsonDecode as _ssrg_record_json_decode, decodeString as _ssrg_json_decodeString, encodeString as _ssrg_json_encodeString, type JsonReadError as JsonReadError, type JsonEncode as _ssrg_json_JsonEncode, type JsonDecode as _ssrg_json_JsonDecode } from "@seseragi/runtime/json"
 import { flatMap as _ssrg_effect_flatMap } from "@seseragi/runtime/effect"
 import { println as _ssrg_console_println } from "@seseragi/runtime/console"
-const $ssrg$source433 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 433, end: 455 };
-const $ssrg$source529 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 529, end: 551 };
-const $ssrg$source622 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 622, end: 644 };
-const $ssrg$source699 = { file: "main.ssrg", line: 28, column: 9, uri: "seseragi://artifact/derived-json-codecs", start: 699, end: 717 };
-const $ssrg$source761 = { file: "main.ssrg", line: 30, column: 20, uri: "seseragi://artifact/derived-json-codecs", start: 761, end: 784 };
-const $ssrg$source840 = { file: "main.ssrg", line: 34, column: 9, uri: "seseragi://artifact/derived-json-codecs", start: 840, end: 855 };
-const $ssrg$source899 = { file: "main.ssrg", line: 36, column: 20, uri: "seseragi://artifact/derived-json-codecs", start: 899, end: 922 };
-const $ssrg$source979 = { file: "main.ssrg", line: 40, column: 9, uri: "seseragi://artifact/derived-json-codecs", start: 979, end: 995 };
-const $ssrg$source1039 = { file: "main.ssrg", line: 42, column: 20, uri: "seseragi://artifact/derived-json-codecs", start: 1039, end: 1062 };
-const $ssrg$source1096 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1096, end: 1161 };
-const $ssrg$source1105 = { file: "main.ssrg", line: 46, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1105, end: 1160 };
-const $ssrg$source1164 = { file: "main.ssrg", line: 47, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1164, end: 1225 };
-const $ssrg$source1173 = { file: "main.ssrg", line: 47, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1173, end: 1224 };
-const $ssrg$source1228 = { file: "main.ssrg", line: 48, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1228, end: 1266 };
-const $ssrg$source1237 = { file: "main.ssrg", line: 48, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1237, end: 1265 };
-const $ssrg$source1256 = { file: "main.ssrg", line: 48, column: 31, uri: "seseragi://artifact/derived-json-codecs", start: 1256, end: 1264 };
-const $ssrg$source1269 = { file: "main.ssrg", line: 49, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1269, end: 1322 };
-const $ssrg$source1278 = { file: "main.ssrg", line: 49, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1278, end: 1321 };
-const $ssrg$source1297 = { file: "main.ssrg", line: 49, column: 31, uri: "seseragi://artifact/derived-json-codecs", start: 1297, end: 1320 };
-const $ssrg$source1305 = { file: "main.ssrg", line: 49, column: 39, uri: "seseragi://artifact/derived-json-codecs", start: 1305, end: 1311 };
-const $ssrg$source1313 = { file: "main.ssrg", line: 49, column: 47, uri: "seseragi://artifact/derived-json-codecs", start: 1313, end: 1319 };
-const $ssrg$source1325 = { file: "main.ssrg", line: 50, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1325, end: 1445 };
-const $ssrg$source1334 = { file: "main.ssrg", line: 50, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1334, end: 1444 };
-const $ssrg$source1448 = { file: "main.ssrg", line: 51, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1448, end: 1514 };
-const $ssrg$source1457 = { file: "main.ssrg", line: 51, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1457, end: 1513 };
-const $ssrg$source1476 = { file: "main.ssrg", line: 51, column: 31, uri: "seseragi://artifact/derived-json-codecs", start: 1476, end: 1512 };
-const $ssrg$source1517 = { file: "main.ssrg", line: 52, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1517, end: 1607 };
-const $ssrg$source1526 = { file: "main.ssrg", line: 52, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1526, end: 1606 };
+const $ssrg$source433 = { file: "main.ssrg", line: 19, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 433, end: 455, function: "decodeProfile" };
+const $ssrg$source529 = { file: "main.ssrg", line: 22, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 529, end: 551, function: "decodeTree" };
+const $ssrg$source622 = { file: "main.ssrg", line: 25, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 622, end: 644, function: "decodeEvent" };
+const $ssrg$source699 = { file: "main.ssrg", line: 28, column: 9, uri: "seseragi://artifact/derived-json-codecs", start: 699, end: 717, function: "normalizeProfile" };
+const $ssrg$source761 = { file: "main.ssrg", line: 30, column: 20, uri: "seseragi://artifact/derived-json-codecs", start: 761, end: 784, function: "normalizeProfile" };
+const $ssrg$source840 = { file: "main.ssrg", line: 34, column: 9, uri: "seseragi://artifact/derived-json-codecs", start: 840, end: 855, function: "normalizeTree" };
+const $ssrg$source899 = { file: "main.ssrg", line: 36, column: 20, uri: "seseragi://artifact/derived-json-codecs", start: 899, end: 922, function: "normalizeTree" };
+const $ssrg$source979 = { file: "main.ssrg", line: 40, column: 9, uri: "seseragi://artifact/derived-json-codecs", start: 979, end: 995, function: "normalizeEvent" };
+const $ssrg$source1039 = { file: "main.ssrg", line: 42, column: 20, uri: "seseragi://artifact/derived-json-codecs", start: 1039, end: 1062, function: "normalizeEvent" };
+const $ssrg$source1096 = { file: "main.ssrg", line: 46, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1096, end: 1161, function: "main" };
+const $ssrg$source1105 = { file: "main.ssrg", line: 46, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1105, end: 1160, function: "main" };
+const $ssrg$source1164 = { file: "main.ssrg", line: 47, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1164, end: 1225, function: "main" };
+const $ssrg$source1173 = { file: "main.ssrg", line: 47, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1173, end: 1224, function: "main" };
+const $ssrg$source1228 = { file: "main.ssrg", line: 48, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1228, end: 1266, function: "main" };
+const $ssrg$source1237 = { file: "main.ssrg", line: 48, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1237, end: 1265, function: "main" };
+const $ssrg$source1256 = { file: "main.ssrg", line: 48, column: 31, uri: "seseragi://artifact/derived-json-codecs", start: 1256, end: 1264, function: "main" };
+const $ssrg$source1269 = { file: "main.ssrg", line: 49, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1269, end: 1322, function: "main" };
+const $ssrg$source1278 = { file: "main.ssrg", line: 49, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1278, end: 1321, function: "main" };
+const $ssrg$source1297 = { file: "main.ssrg", line: 49, column: 31, uri: "seseragi://artifact/derived-json-codecs", start: 1297, end: 1320, function: "main" };
+const $ssrg$source1305 = { file: "main.ssrg", line: 49, column: 39, uri: "seseragi://artifact/derived-json-codecs", start: 1305, end: 1311, function: "main" };
+const $ssrg$source1313 = { file: "main.ssrg", line: 49, column: 47, uri: "seseragi://artifact/derived-json-codecs", start: 1313, end: 1319, function: "main" };
+const $ssrg$source1325 = { file: "main.ssrg", line: 50, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1325, end: 1445, function: "main" };
+const $ssrg$source1334 = { file: "main.ssrg", line: 50, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1334, end: 1444, function: "main" };
+const $ssrg$source1448 = { file: "main.ssrg", line: 51, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1448, end: 1514, function: "main" };
+const $ssrg$source1457 = { file: "main.ssrg", line: 51, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1457, end: 1513, function: "main" };
+const $ssrg$source1476 = { file: "main.ssrg", line: 51, column: 31, uri: "seseragi://artifact/derived-json-codecs", start: 1476, end: 1512, function: "main" };
+const $ssrg$source1517 = { file: "main.ssrg", line: 52, column: 3, uri: "seseragi://artifact/derived-json-codecs", start: 1517, end: 1607, function: "main" };
+const $ssrg$source1526 = { file: "main.ssrg", line: 52, column: 12, uri: "seseragi://artifact/derived-json-codecs", start: 1526, end: 1606, function: "main" };
 $ssrg$assertUnicodeVersion("17.0.0")
 
 type UserId =

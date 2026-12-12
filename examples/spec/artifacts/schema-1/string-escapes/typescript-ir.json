@@ -6,7 +6,8 @@
     {
       "source": "main.ssrg",
       "start": 316,
-      "end": 337
+      "end": 337,
+      "function": "stringEscapeResults"
     }
   ],
   "runtimeRequirements": [
