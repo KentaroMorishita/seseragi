@@ -67113,26 +67113,6 @@
             }
           },
           {
-            "symbol": "std/http::Response",
-            "namespace": "type",
-            "name": "Response",
-            "visibility": "public",
-            "declarationKind": "opaque-type",
-            "declaration": {
-              "start": 0,
-              "end": 0
-            },
-            "scheme": {
-              "typeParameters": [],
-              "constraints": [],
-              "type": {
-                "kind": "type-constructor",
-                "name": "Response",
-                "arity": 0
-              }
-            }
-          },
-          {
             "symbol": "std/http::Body",
             "namespace": "type",
             "name": "Body",
@@ -67362,6 +67342,62 @@
                 },
                 {
                   "name": "headers",
+                  "type": {
+                    "kind": "external-named",
+                    "name": "Headers",
+                    "canonical": "std/http::Headers",
+                    "providerModule": "std/http",
+                    "providerExport": "Headers",
+                    "arguments": []
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "symbol": "std/http::Response",
+            "namespace": "type",
+            "name": "Response",
+            "visibility": "public",
+            "declarationKind": "struct",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "type-constructor",
+                "name": "Response",
+                "arity": 0
+              }
+            },
+            "representation": {
+              "kind": "record",
+              "closed": true,
+              "fields": [
+                {
+                  "name": "head",
+                  "type": {
+                    "kind": "named",
+                    "name": "ResponseHead",
+                    "arguments": []
+                  }
+                },
+                {
+                  "name": "body",
+                  "type": {
+                    "kind": "external-named",
+                    "name": "Bytes",
+                    "canonical": "std/bytes::Bytes",
+                    "providerModule": "std/bytes",
+                    "providerExport": "Bytes",
+                    "arguments": []
+                  }
+                },
+                {
+                  "name": "trailers",
                   "type": {
                     "kind": "external-named",
                     "name": "Headers",

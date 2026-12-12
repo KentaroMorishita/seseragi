@@ -108,3 +108,21 @@ pub effect fn main = do { println "ok" }
 "#;
     assert_eq!(diagnostics(bound), Vec::<String>::new());
 }
+
+#[test]
+fn a_call_decides_the_type_constructor_from_its_argument() {
+    // The scheme of `choose` is `(A -> B) -> Bool -> F<A> -> F<B>`: a call
+    // decides `F` from the argument's constructor, `Maybe` of `Maybe<Int>`.
+    let pure = r#"
+let choose = \f -> \c -> \x -> if c then map f x else x
+
+pub effect fn main = println $ show (choose (\n -> n + 1) True (Just 1))
+"#;
+    assert_eq!(diagnostics(pure), Vec::<String>::new());
+    let bound = r#"
+let choose = \f -> \c -> \x -> if c then flatMap f x else x
+
+pub effect fn main = println $ show (choose (\n -> Just (n + 1)) True (Just 1))
+"#;
+    assert_eq!(diagnostics(bound), Vec::<String>::new());
+}

@@ -438,7 +438,7 @@
       "capabilityServices": [
         "std/http::HttpClient"
       ],
-      "interfaceFingerprint": "fnv1a64:7a92c4e179816f13",
+      "interfaceFingerprint": "fnv1a64:56bbc6a5e825ddfc",
       "implementation": "lowering-runtime",
       "route": "browser-provider-project"
     },

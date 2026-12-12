@@ -6,6 +6,13 @@
 // more than one type.
 let top = Nothing
 
+// A function whose type constructor stays open, the `F` of `F<A>`, takes it
+// from the argument of each call: `Maybe`, a list, or `Either<Int>`.
+let choose = \f -> \c -> \x -> if c then map f x else x
+let bind = \f -> \c -> \x -> if c then flatMap f x else x
+
+fn right -> Either<Int, String> = Right "ok"
+
 fn orZero m: Maybe<Int> -> Int = match m {
   Just n -> n
   Nothing -> 0
@@ -84,4 +91,10 @@ pub effect fn main = do {
   println $ show (equalDirect ())
   println $ show (mapped ())
   println $ show (mappedDirect ())
+  println $ show (choose (\n -> n + 1) True (Just 1))
+  println $ show (choose (\n -> n + 1) False (Just 1))
+  println $ show (choose (\n -> n * 2) True [1, 2, 3])
+  println $ show (choose (\s -> `${s}!`) True (right ()))
+  println $ show (bind (\n -> Just (n + 1)) True (Just 1))
+  println $ show (bind (\n -> [n, n]) True [1, 2])
 }

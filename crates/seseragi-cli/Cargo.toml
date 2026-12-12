@@ -27,5 +27,6 @@ tempfile = "3.27"
 toml.workspace = true
 
 [dev-dependencies]
+serde.workspace = true
 seseragi-lsp = { path = "../seseragi-lsp" }
 url.workspace = true

@@ -8,6 +8,21 @@
   - An error inside such a block is reported too. With `fn f n: Int -> Int = n`, `let z = f "x"` in the block points at `"x"`; the body of a `fn` used to report only the missing `Monad`.
   - A top-level `let` now also reports the other errors of its `do` block, which it used to accept: an action of another monad, such as `u <- Right 1` in a `Maybe<Int>` block, and a bind pattern that can fail, such as `Just u <- m`. `u <- Right 1` is also reported in a `Maybe` block passed as an argument in an `effect fn`.
   - To fix a missing `Monad`, annotate the `let`, as in `let r: Maybe<Int> = do { … }`, or end the block with a value that names the monad, such as `Just z`.
+## [0.62.184] - 2026-12-13
+
+### Fixed
+
+- The fields of `http.Response` can now be read, as the specification says, on TS and native (#1666). `response.body` and `response.head.status` used to fail with `SES-T0101` (`field access requires a record, received Response`).
+  - `head` holds the `version`, `status` and `headers`, `body` holds the `Bytes`, and `trailers` holds the headers that follow a chunked body.
+  - `responseStatus`, `responseHeaders` and `responseBody` keep working.
+
+## [0.62.183] - 2026-12-13
+
+### Fixed
+
+- A `let` function that leaves its type constructor open can now be called, on TS and native (#1729). `let choose = \f -> \c -> \x -> if c then map f x else x` used to stop `choose (\n -> n + 1) True (Just 1)` with `SES-T0101` (`expected A<Int>, received Maybe<Int>`); it now gives `Just 2`.
+  - The call takes the type constructor from its argument: `Maybe`, a list, or `Either<Int>`.
+  - The same holds when the function uses `flatMap` instead of `map`, as in `choose (\n -> Just (n + 1)) True (Just 1)`.
 
 ## [0.62.182] - 2026-12-12
 
