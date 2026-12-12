@@ -80,6 +80,7 @@ pub(super) fn type_binary(
                     missing_instance = Some(PureCallIssue::MissingInstance {
                         callee: operator_span,
                         constraint,
+                        unfixed_arguments: false,
                     });
                 }
                 (TypedType::Hole, Vec::new())
@@ -118,6 +119,7 @@ pub(super) fn type_binary(
                     missing_instance = Some(PureCallIssue::MissingInstance {
                         callee: operator_span,
                         constraint,
+                        unfixed_arguments: false,
                     });
                     (TypedType::Hole, Vec::new())
                 }

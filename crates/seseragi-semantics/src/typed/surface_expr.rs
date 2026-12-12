@@ -1383,6 +1383,7 @@ fn type_template(
                             missing_instance.get_or_insert(PureCallIssue::MissingInstance {
                                 callee: value.span(),
                                 constraint,
+                                unfixed_arguments: false,
                             });
                             ("std/prelude::Show".to_owned(), None)
                         }
@@ -1571,6 +1572,7 @@ fn type_standard_operator_reference(
                             Some(super::pure_issues::PureCallIssue::MissingInstance {
                                 callee: span,
                                 constraint,
+                                unfixed_arguments: false,
                             });
                         (TypedType::Hole, Vec::new())
                     }
@@ -1595,6 +1597,7 @@ fn type_standard_operator_reference(
                             Some(super::pure_issues::PureCallIssue::MissingInstance {
                                 callee: span,
                                 constraint,
+                                unfixed_arguments: false,
                             });
                         (TypedType::Hole, Vec::new())
                     }

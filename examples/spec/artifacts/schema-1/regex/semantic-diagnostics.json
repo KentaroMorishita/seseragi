@@ -77,44 +77,6 @@
     },
     {
       "id": "d3",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 453,
-        "end": 460
-      },
-      "related": [
-        {
-          "message": "no Debug<regex.RegexCompileError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 334,
-            "end": 513
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Debug<regex.RegexCompileError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 334,
-            "end": 513
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d4",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -150,7 +112,7 @@
       "actualType": null
     },
     {
-      "id": "d5",
+      "id": "d4",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -186,7 +148,7 @@
       "actualType": null
     },
     {
-      "id": "d6",
+      "id": "d5",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -222,45 +184,7 @@
       "actualType": null
     },
     {
-      "id": "d7",
-      "code": "SES-T0201",
-      "severity": "Error",
-      "messageKey": "instance.missing",
-      "message": "A required trait instance is not available",
-      "primary": {
-        "start": 666,
-        "end": 673
-      },
-      "related": [
-        {
-          "message": "no Debug<regex.RegexCompileError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 515,
-            "end": 719
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "no Debug<regex.RegexCompileError> instance matches the inferred call arguments",
-          "primary": {
-            "start": 515,
-            "end": 719
-          }
-        }
-      ],
-      "notes": [
-        "Trait instances are selected from the current lexical and import scope."
-      ],
-      "helps": [
-        "Define or import a matching instance, or use a type with an available instance."
-      ],
-      "fixes": [],
-      "expectedType": null,
-      "actualType": null
-    },
-    {
-      "id": "d8",
+      "id": "d6",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -296,7 +220,7 @@
       "actualType": null
     },
     {
-      "id": "d9",
+      "id": "d7",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -332,7 +256,7 @@
       "actualType": null
     },
     {
-      "id": "d10",
+      "id": "d8",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -368,7 +292,7 @@
       "actualType": null
     },
     {
-      "id": "d11",
+      "id": "d9",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -404,7 +328,7 @@
       "actualType": null
     },
     {
-      "id": "d12",
+      "id": "d10",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -440,7 +364,7 @@
       "actualType": null
     },
     {
-      "id": "d13",
+      "id": "d11",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -476,7 +400,7 @@
       "actualType": null
     },
     {
-      "id": "d14",
+      "id": "d12",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -512,7 +436,7 @@
       "actualType": null
     },
     {
-      "id": "d15",
+      "id": "d13",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -548,7 +472,7 @@
       "actualType": null
     },
     {
-      "id": "d16",
+      "id": "d14",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -584,7 +508,7 @@
       "actualType": null
     },
     {
-      "id": "d17",
+      "id": "d15",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -620,7 +544,7 @@
       "actualType": null
     },
     {
-      "id": "d18",
+      "id": "d16",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -656,7 +580,7 @@
       "actualType": null
     },
     {
-      "id": "d19",
+      "id": "d17",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -692,7 +616,7 @@
       "actualType": null
     },
     {
-      "id": "d20",
+      "id": "d18",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -728,7 +652,7 @@
       "actualType": null
     },
     {
-      "id": "d21",
+      "id": "d19",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -764,7 +688,7 @@
       "actualType": null
     },
     {
-      "id": "d22",
+      "id": "d20",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -800,7 +724,7 @@
       "actualType": null
     },
     {
-      "id": "d23",
+      "id": "d21",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -836,7 +760,7 @@
       "actualType": null
     },
     {
-      "id": "d24",
+      "id": "d22",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -872,7 +796,7 @@
       "actualType": null
     },
     {
-      "id": "d25",
+      "id": "d23",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -908,7 +832,7 @@
       "actualType": null
     },
     {
-      "id": "d26",
+      "id": "d24",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -944,7 +868,7 @@
       "actualType": null
     },
     {
-      "id": "d27",
+      "id": "d25",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -980,7 +904,7 @@
       "actualType": null
     },
     {
-      "id": "d28",
+      "id": "d26",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1016,7 +940,7 @@
       "actualType": null
     },
     {
-      "id": "d29",
+      "id": "d27",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1052,7 +976,7 @@
       "actualType": null
     },
     {
-      "id": "d30",
+      "id": "d28",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1088,7 +1012,7 @@
       "actualType": null
     },
     {
-      "id": "d31",
+      "id": "d29",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1124,7 +1048,7 @@
       "actualType": null
     },
     {
-      "id": "d32",
+      "id": "d30",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1160,7 +1084,7 @@
       "actualType": null
     },
     {
-      "id": "d33",
+      "id": "d31",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1196,7 +1120,7 @@
       "actualType": null
     },
     {
-      "id": "d34",
+      "id": "d32",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1232,7 +1156,7 @@
       "actualType": null
     },
     {
-      "id": "d35",
+      "id": "d33",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1268,7 +1192,7 @@
       "actualType": null
     },
     {
-      "id": "d36",
+      "id": "d34",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1304,7 +1228,7 @@
       "actualType": null
     },
     {
-      "id": "d37",
+      "id": "d35",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1340,7 +1264,7 @@
       "actualType": null
     },
     {
-      "id": "d38",
+      "id": "d36",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1376,7 +1300,7 @@
       "actualType": null
     },
     {
-      "id": "d39",
+      "id": "d37",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1412,7 +1336,7 @@
       "actualType": null
     },
     {
-      "id": "d40",
+      "id": "d38",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1448,7 +1372,7 @@
       "actualType": null
     },
     {
-      "id": "d41",
+      "id": "d39",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1484,7 +1408,7 @@
       "actualType": null
     },
     {
-      "id": "d42",
+      "id": "d40",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1520,7 +1444,7 @@
       "actualType": null
     },
     {
-      "id": "d43",
+      "id": "d41",
       "code": "SES-T0101",
       "severity": "Error",
       "messageKey": "record.access-on-non-record",
@@ -1554,7 +1478,7 @@
       "actualType": null
     },
     {
-      "id": "d44",
+      "id": "d42",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1590,7 +1514,7 @@
       "actualType": null
     },
     {
-      "id": "d45",
+      "id": "d43",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1626,7 +1550,7 @@
       "actualType": null
     },
     {
-      "id": "d46",
+      "id": "d44",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1662,7 +1586,7 @@
       "actualType": null
     },
     {
-      "id": "d47",
+      "id": "d45",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1698,7 +1622,7 @@
       "actualType": null
     },
     {
-      "id": "d48",
+      "id": "d46",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1734,7 +1658,7 @@
       "actualType": null
     },
     {
-      "id": "d49",
+      "id": "d47",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1770,7 +1694,7 @@
       "actualType": null
     },
     {
-      "id": "d50",
+      "id": "d48",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1806,7 +1730,7 @@
       "actualType": null
     },
     {
-      "id": "d51",
+      "id": "d49",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1842,7 +1766,7 @@
       "actualType": null
     },
     {
-      "id": "d52",
+      "id": "d50",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1878,7 +1802,7 @@
       "actualType": null
     },
     {
-      "id": "d53",
+      "id": "d51",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1914,7 +1838,7 @@
       "actualType": null
     },
     {
-      "id": "d54",
+      "id": "d52",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1950,7 +1874,7 @@
       "actualType": null
     },
     {
-      "id": "d55",
+      "id": "d53",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -1986,7 +1910,7 @@
       "actualType": null
     },
     {
-      "id": "d56",
+      "id": "d54",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2022,7 +1946,7 @@
       "actualType": null
     },
     {
-      "id": "d57",
+      "id": "d55",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2058,7 +1982,7 @@
       "actualType": null
     },
     {
-      "id": "d58",
+      "id": "d56",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2094,7 +2018,7 @@
       "actualType": null
     },
     {
-      "id": "d59",
+      "id": "d57",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2130,7 +2054,7 @@
       "actualType": null
     },
     {
-      "id": "d60",
+      "id": "d58",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2166,7 +2090,7 @@
       "actualType": null
     },
     {
-      "id": "d61",
+      "id": "d59",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2202,7 +2126,7 @@
       "actualType": null
     },
     {
-      "id": "d62",
+      "id": "d60",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2238,7 +2162,7 @@
       "actualType": null
     },
     {
-      "id": "d63",
+      "id": "d61",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2274,7 +2198,7 @@
       "actualType": null
     },
     {
-      "id": "d64",
+      "id": "d62",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2310,7 +2234,7 @@
       "actualType": null
     },
     {
-      "id": "d65",
+      "id": "d63",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",
@@ -2346,7 +2270,7 @@
       "actualType": null
     },
     {
-      "id": "d66",
+      "id": "d64",
       "code": "SES-N0001",
       "severity": "Error",
       "messageKey": "name.unresolved",

@@ -57,10 +57,15 @@ fn the_type_from_the_other_operand_needs_an_instance() {
 
 #[test]
 fn an_unknown_name_is_the_only_error_of_its_comparison() {
-    for comparison in ["nope > 1", "1 == nope"] {
+    for (comparison, names) in [
+        ("nope > 1", 1),
+        ("1 == nope", 1),
+        ("y > nope", 1),
+        ("nope > nope", 2),
+    ] {
         assert_eq!(
             errors(comparison),
-            [("SES-N0001".to_owned(), "nope".to_owned())],
+            vec![("SES-N0001".to_owned(), "nope".to_owned()); names],
             "{comparison}"
         );
     }

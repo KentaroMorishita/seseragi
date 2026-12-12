@@ -465,6 +465,7 @@ fn effect_application(
                     issues.calls.push(PureCallIssue::MissingInstance {
                         callee: *span,
                         constraint,
+                        unfixed_arguments: false,
                     });
                     ("std/prelude::Show".to_owned(), None)
                 }

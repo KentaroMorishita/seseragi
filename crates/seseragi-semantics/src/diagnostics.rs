@@ -6,6 +6,7 @@ use seseragi_syntax::{
 mod aliases;
 mod array;
 mod conditional;
+mod derived;
 mod effect;
 mod expression_annotation;
 mod function_body;
@@ -100,6 +101,9 @@ pub(crate) fn semantic_diagnostics_from_resolved(
                 diagnostic.primary.start <= primary.end && primary.start <= diagnostic.primary.end
             })
     });
+    scope
+        .undetermined
+        .remove_derived(resolved, &mut diagnostics);
 
     seseragi_syntax::order_by_source_position(&mut diagnostics);
     artifact.diagnostics = diagnostics;

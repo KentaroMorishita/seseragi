@@ -708,6 +708,60 @@ trait TypeAnnotationVisitor {
     /// a constraint argument, an impl target or a struct literal's explicit
     /// type argument. `walk_type` visits the same node afterwards.
     fn visit_constructor_position(&mut self, _type_ref: &TypeRef) {}
+
+    /// A part of a body whose types are worked out together: a statement, a
+    /// final expression, a function body or a function signature.
+    fn visit_inference_part(&mut self, _span: ByteSpan) {}
+
+    /// The `name` in `receiver.name`. Name resolution leaves it open, since
+    /// only the receiver's type tells which method or field it is.
+    fn visit_member_name(&mut self, _name: &str, _span: ByteSpan) {}
+}
+
+#[derive(Default)]
+pub(super) struct InferenceParts {
+    /// Every part of the module whose types are worked out together.
+    pub(super) spans: Vec<ByteSpan>,
+    pub(super) member_names: Vec<(String, ByteSpan)>,
+}
+
+impl TypeAnnotationVisitor for InferenceParts {
+    fn visit_inference_part(&mut self, span: ByteSpan) {
+        self.spans.push(span);
+    }
+
+    fn visit_member_name(&mut self, name: &str, span: ByteSpan) {
+        self.member_names.push((name.to_owned(), span));
+    }
+}
+
+impl InferenceParts {
+    pub(super) fn collect(resolved: &ResolvedModule) -> Self {
+        let mut parts = Self::default();
+        walk_module_types(&resolved.declarations, &mut parts);
+        parts
+    }
+}
+
+/// A function's signature gives its uses their types, so its body is a part
+/// of its own. A signature that `inferred` says comes from the body keeps it.
+fn visit_function_parts(
+    span: ByteSpan,
+    body: Option<&SurfaceExpr>,
+    inferred: bool,
+    visit: &mut impl TypeAnnotationVisitor,
+) {
+    let signature_end = match body {
+        Some(body) if !inferred => body.span().start,
+        _ => span.end,
+    };
+    visit.visit_inference_part(ByteSpan {
+        start: span.start,
+        end: signature_end,
+    });
+    if let Some(body) = body {
+        visit.visit_inference_part(body.span());
+    }
 }
 
 impl<F: FnMut(&TypeRef)> TypeAnnotationVisitor for F {
@@ -870,16 +924,30 @@ fn walk_declaration_expression_types(
     visit: &mut impl TypeAnnotationVisitor,
 ) {
     match declaration {
-        SurfaceDecl::Let { body, .. }
-        | SurfaceDecl::EffectFn { body, .. }
+        SurfaceDecl::Let { body, .. } => {
+            visit.visit_inference_part(declaration.span());
+            if let Some(body) = body {
+                walk_expression_types(body, visit);
+            }
+        }
+        SurfaceDecl::EffectFn { body, .. }
         | SurfaceDecl::Fn { body, .. }
         | SurfaceDecl::Operator { body, .. } => {
+            let inferred = matches!(
+                declaration,
+                SurfaceDecl::EffectFn {
+                    inferred_contract: true,
+                    ..
+                }
+            );
+            visit_function_parts(declaration.span(), body.as_ref(), inferred, visit);
             if let Some(body) = body {
                 walk_expression_types(body, visit);
             }
         }
         SurfaceDecl::Trait { methods, .. } | SurfaceDecl::Instance { methods, .. } => {
             for method in methods {
+                visit_function_parts(method.span, method.body.as_ref(), false, visit);
                 if let Some(body) = &method.body {
                     walk_expression_types(body, visit);
                 }
@@ -891,6 +959,7 @@ fn walk_declaration_expression_types(
                     SurfaceImplMember::Method { method, .. } => method.body.as_ref(),
                     SurfaceImplMember::Operator { body, .. } => body.as_ref(),
                 };
+                visit_function_parts(member.span(), body, false, visit);
                 if let Some(body) = body {
                     walk_expression_types(body, visit);
                 }
@@ -899,7 +968,7 @@ fn walk_declaration_expression_types(
         SurfaceDecl::Newtype { .. }
         | SurfaceDecl::Alias { .. }
         | SurfaceDecl::Type { .. }
-        | SurfaceDecl::Struct { .. } => {}
+        | SurfaceDecl::Struct { .. } => visit.visit_inference_part(declaration.span()),
     }
 }
 
@@ -912,8 +981,16 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                 }
             }
         }
-        SurfaceExpr::Member { receiver, .. }
-        | SurfaceExpr::Prefix {
+        SurfaceExpr::Member {
+            receiver,
+            field,
+            field_span,
+            ..
+        } => {
+            visit.visit_member_name(field, *field_span);
+            walk_expression_types(receiver, visit);
+        }
+        SurfaceExpr::Prefix {
             operand: receiver, ..
         }
         | SurfaceExpr::Grouped {
@@ -1027,8 +1104,12 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
             for item in items {
                 match item {
                     SurfaceBlockItem::Let {
-                        type_ref, value, ..
+                        type_ref,
+                        value,
+                        span,
+                        ..
                     } => {
+                        visit.visit_inference_part(*span);
                         if let Some(type_ref) = type_ref {
                             walk_type(type_ref, visit);
                         }
@@ -1039,11 +1120,14 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         parameters,
                         return_type,
                         constraints,
+                        effect,
                         value,
                         name_span,
                         span,
                         ..
                     } => {
+                        let inferred = effect.as_ref().is_some_and(|effect| effect.inferred);
+                        visit_function_parts(*span, Some(value), inferred, visit);
                         visit.visit_type_parameters(type_parameters, *span);
                         for parameter in parameters {
                             walk_type(&parameter.type_ref, visit);
@@ -1062,10 +1146,15 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                     }
                 }
             }
+            visit.visit_inference_part(result.span());
             walk_expression_types(result, visit);
         }
         SurfaceExpr::Do { items, result, .. } => {
             for item in items {
+                let (SurfaceDoItem::Bind { span, .. }
+                | SurfaceDoItem::Let { span, .. }
+                | SurfaceDoItem::Expression { span, .. }) = item;
+                visit.visit_inference_part(*span);
                 if let SurfaceDoItem::Let {
                     type_ref: Some(type_ref),
                     ..
@@ -1081,6 +1170,7 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                 walk_expression_types(value, visit);
             }
             if let Some(result) = result {
+                visit.visit_inference_part(result.span());
                 walk_expression_types(result, visit);
             }
         }
