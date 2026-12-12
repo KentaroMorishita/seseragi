@@ -74,9 +74,20 @@ pub(super) fn lower_core_decision(
     } else {
         scrutinee
     };
+    let (scrutinee, private_type) = if has_unfixed_part(&scrutinee_type) {
+        let read = unfixed_as_never(&scrutinee_type, private_type);
+        let value = TypeScriptExpr::CheckedResult {
+            value: Box::new(scrutinee),
+            type_ref: read.clone(),
+        };
+        (value, read)
+    } else {
+        (scrutinee, private_type)
+    };
     let mut branches = branches
         .into_iter()
-        .map(|branch| {
+        .map(|mut branch| {
+            let unfixed_bindings = stop_at_unfixed_parts(&scrutinee_type, &mut branch);
             let plan = crate::core_list_prefix_plan(
                 &scrutinee_type,
                 &branch,
@@ -84,6 +95,9 @@ pub(super) fn lower_core_decision(
             );
             let mut lowered = lower_branch(branch, imported_values, imported_types)?;
             lowered.list_prefix = plan;
+            for index in unfixed_bindings {
+                lowered.bindings[index].type_ref = super::TypeScriptType::Never;
+            }
             Ok(lowered)
         })
         .collect::<Lowered<Vec<_>>>()?;
@@ -117,6 +131,98 @@ pub(super) fn lower_core_decision(
         branches,
         type_ref: type_ref_from_core_type(&type_ref, imported_types)?,
     })
+}
+
+/// Whether nothing fixes the type of the scrutinee, as for `y` after
+/// `y <- Nothing`, or of a part such as the second one of `(1, y)`. No value
+/// arrives there, so strict TypeScript reads that part as `never`.
+fn has_unfixed_part(type_ref: &CoreType) -> bool {
+    match type_ref {
+        CoreType::Hole => true,
+        CoreType::Tuple { elements } => elements.iter().any(has_unfixed_part),
+        CoreType::Record { fields, .. } => {
+            fields.iter().any(|field| has_unfixed_part(&field.type_ref))
+        }
+        _ => false,
+    }
+}
+
+fn unfixed_as_never(type_ref: &CoreType, lowered: super::TypeScriptType) -> super::TypeScriptType {
+    match (type_ref, lowered) {
+        (CoreType::Hole, _) => super::TypeScriptType::Never,
+        (CoreType::Tuple { elements: types }, super::TypeScriptType::Tuple { elements }) => {
+            super::TypeScriptType::Tuple {
+                elements: types
+                    .iter()
+                    .zip(elements)
+                    .map(|(type_ref, element)| unfixed_as_never(type_ref, element))
+                    .collect(),
+            }
+        }
+        (CoreType::Record { fields: types, .. }, super::TypeScriptType::Record { fields }) => {
+            super::TypeScriptType::Record {
+                fields: fields
+                    .into_iter()
+                    .map(|mut field| {
+                        if let Some(known) = types.iter().find(|known| known.name == field.name) {
+                            field.type_ref = unfixed_as_never(&known.type_ref, field.type_ref);
+                        }
+                        field
+                    })
+                    .collect(),
+            }
+        }
+        (_, lowered) => lowered,
+    }
+}
+
+/// How much of `path` reaches a part whose type nothing fixes.
+fn unfixed_prefix(type_ref: &CoreType, path: &[CoreDecisionProjection]) -> Option<usize> {
+    let mut current = type_ref;
+    for (length, projection) in path.iter().enumerate() {
+        current = match (current, projection) {
+            (CoreType::Hole, _) => return Some(length),
+            (CoreType::Tuple { elements }, CoreDecisionProjection::TupleElement { index }) => {
+                elements.get(*index)?
+            }
+            (
+                CoreType::Record { fields, .. },
+                CoreDecisionProjection::RecordField { name }
+                | CoreDecisionProjection::OptionalRecordField { name },
+            ) => &fields.iter().find(|field| field.name == *name)?.type_ref,
+            _ => return None,
+        };
+    }
+    (*current == CoreType::Hole).then_some(path.len())
+}
+
+/// Nothing can be read out of `never`. A test there never passes, and a name
+/// bound there takes the `never` itself. Returns the indexes of those names.
+fn stop_at_unfixed_parts(scrutinee_type: &CoreType, branch: &mut CoreDecisionBranch) -> Vec<usize> {
+    for test in &mut branch.tests {
+        let (CoreDecisionTest::Integer { path, origin, .. }
+        | CoreDecisionTest::String { path, origin, .. }
+        | CoreDecisionTest::Boolean { path, origin, .. }
+        | CoreDecisionTest::Constructor { path, origin, .. }
+        | CoreDecisionTest::ArrayLength { path, origin, .. }
+        | CoreDecisionTest::ListLength { path, origin, .. }) = test
+        else {
+            continue;
+        };
+        if unfixed_prefix(scrutinee_type, path).is_some() {
+            *test = CoreDecisionTest::Invalid {
+                origin: origin.clone(),
+            };
+        }
+    }
+    let mut unfixed = Vec::new();
+    for (index, binding) in branch.bindings.iter_mut().enumerate() {
+        if let Some(length) = unfixed_prefix(scrutinee_type, &binding.path) {
+            binding.path.truncate(length);
+            unfixed.push(index);
+        }
+    }
+    unfixed
 }
 
 // Called only for scope-free expressions after the scrutinee is an immutable
