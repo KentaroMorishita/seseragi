@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.180] - 2026-12-12
+
+### Fixed
+
+- A name whose type nothing fixes, such as `y` after `y <- Nothing`, can now be compared, on TS and native (#1723). `pure (1 > y)` in such a `do` used to stop with the internal error `SES-I0001`, or `SES-RUST-0001` on native; it now gives `Nothing`.
+  - `y` takes its type from the other operand. This covers `<`, `<=`, `>`, `>=`, `==` and `!=`, and a value that holds the name, as in `(y, 1) > ("a", 1)` and `Just y == Just 1`.
+  - A comparison that leaves the type open is `SES-T0201`. This includes `y == y` and `y == Nothing`, which TS used to accept; `Nothing == Nothing` was already an error.
+- `let z = y` for such a `y` now keeps `z` on native. Using it used to stop with `unsupported reference z`.
+
 ## [0.62.179] - 2026-12-12
 
 ### Fixed
