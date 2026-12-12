@@ -2,7 +2,9 @@
 // value, as a let of one name does: `p` in `let (p, _) = (Nothing, 1)` can be
 // used at more than one type. A let of a call that returns a function, such
 // as `let f = keep none`, keeps the open type of its argument the same way,
-// top-level or local. A top-level destructuring let does the same.
+// top-level or local. A top-level destructuring let does the same. So does a
+// record: a field read such as `row.first` takes its type where it is used,
+// and the fields it does not read stay open.
 fn wrap<A> m: Maybe<A> -> Maybe<A> = m
 
 fn keep<A> a: Maybe<A> -> b: Int -> Maybe<A> = a
@@ -70,6 +72,40 @@ fn topLevel -> String = {
   `${show (orZero (topKept 1) + n)} ${orEmpty (topKept 2)} ${orEmpty p}`
 }
 
+let topRow = { first: Nothing, second: 4 }
+
+fn record -> Int = {
+  let row = { first: Nothing, second: 2 }
+  orZero row.first + row.second
+}
+
+fn recordDestructured -> Int = {
+  let { first, second } = { first: Nothing, second: 2 }
+  orZero first + second
+}
+
+fn recordTwice -> String = {
+  let row = { first: Nothing, second: Nothing }
+  `${show (orZero row.first)} ${orEmpty row.first} ${orEmpty row.second}`
+}
+
+fn recordNested -> String = {
+  let row = { inner: { first: wrap Nothing }, label: "nested" }
+  `${show (orZero row.inner.first)} ${(row).label}`
+}
+
+fn recordSpread -> Int = {
+  let row = { first: Nothing, second: 2 }
+  let more = { ...row, third: 3 }
+  orZero more.first + more.third
+}
+
+fn recordRebound -> String = {
+  let row = { first: Nothing, second: 2 }
+  let first = row.first
+  `${show (orZero first + row.second)} ${orEmpty first}`
+}
+
 let (topP, topN) = (Nothing, 3)
 
 let (topQ, _) = (wrap Nothing, Just "set")
@@ -100,4 +136,13 @@ pub effect fn main = do {
   println (topDestructured ())
   let (p, _) = (Nothing, 5)
   println `${show (orZero p)} ${orEmpty p}`
+  println $ show (record ())
+  println $ show (recordDestructured ())
+  println (recordTwice ())
+  println (recordNested ())
+  println $ show (recordSpread ())
+  println (recordRebound ())
+  println `${show (orZero topRow.first + topRow.second)} ${orEmpty topRow.first}`
+  let row = { first: Nothing, second: 6 }
+  println `${show (orZero row.first + row.second)} ${orEmpty row.first}`
 }

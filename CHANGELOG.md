@@ -9,6 +9,15 @@
 - `value >>= \n -> body` now gives the same result as `do { n <- value; body }` when nothing fixes the payload of `value` (#1715). `Nothing >>= \n -> Just (n + 1)` used to fail on TS and native with `SES-T0101` (Lambda parameter type unresolved), and `Left "x" >>= \n -> Right (n + 1)` with a missing `Add` instance; they now print `Nothing` and `Left x`.
   - A bind whose payload is fixed, such as `(a, b) <- Just (1, 2)` or `Just 4 >>= \n -> Just (n + 1)`, is unchanged.
 
+## [0.62.172] - 2026-12-12
+
+### Fixed
+
+- A `let` of a record keeps a type nothing fixes, as `let none = Nothing` does, on TS and native (#1697).
+  - After `let row = { first: Nothing, second: 2 }`, `orZero row.first` with `orZero: Maybe<Int> -> Int` used to fail with `expected Maybe<Int>, received Maybe<A>`. A field read now fixes the record's open types from the type expected where it is used, so `row.first` can also be passed to a `Maybe<String>` parameter. Nested reads (`row.inner.first`), spreads (`{ ...row, third: 3 }`), `let first = row.first` and top-level records work the same way.
+  - `let { first, second } = { first: Nothing, second: 2 }` gives each name the open type of its own field, as a tuple pattern does.
+  - In the TypeScript output, a use of such a value writes the open types that the use does not fix, such as the type of a field it does not read, as `unknown`, so the output passes the strict type check.
+
 ## [0.62.171] - 2026-12-12
 
 ### Fixed
