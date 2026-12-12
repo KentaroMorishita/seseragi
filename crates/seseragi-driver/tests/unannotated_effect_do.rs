@@ -1,0 +1,152 @@
+//! A `do` block without an annotation takes its Effect or Stream from all its
+//! actions (spec 4.13 and 5). These check the errors and the checking time;
+//! `examples/spec/fixtures/rust-backend/unannotated-effect-do` runs the
+//! accepted forms on both targets.
+use seseragi_driver::{analyze_module, CompileInput};
+use std::time::{Duration, Instant};
+
+/// The message key of each error and the source it points at.
+fn errors(source: &str) -> Vec<(String, String)> {
+    analyze_module(CompileInput::new(
+        "effect-do.ssrg",
+        "fixture/effect-do",
+        source,
+    ))
+    .diagnostics
+    .diagnostics
+    .iter()
+    .map(|diagnostic| {
+        (
+            diagnostic.message_key.clone(),
+            source[diagnostic.primary.start..diagnostic.primary.end].to_owned(),
+        )
+    })
+    .collect()
+}
+
+/// Every place where `block` is a `do` block without an expected type.
+fn places(block: &str) -> Vec<String> {
+    vec![
+        format!("let b = {block}"),
+        format!("let b = ({block}, 1)"),
+        format!("let b = \\n: Int -> {block}"),
+        format!("fn b u: Unit -> Int = {{\n  let r = {block}\n  1\n}}"),
+        format!("let b: Maybe<Int> = do {{\n  let r = {block}\n  pure 1\n}}"),
+        format!("effect fn b = do {{\n  let rs = [{block}]\n  println \"c\"\n}}"),
+    ]
+}
+
+#[test]
+fn an_error_in_an_effect_block_is_reported_once() {
+    for (block, key, at) in [
+        (
+            "do { println \"a\"; fail \"x\" }",
+            "call.argument-type-mismatch",
+            "\"x\"",
+        ),
+        (
+            "do { println \"a\"; println (show (f \"x\")) }",
+            "call.argument-type-mismatch",
+            "\"x\"",
+        ),
+        (
+            "do { println \"a\"; let z = f \"x\"; println (show z) }",
+            "call.argument-type-mismatch",
+            "\"x\"",
+        ),
+        (
+            "do { println \"a\"; Just 1 }",
+            "do.monad-constructor-mismatch",
+            "Just 1",
+        ),
+        (
+            "do { u <- Just 1; println (show u) }",
+            "do.monad-constructor-mismatch",
+            "println (show u)",
+        ),
+        (
+            "do { line <- readLine (); println \"a\" }",
+            "do.monad-constructor-mismatch",
+            "println \"a\"",
+        ),
+        (
+            "do { println \"a\"; Just n <- succeed (Just 1); println (show n) }",
+            "do.refutable-bind-pattern",
+            "Just n",
+        ),
+        // Nothing fixes the success type of `fail "x"`.
+        (
+            "do { succeed 1; fail \"x\" }",
+            "call.type-arguments-unresolved",
+            "fail \"x\"",
+        ),
+        ("do { pure 1 }", "do.result-type-not-monadic", "pure 1"),
+    ] {
+        for declaration in places(block) {
+            let source = format!("fn f n: Int -> Int = n\n{declaration}\n");
+            assert_eq!(
+                errors(&source),
+                [(key.to_owned(), at.to_owned())],
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_effect_block_needs_no_annotation() {
+    for block in [
+        "do { println \"a\"; println \"b\" }",
+        "do { let n = 1; println (show n) }",
+        "do { n <- succeed 1; pure (n + 1) }",
+        "do { if 1 > 2 then println \"a\" else pure (); println \"b\" }",
+        "do { n <- succeed 1; if n > 1 then fail \"x\" else pure n }",
+    ] {
+        for declaration in places(block) {
+            let source = format!("{declaration}\n");
+            assert_eq!(errors(&source), [], "{source}");
+        }
+    }
+}
+
+/// The block has the type that its annotation would spell.
+#[test]
+fn an_effect_block_joins_its_services_and_its_failure() {
+    const BLOCK: &str =
+        "do {\n  n <- effects.service (\\env: { seed: Int } -> env.seed)\n  println (show n)\n  pure n\n}";
+    let source = |annotation: &str| {
+        format!(
+            "import * as effects from \"std/effect\"\nlet b = {BLOCK}\nlet c: {annotation} = b\n"
+        )
+    };
+    assert_eq!(
+        errors(&source(
+            "Effect<{ console: Console, seed: Int }, ConsoleError, Int>"
+        )),
+        []
+    );
+    for annotation in [
+        "Effect<{ console: Console }, ConsoleError, Int>",
+        "Effect<{ console: Console, seed: Int }, Never, Int>",
+        "Effect<{ console: Console, seed: Int }, ConsoleError, String>",
+    ] {
+        assert_eq!(errors(&source(annotation)).len(), 1, "{annotation}");
+    }
+}
+
+/// Finding the joined type must not type the statements again at every level.
+#[test]
+fn nested_effect_blocks_do_not_multiply_the_checking_time() {
+    for wrap in [
+        |block: &str| format!("do {{\n  println \"a\"\n  let r = {block}\n  r\n}}"),
+        |block: &str| format!("do {{\n  let r = {block}\n  println \"a\"\n  r\n}}"),
+        |block: &str| format!("do {{\n  println \"a\"\n  let r = [{block}]\n  println \"b\"\n}}"),
+    ] {
+        let block = (0..8).fold("println \"x\"".to_owned(), |block, _| wrap(&block));
+        let source = format!("let b = {block}\n");
+        let start = Instant::now();
+        assert_eq!(errors(&source), []);
+        let elapsed = start.elapsed();
+        assert!(elapsed < Duration::from_secs(20), "{elapsed:?}");
+    }
+}

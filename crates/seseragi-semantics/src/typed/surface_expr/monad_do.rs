@@ -19,7 +19,21 @@ pub(super) fn type_monad_do(
     origin: ByteSpan,
     base_context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    type_monad_do_with(items, result, origin, base_context, None)
+    if base_context.expected().is_some() {
+        return type_monad_do_with(items, result, origin, base_context, None);
+    }
+    if let Some(known) = &base_context.retyped {
+        if known.holds(origin, base_context) {
+            return known.analysis(origin, base_context);
+        }
+    }
+    let mut context = base_context.without_expected();
+    context.retyped.get_or_insert_default();
+    let analysis = type_monad_do_with(items, result, origin, &context, None);
+    if let Some(known) = &base_context.retyped {
+        known.record(origin, base_context, &analysis);
+    }
+    analysis
 }
 
 /// `bound_value` is the analysis of the first bind's value, when the caller
@@ -99,7 +113,7 @@ fn type_monad_do_with(
                 }
                 let monad = monad.as_ref().expect("the do monad was selected");
                 if let Some(issue) =
-                    monad_type_issue(value.span(), &monad.constructor, &actual, &context)
+                    monad_type_issue(value.span(), &monad.constructor, &analysis, &context)
                 {
                     merged.monad_do_issue = merged.monad_do_issue.take().or(Some(issue));
                 }
@@ -134,10 +148,9 @@ fn type_monad_do_with(
                     .constructor;
                 let payload = monad_payload(constructor, &actual, &context);
                 if payload.is_none() {
-                    merged.monad_do_issue = merged
-                        .monad_do_issue
-                        .take()
-                        .or_else(|| monad_type_issue(value.span(), constructor, &actual, &context));
+                    merged.monad_do_issue = merged.monad_do_issue.take().or_else(|| {
+                        monad_type_issue(value.span(), constructor, &analysis, &context)
+                    });
                 }
                 if let Some(type_ref) = payload.map(|payload| unfixed_as_hole(payload, &context)) {
                     let pattern_input = base_context.semantic_value_from_typed_type(&type_ref);
@@ -259,9 +272,12 @@ fn type_monad_do_with(
         evidence,
         ..
     } = monad.expect("the do monad was selected");
-    if let Some(issue) =
-        monad_type_issue(result.span(), &constructor, &result_type, &result_context)
-    {
+    if let Some(issue) = monad_type_issue(
+        result.span(),
+        &constructor,
+        &result_analysis,
+        &result_context,
+    ) {
         merged.monad_do_issue = merged.monad_do_issue.take().or(Some(issue));
     }
     let (type_ref, key) = match expected {
@@ -274,19 +290,23 @@ fn type_monad_do_with(
             }
             None => (expected.type_ref, expected.key),
         },
-        // The final expression may need fewer services than the block.
-        None if widens(&constructor) => {
-            match monad_payload(&constructor, &result_type, &result_context) {
-                Some(payload) => {
-                    let type_ref = apply_constructor(&constructor, payload);
-                    let key = base_context.semantic_value_from_typed_type(&type_ref).key;
-                    let key = with_payload_of(key, &result_analysis.semantic_type);
-                    (type_ref, key)
-                }
-                None => (result_type, result_analysis.semantic_type.clone()),
+        None => match monad_payload(&constructor, &result_type, &result_context) {
+            // The final expression may need fewer services than the block.
+            Some(payload) if widens(&constructor) => {
+                let type_ref = apply_constructor(&constructor, payload);
+                let key = base_context.semantic_value_from_typed_type(&type_ref).key;
+                let key = with_payload_of(key, &result_analysis.semantic_type);
+                (type_ref, key)
             }
-        }
-        None => (result_type, result_analysis.semantic_type.clone()),
+            Some(_) => (result_type, result_analysis.semantic_type.clone()),
+            // An action of another monad, which is an error, does not change
+            // the monad of the block.
+            None => {
+                let type_ref = apply_constructor(&constructor, TypedType::Hole);
+                let key = base_context.semantic_value_from_typed_type(&type_ref).key;
+                (type_ref, key)
+            }
+        },
     };
     let result_value = result_analysis.value.clone();
     merged.merge_issues_from(result_analysis);
@@ -462,15 +482,20 @@ fn can_fail(pattern: &crate::TypedPattern) -> bool {
 fn monad_type_issue(
     origin: ByteSpan,
     constructor: &TypedType,
-    actual: &TypedType,
+    action: &SurfaceExpressionAnalysis,
     context: &PureExpressionContext<'_>,
 ) -> Option<MonadDoIssue> {
-    monad_payload(constructor, actual, context)
+    let actual = inferred_type_from_expr(&action.value);
+    // Its own error already says why the action has no type.
+    if actual == TypedType::Hole && action.has_issues() {
+        return None;
+    }
+    monad_payload(constructor, &actual, context)
         .is_none()
         .then(|| MonadDoIssue::ConstructorMismatch {
             expression: origin,
             expected: apply_constructor(constructor, TypedType::Hole),
-            actual: actual.clone(),
+            actual,
         })
 }
 

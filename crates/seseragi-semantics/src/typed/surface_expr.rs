@@ -32,6 +32,7 @@ mod monad_do;
 pub(super) mod pattern;
 mod record;
 mod recursion;
+mod retyped;
 mod signal;
 mod struct_value;
 mod tuple;
@@ -47,8 +48,8 @@ pub(crate) struct PureExpressionContext<'a> {
     deferred_method_value: bool,
     resolution: &'a TypedResolution<'a>,
     expected: Option<SemanticValueType>,
-    /// Shared by the expressions inside one comparison.
-    retyped: Option<binary::RetypedComparisons>,
+    /// Shared by the expressions inside one comparison or `do` block.
+    retyped: Option<retyped::RetypedExpressions>,
 }
 
 impl<'a> PureExpressionContext<'a> {

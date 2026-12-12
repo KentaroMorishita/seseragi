@@ -1,8 +1,5 @@
-use crate::{SymbolId, TypedExpr, TypedType};
+use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{standard_operator, ByteSpan, StandardOperatorKind, SurfaceExpr};
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use super::{
     named_type, named_type_is, primitive_type_is, type_surface_expression, PureExpressionContext,
@@ -26,9 +23,9 @@ pub(super) fn type_binary(
     if operator == "??" {
         return super::fallback::type_fallback(left, right, span, context);
     }
-    if let Some(comparisons) = &context.retyped {
-        if comparisons.holds(span, context) {
-            return comparisons.analysis(span, context);
+    if let Some(known) = &context.retyped {
+        if known.holds(span, context) {
+            return known.analysis(span, context);
         }
     }
     let operand_context = operand_context(operator, context);
@@ -204,61 +201,11 @@ pub(super) fn type_binary(
     result.range_issue = result.range_issue.or(range_issue);
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
     if retyped {
-        if let Some(comparisons) = &operand_context.retyped {
-            comparisons.record(span, context, &result);
+        if let Some(known) = &operand_context.retyped {
+            known.record(span, context, &result);
         }
     }
     result
-}
-
-/// The comparisons inside an outer comparison whose operands were typed again
-/// for an open operand. Typing an operand of the outer one again reaches them
-/// a second time, with the same names in scope and so with the same result.
-/// Without this, every level of nesting would double the work.
-#[derive(Clone, Default)]
-pub(super) struct RetypedComparisons(Rc<RefCell<Vec<RetypedComparison>>>);
-
-struct RetypedComparison {
-    span: ByteSpan,
-    locals: BTreeMap<SymbolId, SemanticValueType>,
-    analysis: SurfaceExpressionAnalysis,
-}
-
-impl RetypedComparisons {
-    fn position(&self, span: ByteSpan, context: &PureExpressionContext<'_>) -> Option<usize> {
-        self.0
-            .borrow()
-            .iter()
-            .position(|known| known.span == span && known.locals == context.parameters)
-    }
-
-    fn holds(&self, span: ByteSpan, context: &PureExpressionContext<'_>) -> bool {
-        self.position(span, context).is_some()
-    }
-
-    #[inline(never)]
-    fn analysis(
-        &self,
-        span: ByteSpan,
-        context: &PureExpressionContext<'_>,
-    ) -> SurfaceExpressionAnalysis {
-        let index = self.position(span, context).expect("a held comparison");
-        self.0.borrow()[index].analysis.clone()
-    }
-
-    #[inline(never)]
-    fn record(
-        &self,
-        span: ByteSpan,
-        context: &PureExpressionContext<'_>,
-        analysis: &SurfaceExpressionAnalysis,
-    ) {
-        self.0.borrow_mut().push(RetypedComparison {
-            span,
-            locals: context.parameters.clone(),
-            analysis: analysis.clone(),
-        });
-    }
 }
 
 #[inline(never)]
