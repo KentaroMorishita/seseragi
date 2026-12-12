@@ -5307,7 +5307,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 64,
+              "symbol": 67,
               "name": "state",
               "type": {
                 "kind": "external-named",

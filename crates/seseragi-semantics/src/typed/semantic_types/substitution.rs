@@ -621,6 +621,79 @@ fn contains_scheme_parameter(key: &SemanticTypeKey) -> bool {
     }
 }
 
+/// `value` with its last `count` type arguments made the parameters of a type
+/// function, so applying it gives `value` back with new last arguments.
+fn abstract_trailing_arguments(
+    value: &SemanticValueType,
+    count: usize,
+) -> Option<SemanticValueType> {
+    use seseragi_syntax::type_functions::TypeFunctionTerm;
+    let parameter = |index: usize| SemanticValueType::from_type_function_parameter(0, index as u32);
+    let replace_types = |arguments: &[TypedType]| -> Option<Vec<TypedType>> {
+        let prefix = arguments.len().checked_sub(count)?;
+        Some(
+            arguments[..prefix]
+                .iter()
+                .cloned()
+                .chain((0..count).map(|index| parameter(index).type_ref))
+                .collect(),
+        )
+    };
+    let type_ref = match &value.type_ref {
+        TypedType::Named { name, arguments } => TypedType::Named {
+            name: name.clone(),
+            arguments: replace_types(arguments)?,
+        },
+        TypedType::ExternalNamed {
+            name,
+            canonical,
+            arguments,
+        } => TypedType::ExternalNamed {
+            name: name.clone(),
+            canonical: canonical.clone(),
+            arguments: replace_types(arguments)?,
+        },
+        _ => return None,
+    };
+    let mut key = value.key.clone();
+    match &mut key {
+        SemanticTypeKey::Adt { arguments, .. }
+        | SemanticTypeKey::Struct { arguments, .. }
+        | SemanticTypeKey::ExternalNominal { arguments, .. }
+        | SemanticTypeKey::NamedGeneric { arguments, .. } => {
+            let prefix = arguments.len().checked_sub(count)?;
+            arguments.truncate(prefix);
+            arguments.extend((0..count).map(parameter));
+        }
+        SemanticTypeKey::Other => {}
+        _ => return None,
+    }
+    Some(SemanticValueType::from_type_function(
+        vec![0; count],
+        SemanticValueType { type_ref, key },
+    ))
+}
+
+/// The type argument at `index` of `value`, with its checked key when it has one.
+fn applied_argument(value: &SemanticValueType, index: usize) -> SemanticValueType {
+    let keyed = match &value.key {
+        SemanticTypeKey::Adt { arguments, .. }
+        | SemanticTypeKey::Struct { arguments, .. }
+        | SemanticTypeKey::ExternalNominal { arguments, .. }
+        | SemanticTypeKey::NamedGeneric { arguments, .. } => arguments.get(index).cloned(),
+        _ => None,
+    };
+    keyed.unwrap_or_else(|| SemanticValueType {
+        type_ref: match &value.type_ref {
+            TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+                arguments.get(index).cloned().unwrap_or(TypedType::Hole)
+            }
+            _ => TypedType::Hole,
+        },
+        key: SemanticTypeKey::Other,
+    })
+}
+
 fn collect_substitutions(
     template: &SemanticValueType,
     actual: &SemanticValueType,
@@ -665,6 +738,22 @@ fn collect_substitutions(
             let Some(prefix) = types.len().checked_sub(templates.len()) else {
                 return;
             };
+            // An open type in the fixed part, as the failure of an expected
+            // `Effect<{}, _, Int>`, would read as a slot of a partial
+            // constructor. Bind a type function instead, which keeps it open.
+            if types[..prefix]
+                .iter()
+                .any(|argument| matches!(argument, TypedType::Hole))
+            {
+                if let Some(abstracted) = abstract_trailing_arguments(actual, templates.len()) {
+                    collect_substitutions(constructor, &abstracted, substitutions);
+                    for (offset, template) in templates.iter().enumerate() {
+                        let argument = applied_argument(actual, prefix + offset);
+                        collect_substitutions(template, &argument, substitutions);
+                    }
+                    return;
+                }
+            }
             match &mut head {
                 TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
                     *arguments = types[..prefix].to_vec()

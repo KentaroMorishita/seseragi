@@ -666,7 +666,7 @@ const tagEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 export const fileSystemErrorEq: Eq<unknown> = /* @__PURE__ */ structEq({
   operation: tagEq,
   path: pathEq,
-  otherPath: maybeEq(pathEq),
+  otherPath: /* @__PURE__ */ maybeEq(pathEq),
   kind: fileSystemErrorKindEq,
 })
 
@@ -674,15 +674,15 @@ export const fileSystemErrorEq: Eq<unknown> = /* @__PURE__ */ structEq({
 export const fileMetadataEq: Eq<unknown> = /* @__PURE__ */ structEq({
   fileType: tagEq,
   sizeBytes: intEq,
-  modified: maybeEq(instantEq),
-  created: maybeEq(instantEq),
+  modified: /* @__PURE__ */ maybeEq(instantEq),
+  created: /* @__PURE__ */ maybeEq(instantEq),
 })
 
 /** Standard `Eq<DirectoryEntry>` dictionary. */
 export const directoryEntryEq: Eq<unknown> = /* @__PURE__ */ structEq({
   name: stringEq,
   path: pathEq,
-  fileType: maybeEq(tagEq),
+  fileType: /* @__PURE__ */ maybeEq(tagEq),
 })
 
 /** Standard `Eq<FileTextError>` dictionary. */
@@ -716,15 +716,15 @@ export const executableEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
 // The record payloads of ChildProcessError, each with its declared fields.
 const childProcessErrorPayloads: Readonly<Record<string, Eq<unknown>>> =
   /* @__PURE__ */ Object.freeze({
-    ChildSpawnFailed: structEq({
+    ChildSpawnFailed: /* @__PURE__ */ structEq({
       executable: executableEq,
       detail: stringEq,
     }),
-    ChildOutputReadFailed: structEq({
+    ChildOutputReadFailed: /* @__PURE__ */ structEq({
       channel: tagEq,
       detail: stringEq,
     }),
-    ChildOutputLimitExceeded: structEq({
+    ChildOutputLimitExceeded: /* @__PURE__ */ structEq({
       channel: tagEq,
       limitBytes: intEq,
     }),

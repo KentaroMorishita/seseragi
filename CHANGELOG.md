@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.62.176] - 2026-12-12
+
+### Fixed
+
+- A lambda after a `map` call now takes its parameter type from the mapped value (#1714). `reduce 0 (+) (arrays.filter (\x -> x > 2) (map (\x -> x + 1) input))` and the same chain written with `|>` used to fail because the outer lambda was checked before the inner `map` call fixed its element type.
+- `map`, `<$>` and other functor operations over an `Effect` whose failure is still open, such as `map (\_: Unit -> Score 0) (effects.fail "expected")` in a function that returns `Effect<{}, String, Score>`, now keep the failure type from the expected type (#1714). They used to fill it with the success type and report a mismatch.
+- A Stream opened with `mapError` and cancelled while its source was still opening now releases what the source opens late, such as an HTTP response that arrives after the request was cancelled. It used to leave that response undisposed.
+
+### Changed
+
+- Production bundles are smaller. A program that uses streams but no Signals no longer carries the Signal runtime, and a program whose failure is shown with a standard `Show` keeps only that dictionary instead of every one in `std/show`. The `collections` sample's minified bundle shrinks from about 52 KB to about 25 KB.
+
 ## [0.62.175] - 2026-12-12
 
 ### Fixed

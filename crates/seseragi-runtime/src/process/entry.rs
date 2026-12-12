@@ -584,6 +584,7 @@ pub(super) fn entry_source(
                     arguments: arguments.clone(),
                 },
                 entry_module,
+                &mut imports,
                 &mut application_imports,
                 &mut dictionary_index,
             );
@@ -684,10 +685,14 @@ fn required_provider<'a>(
     Ok(selection)
 }
 
+// A dictionary from the runtime is imported statically, so the bundler keeps
+// only that export. One from the application is imported dynamically, so a
+// defect while its module initializes is still reported as a Defect.
 fn display_dictionary_expression(
     dictionary: &DisplayDictionary,
     entry_module: &str,
-    imports: &mut Vec<String>,
+    runtime_imports: &mut Vec<String>,
+    application_imports: &mut Vec<String>,
     next_index: &mut usize,
 ) -> String {
     let index = *next_index;
@@ -698,17 +703,32 @@ fn display_dictionary_expression(
     } else {
         &dictionary.module
     };
-    imports.push(format!(
-        "const {{ {}: {local} }} = await import(\"{module}\");",
-        dictionary.export
-    ));
+    if module.starts_with("@seseragi/runtime/") {
+        runtime_imports.push(format!(
+            "import {{ {} as {local} }} from \"{module}\";",
+            dictionary.export
+        ));
+    } else {
+        application_imports.push(format!(
+            "const {{ {}: {local} }} = await import(\"{module}\");",
+            dictionary.export
+        ));
+    }
     if dictionary.arguments.is_empty() {
         return local;
     }
     let arguments = dictionary
         .arguments
         .iter()
-        .map(|argument| display_dictionary_expression(argument, entry_module, imports, next_index))
+        .map(|argument| {
+            display_dictionary_expression(
+                argument,
+                entry_module,
+                runtime_imports,
+                application_imports,
+                next_index,
+            )
+        })
         .collect::<Vec<_>>()
         .join(", ");
     format!("{local}({arguments})")
@@ -875,6 +895,12 @@ mod tests {
         .unwrap();
 
         assert!(source.contains("const failureShow = failureDisplay0(failureDisplay1);"));
+        // A runtime dictionary is imported statically, so the bundler keeps
+        // only the exports the program names.
+        assert!(source.contains(
+            "import { domRuntimeErrorShow as failureDisplay0 } from \"@seseragi/runtime/show\";"
+        ));
+        assert!(!source.contains("await import(\"@seseragi/runtime/show\")"));
         assert!(source
             .contains("failureRenderShow(failureShow, result.error, { layout: \"compact\" })"));
     }

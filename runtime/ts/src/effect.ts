@@ -734,6 +734,27 @@ export function mapError<Environment, Failure, NextFailure, Success>(
   }
 }
 
+/**
+ * @internal Maps a typed failure of `effect` without racing `effect` against
+ * cancellation. `effect` decides when to stop, so a resource that it
+ * acquires after a cancellation request is still released by `effect`.
+ */
+export function mapErrorWithoutRace<Environment, Failure, NextFailure, Success>(
+  mapper: (error: Failure) => NextFailure,
+  effect: Effect<Environment, Failure, Success>
+): Effect<Environment, NextFailure, Success> {
+  return async (environment, context) => {
+    try {
+      return await effect(environment, context)
+    } catch (error) {
+      if (error instanceof TypedFailureSignal) {
+        throw new TypedFailureSignal(mapper(error.error as Failure))
+      }
+      throw error
+    }
+  }
+}
+
 export function recover<Environment, Failure, NextFailure, Success>(
   handler: (error: Failure) => Effect<Environment, NextFailure, Success>,
   effect: Effect<Environment, Failure, Success>
