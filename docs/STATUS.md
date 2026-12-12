@@ -4,7 +4,7 @@
 言語の使い方は[ドキュメントサイト](https://seseragi-docs.vercel.app/)、言語の決まりは[言語仕様](./spec/README.md)、
 これからの予定は[ROADMAP](./ROADMAP.md)を見てください。
 
-最終更新: 2026-11-18
+最終更新: 2026-12-12
 
 ## ひと目で
 
@@ -46,12 +46,28 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 - 並行処理（M3）: Fiber と Deferred、Effect の race・parallel・並行 traverse、Effect の service と provide、`std/queue`、`std/semaphore`、Stream の作成・変換・終端操作と zip・merge・buffer
 - HTTP（M3）: `std/http` のクライアントと multipart、`std/http/server` のサーバー（listen・serveOnce・close、Stream で返すレスポンス）、`std/sse` の Server-Sent Events（イベントの組み立てと符号化、HTTP のイベントからの読み取り、Stream で返すレスポンス）、`std/websocket` のクライアント（ws の接続、テキストとバイト列の送受信、サブプロトコル、close）、`std/websocket/server` のサーバー（listen・closeServer）
 
-まだ足りないもの:
+### 外部の Rust 実装とデータベース
 
-- https と wss のクライアント（[#1438](https://github.com/KentaroMorishita/seseragi/issues/1438)。M4 の provider のネイティブ実装の上に作ります）
-- 外部との連携（M4）: `foreign` 宣言、provider のネイティブ実装、SQLite と Postgres の adapter
+ネイティブでは、依存パッケージに含まれる Rust 実装（プロバイダー）を選べます。
+[外部プロバイダーの試験例](../crates/seseragi-cli/tests/native_external_provider.rs)で、次の操作を確認できます。
 
-それぞれの Issue は、[ROADMAP](./ROADMAP.md) のマイルストーンから探せます。
+- SQLite と Postgres は、外部実装を通してクエリを実行し、結果の行を読み取り、トランザクションを扱えます。Postgres では接続プールとカーソルも使えます。試験例はメモリ上で動くテスト用の実装を使います。
+- 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
+- 子プロセスの `runCaptured` と `runInherited` は外部実装で使えます。`runStreaming` は組み込み実装で使えますが、外部の `ChildProcesses` を選ぶとビルド時に `SES-RUST-0001` で拒否されます。
+
+外部の `HttpClient#exchange` は未対応です。リクエスト本文や子プロセスの標準入力をストリームとして外部実装に渡す方法は[検討中です（#1106）](https://github.com/KentaroMorishita/seseragi/issues/1106)。
+
+既定のクライアントは `https://` と `wss://` を受け付けません。TLS をどこに実装するか、証明書の検証に既定でどの認証局を信頼するかは[未決です（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)。
+
+### 外部関数とコールバック
+
+ネイティブでは TypeScript や JavaScript のモジュールを読み込みません。
+`foreign` で宣言した関数を使うには、`seseragi.toml` の `[foreign.native]` に橋渡しをする Rust クレートを指定します。
+使うメンバーに橋渡しの設定がなければ、ビルド時にエラーになります。
+
+ホストのオブジェクトはハンドルを通して操作できます。コールバックを呼べるのは、橋渡しをする関数が戻るまでです。
+呼び出し後もホストがコールバックを保持する場合（`until-settled`・`retained`）の扱いは[検討中です（#1695）](https://github.com/KentaroMorishita/seseragi/issues/1695)。
+詳しくは[仕様 7.16](./spec/07-typescript-interop.md#716-native-ターゲットの-foreign)と[外部関数の試験例](../crates/seseragi-cli/tests/native_foreign_bridge.rs)を参照してください。
 
 ### 公式サンプルの状況
 

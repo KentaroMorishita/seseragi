@@ -2,7 +2,7 @@
 
 このページは、Seseragi のこれからの予定を、コンパイラーの開発に参加する人向けにまとめたものです。いまの状況は [STATUS](./STATUS.md) を見てください。
 
-残っている作業の一覧は、ここには書きません。GitHub のマイルストーンと tracking の Issue が、いつも最新の一覧です。
+残っている作業は、GitHub の各マイルストーンと関連する Issue で確認できます。
 
 ## いまの目標
 
@@ -17,18 +17,19 @@ TypeScript ターゲットで使える言語機能と標準ライブラリを、
 
 | マイルストーン | ゴール | 状況 |
 | --- | --- | --- |
-| [M1 言語機能と公式サンプル](https://github.com/KentaroMorishita/seseragi/milestone/1) | Web UI 以外の公式サンプルがすべてネイティブで動き、`seseragi run --target native` が使える | 個別の Issue は完了。tracking の Issue（#811、#817）が残っています |
-| [M2 CLI ツールが書ける](https://github.com/KentaroMorishita/seseragi/milestone/2) | ファイル・プロセス・テキスト・正規表現・日時・テストなどがネイティブで使える | 完了 |
-| [M3 サーバーと並行処理](https://github.com/KentaroMorishita/seseragi/milestone/3) | HTTP・WebSocket・Effect の並行処理・Stream がネイティブで使える | 個別の Issue は完了。https と wss のクライアント（#1438）は、M4 の provider のネイティブ実装の上に作ります |
-| [M4 WASM と外部連携](https://github.com/KentaroMorishita/seseragi/milestone/4) | program WASM の対応を広げ、`foreign`・Provider・データベースの adapter を使えるようにする | M3 のあとに進めます |
+| [M1 言語機能と公式サンプル](https://github.com/KentaroMorishita/seseragi/milestone/1) | Web UI 以外の公式サンプルがすべてネイティブで動き、`seseragi run --target native` が使える | 完了 |
+| [M2 CLI ツールが書ける](https://github.com/KentaroMorishita/seseragi/milestone/2) | ファイル・プロセス・テキスト・正規表現・日時・テストなどがネイティブで使える | 全 Issue 完了 |
+| [M3 サーバーと並行処理](https://github.com/KentaroMorishita/seseragi/milestone/3) | HTTP・WebSocket・Effect の並行処理・Stream がネイティブで使える | 全 Issue 完了。既定のクライアントの TLS 対応は別途検討中 |
+| [M4 WASM と外部連携](https://github.com/KentaroMorishita/seseragi/milestone/4) | Seseragi プログラムを WASM で動かせる範囲を広げ、ネイティブで外部関数やデータベースを使えるようにする | 進行中。Rust を介した `foreign` の呼び出しと、SQLite・Postgres の外部実装との接続に対応 |
 
-M3 の分野（Effect の service と provide、HTTP のクライアントとサーバー、multipart、Server-Sent Events、WebSocket）の Issue は、すべて完了しました。次に着手できる Issue は、M4 のマイルストーンの一覧から選びます。M4 には、次の分野の Issue があります。
+## 現在の作業
 
-- provider のネイティブ実装
-- `foreign` 宣言、ホストに渡す callback とハンドル
-- SQLite と Postgres の adapter
+[開発状況](./STATUS.md)に、ネイティブで使える機能と試験例をまとめています。
+M4 で残る課題は、[外部の Rust 実装に入力ストリームを渡す方法（#1106）](https://github.com/KentaroMorishita/seseragi/issues/1106)と、[呼び出し後もホストが保持するコールバックの寿命管理（#1695）](https://github.com/KentaroMorishita/seseragi/issues/1695)です。
 
-分野ごとの tracking の Issue:
+[HTTPS・WSS クライアントの対応（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)では、TLS の実装方法と証明書の検証方針を検討しています。
+
+### 完了した分野別の取りまとめ
 
 | Issue | 分野 |
 | --- | --- |
