@@ -8604,7 +8604,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 112,
+              "symbol": 115,
               "name": "layout",
               "type": {
                 "kind": "external-named",
@@ -8801,7 +8801,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 113,
+              "symbol": 116,
               "name": "first",
               "type": {
                 "kind": "external-named",
@@ -8922,7 +8922,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 114,
+              "symbol": 117,
               "name": "second",
               "type": {
                 "kind": "external-named",
@@ -9043,7 +9043,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 115,
+              "symbol": 118,
               "name": "replacement",
               "type": {
                 "kind": "external-named",
@@ -9164,7 +9164,7 @@
             "kind": "pure-let",
             "pattern": {
               "kind": "binding",
-              "symbol": 117,
+              "symbol": 120,
               "name": "panel",
               "type": {
                 "kind": "external-named",
@@ -9476,7 +9476,7 @@
             "kind": "pure-let",
             "pattern": {
               "kind": "binding",
-              "symbol": 119,
+              "symbol": 122,
               "name": "layoutView",
               "type": {
                 "kind": "external-named",
@@ -9676,7 +9676,7 @@
             "kind": "pure-let",
             "pattern": {
               "kind": "binding",
-              "symbol": 126,
+              "symbol": 129,
               "name": "content",
               "type": {
                 "kind": "external-named",
@@ -10848,7 +10848,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 130,
+              "symbol": 133,
               "name": "target",
               "type": {
                 "kind": "external-named",

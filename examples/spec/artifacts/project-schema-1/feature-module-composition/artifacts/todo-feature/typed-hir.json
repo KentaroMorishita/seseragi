@@ -564,7 +564,7 @@
               "symbol": "fixture/feature-module-composition::todo/feature::DraftChanged",
               "argument": {
                 "kind": "binding",
-                "symbol": 54,
+                "symbol": 57,
                 "name": "value",
                 "type": {
                   "kind": "named",
@@ -3934,7 +3934,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 75,
+              "symbol": 78,
               "name": "state",
               "type": {
                 "kind": "external-named",
