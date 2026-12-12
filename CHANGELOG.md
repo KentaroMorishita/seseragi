@@ -12,6 +12,15 @@
 
 - Production bundles are smaller. A program that uses streams but no Signals no longer carries the Signal runtime, and a program whose failure is shown with a standard `Show` keeps only that dictionary instead of every one in `std/show`. The `collections` sample's minified bundle shrinks from about 52 KB to about 25 KB.
 
+## [0.62.174] - 2026-12-12
+
+### Fixed
+
+- A bind in a monad `do` from a value whose payload nothing fixes now keeps every name a tuple or record pattern binds, on TS and native (#1715). `(a, b) <- Nothing` followed by `pure (a + b)` used to stop on native with `Rust backend: unsupported reference a`, and `(a, b) <- Left "x"` followed by `Right (a + b)` with `unproven concurrent argument/result kinds`; they now print `Nothing` and `Left x`, as on TS. Nested patterns such as `{ x, y: (p, _) } <- Nothing` work the same way.
+  - The TS output now binds these names too. It used to name values that nothing bound, which worked only because such a value short-circuits the `do`.
+- `value >>= \n -> body` now gives the same result as `do { n <- value; body }` when nothing fixes the payload of `value` (#1715). `Nothing >>= \n -> Just (n + 1)` used to fail on TS and native with `SES-T0101` (Lambda parameter type unresolved), and `Left "x" >>= \n -> Right (n + 1)` with a missing `Add` instance; they now print `Nothing` and `Left x`.
+  - A bind whose payload is fixed, such as `(a, b) <- Just (1, 2)` or `Just 4 >>= \n -> Just (n + 1)`, is unchanged.
+
 ## [0.62.173] - 2026-12-12
 
 ### Fixed
