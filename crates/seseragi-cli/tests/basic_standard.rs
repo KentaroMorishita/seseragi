@@ -419,6 +419,16 @@ fn local_lets_with_unfixed_types_match_strict_ts_and_native() {
 }
 
 #[test]
+fn uses_of_lets_with_unfixed_types_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/let-unfixed-uses.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/let-unfixed-uses.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn destructured_lets_with_unfixed_types_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/let-destructured-unfixed-values.ssrg"),

@@ -1,0 +1,87 @@
+// A let value whose type stays open, such as `w` in `let w = Nothing`, takes
+// its type where it is used, as `Nothing` written there would: as a match
+// scrutinee (from what the arms do with its parts), as an operand of `==`
+// (from the other side), and as the argument a lambda's parameter type comes
+// from (from the result the call must have). The same value can be used at
+// more than one type.
+let top = Nothing
+
+fn orZero m: Maybe<Int> -> Int = match m {
+  Just n -> n
+  Nothing -> 0
+}
+
+fn matchAnnotated -> Int = {
+  let w = Nothing
+  let n: Int = match w {
+    Nothing -> 0
+    Just v -> v
+  }
+  n
+}
+
+fn matchResult -> Int = {
+  let w = Nothing
+  match w {
+    Just v -> v
+    Nothing -> 0
+  }
+}
+
+fn matchTwice -> String = {
+  let w = Nothing
+  let n: Int = match w {
+    Just v -> v
+    Nothing -> 1
+  }
+  let text: String = match w {
+    Just v -> v
+    Nothing -> "none"
+  }
+  `${show n} ${text}`
+}
+
+fn matchTopLevel -> Int = match top {
+  Nothing -> 2
+  Just v -> v
+}
+
+fn matchDestructured -> Int = {
+  let (w, _) = (Nothing, 1)
+  match w {
+    Nothing -> 3
+    Just v -> v
+  }
+}
+
+fn equalLeft -> Bool = {
+  let w = Nothing
+  w == Just 1
+}
+
+fn equalRight -> Bool = {
+  let w = Nothing
+  Just "a" == w
+}
+
+fn equalDirect -> Bool = Nothing == Just 1
+
+fn mapped -> Int = {
+  let w = Nothing
+  orZero (map (\v -> v) w)
+}
+
+fn mappedDirect -> Int = orZero (map (\v -> v) Nothing)
+
+pub effect fn main = do {
+  println $ show (matchAnnotated ())
+  println $ show (matchResult ())
+  println (matchTwice ())
+  println $ show (matchTopLevel ())
+  println $ show (matchDestructured ())
+  println $ show (equalLeft ())
+  println $ show (equalRight ())
+  println $ show (equalDirect ())
+  println $ show (mapped ())
+  println $ show (mappedDirect ())
+}

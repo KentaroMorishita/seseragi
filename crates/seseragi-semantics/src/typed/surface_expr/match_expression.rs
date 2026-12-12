@@ -33,7 +33,12 @@ pub(crate) fn type_match_with(
     context: &PureExpressionContext<'_>,
     mut type_body: impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
 ) -> SurfaceExpressionAnalysis {
-    let scrutinee_context = context.without_expected();
+    // `match w { Just v -> v; Nothing -> 0 }` after `let w = Nothing`: the
+    // arms fix the open parameter of `w`, as an argument position would.
+    let solved = super::let_inference::names_open_value(scrutinee, context)
+        .then(|| super::let_inference::infer_match_scrutinee(scrutinee, arms, context))
+        .flatten();
+    let scrutinee_context = context.with_expected(solved);
     let scrutinee = type_surface_expression(scrutinee, &scrutinee_context);
     let expected = SemanticValueType {
         type_ref: inferred_type_from_expr(&scrutinee.value),
