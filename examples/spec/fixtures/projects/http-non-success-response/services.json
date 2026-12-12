@@ -4,17 +4,20 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://example.test/missing",
+        "url": "http://example.test/missing",
         "headers": [],
         "bodyHex": ""
       },
-      "response": {
-        "version": "Http1_1",
-        "status": 404,
-        "headers": [["content-type", "text/plain; charset=utf-8"]],
-        "bodyHex": "6d697373696e67",
-        "trailers": []
-      }
+      "events": [
+        {
+          "kind": "ResponseStarted",
+          "version": "Http1_1",
+          "status": 404,
+          "headers": [["content-type", "text/plain; charset=utf-8"]]
+        },
+        { "kind": "ResponseBodyChunk", "bytesHex": "6d697373696e67" },
+        { "kind": "ResponseTrailers", "headers": [] }
+      ]
     }
   ]
 }

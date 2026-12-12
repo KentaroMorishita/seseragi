@@ -552,6 +552,7 @@ dependencies = [
  "ctrlc",
  "pulldown-cmark",
  "semver",
+ "serde",
  "serde_json",
  "seseragi-backend-rust",
  "seseragi-driver",

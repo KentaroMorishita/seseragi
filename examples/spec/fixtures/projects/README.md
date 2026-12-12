@@ -37,6 +37,11 @@
 - `services`: deterministic test adapterへ渡すschema 1のJSON scenario。service operationを配列順に照合し、
   requestが一致しなければfixture failure、余ったresponseがあれば未消費fixture failureにする。network、real clock、
   machine filesystemへfallbackしない。
+  - `http`: HTTPのやり取りの配列。`request`は`method`、`url`、`headers`、`bodyHex`、`events`は`ResponseStarted`、
+    `ResponseBodyChunk`、`ResponseTrailers`を届く順に書き、最後は必ず`ResponseTrailers`にする。`headers`には、
+    clientが自動で付けるheader（`host`など）を書かない。`crates/seseragi-cli/tests/http_fixtures.rs`が、
+    process内のserverからこの順に応答する。`url`は`http:`だけ、`version`は`Http1_1`だけを使える。`exchange`を使う
+    caseは、`url`のhostを`127.0.0.1`にする。
 - `diagnostics`: diagnostic phaseで必須。single-file fixtureのdiagnostic objectへ、project rootからの
   `/` 区切りrelative `file` を加える。code、severity、UTF-8 byte range、anchor textをcheckerが検証する。
 - `command`: 実行surface。diagnostic phaseでは省略時`compile`、converterなら`convert`、tool protocolなら

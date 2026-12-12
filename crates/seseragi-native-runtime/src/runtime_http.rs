@@ -444,12 +444,12 @@ pub fn native_http_operation(name: &str, arguments: Vec<V>) -> V {
             V::Int(NATIVE_HTTP_DEFAULT_BODY_LIMIT),
         ),
         "std/http::responseStatus" => {
-            native_http_inner(&a[0], "std/http::Response").field("status")
+            a[0].field("head").field("status")
         }
         "std/http::responseHeaders" => {
-            native_http_inner(&a[0], "std/http::Response").field("headers")
+            a[0].field("head").field("headers")
         }
-        "std/http::responseBody" => native_http_inner(&a[0], "std/http::Response").field("body"),
+        "std/http::responseBody" => a[0].field("body"),
         "std/http::emptyBody" => {
             native_http_body(native_stream_operation("std/stream::empty", vec![]), 0)
         }

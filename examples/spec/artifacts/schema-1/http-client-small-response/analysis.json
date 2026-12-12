@@ -860,19 +860,6 @@
     },
     {
       "id": 49,
-      "identity": "std/http::Response",
-      "name": "Response",
-      "module": "std/http",
-      "namespace": "type",
-      "kind": "type",
-      "definition": {
-        "start": 0,
-        "end": 0
-      },
-      "description": "Small HTTP response with an immutable Bytes body."
-    },
-    {
-      "id": 50,
       "identity": "std/http::Body::T0",
       "name": "T0",
       "module": "std/http",
@@ -884,7 +871,7 @@
       }
     },
     {
-      "id": 51,
+      "id": 50,
       "identity": "std/http::Body::T1",
       "name": "T1",
       "module": "std/http",
@@ -896,7 +883,7 @@
       }
     },
     {
-      "id": 52,
+      "id": 51,
       "identity": "std/http::Body",
       "name": "Body",
       "module": "std/http",
@@ -908,7 +895,7 @@
       }
     },
     {
-      "id": 53,
+      "id": 52,
       "identity": "std/http::HttpBodyLimit",
       "name": "HttpBodyLimit",
       "module": "std/http",
@@ -921,7 +908,7 @@
       "description": "Positive response body byte limit."
     },
     {
-      "id": 54,
+      "id": 53,
       "identity": "std/http::HttpVersion",
       "name": "HttpVersion",
       "module": "std/http",
@@ -933,7 +920,7 @@
       }
     },
     {
-      "id": 55,
+      "id": 54,
       "identity": "std/http::HttpVersionUnknown",
       "name": "HttpVersionUnknown",
       "module": "std/http",
@@ -945,7 +932,7 @@
       }
     },
     {
-      "id": 56,
+      "id": 55,
       "identity": "std/http::Http1_0",
       "name": "Http1_0",
       "module": "std/http",
@@ -957,7 +944,7 @@
       }
     },
     {
-      "id": 57,
+      "id": 56,
       "identity": "std/http::Http1_1",
       "name": "Http1_1",
       "module": "std/http",
@@ -969,7 +956,7 @@
       }
     },
     {
-      "id": 58,
+      "id": 57,
       "identity": "std/http::Http2",
       "name": "Http2",
       "module": "std/http",
@@ -981,7 +968,7 @@
       }
     },
     {
-      "id": 59,
+      "id": 58,
       "identity": "std/http::Http3",
       "name": "Http3",
       "module": "std/http",
@@ -993,7 +980,7 @@
       }
     },
     {
-      "id": 60,
+      "id": 59,
       "identity": "std/http::ResponseHead",
       "name": "ResponseHead",
       "module": "std/http",
@@ -1003,6 +990,19 @@
         "start": 0,
         "end": 0
       }
+    },
+    {
+      "id": 60,
+      "identity": "std/http::Response",
+      "name": "Response",
+      "module": "std/http",
+      "namespace": "type",
+      "kind": "type",
+      "definition": {
+        "start": 0,
+        "end": 0
+      },
+      "description": "Small HTTP response with an immutable Bytes body."
     },
     {
       "id": 61,
@@ -4187,6 +4187,10 @@
       "owner": "std/effect::EffectExit"
     },
     {
+      "binding": 54,
+      "owner": "std/http::HttpVersion"
+    },
+    {
       "binding": 55,
       "owner": "std/http::HttpVersion"
     },
@@ -4200,10 +4204,6 @@
     },
     {
       "binding": 58,
-      "owner": "std/http::HttpVersion"
-    },
-    {
-      "binding": 59,
       "owner": "std/http::HttpVersion"
     },
     {
@@ -14774,7 +14774,7 @@
       "name": "Response",
       "module": "std/http",
       "category": "Prelude",
-      "kind": "opaque-type",
+      "kind": "struct",
       "signature": "Response",
       "description": "Small HTTP response with an immutable Bytes body.",
       "typeParameters": [],
