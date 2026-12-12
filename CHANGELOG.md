@@ -9,6 +9,12 @@
   - A `_` written directly in an instance head, as in `instance Add<Box, Box, _>`, is now `SES-T0606` (`` `_` cannot stand for a value type ``), as anywhere else a value type belongs. `SES-T0101` about the instance head and about the method signature no longer follows it.
   - A use whose operand types have no instance at all, such as `1 + "x"`, still reports `SES-T0201`.
 
+## [0.62.186] - 2026-12-13
+
+### Fixed
+
+- A type written after `:` in an expression, as in `(Nothing: Maybe<Int>)`, gets a single error again, with the help to write the type on a `let`. Since 0.62.181 it also said that `Maybe` is not defined (`SES-N0001`).
+
 ## [0.62.185] - 2026-12-13
 
 ### Fixed
