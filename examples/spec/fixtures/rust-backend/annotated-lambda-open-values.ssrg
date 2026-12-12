@@ -1,0 +1,67 @@
+// A lambda's parameter annotation fixes the type that an earlier value leaves
+// open, such as the second type argument of `Left "x"`.
+struct Box<A> { value: Maybe<A>, }
+
+instance Functor<Box> {
+  fn map<A, B> f: (A -> B) -> box: Box<A> -> Box<B> = Box { value: map f box.value }
+}
+
+type Tree<A> = | Leaf | Node (Tree<A>, A, Tree<A>)
+
+fn chained -> Either<String, Int> = Left "x" >>= \n: Int -> Right (n + 1)
+
+// `A` here is the caller's type, not the one `Left "x"` leaves open.
+fn declared<A> x: A -> Either<String, A> = Left "x" >>= \n: Int -> Right x
+
+// `flatMap` declares a `B` of its own; this one is the caller's.
+fn renamed<B> x: B -> Either<String, B> = Left "x" >>= \n: B -> Right n
+
+fn nested -> Either<String, Int> =
+  Left "x"
+  >>= \n: Int -> Left "y"
+  >>= \m: Int -> Right (n + m)
+
+fn chosen first: Bool -> Either<String, Int> =
+  (if first then
+    Left "x"
+  else
+    Left "y")
+  >>= \n: Int -> Right n
+
+fn matched first: Bool -> Either<String, Int> = (match first {
+    True -> Left "x"
+    False -> Left "y"
+}) >>= \n: Int -> Right n
+
+fn both<A, B, C> f: (A -> B -> C) -> left: Either<String, A> -> right: Either<String, B>
+  -> Either<String, C> =
+  left
+  >>= \a -> right
+  >>= \b -> Right (f a b)
+
+fn run<A, B> box: Box<A> -> f: (A -> B) -> Maybe<B> = map f box.value
+
+fn size<A, B> f: (A -> B) -> tree: Tree<A> -> Int = match tree {
+  Leaf -> 0
+  Node (left, _, right) -> size f left + 1 + size f right
+}
+
+pub effect fn main = do {
+  println $ show (chained ())
+  println $ show (declared 1)
+  println $ show (renamed 1)
+  println $ show (nested ())
+  println $ show (chosen False)
+  println $ show (matched True)
+  println $ show (flatMap (\n: Int -> Right (n + 1)) (Left "x"))
+  println $ show (map (\n: Int -> n + 1) (Left "x"))
+  println $ show ((\n: Int -> n + 1) <$> Left "x")
+  println $ show (both (\n: Int -> \s: String -> n) (Left "p") (Left "q"))
+  println $ show (run (Box { value: Nothing }) (\n: Int -> n + 1))
+  println $ show (map (\n: Int -> n + 1) (Box { value: Nothing })).value
+  println $ show (size (\n: Int -> n + 1) Leaf)
+  println $ show (map (\n: Int -> n + 1) [])
+  println $ show ([] >>= \n: Int -> [n + 1])
+  println $ show (`[] >>= \n: Int -> `[n + 1])
+  println $ show (Right 1 >>= \n: Int -> if n > 1 then Left "big" else Right n)
+}
