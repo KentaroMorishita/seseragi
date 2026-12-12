@@ -12,6 +12,12 @@
 
 - Production bundles are smaller. A program that uses streams but no Signals no longer carries the Signal runtime, and a program whose failure is shown with a standard `Show` keeps only that dictionary instead of every one in `std/show`. The `collections` sample's minified bundle shrinks from about 52 KB to about 25 KB.
 
+## [0.62.175] - 2026-12-12
+
+### Fixed
+
+- A `let` binding of a constructor value such as `Left "x"` now keeps the missing side of `Either` open for each use (#1712). The payload still fixes the left side to `String`. This also works when destructuring a tuple or reading a record field.
+
 ## [0.62.174] - 2026-12-12
 
 ### Fixed
