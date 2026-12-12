@@ -1,0 +1,38 @@
+// A top-level let that destructures a record gives each name the open type of
+// its own field, as a top-level let that destructures a tuple does: `first` in
+// `let { first, second } = { first: Nothing, second: 2 }` can be used at more
+// than one type. Nested patterns, fields the pattern leaves out, and a field
+// that holds a function keep their open types the same way.
+fn wrap<A> m: Maybe<A> -> Maybe<A> = m
+
+fn keep<A> a: Maybe<A> -> b: Int -> Maybe<A> = a
+
+fn orZero m: Maybe<Int> -> Int = match m {
+  Just n -> n
+  Nothing -> 0
+}
+
+fn orEmpty m: Maybe<String> -> String = match m {
+  Just text -> text
+  Nothing -> "empty"
+}
+
+let { first, second } = { first: Nothing, second: 2 }
+
+let {
+  inner:
+    { deep },
+  called
+} = {
+  inner: { deep: Nothing, unread: 1 },
+  called: wrap Nothing
+}
+
+let { kept } = { kept: keep Nothing, unread: Just "set" }
+
+pub effect fn main = do {
+  println `${show (orZero first + second)} ${orEmpty first}`
+  println `${show (orZero deep)} ${orEmpty deep}`
+  println `${show (orZero called)} ${orEmpty called}`
+  println `${show (orZero (kept 1))} ${orEmpty (kept 2)}`
+}
