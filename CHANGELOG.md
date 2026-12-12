@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.186] - 2026-12-13
+
+### Fixed
+
+- A type written after `:` in an expression, as in `(Nothing: Maybe<Int>)`, gets a single error again, with the help to write the type on a `let`. Since 0.62.181 it also said that `Maybe` is not defined (`SES-N0001`).
+
 ## [0.62.185] - 2026-12-13
 
 ### Fixed
