@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.204] - 2026-12-14
+
+### Fixed
+
+- The actions of an `effect fn` now take their types from its contract (#1758). `flatMap (\n -> succeed (n + 1)) (seven ())` inside `effect fn next -> Int fails String` used to be a type error, because the callback was typed as an action that cannot fail. The same expression in a `fn` that returns an `Effect` already compiled.
+  - The same holds for `>>=`, for the actions before the last one in a `do` block, for the branches of `if` and `match`, and for an `effect fn` inside another body.
+  - The contract also fixes a type that the value leaves open, as in `succeed Nothing`, `fail Nothing` or `fromEither (Left "left")`.
+- `println "a" >>= f` in an `effect fn` no longer produces TypeScript that fails a strict type check. The program ran correctly before.
+
 ## [0.62.203] - 2026-12-13
 
 ### Fixed

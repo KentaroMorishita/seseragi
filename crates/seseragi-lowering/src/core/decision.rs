@@ -384,37 +384,10 @@ pub(super) fn typed_pattern_origin(pattern: &TypedPattern) -> ByteSpan {
     }
 }
 
+/// The type of the value that an expression gives. An action gives an `Effect`,
+/// not the value the action succeeds with.
 pub(super) fn typed_expr_type(expression: &TypedExpr) -> TypedType {
-    match expression {
-        TypedExpr::Unit { type_ref, .. }
-        | TypedExpr::Integer { type_ref, .. }
-        | TypedExpr::Float { type_ref, .. }
-        | TypedExpr::String { type_ref, .. }
-        | TypedExpr::Char { type_ref, .. }
-        | TypedExpr::Template { type_ref, .. }
-        | TypedExpr::Boolean { type_ref, .. }
-        | TypedExpr::Variable { type_ref, .. }
-        | TypedExpr::Call { type_ref, .. }
-        | TypedExpr::Lambda { type_ref, .. }
-        | TypedExpr::Tuple { type_ref, .. }
-        | TypedExpr::FieldAccess { type_ref, .. }
-        | TypedExpr::OptionalFieldAccess { type_ref, .. }
-        | TypedExpr::Record { type_ref, .. }
-        | TypedExpr::Array { type_ref, .. }
-        | TypedExpr::List { type_ref, .. }
-        | TypedExpr::ArrayComprehension { type_ref, .. }
-        | TypedExpr::ListComprehension { type_ref, .. }
-        | TypedExpr::Binary { type_ref, .. }
-        | TypedExpr::Unary { type_ref, .. }
-        | TypedExpr::If { type_ref, .. }
-        | TypedExpr::Match { type_ref, .. }
-        | TypedExpr::Block { type_ref, .. }
-        | TypedExpr::MonadDo { type_ref, .. } => type_ref.clone(),
-        TypedExpr::DoBlock { result, .. } => typed_expr_type(result),
-        TypedExpr::EffectCall { effect, .. } | TypedExpr::EffectInvoke { effect, .. } => {
-            effect.success.clone()
-        }
-    }
+    seseragi_semantics::expression_value_type(expression)
 }
 
 #[cfg(test)]

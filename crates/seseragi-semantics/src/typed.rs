@@ -64,6 +64,12 @@ pub(crate) use type_ref::{
     typed_type_contains_hole, typed_type_from_type_ref,
 };
 
+/// The type of the value that a typed expression gives. An action, such as
+/// `println "a"` or a `do` block of `Effect`, gives an `Effect`.
+pub fn expression_value_type(expression: &TypedExpr) -> TypedType {
+    application_argument_type_from_expr(expression)
+}
+
 pub fn type_module_interface(interface: ModuleInterface) -> TypedModule {
     let declarations = interface
         .exports

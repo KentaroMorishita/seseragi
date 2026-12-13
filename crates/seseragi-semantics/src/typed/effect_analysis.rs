@@ -115,6 +115,10 @@ pub(crate) fn analyze_effect_function(
 ) -> Vec<EffectFunctionIssue> {
     let SurfaceDecl::EffectFn {
         parameters,
+        inferred_contract,
+        return_type,
+        requirements,
+        failure,
         constraints,
         body,
         ..
@@ -127,8 +131,20 @@ pub(crate) fn analyze_effect_function(
     };
     let typed_parameters = typed_parameters_from_surface(parameters, resolution);
     let scoped_evidence = crate::typed::scoped_call_evidence(constraints, resolution);
-    let body_analysis =
-        analyze_effect_body(surface_body, &typed_parameters, resolution, scoped_evidence);
+    let declared = super::effect::declared_effect_value(
+        return_type,
+        requirements,
+        failure.as_ref(),
+        *inferred_contract,
+        resolution,
+    );
+    let body_analysis = analyze_effect_body(
+        surface_body,
+        &typed_parameters,
+        resolution,
+        scoped_evidence,
+        declared,
+    );
     validate_effect_function(declaration, tokens, resolution, body_analysis)
 }
 

@@ -10,7 +10,7 @@ pub(super) fn type_imported_effect_application(
     expression: &seseragi_syntax::SurfaceExpr,
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> Option<SurfaceExpressionAnalysis> {
     let (callee, argument_nodes) = flatten_application(expression);
     let callee_span = callee.span();
