@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.197] - 2026-12-13
+
+### Fixed
+
+- A `let` inside a function that holds `flatMap`, `apply` or a generic lambda can now take `Effect` arguments with different services or failures on native (#1750). `let bind = flatMap` followed by `bind (\n -> succeed (n + 1)) (seven ())`, where `seven` fails with `String`, used to stop with `SES-RUST-0001` (`local callable type parameter mismatch`), although TS ran it. `Stream` arguments work the same way.
+  - Only the services and a failure of `Never` widen (spec 5.5, 5.6). Two different failures, such as `String` and `Int`, are still an error.
+
 ## [0.62.192] - 2026-12-13
 
 ### Fixed
