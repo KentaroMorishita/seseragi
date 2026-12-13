@@ -881,7 +881,12 @@ fn reports_unlinked_imports_in_source_order() {
     assert_eq!(diagnostics.diagnostics.len(), 2);
     assert_eq!(diagnostics.diagnostics[0].id, "d1");
     assert_eq!(diagnostics.diagnostics[0].code, "SES-N0104");
-    assert_eq!(diagnostics.diagnostics[0].primary.start, 0);
+    // An unresolved module is reported at its quoted specifier.
+    let primary = &diagnostics.diagnostics[0].primary;
+    assert_eq!(
+        (primary.start, primary.end),
+        (25, 25 + "\"./support\"".len())
+    );
     assert_eq!(diagnostics.diagnostics[1].id, "d2");
     assert_eq!(diagnostics.diagnostics[1].code, "SES-N0104");
     assert!(diagnostics.diagnostics[0].primary.start < diagnostics.diagnostics[1].primary.start);

@@ -13,9 +13,9 @@ use seseragi_driver::{
 };
 use seseragi_lowering::{GeneratedBundle, TypeScriptLoweringError};
 use seseragi_project::{
-    load_virtual_package_with_generated, logical_module_id, logical_package_scope, LinkError,
-    LinkTargetError, LoadedVirtualPackage, ModuleGraph, ModuleGraphError, ModuleIdentity,
-    ModulePath, VirtualGeneratedFile, VirtualPackageLoadError, VirtualSourceFile,
+    load_virtual_package_with_generated, logical_module_id, logical_package_scope, LinkTargetError,
+    LoadedVirtualPackage, ModuleGraph, ModuleGraphError, ModuleIdentity, ModulePath,
+    VirtualGeneratedFile, VirtualPackageLoadError, VirtualSourceFile,
 };
 use seseragi_runtime::{project_main_contract, MainContract};
 use seseragi_syntax::{parse_diagnostics, ByteSpan, DiagnosticArtifact, DiagnosticSeverity};
@@ -1175,13 +1175,6 @@ fn driver_failure(error: ProjectCompileError, paths: &BTreeMap<String, String>) 
             ))
         }
         ProjectCompileError::Graph(error) => graph_failure(error, paths),
-        ProjectCompileError::Link { module, errors } => ProjectFailure {
-            diagnostics: Vec::new(),
-            problems: errors
-                .into_iter()
-                .map(|error| link_problem(error, path_for_module(paths, &module)))
-                .collect(),
-        },
         ProjectCompileError::DuplicateInput { module } => {
             ProjectFailure::problem(ProjectProblem::file(
                 "SES-K0001",
@@ -1401,39 +1394,6 @@ fn typescript_plan_problem(error: TypeScriptLoweringError, path: String) -> Proj
         }
     };
     ProjectProblem::file("SES-K0001", message, path, None)
-}
-
-fn link_problem(error: LinkError, path: String) -> ProjectProblem {
-    let (code, message) = match &error {
-        LinkError::UnresolvedSpecifier { specifier, .. } => (
-            "SES-N0104",
-            format!("module specifier `{specifier}` could not be resolved"),
-        ),
-        LinkError::UnavailableStandardModule { specifier, .. } => (
-            "SES-N0104",
-            format!("standard module `{specifier}` is specified but not implemented"),
-        ),
-        LinkError::MissingExport { module, name, .. } => (
-            "SES-N0104",
-            format!("module `{module}` does not export `{name}`"),
-        ),
-        LinkError::PrivateExport { module, name, .. } => (
-            "SES-N0102",
-            format!("module `{module}` keeps `{name}` private"),
-        ),
-        LinkError::DuplicateImport { local_name, .. } => (
-            "SES-N0101",
-            format!("import name `{local_name}` is ambiguous"),
-        ),
-        LinkError::MissingNamespaceAlias { .. } => {
-            ("SES-N0104", "namespace import requires an alias".to_owned())
-        }
-        LinkError::UnsupportedImportNamespace { namespace, .. } => (
-            "SES-N0104",
-            format!("import namespace `{namespace}` is unsupported"),
-        ),
-    };
-    ProjectProblem::file(code, message, path, Some(error.origin()))
 }
 
 fn path_for_module(paths: &BTreeMap<String, String>, module: &str) -> String {

@@ -325,7 +325,7 @@ impl Diagnostic {
     pub fn helps(&self) -> Vec<String> {
         if matches!(
             self.message_key.as_str(),
-            "name.unresolved" | "module.export-unresolved"
+            "name.unresolved" | "module.export-unresolved" | "module.specifier-unresolved"
         ) {
             if let Some(edit) = self.fixes.first().and_then(|fix| fix.edits.first()) {
                 return vec![format!("Did you mean `{}`?", edit.replacement)];
