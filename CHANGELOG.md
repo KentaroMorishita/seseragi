@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.199] - 2026-12-13
+
+### Fixed
+
+- A polymorphic `let` inside an `effect fn` `do` block, such as `let bind = flatMap` or `let bind = \f -> \x -> x >>= f`, now instantiates its type constructor independently at each use site on both TS and native (#1757).
+  - Using the same local `bind` on `Effect` values with different services or `Never` failures and on `Maybe` within one function no longer leaks an earlier failure type (`SES-E0001`) or rejects a later call (`SES-T0101`).
+  - Combining two different non-`Never` failure types in one call (such as `String` and `Int`) remains rejected.
+
 ## [0.62.198] - 2026-12-13
 
 ### Fixed
