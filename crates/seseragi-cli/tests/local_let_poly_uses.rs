@@ -118,10 +118,22 @@ pub effect fn main = do {
 "#,
     )
     .unwrap();
-    let output = bounded(cli().arg("check").arg(&file), scratch.path());
-    assert!(
-        !output.status.success(),
-        "expected failure mismatch to be rejected:\n{}",
-        String::from_utf8_lossy(&output.stdout)
-    );
+    for args in [
+        vec!["run".to_owned()],
+        vec!["run".to_owned(), "--target".to_owned(), "native".to_owned()],
+    ] {
+        let mut command = cli();
+        command.args(&args).arg(&file);
+        let output = bounded(&mut command, scratch.path());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success(),
+            "expected failure mismatch to be rejected for {args:?}:\n{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        assert!(
+            stderr.contains("SES-T0101"),
+            "expected SES-T0101 for {args:?}, got:\n{stderr}"
+        );
+    }
 }
