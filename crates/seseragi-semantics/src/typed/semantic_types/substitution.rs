@@ -411,6 +411,7 @@ pub(crate) fn instantiate_callable_indexed(
         arguments,
         result_template,
         None,
+        &BTreeMap::new(),
         arguments.len(),
     )
 }
@@ -421,6 +422,8 @@ pub(crate) fn instantiate_callable_indexed_with_display_types(
     arguments: &[(usize, SemanticValueType)],
     result_template: &SemanticValueType,
     display_types: Option<&BTreeMap<String, TypedType>>,
+    // Types that several arguments decide together, so no single one has them.
+    joined_types: &BTreeMap<String, SemanticValueType>,
     source_argument_count: usize,
 ) -> InstantiatedSemanticCallable {
     assert!(source_argument_count <= arguments.len());
@@ -429,6 +432,7 @@ pub(crate) fn instantiate_callable_indexed_with_display_types(
         source_bindings: BTreeSet::new(),
         source_argument: false,
         display_types,
+        joined_types,
     };
     if let Some(expected_result) = expected_result {
         collect_substitutions(result_template, expected_result, &mut collected);
@@ -467,6 +471,7 @@ struct CallableSubstitutions<'a> {
     source_bindings: BTreeSet<TypeParameterKey>,
     source_argument: bool,
     display_types: Option<&'a BTreeMap<String, TypedType>>,
+    joined_types: &'a BTreeMap<String, SemanticValueType>,
 }
 
 impl CallableSubstitutions<'_> {
@@ -476,12 +481,18 @@ impl CallableSubstitutions<'_> {
         template: &SemanticValueType,
         actual: &SemanticValueType,
     ) {
-        let selected = match &template.type_ref {
-            TypedType::Named { name, arguments } if arguments.is_empty() => {
-                self.display_types.and_then(|types| types.get(name))
-            }
+        let name = match &template.type_ref {
+            TypedType::Named { name, arguments } if arguments.is_empty() => Some(name),
             _ => None,
         };
+        if let Some(joined) = name.and_then(|name| self.joined_types.get(name)) {
+            if self.source_argument {
+                self.source_bindings.insert(parameter.clone());
+            }
+            self.values.insert(parameter, joined.clone());
+            return;
+        }
+        let selected = name.and_then(|name| self.display_types.and_then(|types| types.get(name)));
         match self.values.entry(parameter.clone()) {
             std::collections::btree_map::Entry::Vacant(entry) => {
                 if self.source_argument {
@@ -675,7 +686,7 @@ fn abstract_trailing_arguments(
 }
 
 /// The type argument at `index` of `value`, with its checked key when it has one.
-fn applied_argument(value: &SemanticValueType, index: usize) -> SemanticValueType {
+pub(crate) fn applied_argument(value: &SemanticValueType, index: usize) -> SemanticValueType {
     let keyed = match &value.key {
         SemanticTypeKey::Adt { arguments, .. }
         | SemanticTypeKey::Struct { arguments, .. }
@@ -1105,6 +1116,7 @@ mod tests {
             &[(0, caller)],
             &template,
             None,
+            &BTreeMap::new(),
             0,
         );
         assert!(remaining.parameter_bindings.is_empty());
@@ -1200,6 +1212,7 @@ mod tests {
                 &[(0, argument.clone())],
                 &template,
                 Some(&selected),
+                &BTreeMap::new(),
                 1,
             );
             assert_eq!(
@@ -1219,6 +1232,7 @@ mod tests {
                 &[(0, argument.clone())],
                 &template,
                 Some(&selected),
+                &BTreeMap::new(),
                 1,
             );
             assert_eq!(

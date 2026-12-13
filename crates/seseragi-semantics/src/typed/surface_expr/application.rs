@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::functions::{
     infer_type_parameters, instantiated_application, instantiated_application_indexed,
-    instantiated_application_result_type, substitute_type_parameters, InstantiatedApplication,
-    TopLevelPureFunction,
+    instantiated_application_result_type, is_effect_or_stream, reopen_annotated_parameters,
+    reopen_widened_channels, substitute_type_parameters, widens_into, widens_services,
+    InstantiatedApplication, ReopenedServices, TopLevelPureFunction,
 };
 use crate::typed::pure_issues::PureCallIssue;
 use crate::typed::semantic_types::{
@@ -30,6 +31,35 @@ fn generic_call_signature(signature: &TopLevelPureFunction) -> Option<crate::Typ
             instantiated_type_arguments: Vec::new(),
         }
     })
+}
+
+/// A trait method call records no signature of its own. When an argument widens
+/// to what another one needs, the backends still have to know the common type.
+fn widened_method_signature(
+    application: &InstantiatedApplication,
+    arguments: &[TypedExpr],
+    result: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> Option<crate::TypedCallSignature> {
+    let parameters = application
+        .parameters
+        .get(..arguments.len())?
+        .iter()
+        .map(|parameter| context.evidence_type(parameter))
+        .collect::<Vec<_>>();
+    parameters
+        .iter()
+        .zip(arguments)
+        .any(|(parameter, argument)| {
+            widens_into(&application_argument_type_from_expr(argument), parameter)
+        })
+        .then(|| crate::TypedCallSignature {
+            type_parameters: Vec::new(),
+            parameters,
+            result: result.clone(),
+            argument_types: Vec::new(),
+            instantiated_type_arguments: Vec::new(),
+        })
 }
 
 // First-class references keep the existing HKT-only projection. Ordinary
@@ -1239,11 +1269,49 @@ pub(crate) fn type_known_application_with_explicit(
                 );
                 expected
             });
-        let expected = inferred_arguments
+        let inferred = inferred_arguments
             .as_ref()
             .and_then(|arguments| arguments.get(index))
-            .and_then(|argument| argument.clone())
-            .or(expected)
+            .and_then(|argument| argument.clone());
+        // This argument may widen what the earlier ones decided.
+        let offers_more_services = inferred.is_none()
+            && signature.parameters.get(index).is_some_and(|template| {
+                widens_services(
+                    template,
+                    &signature.type_parameters,
+                    &partial_application.widening_type_parameters,
+                )
+            });
+        let reopened = expected.clone().map(|mut expected| {
+            if let Some(template) = signature.parameters.get(index) {
+                reopen_widened_channels(
+                    template,
+                    &mut expected,
+                    &signature.type_parameters,
+                    &partial_application.widening_type_parameters,
+                    if offers_more_services && is_probing_services() {
+                        ReopenedServices::All
+                    } else {
+                        ReopenedServices::Empty
+                    },
+                );
+                reopen_annotated_parameters(
+                    template,
+                    &mut expected,
+                    &signature.type_parameters,
+                    &partial_application.widening_type_parameters,
+                    &annotated_parameters(argument),
+                );
+            }
+            expected
+        });
+        let narrower = expected.filter(|expected| {
+            inferred.is_none()
+                && !is_effect_or_stream(&expected.type_ref)
+                && reopened.as_ref() != Some(expected)
+        });
+        let expected = inferred
+            .or(reopened)
             .or_else(|| {
                 lambda_expectation_with_holes(
                     &signature,
@@ -1273,8 +1341,15 @@ pub(crate) fn type_known_application_with_explicit(
             &semantic_arguments,
             context,
         );
-        let expected =
-            expected.filter(|expected| !needs_fewer_services(argument, expected, context));
+        let expected = expected.filter(|expected| {
+            !needs_other_services(argument, expected, offers_more_services, context)
+        });
+        let expected = match narrower {
+            Some(narrower) if needs_known_services(argument, &expected, &narrower, context) => {
+                Some(narrower)
+            }
+            _ => expected,
+        };
         let argument_context = context.with_expected(expected);
         let analysis = type_argument(argument, &argument_context);
         if !argument_order.is_empty()
@@ -1777,33 +1852,39 @@ pub(crate) fn type_known_application_with_explicit(
                         })
                     })
                     .flatten();
-                factory_signature.or(callee_signature).map(|mut signature| {
-                    let selected = explicit_instantiation.clone().or_else(|| {
-                        signature
-                            .type_parameters
-                            .iter()
-                            .map(|parameter| {
-                                application
-                                    .instantiated_type_arguments
-                                    .get(&parameter.name)
-                                    .cloned()
-                            })
-                            .collect::<Option<Vec<_>>>()
-                    });
-                    if let Some(selected) = selected.filter(|selected| {
-                        selected.len() == signature.type_parameters.len()
-                            && selected
+                let widened_signature = signature.trait_identity.as_ref().and_then(|_| {
+                    widened_method_signature(&application, &arguments, &type_ref, context)
+                });
+                factory_signature
+                    .or(callee_signature)
+                    .or(widened_signature)
+                    .map(|mut signature| {
+                        let selected = explicit_instantiation.clone().or_else(|| {
+                            signature
+                                .type_parameters
                                 .iter()
-                                .all(|value| !typed_type_contains_hole(value))
-                    }) {
-                        signature.instantiated_type_arguments = selected;
-                    }
-                    signature.argument_types = arguments
-                        .iter()
-                        .map(application_argument_type_from_expr)
-                        .collect();
-                    signature
-                })
+                                .map(|parameter| {
+                                    application
+                                        .instantiated_type_arguments
+                                        .get(&parameter.name)
+                                        .cloned()
+                                })
+                                .collect::<Option<Vec<_>>>()
+                        });
+                        if let Some(selected) = selected.filter(|selected| {
+                            selected.len() == signature.type_parameters.len()
+                                && selected
+                                    .iter()
+                                    .all(|value| !typed_type_contains_hole(value))
+                        }) {
+                            signature.instantiated_type_arguments = selected;
+                        }
+                        signature.argument_types = arguments
+                            .iter()
+                            .map(application_argument_type_from_expr)
+                            .collect();
+                        signature
+                    })
             } else {
                 None
             },
@@ -2620,45 +2701,135 @@ fn bind_expected(
     }
 }
 
+thread_local! {
+    static PROBING_SERVICES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PROBING_CALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Holds a flag while an expression is typed as a probe, so that the calls
+/// nested in it are not probed again at every level.
+struct Exclusive(&'static std::thread::LocalKey<std::cell::Cell<bool>>);
+
+impl Exclusive {
+    fn enter(flag: &'static std::thread::LocalKey<std::cell::Cell<bool>>) -> Option<Self> {
+        (!flag.with(|flag| flag.replace(true))).then_some(Self(flag))
+    }
+}
+
+impl Drop for Exclusive {
+    fn drop(&mut self) {
+        self.0.with(|flag| flag.set(false));
+    }
+}
+
+fn is_probing_services() -> bool {
+    PROBING_SERVICES.with(std::cell::Cell::get)
+}
+
+/// For each parameter of a lambda, such as `\x: Int -> \y -> x`, whether it has
+/// a type annotation.
+fn annotated_parameters(argument: &SurfaceExpr) -> Vec<bool> {
+    let mut annotated = Vec::new();
+    let mut expression = argument;
+    loop {
+        match expression {
+            SurfaceExpr::Grouped { value, .. } => expression = value,
+            SurfaceExpr::Lambda {
+                parameter, body, ..
+            } => {
+                annotated.push(parameter.type_ref.is_some());
+                expression = body;
+            }
+            _ => return annotated,
+        }
+    }
+}
+
+/// Whether an argument gets its type only from what the earlier arguments
+/// need, as `env` in the callback `\_ -> service (\env -> env.console)`, or an
+/// empty `[]`. Otherwise its own body decides its services.
+fn needs_known_services(
+    argument: &SurfaceExpr,
+    open: &Option<SemanticValueType>,
+    known: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let Some(_probing) = Exclusive::enter(&PROBING_CALLBACK) else {
+        return false;
+    };
+    let leaves_open = |expected: Option<SemanticValueType>| {
+        leaves_services_open(&type_surface_expression(
+            argument,
+            &context.with_expected(expected),
+        ))
+    };
+    leaves_open(open.clone()) && !leaves_open(Some(known.clone()))
+}
+
+/// Whether an argument failed to type, or its body did not decide which
+/// services it needs.
+fn leaves_services_open(analysis: &SurfaceExpressionAnalysis) -> bool {
+    let mut result = &application_argument_type_from_expr(&analysis.value);
+    while let TypedType::Function { result: next, .. } = result {
+        result = next;
+    }
+    let decided = match result {
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. }
+            if is_effect_or_stream(result) =>
+        {
+            matches!(arguments[0], TypedType::Record { .. })
+                && !typed_type_contains_hole(&arguments[0])
+        }
+        _ => !typed_type_contains_hole(result),
+    };
+    analysis.has_issues() || !decided
+}
+
 /// Spec 5.5: an Effect that needs fewer services fits a parameter that offers
 /// more, as `service (\env: { console: String } -> env.console)` given to
 /// `provide { console: "fake", other: 1 }`. Pushed into such a call, the
 /// parameter's wider record would reach the lambda and fail, so the call is
 /// typed on its own when that alone fits.
 ///
+/// When only other arguments decided the parameter (`offers_more`), the call
+/// may also need services that they do not: the parameter then widens to both.
+///
 /// The probes type the call twice more, so a call nested in one being probed
 /// is not probed again: otherwise each level of `wrap (wrap (...))` would
 /// double the work below it.
-fn needs_fewer_services(
+fn needs_other_services(
     argument: &SurfaceExpr,
     expected: &SemanticValueType,
+    offers_more: bool,
     context: &PureExpressionContext<'_>,
 ) -> bool {
-    thread_local! {
-        static PROBING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    struct Probing;
-    impl Drop for Probing {
-        fn drop(&mut self) {
-            PROBING.with(|probing| probing.set(false));
+    // The services, failure and success of an Effect or a Stream.
+    fn channels(type_ref: &TypedType) -> Option<&[TypedType; 3]> {
+        match type_ref {
+            TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. }
+                if is_effect_or_stream(type_ref) =>
+            {
+                arguments.as_slice().try_into().ok()
+            }
+            _ => None,
         }
     }
-    if PROBING.with(std::cell::Cell::get) {
+    if is_probing_services() {
         return false;
     }
     let mut call = argument;
     while let SurfaceExpr::Grouped { value, .. } = call {
         call = value;
     }
-    let offers_services = crate::typed::type_ref::effect_from_value_type(&expected.type_ref)
-        .is_some_and(|effect| {
-            matches!(&effect.environment, TypedType::Record { fields, .. } if !fields.is_empty())
-        });
+    let offers_services = channels(&expected.type_ref).is_some_and(
+        |[services, ..]| matches!(services, TypedType::Record { fields, .. } if !fields.is_empty()),
+    );
     if !offers_services || !matches!(call, SurfaceExpr::Application { .. }) {
         return false;
     }
-    PROBING.with(|probing| probing.set(true));
-    let _probing = Probing;
+    let Some(_probing) = Exclusive::enter(&PROBING_SERVICES) else {
+        return false;
+    };
     let against = type_surface_expression(call, &context.with_expected(Some(expected.clone())));
     if !against.has_issues() {
         return false;
@@ -2667,12 +2838,12 @@ fn needs_fewer_services(
     if alone.has_issues() {
         return false;
     }
-    let (Some(offered), Some(needed)) = (
-        crate::typed::type_ref::effect_from_value_type(&expected.type_ref),
-        crate::typed::type_ref::effect_from_value_type(&application_argument_type_from_expr(
-            &alone.value,
-        )),
-    ) else {
+    let alone = application_argument_type_from_expr(&alone.value);
+    let (
+        Some([offered_services, offered_failure, offered_success]),
+        Some([needed_services, needed_failure, needed_success]),
+    ) = (channels(&expected.type_ref), channels(&alone))
+    else {
         return false;
     };
     let (
@@ -2684,19 +2855,23 @@ fn needs_fewer_services(
             fields: needed_fields,
             ..
         },
-    ) = (&offered.environment, &needed.environment)
+    ) = (offered_services, needed_services)
     else {
         return false;
     };
     let open_or_same =
         |offered: &TypedType, needed: &TypedType| offered == needed || offered == &TypedType::Hole;
     needed_fields.iter().all(|needed| {
-        offered_fields
+        match offered_fields
             .iter()
-            .any(|offered| offered.name == needed.name && offered.type_ref == needed.type_ref)
-    }) && (open_or_same(&offered.failure, &needed.failure)
-        || needed.failure == context.resolution.prelude_never())
-        && open_or_same(&offered.success, &needed.success)
+            .find(|offered| offered.name == needed.name)
+        {
+            Some(offered) => offered.type_ref == needed.type_ref,
+            None => offers_more,
+        }
+    }) && (open_or_same(offered_failure, needed_failure)
+        || *needed_failure == context.resolution.prelude_never())
+        && open_or_same(offered_success, needed_success)
 }
 
 /// An expectation for an unannotated lambda, or a call that wraps one, may

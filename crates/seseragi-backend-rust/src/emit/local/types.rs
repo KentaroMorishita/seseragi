@@ -467,8 +467,13 @@ impl Backend<'_> {
                 == self.local_canonical_type(&right, scope)?
                 && left_args.len() == right_args.len()
             {
-                for (left, right) in left_args.iter().zip(&right_args) {
-                    self.match_local_type(left, right, variables, bindings, scope)?;
+                let widens = has_services(&self.local_canonical_type(&left, scope)?);
+                for (index, (left, right)) in left_args.iter().zip(&right_args).enumerate() {
+                    if widens && index == 0 {
+                        self.match_services(left, right, variables, bindings, scope)?;
+                    } else {
+                        self.match_local_type(left, right, variables, bindings, scope)?;
+                    }
                 }
                 return Ok(());
             }
@@ -538,6 +543,36 @@ impl Backend<'_> {
         }
         Err("Rust backend: local callable constraint type mismatch".into())
     }
+
+    /// Matches the services of an `Effect` or a `Stream`. A type parameter
+    /// there takes the services of all its uses, as the checker widens them.
+    fn match_services(
+        &self,
+        template: &CoreType,
+        actual: &CoreType,
+        variables: &BTreeMap<String, u32>,
+        bindings: &mut BTreeMap<String, CoreType>,
+        scope: &Scope,
+    ) -> Result<()> {
+        if let CoreType::Named { name, arguments } = template {
+            if arguments.is_empty() && variables.get(name) == Some(&0) {
+                if let Some(bound) = bindings.get(name) {
+                    let actual = self.local_canonical_type(actual, scope)?;
+                    let widened = widened_services(bound, &actual)
+                        .ok_or("Rust backend: local callable type parameter mismatch")?;
+                    bindings.insert(name.clone(), widened);
+                    return Ok(());
+                }
+            }
+        }
+        self.match_local_type(template, actual, variables, bindings, scope)
+    }
+}
+
+/// Whether the first type argument of a canonical constructor names services.
+fn has_services(constructor: &CoreType) -> bool {
+    matches!(constructor, CoreType::Named { name, .. }
+        if matches!(name.as_str(), "std/prelude::Effect" | "std/stream::Stream"))
 }
 
 /// The type that two canonical uses of one type parameter share. `Never` has
@@ -545,7 +580,7 @@ impl Backend<'_> {
 /// use's type. `Effect` and `Stream`, whole or still missing their success
 /// type, also take the services of both uses and the failure that is not
 /// `Never`. Values carry no types at run time, so nothing is converted.
-fn widened_binding(bound: &CoreType, actual: &CoreType) -> Option<CoreType> {
+pub(in crate::emit) fn widened_binding(bound: &CoreType, actual: &CoreType) -> Option<CoreType> {
     if bound == actual || is_never(actual) {
         return Some(bound.clone());
     }
@@ -565,10 +600,7 @@ fn widened_binding(bound: &CoreType, actual: &CoreType) -> Option<CoreType> {
     else {
         return None;
     };
-    if name != other
-        || !matches!(name.as_str(), "std/prelude::Effect" | "std/stream::Stream")
-        || left.len() != right.len()
-    {
+    if name != other || !has_services(bound) || left.len() != right.len() {
         return None;
     }
     let (
