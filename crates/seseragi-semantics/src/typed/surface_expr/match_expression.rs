@@ -1,6 +1,6 @@
 use crate::typed::pure_issues::MatchIssue;
 use crate::typed::semantic_types::{
-    semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
+    is_standard_never_value, semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
 use crate::typed::type_ref::{
     application_argument_type_from_expr, inferred_type_from_expr, typed_type_contains_hole,
@@ -85,11 +85,15 @@ pub(crate) fn type_match_with(
         let same_identity = result_value
             .as_ref()
             .is_some_and(|expected| semantic_values_have_same_identity(expected, &body_value));
+        let body_is_never = is_standard_never_value(&body_value);
+        let result_is_never = result_value.as_ref().is_some_and(is_standard_never_value);
         let mut joined_effect = None;
         if !typed_type_contains_hole(&body_type) {
             if let Some((expected_type, expected_span)) = &mut result_type {
-                let joined = if same_identity {
+                let joined = if same_identity || body_is_never {
                     Some(expected_type.clone())
+                } else if result_is_never {
+                    Some(body_type.clone())
                 } else {
                     let expected_value = SemanticValueType {
                         type_ref: expected_type.clone(),
@@ -101,6 +105,8 @@ pub(crate) fn type_match_with(
                 };
                 if let Some(joined) = joined {
                     if !same_identity
+                        && !body_is_never
+                        && !result_is_never
                         && crate::typed::type_ref::effect_from_value_type(&joined).is_some()
                     {
                         // Later arms compare their channels with this joined
@@ -124,6 +130,8 @@ pub(crate) fn type_match_with(
             result_value = Some(joined);
         } else if body.semantic_type != SemanticTypeKey::Invalid {
             match &result_value {
+                Some(_) if body_is_never => {}
+                Some(_) if result_is_never => result_value = Some(body_value),
                 Some(expected) if expected.key != body.semantic_type && !same_identity => {
                     result_value = Some(SemanticValueType {
                         type_ref: body_type.clone(),

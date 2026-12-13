@@ -1,6 +1,6 @@
 use crate::typed::pure_issues::ArrayIssue;
 use crate::typed::semantic_types::{
-    semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
+    is_standard_never_value, semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 use crate::{TypedExpr, TypedType};
@@ -89,13 +89,35 @@ fn type_collection(
         type_ref: inferred_type_from_expr(&first.value),
         key: first.semantic_type.clone(),
     };
-    let element_type = expected_element
+    let mut element_type = expected_element
         .map(|expected| super::expected::refine_expected_type(expected, &inferred_element, context))
         .unwrap_or_else(|| inferred_element.clone());
     let mut children = vec![first];
-    children.extend(elements[1..].iter().map(|element| {
-        type_surface_expression(element, &context.with_expected(Some(element_type.clone())))
-    }));
+    if is_standard_never_value(&element_type) {
+        for element in &elements[1..] {
+            let elem_context = if is_standard_never_value(&element_type) {
+                context.without_expected()
+            } else {
+                context.with_expected(Some(element_type.clone()))
+            };
+            let child = type_surface_expression(element, &elem_context);
+            let child_value = SemanticValueType {
+                type_ref: inferred_type_from_expr(&child.value),
+                key: child.semantic_type.clone(),
+            };
+            if is_standard_never_value(&element_type)
+                && !is_standard_never_value(&child_value)
+                && !typed_type_contains_hole(&child_value.type_ref)
+            {
+                element_type = child_value;
+            }
+            children.push(child);
+        }
+    } else {
+        children.extend(elements[1..].iter().map(|element| {
+            type_surface_expression(element, &context.with_expected(Some(element_type.clone())))
+        }));
+    }
 
     let issue = children.iter().enumerate().find_map(|(index, child)| {
         let actual = SemanticValueType {

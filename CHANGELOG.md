@@ -1,16 +1,12 @@
 # Change Log
 
-## [0.62.193] - 2026-12-13
+## [0.62.194] - 2026-12-13
 
 ### Fixed
 
-- A `do` block of `Effect` or `Stream` no longer needs a type annotation, wherever it is written, on TS and native (#1744). `let b = do { println "a"; println "b" }` at the top level used to fail where `b` was used, or to stop when the program started.
-  - The block needs the services of all its actions and fails with their failure type, by the same rules as the body of an `effect fn`. Two different failure types in one block are an error.
-  - The same holds inside an array, a tuple, the body of a `fn` or a lambda with annotated parameters, and as the argument of a generic function, as in `same (do { … })`.
-- A `do` block inside an `effect fn` now reports an action that is not an `Effect`, such as `Just 1` before `println "b"`, and a missing final expression. Such a program used to compile and then stop with `current is not a function`, or `Rust ABI: expected Effect` on native.
-  - An action whose value the block drops may have any success type. `acquireRelease (acquire ()) release` used to be rejected in a block that ends with `succeed ()`.
-- A sum that cannot have the type its context needs, such as `y + 1 == "a"` after `y <- Nothing`, is now a type error on both targets. Native used to stop with `SES-RUST-0001`.
-- A use of an `instance` that has an error of its own, such as `instance Add<Box, Box, _>`, no longer adds `SES-T0201` where the result is shown.
+- Standard `Never` bottom-type coercion (spec 2.2, 2.8, 3.3) now works in function returns, `let` annotations, call arguments, `if` branches, `match` arms, array/list literals, struct/record/tuple literals, and `??` fallbacks on both TS and native (#1751).
+  - Unwrapping `Either<Never, Int>` with `Left x -> x` and combining a `Never` branch with another type in `if` or `match` now type-check cleanly.
+  - Local `type Never` declarations, reverse coercion (`Int` to `Never`), invariant type arguments (`Array<Never>` to `Array<Int>`), and function parameter positions (`Never -> Int` to `Int -> Int`) remain rejected.
 
 ## [0.62.192] - 2026-12-13
 
