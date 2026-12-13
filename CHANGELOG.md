@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.201] - 2026-12-13
+
+### Fixed
+
+- `effects.race` on native now starts both sides in the same scheduler turn in input order (using `ForkAll`), matching the TS runtime and spec 5.11 (#1760).
+  - Racing a side that performs `println` before `succeed` against an immediately succeeding side now lets the immediately succeeding side win on both TS and native, while same-turn ties still prefer the left side and loser finalizers still complete before returning.
+  - Clarified `docs/spec/10-library-surface.md` to state that `race` starts both sides in the same scheduler turn and I/O boundaries such as `println` act as checkpoints per section 5.11.
+
 ## [0.62.199] - 2026-12-13
 
 ### Fixed
