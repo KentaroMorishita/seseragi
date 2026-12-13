@@ -39,4 +39,6 @@ pub use type_document::{
     TypeDocumentField, TypeParameterDocument, TypeRenderLayout, TypeRenderMarkup,
     TypeRenderOptions, TypeSchemeDocument,
 };
-pub use typed::{type_module, type_module_interface, type_module_public_interface};
+pub use typed::{
+    expression_value_type, type_module, type_module_interface, type_module_public_interface,
+};
