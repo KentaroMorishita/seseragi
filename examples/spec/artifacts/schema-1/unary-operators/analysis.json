@@ -1333,6 +1333,13 @@
         "end": 1386
       },
       "symbol": 17
+    },
+    {
+      "range": {
+        "start": 924,
+        "end": 930
+      },
+      "symbol": 15
     }
   ],
   "typeOccurrences": [
