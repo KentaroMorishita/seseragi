@@ -112,8 +112,19 @@ fn lint_file(path: &Path) -> Result<Vec<LintDocument>, String> {
 }
 
 fn lint_package(path: &Path) -> Result<Vec<LintDocument>, String> {
-    let project = seseragi_project::load_local_documents(path)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    let project = match seseragi_project::load_local_documents(path) {
+        Ok(project) => project,
+        Err(error) => {
+            let Some(diagnostics) = error.diagnostics() else {
+                return Err(format!("{}: {error}", error.code()));
+            };
+            return Ok(vec![LintDocument {
+                path: diagnostics.artifact.source.clone(),
+                source: diagnostics.source.clone(),
+                artifact: diagnostics.artifact.clone(),
+            }]);
+        }
+    };
     let mut graph = ModuleGraph::new();
     for (identity, _) in project.modules() {
         let dependencies = project

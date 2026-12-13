@@ -101,9 +101,8 @@ pub(super) fn generate(
     let analysis = if include_private {
         let (graph, inputs) = super::document_inputs(project, None);
         Some(
-            seseragi_driver::analyze_project(graph, inputs).map_err(|error| {
-                format!("documentation private-scope analysis failed: {error:?}")
-            })?,
+            seseragi_driver::analyze_project(graph, inputs)
+                .map_err(|error| super::report_documented_package(project, &error))?,
         )
     } else {
         None

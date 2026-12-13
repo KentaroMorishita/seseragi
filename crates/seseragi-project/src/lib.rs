@@ -82,7 +82,7 @@ pub use local_project::{
     load_local_project_for_analysis, load_local_project_module,
     load_local_project_module_with_overlays, load_local_project_with_overlays, load_local_tests,
     LoadedLocalAnalysis, LoadedLocalDocuments, LoadedLocalProject, LoadedLocalTests,
-    LocalProjectLoadError,
+    LocalProjectLoadError, SourceDiagnostics,
 };
 pub use lockfile::{
     generate_lockfile, parse_lockfile, read_and_validate_development_lockfile,
@@ -103,8 +103,8 @@ pub use source_import::{
     SourceImportResolution,
 };
 pub use specifier::{
-    classify_specifier, resolve_relative_specifier, ImportSpecifier, RelativeSpecifierError,
-    SpecifierError,
+    classify_specifier, import_specifier_range, resolve_relative_specifier, ImportSpecifier,
+    RelativeSpecifierError, SpecifierError,
 };
 pub use standard::{
     closest_standard_module, is_available_standard_module, is_standard_module,
