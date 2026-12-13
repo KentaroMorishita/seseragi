@@ -1616,15 +1616,15 @@ fn explicit_requirement_field(
             name.clone(),
             semantic_typed_type_from_type_ref(type_ref, resolved, semantic_types),
         ),
-        SurfaceRequirement::Shorthand { name, span } => {
-            let type_ref = TypeRef::Named {
-                name: name.clone(),
-                arguments: Vec::new(),
-                span: *span,
-            };
+        SurfaceRequirement::Shorthand { name, span, .. } => {
+            let type_ref = requirement.type_ref();
             let typed = semantic_typed_type_from_type_ref(&type_ref, resolved, semantic_types);
+            let service =
+                standard_service_name(&semantic_types.key_from_type_ref(resolved, &type_ref));
             (
-                lower_first(name),
+                // `with c.Clock` and an imported or aliased name of `Clock`
+                // all require the field `clock`.
+                lower_first(service.unwrap_or_else(|| unqualified(name))),
                 unresolved_clock_service(resolved, *span, &typed),
             )
         }
@@ -1663,6 +1663,29 @@ fn unresolved_clock_service(
         };
     }
     type_ref.clone()
+}
+
+/// The standard service that `key` is, if it is one. Its name gives the
+/// requirement field that `with` leaves out.
+pub(crate) fn standard_service_name(key: &SemanticTypeKey) -> Option<&'static str> {
+    let (module, name) = match key {
+        SemanticTypeKey::ExternalNominal {
+            canonical,
+            arguments,
+        } if arguments.is_empty() => canonical.split_once("::")?,
+        // A name that the Prelude or `with` itself provides has no binding.
+        SemanticTypeKey::NamedGeneric { name, arguments } if arguments.is_empty() => {
+            ("std/prelude", name.as_str())
+        }
+        _ => return None,
+    };
+    seseragi_project::standard_services()
+        .find(|(owner, service)| *service == name && (*owner == module || module == "std/prelude"))
+        .map(|(_, service)| service)
+}
+
+fn unqualified(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |(_, member)| member)
 }
 
 fn lower_first(value: &str) -> String {

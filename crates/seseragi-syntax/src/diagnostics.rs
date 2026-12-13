@@ -187,6 +187,9 @@ impl Diagnostic {
             "effect.explicit-success-mismatch" => {
                 "Effect body success does not match the declared return type".to_owned()
             }
+            "effect.requirement-without-field-name" => {
+                "with takes a standard service or a named field".to_owned()
+            }
             "effect.explicit-environment-mismatch" => {
                 "Effect body requires an environment not provided by with".to_owned()
             }
@@ -432,6 +435,9 @@ impl Diagnostic {
             }
             "effect.explicit-success-mismatch" => {
                 "Return the declared success type, or change the effect function return type."
+            }
+            "effect.requirement-without-field-name" => {
+                "Write a standard service such as `Console`, or name the field, as in `with primary: Database`."
             }
             "effect.explicit-environment-mismatch" => {
                 "Add the required environment field to with, using the operation's canonical type."

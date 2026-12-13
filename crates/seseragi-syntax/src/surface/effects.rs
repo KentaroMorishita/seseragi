@@ -156,11 +156,24 @@ impl SurfaceParser<'_> {
                     continue;
                 }
             }
+            // `c.Clock` and `Maybe<Int>` are one requirement each.
+            let (name, arguments, span, after_type) = match self.parse_type_atom(name_index, end) {
+                Some((
+                    TypeRef::Named {
+                        name,
+                        arguments,
+                        span,
+                    },
+                    after_type,
+                )) => (name, arguments, span, after_type),
+                _ => (name, Vec::new(), name_span, name_index + 1),
+            };
             requirements.push(SurfaceRequirement::Shorthand {
                 name,
-                span: name_span,
+                arguments,
+                span,
             });
-            cursor = skip_comma(self, name_index + 1, end);
+            cursor = skip_comma(self, after_type, end);
         }
         requirements
     }

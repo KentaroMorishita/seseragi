@@ -49,20 +49,12 @@ pub(super) fn explicit_environment_mismatch(
     (!operations.is_empty()).then_some(EffectFunctionIssue::ExplicitEnvironmentMismatch {
         primary: requirements
             .first()
-            .map(requirement_span)
+            .map(SurfaceRequirement::span)
             .or_else(|| declared_success.map(type_ref_span))
             .unwrap_or(function),
         declared,
         operations,
     })
-}
-
-fn requirement_span(requirement: &SurfaceRequirement) -> ByteSpan {
-    match requirement {
-        SurfaceRequirement::Shorthand { span, .. } | SurfaceRequirement::Field { span, .. } => {
-            *span
-        }
-    }
 }
 
 fn environment_satisfies(
@@ -89,23 +81,15 @@ fn environment_satisfies(
             .iter()
             .zip(requirements)
             .any(|(declared_field, requirement)| {
-                let (source, implicit_shorthand) = match requirement {
-                    SurfaceRequirement::Shorthand { name, span } => (
-                        TypeRef::Named {
-                            name: name.clone(),
-                            arguments: vec![],
-                            span: *span,
-                        },
-                        resolution
-                            .target(*span, crate::SymbolNamespace::Type)
-                            .is_none(),
-                    ),
-                    SurfaceRequirement::Field { type_ref, .. } => (type_ref.clone(), false),
-                };
+                let implicit_shorthand =
+                    matches!(requirement, SurfaceRequirement::Shorthand { .. })
+                        && resolution
+                            .target(requirement.span(), crate::SymbolNamespace::Type)
+                            .is_none();
                 declared_field.name == actual_field.name
                     && declared_field.optional == actual_field.optional
                     && environment_field_types_have_same_identity(
-                        &resolution.semantic_value_from_type_ref(&source),
+                        &resolution.semantic_value_from_type_ref(&requirement.type_ref()),
                         &actual_field.type_ref,
                         implicit_shorthand,
                         resolution,
