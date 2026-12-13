@@ -90,18 +90,17 @@ pub(super) fn widen_arguments(
             Part::Failure => join_failures(values),
             Part::Constructor | Part::Whole => join_effects(values),
         };
-        let joined = join(&values).or_else(|| {
-            // Any argument fits an open type. The type of the arguments that
-            // do join makes the call reject the others.
-            undecided.contains(name).then(|| {
-                values[1..].iter().fold(first.clone(), |joined, value| {
-                    join(&[&joined, value]).unwrap_or(joined)
-                })
+        let joined = join(&values);
+        // Some part of a callee's type does not say which argument it comes
+        // from, such as the callback of `flatMap`. The type of the arguments
+        // that do join, given for every part, makes the call reject the others.
+        let disagrees = joined.is_none();
+        let joined = joined.unwrap_or_else(|| {
+            values[1..].iter().fold(first.clone(), |joined, value| {
+                join(&[&joined, value]).unwrap_or(joined)
             })
         });
-        if let Some(joined) =
-            joined.filter(|joined| undecided.contains(name) || joined.type_ref != first.type_ref)
-        {
+        if disagrees || undecided.contains(name) || joined.type_ref != first.type_ref {
             widening.joined.insert(name.clone(), joined);
         }
     }
