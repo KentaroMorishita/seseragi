@@ -10,6 +10,7 @@
   - An unknown name, such as `with Consol`, is `SES-N0001` at that name, with ``Did you mean `Console`?``. It used to compile, and `main` then failed with an error that did not name the cause.
   - A type that is not a standard service, such as `Int` or a struct of your own, is `SES-E0001`. A service of your own takes a field name, as in `with primary: Database`.
   - An imported or aliased name of a standard service, such as `import { Clock as Time }` and `with Time`, requires the standard field `clock`.
+  - Functions in one module that write the same service in different ways, such as `with HttpClient` and `with h.HttpClient`, can now call each other.
 
 ## [0.62.207] - 2026-12-14
 

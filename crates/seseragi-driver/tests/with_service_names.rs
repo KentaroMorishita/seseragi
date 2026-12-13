@@ -57,6 +57,34 @@ fn every_spelling_of_clock_requires_the_standard_field() {
     }
 }
 
+/// One module may reach the same service in several ways. A function that
+/// requires it can call another that does, whichever way each is written.
+#[test]
+fn the_spellings_of_one_service_agree_within_a_module() {
+    for (service, module, field) in [
+        ("Clock", "std/clock", "clock"),
+        ("HttpClient", "std/http", "httpClient"),
+        ("FileSystem", "std/fs", "fileSystem"),
+        ("Process", "std/process", "process"),
+        ("TimeZones", "std/time", "timeZones"),
+    ] {
+        let spellings = [
+            service.to_owned(),
+            format!("m.{service}"),
+            "Other".to_owned(),
+            "Alias".to_owned(),
+            format!("{field}: m.{service}"),
+        ];
+        for callee in &spellings {
+            for caller in &spellings {
+                compiles(&format!(
+                    "import * as m from \"{module}\"\nimport {{ {service} as Other }} from \"{module}\"\nalias Alias = m.{service}\neffect fn low -> Int with {callee} = succeed 1\neffect fn high -> Int with {caller} = do {{\n  n <- low ()\n  succeed (n + 1)\n}}\neffect fn both = do {{\n  a <- low ()\n  b <- high ()\n  succeed (a + b)\n}}\n{MAIN}"
+                ));
+            }
+        }
+    }
+}
+
 #[test]
 fn an_unknown_service_name_is_unresolved_where_it_is_written() {
     for (name, suggestion) in [
