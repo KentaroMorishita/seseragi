@@ -645,6 +645,30 @@ pub(crate) fn infer_do_bindings(
     )
 }
 
+/// The type of an expression that nothing around it fixes, when the
+/// expression alone decides all of it. The ordinary checker still validates
+/// the expression against it.
+pub(crate) fn infer_closed_type(
+    value: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let environment = inference_environment(context);
+    let mut inference = Inference {
+        prefix: value.span().start,
+        next: 0,
+        substitutions: BTreeMap::new(),
+        obligations: Vec::new(),
+        context,
+        open_field_receivers: false,
+        value_variables: BTreeSet::new(),
+    };
+    let inferred = inference.expression(value, &environment)?;
+    inference.solve_outputs()?;
+    let value = inference.resolve(&inferred);
+    (variables(&value).is_empty() && !typed_type_contains_hole(&value))
+        .then(|| context.semantic_value_from_typed_type(&value))
+}
+
 /// Refine an absent/partial branch expectation without generalizing locals.
 /// The ordinary checker still validates both branches and their identities.
 pub(super) fn infer_branch_result(
