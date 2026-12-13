@@ -830,25 +830,29 @@ fn native_race_fibers(left: V, right: V) -> V {
         V::fun(vec![left, right], |c, finished| {
             let left = native_race_side(c[0].clone(), finished.clone(), 0);
             let right = native_race_side(c[1].clone(), finished.clone(), 1);
+            // Both sides start in one turn, as TS starts them at once.
             V::bind(
-                native_operation("std/effect::fork", vec![left]),
-                V::fun(vec![right, finished], |c, left| {
+                V::effect(
+                    Instruction::Concurrent(ConcurrentOperation::ForkAll),
+                    vec![V::Array(Shared::new(vec![left, right]))],
+                ),
+                V::fun(vec![finished], |c, fibers| {
+                    let V::Array(fibers) = fibers else {
+                        panic!("Rust ABI: ForkAll result")
+                    };
+                    let left = fibers.get()[0].clone();
+                    let right = fibers.get()[1].clone();
                     V::bind(
-                        native_operation("std/effect::fork", vec![c[0].clone()]),
-                        V::fun(vec![left, c[1].clone()], |c, right| {
-                            V::bind(
-                                native_operation("std/deferred::await", vec![c[1].clone()]),
-                                V::fun(vec![c[0].clone(), right], |c, side| {
-                                    let (winner, loser) = if matches!(side, V::Int(0)) {
-                                        (c[0].clone(), c[1].clone())
-                                    } else {
-                                        (c[1].clone(), c[0].clone())
-                                    };
-                                    native_effect_then(
-                                        native_operation("std/effect::interrupt", vec![loser]),
-                                        native_operation("std/effect::join", vec![winner]),
-                                    )
-                                }),
+                        native_operation("std/deferred::await", vec![c[0].clone()]),
+                        V::fun(vec![left, right], |c, side| {
+                            let (winner, loser) = if matches!(side, V::Int(0)) {
+                                (c[0].clone(), c[1].clone())
+                            } else {
+                                (c[1].clone(), c[0].clone())
+                            };
+                            native_effect_then(
+                                native_operation("std/effect::interrupt", vec![loser]),
+                                native_operation("std/effect::join", vec![winner]),
                             )
                         }),
                     )
