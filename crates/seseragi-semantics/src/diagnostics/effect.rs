@@ -18,11 +18,27 @@ pub(super) fn collect_effect_fn_diagnostics(
     let SurfaceDecl::EffectFn { span, .. } = declaration else {
         return;
     };
-    diagnostics.extend(
-        analyze_effect_function(declaration, tokens, resolution)
-            .into_iter()
-            .map(|issue| diagnostic_from_issue(issue, *span, scope)),
-    );
+    let issues = analyze_effect_function(declaration, tokens, resolution);
+    let failed_binds = issues
+        .iter()
+        .filter_map(|issue| match issue {
+            EffectFunctionIssue::BindValueNotEffect { primary, .. } => Some(*primary),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    diagnostics.extend(issues.into_iter().map(|issue| {
+        let may_use_a_bind = matches!(
+            issue,
+            EffectFunctionIssue::Call(_) | EffectFunctionIssue::MonadDo(_)
+        );
+        let diagnostic = diagnostic_from_issue(issue, *span, scope);
+        if may_use_a_bind && !failed_binds.is_empty() {
+            scope
+                .undetermined
+                .note_beside_failed_binds(&diagnostic, &failed_binds);
+        }
+        diagnostic
+    }));
 }
 
 pub(super) fn diagnostic_from_issue(

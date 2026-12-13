@@ -61,6 +61,7 @@ pub(crate) fn type_lambda_with(
         .unwrap_or_else(|| {
             issue.get_or_insert(PureCallIssue::LambdaParameterTypeUnresolved {
                 parameter: parameter.name_span,
+                expected: context.expected().is_some(),
             });
             SemanticValueType {
                 type_ref: TypedType::Hole,
@@ -76,6 +77,7 @@ pub(crate) fn type_lambda_with(
     if typed_type_contains_hole(&parameter_type.type_ref) && !annotation_reported {
         issue.get_or_insert(PureCallIssue::LambdaParameterTypeUnresolved {
             parameter: parameter.name_span,
+            expected: context.expected().is_some(),
         });
     }
 
