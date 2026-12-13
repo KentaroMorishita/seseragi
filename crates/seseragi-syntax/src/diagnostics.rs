@@ -246,6 +246,7 @@ impl Diagnostic {
             "type.hole-in-value-type" => "`_` cannot stand for a value type".to_owned(),
             "alias.cycle" => "Type alias expands recursively into itself".to_owned(),
             "alias.private-type-exposure" => "Public type alias exposes a private type".to_owned(),
+            "module.import-cycle" => "Modules import each other in a cycle".to_owned(),
             "module.initialization-order" => {
                 "Top-level initializer reads a value before it is initialized".to_owned()
             }
@@ -385,6 +386,9 @@ impl Diagnostic {
             }
             "alias.cycle" => {
                 "Break the expansion cycle, or use an ADT, struct, or newtype for recursive data."
+            }
+            "module.import-cycle" => {
+                "Move what the modules share into another module that imports none of them."
             }
             "module.initialization-order" => {
                 "Move the required value before this binding, or defer the read inside a function."

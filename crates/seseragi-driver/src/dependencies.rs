@@ -1,7 +1,7 @@
-use seseragi_project::{closest_standard_module, LinkError};
+use seseragi_project::{closest_standard_module, import_specifier_range, LinkError};
 use seseragi_syntax::{
-    lex, ByteRange, ByteSpan, Diagnostic, DiagnosticArtifact, DiagnosticEdit, DiagnosticFix,
-    DiagnosticSeverity, RelatedDiagnostic, TokenKind,
+    ByteRange, ByteSpan, Diagnostic, DiagnosticArtifact, DiagnosticEdit, DiagnosticFix,
+    DiagnosticSeverity, RelatedDiagnostic,
 };
 
 /// Reports the imports that do not link. The primary range of an unresolved
@@ -31,7 +31,7 @@ fn link_diagnostic(error: LinkError, source: &str) -> Diagnostic {
     let mut replacement = None;
     let (code, message_key, label) = match error {
         LinkError::UnresolvedSpecifier { specifier, origin } => {
-            primary = specifier_range(source, origin);
+            primary = import_specifier_range(source, origin);
             let label = specifier.starts_with("std/").then(|| {
                 replacement = closest_standard_module(&specifier).map(|module| {
                     // The quotes around the specifier stay.
@@ -46,7 +46,7 @@ fn link_diagnostic(error: LinkError, source: &str) -> Diagnostic {
             ("SES-N0104", "module.specifier-unresolved", label)
         }
         LinkError::UnavailableStandardModule { origin, .. } => {
-            primary = specifier_range(source, origin);
+            primary = import_specifier_range(source, origin);
             ("SES-N0104", "module.standard-unavailable", None)
         }
         LinkError::MissingExport {
@@ -104,22 +104,6 @@ fn link_diagnostic(error: LinkError, source: &str) -> Diagnostic {
             })
             .collect(),
     }
-}
-
-/// The quoted specifier, which ends the import declaration at `import`.
-fn specifier_range(source: &str, import: ByteSpan) -> ByteRange {
-    source
-        .get(import.start..import.end)
-        .and_then(|written| {
-            lex("", written)
-                .tokens
-                .into_iter()
-                .rfind(|token| token.kind == TokenKind::LiteralString)
-        })
-        .map_or(byte_range(import), |token| ByteRange {
-            start: import.start + token.start,
-            end: import.start + token.end,
-        })
 }
 
 const fn byte_range(span: ByteSpan) -> ByteRange {

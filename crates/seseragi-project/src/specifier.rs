@@ -1,5 +1,23 @@
 use crate::{ModulePath, ModulePathError};
+use seseragi_syntax::{lex, ByteRange, ByteSpan, TokenKind};
 use std::fmt;
+
+/// The quoted specifier, which ends the import declaration at `import`.
+/// Falls back to the whole declaration when it holds no string literal.
+pub fn import_specifier_range(source: &str, import: ByteSpan) -> ByteRange {
+    let (start, end) = source
+        .get(import.start..import.end)
+        .and_then(|written| {
+            lex("", written)
+                .tokens
+                .into_iter()
+                .rfind(|token| token.kind == TokenKind::LiteralString)
+        })
+        .map_or((import.start, import.end), |token| {
+            (import.start + token.start, import.start + token.end)
+        });
+    ByteRange { start, end }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ImportSpecifier {

@@ -4,12 +4,15 @@ use seseragi_driver::{
 use seseragi_project::{
     logical_module_id, logical_package_scope, LoadedLocalDocuments, ModuleGraph, ModuleIdentity,
 };
+use seseragi_runtime::DiagnosticFormat;
 use seseragi_syntax::{
     extract_document_tests, DiagnosticArtifact, DiagnosticSeverity, DocumentTestBlock,
     DocumentTestMode,
 };
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+use crate::local_project::{report_compile_diagnostics, report_load_error};
 
 mod publish;
 mod render;
@@ -28,10 +31,15 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
     }
     seseragi_project::read_and_validate_lockfile(&root)
         .map_err(|error| format!("{}: {error}", error.code()))?;
-    let project = seseragi_project::load_local_documents(&root)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
-    let base =
-        compile_documents(&project, None).map_err(|error| format_project_error(&project, error))?;
+    let project = match seseragi_project::load_local_documents(&root) {
+        Ok(project) => project,
+        Err(error) => {
+            report_load_error(&error, DiagnosticFormat::Text)?;
+            return Ok(2);
+        }
+    };
+    let base = compile_documents(&project, None)
+        .map_err(|error| report_documented_package(&project, &error))?;
     if invocation.test {
         let root_manifest = project
             .packages()
@@ -147,7 +155,7 @@ fn run_block(
             )),
             Err(error) => {
                 let Some(diagnostics) = synthetic_diagnostics(&error, &synthetic) else {
-                    return Err(format_project_error(project, error));
+                    return Err(report_documented_package(project, &error));
                 };
                 if diagnostics.diagnostics.iter().any(|diagnostic| {
                     diagnostic.code == *code && diagnostic.severity == DiagnosticSeverity::Error
@@ -342,7 +350,7 @@ fn block_compile_failure(
             prefix,
             None,
         )),
-        None => Err(format_project_error(project, error)),
+        None => Err(report_documented_package(project, &error)),
     }
 }
 
@@ -393,8 +401,24 @@ fn location(
     format!("{}:{line}:{column}", module.source_path().display())
 }
 
-fn format_project_error(_project: &LoadedLocalDocuments, error: ProjectCompileError) -> String {
-    format!("documentation compiler rejected package: {error:?}")
+/// Reports an error in the documented package itself. Its diagnostics are
+/// printed as `seseragi run` prints them; any other error is returned as the
+/// message of the command.
+fn report_documented_package(
+    project: &LoadedLocalDocuments,
+    error: &ProjectCompileError,
+) -> String {
+    let source = |module: &str| {
+        project
+            .modules()
+            .find(|(identity, _)| logical_module_id(identity) == module)
+            .map(|(_, module)| module.source())
+    };
+    match report_compile_diagnostics(error, source, DiagnosticFormat::Text) {
+        Ok(true) => crate::REPORTED.to_owned(),
+        Ok(false) => format!("documentation compiler rejected package: {error:?}"),
+        Err(message) => message,
+    }
 }
 
 fn output_path(identity: &ModuleIdentity) -> String {

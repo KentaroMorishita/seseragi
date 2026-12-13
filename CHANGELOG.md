@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.210] - 2026-12-14
+## [0.62.213] - 2026-12-14
 
 ### Fixed
 
@@ -11,6 +11,14 @@
   - A type that is not a standard service, such as `Int` or a struct of your own, is `SES-E0001`. A service of your own takes a field name, as in `with primary: Database`.
   - An imported or aliased name of a standard service, such as `import { Clock as Time }` and `with Time`, requires the standard field `clock`.
   - Functions in one module that write the same service in different ways, such as `with HttpClient` and `with h.HttpClient`, can now call each other.
+
+## [0.62.211] - 2026-12-14
+
+### Fixed
+
+- Modules that import each other are now reported as `SES-N0103` at the import that closes the cycle, with every module of the cycle: `` `a` -> `b` -> `a` `` (#1774). The command line used to print an internal value of the compiler, `Cycle { modules: [ModuleIdentity { … } ] }`, without a file or line.
+  - `run`, `build`, `test`, `benchmark`, `lint` and `doc` show the same diagnostic, on TS and native, and for a package as for a file in it. `--diagnostic-format json` carries it too.
+- `seseragi doc` now reports a type error or an import mistake in the package as `seseragi run` does, with its file and line (#1774). It used to print an internal value of the compiler. This includes `--include-private` and `--test`.
 
 ## [0.62.208] - 2026-12-14
 

@@ -1,9 +1,16 @@
 use crate::{
     LocalPackageGraphError, ModuleGraphError, ModuleIdentity, PackageIdentity, PackageLoadError,
 };
-use seseragi_syntax::ByteSpan;
+use seseragi_syntax::{ByteSpan, DiagnosticArtifact};
 use std::fmt;
 use std::path::PathBuf;
+
+/// Diagnostics of one source module, with the text their ranges refer to.
+#[derive(Debug)]
+pub struct SourceDiagnostics {
+    pub source: String,
+    pub artifact: DiagnosticArtifact,
+}
 
 #[derive(Debug)]
 pub enum LocalProjectLoadError {
@@ -37,6 +44,12 @@ pub enum LocalProjectLoadError {
         first_path: PathBuf,
         second_path: PathBuf,
     },
+    /// Source modules that import each other, in import order. The last one
+    /// imports the first.
+    ImportCycle {
+        modules: Vec<ModuleIdentity>,
+        diagnostics: Box<SourceDiagnostics>,
+    },
     Graph(Box<ModuleGraphError<ModuleIdentity>>),
 }
 
@@ -47,7 +60,16 @@ impl LocalProjectLoadError {
             Self::Overlay { .. } => "SES-K0001",
             Self::Filesystem { error, .. } => error.code(),
             Self::Import { code, .. } => code,
+            Self::ImportCycle { .. } => "SES-N0103",
             _ => "SES-K0001",
+        }
+    }
+
+    /// The diagnostics of an error that points into a source module.
+    pub fn diagnostics(&self) -> Option<&SourceDiagnostics> {
+        match self {
+            Self::ImportCycle { diagnostics, .. } => Some(diagnostics),
+            _ => None,
         }
     }
 }
@@ -92,6 +114,11 @@ impl fmt::Display for LocalProjectLoadError {
                 second.package().name().as_str(),
                 second.path().as_str(),
                 canonical_path.display()
+            ),
+            Self::ImportCycle { modules, .. } => write!(
+                formatter,
+                "modules import each other in a cycle: {}",
+                super::cycle::cycle_path(modules)
             ),
             Self::Graph(error) => write!(formatter, "invalid source module graph: {error:?}"),
             Self::DuplicateLogicalModule {
