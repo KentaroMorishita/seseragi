@@ -118,6 +118,72 @@ pub effect fn main = do {
 "#,
             "2\n",
         ),
+        (
+            "race-lines-vs-long-compute-steps",
+            r#"import * as effects from "std/effect"
+
+effect fn lines label: String -> count: Int -> Unit with Console fails ConsoleError =
+  if count <= 0 then succeed () else do {
+    println (label + show count)
+    lines label (count - 1)
+  }
+
+effect fn steps count: Int -> Unit with Console fails ConsoleError =
+  if count <= 0 then succeed () else do {
+    _ <- succeed ()
+    steps (count - 1)
+  }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  effects.race (lines "a" 3) (steps 100)
+  println "end"
+}
+"#,
+            "a3\na2\na1\nend\n",
+        ),
+        (
+            "fork-steps-then-println-vs-lines",
+            r#"import * as effects from "std/effect"
+
+effect fn lines label: String -> count: Int -> Unit with Console fails ConsoleError =
+  if count <= 0 then succeed () else do {
+    println (label + show count)
+    lines label (count - 1)
+  }
+
+effect fn stepsThen label: String -> count: Int -> Unit with Console fails ConsoleError =
+  if count <= 0 then println label else do {
+    _ <- succeed ()
+    stepsThen label (count - 1)
+  }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  fiber <- effects.fork (stepsThen "a" 50)
+  lines "m" 4
+  effects.join fiber
+}
+"#,
+            "m4\nm3\nm2\nm1\na\n",
+        ),
+        (
+            "fork-steps-then-println-interrupted-after-println",
+            r#"import * as effects from "std/effect"
+
+effect fn stepsThen label: String -> count: Int -> Unit with Console fails ConsoleError =
+  if count <= 0 then println label else do {
+    _ <- succeed ()
+    stepsThen label (count - 1)
+  }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  fiber <- effects.fork (stepsThen "a" 4)
+  println "m"
+  effects.interrupt fiber
+  println "end"
+}
+"#,
+            "m\nend\n",
+        ),
     ];
 
     let scratch = tempfile::tempdir().unwrap();
