@@ -2936,6 +2936,72 @@ fn references_through_a_namespace_import_are_the_names_alone() {
     );
 }
 
+/// The trait in a qualified constraint leads to its declaration, as the
+/// trait in a plain constraint does.
+#[test]
+fn definition_follows_the_trait_in_a_qualified_constraint() {
+    let workspace = TempWorkspace::new();
+    workspace.write(
+        "seseragi.toml",
+        concat!(
+            "[package]\n",
+            "name = \"fixture/constraint\"\n",
+            "version = \"0.0.0\"\n",
+            "language = \">=0.1.0 <0.2.0\"\n\n",
+            "[run]\n",
+            "entry = \"main\"\n",
+            "target = \"process\"\n",
+        ),
+    );
+    let main = concat!(
+        "import * as domain from \"./domain\"\n",
+        "pub fn framed<A> value: A -> String where domain.Render<A> = domain.shown value\n",
+    );
+    let domain = concat!(
+        "pub trait Render<A> { fn render value: A -> String }\n",
+        "pub fn shown<A> value: A -> String where Render<A> = render value\n",
+    );
+    workspace.write("src/main.ssrg", main);
+    workspace.write("src/domain.ssrg", domain);
+    let package = workspace.path();
+    let main_uri = file_uri(&package.join("src/main.ssrg"));
+    let domain_uri = file_uri(&package.join("src/domain.ssrg"));
+    let line = main.lines().nth(1).unwrap();
+    let position = json!({"line": 1, "character": line.find("Render").unwrap()});
+    let opened = |uri: &str, text: &str| {
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {
+                "uri": uri, "languageId": "seseragi", "version": 1, "text": text
+            }}
+        })
+    };
+    let messages = run_server(&[
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"capabilities": {}, "workspaceFolders": [{
+                "uri": file_uri(&package), "name": "constraint"
+            }]}
+        }),
+        opened(&main_uri, main),
+        opened(&domain_uri, domain),
+        json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/definition",
+            "params": {"textDocument": {"uri": main_uri}, "position": position}
+        }),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "method": "exit"}),
+    ]);
+
+    let definition = &response(&messages, 2)["result"];
+    let start = domain.find("Render").unwrap();
+    assert_eq!(definition["uri"], domain_uri, "{definition:#?}");
+    assert_eq!(
+        definition["range"]["start"],
+        json!({"line": 0, "character": start})
+    );
+}
+
 #[test]
 fn binary_exposes_portable_standard_metadata_from_the_parity_package() {
     let package = Path::new(env!("CARGO_MANIFEST_DIR"))
