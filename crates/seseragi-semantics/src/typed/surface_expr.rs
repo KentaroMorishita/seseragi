@@ -267,6 +267,16 @@ impl<'a> PureExpressionContext<'a> {
         self.resolution.inherent_method(receiver, name).cloned()
     }
 
+    pub(super) fn inherent_method_by_owner(
+        &self,
+        owner: SymbolId,
+        name: &str,
+    ) -> Option<TopLevelPureFunction> {
+        self.resolution
+            .inherent_method_by_owner(owner, name)
+            .cloned()
+    }
+
     pub(super) fn callable_value(&self, target: SymbolId) -> Option<TopLevelPureFunction> {
         if let Some(callable) = self.callable(target) {
             let mut callable = callable.clone();

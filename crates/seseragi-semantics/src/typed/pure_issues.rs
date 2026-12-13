@@ -50,6 +50,9 @@ pub(crate) enum PureCallIssue {
     },
     LambdaParameterTypeUnresolved {
         parameter: ByteSpan,
+        /// Whether the context expected a type, which may come from a value
+        /// that has an error itself.
+        expected: bool,
     },
     ForeignGenericCodecRequired {
         callee: ByteSpan,
@@ -167,6 +170,11 @@ pub(crate) enum RecordIssue {
         name: String,
         structure: String,
         suggestion: Option<String>,
+    },
+    UnknownTypeMethod {
+        method: ByteSpan,
+        name: String,
+        owner: String,
     },
     MissingStructField {
         structure: ByteSpan,

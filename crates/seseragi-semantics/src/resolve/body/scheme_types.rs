@@ -14,7 +14,9 @@ fn has_callable_scheme(export: &InterfaceExport) -> bool {
             && !export.scheme.type_parameters.is_empty())
         || matches!(
             export.declaration_kind.as_deref(),
-            Some("constructor" | "function" | "effect-function" | "inherent-method")
+            Some(
+                "constructor" | "function" | "effect-function" | "inherent-method" | "trait-method"
+            )
         )
 }
 

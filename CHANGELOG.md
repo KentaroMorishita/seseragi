@@ -1,5 +1,31 @@
 # Change Log
 
+## [0.62.192] - 2026-12-13
+
+### Fixed
+
+- A generic call whose type arguments nothing fixes, as in `let p = pair 1` or `let k = map f`, is now the only error for that value, on TS and native (#1747).
+  - `b <- k (succeed 5)` used to report only `This position requires an Effect value` at the use. It now reports `Generic callable value type could not be inferred` at the `let`, which is what to fix.
+  - `show (p "a")` no longer adds `SES-T0201` (`no Show<A> instance matches the inferred call arguments`), whether the `let` is in the same block or at the top level. The same holds after a call such as `let m = none ()`, whose `SES-T0101` is `Generic call type arguments could not be inferred`.
+  - A `<-` on a value that is not an Effect no longer hides the call errors of the other lines in the same `effect fn`. A line that uses the name it binds still adds nothing.
+  - Errors that do not come from such a value are still reported. To fix the value, annotate it, as in `let p: String -> (Int, String) = pair 1`.
+
+## [0.62.191] - 2026-12-13
+
+### Fixed
+
+- A `let` inside a function that holds a trait method or a generic lambda can now be used at `Effect` on native (#1738). `let ap = map` followed by `ap (\n -> n + 1) (succeed 4)` used to stop with `SES-RUST-0001` (`unproven local constructor identity or kind`), although TS ran it. `flatMap`, `apply` and `let ap = \f -> \x -> f <$> x` had the same problem.
+  - The same holds for `Stream`, `Validation`, `NonEmptyList`, `MaybeT`, `EitherT`, `ReaderT`, `StateT` and `WriterT`.
+
+## [0.62.189] - 2026-12-13
+
+### Fixed
+
+- Qualified `Trait.method` (spec 4.5) and `Type.method` (spec 1.5, 4.8) calls now resolve and type-check on both TS and native (#1745).
+  - Standard traits (`Eq.eq`, `Ord.compare`, `Show.show`, `Functor.map`, `Applicative.pure`, `Monad.flatMap`, `Semigroup.append`, `Monoid.empty`), local traits (including disambiguating traits that share a method name), and imported or namespace-qualified traits (`Render.render`, `domain.Render.render`) work as calls and function values.
+  - Inherent `impl` methods on structs, ADTs, and newtypes (`Foo.get f`, `Pair.swap p`, `domain.Counter.value c`) work as calls and function values, while private imported methods remain rejected.
+  - Missing method names on a known trait or type (`Eq.nope`, `Foo.nope`) report that the trait or type has no such method instead of reporting the trait or type as undefined.
+
 ## [0.62.188] - 2026-12-13
 
 ### Fixed

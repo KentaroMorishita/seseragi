@@ -866,6 +866,27 @@ fails Never =
     }
 
     #[test]
+    fn rejects_a_top_level_initializer_cycle_through_a_qualified_type_method() {
+        let diagnostics = semantic_diagnostics(
+            "artifact/top-level-qualified-type-method-cycle/main.ssrg",
+            "struct Box { value: Int }\n\
+             impl Box {\n\
+               fn read self: Box -> Int = later\n\
+             }\n\
+             let box = Box { value: 0 }\n\
+             let value: Int = Box.read box\n\
+             let later: Int = 42\n",
+        );
+
+        assert_eq!(diagnostics.diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(diagnostics.diagnostics[0].code, "SES-N0201");
+        assert_eq!(
+            diagnostics.diagnostics[0].message_key,
+            "module.initialization-order"
+        );
+    }
+
+    #[test]
     fn rejects_a_top_level_initializer_cycle_through_a_dictionary_method() {
         let diagnostics = semantic_diagnostics(
             "artifact/top-level-dictionary-method-cycle/main.ssrg",

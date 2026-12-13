@@ -405,7 +405,9 @@ impl Backend<'_> {
         }
     }
 
-    fn declared_method_constructor_slots(
+    /// The kind of each type argument a constructor takes: 0 for a value type,
+    /// otherwise the number of arguments that the passed constructor takes.
+    pub(super) fn declared_method_constructor_slots(
         &self,
         head: &CoreType,
         scope: &Scope,

@@ -1,0 +1,18 @@
+5
+8
+Just 2
+[2, 3]
+(5, 6, 7)
+mapped
+first
+second
+Left typed
+Right 8
+[10, 20]
+Valid 5
+`[2, 3]
+`[Just 5]
+Just (Right 5)
+Just 5
+Just (5, 4)
+Just (5, log)

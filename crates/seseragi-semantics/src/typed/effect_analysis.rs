@@ -192,8 +192,24 @@ pub(crate) fn validate_effect_function(
             .collect();
     }
 
-    let bind_issues = invalid_bind_issues(&typed_body, &body_analysis.call_issues);
+    let call_issues = || {
+        body_analysis
+            .call_issues
+            .iter()
+            .cloned()
+            .map(EffectFunctionIssue::Call)
+            .chain(
+                body_analysis
+                    .monad_do_issues
+                    .iter()
+                    .cloned()
+                    .map(EffectFunctionIssue::MonadDo),
+            )
+    };
+    let mut bind_issues = invalid_bind_issues(&typed_body, &body_analysis.call_issues);
     if !bind_issues.is_empty() {
+        // A bind may fail only because the value it uses has an error.
+        bind_issues.extend(call_issues());
         return bind_issues;
     }
     if let Some(issue) = missing_result_issue(surface_body) {
@@ -207,17 +223,7 @@ pub(crate) fn validate_effect_function(
     }
 
     if !body_analysis.call_issues.is_empty() || !body_analysis.monad_do_issues.is_empty() {
-        return body_analysis
-            .call_issues
-            .into_iter()
-            .map(EffectFunctionIssue::Call)
-            .chain(
-                body_analysis
-                    .monad_do_issues
-                    .into_iter()
-                    .map(EffectFunctionIssue::MonadDo),
-            )
-            .collect();
+        return call_issues().collect();
     }
 
     let intrinsic_issues = invalid_intrinsic_issues(&typed_body, resolution);
