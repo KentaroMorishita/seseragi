@@ -214,6 +214,66 @@ pub(in crate::query) fn selected_references<'a>(
     found.into_values().collect()
 }
 
+/// The method names that `instance` declarations write, with the trait method
+/// each one implements. The instance that `impl` generates for an operator has
+/// no such name in the source.
+pub(in crate::query) fn implementations<'a>(
+    resolved: &ResolvedModule,
+    members: &'a [Member],
+) -> Vec<(&'a Member, ByteSpan)> {
+    let generated = resolved
+        .declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            SurfaceDecl::Impl { members, .. } => Some(members),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|member| match member {
+            SurfaceImplMember::Operator { span, .. } => Some((span.start, span.end)),
+            SurfaceImplMember::Method { .. } => None,
+        })
+        .collect::<BTreeSet<_>>();
+    let traits = resolved
+        .references
+        .iter()
+        .filter(|reference| reference.namespace == SymbolNamespace::Trait)
+        .filter_map(|reference| {
+            let symbol = resolved.symbols.get(reference.target?.0 as usize)?;
+            Some((
+                (reference.origin.start, reference.origin.end),
+                symbol.canonical.as_deref()?,
+            ))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let mut found = Vec::new();
+    for declaration in &resolved.declarations {
+        let SurfaceDecl::Instance {
+            trait_name_span,
+            methods,
+            span,
+            ..
+        } = declaration
+        else {
+            continue;
+        };
+        if generated.contains(&(span.start, span.end)) {
+            continue;
+        }
+        let Some(owner) = traits.get(&(trait_name_span.start, trait_name_span.end)) else {
+            continue;
+        };
+        for method in methods {
+            if let Some(member) = members.iter().find(|member| {
+                !member.inherent && member.owner == *owner && member.name == method.name
+            }) {
+                found.push((member, method.name_span));
+            }
+        }
+    }
+    found
+}
+
 impl Member {
     pub(in crate::query) fn analysis_symbol(&self, id: u32, module: &str) -> AnalysisSymbol {
         let type_document = self

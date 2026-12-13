@@ -202,6 +202,10 @@ pub struct AnalysisDocument {
     scopes: Vec<crate::ResolvedScope>,
     #[serde(skip)]
     lint_facts: Vec<Diagnostic>,
+    /// Where each import binds a symbol. A symbol that several imports bind
+    /// has only one of those places as its `definition`.
+    #[serde(skip)]
+    import_origins: Vec<(u32, ByteSpan)>,
 }
 
 impl AnalysisDocument {
@@ -417,6 +421,15 @@ impl AnalysisDocument {
             .collect()
     }
 
+    /// The symbols that the import item binding its name at `origin` imports.
+    /// A type and its constructor can share one item.
+    pub fn imported_symbols(&self, origin: ByteSpan) -> impl Iterator<Item = &AnalysisSymbol> {
+        self.import_origins
+            .iter()
+            .filter(move |(_, at)| *at == origin)
+            .filter_map(|(symbol, _)| self.symbols.get(*symbol as usize))
+    }
+
     pub fn rename_conflict(
         &self,
         identity: &str,
@@ -538,6 +551,7 @@ pub fn analysis_document_with_source(
     let deprecations = deprecation::metadata(&resolved);
     let members = deprecation::members::catalog(&resolved, typed);
     let selected_members = deprecation::members::selected_references(&resolved, typed, &members);
+    let implementations = deprecation::members::implementations(&resolved, &members);
     let catalog = standard_library_catalog();
     let catalog_callables = catalog_callables(&catalog);
     let (symbol_types, symbol_type_documents, local_callables) =
@@ -548,6 +562,11 @@ pub fn analysis_document_with_source(
         .iter()
         .map(|import| (import.symbol, import.origin))
         .collect::<BTreeMap<_, _>>();
+    let import_origins = resolved
+        .imports
+        .iter()
+        .map(|import| (import.symbol.0, import.origin))
+        .collect();
     let mut symbols = resolved
         .symbols
         .iter()
@@ -617,6 +636,7 @@ pub fn analysis_document_with_source(
         } else if member.definition.is_some()
             || selected_members
                 .iter()
+                .chain(&implementations)
                 .any(|(selected, _)| selected.identity == member.identity)
         {
             symbols.push(member.analysis_symbol(symbols.len() as u32, &resolved.module));
@@ -679,7 +699,7 @@ pub fn analysis_document_with_source(
             }
         }
     }
-    for (member, range) in &selected_members {
+    for (member, range) in selected_members.iter().chain(&implementations) {
         if let Some(id) = member_ids.get(member.identity.as_str()) {
             if known_occurrences.insert((range.start, range.end, *id)) {
                 symbol_occurrences.push(AnalysisSymbolOccurrence {
@@ -740,6 +760,7 @@ pub fn analysis_document_with_source(
     AnalysisDocument {
         schema: 1,
         lint_facts,
+        import_origins,
         source: resolved.source.clone(),
         module: resolved.module.clone(),
         diagnostics,
@@ -773,6 +794,7 @@ pub fn diagnostics_only_analysis(
         standard_library: standard_library_catalog(),
         scopes: Vec::new(),
         lint_facts: Vec::new(),
+        import_origins: Vec::new(),
     }
 }
 
