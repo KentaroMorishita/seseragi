@@ -1,14 +1,12 @@
 # Change Log
 
-## [0.62.198] - 2026-12-13
+## [0.62.199] - 2026-12-13
 
 ### Fixed
 
-- A failure type or a `where` trait that nothing declares is now reported once, where it is written, on TS and native (#1749).
-  - With `effect fn f n: Int -> Int fails Nope`, a `do` that runs `x <- f 1` and then `println` no longer also reports `SES-E0001` (more than one error type). The same holds for `Effect<{}, Nope, Int>` and for an alias of `Nope`. Two declared failure types in one `do` are still `SES-E0001`.
-  - With `fn f<A> x: A -> String where Nope<A>`, a call `f 1` no longer reports `SES-T0201` (`no Nope instance`). This covers `impl`, trait, and instance methods, `effect fn`, and qualified names such as `arrays.Nope`.
-  - When a call misses an instance of a declared trait too, as `Show<A>` next to `Nope<A>`, that `SES-T0201` is still reported.
-  - The `SES-N0001` for an undefined trait now labels the name `trait name`, instead of the declaration around it.
+- A polymorphic `let` inside an `effect fn` `do` block, such as `let bind = flatMap` or `let bind = \f -> \x -> x >>= f`, now instantiates its type constructor independently at each use site on both TS and native (#1757).
+  - Using the same local `bind` on `Effect` values with different services or `Never` failures and on `Maybe` within one function no longer leaks an earlier failure type (`SES-E0001`) or rejects a later call (`SES-T0101`).
+  - Combining two different non-`Never` failure types in one call (such as `String` and `Int`) remains rejected.
 
 ## [0.62.197] - 2026-12-13
 
