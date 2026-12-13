@@ -1,8 +1,7 @@
 import * as effects from "std/effect"
 import * as streams from "std/stream"
 
-effect fn loud -> Int with Console fails ConsoleError =
-  println "loud" |> map (\_ -> 3)
+effect fn loud -> Int with Console fails ConsoleError = println "loud" |> map (\_ -> 3)
 
 effect fn typed -> Int fails String = effects.fail "typed"
 
@@ -21,9 +20,7 @@ fn same<R, E> x: Effect<R, E, Int> -> y: Effect<R, E, Int> -> Effect<R, E, Int> 
 
 fn pick<A> x: A -> y: A -> A = y
 
-fn andThen<F<_>, A, B> x: F<A> -> y: F<B> -> F<B>
-where Monad<F> =
-  x >>= (\_ -> y)
+fn andThen<F<_>, A, B> x: F<A> -> y: F<B> -> F<B> where Monad<F> = x >>= (\_ -> y)
 
 fn second<R, E> pair: (Effect<R, E, Int>, Effect<R, E, Int>) -> Effect<R, E, Int> =
   match pair {
@@ -37,7 +34,11 @@ fn services environment: { console: Console } -> {
   console: Console,
   greeting: Int,
   depth: Int
-} = { console: environment.console, greeting: 10, depth: 20 }
+} = {
+  console: environment.console,
+  greeting: 10,
+  depth: 20
+}
 
 // The first Effect needs no service and never fails; the second does.
 effect fn standardCalls -> Array<Int> with Console fails ConsoleError = do {
@@ -103,21 +104,48 @@ effect fn races -> (Either<String, Int>, Either<String, Int>) = do {
   succeed (a, b)
 }
 
-fn raceServices u: Unit -> Effect<{ greeting: Int, depth: Int }, Never, Int> =
-  effects.race (greeting ()) (depth ())
+fn raceServices u: Unit -> Effect<{
+  greeting: Int,
+  depth: Int
+}, Never, Int> = effects.race (greeting ()) (depth ())
 
 effect fn streamCalls -> (Either<String, Array<Int>>, Array<Int>)
-with Console fails ConsoleError = do {
-  let failing = streams.concat (streams.fromArray [1]) (streams.fromEffect (typed ()))
-  let printing = streams.concat (streams.fromArray [1]) (streams.fromEffect (loud ()))
-  a <- effects.attempt (streams.runCollect failing)
-  b <- streams.runCollect printing
-  succeed (a, b)
+with Console
+fails ConsoleError =
+  do {
+    let failing = streams.concat (streams.fromArray [1]) (streams.fromEffect (typed ()))
+    let printing = streams.concat (streams.fromArray [1]) (streams.fromEffect (loud ()))
+    a <- effects.attempt (streams.runCollect failing)
+    b <- streams.runCollect printing
+    succeed (a, b)
+  }
+
+fn streamServices u: Unit -> Effect<{
+  greeting: Int,
+  depth: Int
+}, Never, Array<Int>> =
+  streams.concat (streams.fromEffect (greeting ())) (streams.fromEffect (depth ()))
+  |> streams.runCollect
+
+effect fn announce -> Unit with { label: String, console: Console } fails ConsoleError =
+  do {
+    label <- effects.service (\environment: { label: String } -> environment.label)
+    println label
+  }
+
+fn label environment: { console: Console } -> {
+  label: String,
+  console: Console
+} = {
+  label: "forked",
+  console: environment.console
 }
 
-fn streamServices u: Unit -> Effect<{ greeting: Int, depth: Int }, Never, Array<Int>> =
-  streams.concat (streams.fromEffect (greeting ())) (streams.fromEffect (depth ()))
-    |> streams.runCollect
+fn labelled<E, A> operation: Effect<{
+  label: String,
+  console: Console
+}, E, A> -> Effect<{ console: Console }, E, A> =
+  effects.provideSome label operation
 
 pub effect fn main = do {
   standard <- standardCalls ()
@@ -134,4 +162,10 @@ pub effect fn main = do {
   println (show streamed)
   streamedServices <- effects.provideSome services (streamServices ())
   println (show streamedServices)
+  // One argument keeps the order of its services.
+  labelled (do {
+      child <- effects.fork (announce ())
+      effects.join child
+    }
+  )
 }

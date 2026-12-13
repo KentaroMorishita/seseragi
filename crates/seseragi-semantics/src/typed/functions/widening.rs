@@ -539,10 +539,20 @@ fn join_failures(values: &[&SemanticValueType]) -> Option<SemanticValueType> {
         .then(|| (*first).clone())
 }
 
-/// The services that any of the requirements names. One service name with two
-/// types does not join.
+/// The services that any of the requirements names, in the order in which they
+/// first appear. One service name with two types does not join.
 fn join_services(values: &[&SemanticValueType]) -> Option<SemanticValueType> {
+    // One requirement keeps its own spelling: the backends compare it with the
+    // argument that it came from.
+    let mut needed = values.iter().filter(|value| !is_empty_row(&value.type_ref));
+    let Some(first) = needed.next() else {
+        return values.first().map(|value| (*value).clone());
+    };
+    if needed.all(|other| same_type(first, other)) {
+        return Some((*first).clone());
+    }
     let mut fields = BTreeMap::<String, SemanticValueType>::new();
+    let mut order = Vec::<String>::new();
     let mut open = Vec::<SemanticValueType>::new();
     let mut has_keys = true;
     let mut pending = values
@@ -581,6 +591,7 @@ fn join_services(values: &[&SemanticValueType]) -> Option<SemanticValueType> {
                         }
                         Some(_) => {}
                         None => {
+                            order.push(service.name.clone());
                             fields.insert(service.name.clone(), value);
                         }
                     }
@@ -606,12 +617,12 @@ fn join_services(values: &[&SemanticValueType]) -> Option<SemanticValueType> {
     let row = SemanticValueType {
         type_ref: TypedType::Record {
             closed: true,
-            fields: fields
-                .iter()
-                .map(|(name, value)| TypedRecordField {
-                    name: name.clone(),
+            fields: order
+                .into_iter()
+                .map(|name| TypedRecordField {
                     optional: false,
-                    type_ref: value.type_ref.clone(),
+                    type_ref: fields[&name].type_ref.clone(),
+                    name,
                 })
                 .collect(),
         },
