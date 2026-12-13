@@ -386,42 +386,8 @@ impl Backend<'_> {
                 }
             }
         }
-        let CoreType::Named { name, .. } = self.local_canonical_type(ty, scope).ok()? else {
-            return None;
-        };
-        self.module
-            .adts
-            .iter()
-            .find(|ty| ty.symbol == name)
-            .map(|ty| ty.type_parameters.len())
-            .or_else(|| {
-                self.module
-                    .structs
-                    .iter()
-                    .find(|ty| ty.symbol == name)
-                    .map(|ty| ty.type_parameters.len())
-            })
-            .or_else(|| match name.as_str() {
-                "std/signal::Signal"
-                | "std/signal::MutableSignal"
-                | "std/prelude::Sum"
-                | "std/prelude::Product"
-                | "std/web/html::Html"
-                | "std/web/html::EventAction"
-                    if !self.program_wasm_library =>
-                {
-                    Some(1)
-                }
-                "std/prelude::Array" | "std/prelude::List" | "std/prelude::Range"
-                | "std/prelude::Maybe" | "std/ref::Ref" | "std/queue::Queue" => Some(1),
-                "std/semaphore::Semaphore" | "std/semaphore::Permit" => Some(0),
-                "std/prelude::Either"
-                | "std/effect::Fiber"
-                | "std/effect::FiberExit"
-                | "std/effect::EffectExit"
-                | "std/deferred::Deferred" => Some(2),
-                _ => None,
-            })
+        self.declared_method_constructor_slots(ty, scope)
+            .map(|slots| slots.len())
     }
 
     pub(in crate::emit) fn match_local_type(

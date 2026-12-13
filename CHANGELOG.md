@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.191] - 2026-12-13
+
+### Fixed
+
+- A `let` inside a function that holds a trait method or a generic lambda can now be used at `Effect` on native (#1738). `let ap = map` followed by `ap (\n -> n + 1) (succeed 4)` used to stop with `SES-RUST-0001` (`unproven local constructor identity or kind`), although TS ran it. `flatMap`, `apply` and `let ap = \f -> \x -> f <$> x` had the same problem.
+  - The same holds for `Stream`, `Validation`, `NonEmptyList`, `MaybeT`, `EitherT`, `ReaderT`, `StateT` and `WriterT`.
+
 ## [0.62.189] - 2026-12-13
 
 ### Fixed
