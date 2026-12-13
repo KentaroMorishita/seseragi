@@ -8,6 +8,14 @@
   - Generic call inference, evidence preservation, and collection element expectation now treat `std/prelude::List` the same as `std/prelude::Array`, and `Array`/`List` comprehensions accept `ExternalNamed` collection expectations.
   - TypeScript lowering now uses the freshened runtime alias for `ExternalNamed("std/prelude::List")` so generated code passes strict type checking when `List` is shadowed locally, and the native backend accepts canonical `std/prelude::List` display evidence.
 
+## [0.62.211] - 2026-12-14
+
+### Fixed
+
+- Modules that import each other are now reported as `SES-N0103` at the import that closes the cycle, with every module of the cycle: `` `a` -> `b` -> `a` `` (#1774). The command line used to print an internal value of the compiler, `Cycle { modules: [ModuleIdentity { … } ] }`, without a file or line.
+  - `run`, `build`, `test`, `benchmark`, `lint` and `doc` show the same diagnostic, on TS and native, and for a package as for a file in it. `--diagnostic-format json` carries it too.
+- `seseragi doc` now reports a type error or an import mistake in the package as `seseragi run` does, with its file and line (#1774). It used to print an internal value of the compiler. This includes `--include-private` and `--test`.
+
 ## [0.62.208] - 2026-12-14
 
 ### Fixed
