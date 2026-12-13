@@ -454,6 +454,142 @@ fn an_error_with_its_own_cause_stays() {
     }
 }
 
+const PAIR: &str = "fn pair<A, B> a: A -> b: B -> (A, B) = (a, b)\n\
+                    fn none<A> u: Unit -> Maybe<A> = Nothing\n\
+                    fn f n: Int -> Int = n\n\
+                    type Badge = | Active";
+
+fn body(statements: &[&str]) -> String {
+    format!(
+        "pub effect fn main = do {{\n  {}\n}}\n",
+        statements.join("\n  ")
+    )
+}
+
+/// The generic call leaves the type of the value open (spec 2.12), so the
+/// uses of the value fail only because of it.
+#[test]
+fn a_use_of_an_ambiguous_call_does_not_repeat_its_error() {
+    const CAUSE: (&str, &str) = ("SES-T0101", "pair 1");
+    const MAP: &str = "map (\\n: Int -> n + 1)";
+    for (statements, cause) in [
+        (vec!["let p = pair 1", "println (show (p \"a\"))"], CAUSE),
+        (
+            vec!["let p = pair 1", "let q = p", "println (show (q \"a\"))"],
+            CAUSE,
+        ),
+        (
+            vec![
+                "let p = pair 1",
+                "let (a, b) = p \"x\"",
+                "println (show a)",
+                "println `${b}`",
+            ],
+            CAUSE,
+        ),
+        (
+            vec!["let p = pair 1", "let q = map p", "println (show (q [1]))"],
+            CAUSE,
+        ),
+        (
+            vec![
+                "let p = pair 1",
+                "let t = map (\\r -> r.v) [p \"a\"]",
+                "println \"x\"",
+            ],
+            CAUSE,
+        ),
+        (
+            vec!["let m = none ()", "println (show m)"],
+            ("SES-T0101", "none ()"),
+        ),
+        (
+            vec!["let m = none ()", "b <- m", "println \"x\""],
+            ("SES-T0101", "none ()"),
+        ),
+        (
+            vec![
+                "let k = map (\\n: Int -> n + 1)",
+                "b <- k (succeed 5)",
+                "println (show b)",
+            ],
+            ("SES-T0101", MAP),
+        ),
+    ] {
+        assert_errors(PAIR, &body(&statements), &[cause]);
+    }
+    // The value may also stand at the top level or in another do block.
+    assert_errors(
+        &format!("{PAIR}\nlet p = pair 1"),
+        &body(&["println (show (p \"a\"))", "println (show (p \"b\"))"]),
+        &[CAUSE],
+    );
+    assert_errors(
+        &format!(
+            "{PAIR}\nfn g -> Maybe<Int> = do {{\n  let k = {MAP}\n  b <- k (Just 5)\n  pure b\n}}"
+        ),
+        MAIN,
+        &[("SES-T0101", MAP)],
+    );
+}
+
+#[test]
+fn an_error_beside_an_ambiguous_call_stays() {
+    const CAUSE: (&str, &str) = ("SES-T0101", "pair 1");
+    let use_it = "println (show (p \"a\"))";
+    for (statement, other) in [
+        ("let z = f \"x\"", ("SES-T0101", "\"x\"")),
+        ("println (show Active)", ("SES-T0201", "show")),
+        ("b <- 5", ("SES-T0101", "5")),
+        ("let q = pair 2", ("SES-T0101", "pair 2")),
+        ("let s = \"a\" + 1", ("SES-T0201", "+")),
+        // In the same statement as the value whose type is open.
+        ("let t = (p \"a\", none ())", ("SES-T0101", "none ()")),
+        ("let t = (p \"a\", \\r -> r.v)", ("SES-T0101", "r")),
+    ] {
+        assert_errors(
+            PAIR,
+            &body(&["let p = pair 1", statement, use_it]),
+            &[CAUSE, other],
+        );
+    }
+    // Two functions whose calls use each other both keep their error.
+    assert_errors(
+        &format!(
+            "{PAIR}\neffect fn one = do {{\n  let p = pair two\n  println \"x\"\n}}\n\
+             effect fn two = do {{\n  let q = pair one\n  println \"x\"\n}}"
+        ),
+        MAIN,
+        &[("SES-T0101", "pair two"), ("SES-T0101", "pair one")],
+    );
+}
+
+#[test]
+fn a_generic_value_that_its_uses_fix_still_compiles() {
+    for statements in [
+        vec![
+            "let ap = map",
+            "println (show (ap (\\n: Int -> n + 1) (Just 1)))",
+        ],
+        vec![
+            "let k = \\x -> map (\\n: Int -> n + 1) x",
+            "println (show (k (Just 1)))",
+        ],
+        vec![
+            "let p: String -> (Int, String) = pair 1",
+            "println (show (p \"a\"))",
+        ],
+    ] {
+        let source = format!("{PAIR}\n\n{}", body(&statements));
+        compile_module(CompileInput::new(
+            "derived.ssrg",
+            "fixture/derived-errors",
+            &source,
+        ))
+        .unwrap_or_else(|error| panic!("{source}\n{:#?}", error.diagnostics));
+    }
+}
+
 #[test]
 fn an_open_type_without_another_error_is_still_reported() {
     assert_errors(

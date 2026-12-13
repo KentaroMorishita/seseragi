@@ -26,6 +26,8 @@ pub(super) struct UndeterminedErrors {
     /// Each error that a missing trait instance causes, with the constraint
     /// that no instance met.
     missing_instances: RefCell<BTreeMap<(usize, usize, String), TypedConstraint>>,
+    /// The parameters of the lambdas that stand where no type is expected.
+    unexpected_lambdas: RefCell<BTreeSet<(usize, usize)>>,
 }
 
 impl UndeterminedErrors {
@@ -64,6 +66,7 @@ impl UndeterminedErrors {
                 .collect(),
             errors: RefCell::default(),
             missing_instances: RefCell::default(),
+            unexpected_lambdas: RefCell::default(),
         }
     }
 
@@ -75,6 +78,7 @@ impl UndeterminedErrors {
             unresolved: BTreeSet::new(),
             errors: RefCell::default(),
             missing_instances: RefCell::default(),
+            unexpected_lambdas: RefCell::default(),
         }
     }
 
@@ -103,6 +107,14 @@ impl UndeterminedErrors {
             (primary.start, primary.end, message_key.to_owned()),
             constraint.clone(),
         );
+    }
+
+    /// Notes that no type is expected of the lambda whose `parameter` has an
+    /// unresolved type. No value beside it could have given it one.
+    pub(super) fn note_unexpected_lambda(&self, parameter: ByteSpan) {
+        self.unexpected_lambdas
+            .borrow_mut()
+            .insert((parameter.start, parameter.end));
     }
 
     /// Whether `diagnostic` was noted, so it may follow from another error.
@@ -236,17 +248,68 @@ impl UndeterminedErrors {
             }
             sources.causes.push(byte_span(diagnostic.primary));
         }
-        if sources.causes.is_empty() {
+        let follows = |diagnostic: &Diagnostic, sources: &TypeSources<'_>| {
+            let key = key(diagnostic);
+            derived.contains(&key)
+                || errors
+                    .get(&key)
+                    .is_some_and(|origins| sources.reach_cause(origins))
+        };
+        diagnostics.retain(|diagnostic| !follows(diagnostic, &sources));
+
+        // What is left of the generic uses that nothing fixes, as in
+        // `let p = pair 1`, has no other cause. It is the cause of the errors
+        // where its result is used.
+        let unfixed = diagnostics
+            .iter()
+            .filter(|diagnostic| is_unfixed_generic(diagnostic))
+            .map(|diagnostic| byte_span(diagnostic.primary))
+            .collect::<Vec<_>>();
+        if unfixed.is_empty() {
             return;
         }
+        let uses = unfixed
+            .iter()
+            .map(|call| sources.reached(sources.parts_used_in(*call)))
+            .collect::<Vec<_>>();
+        let leads_to = |user: usize, cause: usize| {
+            uses[user]
+                .iter()
+                .any(|part| contains(*part, unfixed[cause]))
+        };
+        // Of two that use each other, neither is the one to drop.
+        let causes = (0..unfixed.len())
+            .filter(|user| {
+                !(0..unfixed.len()).any(|cause| leads_to(*user, cause) && !leads_to(cause, *user))
+            })
+            .map(|index| unfixed[index])
+            .collect::<Vec<_>>();
+        sources.causes = causes;
         diagnostics.retain(|diagnostic| {
-            let key = key(diagnostic);
-            !derived.contains(&key)
-                && errors
-                    .get(&key)
-                    .is_none_or(|origins| !sources.reach_cause(origins))
+            let primary = byte_span(diagnostic.primary);
+            if is_unfixed_generic(diagnostic) {
+                return sources.causes.contains(&primary);
+            }
+            // The whole expression is at fault, so only what it uses counts,
+            // not what stands beside it.
+            if diagnostic.message_key == "expression.invalid" {
+                return !sources.has_cause(&sources.reached(sources.parts_used_in(primary)));
+            }
+            self.unexpected_lambdas
+                .borrow()
+                .contains(&(primary.start, primary.end))
+                || !follows(diagnostic, &sources)
         });
     }
+}
+
+/// Whether `diagnostic` is about a generic function whose type arguments
+/// nothing fixes. Its primary span is the whole call.
+fn is_unfixed_generic(diagnostic: &Diagnostic) -> bool {
+    matches!(
+        diagnostic.message_key.as_str(),
+        "call.value-type-unresolved" | "call.type-arguments-unresolved"
+    )
 }
 
 /// Which parts of a module give a value its type. A part is a statement, a
@@ -305,38 +368,54 @@ impl<'a> TypeSources<'a> {
 
     /// Whether the types at `origins` depend on a part that has a cause.
     fn reach_cause(&self, origins: &[ByteSpan]) -> bool {
-        let mut seen = BTreeSet::new();
-        let mut pending = origins
+        if self.causes.is_empty() {
+            return false;
+        }
+        let parts = origins
             .iter()
             .filter_map(|origin| self.part(*origin))
-            .collect::<Vec<_>>();
+            .collect();
+        self.has_cause(&self.reached(parts))
+    }
+
+    fn has_cause(&self, parts: &[ByteSpan]) -> bool {
+        self.causes
+            .iter()
+            .any(|cause| parts.iter().any(|part| contains(*part, *cause)))
+    }
+
+    /// `pending` and every part that their types depend on.
+    fn reached(&self, mut pending: Vec<ByteSpan>) -> Vec<ByteSpan> {
+        let mut seen = BTreeSet::new();
+        let mut reached = Vec::new();
         while let Some(part) = pending.pop() {
-            if !seen.insert((part.start, part.end)) {
-                continue;
+            if seen.insert((part.start, part.end)) {
+                reached.push(part);
+                pending.extend(self.parts_used_in(part));
             }
-            if self.causes.iter().any(|cause| contains(part, *cause)) {
-                return true;
-            }
-            pending.extend(
-                self.resolved
-                    .references
-                    .iter()
-                    .filter(|reference| contains(part, reference.origin))
-                    .filter_map(|reference| self.declared_at.get(&reference.target?))
-                    .filter_map(|origin| self.part(*origin)),
-            );
-            // Any method or operator of that name may be the one, whichever
-            // type has it.
-            pending.extend(
-                self.parts
-                    .member_names
-                    .iter()
-                    .filter(|(_, origin)| contains(part, *origin))
-                    .flat_map(|(used, _)| self.methods.iter().filter(move |(name, _)| name == used))
-                    .filter_map(|(_, origin)| self.part(*origin)),
-            );
         }
-        false
+        reached
+    }
+
+    /// The parts that declare the names used inside `span`.
+    fn parts_used_in(&self, span: ByteSpan) -> Vec<ByteSpan> {
+        let names = self
+            .resolved
+            .references
+            .iter()
+            .filter(|reference| contains(span, reference.origin))
+            .filter_map(|reference| self.declared_at.get(&reference.target?))
+            .filter_map(|origin| self.part(*origin));
+        // Any method or operator of that name may be the one, whichever type
+        // has it.
+        let members = self
+            .parts
+            .member_names
+            .iter()
+            .filter(|(_, origin)| contains(span, *origin))
+            .flat_map(|(used, _)| self.methods.iter().filter(move |(name, _)| name == used))
+            .filter_map(|(_, origin)| self.part(*origin));
+        names.chain(members).collect()
     }
 }
 

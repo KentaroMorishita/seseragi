@@ -23,6 +23,13 @@ pub(super) fn call_diagnostic(
     scope: &TypeScope,
 ) -> Diagnostic {
     let undetermined = has_undetermined_type(&issue, scope);
+    let unexpected_lambda = matches!(
+        issue,
+        PureCallIssue::LambdaParameterTypeUnresolved {
+            expected: false,
+            ..
+        }
+    );
     let missing_constraint = match &issue {
         PureCallIssue::MissingInstance { constraint, .. } => Some(constraint.clone()),
         _ => None,
@@ -144,7 +151,7 @@ pub(super) fn call_diagnostic(
             "no same-named trait method accepts the inferred call arguments".to_owned(),
             None,
         ),
-        PureCallIssue::LambdaParameterTypeUnresolved { parameter } => (
+        PureCallIssue::LambdaParameterTypeUnresolved { parameter, .. } => (
             "SES-T0101",
             "lambda.parameter-type-unresolved",
             parameter,
@@ -257,6 +264,9 @@ pub(super) fn call_diagnostic(
     };
     if undetermined {
         scope.undetermined.note(primary, message_key);
+        if unexpected_lambda {
+            scope.undetermined.note_unexpected_lambda(primary);
+        }
     } else if let Some(constraint) = &missing_constraint {
         scope
             .undetermined

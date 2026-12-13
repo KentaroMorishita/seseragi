@@ -50,6 +50,9 @@ pub(crate) enum PureCallIssue {
     },
     LambdaParameterTypeUnresolved {
         parameter: ByteSpan,
+        /// Whether the context expected a type, which may come from a value
+        /// that has an error itself.
+        expected: bool,
     },
     ForeignGenericCodecRequired {
         callee: ByteSpan,
