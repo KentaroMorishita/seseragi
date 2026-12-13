@@ -451,17 +451,12 @@ impl Backend<'_> {
                     }
                     self.local_canonical_type(&constructor, scope)?
                 };
-                // `Never` has no values, so an argument that never fails (or
-                // never returns) widens to the type the other uses selected.
-                match bindings.get(name) {
-                    Some(bound) if bound == &actual || is_never(&actual) => {}
-                    Some(bound) if !is_never(bound) => {
-                        return Err("Rust backend: local callable type parameter mismatch".into());
-                    }
-                    _ => {
-                        bindings.insert(name.clone(), actual);
-                    }
-                }
+                let widened = match bindings.get(name) {
+                    Some(bound) => widened_binding(bound, &actual)
+                        .ok_or("Rust backend: local callable type parameter mismatch")?,
+                    None => actual,
+                };
+                bindings.insert(name.clone(), widened);
                 return Ok(());
             }
         }
@@ -545,6 +540,191 @@ impl Backend<'_> {
     }
 }
 
+/// The type that two canonical uses of one type parameter share. `Never` has
+/// no values, so a use that never fails (or never returns) takes the other
+/// use's type. `Effect` and `Stream`, whole or still missing their success
+/// type, also take the services of both uses and the failure that is not
+/// `Never`. Values carry no types at run time, so nothing is converted.
+fn widened_binding(bound: &CoreType, actual: &CoreType) -> Option<CoreType> {
+    if bound == actual || is_never(actual) {
+        return Some(bound.clone());
+    }
+    if is_never(bound) {
+        return Some(actual.clone());
+    }
+    let (
+        CoreType::Named {
+            name,
+            arguments: left,
+        },
+        CoreType::Named {
+            name: other,
+            arguments: right,
+        },
+    ) = (bound, actual)
+    else {
+        return None;
+    };
+    if name != other
+        || !matches!(name.as_str(), "std/prelude::Effect" | "std/stream::Stream")
+        || left.len() != right.len()
+    {
+        return None;
+    }
+    let (
+        [left_services, left_failure, left_rest @ ..],
+        [right_services, right_failure, right_rest @ ..],
+    ) = (left.as_slice(), right.as_slice())
+    else {
+        return None;
+    };
+    let failure = if left_failure == right_failure || is_never(right_failure) {
+        left_failure
+    } else if is_never(left_failure) {
+        right_failure
+    } else {
+        return None;
+    };
+    if left_rest != right_rest {
+        return None;
+    }
+    let mut arguments = vec![
+        widened_services(left_services, right_services)?,
+        failure.clone(),
+    ];
+    arguments.extend_from_slice(left_rest);
+    Some(CoreType::Named {
+        name: name.clone(),
+        arguments,
+    })
+}
+
+/// The services that either of two requirements names. A service in both must
+/// have the same type.
+fn widened_services(left: &CoreType, right: &CoreType) -> Option<CoreType> {
+    fn services(row: &CoreType) -> Vec<&seseragi_lowering::CoreRecordField> {
+        match row {
+            CoreType::Record { fields, .. } => fields.iter().collect(),
+            CoreType::RequirementMerge { operands } => operands.iter().flat_map(services).collect(),
+            _ => Vec::new(),
+        }
+    }
+    let is_empty = |row: &CoreType| matches!(row, CoreType::Record { closed: true, fields } if fields.is_empty());
+    if left == right || is_empty(right) {
+        return Some(left.clone());
+    }
+    if is_empty(left) {
+        return Some(right.clone());
+    }
+    let known = services(left);
+    let conflict = services(right).into_iter().any(|field| {
+        known
+            .iter()
+            .any(|known| known.name == field.name && *known != field)
+    });
+    (!conflict).then(|| merged_requirements(vec![left.clone(), right.clone()]))
+}
+
 fn is_never(ty: &CoreType) -> bool {
     matches!(ty, CoreType::Named { name, arguments } if name == "std/prelude::Never" && arguments.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(name: &str, arguments: Vec<CoreType>) -> CoreType {
+        CoreType::Named {
+            name: format!("std/{name}"),
+            arguments,
+        }
+    }
+
+    fn prelude(name: &str) -> CoreType {
+        named(&format!("prelude::{name}"), vec![])
+    }
+
+    fn services(fields: &[(&str, &str)]) -> CoreType {
+        CoreType::Record {
+            closed: true,
+            fields: fields
+                .iter()
+                .map(|(name, ty)| seseragi_lowering::CoreRecordField {
+                    name: (*name).into(),
+                    optional: false,
+                    type_ref: prelude(ty),
+                })
+                .collect(),
+        }
+    }
+
+    fn effect(requirement: CoreType, rest: &[&str]) -> CoreType {
+        let mut arguments = vec![requirement];
+        arguments.extend(rest.iter().map(|name| prelude(name)));
+        named("prelude::Effect", arguments)
+    }
+
+    fn widen_both_ways(left: &CoreType, right: &CoreType) -> Option<CoreType> {
+        let widened = widened_binding(left, right);
+        assert_eq!(widened, widened_binding(right, left));
+        widened
+    }
+
+    #[test]
+    fn effects_widen_never_failures_and_join_services() {
+        let console = services(&[("console", "Console")]);
+        let stdin = services(&[("stdin", "Stdin")]);
+        assert_eq!(
+            widen_both_ways(
+                &effect(services(&[]), &["String"]),
+                &effect(console.clone(), &["Never"]),
+            ),
+            Some(effect(console.clone(), &["String"]))
+        );
+        assert_eq!(
+            widen_both_ways(
+                &effect(console, &["Never", "Int"]),
+                &effect(stdin, &["Never", "Int"]),
+            ),
+            Some(effect(
+                services(&[("console", "Console"), ("stdin", "Stdin")]),
+                &["Never", "Int"]
+            ))
+        );
+        // A requirement that is a type parameter already covers no services.
+        let row = named("prelude::R", vec![]);
+        assert_eq!(
+            widen_both_ways(
+                &effect(services(&[]), &["Never"]),
+                &effect(row.clone(), &["String"]),
+            ),
+            Some(effect(row, &["String"]))
+        );
+    }
+
+    #[test]
+    fn other_differences_do_not_widen() {
+        let empty = || services(&[]);
+        for (left, right) in [
+            // Two failures, neither of which is `Never`.
+            (effect(empty(), &["String"]), effect(empty(), &["Int"])),
+            // The success type is invariant.
+            (
+                effect(empty(), &["Never", "Int"]),
+                effect(empty(), &["Never", "String"]),
+            ),
+            // One service name with two types.
+            (
+                effect(services(&[("io", "Console")]), &["Never"]),
+                effect(services(&[("io", "Stdin")]), &["Never"]),
+            ),
+            // Every other constructor is invariant.
+            (
+                named("prelude::Either", vec![prelude("Never")]),
+                named("prelude::Either", vec![prelude("String")]),
+            ),
+        ] {
+            assert_eq!(widen_both_ways(&left, &right), None);
+        }
+    }
 }
