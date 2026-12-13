@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.206] - 2026-12-14
+
+### Fixed
+
+- `seseragi run` and `seseragi build` now report a mistake in an `import` as a diagnostic with its file and line, on TS as on native (#1767). TS used to print an internal value of the compiler, such as `Link { … MissingExport … }`.
+  - This covers a name the module does not export, a private name, and a name imported twice.
+  - A missing name says which module lacks it and suggests a close one: `` `./domain` has no export `twise` `` with ``Did you mean `twice`?``. Without a close name, it points to a standard module that exports it.
+  - Importing a standard module that does not exist, such as `std/nothing`, is now `SES-N0104` at the module name on both targets.
+  - The Playground shows the same diagnostics.
+
 ## [0.62.203] - 2026-12-13
 
 ### Fixed
