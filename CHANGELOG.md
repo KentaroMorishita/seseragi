@@ -9,6 +9,14 @@
   - The contract also fixes a type that the value leaves open, as in `succeed Nothing`, `fail Nothing` or `fromEither (Left "left")`.
 - `println "a" >>= f` in an `effect fn` no longer produces TypeScript that fails a strict type check. The program ran correctly before.
 
+## [0.62.201] - 2026-12-13
+
+### Fixed
+
+- An error about a `where` trait named through a namespace, such as `where arrays.Nope<A>`, now points at the whole name `arrays.Nope` instead of only `arrays` (#1762).
+  - This covers every place that takes a `where`: `fn`, `effect fn`, `trait`, `instance`, `impl`, methods, and operators. The type arguments stay outside the range, as in a type annotation.
+  - In the editor, go to definition now works on `Render` in `where domain.Render<A>`.
+
 ## [0.62.200] - 2026-12-13
 
 ### Fixed

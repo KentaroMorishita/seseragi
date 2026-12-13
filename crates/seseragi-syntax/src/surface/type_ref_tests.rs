@@ -234,3 +234,25 @@ fn parses_type_holes_in_partial_type_constructors() {
         }]
     );
 }
+
+#[test]
+fn a_constraint_name_span_covers_the_qualified_name_without_its_arguments() {
+    for (constraint, expected) in [
+        ("Show<A>", "Show"),
+        ("domain.Render<A>", "domain.Render"),
+        ("domain . Render <A>", "domain . Render"),
+        ("domain.ui.Render<A>", "domain.ui.Render"),
+        ("(domain.Render<A>)", "domain.Render"),
+    ] {
+        let source = format!("fn f<A> x: A -> A where Eq<A>, {constraint} = x\n");
+        let module = parse_surface_ast("main.ssrg", &source);
+        let SurfaceDecl::Fn { constraints, .. } = &module.declarations[0] else {
+            panic!("expected a function: {source}");
+        };
+        let names = constraints
+            .iter()
+            .map(|constraint| &source[constraint.name_span.start..constraint.name_span.end])
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["Eq", expected], "{source}");
+    }
+}
