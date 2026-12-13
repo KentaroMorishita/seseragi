@@ -2006,6 +2006,16 @@ fn signal_functor_and_applicative_take_mutable_signals_in_strict_ts_and_native()
 }
 
 #[test]
+fn local_lets_apply_to_effects_and_std_constructors_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/local-let-constructors.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/local-let-constructors.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn constrained_std_functions_alias_in_lets_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/constrained-std-aliases.ssrg"),
