@@ -126,3 +126,34 @@ fn let_inference_preserves_constrained_callable_aliases() {
     accepts("fn use<A> captured: A -> String where Show<A> = { let render = \\x -> show captured; let aliasValue = render; aliasValue 42 }\n");
     rejects("fn render<A> x: A -> String where Show<A> = show x\nlet aliasValue = render\nlet invalid = aliasValue (\\x: Int -> x)\n");
 }
+
+#[test]
+fn let_inference_instantiates_do_let_independently_across_effect_and_maybe_uses() {
+    accepts(
+        "pub effect fn main = do {\n  let bind = flatMap\n  g <- bind (\\n -> succeed (n + 1)) (println \"source\" |> map (\\_ -> 1))\n  println (show g)\n  println (show (bind (\\n -> Just (n + 1)) (Just 1)))\n}\n",
+    );
+    accepts(
+        "pub effect fn main = do {\n  let bind = flatMap\n  println (show (bind (\\n -> Just (n + 1)) (Just 1)))\n  bind (\\n -> succeed (n + 1)) (println \"source\" |> map (\\_ -> 1)) |> map (\\_ -> ())\n}\n",
+    );
+    accepts(
+        "effect fn seven -> Int fails String = succeed 7\n\neffect fn run -> Int fails String = do {\n  let bind = flatMap\n  a <- bind (\\n -> succeed (n + 1)) (seven ())\n  b <- bind (\\n -> succeed (n + 1)) (succeed 3)\n  succeed (a + b)\n}\n",
+    );
+    accepts(
+        "effect fn seven -> Int fails String = succeed 7\n\neffect fn run -> Int fails String = do {\n  let bind = flatMap\n  b <- bind (\\n -> succeed (n + 1)) (succeed 3)\n  a <- bind (\\n -> succeed (n + 1)) (seven ())\n  succeed (a + b)\n}\n",
+    );
+    accepts(
+        "effect fn seven -> Int fails String = succeed 7\n\neffect fn run -> Int fails String = do {\n  let bind = \\f -> \\x -> x >>= f\n  a <- bind (\\n -> succeed (n + 1)) (seven ())\n  b <- bind (\\n -> succeed (n + 1)) (succeed 3)\n  let _ = bind (\\n -> Just (n + 1)) (Just 1)\n  succeed (a + b)\n}\n",
+    );
+    accepts(
+        "pub effect fn main = do {\n  let bind = flatMap\n  let bind2 = bind\n  g <- bind2 (\\n -> succeed (n + 1)) (println \"source\" |> map (\\_ -> 1))\n  println (show g)\n  println (show (bind2 (\\n -> Just (n + 1)) (Just 1)))\n}\n",
+    );
+    accepts(
+        "pub effect fn main = do {\n  let bind = flatMap\n  let wrap = \\f -> \\x -> bind f x\n  g <- wrap (\\n -> succeed (n + 1)) (println \"source\" |> map (\\_ -> 1))\n  println (show g)\n  println (show (wrap (\\n -> Just (n + 1)) (Just 1)))\n}\n",
+    );
+    accepts(
+        "fn pairUses -> (Maybe<Int>, Either<String, Int>) = {\n  let bind = flatMap\n  (bind (\\n -> Just (n + 1)) (Just 1), bind (\\n -> Right (n + 1)) (Right 2))\n}\n",
+    );
+    rejects(
+        "effect fn seven -> Int fails String = succeed 7\neffect fn failInt -> Int fails Int = fail 1\n\npub effect fn main = do {\n  let bind = flatMap\n  a <- bind (\\n -> failInt ()) (seven ())\n  println (show a)\n}\n",
+    );
+}
