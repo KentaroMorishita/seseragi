@@ -1,0 +1,72 @@
+import * as effects from "std/effect"
+import * as nonEmpty from "std/non-empty-list"
+import * as streams from "std/stream"
+import * as eitherT from "std/transformer/either"
+import * as maybeT from "std/transformer/maybe"
+import * as readerT from "std/transformer/reader"
+import * as stateT from "std/transformer/state"
+import * as writerT from "std/transformer/writer"
+import { Valid, Validation } from "std/validation"
+
+effect fn seven -> Int fails String = effects.succeed 7
+effect fn broken -> Int fails String = effects.fail "typed"
+
+fn mapped u: Unit -> Effect<{}, Never, Int> = {
+  let ap = map
+  ap (\n -> n + 1) (succeed 4)
+}
+
+fn chained u: Unit -> Effect<{}, Never, Int> = {
+  let bind = flatMap
+  bind (\n -> succeed (n + 1)) (succeed 5)
+}
+
+fn lambda u: Unit -> Effect<{}, Never, Int> = {
+  let ap = \f -> \x -> f <$> x
+  ap (\n -> n + 1) (succeed 6)
+}
+
+pub effect fn main = do {
+  let ap = map
+  let app = apply
+  let bind = \f -> \x -> x >>= f
+
+  // One let is used at Effect and at other types.
+  a <- ap (\n -> n + 1) (succeed 4)
+  println (show a)
+  b <- app (succeed (\n: Int -> n * 2)) (succeed 4)
+  println (show b)
+  println (show (ap (\n -> n + 1) (Just 1)))
+  println (show (ap (\n -> n + 1) [1, 2]))
+  c <- mapped ()
+  d <- chained ()
+  e <- lambda ()
+  println (show (c, d, e))
+
+  // The environment and the failure type of the Effect are kept.
+  ap (\_ -> ()) (println "mapped")
+  bind (\u -> println "second") (println "first")
+  failed <- effects.attempt (ap (\n -> n + 1) (broken ()))
+  println (show failed)
+  worked <- effects.attempt (bind (\n -> effects.succeed (n + 1)) (seven ()))
+  println (show worked)
+
+  let numbers: streams.Stream<{}, Never, Int> = streams.fromArray [1, 2]
+  collected <- ap (\n -> n * 10) numbers |> streams.runCollect
+  println (show collected)
+
+  let valid: Validation<String, Int> = Valid 4
+  println (show (ap (\n -> n + 1) valid))
+  println (show (nonEmpty.toList (ap (\n -> n + 1) (nonEmpty.cons 1 `[2]))))
+
+  let maybe: maybeT.MaybeT<List, Int> = maybeT.fromMaybe (Just 4)
+  println (show (maybeT.run (ap (\n -> n + 1) maybe)))
+  let either: eitherT.EitherT<String, Maybe, Int> = eitherT.fromEither (Right 4)
+  println (show (eitherT.run (ap (\n -> n + 1) either)))
+  let reader: readerT.ReaderT<Int, Maybe, Int> = readerT.ask ()
+  println (show (readerT.run 4 (ap (\n -> n + 1) reader)))
+  let state: stateT.StateT<Int, Maybe, Int> = stateT.get ()
+  println (show (stateT.run 4 (ap (\n -> n + 1) state)))
+  let writer: writerT.WriterT<String, Maybe, Unit> = writerT.tell "log"
+  println (show (writerT.run (ap (\_ -> 5) writer)))
+}

@@ -9,6 +9,14 @@
   - `show (p "a")` no longer adds `SES-T0201` (`no Show<A> instance matches the inferred call arguments`), whether the `let` is in the same block or at the top level. The same holds after a call such as `let m = none ()`, whose `SES-T0101` is `Generic call type arguments could not be inferred`.
   - A `<-` on a value that is not an Effect no longer hides the call errors of the other lines in the same `effect fn`.
   - Errors that do not come from such a value are still reported. To fix the value, annotate it, as in `let p: String -> (Int, String) = pair 1`.
+
+## [0.62.191] - 2026-12-13
+
+### Fixed
+
+- A `let` inside a function that holds a trait method or a generic lambda can now be used at `Effect` on native (#1738). `let ap = map` followed by `ap (\n -> n + 1) (succeed 4)` used to stop with `SES-RUST-0001` (`unproven local constructor identity or kind`), although TS ran it. `flatMap`, `apply` and `let ap = \f -> \x -> f <$> x` had the same problem.
+  - The same holds for `Stream`, `Validation`, `NonEmptyList`, `MaybeT`, `EitherT`, `ReaderT`, `StateT` and `WriterT`.
+
 ## [0.62.189] - 2026-12-13
 
 ### Fixed
