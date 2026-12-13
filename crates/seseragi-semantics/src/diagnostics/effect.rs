@@ -132,6 +132,23 @@ fn undetermined_type_origins(
         } => undetermined
             .only_differ_there(expected, actual, *primary)
             .then(|| vec![*primary]),
+        // The failure types that inference left open may be any of the
+        // others, so only two known ones that differ are a conflict.
+        EffectFunctionIssue::CompactFailureConflict { failures, .. } => failures
+            .iter()
+            .enumerate()
+            .all(|(index, earlier)| {
+                failures[index + 1..].iter().all(|later| {
+                    undetermined.only_differ_there(&earlier.failure, &later.failure, later.origin)
+                })
+            })
+            .then(|| {
+                failures
+                    .iter()
+                    .filter(|failure| undetermined.contains(&failure.failure, failure.origin))
+                    .map(|failure| failure.origin)
+                    .collect()
+            }),
         _ => None,
     }
 }
