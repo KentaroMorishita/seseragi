@@ -205,19 +205,17 @@ fn imported_symbol_at_byte(document: &DocumentState, position: usize) -> Option<
         .flat_map(|import| import.items)
         .find(|item| item.name_span.start <= position && position < item.name_span.end)?;
     let local = import.alias_span.unwrap_or(import.name_span);
-    let expected_namespace = match import.namespace.as_str() {
-        "operator" => Some("operator"),
-        "namespace" => Some("module"),
-        _ => None,
-    };
+    if import.namespace == "namespace" {
+        return document
+            .analysis
+            .symbols
+            .iter()
+            .find(|symbol| symbol.definition == local && symbol.namespace == "module");
+    }
     let candidates = document
         .analysis
-        .symbols
-        .iter()
-        .filter(|symbol| {
-            symbol.definition == local
-                && expected_namespace.is_none_or(|namespace| symbol.namespace == namespace)
-        })
+        .imported_symbols(local)
+        .filter(|symbol| import.namespace != "operator" || symbol.namespace == "operator")
         .collect::<Vec<_>>();
     let first = *candidates.first()?;
     candidates
@@ -273,12 +271,11 @@ pub(crate) fn imported_name_ranges(document: &DocumentState, key: &SymbolKey) ->
         .filter(|item| item.namespace != "namespace")
         .flat_map(|item| {
             let local = item.alias_span.unwrap_or(item.name_span);
-            let matches = document.analysis.symbols.iter().any(|symbol| {
-                symbol.identity == key.identity
-                    && symbol.namespace == key.namespace
-                    && symbol.definition == local
-            });
-            if !matches {
+            if !document
+                .analysis
+                .imported_symbols(local)
+                .any(|symbol| symbol_key(symbol) == *key)
+            {
                 return Vec::new();
             }
             let mut ranges = vec![item.name_span];

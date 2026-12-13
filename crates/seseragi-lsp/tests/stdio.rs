@@ -2627,8 +2627,8 @@ fn workspace_references_and_rename_follow_reexported_symbols() {
     }
 }
 
-/// A package whose `main` uses `domain` through a namespace import, and whose
-/// `named` and `renamed` import names from it.
+/// A package whose `main` uses `domain` through a namespace import, whose
+/// `named` and `renamed` import names from it, and whose `both` does both.
 struct RenamePackage {
     _workspace: TempWorkspace,
     files: Vec<(&'static str, String, String)>,
@@ -2647,6 +2647,7 @@ impl RenamePackage {
         "import * as domain from \"./domain\"\n",
         "import { b } from \"./renamed\"\n",
         "import { c } from \"./named\"\n",
+        "import { e } from \"./both\"\n",
         "struct Local { n: Int }\n",
         "instance domain.Render<Local> { fn render value: Local -> String = \"l\" }\n",
         "pub fn a x: domain.Box -> String = domain.shown 1\n",
@@ -2656,7 +2657,7 @@ impl RenamePackage {
         "  domain.Green n -> n\n",
         "}\n",
         "pub fn drawn x: domain.Box -> String = domain.Render.render x\n",
-        "pub effect fn main = println `${a (domain.box 1)}${b 1}${c 1}`\n",
+        "pub effect fn main = println `${a (domain.box 1)}${b 1}${c 1}${e 1}`\n",
     );
     const NAMED: &'static str = concat!(
         "import { shown } from \"./domain\"\n",
@@ -2665,6 +2666,15 @@ impl RenamePackage {
     const RENAMED: &'static str = concat!(
         "import { shown as s } from \"./domain\"\n",
         "pub fn b x: Int -> String = s x\n",
+    );
+
+    const BOTH: &'static str = concat!(
+        "import { shown, Render } from \"./domain\"\n",
+        "import * as d from \"./domain\"\n",
+        "pub fn e x: Int -> String = shown x\n",
+        "pub fn f x: Int -> String = d.shown x\n",
+        "pub fn g<A> x: A -> String where d.Render<A> = d.Render.render x\n",
+        "pub fn h<A> x: A -> String where Render<A> = Render.render x\n",
     );
 
     fn new() -> Self {
@@ -2686,6 +2696,7 @@ impl RenamePackage {
             ("main", Self::MAIN),
             ("named", Self::NAMED),
             ("renamed", Self::RENAMED),
+            ("both", Self::BOTH),
         ]
         .map(|(name, source)| {
             let path = format!("src/{name}.ssrg");
@@ -2816,12 +2827,15 @@ fn rename_through_a_namespace_import_keeps_the_import() {
         ("named", "shown", "display"),
         ("renamed", "shown as s", "display as display"),
         ("renamed", "= s x", "= display x"),
+        ("both", "shown", "display"),
     ];
     for at in [
         ("domain", "shown x", 0),
         ("main", "domain.shown", 7),
         ("main", ". shown", 2),
         ("named", "shown }", 0),
+        ("both", "shown, ", 0),
+        ("both", "d.shown", 2),
     ] {
         package.assert_rename(at, "display", &shown);
     }
@@ -2848,6 +2862,7 @@ fn rename_through_a_namespace_import_keeps_the_import() {
         &[
             ("domain", "Render<", "Draw<"),
             ("main", "domain.Render", "domain.Draw"),
+            ("both", "Render", "Draw"),
         ],
     );
 }
@@ -2859,6 +2874,7 @@ fn rename_of_a_trait_method_follows_its_instances() {
         ("domain", "fn render", "fn draw"),
         ("main", "fn render", "fn draw"),
         ("main", "Render.render", "Render.draw"),
+        ("both", "Render.render", "Render.draw"),
     ];
     for at in [
         ("domain", "render value: A", 0),
@@ -2909,6 +2925,9 @@ fn references_through_a_namespace_import_are_the_names_alone() {
     assert_eq!(
         package.texts(&references),
         [
+            "both: shown",
+            "both: shown",
+            "both: shown",
             "domain: shown",
             "main: shown",
             "main: shown",
