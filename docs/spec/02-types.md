@@ -314,6 +314,24 @@ wideningの最小値を持つ位置は、5章で定める次の二つだけで�
 
 型変数が一つでも最小値を持たない位置に現れる場合は、手順6の対象になります。
 
+手順2で、複数の値引数が上の表の位置で同じ型変数を制約する場合は、どの引数もwideningで
+広げられる最小の型に決めます。引数の順番は結果に影響しません。
+
+- `R` は、各引数が要求するserviceの和集合になる。同名のserviceの型が違えばエラーになる。
+- `E` は、`Never` でないfailureになる。`Never` でないfailureが二種類以上あればエラーになる。
+- 型変数が最小値を持たない位置にも現れる場合は、その位置の型に決まる。
+
+```seseragi
+fn same<R, E> x: Effect<R, E, Int> -> y: Effect<R, E, Int> -> Effect<R, E, Int> = y
+
+effect fn log -> Int with Console fails ConsoleError =
+  println "log" |> map (\_ -> 1)
+
+// どちらも R は { console: Console }、E は ConsoleError になる
+let narrowFirst = same (succeed 2) (log ())
+let wideFirst = same (log ()) (succeed 2)
+```
+
 曖昧な呼び出しのエラーは、型引数が決まらなかった呼び出し式を指します。明示型引数か、
 戻り型を決める型注釈を加えると解消できます。その呼び出しの結果を使う後続の式は、
 別のエラーとして報告しません。

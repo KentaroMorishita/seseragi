@@ -514,7 +514,14 @@ fn lower_structural_expr(
             success,
             ..
         } => {
-            let mut arguments = lower_core_expressions(arguments, imported_values, imported_types)?;
+            let mut arguments = lower_widened_arguments(
+                &callee,
+                callee_signature.as_ref(),
+                false,
+                arguments,
+                imported_values,
+                imported_types,
+            )?;
             arguments.extend(effect_call_dictionaries(
                 &callee,
                 &evidence,
@@ -1129,7 +1136,14 @@ fn lower_call(
             Ok(type_ref_from_core_expr(source, imported_types)?)
         })
         .collect::<Lowered<Vec<_>>>()?;
-    let mut arguments = lower_core_expressions(arguments, imported_values, imported_types)?;
+    let mut arguments = lower_widened_arguments(
+        &callee,
+        callee_signature.as_ref(),
+        trait_dispatch.is_some(),
+        arguments,
+        imported_values,
+        imported_types,
+    )?;
     Ok(
         if standard_operator(&callee)
             .is_some_and(|operator| operator.kind == StandardOperatorKind::Comparison)
@@ -2345,6 +2359,109 @@ pub(super) fn typescript_expr_contains_await(expr: &TypeScriptExpr) -> bool {
         | TypeScriptExpr::RuntimeReference { .. }
         | TypeScriptExpr::CurriedRuntimeReference { .. } => false,
     }
+}
+
+fn lower_widened_arguments(
+    callee: &str,
+    signature: Option<&crate::CoreCallSignature>,
+    is_method: bool,
+    arguments: Vec<CoreExpr>,
+    imported_values: &BTreeMap<String, String>,
+    imported_types: &TypeScriptTypeContext,
+) -> Lowered<Vec<TypeScriptExpr>> {
+    let widened = widened_argument_types(
+        callee,
+        signature,
+        is_method,
+        arguments.len(),
+        imported_types,
+    )?;
+    Ok(
+        lower_core_expressions(arguments, imported_values, imported_types)?
+            .into_iter()
+            .zip(widened)
+            .map(|(argument, widened)| match widened {
+                Some(type_ref) => TypeScriptExpr::CheckedResult {
+                    value: Box::new(argument),
+                    type_ref,
+                },
+                None => argument,
+            })
+            .collect(),
+    )
+}
+
+/// The types of the Effect and Stream arguments that widen to what another
+/// argument of the same standard function or trait method needs. TypeScript
+/// would take the services from one argument and reject the others. A call of a
+/// source function names its type arguments instead.
+fn widened_argument_types(
+    callee: &str,
+    signature: Option<&crate::CoreCallSignature>,
+    is_method: bool,
+    arguments: usize,
+    imported_types: &TypeScriptTypeContext,
+) -> Lowered<Vec<Option<TypeScriptType>>> {
+    let Some(signature) = signature.filter(|signature| {
+        (is_method || callee.starts_with("std/"))
+            && signature.parameters.len() >= arguments
+            && signature.argument_types.len() == arguments
+            && signature.instantiated_type_arguments.len() == signature.type_parameters.len()
+    }) else {
+        return Ok(vec![None; arguments]);
+    };
+    let instantiated = |template: &CoreType| -> Option<CoreType> {
+        signature
+            .type_parameters
+            .iter()
+            .zip(&signature.instantiated_type_arguments)
+            .find(|(parameter, _)| {
+                matches!(template, CoreType::Named { name, arguments }
+                    if arguments.is_empty() && *name == parameter.name)
+            })
+            .map(|(_, argument)| argument.clone())
+            .or_else(|| {
+                let is_open = signature
+                    .type_parameters
+                    .iter()
+                    .any(|parameter| template.mentions_type_parameter(&parameter.name));
+                (!is_open).then(|| template.clone())
+            })
+    };
+    signature
+        .argument_types
+        .iter()
+        .zip(&signature.parameters)
+        .map(|(argument, parameter)| {
+            let Some([services, failure, _]) = parameter.effect_or_stream_arguments() else {
+                return Ok(None);
+            };
+            let Some([needed, raised, _]) = argument.effect_or_stream_arguments() else {
+                return Ok(None);
+            };
+            let (Some(services), Some(failure)) = (instantiated(services), instantiated(failure))
+            else {
+                return Ok(None);
+            };
+            // TypeScript itself joins an Effect without services, and the
+            // failures, when a function takes its arguments at once.
+            let needs_services = !matches!(needed, CoreType::Record { fields, .. }
+                if fields.is_empty());
+            if (services == *needed || !is_method && !needs_services)
+                && (failure == *raised || !is_method)
+            {
+                return Ok(None);
+            }
+            let mut widened = argument.clone();
+            if let CoreType::Named { arguments, .. } | CoreType::ExternalNamed { arguments, .. } =
+                &mut widened
+            {
+                arguments[0] = services;
+                arguments[1] = failure;
+            }
+            type_ref_from_core_type(&widened, imported_types).map(Some)
+        })
+        .collect()
 }
 
 fn lower_core_expressions(

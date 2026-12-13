@@ -12,6 +12,16 @@
   - An imported or aliased name of a standard service, such as `import { Clock as Time }` and `with Time`, requires the standard field `clock`.
   - Functions in one module that write the same service in different ways, such as `with HttpClient` and `with h.HttpClient`, can now call each other.
 
+## [0.62.208] - 2026-12-14
+
+### Fixed
+
+- A call that takes several `Effect` values now accepts them in any order, on TS and native (#1759). An `Effect` without services or failures used to stop the call with `SES-T0101` when it came before one that has them, as in `loud () |> effects.recover (\_ -> succeed 0)` or `effects.race (succeed 2) (loud ())`.
+  - The call needs the services of all its arguments, and takes the one failure type that is not `Never`. This covers `effects.recover`, `effects.ensuring`, `effects.onCancel`, `effects.race`, `apply`, the same calls on `Stream`, and generic functions of your own.
+  - Two different failure types, one service name with two types, different success types, and an `Effect` inside another type such as `Array` are still errors.
+- `effects.race` over two `Effect` values of different types, such as `effects.race (typed ()) (succeed 2)`, now compiles on native. It used to stop with `SES-RUST-0001`.
+- The generated TypeScript of these calls passes strict type checking. The `Stream` type of `@seseragi/runtime` now accepts a `Stream` that needs fewer services where more are available, as `Effect` does.
+
 ## [0.62.207] - 2026-12-14
 
 ### Fixed

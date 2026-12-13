@@ -13,6 +13,7 @@ pub(super) fn lower_trait_operator(
     let CoreExpr::Call {
         callee,
         arguments,
+        callee_signature,
         evidence,
         deferred_evidence_parameters,
         deferred_evidence_type_constructor_parameters,
@@ -66,9 +67,24 @@ pub(super) fn lower_trait_operator(
     else {
         return Ok(call);
     };
-    let source_types = [*left, *right];
+    let mut source_types = [*left, *right];
     // The fixed standard operator table uses a permutation of the two operands.
     let [first, second] = operator.method_operand_sources;
+    // An operand is saved in the type that the method takes, which it may have
+    // to widen to.
+    if let Some(signature) = callee_signature
+        .as_ref()
+        .filter(|signature| signature.type_parameters.is_empty())
+    {
+        for (source, parameter) in [first, second].into_iter().zip(&signature.parameters) {
+            if arguments.len() > source
+                && source_types[source].effect_or_stream_arguments().is_some()
+                && parameter.effect_or_stream_arguments().is_some()
+            {
+                source_types[source] = parameter.clone();
+            }
+        }
+    }
     let method_type = function(
         source_types[first].clone(),
         function(source_types[second].clone(), *result),

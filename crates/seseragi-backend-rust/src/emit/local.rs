@@ -8,6 +8,7 @@ mod types;
 use types::argument_type;
 pub(super) use types::argument_type as method_argument_type;
 pub(super) use types::partly_applied;
+pub(super) use types::widened_binding;
 
 #[derive(Clone, Default)]
 pub(super) struct Scope {

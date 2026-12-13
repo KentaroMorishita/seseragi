@@ -413,10 +413,10 @@ impl Backend<'_> {
             }
             "std/effect::race" => {
                 effect_arguments(&parameters[0])?;
-                if parameters[0] != parameters[1] {
-                    return Err("Rust backend: race requires two Effects of one type".into());
-                }
-                parameters[0].clone()
+                // The checker widens the services and a `Never` failure, so
+                // the two types may still differ there.
+                local::widened_binding(&parameters[0], &parameters[1])
+                    .ok_or("Rust backend: race requires two Effects of one type")?
             }
             "std/effect::NonPositiveParallelism" => {
                 if parameters[0] != named("std/prelude::Int", vec![]) {
