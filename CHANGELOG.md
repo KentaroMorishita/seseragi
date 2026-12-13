@@ -6,7 +6,17 @@
 
 - TypeScript runtime `Effect` combinators (`map`, `mapError`, `attempt`, and `recover`) now execute inside the `interpretBinds` continuation loop instead of nested recursive `async` wrappers (#1769).
   - Deeply stacked `map`, `mapError`, `attempt`, and `recover` chains no longer overflow the call stack with `RangeError: Maximum call stack size exceeded.`, while preserving coldness, repeatability, typed failures, defects with source locations, and cancellation.
-  - Pure combinators no longer consume extra microtask turns around `atSource`, and native `Effect` `map`, `mapError`, and `attempt` no longer add extra checkpoint turns, so `race` with `map`, `mapError`, `attempt`, or `recover` against `succeed` chains and `println` matches across TS and native.
+  - Pure combinators no longer consume extra microtask turns around `atSource`, synchronous Effect throws route through `awaitWithCancellation`, and native `Effect` `map`, `mapError`, and `attempt` no longer add extra checkpoint turns, so `race` with `map`, `mapError`, `attempt`, or `recover` against `succeed` chains, `fail`, and `println` matches across TS and native.
+
+## [0.62.203] - 2026-12-13
+
+### Fixed
+
+- In the editor, renaming a name used through a namespace import, such as `shown` in `domain.shown`, now changes only the name (#1763). It used to turn `import * as domain from "./domain"` into `import display as display`.
+  - A spaced `domain . shown` keeps its `domain .`, the rename box shows `shown` instead of `domain.shown`, and a rename no longer starts on `domain`.
+  - Find references and highlights no longer include `*` and `domain`.
+  - A file that imports the same name both through a namespace and by name now has both uses and its import line renamed.
+- Renaming a trait method now also renames it inside every `instance`. Go to definition on a method name inside an `instance` leads to the trait.
 
 ## [0.62.202] - 2026-12-13
 

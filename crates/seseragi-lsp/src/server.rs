@@ -918,12 +918,11 @@ impl State {
             .and_then(|params| {
                 let document = self.documents.get(&params.text_document.uri)?;
                 let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
-                let symbol = features::symbol_at_position(document, &params, encoding)?;
+                let (symbol, range) = features::rename_target(document, &params, encoding)?;
                 if symbol.kind == "operator-implementation" {
                     return None;
                 }
                 self.definition_location(&features::symbol_key(symbol))?;
-                let range = features::symbol_range_at_position(document, &params, encoding)?;
                 let placeholder = document.source.get(range.start..range.end)?;
                 features::range_json(&document.source, range.start, range.end, encoding)
                     .map(|range| json!({"range": range, "placeholder": placeholder}))
@@ -944,7 +943,7 @@ impl State {
             text_document: params.text_document,
             position: params.position,
         };
-        let Some(symbol) = features::symbol_at_position(document, &position_params, encoding)
+        let Some((symbol, _)) = features::rename_target(document, &position_params, encoding)
         else {
             return response(id, Value::Null);
         };
