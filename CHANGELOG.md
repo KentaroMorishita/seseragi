@@ -8,6 +8,14 @@
   - Racing a side that performs `println` against a side with `succeed` chains now matches TS, while same-turn ties still prefer the left side and loser finalizers still complete before returning.
   - Clarified `docs/spec/10-library-surface.md` to state that `race` starts both sides in the same scheduler turn and I/O boundaries such as `println` act as checkpoints per section 5.11.
 
+## [0.62.201] - 2026-12-13
+
+### Fixed
+
+- An error about a `where` trait named through a namespace, such as `where arrays.Nope<A>`, now points at the whole name `arrays.Nope` instead of only `arrays` (#1762).
+  - This covers every place that takes a `where`: `fn`, `effect fn`, `trait`, `instance`, `impl`, methods, and operators. The type arguments stay outside the range, as in a type annotation.
+  - In the editor, go to definition now works on `Render` in `where domain.Render<A>`.
+
 ## [0.62.200] - 2026-12-13
 
 ### Fixed
