@@ -50,6 +50,18 @@ pub(super) struct EffectBodyIssues<'a> {
     pub(super) patterns: &'a mut Vec<MatchIssue>,
 }
 
+impl EffectBodyIssues<'_> {
+    fn count(&self) -> usize {
+        self.conditionals.len()
+            + self.calls.len()
+            + self.monad_dos.len()
+            + self.arrays.len()
+            + self.records.len()
+            + self.ranges.len()
+            + self.patterns.len()
+    }
+}
+
 pub(crate) fn analyze_effect_body(
     body: &SurfaceExpr,
     parameters: &[TypedParameter],
@@ -307,11 +319,18 @@ fn type_effect_expression_analysis(
         span,
     } = expression
     {
-        if let Some(analysis) = type_non_effect_do(expression, items, context, issues) {
-            return analysis;
-        }
+        let failed_call = match type_non_effect_do(expression, items, context, issues) {
+            NonEffectDo::Typed(analysis) => return *analysis,
+            NonEffectDo::FailedCall(issue) => Some(issue),
+            NonEffectDo::No => None,
+        };
+        let reported = issues.count();
         let analysis = type_do_block(items, result.as_deref(), *span, context, resolution, issues);
-        if issues.own_block != Some(*span) {
+        if let Some(issue) = failed_call {
+            if issues.count() == reported {
+                issues.calls.push(*issue);
+            }
+        } else if issues.own_block != Some(*span) {
             if let Some(issue) = nested_block_issue(&analysis.value, result.is_some()) {
                 issues.monad_dos.push(issue);
             }
@@ -333,6 +352,13 @@ fn type_effect_expression_analysis(
     finish_effect_expression_analysis(analyze_resolved_expression(expression, context), issues)
 }
 
+enum NonEffectDo {
+    No,
+    Typed(Box<SurfaceExpressionAnalysis>),
+    /// Every action is in the other monad, but an expression has an error.
+    FailedCall(Box<PureCallIssue>),
+}
+
 /// Spec 4.13: a do block inside an Effect body runs in another monad when its
 /// expected type, or else its first action, is a non-Effect monad such as
 /// `Maybe<Int>`.
@@ -341,7 +367,7 @@ fn type_non_effect_do(
     items: &[SurfaceDoItem],
     context: &PureExpressionContext<'_>,
     issues: &mut EffectBodyIssues<'_>,
-) -> Option<SurfaceExpressionAnalysis> {
+) -> NonEffectDo {
     let is_other_monad = |type_ref: &crate::TypedType| {
         super::type_ref::effect_from_value_type(type_ref).is_none()
             && matches!(
@@ -363,13 +389,20 @@ fn type_non_effect_do(
         },
     };
     if !other_monad {
-        return None;
+        return NonEffectDo::No;
     }
     // Keep the Effect body diagnostics for a block the other monad cannot
     // type either.
-    let analysis = analyze_resolved_expression(expression, context);
-    (analysis.monad_do_issue.is_none() && analysis.pure_call_issue.is_none())
-        .then(|| finish_effect_expression_analysis(analysis, issues))
+    let mut analysis = analyze_resolved_expression(expression, context);
+    if analysis.monad_do_issue.is_some() {
+        return NonEffectDo::No;
+    }
+    match analysis.pure_call_issue.take() {
+        Some(issue) => NonEffectDo::FailedCall(Box::new(issue)),
+        None => NonEffectDo::Typed(Box::new(finish_effect_expression_analysis(
+            analysis, issues,
+        ))),
+    }
 }
 
 fn effect_application(

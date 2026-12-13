@@ -188,6 +188,43 @@ fn a_block_inside_an_effect_body_reports_an_action_of_another_type() {
     }
 }
 
+/// The actions of the block agree, so only the expression with the error is
+/// at fault. The name that a failed `<-` binds does not repeat the error.
+#[test]
+fn a_block_inside_an_effect_body_does_not_repeat_an_error_of_its_statements() {
+    const MISMATCH: &str = "do.monad-constructor-mismatch";
+    const ARGUMENT: &str = "call.argument-type-mismatch";
+    for (statement, key, at) in [
+        (
+            "let m = do { x <- Just 1; pure (f \"x\") }",
+            ARGUMENT,
+            "\"x\"",
+        ),
+        (
+            "let m = do { x <- Just 1; Just (f \"x\") }",
+            ARGUMENT,
+            "\"x\"",
+        ),
+        ("let r = do { c <- load; println c }", MISMATCH, "load"),
+        (
+            "forEach (\\_ -> do { c <- load; let d = c; println d }) [1]",
+            MISMATCH,
+            "load",
+        ),
+    ] {
+        let source = format!(
+            "fn f n: Int -> Int = n\n\
+             effect fn load n: Int -> String = succeed (show n)\n\
+             effect fn b = do {{\n  {statement}\n  println \"c\"\n}}\n"
+        );
+        assert_eq!(
+            errors(&source),
+            [(key.to_owned(), at.to_owned())],
+            "{source}"
+        );
+    }
+}
+
 /// The block has the type that its annotation would spell.
 #[test]
 fn an_effect_block_joins_its_services_and_its_failure() {
