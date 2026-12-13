@@ -47,6 +47,50 @@ pub effect fn main = do {
             "loud\n2\n",
         ),
         (
+            "println-then-succeed-vs-chained-succeed",
+            r#"import * as effects from "std/effect"
+
+effect fn loud -> Int with Console fails ConsoleError = do {
+  println "loud"
+  succeed 1
+}
+
+effect fn quiet -> Int with Console fails ConsoleError = do {
+  _ <- succeed ()
+  succeed 2
+}
+
+pub effect fn main = do {
+  r <- effects.race (loud ()) (quiet ())
+  println (show r)
+}
+"#,
+            "loud\n2\n",
+        ),
+        (
+            "two-printlns-vs-succeed-and-println",
+            r#"import * as effects from "std/effect"
+
+effect fn left -> Int with Console fails ConsoleError = do {
+  println "l1"
+  println "l2"
+  succeed 1
+}
+
+effect fn right -> Int with Console fails ConsoleError = do {
+  _ <- succeed ()
+  println "r1"
+  succeed 2
+}
+
+pub effect fn main = do {
+  r <- effects.race (left ()) (right ())
+  println (show r)
+}
+"#,
+            "l1\nr1\nl2\n2\n",
+        ),
+        (
             "both-immediate-succeed-prefers-left",
             r#"import * as effects from "std/effect"
 
@@ -84,4 +128,41 @@ pub effect fn main = do {
         assert_eq!(ts, expected, "ts mismatch for {name}");
         assert_eq!(native, expected, "native mismatch for {name}");
     }
+
+    let file = scratch.path().join("three-succeeds-vs-two-printlns.ssrg");
+    fs::write(
+        &file,
+        r#"import * as effects from "std/effect"
+
+effect fn left -> Int with Console fails ConsoleError = do {
+  _ <- succeed ()
+  _ <- succeed ()
+  _ <- succeed ()
+  succeed 1
+}
+
+effect fn right -> Int with Console fails ConsoleError = do {
+  println "r1"
+  println "r2"
+  succeed 2
+}
+
+pub effect fn main = do {
+  r <- effects.race (left ()) (right ())
+  println (show r)
+}
+"#,
+    )
+    .unwrap();
+    let (ts, native) = run_both_targets(&file, scratch.path());
+    assert_eq!(
+        ts.lines().last(),
+        Some("1"),
+        "ts winner mismatch for three-succeeds-vs-two-printlns: {ts:?}"
+    );
+    assert_eq!(
+        native.lines().last(),
+        Some("1"),
+        "native winner mismatch for three-succeeds-vs-two-printlns: {native:?}"
+    );
 }

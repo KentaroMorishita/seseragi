@@ -783,33 +783,33 @@ pub fn native_operation(name: &str, args: Vec<V>) -> V {
             Ok(result)
         }),
         "std/prelude::println" | "console.println" | "std/console::println" => {
-            V::leaf(args, |c, context| {
+            native_console_io(V::leaf(args, |c, context| {
                 if let Some(provider) = native_console_provider() {
                     return provider(NativeConsoleOperation::PrintLine, c);
                 }
                 native_context_console(context, false, &format!("{}\n", console_text(&c[0])))
-            })
+            }))
         }
         "std/prelude::print" | "console.print" | "std/console::print" => {
-            V::leaf(args, |c, context| {
+            native_console_io(V::leaf(args, |c, context| {
                 if let Some(provider) = native_console_provider() {
                     return provider(NativeConsoleOperation::Print, c);
                 }
                 native_context_console(context, false, console_text(&c[0]))
-            })
+            }))
         }
-        "std/console::error" => V::leaf(args, |c, context| {
+        "std/console::error" => native_console_io(V::leaf(args, |c, context| {
             if let Some(provider) = native_console_provider() {
                 return provider(NativeConsoleOperation::Error, c);
             }
             native_context_console(context, true, console_text(&c[0]))
-        }),
-        "std/console::errorLine" => V::leaf(args, |c, context| {
+        })),
+        "std/console::errorLine" => native_console_io(V::leaf(args, |c, context| {
             if let Some(provider) = native_console_provider() {
                 return provider(NativeConsoleOperation::ErrorLine, c);
             }
             native_context_console(context, true, &format!("{}\n", console_text(&c[0])))
-        }),
+        })),
         "std/console::flush" => V::leaf(args, |c, context| {
             if let Some(provider) = native_console_provider() {
                 return provider(NativeConsoleOperation::Flush, c);
@@ -819,6 +819,15 @@ pub fn native_operation(name: &str, args: Vec<V>) -> V {
         }),
         _ => panic!("Rust ABI: unsupported native operation {name}"),
     }
+}
+
+/// A Console write is an I/O boundary (spec 5.11): after writing, settle behind
+/// other runnable Fibers before completing, matching the TS Console service.
+fn native_console_io(write: V) -> V {
+    native_effect_then(
+        write,
+        V::effect(Instruction::Concurrent(ConcurrentOperation::Settle), vec![]),
+    )
 }
 
 /// A Console operation that an embedding host performs instead of the
