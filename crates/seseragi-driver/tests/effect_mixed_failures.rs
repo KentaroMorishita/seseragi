@@ -72,3 +72,19 @@ fn one_failure_joins_effects_that_never_fail() {
         );
     }
 }
+
+#[test]
+fn a_callback_takes_its_parameter_from_a_failure() {
+    for action in [
+        "(\\_ -> 1) <$> effects.fail \"f\"",
+        "map (\\_ -> 1) (effects.fail \"f\")",
+        "flatMap (\\_ -> plain ()) (effects.fail \"f\")",
+        "do {\n    text ()\n    (\\_ -> 1) <$> effects.fail \"f\"\n  }",
+    ] {
+        assert!(
+            diagnostics(action).is_empty(),
+            "{action}\n{:#?}",
+            diagnostics(action)
+        );
+    }
+}

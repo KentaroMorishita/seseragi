@@ -1229,7 +1229,8 @@ pub(crate) fn type_known_application_with_explicit(
     // An argument that is a call whose own type arguments stay open, as
     // `effects.fail "x"` in `map (\_: Unit -> 0) (effects.fail "x")`, is typed
     // once more after the others, which may fix them. An Effect body gives that
-    // call the success type `Never` at first, which would reject the others.
+    // call the success type `Never` at first, which would reject the others. It
+    // still comes before a callback, whose parameter takes that type.
     let mut argument_order = std::collections::VecDeque::from(argument_order);
     let mut retried = std::collections::BTreeSet::new();
     while let Some(index) = argument_order.pop_front() {
@@ -1353,12 +1354,18 @@ pub(crate) fn type_known_application_with_explicit(
         };
         let argument_context = context.with_expected(expected);
         let analysis = type_argument(argument, &argument_context);
-        if !argument_order.is_empty()
-            && (has_open_type_arguments(&analysis, argument)
-                || crate::typed::effect_body::is_effect_failure(argument, context.resolution))
-            && retried.insert(index)
-        {
-            argument_order.push_back(index);
+        let retry_position = if has_open_type_arguments(&analysis, argument) {
+            argument_order.len()
+        } else if crate::typed::effect_body::is_effect_failure(argument, context.resolution) {
+            argument_order
+                .iter()
+                .position(|index| requires_callable_context(argument_nodes[*index], context))
+                .unwrap_or(argument_order.len())
+        } else {
+            0
+        };
+        if retry_position > 0 && retried.insert(index) {
+            argument_order.insert(retry_position, index);
             continue;
         }
         semantic_arguments[index] = Some(SemanticValueType {
