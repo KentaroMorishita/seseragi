@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.203] - 2026-12-13
+
+### Fixed
+
+- In the editor, renaming a name used through a namespace import, such as `shown` in `domain.shown`, now changes only the name (#1763). It used to turn `import * as domain from "./domain"` into `import display as display`.
+  - A spaced `domain . shown` keeps its `domain .`, the rename box shows `shown` instead of `domain.shown`, and a rename no longer starts on `domain`.
+  - Find references and highlights no longer include `*` and `domain`.
+  - A file that imports the same name both through a namespace and by name now has both uses and its import line renamed.
+- Renaming a trait method now also renames it inside every `instance`. Go to definition on a method name inside an `instance` leads to the trait.
+
 ## [0.62.202] - 2026-12-13
 
 ### Fixed
