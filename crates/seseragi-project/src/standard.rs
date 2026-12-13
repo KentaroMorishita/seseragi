@@ -971,6 +971,41 @@ pub fn standard_module_interfaces() -> Vec<ModuleInterface> {
         .collect()
 }
 
+/// The first available standard module, other than `except`, that exports
+/// `name` in one of `namespaces`.
+pub fn standard_module_exporting(
+    name: &str,
+    namespaces: &[&str],
+    except: &str,
+) -> Option<&'static str> {
+    STANDARD_MODULES
+        .iter()
+        .filter(|module| {
+            module.specifier != except && module.status == StandardModuleStatus::Available
+        })
+        .find(|module| {
+            module.interface.is_some_and(|interface| {
+                interface().exports.iter().any(|export| {
+                    export.name == name
+                        && namespaces.contains(&export.namespace.as_str())
+                        && export.visibility == Visibility::Public
+                })
+            })
+        })
+        .map(|module| module.specifier)
+}
+
+/// The available standard module whose name is closest to `specifier`.
+pub fn closest_standard_module(specifier: &str) -> Option<String> {
+    // The shared prefix must not make unrelated names look close.
+    let candidates = STANDARD_MODULES
+        .iter()
+        .filter(|module| module.status == StandardModuleStatus::Available)
+        .filter_map(|module| module.specifier.strip_prefix("std/"));
+    crate::closest_name(specifier.strip_prefix("std/")?, candidates)
+        .map(|path| format!("std/{path}"))
+}
+
 /// Returns the canonical explicit standard-module registry.
 ///
 /// `contract-only` entries establish stable module identity and target /

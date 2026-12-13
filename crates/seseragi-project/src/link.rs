@@ -64,6 +64,7 @@ pub fn link_module_with_type_providers(
         for item in &import.items {
             link_item(
                 target,
+                &import.specifier,
                 item,
                 &mut names,
                 &mut linked_imports,
@@ -152,8 +153,12 @@ pub fn link_module_with_type_providers(
     })
 }
 
+/// The namespaces a plain import item such as `{ name }` selects from.
+const NAMED_NAMESPACES: &[&str] = &["type", "value", "trait"];
+
 fn link_item(
     target: &ModuleLinkTarget,
+    specifier: &str,
     item: &SurfaceImportItem,
     names: &mut BTreeSet<(String, String)>,
     linked: &mut Vec<LinkedImport>,
@@ -162,8 +167,8 @@ fn link_item(
 ) {
     match item.namespace.as_str() {
         "namespace" => link_namespace(target, item, names, linked, interface, errors),
-        "operator" => link_operator(target, item, names, linked, interface, errors),
-        "value" => link_named(target, item, names, linked, interface, errors),
+        "operator" => link_operator(target, specifier, item, names, linked, interface, errors),
+        "value" => link_named(target, specifier, item, names, linked, interface, errors),
         other => errors.push(LinkError::UnsupportedImportNamespace {
             namespace: other.to_owned(),
             origin: item.name_span,
@@ -205,6 +210,7 @@ fn link_namespace(
 
 fn link_operator(
     target: &ModuleLinkTarget,
+    specifier: &str,
     item: &SurfaceImportItem,
     names: &mut BTreeSet<(String, String)>,
     linked: &mut Vec<LinkedImport>,
@@ -221,7 +227,7 @@ fn link_operator(
         .iter()
         .find(|operator| operator.spelling == item.name);
     let Some((export, operator)) = export.zip(operator) else {
-        errors.push(missing_export(target, item, Some("operator")));
+        errors.push(missing_export(target, specifier, item, &["operator"]));
         return;
     };
     if !register_name("operator", &item.name, item.name_span, names, errors) {
@@ -238,6 +244,7 @@ fn link_operator(
 
 fn link_named(
     target: &ModuleLinkTarget,
+    specifier: &str,
     item: &SurfaceImportItem,
     names: &mut BTreeSet<(String, String)>,
     linked: &mut Vec<LinkedImport>,
@@ -249,12 +256,11 @@ fn link_named(
         .exports
         .iter()
         .filter(|export| {
-            export.name == item.name
-                && matches!(export.namespace.as_str(), "type" | "value" | "trait")
+            export.name == item.name && NAMED_NAMESPACES.contains(&export.namespace.as_str())
         })
         .collect::<Vec<_>>();
     if exports.is_empty() {
-        errors.push(missing_export(target, item, None));
+        errors.push(missing_export(target, specifier, item, NAMED_NAMESPACES));
         return;
     }
     let local_name = item.alias.as_deref().unwrap_or(&item.name);
@@ -309,16 +315,18 @@ fn register_name(
 
 fn missing_export(
     target: &ModuleLinkTarget,
+    specifier: &str,
     item: &SurfaceImportItem,
-    namespace: Option<&str>,
+    namespaces: &[&str],
 ) -> LinkError {
-    let private = target.private_names(&item.name, namespace);
+    let private = target.private_names(&item.name, namespaces);
     if !private.is_empty() {
         let header = target
             .header()
             .expect("private names require a same-package header");
         return LinkError::PrivateExport {
             module: target.interface().module.clone(),
+            specifier: specifier.to_owned(),
             source: header.source.clone(),
             name: item.name.clone(),
             namespaces: private
@@ -329,9 +337,28 @@ fn missing_export(
             declarations: private.iter().map(|entry| entry.declaration).collect(),
         };
     }
+    // A name published through a namespace, such as `d.value`, cannot be
+    // written as an import item.
+    let candidates = target
+        .interface()
+        .exports
+        .iter()
+        .filter(|export| {
+            namespaces.contains(&export.namespace.as_str()) && !export.name.contains('.')
+        })
+        .map(|export| export.name.as_str());
+    let suggestion = crate::closest_name(&item.name, candidates);
+    let exported_by = suggestion
+        .is_none()
+        .then(|| crate::standard_module_exporting(&item.name, namespaces, specifier))
+        .flatten()
+        .map(str::to_owned);
     LinkError::MissingExport {
         module: target.interface().module.clone(),
+        specifier: specifier.to_owned(),
         name: item.name.clone(),
+        suggestion,
+        exported_by,
         origin: item.name_span,
     }
 }

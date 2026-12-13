@@ -4,8 +4,8 @@ use crate::{
     ProjectProviderConfiguration, ProjectProviderDiagnostic, ProviderResolution,
 };
 use seseragi_project::{
-    link_module_with_type_providers, standard_module_target, LinkError, LinkTargetError,
-    ModuleGraph, ModuleGraphError, ModuleLinkTarget,
+    link_module_with_type_providers, standard_module_target, LinkTargetError, ModuleGraph,
+    ModuleGraphError, ModuleLinkTarget,
 };
 use seseragi_semantics::{
     analysis_document_with_source, analyze_linked_module, analyze_linked_module_recovering,
@@ -98,21 +98,7 @@ pub fn compile_core_project(
         .topological_order()
         .map_err(ProjectCompileError::Graph)?;
     let inputs = validation::index_project_inputs(&order, input_iter)?;
-    let frontend = analyze_project_frontend(&graph, &order, &inputs, FrontendRecovery::None)
-        .map_err(|error| match error {
-            ProjectCompileError::Link { module, errors } => {
-                let input = &inputs[&module];
-                let mut diagnostics = parse_diagnostics(&input.source_name, &input.source);
-                crate::dependencies::append_link_diagnostics(errors, &mut diagnostics);
-                ProjectCompileError::Diagnostics {
-                    modules: vec![ProjectModuleDiagnostics {
-                        module,
-                        diagnostics,
-                    }],
-                }
-            }
-            other => other,
-        })?;
+    let frontend = analyze_project_frontend(&graph, &order, &inputs, FrontendRecovery::None)?;
     if !frontend.diagnostics.is_empty() {
         return Err(ProjectCompileError::Diagnostics {
             modules: frontend.diagnostics,
@@ -177,10 +163,6 @@ pub enum ProjectCompileError {
     },
     Diagnostics {
         modules: Vec<ProjectModuleDiagnostics>,
-    },
-    Link {
-        module: String,
-        errors: Vec<LinkError>,
     },
     LinkTarget {
         module: String,
@@ -384,7 +366,9 @@ fn analyze_project_inner(
         .map_err(ProjectCompileError::Graph)?;
     let inputs = validation::index_project_inputs(&order, input_iter)?;
     let frontend = analyze_project_frontend(&graph, &order, &inputs, recovery)?;
-    if frontend.has_parse_errors && recovery != FrontendRecovery::SyntaxAndSemantic {
+    if frontend.has_link_errors
+        || (frontend.has_parse_errors && recovery != FrontendRecovery::SyntaxAndSemantic)
+    {
         return Err(ProjectCompileError::Diagnostics {
             modules: frontend.diagnostics,
         });
@@ -424,6 +408,8 @@ struct ProjectFrontend {
     analyzed: BTreeMap<String, AnalyzedModule>,
     diagnostics: Vec<ProjectModuleDiagnostics>,
     has_parse_errors: bool,
+    /// A module whose imports do not link has no analysis, even in recovery.
+    has_link_errors: bool,
 }
 
 fn analyze_project_frontend(
@@ -435,6 +421,7 @@ fn analyze_project_frontend(
     let mut parsed = BTreeMap::new();
     let mut diagnostics_by_module = BTreeMap::new();
     let mut has_parse_errors = false;
+    let mut has_link_errors = false;
 
     for module in order {
         let input = inputs.get(module).expect("graph input was validated");
@@ -463,7 +450,7 @@ fn analyze_project_frontend(
 
     let mut analyzed: BTreeMap<String, AnalyzedModule> = BTreeMap::new();
     for module in order {
-        let Some((diagnostics, unlinked)) = parsed.remove(module) else {
+        let Some((mut diagnostics, unlinked)) = parsed.remove(module) else {
             continue;
         };
         let dependencies = graph
@@ -520,12 +507,19 @@ fn analyze_project_frontend(
             .filter_map(|provider| analyzed.get(provider))
             .map(|provider| provider.typed_interface.clone().into_link_interface())
             .collect::<Vec<_>>();
-        let linked = link_module_with_type_providers(unlinked, &targets, &type_providers).map_err(
-            |errors| ProjectCompileError::Link {
-                module: module.clone(),
-                errors,
-            },
-        )?;
+        let linked = match link_module_with_type_providers(unlinked, &targets, &type_providers) {
+            Ok(linked) => linked,
+            Err(errors) => {
+                crate::dependencies::append_link_diagnostics(
+                    errors,
+                    &input.source,
+                    &mut diagnostics,
+                );
+                has_link_errors = true;
+                diagnostics_by_module.insert(module.clone(), diagnostics);
+                continue;
+            }
+        };
         let analysis = if recovery != FrontendRecovery::None {
             analyze_linked_module_recovering(diagnostics, linked, &input.source)
         } else {
@@ -559,6 +553,7 @@ fn analyze_project_frontend(
         analyzed,
         diagnostics,
         has_parse_errors,
+        has_link_errors,
     })
 }
 

@@ -39,11 +39,7 @@ impl ModuleLinkTarget {
         self.header.as_ref()
     }
 
-    pub(crate) fn private_names(
-        &self,
-        name: &str,
-        namespace: Option<&str>,
-    ) -> Vec<&ModuleHeaderName> {
+    pub(crate) fn private_names(&self, name: &str, namespaces: &[&str]) -> Vec<&ModuleHeaderName> {
         let Some(header) = &self.header else {
             return Vec::new();
         };
@@ -51,7 +47,7 @@ impl ModuleLinkTarget {
             .names
             .iter()
             .filter(|entry| entry.name == name)
-            .filter(|entry| namespace.is_none_or(|namespace| entry.namespace == namespace))
+            .filter(|entry| namespaces.contains(&entry.namespace.as_str()))
             .filter(|entry| entry.visibility == Visibility::Private)
             .collect()
     }
