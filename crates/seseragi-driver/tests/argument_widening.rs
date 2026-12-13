@@ -9,6 +9,7 @@ fn same<R, E, A> x: Effect<R, E, A> -> y: Effect<R, E, A> -> Effect<R, E, A> = y
 fn pick<A> x: A -> y: A -> A = y
 fn fromArray<R, E, A> x: Array<Effect<R, E, A>> -> y: Effect<R, E, A> -> Effect<R, E, A> = y
 fn plainThenArray<R, E, A> x: Effect<R, E, A> -> y: Array<Effect<R, E, A>> -> Effect<R, E, A> = x
+fn plainThenField<R, E, A> x: Effect<R, E, A> -> y: { run: Effect<R, E, A> } -> Effect<R, E, A> = x
 fn handle<R, E, A> x: Effect<R, E, A> -> f: (E -> A) -> Effect<R, E, A> = x
 fn sameStream<R, E, A> x: streams.Stream<R, E, A> -> y: streams.Stream<R, E, A> -> streams.Stream<R, E, A> = y
 fn plain u: Unit -> Effect<{}, Never, Int> = succeed 1
@@ -87,11 +88,23 @@ fn streams_widen_as_effects_do() {
 fn a_position_that_does_not_widen_decides_the_parameter() {
     accepts(&[
         "let r: Effect<{ a: Int }, Never, Int> = { let first = plainThenArray (plain ()) [a ()]; first }",
+        "let r: Effect<{}, String, Int> = { let first = plainThenArray (plain ()) [text (), effects.fail \"y\"]; first }",
+        "let r: Effect<{ a: Int }, Never, Int> = { let first = plainThenArray (a ()) [effects.service (\\env -> env.a)]; first }",
+        "let r: Effect<{}, Never, Int> = { let first = plainThenArray (plain ()) []; first }",
+        // Each element of an array literal widens to the known element type.
+        "let r: Effect<{ a: Int }, Never, Int> = { let first = plainThenArray (a ()) [plain ()]; first }",
+        "let r: Effect<{}, Never, Int> = { let first = plainThenArray (plain ()) [succeed 1]; first }",
+        "let r: Effect<{ a: Int }, Never, Int> = { let first = plainThenField (plain ()) { run: a () }; first }",
+        "let r: Effect<{}, Never, Int> = { let first = plainThenField (plain ()) { run: succeed 1 }; first }",
         "let r: Effect<{}, String, Int> = { let first = handle (plain ()) (\\message: String -> 0); first }",
+        "let r: Effect<{}, Never, Int> = { let first = handle (plain ()) (\\message -> 0); first }",
     ]);
     rejects(&[
         "let r = { let arrays = [plain ()]; fromArray arrays (a ()) }",
         "let r = { let arrays = [plain ()]; fromArray arrays (text ()) }",
+        "let r = handle (text ()) (\\message: Int -> 0)",
+        "let r = { let arrays = [plain ()]; plainThenArray (a ()) arrays }",
+        "let r = plainThenField (a ()) { run: b () }",
     ]);
 }
 

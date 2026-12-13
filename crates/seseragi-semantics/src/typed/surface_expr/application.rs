@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::functions::{
     infer_type_parameters, instantiated_application, instantiated_application_indexed,
-    instantiated_application_result_type, is_effect_or_stream, reopen_widened_channels,
-    substitute_type_parameters, widens_services, InstantiatedApplication, ReopenedServices,
-    TopLevelPureFunction,
+    instantiated_application_result_type, is_effect_or_stream, reopen_annotated_parameters,
+    reopen_widened_channels, substitute_type_parameters, widens_into, widens_services,
+    InstantiatedApplication, ReopenedServices, TopLevelPureFunction,
 };
 use crate::typed::pure_issues::PureCallIssue;
 use crate::typed::semantic_types::{
@@ -31,6 +31,35 @@ fn generic_call_signature(signature: &TopLevelPureFunction) -> Option<crate::Typ
             instantiated_type_arguments: Vec::new(),
         }
     })
+}
+
+/// A trait method call records no signature of its own. When an argument widens
+/// to what another one needs, the backends still have to know the common type.
+fn widened_method_signature(
+    application: &InstantiatedApplication,
+    arguments: &[TypedExpr],
+    result: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> Option<crate::TypedCallSignature> {
+    let parameters = application
+        .parameters
+        .get(..arguments.len())?
+        .iter()
+        .map(|parameter| context.evidence_type(parameter))
+        .collect::<Vec<_>>();
+    parameters
+        .iter()
+        .zip(arguments)
+        .any(|(parameter, argument)| {
+            widens_into(&application_argument_type_from_expr(argument), parameter)
+        })
+        .then(|| crate::TypedCallSignature {
+            type_parameters: Vec::new(),
+            parameters,
+            result: result.clone(),
+            argument_types: Vec::new(),
+            instantiated_type_arguments: Vec::new(),
+        })
 }
 
 // First-class references keep the existing HKT-only projection. Ordinary
@@ -1266,12 +1295,19 @@ pub(crate) fn type_known_application_with_explicit(
                         ReopenedServices::Empty
                     },
                 );
+                reopen_annotated_parameters(
+                    template,
+                    &mut expected,
+                    &signature.type_parameters,
+                    &partial_application.widening_type_parameters,
+                    &annotated_parameters(argument),
+                );
             }
             expected
         });
         let narrower = expected.filter(|expected| {
             inferred.is_none()
-                && matches!(expected.type_ref, TypedType::Function { .. })
+                && !is_effect_or_stream(&expected.type_ref)
                 && reopened.as_ref() != Some(expected)
         });
         let expected = inferred
@@ -1816,33 +1852,39 @@ pub(crate) fn type_known_application_with_explicit(
                         })
                     })
                     .flatten();
-                factory_signature.or(callee_signature).map(|mut signature| {
-                    let selected = explicit_instantiation.clone().or_else(|| {
-                        signature
-                            .type_parameters
-                            .iter()
-                            .map(|parameter| {
-                                application
-                                    .instantiated_type_arguments
-                                    .get(&parameter.name)
-                                    .cloned()
-                            })
-                            .collect::<Option<Vec<_>>>()
-                    });
-                    if let Some(selected) = selected.filter(|selected| {
-                        selected.len() == signature.type_parameters.len()
-                            && selected
+                let widened_signature = signature.trait_identity.as_ref().and_then(|_| {
+                    widened_method_signature(&application, &arguments, &type_ref, context)
+                });
+                factory_signature
+                    .or(callee_signature)
+                    .or(widened_signature)
+                    .map(|mut signature| {
+                        let selected = explicit_instantiation.clone().or_else(|| {
+                            signature
+                                .type_parameters
                                 .iter()
-                                .all(|value| !typed_type_contains_hole(value))
-                    }) {
-                        signature.instantiated_type_arguments = selected;
-                    }
-                    signature.argument_types = arguments
-                        .iter()
-                        .map(application_argument_type_from_expr)
-                        .collect();
-                    signature
-                })
+                                .map(|parameter| {
+                                    application
+                                        .instantiated_type_arguments
+                                        .get(&parameter.name)
+                                        .cloned()
+                                })
+                                .collect::<Option<Vec<_>>>()
+                        });
+                        if let Some(selected) = selected.filter(|selected| {
+                            selected.len() == signature.type_parameters.len()
+                                && selected
+                                    .iter()
+                                    .all(|value| !typed_type_contains_hole(value))
+                        }) {
+                            signature.instantiated_type_arguments = selected;
+                        }
+                        signature.argument_types = arguments
+                            .iter()
+                            .map(application_argument_type_from_expr)
+                            .collect();
+                        signature
+                    })
             } else {
                 None
             },
@@ -2684,11 +2726,30 @@ fn is_probing_services() -> bool {
     PROBING_SERVICES.with(std::cell::Cell::get)
 }
 
-/// Whether a callback, such as `\_ -> service (\env -> env.console)`, learns
-/// the type of `env` only from the services that the earlier arguments need.
-/// Otherwise its own body decides its services.
+/// For each parameter of a lambda, such as `\x: Int -> \y -> x`, whether it has
+/// a type annotation.
+fn annotated_parameters(argument: &SurfaceExpr) -> Vec<bool> {
+    let mut annotated = Vec::new();
+    let mut expression = argument;
+    loop {
+        match expression {
+            SurfaceExpr::Grouped { value, .. } => expression = value,
+            SurfaceExpr::Lambda {
+                parameter, body, ..
+            } => {
+                annotated.push(parameter.type_ref.is_some());
+                expression = body;
+            }
+            _ => return annotated,
+        }
+    }
+}
+
+/// Whether an argument gets its type only from what the earlier arguments
+/// need, as `env` in the callback `\_ -> service (\env -> env.console)`, or an
+/// empty `[]`. Otherwise its own body decides its services.
 fn needs_known_services(
-    callback: &SurfaceExpr,
+    argument: &SurfaceExpr,
     open: &Option<SemanticValueType>,
     known: &SemanticValueType,
     context: &PureExpressionContext<'_>,
@@ -2698,14 +2759,14 @@ fn needs_known_services(
     };
     let leaves_open = |expected: Option<SemanticValueType>| {
         leaves_services_open(&type_surface_expression(
-            callback,
+            argument,
             &context.with_expected(expected),
         ))
     };
     leaves_open(open.clone()) && !leaves_open(Some(known.clone()))
 }
 
-/// Whether a callback failed to type, or its body did not decide which
+/// Whether an argument failed to type, or its body did not decide which
 /// services it needs.
 fn leaves_services_open(analysis: &SurfaceExpressionAnalysis) -> bool {
     let mut result = &application_argument_type_from_expr(&analysis.value);
@@ -2719,7 +2780,7 @@ fn leaves_services_open(analysis: &SurfaceExpressionAnalysis) -> bool {
             matches!(arguments[0], TypedType::Record { .. })
                 && !typed_type_contains_hole(&arguments[0])
         }
-        _ => true,
+        _ => !typed_type_contains_hole(result),
     };
     analysis.has_issues() || !decided
 }

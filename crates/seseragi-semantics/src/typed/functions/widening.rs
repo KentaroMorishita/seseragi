@@ -218,7 +218,9 @@ pub(crate) enum ReopenedServices {
 /// would make a call inside the argument reject its own services or failure.
 ///
 /// A callback computes its Effect from its own body, so its services are left
-/// open even when the earlier arguments need some.
+/// open even when the earlier arguments need some. An Effect inside another
+/// type, such as `Array<Effect<R, E, A>>`, does not widen: there this argument
+/// decides the parameter.
 pub(crate) fn reopen_widened_channels(
     template: &TypedType,
     expected: &mut SemanticValueType,
@@ -287,7 +289,115 @@ pub(crate) fn reopen_widened_channels(
                 }
             }
         }
+        TypedType::Record { fields, .. } => {
+            let templates = fields
+                .iter()
+                .map(|field| (field.name.as_str(), &field.type_ref))
+                .collect::<BTreeMap<_, _>>();
+            reopen_fields(&templates, expected, type_parameters, open);
+        }
+        TypedType::Named { .. } | TypedType::ExternalNamed { .. } if !is_open(template) => {
+            let templates = type_arguments(template);
+            if templates.len() != type_arguments(&expected.type_ref).len() {
+                return;
+            }
+            for (index, template) in templates.iter().enumerate() {
+                let before = applied_argument(expected, index);
+                let mut value = before.clone();
+                reopen_widened_channels(
+                    template,
+                    &mut value,
+                    type_parameters,
+                    open,
+                    ReopenedServices::Empty,
+                );
+                if value != before {
+                    set_argument(expected, index, value);
+                }
+            }
+        }
         _ => {}
+    }
+}
+
+/// Opens the parameters of an expected callback that the lambda annotates and
+/// that so far have only the least type. `annotated` says, for each parameter
+/// in order, whether it has an annotation, which then decides it.
+pub(crate) fn reopen_annotated_parameters(
+    template: &TypedType,
+    expected: &mut SemanticValueType,
+    type_parameters: &[TypeParameter],
+    open: &BTreeSet<String>,
+    annotated: &[bool],
+) {
+    let (
+        [is_annotated, rest @ ..],
+        TypedType::Function {
+            parameter: template,
+            result,
+        },
+    ) = (annotated, template)
+    else {
+        return;
+    };
+    let Some((mut parameter, mut value)) = expected.function_parts() else {
+        return;
+    };
+    let before = (parameter.clone(), value.clone());
+    let is_least = is_empty_row(&parameter.type_ref) || is_prelude_never(&parameter.type_ref);
+    if *is_annotated
+        && is_least
+        && type_parameter(template, type_parameters).is_some_and(|(name, _)| open.contains(name))
+    {
+        parameter = SemanticValueType {
+            type_ref: TypedType::Hole,
+            key: SemanticTypeKey::Other,
+        };
+    }
+    reopen_annotated_parameters(result, &mut value, type_parameters, open, rest);
+    if before != (parameter.clone(), value.clone()) {
+        *expected = SemanticValueType::function(parameter, value);
+    }
+}
+
+fn reopen_fields(
+    templates: &BTreeMap<&str, &TypedType>,
+    expected: &mut SemanticValueType,
+    type_parameters: &[TypeParameter],
+    open: &BTreeSet<String>,
+) {
+    let TypedType::Record { fields, .. } = &mut expected.type_ref else {
+        return;
+    };
+    for field in fields {
+        let Some(template) = templates.get(field.name.as_str()) else {
+            continue;
+        };
+        let mut keyed = match &mut expected.key {
+            SemanticTypeKey::Record(values) => values.get_mut(&field.name),
+            _ => None,
+        };
+        let before = keyed
+            .as_deref()
+            .cloned()
+            .unwrap_or_else(|| SemanticValueType {
+                type_ref: field.type_ref.clone(),
+                key: SemanticTypeKey::Other,
+            });
+        let mut value = before.clone();
+        reopen_widened_channels(
+            template,
+            &mut value,
+            type_parameters,
+            open,
+            ReopenedServices::Empty,
+        );
+        if value != before {
+            field.type_ref = value.type_ref.clone();
+            if let Some(keyed) = &mut keyed {
+                **keyed = value;
+            }
+        }
     }
 }
 
@@ -302,6 +412,13 @@ pub(crate) fn widens_services(
         type_parameter(template, type_parameters).is_some_and(|(name, _)| open.contains(name))
     };
     is_open(template) || is_effect_or_stream(template) && is_open(&type_arguments(template)[0])
+}
+
+/// Whether an Effect or a Stream argument has other services or another failure
+/// than the parameter that takes it.
+pub(crate) fn widens_into(argument: &TypedType, parameter: &TypedType) -> bool {
+    same_constructor(argument, parameter)
+        && type_arguments(argument)[..2] != type_arguments(parameter)[..2]
 }
 
 fn type_parameter<'t>(
@@ -380,7 +497,9 @@ fn set_argument(value: &mut SemanticValueType, index: usize, argument: SemanticV
         arguments[index] = argument.type_ref.clone();
     }
     if let SemanticTypeKey::NamedGeneric { arguments, .. }
-    | SemanticTypeKey::ExternalNominal { arguments, .. } = &mut value.key
+    | SemanticTypeKey::ExternalNominal { arguments, .. }
+    | SemanticTypeKey::Adt { arguments, .. }
+    | SemanticTypeKey::Struct { arguments, .. } = &mut value.key
     {
         if let Some(slot) = arguments.get_mut(index) {
             *slot = argument;
