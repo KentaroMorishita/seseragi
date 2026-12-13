@@ -216,6 +216,17 @@ fn an_effect_block_joins_its_services_and_its_failure() {
 /// Finding the joined type must not type the statements again at every level.
 #[test]
 fn nested_effect_blocks_do_not_multiply_the_checking_time() {
+    // Unoptimized frames need more than the 2 MiB of a test thread at this
+    // depth. The CLI has 8 MiB.
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(check_nested_effect_blocks)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+fn check_nested_effect_blocks() {
     for wrap in [
         |block: &str| format!("do {{\n  println \"a\"\n  let r = {block}\n  r\n}}"),
         |block: &str| format!("do {{\n  let r = {block}\n  println \"a\"\n  r\n}}"),
