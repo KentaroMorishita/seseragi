@@ -70,7 +70,9 @@ fn another_failure_does_not_become_the_declared_one() {
         "-> Int fails Int",
         r"flatMap (\n -> succeed (n + 1)) (seven ())",
     ) {
-        assert_error(&declaration, "call.argument-type-mismatch", "(seven ())");
+        // `flatMap` takes the failure of `seven`, so the action has a type of
+        // its own, which the contract does not allow.
+        assert_error(&declaration, "effect.explicit-failure-mismatch", "Int");
     }
     // An action with a type of its own is compared with the contract.
     for body in ["seven ()", "fail \"x\"", "effects.fail \"x\""] {
@@ -99,10 +101,18 @@ fn an_action_that_fits_the_contract_only_by_widening_keeps_its_type() {
 
 #[test]
 fn a_function_without_a_contract_infers_its_own() {
+    // The failure comes from `seven`, whichever argument names it.
+    let inferred = r"effect fn next = flatMap (\n -> succeed (n + 1)) (seven ())";
+    assert_eq!(
+        errors(&format!(
+            "{inferred}\neffect fn caller -> Int fails String = next ()"
+        )),
+        []
+    );
     assert_error(
-        r"effect fn next = flatMap (\n -> succeed (n + 1)) (seven ())",
-        "call.argument-type-mismatch",
-        "(seven ())",
+        &format!("{inferred}\neffect fn caller -> Int fails Int = next ()"),
+        "effect.explicit-failure-mismatch",
+        "Int",
     );
     assert_eq!(
         errors(
