@@ -327,6 +327,24 @@ fn a_hole_in_an_instance_head_is_reported_once() {
     }
 }
 
+/// The `_` leaves the result of the operator and of the method open, so a use
+/// of that result follows from it.
+#[test]
+fn a_use_of_an_instance_with_a_hole_is_not_reported() {
+    const ADD: &str = "struct Box { v: Int }\n\
+         instance Add<Box, Box, _> {\n  fn add self: Box -> other: Box -> Box = self\n}";
+    const CONVERT: &str = "trait Convert<A, B> {\n  fn convert a: A -> B\n}\n\
+         instance Convert<Int, _> {\n  fn convert a: Int -> String = \"x\"\n}";
+    for declarations in [
+        format!("{ADD}\nlet a = Box {{ v: 1 }} + Box {{ v: 2 }}"),
+        format!("{ADD}\nlet a = add (Box {{ v: 1 }}) (Box {{ v: 2 }})"),
+        format!("{ADD}\nlet b = Box {{ v: 1 }} + Box {{ v: 2 }}\nlet a = [b]"),
+        format!("{CONVERT}\nlet a = convert 1"),
+    ] {
+        assert_errors(&declarations, SHOW_A, &[("SES-T0606", "_")]);
+    }
+}
+
 /// Each module also has an error that the second one does not come from.
 #[test]
 fn an_error_with_its_own_cause_stays() {

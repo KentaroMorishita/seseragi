@@ -103,7 +103,7 @@ fn a_never_failure_or_narrower_stream_widens_on_both_targets() {
 fn a_do_still_refuses_a_different_failure_or_monad() {
     refused(
         "import * as effects from \"std/effect\"\n\nfn load n: Int -> Effect<{ console: Console }, ConsoleError, Int> =\n  do {\n    println \"loading\"\n    effects.fail \"other\"\n  }\n\npub effect fn main -> Unit with Console fails ConsoleError = do {\n  n <- load 1\n  println (show n)\n}\n",
-        "Do monad constructor mismatch",
+        "argument 1 expected ConsoleError, received String",
     );
     refused(
         "fn load n: Int -> Effect<{ console: Console }, ConsoleError, Int> =\n  do {\n    println \"loading\"\n    Just n\n  }\n\npub effect fn main -> Unit with Console fails ConsoleError = do {\n  n <- load 1\n  println (show n)\n}\n",

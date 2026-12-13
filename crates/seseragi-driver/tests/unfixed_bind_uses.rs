@@ -37,6 +37,29 @@ fn a_template_cannot_show_a_value_without_a_type() {
     assert_eq!(errors("String", "`${y > 1}`"), []);
 }
 
+/// No type of `y` lets the sum be what the place needs.
+#[test]
+fn a_sum_that_cannot_have_the_expected_type_is_an_error() {
+    for (value, operator) in [
+        ("y + 1 == \"a\"", "+"),
+        ("1 + y == \"a\"", "+"),
+        ("(y + 1) * 2 == \"a\"", "*"),
+        ("Just (y + 1) == Just \"a\"", "+"),
+        // `Float` has no `Eq`, whatever the sum is.
+        ("y + 1 == 2.5", "=="),
+    ] {
+        assert_eq!(
+            errors("Bool", value),
+            [("SES-T0201".to_owned(), operator.to_owned())],
+            "{value}"
+        );
+    }
+    assert_eq!(
+        source_errors("let a: Maybe<Bool> = do {\n  let w = nope\n  pure (w + 1 == \"a\")\n}\n"),
+        [("SES-N0001".to_owned(), "nope".to_owned())]
+    );
+}
+
 #[test]
 fn an_unknown_name_is_the_only_error_of_its_template() {
     for value in ["nope", "(nope)", "nope + 1", "[nope]", "(nope, 1)"] {

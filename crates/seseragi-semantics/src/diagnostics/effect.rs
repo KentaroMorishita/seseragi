@@ -1,4 +1,4 @@
-use crate::typed::{analyze_effect_function, EffectFunctionIssue, TypedResolution};
+use crate::typed::{analyze_effect_function, EffectFunctionIssue, MonadDoIssue, TypedResolution};
 use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic, SurfaceDecl, Token,
 };
@@ -22,7 +22,12 @@ pub(super) fn collect_effect_fn_diagnostics(
     let failed_binds = issues
         .iter()
         .filter_map(|issue| match issue {
-            EffectFunctionIssue::BindValueNotEffect { primary, .. } => Some(*primary),
+            EffectFunctionIssue::BindValueNotEffect { primary, .. }
+            // The value may stand in a `<-` of a nested do block.
+            | EffectFunctionIssue::MonadDo(MonadDoIssue::ConstructorMismatch {
+                expression: primary,
+                ..
+            }) => Some(*primary),
             _ => None,
         })
         .collect::<Vec<_>>();

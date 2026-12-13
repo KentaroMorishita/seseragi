@@ -124,6 +124,10 @@ fn type_collection(
             type_ref: inferred_type_from_expr(&child.value),
             key: child.semantic_type.clone(),
         };
+        // The element's own error already says why its type is open.
+        if child.has_issues() && typed_type_contains_hole(&actual.type_ref) {
+            return None;
+        }
         (!semantic_values_are_compatible(&element_type, &actual)).then(|| {
             ArrayIssue::ElementTypeMismatch {
                 collection: kind.name(),

@@ -90,6 +90,16 @@
           }
         },
         {
+          "namespace": "method",
+          "imported": "flatMap",
+          "local": "flatMap",
+          "canonical": "fixture/imported-generic-adt-monad::domain::trait(Monad)::flatMap",
+          "origin": {
+            "start": 0,
+            "end": 0
+          }
+        },
+        {
           "namespace": "type",
           "imported": "Profile",
           "local": "Profile",
@@ -534,7 +544,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 20,
+              "symbol": 21,
               "name": "first",
               "type": {
                 "kind": "named",
@@ -574,7 +584,7 @@
             "kind": "bind",
             "pattern": {
               "kind": "binding",
-              "symbol": 21,
+              "symbol": 22,
               "name": "second",
               "type": {
                 "kind": "named",
@@ -873,7 +883,7 @@
                 "elements": [
                   {
                     "kind": "binding",
-                    "symbol": 23,
+                    "symbol": 24,
                     "name": "profileName",
                     "type": {
                       "kind": "named",
@@ -887,7 +897,7 @@
                   },
                   {
                     "kind": "binding",
-                    "symbol": 24,
+                    "symbol": 25,
                     "name": "profileAge",
                     "type": {
                       "kind": "named",
@@ -964,7 +974,7 @@
                 "elements": [
                   {
                     "kind": "binding",
-                    "symbol": 25,
+                    "symbol": 26,
                     "name": "typedName",
                     "type": {
                       "kind": "named",
@@ -978,7 +988,7 @@
                   },
                   {
                     "kind": "binding",
-                    "symbol": 26,
+                    "symbol": 27,
                     "name": "typedAge",
                     "type": {
                       "kind": "named",
@@ -1424,7 +1434,7 @@
                   "elements": [
                     {
                       "kind": "binding",
-                      "symbol": 28,
+                      "symbol": 29,
                       "name": "profileName",
                       "type": {
                         "kind": "named",
@@ -1438,7 +1448,7 @@
                     },
                     {
                       "kind": "binding",
-                      "symbol": 29,
+                      "symbol": 30,
                       "name": "profileAge",
                       "type": {
                         "kind": "named",
@@ -1685,7 +1695,7 @@
                   "elements": [
                     {
                       "kind": "binding",
-                      "symbol": 30,
+                      "symbol": 31,
                       "name": "localName",
                       "type": {
                         "kind": "named",
@@ -1699,7 +1709,7 @@
                     },
                     {
                       "kind": "binding",
-                      "symbol": 31,
+                      "symbol": 32,
                       "name": "localAge",
                       "type": {
                         "kind": "named",
@@ -2050,7 +2060,7 @@
                   "elements": [
                     {
                       "kind": "binding",
-                      "symbol": 34,
+                      "symbol": 35,
                       "name": "boundName",
                       "type": {
                         "kind": "named",
@@ -2064,7 +2074,7 @@
                     },
                     {
                       "kind": "binding",
-                      "symbol": 35,
+                      "symbol": 36,
                       "name": "boundAge",
                       "type": {
                         "kind": "named",
