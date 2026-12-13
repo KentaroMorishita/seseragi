@@ -1906,9 +1906,10 @@ fn race<R, E, A>
   -> Effect<R, E, A>
 ```
 
-`Fiber<E, A>` はstandard opaque typeです。`race` は最初に終了したsuccessまたはfailureを返し、loserへ
-cancellationを要求してfinalizer完了を待ちます。同じscheduler turnで両方が終了した場合はleftを
-選びます。
+`Fiber<E, A>` はstandard opaque typeです。`race` は `left` と `right` を同じ scheduler turn で入力順に起動し、
+最初に終了したsuccessまたはfailureを返し、loserへcancellationを要求してfinalizer完了を待ちます。
+同じscheduler turnで両方が終了した場合はleftを選びます。`println` などの I/O 境界は 5.11 節のとおり
+checkpoint となるため、I/O を挟んだ側はその turn を譲り、即座に終了する側が先に完了します。
 
 bounded parallelismはvalidated valueで指定します。
 
