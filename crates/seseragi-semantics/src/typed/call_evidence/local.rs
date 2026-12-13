@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::super::functions::{infer_type_parameters, substitute_type_parameters};
 use super::super::instances::{canonical_instance_head_identity, canonical_type_ref};
-use super::super::semantic_types::semantic_values_are_compatible;
+use super::super::semantic_types::semantic_values_are_compatible_without_never;
 use super::super::TypedResolution;
 
 pub(super) fn infer_local_functional_instance(
@@ -134,7 +134,7 @@ fn infer_binary_instance_candidate(
     infer_type_parameters(&right_template, right, type_parameters, &mut substitutions);
     for (template, actual) in [(&left_template, left), (&right_template, right)] {
         let expected = substitute_type_parameters(template, &substitutions);
-        if !semantic_values_are_compatible(
+        if !semantic_values_are_compatible_without_never(
             &resolution.semantic_value_from_typed_type(&expected),
             &resolution.semantic_value_from_typed_type(actual),
         ) {
@@ -199,7 +199,7 @@ fn infer_binary_instance_candidate_from_partial(
             continue;
         };
         let candidate = substitute_type_parameters(template, &substitutions);
-        if !semantic_values_are_compatible(
+        if !semantic_values_are_compatible_without_never(
             &resolution.semantic_value_from_typed_type(&candidate),
             &resolution.semantic_value_from_typed_type(actual),
         ) {
@@ -266,7 +266,7 @@ fn infer_functional_instance_candidate(
         &mut substitutions,
     );
     let expected_collection = substitute_type_parameters(&collection_template, &substitutions);
-    if !semantic_values_are_compatible(
+    if !semantic_values_are_compatible_without_never(
         &resolution.semantic_value_from_typed_type(&expected_collection),
         &resolution.semantic_value_from_typed_type(collection),
     ) {
@@ -508,7 +508,7 @@ fn match_instance(
         .map(|template| substitute_type_parameters(template, &substitutions))
         .zip(&constraint.arguments)
         .all(|(expected, actual)| {
-            semantic_values_are_compatible(
+            semantic_values_are_compatible_without_never(
                 &resolution.semantic_value_from_typed_type(&expected),
                 &resolution.semantic_value_from_typed_type(actual),
             )

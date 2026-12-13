@@ -1,6 +1,6 @@
 {
   "name": "@seseragi/runtime",
-  "version": "0.62.192",
+  "version": "0.62.194",
   "private": true,
   "description": "Minimal TypeScript runtime ABI for the Rust Seseragi compiler",
   "type": "module",

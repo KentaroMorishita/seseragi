@@ -3,7 +3,7 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
-use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
+use crate::typed::semantic_types::{is_standard_never_value, SemanticTypeKey, SemanticValueType};
 
 pub(super) fn type_tuple(
     elements: &[SurfaceExpr],
@@ -24,31 +24,37 @@ pub(super) fn type_tuple(
         ),
         _ => None,
     };
-    let children = elements
-        .iter()
-        .enumerate()
-        .map(|(index, element)| {
-            let element_context = context.with_expected(
-                expected_elements
-                    .as_ref()
-                    .and_then(|elements| elements.get(index))
-                    .cloned(),
-            );
-            type_surface_expression(element, &element_context)
-        })
-        .collect::<Vec<_>>();
+    let mut children = Vec::with_capacity(elements.len());
+    let mut element_types = Vec::with_capacity(elements.len());
+    let mut element_keys = Vec::with_capacity(elements.len());
+    for (index, element) in elements.iter().enumerate() {
+        let element_expected = expected_elements
+            .as_ref()
+            .and_then(|elements| elements.get(index))
+            .cloned();
+        let child =
+            type_surface_expression(element, &context.with_expected(element_expected.clone()));
+        let raw_value = SemanticValueType {
+            type_ref: inferred_type_from_expr(&child.value),
+            key: child.semantic_type.clone(),
+        };
+        let element_value = match element_expected {
+            Some(expected)
+                if is_standard_never_value(&raw_value)
+                    && !crate::typed::type_ref::typed_type_contains_hole(&expected.type_ref) =>
+            {
+                expected
+            }
+            _ => raw_value,
+        };
+        element_types.push(element_value.type_ref);
+        element_keys.push(element_value.key);
+        children.push(child);
+    }
     let type_ref = TypedType::Tuple {
-        elements: children
-            .iter()
-            .map(|child| inferred_type_from_expr(&child.value))
-            .collect(),
+        elements: element_types,
     };
-    let semantic_type = SemanticTypeKey::Tuple(
-        children
-            .iter()
-            .map(|child| child.semantic_type.clone())
-            .collect(),
-    );
+    let semantic_type = SemanticTypeKey::Tuple(element_keys);
     let mut result = SurfaceExpressionAnalysis::valid_with_semantic_type(
         TypedExpr::Tuple {
             elements: children.iter().map(|child| child.value.clone()).collect(),
