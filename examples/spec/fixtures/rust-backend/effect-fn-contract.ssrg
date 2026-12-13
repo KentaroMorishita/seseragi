@@ -44,6 +44,12 @@ effect fn service -> Int with Console fails ConsoleError = do {
   println "service" >>= \_ -> succeed 8
 }
 
+// The value on the left of `>>=` is the action, also when it is a block.
+effect fn block -> Int with Console fails ConsoleError = (do {
+    println "block"
+    succeed 4
+}) >>= \n -> succeed (n * 2)
+
 // The contract fixes the values that leave a type open.
 effect fn openSuccess -> Maybe<Int> fails String = succeed Nothing
 effect fn openFailure -> Int fails Maybe<Int> = fail Nothing
@@ -104,6 +110,8 @@ pub effect fn main = do {
   report "generic" (generic (seven ()))
   n <- service ()
   println (show n)
+  m <- block ()
+  println (show m)
   report "openSuccess" (openSuccess ())
   report "openFailure" (openFailure ())
   report "openEither" (openEither ())
