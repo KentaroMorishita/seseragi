@@ -898,8 +898,8 @@ fn contextual_standard_type_ref(
     if let Some(primitive) = canonical_primitive_type_ref(type_ref) {
         return primitive;
     }
-    if let Some(array) = canonical_array_type_ref(type_ref) {
-        return array;
+    if let Some(collection) = canonical_collection_type_ref(type_ref) {
+        return collection;
     }
     let (name, arguments) = match type_ref {
         TypedType::Named { name, arguments }
@@ -1034,7 +1034,7 @@ fn canonical_primitive_type_ref(type_ref: &TypedType) -> Option<TypedType> {
         })
 }
 
-fn canonical_array_type_ref(type_ref: &TypedType) -> Option<TypedType> {
+fn canonical_collection_type_ref(type_ref: &TypedType) -> Option<TypedType> {
     let TypedType::ExternalNamed {
         canonical,
         arguments,
@@ -1043,17 +1043,22 @@ fn canonical_array_type_ref(type_ref: &TypedType) -> Option<TypedType> {
     else {
         return None;
     };
-    (canonical == "std/prelude::Array" && arguments.len() == 1).then(|| TypedType::Named {
-        name: "Array".into(),
+    let name = match (canonical.as_str(), arguments.len()) {
+        ("std/prelude::Array", 1) => "Array",
+        ("std/prelude::List", 1) => "List",
+        _ => return None,
+    };
+    Some(TypedType::Named {
+        name: name.into(),
         arguments: arguments.clone(),
     })
 }
 
 fn canonical_abi_type_ref(type_ref: &TypedType) -> Option<TypedType> {
-    canonical_primitive_type_ref(type_ref).or_else(|| canonical_array_type_ref(type_ref))
+    canonical_primitive_type_ref(type_ref).or_else(|| canonical_collection_type_ref(type_ref))
 }
 
-/// Retain canonical scalar/Array evidence where a lexical relookup would
+/// Retain canonical scalar/collection evidence where a lexical relookup would
 /// change its already inferred identity. Ordinary programs keep their existing
 /// typed evidence shape. The caller must supply identity-encoded evidence types,
 /// never infer a primitive from a bare display name here.
@@ -1061,23 +1066,27 @@ pub(crate) fn preserve_evidence_identity(
     type_ref: &TypedType,
     resolution: &TypedResolution<'_>,
 ) -> TypedType {
-    if let Some(array) = canonical_array_type_ref(type_ref) {
+    if let Some(collection) = canonical_collection_type_ref(type_ref) {
+        let TypedType::Named {
+            name: collection_name,
+            arguments: collection_args,
+        } = &collection
+        else {
+            unreachable!()
+        };
         let shadowed = resolution.resolved().symbols.iter().any(|symbol| {
-            symbol.kind == crate::SymbolKind::TypeParameter && symbol.spelling == "Array"
+            symbol.kind == crate::SymbolKind::TypeParameter && symbol.spelling == *collection_name
         });
         let ordinary = !shadowed
-            && matches!(resolution.semantic_value_from_typed_type(&array).key,
-            super::semantic_types::SemanticTypeKey::NamedGeneric { name, .. } if name == "Array");
-        let arguments = match &array {
-            TypedType::Named { arguments, .. } => arguments
-                .iter()
-                .map(|ty| preserve_evidence_identity(ty, resolution))
-                .collect(),
-            _ => unreachable!(),
-        };
+            && matches!(resolution.semantic_value_from_typed_type(&collection).key,
+            super::semantic_types::SemanticTypeKey::NamedGeneric { name, .. } if name == *collection_name);
+        let arguments = collection_args
+            .iter()
+            .map(|ty| preserve_evidence_identity(ty, resolution))
+            .collect();
         return if ordinary {
             TypedType::Named {
-                name: "Array".into(),
+                name: collection_name.clone(),
                 arguments,
             }
         } else {

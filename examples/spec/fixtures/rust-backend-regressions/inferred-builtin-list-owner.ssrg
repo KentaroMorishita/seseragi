@@ -1,0 +1,13 @@
+type List<A> = | LocalList A
+type Box<A> = | Box A
+instance<A> Show<Box<A>> where Show<A> {
+  fn show value: Box<A> -> String = match value { Box item -> show item }
+}
+pub fn probe -> String = show `[Box `[1, 2]]
+pub fn probeNested -> String = show `[Box `[`[], `[1, 2]]]
+pub fn probeComp -> String = show `[Box `[`[Just 1], `[Nothing | x <- `[1, 2]]]]
+pub effect fn main = do {
+  println (probe ())
+  println (probeNested ())
+  println (probeComp ())
+}

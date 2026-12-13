@@ -1462,6 +1462,7 @@ impl SemanticTypeCatalog {
                     .collect::<Vec<_>>();
                 match (canonical.as_str(), arguments.len()) {
                     ("std/prelude::Array", 1) => return named_generic_key("Array", arguments),
+                    ("std/prelude::List", 1) => return named_generic_key("List", arguments),
                     ("std/prelude::Effect", 3) => return named_generic_key("Effect", arguments),
                     ("std/prelude::Never", 0) => return SemanticTypeKey::Other,
                     _ => {}
@@ -1941,8 +1942,10 @@ fn semantic_key_from_expanded_type(
                     key: semantic_key_from_expanded_type(resolved, owners, struct_owners, argument),
                 })
                 .collect::<Vec<_>>();
-            if canonical == "std/prelude::Array" && arguments.len() == 1 {
-                return named_generic_key("Array", arguments);
+            match (canonical.as_str(), arguments.len()) {
+                ("std/prelude::Array", 1) => return named_generic_key("Array", arguments),
+                ("std/prelude::List", 1) => return named_generic_key("List", arguments),
+                _ => {}
             }
             // Alias expansion has already selected a canonical owner. Recover
             // only a registered closed family; an opaque representation with

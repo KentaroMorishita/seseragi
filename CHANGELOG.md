@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.212] - 2026-12-14
+
+### Fixed
+
+- Built-in `List` literals (`` `[...] ``) and `Array`/`List` comprehensions now retain their built-in collection owner when a local `type List<A>` or `type Array<A>` shadows the name, on both TS and native (#1779).
+  - Generic call inference, evidence preservation, and collection element expectation now treat `std/prelude::List` the same as `std/prelude::Array`, and `Array`/`List` comprehensions accept `ExternalNamed` collection expectations.
+  - TypeScript lowering now uses the freshened runtime alias for `ExternalNamed("std/prelude::List")` so generated code passes strict type checking when `List` is shadowed locally, and the native backend accepts canonical `std/prelude::List` display evidence.
+
 ## [0.62.208] - 2026-12-14
 
 ### Fixed
