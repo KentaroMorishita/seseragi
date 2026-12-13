@@ -87,6 +87,24 @@ fn open_generic_call_arguments_agree_on_ts_and_native() {
         "import * as effects from \"std/effect\"\n\
          import * as queue from \"std/queue\"\n\
          \n\
+         effect fn closeNew -> Unit = do {\n  \
+           q <- queue.unbounded ()\n  \
+           queue.close q\n\
+         }\n\
+         \n\
+         pub effect fn main = do {\n  \
+           closed <- effects.attempt (closeNew ())\n  \
+           println (show closed)\n\
+         }\n",
+    )
+    .unwrap();
+    // The declared success type fixes the element type of the queue.
+    let declared = temporary.0.join("declared.ssrg");
+    fs::write(
+        &declared,
+        "import * as effects from \"std/effect\"\n\
+         import * as queue from \"std/queue\"\n\
+         \n\
          effect fn closedTake -> Int fails queue.QueueClosed = do {\n  \
            q <- queue.unbounded ()\n  \
            queue.close q\n  \
@@ -116,6 +134,19 @@ fn open_generic_call_arguments_agree_on_ts_and_native() {
             String::from_utf8_lossy(&output.stdout),
             "[1, 2, 3]\n3\n",
             "{target:?}"
+        );
+
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .args(target)
+            .arg(&declared)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "Left QueueClosed\n",
+            "{target:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
         );
 
         let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
