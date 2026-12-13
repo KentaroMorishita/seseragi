@@ -96,9 +96,7 @@ test("converted bindings compile and analyze through the ordinary generated modu
   )
   const missing = JSON.parse(compile_project(JSON.stringify(stale)))
   expect(missing.status).toBe("failure")
-  const [unlinked] = missing.diagnostics
-  expect(unlinked.path).toBe("main.ssrg")
-  expect(unlinked.diagnostics.diagnostics[0].code).toBe("SES-N0104")
+  expect(missing.problems[0].code).toBe("SES-N0104")
 })
 
 test("committed WASM returns generated artifacts and preserves a revision", async () => {
