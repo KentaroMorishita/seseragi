@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.203] - 2026-12-13
+## [0.62.204] - 2026-12-13
 
 ### Fixed
 
@@ -8,6 +8,24 @@
   - The same holds for `>>=`, for the actions before the last one in a `do` block, for the branches of `if` and `match`, and for an `effect fn` inside another body.
   - The contract also fixes a type that the value leaves open, as in `succeed Nothing`, `fail Nothing` or `fromEither (Left "left")`.
 - `println "a" >>= f` in an `effect fn` no longer produces TypeScript that fails a strict type check. The program ran correctly before.
+
+## [0.62.203] - 2026-12-13
+
+### Fixed
+
+- In the editor, renaming a name used through a namespace import, such as `shown` in `domain.shown`, now changes only the name (#1763). It used to turn `import * as domain from "./domain"` into `import display as display`.
+  - A spaced `domain . shown` keeps its `domain .`, the rename box shows `shown` instead of `domain.shown`, and a rename no longer starts on `domain`.
+  - Find references and highlights no longer include `*` and `domain`.
+  - A file that imports the same name both through a namespace and by name now has both uses and its import line renamed.
+- Renaming a trait method now also renames it inside every `instance`. Go to definition on a method name inside an `instance` leads to the trait.
+
+## [0.62.202] - 2026-12-13
+
+### Fixed
+
+- `effects.race` on native now starts both sides in the same scheduler turn in input order (using `ForkAll`), and native Console writes (`println`, `print`, `error`, `errorLine`) yield a runnable checkpoint turn after writing, matching the TS runtime and spec 5.11 (#1760).
+  - Racing a side that performs `println` against a side with `succeed` chains now matches TS, while same-turn ties still prefer the left side and loser finalizers still complete before returning.
+  - Clarified `docs/spec/10-library-surface.md` to state that `race` starts both sides in the same scheduler turn and I/O boundaries such as `println` act as checkpoints per section 5.11.
 
 ## [0.62.201] - 2026-12-13
 
