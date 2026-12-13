@@ -52,11 +52,17 @@ pub enum LinkError {
     },
     MissingExport {
         module: String,
+        specifier: String,
         name: String,
+        /// The closest name the module exports.
+        suggestion: Option<String>,
+        /// Without a suggestion, a standard module that exports the name.
+        exported_by: Option<String>,
         origin: ByteSpan,
     },
     PrivateExport {
         module: String,
+        specifier: String,
         source: String,
         name: String,
         namespaces: Vec<String>,

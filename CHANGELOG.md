@@ -1,12 +1,31 @@
 # Change Log
 
-## [0.62.207] - 2026-12-13
+## [0.62.207] - 2026-12-14
 
 ### Fixed
 
 - TypeScript runtime `Effect` combinators (`map`, `mapError`, `attempt`, and `recover`) now execute inside the `interpretBinds` continuation loop instead of nested recursive `async` wrappers (#1769).
   - Deeply stacked `map`, `mapError`, `attempt`, and `recover` chains no longer overflow the call stack with `RangeError: Maximum call stack size exceeded.`, while preserving coldness, repeatability, typed failures, defects with source locations, and cancellation.
   - Pure combinators no longer consume extra microtask turns around `atSource`, synchronous Effect throws route through `awaitWithCancellation`, and native `Effect` `map`, `mapError`, and `attempt` no longer add extra checkpoint turns, so `race` with `map`, `mapError`, `attempt`, or `recover` against `succeed` chains, `fail`, and `println` matches across TS and native.
+
+## [0.62.206] - 2026-12-14
+
+### Fixed
+
+- `seseragi run` and `seseragi build` now report a mistake in an `import` as a diagnostic with its file and line, on TS as on native (#1767). TS used to print an internal value of the compiler, such as `Link { … MissingExport … }`.
+  - This covers a name the module does not export, a private name, and a name imported twice.
+  - A missing name says which module lacks it and suggests a close one: `` `./domain` has no export `twise` `` with ``Did you mean `twice`?``. Without a close name, it points to a standard module that exports it.
+  - Importing a standard module that does not exist, such as `std/nothing`, is now `SES-N0104` at the module name on both targets.
+  - The Playground shows the same diagnostics.
+
+## [0.62.204] - 2026-12-14
+
+### Fixed
+
+- The actions of an `effect fn` now take their types from its contract (#1758). `flatMap (\n -> succeed (n + 1)) (seven ())` inside `effect fn next -> Int fails String` used to be a type error, because the callback was typed as an action that cannot fail. The same expression in a `fn` that returns an `Effect` already compiled.
+  - The same holds for `>>=`, for the actions before the last one in a `do` block, for the branches of `if` and `match`, and for an `effect fn` inside another body.
+  - The contract also fixes a type that the value leaves open, as in `succeed Nothing`, `fail Nothing` or `fromEither (Left "left")`.
+- `println "a" >>= f` in an `effect fn` no longer produces TypeScript that fails a strict type check. The program ran correctly before.
 
 ## [0.62.203] - 2026-12-13
 

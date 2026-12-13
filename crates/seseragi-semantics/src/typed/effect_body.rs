@@ -10,13 +10,16 @@ use super::effect_analysis::{expression_origin, is_effect_expression};
 use super::pure_issues::{
     ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
-use super::semantic_types::{SemanticTypeKey, SemanticValueType};
+use super::semantic_types::{semantic_values_are_compatible, SemanticTypeKey, SemanticValueType};
 use super::surface_expr::{
     analyze_resolved_expression, application, ensure_recovery_hole_issue,
-    monad_do::first_action_is_in, named_type, PureExpressionContext, SurfaceExpressionAnalysis,
+    let_inference::{infer_closed_type, infer_do_bindings},
+    monad_do::first_action_is_in,
+    named_type, PureExpressionContext, SurfaceExpressionAnalysis,
 };
 use super::type_ref::{
-    application_argument_type_from_expr, effect_success_type_from_expr, inferred_type_from_expr,
+    application_argument_type_from_expr, effect_from_value_type, effect_success_type_from_expr,
+    inferred_type_from_expr, is_prelude_never, typed_type_contains_hole,
 };
 use super::TypedResolution;
 
@@ -37,20 +40,21 @@ pub(crate) struct EffectBodyAnalysis {
     pub(crate) pattern_issues: Vec<MatchIssue>,
 }
 
-pub(super) struct EffectBodyIssues<'a> {
+#[derive(Default)]
+pub(super) struct EffectBodyIssues {
     /// The body's own do block, whose statements `effect_analysis` checks
     /// together with the contract of the function.
     own_block: Option<ByteSpan>,
-    pub(super) conditionals: &'a mut Vec<ConditionalIssue>,
-    pub(super) calls: &'a mut Vec<PureCallIssue>,
-    pub(super) monad_dos: &'a mut Vec<MonadDoIssue>,
-    pub(super) arrays: &'a mut Vec<ArrayIssue>,
-    pub(super) records: &'a mut Vec<RecordIssue>,
-    pub(super) ranges: &'a mut Vec<RangeIssue>,
-    pub(super) patterns: &'a mut Vec<MatchIssue>,
+    pub(super) conditionals: Vec<ConditionalIssue>,
+    pub(super) calls: Vec<PureCallIssue>,
+    pub(super) monad_dos: Vec<MonadDoIssue>,
+    pub(super) arrays: Vec<ArrayIssue>,
+    pub(super) records: Vec<RecordIssue>,
+    pub(super) ranges: Vec<RangeIssue>,
+    pub(super) patterns: Vec<MatchIssue>,
 }
 
-impl EffectBodyIssues<'_> {
+impl EffectBodyIssues {
     fn count(&self) -> usize {
         self.conditionals.len()
             + self.calls.len()
@@ -60,16 +64,37 @@ impl EffectBodyIssues<'_> {
             + self.ranges.len()
             + self.patterns.len()
     }
+
+    fn of_block(own_block: Option<ByteSpan>) -> Self {
+        Self {
+            own_block,
+            ..Self::default()
+        }
+    }
+
+    fn extend(&mut self, other: Self) {
+        self.conditionals.extend(other.conditionals);
+        self.calls.extend(other.calls);
+        self.monad_dos.extend(other.monad_dos);
+        self.arrays.extend(other.arrays);
+        self.records.extend(other.records);
+        self.ranges.extend(other.ranges);
+        self.patterns.extend(other.patterns);
+    }
 }
 
+/// Types the body of an `effect fn`. `declared` is the Effect its contract
+/// spells out, or `None` when the contract is inferred from the body.
 pub(crate) fn analyze_effect_body(
     body: &SurfaceExpr,
     parameters: &[TypedParameter],
     resolution: &TypedResolution<'_>,
     evidence_parameters: Vec<super::call_evidence::ScopedCallEvidence>,
+    declared: Option<SemanticValueType>,
 ) -> EffectBodyAnalysis {
     let context = PureExpressionContext::new(parameters, resolution)
-        .with_evidence_parameters(evidence_parameters);
+        .with_evidence_parameters(evidence_parameters)
+        .with_expected(declared);
     analyze_effect_body_in_context(body, &context, resolution)
 }
 
@@ -78,58 +103,98 @@ pub(crate) fn analyze_effect_body_in_context(
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
 ) -> EffectBodyAnalysis {
-    let mut conditional_issues = Vec::new();
-    let mut call_issues = Vec::new();
-    let mut monad_do_issues = Vec::new();
-    let mut array_issues = Vec::new();
-    let mut record_issues = Vec::new();
-    let mut range_issues = Vec::new();
-    let mut pattern_issues = Vec::new();
     let mut own_body = body;
     while let SurfaceExpr::Grouped { value, .. } = own_body {
         own_body = value;
     }
-    let analysis = type_effect_expression_analysis(
-        body,
-        &context,
-        resolution,
-        &mut EffectBodyIssues {
-            own_block: Some(own_body.span()),
-            conditionals: &mut conditional_issues,
-            calls: &mut call_issues,
-            monad_dos: &mut monad_do_issues,
-            arrays: &mut array_issues,
-            records: &mut record_issues,
-            ranges: &mut range_issues,
-            patterns: &mut pattern_issues,
-        },
-    );
+    let mut issues = EffectBodyIssues::of_block(Some(own_body.span()));
+    let analysis = if matches!(own_body, SurfaceExpr::Do { .. }) {
+        // The block types each of its actions at the contract.
+        type_effect_expression_analysis(own_body, context, resolution, &mut issues)
+    } else {
+        type_declared_action(own_body, context, resolution, &mut issues)
+    };
     let semantic_type = analysis.semantic_type;
     let mut final_analysis = SurfaceExpressionAnalysis::valid(analysis.value);
-    if conditional_issues.is_empty()
-        && call_issues.is_empty()
-        && monad_do_issues.is_empty()
-        && array_issues.is_empty()
-        && record_issues.is_empty()
-        && range_issues.is_empty()
-        && pattern_issues.is_empty()
-    {
+    if issues.count() == 0 {
         ensure_recovery_hole_issue(&mut final_analysis);
-        if let Some(issue) = final_analysis.pure_call_issue {
-            call_issues.push(issue);
-        }
+        issues.calls.extend(final_analysis.pure_call_issue);
     }
     EffectBodyAnalysis {
         value: final_analysis.value,
         semantic_type,
-        conditional_issues,
-        call_issues,
-        monad_do_issues,
-        array_issues,
-        record_issues,
-        range_issues,
-        pattern_issues,
+        conditional_issues: issues.conditionals,
+        call_issues: issues.calls,
+        monad_do_issues: issues.monad_dos,
+        array_issues: issues.arrays,
+        record_issues: issues.records,
+        range_issues: issues.ranges,
+        pattern_issues: issues.patterns,
     }
+}
+
+/// Types an action of an `effect fn`, whose contract `context` expects.
+///
+/// An action whose own type fits the contract keeps that type, also when it
+/// only widens to the contract (spec 5.6). Otherwise the contract fixes what
+/// the action leaves open: the `succeed` in `flatMap (\n -> succeed n) source`
+/// then fails with the declared type, as `source` does.
+fn type_declared_action(
+    action: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+    resolution: &TypedResolution<'_>,
+    issues: &mut EffectBodyIssues,
+) -> SurfaceExpressionAnalysis {
+    let Some(contract) = context.expected() else {
+        return type_effect_expression_analysis(action, context, resolution, issues);
+    };
+    let mut own_issues = EffectBodyIssues::of_block(issues.own_block);
+    let own = type_effect_expression_analysis(
+        action,
+        &context.without_expected(),
+        resolution,
+        &mut own_issues,
+    );
+    if own_issues.count() == 0 && fits_contract(&own.value, &contract.type_ref, context) {
+        return own;
+    }
+    let mut declared_issues = EffectBodyIssues::of_block(issues.own_block);
+    let declared =
+        type_effect_expression_analysis(action, context, resolution, &mut declared_issues);
+    // The caller compares the type of an action without errors with the
+    // contract, and reports the difference.
+    if declared_issues.count() > 0 && own_issues.count() == 0 {
+        return own;
+    }
+    issues.extend(declared_issues);
+    declared
+}
+
+/// Whether an action fails and succeeds as its contract says. The caller
+/// compares the services it needs.
+fn fits_contract(
+    action: &TypedExpr,
+    contract: &crate::TypedType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let actual = application_argument_type_from_expr(action);
+    if typed_type_contains_hole(&actual) {
+        return false;
+    }
+    let (Some(actual), Some(contract)) = (
+        effect_from_value_type(&actual),
+        effect_from_value_type(contract),
+    ) else {
+        return false;
+    };
+    let same = |contract: &crate::TypedType, actual: &crate::TypedType| {
+        semantic_values_are_compatible(
+            &context.semantic_value_from_typed_type(contract),
+            &context.semantic_value_from_typed_type(actual),
+        )
+    };
+    same(&contract.failure, &actual.failure)
+        && (contract.success == crate::TypedType::Hole || same(&contract.success, &actual.success))
 }
 
 pub(crate) fn typed_effect_body(
@@ -137,15 +202,16 @@ pub(crate) fn typed_effect_body(
     parameters: &[TypedParameter],
     resolution: &TypedResolution<'_>,
     evidence_parameters: Vec<super::call_evidence::ScopedCallEvidence>,
+    declared: Option<SemanticValueType>,
 ) -> TypedExpr {
-    analyze_effect_body(body, parameters, resolution, evidence_parameters).value
+    analyze_effect_body(body, parameters, resolution, evidence_parameters, declared).value
 }
 
 fn type_effect_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> TypedExpr {
     type_effect_expression_analysis(expression, context, resolution, issues).value
 }
@@ -154,7 +220,7 @@ fn type_effect_expression_analysis(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> SurfaceExpressionAnalysis {
     if let SurfaceExpr::Grouped { value, .. } = expression {
         return type_effect_expression_analysis(value, context, resolution, issues);
@@ -368,7 +434,7 @@ fn type_non_effect_do(
     items: &[SurfaceDoItem],
     result: Option<&SurfaceExpr>,
     context: &PureExpressionContext<'_>,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> NonEffectDo {
     let origin = expression.span();
     let is_other_monad = |type_ref: &crate::TypedType| {
@@ -416,7 +482,7 @@ fn effect_application(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> Option<(
     KnownEffectOperation,
     Vec<TypedExpr>,
@@ -460,7 +526,7 @@ fn effect_application(
     let mut print_value_semantic = None;
     let mut success_semantic = None;
     let mut arguments = if operation.surface_name == "printValue" && argument_nodes.len() == 1 {
-        let analysis = analyze_resolved_expression(argument_nodes[0], context);
+        let analysis = analyze_resolved_expression(argument_nodes[0], &context.without_expected());
         print_value_semantic = Some(super::semantic_types::SemanticValueType {
             type_ref: inferred_type_from_expr(&analysis.value),
             key: analysis.semantic_type.clone(),
@@ -469,20 +535,10 @@ fn effect_application(
     } else if operation.surface_name == "succeed" && argument_nodes.len() == 1 {
         // The value takes the success type of the expected Effect, as the
         // lambda in `succeed (\a b -> a + b) <*> succeed 2 <*> succeed 3`.
-        let success = context
-            .expected()
-            .and_then(|expected| match &expected.type_ref {
-                crate::TypedType::Named { name, arguments }
-                    if name == "Effect"
-                        && arguments.len() == 3
-                        && !matches!(arguments[2], crate::TypedType::Hole) =>
-                {
-                    Some(context.semantic_value_from_typed_type(&arguments[2]))
-                }
-                _ => None,
-            });
-        let analysis =
-            analyze_resolved_expression(argument_nodes[0], &context.with_expected(success));
+        let analysis = analyze_resolved_expression(
+            argument_nodes[0],
+            &context.with_expected(constructor_argument(operation, context)),
+        );
         success_semantic = Some(SemanticValueType {
             type_ref: inferred_type_from_expr(&analysis.value),
             key: analysis.semantic_type.clone(),
@@ -491,7 +547,12 @@ fn effect_application(
     } else if operation.surface_name == "mapError" {
         // The source Effect fixes the failure the mapping function receives,
         // as in `readLine () |> mapError (\e -> StdinFailed e)`.
-        let source = type_effect_expression(argument_nodes[1], context, resolution, issues);
+        // The expected Effect fails with what the mapping function returns,
+        // so it is only a guess for a source that does not fix its own type.
+        let source_type = infer_closed_type(argument_nodes[1], context);
+        let source_context =
+            context.with_expected(source_type.or_else(|| context.expected().cloned()));
+        let source = type_effect_expression(argument_nodes[1], &source_context, resolution, issues);
         let mapping_context = operation_contract::expression_effect(&source)
             .filter(|effect| effect.failure != crate::TypedType::Hole)
             .map(|effect| {
@@ -505,15 +566,22 @@ fn effect_application(
         vec![
             type_pure_expression(
                 argument_nodes[0],
-                mapping_context.as_ref().unwrap_or(context),
+                mapping_context
+                    .as_ref()
+                    .unwrap_or(&context.without_expected()),
                 issues,
             ),
             source,
         ]
     } else {
+        let context = context.with_expected(
+            (argument_nodes.len() == 1)
+                .then(|| constructor_argument(operation, context))
+                .flatten(),
+        );
         argument_nodes
             .into_iter()
-            .map(|argument| type_pure_expression(argument, context, issues))
+            .map(|argument| type_pure_expression(argument, &context, issues))
             .collect::<Vec<_>>()
     };
     if operation.surface_name == "printValue" {
@@ -553,6 +621,37 @@ fn effect_application(
     Some((operation, arguments, success_semantic))
 }
 
+/// The argument that makes `succeed`, `fail`, or `fromEither` build the
+/// expected Effect, as far as that Effect is known.
+fn constructor_argument(
+    operation: KnownEffectOperation,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let crate::TypedType::Named { name, arguments } = &context.expected()?.type_ref else {
+        return None;
+    };
+    let [_, failure, success] = arguments.as_slice() else {
+        return None;
+    };
+    if name != "Effect" {
+        return None;
+    }
+    let known = |slot: &crate::TypedType| !typed_type_contains_hole(slot);
+    // A failure of type `Never` has no value to expect here. The contract of
+    // the function reports the failure that it does not declare.
+    let fails = known(failure) && !is_prelude_never(failure);
+    let argument = match operation.surface_name {
+        "succeed" if *success != crate::TypedType::Hole => success.clone(),
+        "fail" if fails => failure.clone(),
+        "fromEither" if fails && known(success) => crate::TypedType::Named {
+            name: "Either".to_owned(),
+            arguments: vec![failure.clone(), success.clone()],
+        },
+        _ => return None,
+    };
+    Some(context.semantic_value_from_typed_type(&argument))
+}
+
 /// The type of every action of a do block that runs as an Effect. The caller
 /// types the block again against the Effect they join, and reports its errors.
 pub(super) fn do_action_types(
@@ -562,16 +661,7 @@ pub(super) fn do_action_types(
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
 ) -> Vec<crate::TypedType> {
-    let mut issues = EffectBodyIssues {
-        own_block: None,
-        conditionals: &mut Vec::new(),
-        calls: &mut Vec::new(),
-        monad_dos: &mut Vec::new(),
-        arrays: &mut Vec::new(),
-        records: &mut Vec::new(),
-        ranges: &mut Vec::new(),
-        patterns: &mut Vec::new(),
-    };
+    let mut issues = EffectBodyIssues::default();
     let block = type_do_block(items, result, origin, context, resolution, &mut issues);
     let TypedExpr::DoBlock {
         statements, result, ..
@@ -598,7 +688,7 @@ fn type_do_block(
     origin: ByteSpan,
     base_context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> SurfaceExpressionAnalysis {
     let scoped_context = base_context
         .with_lexical_scope(origin)
@@ -607,8 +697,38 @@ fn type_do_block(
     let mut locals = BTreeMap::new();
     let mut inferred_callables = BTreeMap::new();
     let mut statements = Vec::new();
-    let inferred_bindings =
-        super::surface_expr::let_inference::infer_do_bindings(items, result, base_context);
+    let type_action = if issues.own_block == Some(origin) {
+        type_declared_action
+    } else {
+        type_effect_expression_analysis
+    };
+    let infer_bindings =
+        |context: &PureExpressionContext<'_>| infer_do_bindings(items, result, context);
+    let inferred_bindings = if issues.own_block == Some(origin) {
+        // As for the actions, the contract fixes only what the block leaves
+        // open by itself.
+        let own = infer_bindings(&base_context.without_expected());
+        if base_context.expected().is_some() && has_open_binding(items, own.as_deref()) {
+            match (own, infer_bindings(base_context)) {
+                (Some(own), Some(declared)) => Some(
+                    own.into_iter()
+                        .zip(declared)
+                        .map(|(own, declared)| own.filter(is_known).or(declared))
+                        .collect(),
+                ),
+                (own, declared) => own.or(declared),
+            }
+        } else {
+            own
+        }
+    } else {
+        // A final expression of type `Never` does not have the expected
+        // success type, and still leaves the types of the bindings to infer.
+        infer_bindings(base_context).or_else(|| {
+            base_context.expected()?;
+            infer_bindings(&base_context.without_expected())
+        })
+    };
 
     for (index, item) in items.iter().enumerate() {
         let context = base_context
@@ -624,7 +744,7 @@ fn type_do_block(
                         .map(|expected| context.semantic_value_from_typed_type(&expected)),
                 );
                 statements.push(TypedDoStatement::Effect {
-                    value: type_effect_expression(value, &context, resolution, issues),
+                    value: type_action(value, &context, resolution, issues).value,
                 });
             }
             SurfaceDoItem::Bind {
@@ -752,7 +872,7 @@ fn type_do_block(
         .with_locals(locals)
         .with_inferred_callables(inferred_callables);
     let result = result
-        .map(|result| type_effect_expression_analysis(result, &context, resolution, issues))
+        .map(|result| type_action(result, &context, resolution, issues))
         .unwrap_or_else(|| {
             SurfaceExpressionAnalysis::valid(TypedExpr::Unit {
                 type_ref: unit_type(),
@@ -779,6 +899,23 @@ fn type_do_block(
         }
     }
     SurfaceExpressionAnalysis::valid_with_semantic_type(value, key)
+}
+
+fn is_known(binding: &SemanticValueType) -> bool {
+    !typed_type_contains_hole(&binding.type_ref)
+}
+
+/// Whether the inference of a do block leaves the type of a binding open.
+fn has_open_binding(
+    items: &[SurfaceDoItem],
+    bindings: Option<&[Option<SemanticValueType>]>,
+) -> bool {
+    bindings.is_none_or(|bindings| {
+        items.iter().zip(bindings).any(|(item, binding)| {
+            !matches!(item, SurfaceDoItem::Expression { .. })
+                && !binding.as_ref().is_some_and(is_known)
+        })
+    })
 }
 
 /// The first action of a do block inside an Effect body that is no Effect.
@@ -849,14 +986,14 @@ fn effect_success_semantic(analysis: &SurfaceExpressionAnalysis) -> Option<&Sema
 fn type_pure_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> TypedExpr {
     finish_expression_analysis(analyze_resolved_expression(expression, context), issues)
 }
 
 fn finish_expression_analysis(
     analysis: SurfaceExpressionAnalysis,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> TypedExpr {
     if let Some(issue) = analysis.conditional_issue {
         issues.conditionals.push(issue);
@@ -882,7 +1019,7 @@ fn finish_expression_analysis(
 
 fn finish_effect_expression_analysis(
     analysis: SurfaceExpressionAnalysis,
-    issues: &mut EffectBodyIssues<'_>,
+    issues: &mut EffectBodyIssues,
 ) -> SurfaceExpressionAnalysis {
     // Effect analysis accumulates diagnostics externally, but callers still
     // need the inferred identity. Reconstructing it from a display type can

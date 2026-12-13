@@ -140,8 +140,13 @@ impl<'a> TypedResolution<'a> {
         }
 
         let typed_parameters = super::functions::typed_parameters_from_surface(parameters, self);
-        let analysis =
-            super::effect_body::analyze_effect_body(body, &typed_parameters, self, Vec::new());
+        let analysis = super::effect_body::analyze_effect_body(
+            body,
+            &typed_parameters,
+            self,
+            Vec::new(),
+            None,
+        );
         if !analysis.conditional_issues.is_empty()
             || !analysis.call_issues.is_empty()
             || !analysis.monad_do_issues.is_empty()

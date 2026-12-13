@@ -1,0 +1,23 @@
+inBlock: Right 8
+direct: Right 8
+bindOperator: Right 8
+bound: Right 8
+returned: Right 8
+statement: Right 8
+branch: Right 8
+other branch: Left no
+generic: Right 7
+service
+8
+block
+8
+Right ()
+Right [2, 3]
+openSuccess: Right Nothing
+openFailure: Left Nothing
+openEither: Left left
+mapped: Left mapped 3
+mappedSource: Left (Missing 3)
+argument: Left argument
+forked: Right 8
+local: Right 8

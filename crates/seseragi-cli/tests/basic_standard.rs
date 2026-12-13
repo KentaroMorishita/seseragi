@@ -499,6 +499,16 @@ fn unannotated_effect_do_blocks_match_strict_ts_and_native() {
 }
 
 #[test]
+fn actions_typed_by_an_effect_fn_contract_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/effect-fn-contract.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/effect-fn-contract.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn annotated_lambdas_after_open_values_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/annotated-lambda-open-values.ssrg"),

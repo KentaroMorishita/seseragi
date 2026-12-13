@@ -1,5 +1,5 @@
 use super::{ProjectCompileError, ProjectModuleInput};
-use seseragi_project::is_standard_module;
+use seseragi_project::{classify_specifier, ImportSpecifier};
 use seseragi_syntax::UnlinkedModuleInterface;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -57,7 +57,14 @@ pub(super) fn ensure_graph_imports_match(
     let source_specifiers = unlinked
         .imports
         .iter()
-        .filter(|import| !is_standard_module(&import.specifier))
+        // The compiler owns every `std/` module, so none is a graph edge.
+        // Linking reports a standard module that does not exist.
+        .filter(|import| {
+            !matches!(
+                classify_specifier(&import.specifier),
+                Ok(ImportSpecifier::Standard(_))
+            )
+        })
         .map(|import| import.specifier.clone())
         .collect::<BTreeSet<_>>();
     if graph_specifiers == source_specifiers {
