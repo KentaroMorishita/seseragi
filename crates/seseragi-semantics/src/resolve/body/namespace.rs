@@ -438,7 +438,7 @@ impl Resolver {
             .exported_names(alias, namespace)
             .unwrap_or_default();
         let suggestion =
-            super::suggestion::closest_name(member, names).map(|name| format!("{alias}.{name}"));
+            seseragi_project::closest_name(member, names).map(|name| format!("{alias}.{name}"));
         let mut hint = format!("`{specifier}` has no export `{member}`");
         if suggestion.is_none() {
             if let Some(elsewhere) = self.other_exporter(namespace, member, specifier) {
@@ -471,22 +471,7 @@ impl Resolver {
             return Some(format!("write `{alias}.{member}`"));
         }
         let namespace = namespace_name(namespace)?;
-        seseragi_project::standard_module_registry_surface()
-            .modules
-            .into_iter()
-            .filter(|module| {
-                module.specifier != specifier
-                    && module.status == seseragi_project::StandardModuleStatus::Available
-            })
-            .find(|module| {
-                module.public_interface.as_ref().is_some_and(|interface| {
-                    interface.exports.iter().any(|export| {
-                        export.namespace == namespace
-                            && export.name == member
-                            && export.visibility == Visibility::Public
-                    })
-                })
-            })
-            .map(|module| format!("`{}` exports it", module.specifier))
+        seseragi_project::standard_module_exporting(member, &[namespace], specifier)
+            .map(|module| format!("`{module}` exports it"))
     }
 }

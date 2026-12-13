@@ -35,6 +35,8 @@ mod runtime_source;
 mod source_import;
 pub use runtime_source::{runtime_source_path, standalone_runtime_source_path};
 mod specifier;
+mod spelling;
+pub use spelling::closest_name;
 mod standard;
 mod target;
 mod virtual_package;
@@ -80,7 +82,7 @@ pub use local_project::{
     load_local_project_for_analysis, load_local_project_module,
     load_local_project_module_with_overlays, load_local_project_with_overlays, load_local_tests,
     LoadedLocalAnalysis, LoadedLocalDocuments, LoadedLocalProject, LoadedLocalTests,
-    LocalProjectLoadError,
+    LocalProjectLoadError, SourceDiagnostics,
 };
 pub use lockfile::{
     generate_lockfile, parse_lockfile, read_and_validate_development_lockfile,
@@ -101,16 +103,16 @@ pub use source_import::{
     SourceImportResolution,
 };
 pub use specifier::{
-    classify_specifier, resolve_relative_specifier, ImportSpecifier, RelativeSpecifierError,
-    SpecifierError,
+    classify_specifier, import_specifier_range, resolve_relative_specifier, ImportSpecifier,
+    RelativeSpecifierError, SpecifierError,
 };
 pub use standard::{
-    is_available_standard_module, is_standard_module, is_standard_void_html_tag,
-    standard_html_custom_props, standard_html_tag, standard_html_tag_props,
-    standard_module_interfaces, standard_module_registry_surface, standard_module_status,
-    standard_module_target, standard_svg_tag_props, StandardHtmlTag, StandardHtmlTagKind,
-    StandardModuleRegistrySurface, StandardModuleStatus, StandardModuleSurface,
-    StandardPreludeBoundary, STANDARD_HTML_TAGS,
+    closest_standard_module, is_available_standard_module, is_standard_module,
+    is_standard_void_html_tag, standard_html_custom_props, standard_html_tag,
+    standard_html_tag_props, standard_module_exporting, standard_module_interfaces,
+    standard_module_registry_surface, standard_module_status, standard_module_target,
+    standard_svg_tag_props, StandardHtmlTag, StandardHtmlTagKind, StandardModuleRegistrySurface,
+    StandardModuleStatus, StandardModuleSurface, StandardPreludeBoundary, STANDARD_HTML_TAGS,
 };
 pub use target::{
     select_project_target, ProjectCommand, ProjectTarget, TargetSelection, TargetSelectionError,

@@ -54,7 +54,7 @@ fn analyze_module_frontend_with(
     let linked = match link_module(unlinked, &targets) {
         Ok(linked) => linked,
         Err(errors) => {
-            crate::dependencies::append_link_diagnostics(errors, &mut diagnostics);
+            crate::dependencies::append_link_diagnostics(errors, input.source(), &mut diagnostics);
             return Err(diagnostics);
         }
     };

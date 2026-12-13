@@ -139,7 +139,21 @@ fn analysis_program_cycles_are_validated_before_committing_a_root() {
     assert_eq!(analysis.program_errors().len(), 1);
     let (identity, error) = analysis.program_errors().first_key_value().unwrap();
     assert_eq!(identity.path().as_str(), "bad");
-    assert!(matches!(error, LocalProjectLoadError::Graph(_)));
+    let LocalProjectLoadError::ImportCycle { modules, .. } = error else {
+        panic!("expected an import cycle: {error}");
+    };
+    assert_eq!(
+        modules
+            .iter()
+            .map(|module| module.path().as_str())
+            .collect::<Vec<_>>(),
+        ["bad", "cycle"]
+    );
+    assert_eq!(error.code(), "SES-N0103");
+    let reported = error.diagnostics().unwrap();
+    let primary = reported.artifact.diagnostics[0].primary;
+    assert!(reported.artifact.source.ends_with("cycle.ssrg"));
+    assert_eq!(&reported.source[primary.start..primary.end], "\"./bad\"");
     assert_eq!(analysis.failed_program_sources().len(), 1);
     assert_eq!(
         analysis.failed_program_sources()[identity].source(),
@@ -465,4 +479,25 @@ impl Drop for TempProject {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.path);
     }
+}
+
+#[test]
+fn a_module_that_imports_itself_is_a_cycle_of_one() {
+    let project = TempProject::new();
+    project.write(
+        "seseragi.toml",
+        concat!(
+        "[package]\nname = \"fixture/self-import\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n",
+        "[run]\nentry = \"main\"\ntarget = \"process\"\n",
+    ),
+    );
+    let source = "import { one } from \"./main\"\npub let one: Int = 1\n";
+    project.write("src/main.ssrg", source);
+    let error = load_local_project(project.path()).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "modules import each other in a cycle: `main` -> `main`"
+    );
+    let primary = error.diagnostics().unwrap().artifact.diagnostics[0].primary;
+    assert_eq!(&source[primary.start..primary.end], "\"./main\"");
 }

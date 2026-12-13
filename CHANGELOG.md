@@ -1,6 +1,14 @@
 # Change Log
 
-## [0.62.205] - 2026-12-14
+## [0.62.211] - 2026-12-14
+
+### Fixed
+
+- Modules that import each other are now reported as `SES-N0103` at the import that closes the cycle, with every module of the cycle: `` `a` -> `b` -> `a` `` (#1774). The command line used to print an internal value of the compiler, `Cycle { modules: [ModuleIdentity { … } ] }`, without a file or line.
+  - `run`, `build`, `test`, `benchmark`, `lint` and `doc` show the same diagnostic, on TS and native, and for a package as for a file in it. `--diagnostic-format json` carries it too.
+- `seseragi doc` now reports a type error or an import mistake in the package as `seseragi run` does, with its file and line (#1774). It used to print an internal value of the compiler. This includes `--include-private` and `--test`.
+
+## [0.62.208] - 2026-12-14
 
 ### Fixed
 
@@ -9,6 +17,24 @@
   - Two different failure types, one service name with two types, different success types, and an `Effect` inside another type such as `Array` are still errors.
 - `effects.race` over two `Effect` values of different types, such as `effects.race (typed ()) (succeed 2)`, now compiles on native. It used to stop with `SES-RUST-0001`.
 - The generated TypeScript of these calls passes strict type checking. The `Stream` type of `@seseragi/runtime` now accepts a `Stream` that needs fewer services where more are available, as `Effect` does.
+
+## [0.62.207] - 2026-12-14
+
+### Fixed
+
+- TypeScript runtime `Effect` combinators (`map`, `mapError`, `attempt`, and `recover`) now execute inside the `interpretBinds` continuation loop instead of nested recursive `async` wrappers (#1769).
+  - Deeply stacked `map`, `mapError`, `attempt`, and `recover` chains no longer overflow the call stack with `RangeError: Maximum call stack size exceeded.`, while preserving coldness, repeatability, typed failures, defects with source locations, and cancellation.
+  - Pure combinators no longer consume extra microtask turns around `atSource`, synchronous Effect throws route through `awaitWithCancellation`, and native `Effect` `map`, `mapError`, and `attempt` no longer add extra checkpoint turns, so `race` with `map`, `mapError`, `attempt`, or `recover` against `succeed` chains, `fail`, and `println` matches across TS and native.
+
+## [0.62.206] - 2026-12-14
+
+### Fixed
+
+- `seseragi run` and `seseragi build` now report a mistake in an `import` as a diagnostic with its file and line, on TS as on native (#1767). TS used to print an internal value of the compiler, such as `Link { … MissingExport … }`.
+  - This covers a name the module does not export, a private name, and a name imported twice.
+  - A missing name says which module lacks it and suggests a close one: `` `./domain` has no export `twise` `` with ``Did you mean `twice`?``. Without a close name, it points to a standard module that exports it.
+  - Importing a standard module that does not exist, such as `std/nothing`, is now `SES-N0104` at the module name on both targets.
+  - The Playground shows the same diagnostics.
 
 ## [0.62.204] - 2026-12-14
 
