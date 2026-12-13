@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.193] - 2026-12-13
+
+### Fixed
+
+- Standard `Never` bottom-type coercion (spec 2.2, 2.8, 3.3) now works in function returns, `let` annotations, call arguments, `if` branches, `match` arms, array/list literals, struct/record/tuple literals, and `??` fallbacks on both TS and native (#1751).
+  - Unwrapping `Either<Never, Int>` with `Left x -> x` and combining a `Never` branch with another type in `if` or `match` now type-check cleanly.
+  - Local `type Never` declarations, reverse coercion (`Int` to `Never`), invariant type arguments (`Array<Never>` to `Array<Int>`), and function parameter positions (`Never -> Int` to `Int -> Int`) remain rejected.
+
 ## [0.62.189] - 2026-12-13
 
 ### Fixed
