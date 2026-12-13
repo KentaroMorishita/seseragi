@@ -26,6 +26,9 @@ pub(super) struct UndeterminedErrors {
     /// Each error that a missing trait instance causes, with the constraint
     /// that no instance met.
     missing_instances: RefCell<BTreeMap<(usize, usize, String), TypedConstraint>>,
+    /// Each error of an `effect fn` with the values of its `<-` statements that
+    /// are not an Effect.
+    failed_binds: RefCell<BTreeMap<(usize, usize, String), Vec<ByteSpan>>>,
     /// The parameters of the lambdas that stand where no type is expected.
     unexpected_lambdas: RefCell<BTreeSet<(usize, usize)>>,
 }
@@ -66,6 +69,7 @@ impl UndeterminedErrors {
                 .collect(),
             errors: RefCell::default(),
             missing_instances: RefCell::default(),
+            failed_binds: RefCell::default(),
             unexpected_lambdas: RefCell::default(),
         }
     }
@@ -78,6 +82,7 @@ impl UndeterminedErrors {
             unresolved: BTreeSet::new(),
             errors: RefCell::default(),
             missing_instances: RefCell::default(),
+            failed_binds: RefCell::default(),
             unexpected_lambdas: RefCell::default(),
         }
     }
@@ -107,6 +112,14 @@ impl UndeterminedErrors {
             (primary.start, primary.end, message_key.to_owned()),
             constraint.clone(),
         );
+    }
+
+    /// Notes that `diagnostic` stands in the same `effect fn` as the values
+    /// `binds`, which a `<-` takes but are not an Effect.
+    pub(super) fn note_beside_failed_binds(&self, diagnostic: &Diagnostic, binds: &[ByteSpan]) {
+        self.failed_binds
+            .borrow_mut()
+            .insert(key(diagnostic), binds.to_vec());
     }
 
     /// Notes that no type is expected of the lambda whose `parameter` has an
@@ -211,6 +224,34 @@ impl UndeterminedErrors {
                 .any(|(parameter, scope)| parameter == name && contains(*scope, at))
     }
 
+    /// Drops each error where a name is used that a failed `<-` binds, as
+    /// `println b` after `b <- load` that lacks an argument. The name has the
+    /// type of the value that is not an Effect, so the types look known.
+    fn remove_uses_of_failed_binds(
+        &self,
+        resolved: &ResolvedModule,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let failed_binds = self.failed_binds.borrow();
+        if failed_binds.is_empty() {
+            return;
+        }
+        let sources = TypeSources::new(resolved, Vec::new());
+        diagnostics.retain(|diagnostic| {
+            let (Some(binds), Some(part)) = (
+                failed_binds.get(&key(diagnostic)),
+                sources.part(byte_span(diagnostic.primary)),
+            ) else {
+                return true;
+            };
+            let used = sources.reached(sources.parts_used_in(part));
+            !binds
+                .iter()
+                .filter_map(|bind| sources.part(*bind))
+                .any(|bind| used.contains(&bind))
+        });
+    }
+
     /// Drops each noted error that comes from another error in `diagnostics`.
     /// The other error always stays, so a module never loses its last one.
     pub(super) fn remove_derived(
@@ -218,6 +259,7 @@ impl UndeterminedErrors {
         resolved: &ResolvedModule,
         diagnostics: &mut Vec<Diagnostic>,
     ) {
+        self.remove_uses_of_failed_binds(resolved, diagnostics);
         let errors = self.errors.borrow();
         if !diagnostics.iter().any(|error| self.is_noted(error)) {
             return;
@@ -332,6 +374,9 @@ impl<'a> TypeSources<'a> {
                 .symbols
                 .iter()
                 .filter(|symbol| !matches!(symbol.kind, SymbolKind::Imported | SymbolKind::Prelude))
+                // The standard trait methods are declared nowhere in the source:
+                // they have an empty span at its start.
+                .filter(|symbol| symbol.origin.start < symbol.origin.end)
                 .map(|symbol| (symbol.id, symbol.origin))
                 .collect(),
             methods: resolved

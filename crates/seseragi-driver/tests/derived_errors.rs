@@ -533,6 +533,26 @@ fn a_use_of_an_ambiguous_call_does_not_repeat_its_error() {
     );
 }
 
+/// `map` has no place in the source, so it does not count as declared by a
+/// function at the very start of the file.
+#[test]
+fn a_standard_method_does_not_belong_to_the_first_function() {
+    let source = "pub effect fn main = do {\n  let k = map (\\n: Int -> n + 1)\n  \
+                  b <- k (succeed 5)\n  println (show b)\n}\n";
+    let error = compile_module(CompileInput::new(
+        "derived.ssrg",
+        "fixture/derived-errors",
+        source,
+    ))
+    .expect_err("the module has an error");
+    let errors = error
+        .diagnostics
+        .iter()
+        .map(|d| &source[d.primary.start..d.primary.end])
+        .collect::<Vec<_>>();
+    assert_eq!(errors, ["map (\\n: Int -> n + 1)"]);
+}
+
 #[test]
 fn an_error_beside_an_ambiguous_call_stays() {
     const CAUSE: (&str, &str) = ("SES-T0101", "pair 1");
@@ -561,6 +581,54 @@ fn an_error_beside_an_ambiguous_call_stays() {
         ),
         MAIN,
         &[("SES-T0101", "pair two"), ("SES-T0101", "pair one")],
+    );
+}
+
+/// The name that `<-` binds has the type of the value that is not an Effect.
+#[test]
+fn a_use_of_a_failed_bind_does_not_repeat_its_error() {
+    let declarations = format!(
+        "{PAIR}\neffect fn load n: Int -> String = succeed `${{n}}`\n\
+         fn parse s: String -> Either<String, Int> = Right 1"
+    );
+    for (statements, value) in [
+        (vec!["b <- load", "println b"], "load"),
+        (vec!["b <- Just 5", "println (show (f b))"], "Just 5"),
+        (vec!["b <- Just 5", "println (show (b + 1))"], "Just 5"),
+        (
+            vec!["b <- parse \"5\"", "let c = b", "println (show (f c))"],
+            "parse \"5\"",
+        ),
+        (
+            vec!["(a, b) <- (Just 1, 2)", "println (show (f a))"],
+            "(Just 1, 2)",
+        ),
+        (
+            vec!["b <- load", "let r = do {\n    println b\n  }", "r"],
+            "load",
+        ),
+    ] {
+        assert_errors(&declarations, &body(&statements), &[("SES-T0101", value)]);
+    }
+    // The other lines keep their own errors, on either side of the `<-`.
+    assert_errors(
+        &declarations,
+        &body(&[
+            "let y = f \"y\"",
+            "b <- load",
+            "println b",
+            "let z = f \"z\"",
+        ]),
+        &[
+            ("SES-T0101", "\"y\""),
+            ("SES-T0101", "load"),
+            ("SES-T0101", "\"z\""),
+        ],
+    );
+    assert_errors(
+        &declarations,
+        &body(&["b <- load", "println (nope b)"]),
+        &[("SES-T0101", "load"), ("SES-N0001", "nope")],
     );
 }
 
