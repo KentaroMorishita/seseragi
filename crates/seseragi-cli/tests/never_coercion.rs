@@ -113,6 +113,14 @@ fn never_coercion_rejects_local_never_reverse_invariant_and_fn_param() {
             "fn-param",
             "fn applyInt f: (Int -> Int) -> Int = f 1\nfn bad f: (Never -> Int) -> Int = applyInt f\npub effect fn main = println \"ok\"\n",
         ),
+        (
+            "fn-param-tuple-never",
+            "fn app f: ((Int, Int) -> String) -> String = f (1, 2)\nfn first t: (Never, Int) -> String = match t { (n, _) -> n }\npub effect fn main = println (app first)\n",
+        ),
+        (
+            "fn-param-fn-return-never",
+            "fn app f: ((Int -> Int) -> String) -> String = f (\\n -> n)\nfn call g: (Int -> Never) -> String = g 1\npub effect fn main = println (app call)\n",
+        ),
     ];
 
     for (name, source) in cases {

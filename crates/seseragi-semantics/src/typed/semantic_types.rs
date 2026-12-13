@@ -205,12 +205,20 @@ pub(crate) fn semantic_values_are_compatible(
     expected: &SemanticValueType,
     actual: &SemanticValueType,
 ) -> bool {
+    semantic_values_are_compatible_with_never(expected, actual, true)
+}
+
+fn semantic_values_are_compatible_with_never(
+    expected: &SemanticValueType,
+    actual: &SemanticValueType,
+    allow_never: bool,
+) -> bool {
     if matches!(expected.type_ref, TypedType::TypeFunction { .. })
         || matches!(actual.type_ref, TypedType::TypeFunction { .. })
     {
         return semantic_values_have_same_identity(expected, actual);
     }
-    if is_standard_never_value(actual) {
+    if allow_never && is_standard_never_value(actual) {
         return true;
     }
     if !matches!(
@@ -271,9 +279,8 @@ pub(crate) fn semantic_values_are_compatible(
                 result: ar,
             },
         ) => {
-            (!is_standard_never_value(ap) || is_standard_never_value(ep))
-                && semantic_values_are_compatible(ep, ap)
-                && semantic_values_are_compatible(er, ar)
+            semantic_values_are_compatible_with_never(ep, ap, false)
+                && semantic_values_are_compatible_with_never(er, ar, allow_never)
         }
         (
             SemanticTypeKey::Adt {
@@ -402,7 +409,7 @@ pub(crate) fn semantic_values_are_compatible(
                     .zip(expected_types.iter().zip(actual_types))
                     .all(
                         |((expected_key, actual_key), (expected_type, actual_type))| {
-                            semantic_values_are_compatible(
+                            semantic_values_are_compatible_with_never(
                                 &SemanticValueType {
                                     type_ref: expected_type.clone(),
                                     key: expected_key.clone(),
@@ -411,6 +418,7 @@ pub(crate) fn semantic_values_are_compatible(
                                     type_ref: actual_type.clone(),
                                     key: actual_key.clone(),
                                 },
+                                allow_never,
                             )
                         },
                     )
