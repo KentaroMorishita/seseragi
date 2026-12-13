@@ -52,6 +52,16 @@
           }
         },
         {
+          "namespace": "method",
+          "imported": "ready",
+          "local": "ready",
+          "canonical": "fixture/imported-constrained-function::domain::trait(Ready)::ready",
+          "origin": {
+            "start": 0,
+            "end": 0
+          }
+        },
+        {
           "namespace": "value",
           "imported": "describe",
           "local": "describe",

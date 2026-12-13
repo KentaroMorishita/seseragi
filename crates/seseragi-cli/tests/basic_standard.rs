@@ -489,6 +489,16 @@ fn uses_of_unfixed_binds_match_strict_ts_and_native() {
 }
 
 #[test]
+fn unannotated_effect_do_blocks_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/unannotated-effect-do.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/unannotated-effect-do.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn annotated_lambdas_after_open_values_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/annotated-lambda-open-values.ssrg"),

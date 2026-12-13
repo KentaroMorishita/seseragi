@@ -359,7 +359,7 @@ fn missing_result_issue(body: &SurfaceExpr) -> Option<EffectFunctionIssue> {
     })
 }
 
-fn is_effect_expression(expression: &TypedExpr) -> bool {
+pub(super) fn is_effect_expression(expression: &TypedExpr) -> bool {
     matches!(
         expression,
         TypedExpr::EffectCall { .. } | TypedExpr::EffectInvoke { .. } | TypedExpr::DoBlock { .. }
