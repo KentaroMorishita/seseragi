@@ -19,7 +19,7 @@ pub(super) fn type_monad_do(
     origin: ByteSpan,
     base_context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    if base_context.expected().is_some() {
+    if fixed_expectation(base_context).is_some() {
         return type_monad_do_with(items, result, origin, base_context, None);
     }
     if let Some(known) = &base_context.retyped {
@@ -36,6 +36,18 @@ pub(super) fn type_monad_do(
     analysis
 }
 
+/// The expected type, when it fixes the monad. An argument position such as
+/// `st.run 5 (do { ... })` expects `StateT<Int, M, A>` before the call has
+/// fixed `M`; the checker masks that slot to `_`. Such an expectation cannot
+/// name the monad, so the first bind or the final expression does.
+fn fixed_expectation<'c>(
+    context: &'c PureExpressionContext<'_>,
+) -> Option<&'c super::SemanticValueType> {
+    context.expected().filter(|expected| {
+        expected.type_ref != TypedType::Hole && !names_an_open_monad(&expected.type_ref)
+    })
+}
+
 /// `bound_value` is the analysis of the first bind's value, when the caller
 /// has typed it already.
 fn type_monad_do_with(
@@ -47,15 +59,7 @@ fn type_monad_do_with(
 ) -> SurfaceExpressionAnalysis {
     // Spec 4.13: the expected type, the first bind, or the final expression
     // fixes the monad `M`.
-    // An argument position such as `st.run 5 (do { ... })` expects
-    // `StateT<Int, M, A>` before the call has fixed `M`; the checker masks
-    // that slot to `_`. Such an expectation cannot name the monad, so the
-    // first bind or the final expression does.
-    let expected = base_context
-        .expected()
-        .cloned()
-        .filter(|expected| expected.type_ref != TypedType::Hole)
-        .filter(|expected| !names_an_open_monad(&expected.type_ref));
+    let expected = fixed_expectation(base_context).cloned();
     let mut monad = None;
     if let Some(expected) = &expected {
         let Some((written, _)) = monad_parts(&expected.type_ref) else {

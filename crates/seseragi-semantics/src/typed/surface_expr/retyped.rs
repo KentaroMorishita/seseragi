@@ -1,14 +1,18 @@
 //! Keeps the analyses of expressions that the checker reaches more than once.
 use seseragi_syntax::ByteSpan;
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 
 use super::{PureExpressionContext, SemanticValueType, SurfaceExpressionAnalysis};
 use crate::{typed::functions::TopLevelPureFunction, SymbolId};
 
 /// The comparisons and the `do` blocks inside an expression that is typed
 /// again: an outer comparison with an open operand, or a `do` block that first
-/// looks for the Effect its actions join. The second time has the same names
-/// in scope and so the same result. Without this, every level of nesting
+/// looks for the Effect its actions join. The second time the names
+/// it uses have the same types, and so it has the same result. Without this, every level of nesting
 /// would double the work.
 #[derive(Clone, Default)]
 pub(super) struct RetypedExpressions(Rc<RefCell<Vec<RetypedExpression>>>);
@@ -17,15 +21,76 @@ struct RetypedExpression {
     span: ByteSpan,
     locals: BTreeMap<SymbolId, SemanticValueType>,
     callables: BTreeMap<SymbolId, TopLevelPureFunction>,
+    mode: Mode,
     analysis: SurfaceExpressionAnalysis,
+}
+
+/// How the context treats a value that is being generalized.
+type Mode = (bool, Option<ByteSpan>, bool, usize);
+
+fn mode(context: &PureExpressionContext<'_>) -> Mode {
+    (
+        context.deferred_let_evidence,
+        context.generalized_value_origin,
+        context.deferred_method_value,
+        context.recursive_groups.len(),
+    )
+}
+
+/// The names in scope that the expression at `span` uses. Another one, such as
+/// the parameter of a lambda around it whose type a call has not fixed yet,
+/// does not change its analysis.
+fn used_names(
+    span: ByteSpan,
+    context: &PureExpressionContext<'_>,
+) -> (
+    BTreeMap<SymbolId, SemanticValueType>,
+    BTreeMap<SymbolId, TopLevelPureFunction>,
+) {
+    let used = context
+        .resolution
+        .resolved()
+        .references
+        .iter()
+        .filter(|reference| {
+            span.start <= reference.origin.start && reference.origin.end <= span.end
+        })
+        .flat_map(|reference| {
+            reference
+                .target
+                .into_iter()
+                .chain(reference.candidates.clone())
+        })
+        .collect::<BTreeSet<_>>();
+    (
+        used_only(&context.parameters, &used),
+        used_only(&context.inferred_callables, &used),
+    )
+}
+
+fn used_only<T: Clone>(
+    names: &BTreeMap<SymbolId, T>,
+    used: &BTreeSet<SymbolId>,
+) -> BTreeMap<SymbolId, T> {
+    names
+        .iter()
+        .filter(|(symbol, _)| used.contains(symbol))
+        .map(|(symbol, value)| (*symbol, value.clone()))
+        .collect()
 }
 
 impl RetypedExpressions {
     fn position(&self, span: ByteSpan, context: &PureExpressionContext<'_>) -> Option<usize> {
-        self.0.borrow().iter().position(|known| {
+        let known = self.0.borrow();
+        if !known.iter().any(|known| known.span == span) {
+            return None;
+        }
+        let (locals, callables) = used_names(span, context);
+        known.iter().position(|known| {
             known.span == span
-                && known.locals == context.parameters
-                && known.callables == context.inferred_callables
+                && known.locals == locals
+                && known.callables == callables
+                && known.mode == mode(context)
         })
     }
 
@@ -50,10 +115,12 @@ impl RetypedExpressions {
         context: &PureExpressionContext<'_>,
         analysis: &SurfaceExpressionAnalysis,
     ) {
+        let (locals, callables) = used_names(span, context);
         self.0.borrow_mut().push(RetypedExpression {
             span,
-            locals: context.parameters.clone(),
-            callables: context.inferred_callables.clone(),
+            locals,
+            callables,
+            mode: mode(context),
             analysis: analysis.clone(),
         });
     }

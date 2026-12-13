@@ -560,7 +560,9 @@ fn type_do_block(
     resolution: &TypedResolution<'_>,
     issues: &mut EffectBodyIssues<'_>,
 ) -> SurfaceExpressionAnalysis {
-    let scoped_context = base_context.with_lexical_scope(origin);
+    let scoped_context = base_context
+        .with_lexical_scope(origin)
+        .with_shared_analyses();
     let base_context = &scoped_context;
     let mut locals = BTreeMap::new();
     let mut inferred_callables = BTreeMap::new();

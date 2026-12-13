@@ -87,6 +87,12 @@ impl<'a> PureExpressionContext<'a> {
         }
     }
 
+    /// Lets the expressions typed in this context share their analyses.
+    pub(super) fn with_shared_analyses(mut self) -> Self {
+        self.retyped.get_or_insert_default();
+        self
+    }
+
     pub(super) fn without_expected(&self) -> Self {
         self.with_expected(None)
     }
@@ -840,6 +846,8 @@ impl<'a> PureExpressionContext<'a> {
         evidence_parameters: Vec<super::call_evidence::ScopedCallEvidence>,
     ) -> Self {
         self.evidence_parameters = evidence_parameters;
+        // The evidence in scope is part of an analysis.
+        self.retyped = None;
         self.deferred_let_evidence = false;
         self.deferred_method_value = false;
         self

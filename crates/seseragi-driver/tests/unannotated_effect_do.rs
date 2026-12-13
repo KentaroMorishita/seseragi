@@ -220,12 +220,15 @@ fn nested_effect_blocks_do_not_multiply_the_checking_time() {
         |block: &str| format!("do {{\n  println \"a\"\n  let r = {block}\n  r\n}}"),
         |block: &str| format!("do {{\n  let r = {block}\n  println \"a\"\n  r\n}}"),
         |block: &str| format!("do {{\n  println \"a\"\n  let r = [{block}]\n  println \"b\"\n}}"),
+        |block: &str| format!("do {{\n  println \"a\"\n  forEach (\\n -> {block}) [1]\n}}"),
     ] {
         let block = (0..8).fold("println \"x\"".to_owned(), |block, _| wrap(&block));
-        let source = format!("let b = {block}\n");
-        let start = Instant::now();
-        assert_eq!(errors(&source), []);
-        let elapsed = start.elapsed();
-        assert!(elapsed < Duration::from_secs(20), "{elapsed:?}");
+        for declaration in ["let b", "effect fn b"] {
+            let source = format!("{declaration} = {block}\n");
+            let start = Instant::now();
+            assert_eq!(errors(&source), []);
+            let elapsed = start.elapsed();
+            assert!(elapsed < Duration::from_secs(20), "{elapsed:?}");
+        }
     }
 }
