@@ -7,6 +7,14 @@
 - A `let` inside a function that holds `flatMap`, `apply` or a generic lambda can now take `Effect` arguments with different services or failures on native (#1750). `let bind = flatMap` followed by `bind (\n -> succeed (n + 1)) (seven ())`, where `seven` fails with `String`, used to stop with `SES-RUST-0001` (`local callable type parameter mismatch`), although TS ran it. `Stream` arguments work the same way.
   - Only the services and a failure of `Never` widen (spec 5.5, 5.6). Two different failures, such as `String` and `Int`, are still an error.
 
+## [0.62.194] - 2026-12-13
+
+### Fixed
+
+- Standard `Never` bottom-type coercion (spec 2.2, 2.8, 3.3) now works in function returns, `let` annotations, call arguments, `if` branches, `match` arms, array/list literals, struct/record/tuple literals, and `??` fallbacks on both TS and native (#1751).
+  - Unwrapping `Either<Never, Int>` with `Left x -> x` and combining a `Never` branch with another type in `if` or `match` now type-check cleanly.
+  - Local `type Never` declarations, reverse coercion (`Int` to `Never`), invariant type arguments (`Array<Never>` to `Array<Int>`), and function parameter positions (`Never -> Int` to `Int -> Int`) remain rejected.
+
 ## [0.62.192] - 2026-12-13
 
 ### Fixed
