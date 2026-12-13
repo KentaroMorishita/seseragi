@@ -197,6 +197,10 @@ pub(crate) fn nominal_type_ref(
     }
 }
 
+pub(crate) fn is_standard_never_value(value: &SemanticValueType) -> bool {
+    intrinsic_primitive_identity(value) == Some("std/prelude::Never")
+}
+
 pub(crate) fn semantic_values_are_compatible(
     expected: &SemanticValueType,
     actual: &SemanticValueType,
@@ -205,6 +209,9 @@ pub(crate) fn semantic_values_are_compatible(
         || matches!(actual.type_ref, TypedType::TypeFunction { .. })
     {
         return semantic_values_have_same_identity(expected, actual);
+    }
+    if is_standard_never_value(actual) {
+        return true;
     }
     if !matches!(
         (&expected.key, &actual.key),
@@ -263,7 +270,11 @@ pub(crate) fn semantic_values_are_compatible(
                 parameter: ap,
                 result: ar,
             },
-        ) => semantic_values_are_compatible(ep, ap) && semantic_values_are_compatible(er, ar),
+        ) => {
+            (!is_standard_never_value(ap) || is_standard_never_value(ep))
+                && semantic_values_are_compatible(ep, ap)
+                && semantic_values_are_compatible(er, ar)
+        }
         (
             SemanticTypeKey::Adt {
                 owner: expected_owner,
