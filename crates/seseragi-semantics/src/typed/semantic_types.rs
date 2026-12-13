@@ -208,6 +208,13 @@ pub(crate) fn semantic_values_are_compatible(
     semantic_values_are_compatible_with_never(expected, actual, true)
 }
 
+pub(crate) fn semantic_values_are_compatible_without_never(
+    expected: &SemanticValueType,
+    actual: &SemanticValueType,
+) -> bool {
+    semantic_values_are_compatible_with_never(expected, actual, false)
+}
+
 fn semantic_values_are_compatible_with_never(
     expected: &SemanticValueType,
     actual: &SemanticValueType,
@@ -753,10 +760,9 @@ fn semantic_effect_arguments_are_compatible(
     ) = (expected, actual)
     else {
         return expected.len() == actual.len()
-            && expected
-                .iter()
-                .zip(actual)
-                .all(|(expected, actual)| semantic_values_are_compatible(expected, actual));
+            && expected.iter().zip(actual).all(|(expected, actual)| {
+                semantic_values_are_compatible_without_never(expected, actual)
+            });
     };
     // Effects that need fewer services can run in a host that supplies the
     // wider expected environment. Only Never can widen the failure type;
@@ -772,7 +778,7 @@ fn semantic_effect_arguments_are_compatible(
 /// `supplied` provides each of them. `supplied` may be a restricted merge such
 /// as `R & { clock: Clock }`, whose operands together supply the services.
 fn environment_widens(needed: &SemanticValueType, supplied: &SemanticValueType) -> bool {
-    if semantic_values_are_compatible(needed, supplied) {
+    if semantic_values_are_compatible_without_never(needed, supplied) {
         return true;
     }
     if matches!(&needed.type_ref, TypedType::Record { fields, .. } if fields.is_empty()) {
