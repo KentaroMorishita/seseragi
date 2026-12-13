@@ -57,6 +57,17 @@
           }
         },
         {
+          "namespace": "method",
+          "imported": "ready",
+          "local": "ready",
+          "canonical": "fixture/transitive-instance-dispatch::provider::trait(Ready)::ready",
+          "origin": {
+            "source": "facade.ssrg",
+            "start": 0,
+            "end": 0
+          }
+        },
+        {
           "namespace": "value",
           "imported": "describe",
           "local": "providerDescribe",

@@ -24,6 +24,17 @@
           }
         },
         {
+          "namespace": "method",
+          "imported": "inspect",
+          "local": "inspect",
+          "canonical": "fixture/transitive-constrained-instance-dispatch::provider::trait(Inspect)::inspect",
+          "origin": {
+            "source": "facade.ssrg",
+            "start": 0,
+            "end": 0
+          }
+        },
+        {
           "namespace": "value",
           "imported": "report",
           "local": "providerReport",
