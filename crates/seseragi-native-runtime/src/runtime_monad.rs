@@ -75,12 +75,7 @@ fn native_monad_map(kind: i64, callback: &V, source: V) -> V {
                 source
             }
         }
-        5 => V::bind(
-            source,
-            V::fun(vec![callback.clone()], |captures, value| {
-                native_monad_pure(5, captures[0].apply(value))
-            }),
-        ),
+        5 => V::map(callback.clone(), source),
         8 => native_stream_bind(
             V::fun(vec![callback.clone()], |captures, value| {
                 native_monad_pure(8, captures[0].apply(value))
