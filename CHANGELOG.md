@@ -8,6 +8,14 @@
   - `run`, `build`, `test`, `benchmark`, `lint` and `doc` show the same diagnostic, on TS and native, and for a package as for a file in it. `--diagnostic-format json` carries it too.
 - `seseragi doc` now reports a type error or an import mistake in the package as `seseragi run` does, with its file and line (#1774). It used to print an internal value of the compiler. This includes `--include-private` and `--test`.
 
+## [0.62.207] - 2026-12-14
+
+### Fixed
+
+- TypeScript runtime `Effect` combinators (`map`, `mapError`, `attempt`, and `recover`) now execute inside the `interpretBinds` continuation loop instead of nested recursive `async` wrappers (#1769).
+  - Deeply stacked `map`, `mapError`, `attempt`, and `recover` chains no longer overflow the call stack with `RangeError: Maximum call stack size exceeded.`, while preserving coldness, repeatability, typed failures, defects with source locations, and cancellation.
+  - Pure combinators no longer consume extra microtask turns around `atSource`, synchronous Effect throws route through `awaitWithCancellation`, and native `Effect` `map`, `mapError`, and `attempt` no longer add extra checkpoint turns, so `race` with `map`, `mapError`, `attempt`, or `recover` against `succeed` chains, `fail`, and `println` matches across TS and native.
+
 ## [0.62.206] - 2026-12-14
 
 ### Fixed
@@ -1709,7 +1717,6 @@
 ### Fixed
 
 - Concurrent native builds that share a runtime build no longer fail to link with a missing runtime library. Cargo rewrites its copy of the library on every build, so programs now link a copy that is replaced atomically and only when its content changes.
-
 
 ## [0.61.150] - 2026-11-07
 
