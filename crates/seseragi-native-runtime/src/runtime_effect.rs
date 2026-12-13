@@ -14,6 +14,7 @@ enum Instruction {
     Native(NativeCode),
     ConsoleIo(NativeCode),
     Bind,
+    Map,
     Defer,
     Scoped,
     AcquireRelease,
@@ -81,6 +82,9 @@ impl V {
     pub fn bind(source: V, next: V) -> Self {
         Self::effect(Instruction::Bind, vec![source, next])
     }
+    pub fn map(mapper: V, source: V) -> Self {
+        Self::effect(Instruction::Map, vec![mapper, source])
+    }
     fn plan(&self) -> (Instruction, Vec<V>) {
         let Self::Effect(value) = self else {
             panic!("Rust ABI: expected Effect")
@@ -111,6 +115,7 @@ enum NativeFrame {
     SignalPublication(SignalPublication),
     SignalSubscribe(V, V),
     Bind(V, Option<&'static NativeSource>),
+    Map(V, Option<&'static NativeSource>),
     Recover(V, Option<&'static NativeSource>),
     MapError(V, Option<&'static NativeSource>),
     Attempt,
@@ -182,6 +187,13 @@ pub(crate) fn native_service_environment(services: &[&str]) -> V {
     ))
 }
 impl NativeContext {
+    fn check_cancelled(&self) -> Result<(), NativeExit> {
+        if self.cancelled && !self.masked {
+            Err(NativeExit::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
     fn checkpoint(&mut self) -> Result<(), NativeExit> {
         self.checkpoints += 1;
         if self.gc_every > 0 && self.checkpoints % self.gc_every == 0 {
@@ -189,11 +201,7 @@ impl NativeContext {
                 self.reclaimed += collection.reclaimed;
             }
         }
-        if self.cancelled && !self.masked {
-            Err(NativeExit::Cancelled)
-        } else {
-            Ok(())
-        }
+        self.check_cancelled()
     }
     pub fn root(&mut self, plan: V) -> NativeOutcome {
         assert!(
@@ -436,6 +444,10 @@ impl NativeMachine {
                             stack.push(NativeFrame::Bind(c[1].clone(), source));
                             NativeState::Evaluate(c[0].clone())
                         }
+                        Instruction::Map => {
+                            stack.push(NativeFrame::Map(c[0].clone(), source));
+                            NativeState::Evaluate(c[1].clone())
+                        }
                         Instruction::Defer => match context
                             .checkpoint()
                             .and_then(|_| catch_native(|| Ok(c[0].apply(V::Unit))))
@@ -536,6 +548,22 @@ impl NativeMachine {
                             },
                             error => NativeState::Return(error),
                         },
+                        NativeFrame::Map(mapper, source) => match result {
+                            Ok(value) => {
+                                NativeState::Return(context.check_cancelled().and_then(|_| {
+                                    catch_native(|| {
+                                        Ok(match source {
+                                            Some(source) => {
+                                                native_source_value(source, || mapper.apply(value))
+                                            }
+                                            None => mapper.apply(value),
+                                        })
+                                    })
+                                    .map_err(|exit| exit.at(source))
+                                }))
+                            }
+                            error => NativeState::Return(error),
+                        },
                         NativeFrame::Recover(handler, source) => match result {
                             Err(NativeExit::Failure(error)) => match context
                                 .checkpoint()
@@ -625,16 +653,16 @@ impl NativeMachine {
                         }
                         NativeFrame::Attempt => NativeState::Return(match result {
                             Ok(value) => context
-                                .checkpoint()
+                                .check_cancelled()
                                 .map(|_| V::adt("std/prelude::Right", value)),
                             Err(NativeExit::Failure(error)) => context
-                                .checkpoint()
+                                .check_cancelled()
                                 .map(|_| V::adt("std/prelude::Left", error.value)),
                             error => error,
                         }),
                         NativeFrame::MapError(handler, source) => match result {
                             Err(NativeExit::Failure(error)) => {
-                                NativeState::Return(context.checkpoint().and_then(|_| {
+                                NativeState::Return(context.check_cancelled().and_then(|_| {
                                     catch_native(|| {
                                         Err(NativeExit::Failure(NativeDiagnostic {
                                             value: match source {

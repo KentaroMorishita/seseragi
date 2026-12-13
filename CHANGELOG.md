@@ -11,6 +11,14 @@
   - A type that is not a standard service, such as `Int` or a struct of your own, is `SES-E0001`. A service of your own takes a field name, as in `with primary: Database`.
   - An imported or aliased name of a standard service, such as `import { Clock as Time }` and `with Time`, requires the standard field `clock`.
 
+## [0.62.207] - 2026-12-14
+
+### Fixed
+
+- TypeScript runtime `Effect` combinators (`map`, `mapError`, `attempt`, and `recover`) now execute inside the `interpretBinds` continuation loop instead of nested recursive `async` wrappers (#1769).
+  - Deeply stacked `map`, `mapError`, `attempt`, and `recover` chains no longer overflow the call stack with `RangeError: Maximum call stack size exceeded.`, while preserving coldness, repeatability, typed failures, defects with source locations, and cancellation.
+  - Pure combinators no longer consume extra microtask turns around `atSource`, synchronous Effect throws route through `awaitWithCancellation`, and native `Effect` `map`, `mapError`, and `attempt` no longer add extra checkpoint turns, so `race` with `map`, `mapError`, `attempt`, or `recover` against `succeed` chains, `fail`, and `println` matches across TS and native.
+
 ## [0.62.206] - 2026-12-14
 
 ### Fixed
