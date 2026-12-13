@@ -2559,7 +2559,7 @@
         "start": 390,
         "end": 1086
       },
-      "type": "Effect<{}, AppError, String>"
+      "type": "Effect<{ httpClient: HttpClient }, AppError, String>"
     },
     {
       "range": {
@@ -2951,7 +2951,7 @@
         "start": 965,
         "end": 1082
       },
-      "type": "Effect<{}, AppError, String>"
+      "type": "Effect<{ httpClient: HttpClient }, AppError, String>"
     },
     {
       "range": {

@@ -1521,11 +1521,22 @@
               {
                 "kind": "record",
                 "closed": true,
-                "fields": []
+                "fields": [
+                  {
+                    "name": "console",
+                    "type": {
+                      "kind": "external-named",
+                      "name": "Console",
+                      "canonical": "std/prelude::Console",
+                      "arguments": []
+                    }
+                  }
+                ]
               },
               {
-                "kind": "named",
-                "name": "Never",
+                "kind": "external-named",
+                "name": "ConsoleError",
+                "canonical": "std/prelude::ConsoleError",
                 "arguments": []
               },
               {
@@ -1539,11 +1550,22 @@
             "environment": {
               "kind": "record",
               "closed": true,
-              "fields": []
+              "fields": [
+                {
+                  "name": "console",
+                  "type": {
+                    "kind": "external-named",
+                    "name": "Console",
+                    "canonical": "std/prelude::Console",
+                    "arguments": []
+                  }
+                }
+              ]
             },
             "failure": {
-              "kind": "named",
-              "name": "Never",
+              "kind": "external-named",
+              "name": "ConsoleError",
+              "canonical": "std/prelude::ConsoleError",
               "arguments": []
             },
             "success": {
