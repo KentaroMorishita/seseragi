@@ -538,6 +538,7 @@ pub fn analysis_document_with_source(
     let deprecations = deprecation::metadata(&resolved);
     let members = deprecation::members::catalog(&resolved, typed);
     let selected_members = deprecation::members::selected_references(&resolved, typed, &members);
+    let implementations = deprecation::members::implementations(&resolved, &members);
     let catalog = standard_library_catalog();
     let catalog_callables = catalog_callables(&catalog);
     let (symbol_types, symbol_type_documents, local_callables) =
@@ -617,6 +618,7 @@ pub fn analysis_document_with_source(
         } else if member.definition.is_some()
             || selected_members
                 .iter()
+                .chain(&implementations)
                 .any(|(selected, _)| selected.identity == member.identity)
         {
             symbols.push(member.analysis_symbol(symbols.len() as u32, &resolved.module));
@@ -679,7 +681,7 @@ pub fn analysis_document_with_source(
             }
         }
     }
-    for (member, range) in &selected_members {
+    for (member, range) in selected_members.iter().chain(&implementations) {
         if let Some(id) = member_ids.get(member.identity.as_str()) {
             if known_occurrences.insert((range.start, range.end, *id)) {
                 symbol_occurrences.push(AnalysisSymbolOccurrence {

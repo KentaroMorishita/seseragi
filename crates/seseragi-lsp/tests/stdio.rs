@@ -2627,6 +2627,315 @@ fn workspace_references_and_rename_follow_reexported_symbols() {
     }
 }
 
+/// A package whose `main` uses `domain` through a namespace import, and whose
+/// `named` and `renamed` import names from it.
+struct RenamePackage {
+    _workspace: TempWorkspace,
+    files: Vec<(&'static str, String, String)>,
+}
+
+impl RenamePackage {
+    const DOMAIN: &'static str = concat!(
+        "pub struct Box { v: Int }\n",
+        "pub type Color = | Red | Green Int\n",
+        "pub trait Render<A> { fn render value: A -> String }\n",
+        "instance Render<Box> { fn render value: Box -> String = \"b\" }\n",
+        "pub fn shown x: Int -> String = \"x\"\n",
+        "pub fn box v: Int -> Box = Box { v: v }\n",
+    );
+    const MAIN: &'static str = concat!(
+        "import * as domain from \"./domain\"\n",
+        "import { b } from \"./renamed\"\n",
+        "import { c } from \"./named\"\n",
+        "struct Local { n: Int }\n",
+        "instance domain.Render<Local> { fn render value: Local -> String = \"l\" }\n",
+        "pub fn a x: domain.Box -> String = domain.shown 1\n",
+        "pub fn spaced x: domain . Box -> String = domain . shown 1\n",
+        "pub fn size x: domain.Color -> Int = match x {\n",
+        "  domain.Red -> 1\n",
+        "  domain.Green n -> n\n",
+        "}\n",
+        "pub fn drawn x: domain.Box -> String = domain.Render.render x\n",
+        "pub effect fn main = println `${a (domain.box 1)}${b 1}${c 1}`\n",
+    );
+    const NAMED: &'static str = concat!(
+        "import { shown } from \"./domain\"\n",
+        "pub fn c x: Int -> String = shown x\n",
+    );
+    const RENAMED: &'static str = concat!(
+        "import { shown as s } from \"./domain\"\n",
+        "pub fn b x: Int -> String = s x\n",
+    );
+
+    fn new() -> Self {
+        let workspace = TempWorkspace::new();
+        workspace.write(
+            "seseragi.toml",
+            concat!(
+                "[package]\n",
+                "name = \"fixture/rename\"\n",
+                "version = \"0.0.0\"\n",
+                "language = \">=0.1.0 <0.2.0\"\n\n",
+                "[run]\n",
+                "entry = \"main\"\n",
+                "target = \"process\"\n",
+            ),
+        );
+        let files = [
+            ("domain", Self::DOMAIN),
+            ("main", Self::MAIN),
+            ("named", Self::NAMED),
+            ("renamed", Self::RENAMED),
+        ]
+        .map(|(name, source)| {
+            let path = format!("src/{name}.ssrg");
+            workspace.write(&path, source);
+            let uri = file_uri(&workspace.path().join(path));
+            (name, uri, source.to_owned())
+        })
+        .to_vec();
+        Self {
+            _workspace: workspace,
+            files,
+        }
+    }
+
+    fn file(&self, name: &str) -> &(&'static str, String, String) {
+        self.files.iter().find(|file| file.0 == name).unwrap()
+    }
+
+    /// The result of `method` at `offset` bytes into `needle` in `file`.
+    fn request(
+        &self,
+        method: &str,
+        (file, needle, offset): (&str, &str, usize),
+        extra: Value,
+    ) -> Value {
+        let (_, uri, source) = self.file(file);
+        let mut params = json!({
+            "textDocument": {"uri": uri}, "position": position_of(source, needle, offset)
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            params[key] = value.clone();
+        }
+        let mut input = vec![json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"capabilities": {}, "workspaceFolders": [{
+                "uri": file_uri(self._workspace.path()), "name": "rename"
+            }]}
+        })];
+        input.extend(self.files.iter().map(|(_, uri, source)| {
+            json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+                "textDocument": {
+                    "uri": uri, "languageId": "seseragi", "version": 1, "text": source
+                }
+            }})
+        }));
+        input.extend([
+            json!({
+                "jsonrpc": "2.0", "id": 2, "method": format!("textDocument/{method}"),
+                "params": params
+            }),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "shutdown"}),
+            json!({"jsonrpc": "2.0", "method": "exit"}),
+        ]);
+        response(&run_server(&input), 2)["result"].clone()
+    }
+
+    /// The text at each range, with the file it is in.
+    fn texts(&self, locations: &Value) -> Vec<String> {
+        let mut texts = locations
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|location| {
+                let (name, _, source) = self
+                    .files
+                    .iter()
+                    .find(|file| location["uri"] == file.1)
+                    .unwrap();
+                let range = byte_range(source, &location["range"]);
+                format!("{name}: {}", &source[range])
+            })
+            .collect::<Vec<_>>();
+        texts.sort();
+        texts
+    }
+
+    /// Renames at a position, and checks the whole text of every file: each
+    /// pair in `changed` replaces text of one file, and the rest stays.
+    fn assert_rename(
+        &self,
+        at: (&str, &str, usize),
+        new_name: &str,
+        changed: &[(&str, &str, &str)],
+    ) {
+        let result = self.request("rename", at, json!({"newName": new_name}));
+        for (name, uri, source) in &self.files {
+            let mut actual = source.clone();
+            let changes = result["documentChanges"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{at:?}: {result:#?}"));
+            let mut edits = changes
+                .iter()
+                .filter(|change| change["textDocument"]["uri"] == *uri)
+                .flat_map(|change| change["edits"].as_array().unwrap())
+                .map(|edit| byte_range(source, &edit["range"]))
+                .collect::<Vec<_>>();
+            edits.sort_by_key(|range| std::cmp::Reverse(range.start));
+            for range in edits {
+                actual.replace_range(range, new_name);
+            }
+            let mut expected = source.clone();
+            for (_, before, after) in changed.iter().filter(|change| change.0 == *name) {
+                assert!(expected.contains(before), "{name}: {before}");
+                expected = expected.replace(before, after);
+            }
+            assert_eq!(actual, expected, "{at:?} in {name}");
+        }
+    }
+}
+
+fn byte_range(source: &str, range: &Value) -> std::ops::Range<usize> {
+    // The sources are ASCII, so a UTF-16 column is a byte column.
+    let offset = |position: &Value| {
+        let line = position["line"].as_u64().unwrap() as usize;
+        let start = source.split_inclusive('\n').take(line).map(str::len);
+        start.sum::<usize>() + position["character"].as_u64().unwrap() as usize
+    };
+    offset(&range["start"])..offset(&range["end"])
+}
+
+#[test]
+fn rename_through_a_namespace_import_keeps_the_import() {
+    let package = RenamePackage::new();
+    let shown = [
+        ("domain", "fn shown", "fn display"),
+        ("main", "domain.shown", "domain.display"),
+        ("main", "domain . shown", "domain . display"),
+        ("named", "shown", "display"),
+        ("renamed", "shown as s", "display as display"),
+        ("renamed", "= s x", "= display x"),
+    ];
+    for at in [
+        ("domain", "shown x", 0),
+        ("main", "domain.shown", 7),
+        ("main", ". shown", 2),
+        ("named", "shown }", 0),
+    ] {
+        package.assert_rename(at, "display", &shown);
+    }
+    package.assert_rename(
+        ("domain", "Box {", 0),
+        "Crate",
+        &[
+            ("domain", "Box", "Crate"),
+            ("main", "domain.Box", "domain.Crate"),
+            ("main", "domain . Box", "domain . Crate"),
+        ],
+    );
+    package.assert_rename(
+        ("domain", "Green Int", 0),
+        "Lime",
+        &[
+            ("domain", "Green Int", "Lime Int"),
+            ("main", "domain.Green", "domain.Lime"),
+        ],
+    );
+    package.assert_rename(
+        ("domain", "Render<A>", 0),
+        "Draw",
+        &[
+            ("domain", "Render<", "Draw<"),
+            ("main", "domain.Render", "domain.Draw"),
+        ],
+    );
+}
+
+#[test]
+fn rename_of_a_trait_method_follows_its_instances() {
+    let package = RenamePackage::new();
+    let render = [
+        ("domain", "fn render", "fn draw"),
+        ("main", "fn render", "fn draw"),
+        ("main", "Render.render", "Render.draw"),
+    ];
+    for at in [
+        ("domain", "render value: A", 0),
+        ("domain", "render value: Box", 0),
+        ("main", "render value: Local", 0),
+        ("main", "Render.render", 7),
+    ] {
+        package.assert_rename(at, "draw", &render);
+    }
+    let definition = package.request("definition", ("main", "render value: Local", 0), json!({}));
+    assert_eq!(definition["uri"], package.file("domain").1);
+    assert_eq!(
+        definition["range"]["start"],
+        position_of(RenamePackage::DOMAIN, "render value: A", 0)
+    );
+}
+
+#[test]
+fn rename_starts_only_at_the_name_itself() {
+    let package = RenamePackage::new();
+    let prepared = package.request("prepareRename", ("main", "domain.shown", 9), json!({}));
+    assert_eq!(prepared["placeholder"], "shown");
+    assert_eq!(
+        prepared["range"]["start"],
+        position_of(RenamePackage::MAIN, "domain.shown", 7)
+    );
+    // The qualifier, the alias, and `*` do not name what the module exports.
+    for at in [
+        ("main", "domain.shown", 2),
+        ("main", "domain from", 0),
+        ("main", "* as", 0),
+    ] {
+        let prepared = package.request("prepareRename", at, json!({}));
+        assert_eq!(prepared, Value::Null, "{at:?}");
+        let renamed = package.request("rename", at, json!({"newName": "other"}));
+        assert_eq!(renamed, Value::Null, "{at:?}");
+    }
+}
+
+#[test]
+fn references_through_a_namespace_import_are_the_names_alone() {
+    let package = RenamePackage::new();
+    let references = package.request(
+        "references",
+        ("domain", "shown x", 0),
+        json!({"context": {"includeDeclaration": true}}),
+    );
+    assert_eq!(
+        package.texts(&references),
+        [
+            "domain: shown",
+            "main: shown",
+            "main: shown",
+            "named: shown",
+            "named: shown",
+            "renamed: s",
+            "renamed: s",
+            "renamed: shown",
+        ]
+    );
+    let highlights = package.request("documentHighlight", ("main", "domain.Box", 7), json!({}));
+    let starts = highlights
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|highlight| highlight["range"]["start"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        starts,
+        [
+            position_of(RenamePackage::MAIN, "x: domain.Box", 10),
+            position_of(RenamePackage::MAIN, "domain . Box", 9),
+            position_of(RenamePackage::MAIN, "drawn x: domain.Box", 16),
+        ]
+    );
+}
+
 #[test]
 fn binary_exposes_portable_standard_metadata_from_the_parity_package() {
     let package = Path::new(env!("CARGO_MANIFEST_DIR"))

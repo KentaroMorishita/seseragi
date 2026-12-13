@@ -242,15 +242,7 @@ pub(crate) fn valid_rename_name(symbol: &AnalysisSymbol, new_name: &str) -> bool
     let tokens = lex("<rename>", new_name)
         .tokens
         .into_iter()
-        .filter(|token| {
-            !matches!(
-                token.kind,
-                TokenKind::TriviaComment
-                    | TokenKind::TriviaNewline
-                    | TokenKind::TriviaSpace
-                    | TokenKind::Eof
-            )
-        })
+        .filter(|token| !is_trivia(token.kind))
         .collect::<Vec<_>>();
     let [token] = tokens.as_slice() else {
         return false;
@@ -270,11 +262,15 @@ pub(crate) fn valid_rename_name(symbol: &AnalysisSymbol, new_name: &str) -> bool
     }
 }
 
+/// Where the imports of `document` write the name `key`. A namespace import
+/// writes none: its `*` is not a name, and its alias names the module rather
+/// than anything the module exports.
 pub(crate) fn imported_name_ranges(document: &DocumentState, key: &SymbolKey) -> Vec<ByteSpan> {
     parse_surface_ast(&document.analysis.module, &document.source)
         .imports
         .into_iter()
         .flat_map(|import| import.items)
+        .filter(|item| item.namespace != "namespace")
         .flat_map(|item| {
             let local = item.alias_span.unwrap_or(item.name_span);
             let matches = document.analysis.symbols.iter().any(|symbol| {
@@ -294,6 +290,8 @@ pub(crate) fn imported_name_ranges(document: &DocumentState, key: &SymbolKey) ->
         .collect()
 }
 
+/// The part of an occurrence that writes the symbol's own name: `shown` in
+/// `domain.shown`, however the dot is spaced.
 pub(crate) fn precise_symbol_range(
     document: &DocumentState,
     range: ByteSpan,
@@ -305,13 +303,44 @@ pub(crate) fn precise_symbol_range(
     let Some(prefix) = source.strip_suffix(&symbol.name) else {
         return range;
     };
-    if !prefix.ends_with('.') {
+    let qualified = prefix.contains('.')
+        && lex("<qualifier>", prefix)
+            .tokens
+            .iter()
+            .rfind(|token| !is_trivia(token.kind))
+            .is_some_and(|token| token.kind == TokenKind::PunctuationDot);
+    if !qualified {
         return range;
     }
     ByteSpan {
         start: range.end - symbol.name.len(),
         end: range.end,
     }
+}
+
+fn is_trivia(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::TriviaComment
+            | TokenKind::TriviaNewline
+            | TokenKind::TriviaSpace
+            | TokenKind::Eof
+    )
+}
+
+/// The symbol that a rename at this position renames, with the range of its
+/// name. The qualifier in `domain.shown` names the module, so a position there
+/// does not rename `shown`.
+pub(crate) fn rename_target<'a>(
+    document: &'a DocumentState,
+    params: &TextDocumentPositionParams,
+    encoding: PositionEncoding,
+) -> Option<(&'a AnalysisSymbol, ByteSpan)> {
+    let symbol = symbol_at_position(document, params, encoding)?;
+    let range = symbol_range_at_position(document, params, encoding)?;
+    let name = precise_symbol_range(document, range, symbol);
+    let byte = document.byte_position(params.position, encoding)?;
+    (name.start <= byte).then_some((symbol, name))
 }
 
 pub(crate) fn workspace_symbol_kind(symbol: &AnalysisSymbol) -> u8 {
