@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.62.198] - 2026-12-13
+
+### Fixed
+
+- A failure type or a `where` trait that nothing declares is now reported once, where it is written, on TS and native (#1749).
+  - With `effect fn f n: Int -> Int fails Nope`, a `do` that runs `x <- f 1` and then `println` no longer also reports `SES-E0001` (more than one error type). The same holds for `Effect<{}, Nope, Int>` and for an alias of `Nope`. Two declared failure types in one `do` are still `SES-E0001`.
+  - With `fn f<A> x: A -> String where Nope<A>`, a call `f 1` no longer reports `SES-T0201` (`no Nope instance`). This covers `impl`, trait, and instance methods, `effect fn`, and qualified names such as `arrays.Nope`.
+  - When a call misses an instance of a declared trait too, as `Show<A>` next to `Nope<A>`, that `SES-T0201` is still reported.
+  - The `SES-N0001` for an undefined trait now labels the name `trait name`, instead of the declaration around it.
+
+## [0.62.197] - 2026-12-13
+
+### Fixed
+
+- A `let` inside a function that holds `flatMap`, `apply` or a generic lambda can now take `Effect` arguments with different services or failures on native (#1750). `let bind = flatMap` followed by `bind (\n -> succeed (n + 1)) (seven ())`, where `seven` fails with `String`, used to stop with `SES-RUST-0001` (`local callable type parameter mismatch`), although TS ran it. `Stream` arguments work the same way.
+  - Only the services and a failure of `Never` widen (spec 5.5, 5.6). Two different failures, such as `String` and `Int`, are still an error.
+
 ## [0.62.194] - 2026-12-13
 
 ### Fixed

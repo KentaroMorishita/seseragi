@@ -21,6 +21,8 @@ pub(super) struct UndeterminedErrors {
     type_parameters: Vec<(String, ByteSpan)>,
     /// The type names that name resolution reports, some of them qualified.
     unresolved: BTreeSet<String>,
+    /// The trait names that name resolution reports, some of them qualified.
+    unresolved_traits: BTreeSet<String>,
     /// Each error with the parts of the source that its types come from.
     errors: RefCell<BTreeMap<(usize, usize, String), Vec<ByteSpan>>>,
     /// Each error that a missing trait instance causes, with the constraint
@@ -67,6 +69,10 @@ impl UndeterminedErrors {
                 .into_iter()
                 .map(str::to_owned)
                 .collect(),
+            unresolved_traits: super::resolution::unresolved_trait_names(resolved)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
             errors: RefCell::default(),
             missing_instances: RefCell::default(),
             failed_binds: RefCell::default(),
@@ -80,6 +86,7 @@ impl UndeterminedErrors {
             types: BTreeSet::new(),
             type_parameters: Vec::new(),
             unresolved: BTreeSet::new(),
+            unresolved_traits: BTreeSet::new(),
             errors: RefCell::default(),
             missing_instances: RefCell::default(),
             failed_binds: RefCell::default(),
@@ -272,8 +279,9 @@ impl UndeterminedErrors {
             })
             .map(|diagnostic| byte_span(diagnostic.primary))
             .collect::<Vec<_>>();
-        // A missing instance follows from a cause only when the instance that
-        // could meet it failed. Either way, a later use of its result, as
+        // A missing instance follows from a cause only when its trait is a name
+        // that nothing declares, or the instance that could meet it failed.
+        // Either way, a later use of its result, as
         // `show a` after `let a = 1 + "x"`, follows from it: a dropped one
         // still leads there, since an `instance` has no name that a use
         // could reach it by.
@@ -285,7 +293,9 @@ impl UndeterminedErrors {
             let Some(constraint) = missing_instances.get(&key) else {
                 continue;
             };
-            if sources.declares_failed_instance(constraint) {
+            if self.unresolved_traits.contains(&constraint.name)
+                || sources.declares_failed_instance(constraint)
+            {
                 derived.insert(key);
             }
             sources.causes.push(byte_span(diagnostic.primary));

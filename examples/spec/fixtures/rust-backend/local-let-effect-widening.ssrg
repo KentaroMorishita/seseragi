@@ -1,0 +1,105 @@
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+effect fn seven -> Int fails String = effects.succeed 7
+effect fn broken -> Int fails String = effects.fail "typed"
+
+// An Effect that never fails joins one that fails with String.
+effect fn widenFailure -> (Either<String, Int>, Either<String, Int>) = do {
+  let bind = flatMap
+  worked <- effects.attempt (bind (\n -> succeed (n + 1)) (seven ()))
+  failed <- effects.attempt (bind (\n -> succeed (n + 1)) (broken ()))
+  succeed (worked, failed)
+}
+
+effect fn widenApply -> Either<String, Int> = do {
+  let app = apply
+  result <- effects.attempt (app (succeed (\n: Int -> n + 1)) (seven ()))
+  succeed result
+}
+
+effect fn widenLambda -> Either<String, Int> = do {
+  let bind = \f -> \x -> x >>= f
+  result <- effects.attempt (bind (\n -> succeed (n + 1)) (seven ()))
+  succeed result
+}
+
+// The requirement of `x` is a type parameter, and `succeed` needs nothing.
+fn widenParameter<R> x: Effect<R, String, Int> -> Effect<R, String, Int> = {
+  let bind = flatMap
+  bind (\n -> succeed (n + 1)) x
+}
+
+// An Effect without services joins one that needs a service, on either side.
+effect fn callbackNeedsConsole -> Unit with Console fails ConsoleError = do {
+  let bind = flatMap
+  bind (\_ -> println "callback") (succeed 1)
+}
+
+effect fn sourceNeedsConsole -> Int with Console fails ConsoleError = do {
+  let bind = flatMap
+  result <- bind (\n -> succeed (n + 1)) (println "source" |> map (\_ -> 1))
+  succeed result
+}
+
+fn greeting u: Unit -> Effect<{ greeting: String }, Never, String> =
+  effects.service (\environment -> environment.greeting)
+
+fn greet name: String -> Effect<{
+  greeting: String,
+  console: Console
+}, ConsoleError, Unit> =
+  do {
+    word <- greeting ()
+    println `${word}, ${name}`
+  }
+
+// The callback needs two services and the source needs one of them.
+fn bothNeedServices u: Unit -> Effect<{
+  greeting: String,
+  console: Console
+}, ConsoleError, Unit> =
+  do {
+    let bind = flatMap
+    bind (\word -> greet word) (greeting ())
+  }
+
+// A type parameter that stands for the whole Effect widens the same way.
+effect fn wholeEffect -> (Int, Int) with Console fails ConsoleError = do {
+  let pick = \first -> \x -> \y -> if first then x else y
+  let quiet: Effect<{}, Never, Int> = succeed 2
+  let loud: Effect<{ console: Console }, ConsoleError, Int> =
+    map (\_ -> 3) (println "loud")
+  left <- pick True loud quiet
+  right <- pick False loud quiet
+  succeed (left, right)
+}
+
+effect fn widenStream -> Either<String, Array<Int>> = do {
+  let bind = flatMap
+  let safe: streams.Stream<{}, Never, Int> = streams.fromArray [1, 2]
+  let typed: streams.Stream<{}, String, Int> = streams.fromArray [10, 20]
+  effects.attempt (bind (\_ -> typed) safe |> streams.runCollect)
+}
+
+pub effect fn main = do {
+  failures <- widenFailure ()
+  println (show failures)
+  applied <- widenApply ()
+  println (show applied)
+  lambda <- widenLambda ()
+  println (show lambda)
+  parameter <- effects.attempt (widenParameter (seven ()))
+  println (show parameter)
+  callbackNeedsConsole ()
+  source <- sourceNeedsConsole ()
+  println (show source)
+  effects.provideSome (\environment: { console: Console } -> {
+    greeting: "hello",
+    console: environment.console
+  }) (bothNeedServices ())
+  whole <- wholeEffect ()
+  println (show whole)
+  stream <- widenStream ()
+  println (show stream)
+}
