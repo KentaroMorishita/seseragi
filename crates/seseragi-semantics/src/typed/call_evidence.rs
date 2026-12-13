@@ -539,7 +539,7 @@ pub(crate) fn select_function_call_evidence(
     resolution: &TypedResolution<'_>,
     scoped: &[ScopedCallEvidence],
 ) -> Result<Vec<TypedCallEvidence>, TypedConstraint> {
-    constraints
+    let selected = constraints
         .iter()
         .cloned()
         .enumerate()
@@ -582,7 +582,26 @@ pub(crate) fn select_function_call_evidence(
                 evidence,
             })
         })
-        .collect()
+        .collect::<Vec<Result<TypedCallEvidence, TypedConstraint>>>();
+    // A trait that nothing declares is reported where the constraint names
+    // it, so another constraint that fails is the one to report here.
+    let is_declared = |index: usize, constraint: &TypedConstraint| {
+        trait_identities.get(index).is_some_and(Option::is_some)
+            || crate::prelude::trait_by_name(&constraint.name).is_some()
+    };
+    let mut first_missing = None;
+    for (index, result) in selected.iter().enumerate() {
+        if let Err(missing) = result {
+            if is_declared(index, &constraints[index]) {
+                return Err(missing.clone());
+            }
+            first_missing.get_or_insert_with(|| missing.clone());
+        }
+    }
+    match first_missing {
+        Some(missing) => Err(missing),
+        None => selected.into_iter().collect(),
+    }
 }
 
 fn missing_standard_requirement(

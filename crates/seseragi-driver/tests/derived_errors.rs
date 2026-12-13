@@ -501,3 +501,99 @@ fn a_type_written_as_an_annotation_is_not_also_an_unresolved_name() {
     assert_errors("let a = (1: nope)", MAIN, &[("SES-N0001", "nope")]);
     assert_errors("let a = (1: Nope)", MAIN, &[("SES-N0001", "Nope")]);
 }
+
+/// A failure type that nothing declares may be any other failure, so a `do`
+/// that also fails with another error type does not conflict with it.
+#[test]
+fn an_undefined_failure_type_does_not_conflict_in_a_do() {
+    const DO: &str = "pub effect fn main = do {\n  x <- f 1\n  println (show x)\n}\n";
+    for declarations in [
+        "effect fn f n: Int -> Int fails Nope = pure n",
+        "fn f n: Int -> Effect<{}, Nope, Int> = pure n",
+    ] {
+        assert_errors(declarations, DO, &[("SES-N0001", "Nope")]);
+    }
+    assert_errors(
+        "let e: Effect<{}, Nope, Int> = pure 1",
+        "pub effect fn main = do {\n  x <- e\n  println (show x)\n}\n",
+        &[("SES-N0001", "Nope")],
+    );
+    assert_errors(
+        "alias E = Nope\neffect fn f n: Int -> Int fails E = pure n",
+        DO,
+        &[("SES-N0001", "Nope")],
+    );
+    // Two failure types that are declared still conflict.
+    assert_errors(
+        "type E1 = | E1\ntype E2 = | E2\n\
+         effect fn f n: Int -> Int fails E1 = pure n\n\
+         effect fn g n: Int -> Int fails E2 = pure n\n\
+         effect fn h n: Int -> Int fails Nope = pure n",
+        "pub effect fn main = do {\n  x <- f 1\n  y <- g x\n  z <- h y\n  println (show z)\n}\n",
+        &[("SES-N0001", "Nope"), ("SES-E0001", "g x")],
+    );
+}
+
+/// A `where` constraint on a trait that nothing declares is reported where
+/// it is written, not again at each call.
+#[test]
+fn a_call_does_not_repeat_an_undefined_constraint_trait() {
+    for (declarations, main, cause) in [
+        (
+            "fn f<A> x: A -> String where Nope<A> = \"x\"\nlet a = f 1",
+            "pub effect fn main = println a\n",
+            ("SES-N0001", "Nope"),
+        ),
+        (
+            "struct Box { v: Int }\n\
+             impl Box {\n  fn get<A> self: Box -> x: A -> String where Nope<A> = \"x\"\n}\n\
+             let a = (Box { v: 1 }).get 2",
+            "pub effect fn main = println a\n",
+            ("SES-N0001", "Nope"),
+        ),
+        (
+            "effect fn f<A> x: A -> String where Nope<A> = pure \"x\"",
+            "pub effect fn main = do {\n  a <- f 1\n  println a\n}\n",
+            ("SES-N0001", "Nope"),
+        ),
+        (
+            "import * as arrays from \"std/array\"\n\
+             fn f<A> x: A -> String where arrays.Nope<A> = \"x\"\nlet a = f 1",
+            "pub effect fn main = println a\n",
+            // The span of a qualified constraint name ends at its first part.
+            ("SES-N0104", "arrays"),
+        ),
+    ] {
+        assert_errors(declarations, main, &[cause]);
+    }
+    assert_errors(
+        "struct Box { v: Int }\n\
+         trait Make<T> {\n  fn m<A> x: A -> T where Nope<A>\n}\n\
+         instance Make<Box> {\n  fn m<A> x: A -> Box where Nope<A> = Box { v: 1 }\n}\n\
+         let a: Box = m 1",
+        "pub effect fn main = println (show a.v)\n",
+        &[("SES-N0001", "Nope"), ("SES-N0001", "Nope")],
+    );
+}
+
+/// A constraint on a declared trait that the argument does not meet is still
+/// reported, even next to one whose trait nothing declares.
+#[test]
+fn a_missing_instance_of_a_declared_trait_stays() {
+    for constraints in ["Show<A>", "Nope<A>, Show<A>", "Show<A>, Nope<A>"] {
+        let expected: &[(&str, &str)] = if constraints == "Show<A>" {
+            &[("SES-T0201", "f")]
+        } else {
+            &[("SES-N0001", "Nope"), ("SES-T0201", "f")]
+        };
+        assert_errors(
+            &format!(
+                "struct P {{ v: Int }}\n\
+                 fn f<A> x: A -> String where {constraints} = \"x\"\n\
+                 let a = f (P {{ v: 1 }})"
+            ),
+            "pub effect fn main = println a\n",
+            expected,
+        );
+    }
+}
