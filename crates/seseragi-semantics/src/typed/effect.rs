@@ -6,7 +6,7 @@ use super::semantic_types::{
 };
 use super::type_ref::{
     application_argument_type_from_expr, effect_from_value_type, effect_success_type_from_expr,
-    inferred_type_from_expr, is_prelude_never,
+    effect_value_type, inferred_type_from_expr, is_prelude_never,
 };
 use super::TypedResolution;
 
@@ -23,6 +23,24 @@ pub(crate) fn typed_effect_from_surface(
     }
 
     explicit_effect(return_type, requirements, failure, resolution)
+}
+
+/// The Effect that the contract of an `effect fn` spells out.
+pub(crate) fn declared_effect_value(
+    return_type: &Option<TypeRef>,
+    requirements: &[SurfaceRequirement],
+    failure: Option<&TypeRef>,
+    inferred_contract: bool,
+    resolution: &TypedResolution<'_>,
+) -> Option<SemanticValueType> {
+    (!inferred_contract).then(|| {
+        resolution.semantic_value_from_typed_type(&effect_value_type(&explicit_effect(
+            return_type,
+            requirements,
+            failure,
+            resolution,
+        )))
+    })
 }
 
 fn explicit_effect(

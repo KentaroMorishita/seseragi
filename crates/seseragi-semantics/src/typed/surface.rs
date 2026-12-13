@@ -184,7 +184,19 @@ pub(crate) fn typed_decl_from_surface(
             let body = body
                 .as_ref()
                 .map(|body| {
-                    typed_effect_body(body, &typed_parameters, resolution, scoped_evidence.clone())
+                    typed_effect_body(
+                        body,
+                        &typed_parameters,
+                        resolution,
+                        scoped_evidence.clone(),
+                        super::effect::declared_effect_value(
+                            &return_type,
+                            &requirements,
+                            failure.as_ref(),
+                            inferred_contract,
+                            resolution,
+                        ),
+                    )
                 })
                 .unwrap_or_else(|| hole_expression(span));
             let effect = typed_effect_from_surface(

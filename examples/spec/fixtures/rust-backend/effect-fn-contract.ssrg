@@ -1,0 +1,141 @@
+// The contract of an `effect fn` fixes the types inside its actions. A
+// callback that cannot fail takes the declared failure, and an action that
+// fits the contract only by widening keeps its own type.
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+type AppError deriving Show =
+  | Missing String
+
+effect fn seven -> Int fails String = effects.succeed 7
+effect fn three -> Int fails Int = effects.fail 3
+
+effect fn inBlock -> Int fails String = do {
+  flatMap (\n -> succeed (n + 1)) (seven ())
+}
+
+effect fn direct -> Int fails String = flatMap (\n -> succeed (n + 1)) (seven ())
+
+effect fn bindOperator -> Int fails String = do {
+  seven () >>= \n -> succeed (n + 1)
+}
+
+effect fn bound -> Int fails String = do {
+  r <- flatMap (\n -> succeed (n + 1)) (seven ())
+  succeed r
+}
+
+fn returned u: Unit -> Effect<{}, String, Int> =
+  flatMap (\n -> succeed (n + 1)) (seven ())
+
+// The same holds for a statement, whose value the block drops.
+effect fn statement -> Int fails String = do {
+  flatMap (\n -> succeed (n + 1)) (seven ())
+  succeed 8
+}
+
+effect fn branches flag: Bool -> Int fails String =
+  if flag then flatMap (\n -> succeed (n + 1)) (seven ()) else fail "no"
+
+effect fn generic<E, A> source: Effect<{}, E, A> -> A fails E =
+  flatMap (\value -> succeed value) source
+
+// The callback needs no service, and the function declares one.
+effect fn service -> Int with Console fails ConsoleError = do {
+  println "service" >>= \_ -> succeed 8
+}
+
+// The value on the left of `>>=` is the action, also when it is a block.
+effect fn block -> Int with Console fails ConsoleError = (do {
+    println "block"
+    succeed 4
+}) >>= \n -> succeed (n * 2)
+
+// An action keeps the type it has by itself when that type fits. These need
+// no service, and cannot fail, inside a contract that has both.
+effect fn quiet value: Int -> Unit = succeed ()
+
+fn numbers u: Unit -> streams.Stream<{}, Never, Int> = streams.fromArray [1, 2]
+
+effect fn consumed -> Unit with Console fails String =
+  streams.runForEach quiet (numbers ())
+
+effect fn ownTypes -> Array<Int> with Console fails String = do {
+  streams.runForEach quiet (numbers ())
+  effects.forEach (\n -> succeed ()) [1, 2]
+  traverse (\n -> succeed (n + 1)) [1, 2]
+}
+
+// The contract fixes the values that leave a type open.
+effect fn openSuccess -> Maybe<Int> fails String = succeed Nothing
+effect fn openFailure -> Int fails Maybe<Int> = fail Nothing
+effect fn openEither -> Int fails String = fromEither (Left "left")
+
+// The source of `mapError` fails with its own type, not with the declared one.
+effect fn mapped -> Int fails String = mapError (\e -> `mapped ${e}`) (effects.fail 3)
+effect fn mappedSource -> Int fails AppError = do {
+  flatMap (\n -> succeed (n + 1)) (three ()) |> mapError (\e -> Missing (show e))
+}
+
+fn same<A> value: A -> A = value
+
+effect fn argument -> Int fails String = fail (same "argument")
+
+// `Fiber<Never, Int>` is no `Fiber<String, Int>`, but the Effect that waits
+// for it widens.
+effect fn waiting fiber: effects.Fiber<Never, Int> -> Int fails String = do {
+  flatMap (\n -> succeed (n + 1)) (seven ())
+  effects.join fiber
+}
+
+effect fn forked -> Int fails String = do {
+  fiber <- effects.fork (succeed 8)
+  waiting fiber
+}
+
+effect fn local -> Int fails String = do {
+  let action = {
+    effect fn inner fiber: effects.Fiber<Never, Int> -> Int fails String = do {
+      n <- flatMap (\n -> succeed (n + 1)) (seven ())
+      effects.join fiber
+    }
+    inner
+  }
+  fiber <- effects.fork (succeed 8)
+  action fiber
+}
+
+effect fn report<E, A> name: String -> action: Effect<{}, E, A> -> Unit
+with Console
+fails ConsoleError
+where Show<E>, Show<A> =
+  do {
+    result <- effects.attempt action
+    println `${name}: ${show result}`
+  }
+
+pub effect fn main = do {
+  report "inBlock" (inBlock ())
+  report "direct" (direct ())
+  report "bindOperator" (bindOperator ())
+  report "bound" (bound ())
+  report "returned" (returned ())
+  report "statement" (statement ())
+  report "branch" (branches True)
+  report "other branch" (branches False)
+  report "generic" (generic (seven ()))
+  n <- service ()
+  println (show n)
+  m <- block ()
+  println (show m)
+  consumed () |> effects.attempt >>= \r -> println (show r)
+  effects.attempt (ownTypes ()) >>= \r -> println (show r)
+  report "openSuccess" (openSuccess ())
+  report "openFailure" (openFailure ())
+  report "openEither" (openEither ())
+  report "mapped" (mapped ())
+  report "mappedSource" (mappedSource ())
+  report "argument" (argument ())
+  report "forked" (forked ())
+  report "local" (local ())
+}
