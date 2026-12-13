@@ -34,6 +34,16 @@
           }
         },
         {
+          "namespace": "method",
+          "imported": "label",
+          "local": "label",
+          "canonical": "fixture/imported-trait-instance-contract::contract::trait(Labeled)::label",
+          "origin": {
+            "start": 0,
+            "end": 0
+          }
+        },
+        {
           "namespace": "type",
           "imported": "Prefix",
           "local": "Prefix",
@@ -61,6 +71,16 @@
           "origin": {
             "start": 26,
             "end": 32
+          }
+        },
+        {
+          "namespace": "method",
+          "imported": "render",
+          "local": "render",
+          "canonical": "fixture/imported-trait-instance-contract::contract::trait(Render)::render",
+          "origin": {
+            "start": 0,
+            "end": 0
           }
         }
       ]

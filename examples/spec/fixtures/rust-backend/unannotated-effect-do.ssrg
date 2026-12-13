@@ -1,0 +1,112 @@
+// A `do` block without an annotation runs as an Effect or a Stream when its
+// first action does. Its type joins the services and the failure of every
+// action, wherever the block is written.
+import * as stream from "std/stream"
+
+struct Point { x: Int }
+
+let greeting = do {
+  println "hello"
+  println "world"
+}
+
+let counted = do {
+  n <- succeed 1
+  println `count ${n}`
+  pure (n + 1, "done")
+}
+
+let finalOnly = do {
+  let name = "final"
+  println name
+}
+
+let branches = do {
+  if 1 > 2 then println "unused" else pure ()
+  println "after the branch"
+}
+
+let nested = do {
+  let inner = do {
+    println "inner"
+    pure (Point { x: 4 })
+  }
+  first <- inner
+  second <- inner
+  pure (first.x + second.x)
+}
+
+let pair = (do {
+    println "in a tuple"
+    pure 1
+  }, 2
+)
+
+let shown = \n: Int -> do {
+  println "lambda"
+  println (show n)
+}
+
+let numbers = do {
+  n <- stream.fromIterable [1, 2]
+  stream.fromIterable [n, n * 10]
+}
+
+let pairs = do {
+  n <- stream.fromIterable [1, 2]
+  let next = n + 1
+  pure (n, next)
+}
+
+fn local n: Int -> Effect<{ console: Console }, ConsoleError, Unit> = {
+  let block = do {
+    println "in a function"
+    println (show n)
+  }
+  block
+}
+
+fn both<R, F, A, B> left: Effect<R, F, A> -> right: Effect<R, F, B>
+  -> Effect<R, F, (A, B)> =
+  {
+    let block = do {
+      a <- left
+      b <- right
+      pure (a, b)
+    }
+    block
+  }
+
+pub effect fn main = do {
+  greeting
+  (next, word) <- counted
+  println `${next} ${word}`
+  finalOnly
+  branches
+  total <- nested
+  println (show total)
+  let (action, two) = pair
+  one <- action
+  println (show (one + two))
+  shown 5
+  xs <- stream.runCollect numbers
+  println (show xs)
+  ys <- stream.runCollect pairs
+  println (show ys)
+  local 6
+  joined <- both (succeed 1) (succeed "x")
+  println (show joined)
+  forEach (\action -> action) [do {
+      println "in a list"
+      println "twice"
+    }
+  ]
+  // The first action after the `let` is a Maybe, so the block is one too.
+  let justs = [1, 2] |> map (\a -> do { let b = a + 1; Just b })
+  println (show justs)
+  let onlyFinal = do { let n = 1; Just (n + 1) }
+  println (show onlyFinal)
+  let items = do { let k = 2; x <- stream.fromArray [1, k]; pure (x + 1) }
+  zs <- stream.runCollect items
+  println (show zs)
+}

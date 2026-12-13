@@ -28,10 +28,11 @@ mod fallback;
 pub(crate) mod lambda;
 pub(crate) mod let_inference;
 pub(crate) mod match_expression;
-mod monad_do;
+pub(crate) mod monad_do;
 pub(super) mod pattern;
 mod record;
 mod recursion;
+mod retyped;
 mod signal;
 mod struct_value;
 mod tuple;
@@ -47,8 +48,8 @@ pub(crate) struct PureExpressionContext<'a> {
     deferred_method_value: bool,
     resolution: &'a TypedResolution<'a>,
     expected: Option<SemanticValueType>,
-    /// Shared by the expressions inside one comparison.
-    retyped: Option<binary::RetypedComparisons>,
+    /// Shared by the expressions inside one comparison or `do` block.
+    retyped: Option<retyped::RetypedExpressions>,
 }
 
 impl<'a> PureExpressionContext<'a> {
@@ -84,6 +85,12 @@ impl<'a> PureExpressionContext<'a> {
             expected,
             retyped: self.retyped.clone(),
         }
+    }
+
+    /// Lets the expressions typed in this context share their analyses.
+    pub(super) fn with_shared_analyses(mut self) -> Self {
+        self.retyped.get_or_insert_default();
+        self
     }
 
     pub(super) fn without_expected(&self) -> Self {
@@ -849,6 +856,8 @@ impl<'a> PureExpressionContext<'a> {
         evidence_parameters: Vec<super::call_evidence::ScopedCallEvidence>,
     ) -> Self {
         self.evidence_parameters = evidence_parameters;
+        // The evidence in scope is part of an analysis.
+        self.retyped = None;
         self.deferred_let_evidence = false;
         self.deferred_method_value = false;
         self
