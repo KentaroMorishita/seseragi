@@ -2210,16 +2210,7 @@
               {
                 "kind": "record",
                 "closed": true,
-                "fields": [
-                  {
-                    "name": "httpClient",
-                    "type": {
-                      "kind": "named",
-                      "name": "HttpClient",
-                      "arguments": []
-                    }
-                  }
-                ]
+                "fields": []
               },
               {
                 "kind": "external-named",
@@ -2243,16 +2234,7 @@
             "environment": {
               "kind": "record",
               "closed": true,
-              "fields": [
-                {
-                  "name": "httpClient",
-                  "type": {
-                    "kind": "named",
-                    "name": "HttpClient",
-                    "arguments": []
-                  }
-                }
-              ]
+              "fields": []
             },
             "failure": {
               "kind": "named",

@@ -10,7 +10,7 @@ use super::effect_analysis::{expression_origin, is_effect_expression};
 use super::pure_issues::{
     ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
-use super::semantic_types::{SemanticTypeKey, SemanticValueType};
+use super::semantic_types::{semantic_values_are_compatible, SemanticTypeKey, SemanticValueType};
 use super::surface_expr::{
     analyze_resolved_expression, application, ensure_recovery_hole_issue,
     let_inference::{infer_closed_type, infer_do_bindings},
@@ -18,8 +18,8 @@ use super::surface_expr::{
     named_type, PureExpressionContext, SurfaceExpressionAnalysis,
 };
 use super::type_ref::{
-    application_argument_type_from_expr, effect_success_type_from_expr, inferred_type_from_expr,
-    is_prelude_never, typed_type_contains_hole,
+    application_argument_type_from_expr, effect_from_value_type, effect_success_type_from_expr,
+    inferred_type_from_expr, is_prelude_never, typed_type_contains_hole,
 };
 use super::TypedResolution;
 
@@ -133,37 +133,68 @@ pub(crate) fn analyze_effect_body_in_context(
     }
 }
 
-/// Types an action of an `effect fn` at the Effect of its contract, which
-/// `context` expects. So the `succeed` in `flatMap (\n -> succeed n) source`
-/// fails with the declared type, as `source` does.
+/// Types an action of an `effect fn`, whose contract `context` expects.
 ///
-/// An action that has no such type may still widen to the contract (spec 5.6):
-/// `effects.join fiber` fails with `Never` when `fiber` does, and no other
-/// failure fits that argument. It keeps the type it has by itself, and the
-/// caller compares that type with the contract.
+/// An action whose own type fits the contract keeps that type, also when it
+/// only widens to the contract (spec 5.6). Otherwise the contract fixes what
+/// the action leaves open: the `succeed` in `flatMap (\n -> succeed n) source`
+/// then fails with the declared type, as `source` does.
 fn type_declared_action(
     action: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
     issues: &mut EffectBodyIssues,
 ) -> SurfaceExpressionAnalysis {
+    let Some(contract) = context.expected() else {
+        return type_effect_expression_analysis(action, context, resolution, issues);
+    };
+    let mut own_issues = EffectBodyIssues::of_block(issues.own_block);
+    let own = type_effect_expression_analysis(
+        action,
+        &context.without_expected(),
+        resolution,
+        &mut own_issues,
+    );
+    if own_issues.count() == 0 && fits_contract(&own.value, &contract.type_ref, context) {
+        return own;
+    }
     let mut declared_issues = EffectBodyIssues::of_block(issues.own_block);
     let declared =
         type_effect_expression_analysis(action, context, resolution, &mut declared_issues);
-    if context.expected().is_some() && declared_issues.count() > 0 {
-        let mut own_issues = EffectBodyIssues::of_block(issues.own_block);
-        let own = type_effect_expression_analysis(
-            action,
-            &context.without_expected(),
-            resolution,
-            &mut own_issues,
-        );
-        if own_issues.count() == 0 {
-            return own;
-        }
+    // The caller compares the type of an action without errors with the
+    // contract, and reports the difference.
+    if declared_issues.count() > 0 && own_issues.count() == 0 {
+        return own;
     }
     issues.extend(declared_issues);
     declared
+}
+
+/// Whether an action fails and succeeds as its contract says. The caller
+/// compares the services it needs.
+fn fits_contract(
+    action: &TypedExpr,
+    contract: &crate::TypedType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let actual = application_argument_type_from_expr(action);
+    if typed_type_contains_hole(&actual) {
+        return false;
+    }
+    let (Some(actual), Some(contract)) = (
+        effect_from_value_type(&actual),
+        effect_from_value_type(contract),
+    ) else {
+        return false;
+    };
+    let same = |contract: &crate::TypedType, actual: &crate::TypedType| {
+        semantic_values_are_compatible(
+            &context.semantic_value_from_typed_type(contract),
+            &context.semantic_value_from_typed_type(actual),
+        )
+    };
+    same(&contract.failure, &actual.failure)
+        && (contract.success == crate::TypedType::Hole || same(&contract.success, &actual.success))
 }
 
 pub(crate) fn typed_effect_body(
@@ -673,12 +704,31 @@ fn type_do_block(
     };
     let infer_bindings =
         |context: &PureExpressionContext<'_>| infer_do_bindings(items, result, context);
-    // A final expression of type `Never` does not have the expected success
-    // type, and still leaves the types of the bindings to infer.
-    let inferred_bindings = infer_bindings(base_context).or_else(|| {
-        base_context.expected()?;
-        infer_bindings(&base_context.without_expected())
-    });
+    let inferred_bindings = if issues.own_block == Some(origin) {
+        // As for the actions, the contract fixes only what the block leaves
+        // open by itself.
+        let own = infer_bindings(&base_context.without_expected());
+        if base_context.expected().is_some() && has_open_binding(items, own.as_deref()) {
+            match (own, infer_bindings(base_context)) {
+                (Some(own), Some(declared)) => Some(
+                    own.into_iter()
+                        .zip(declared)
+                        .map(|(own, declared)| own.filter(is_known).or(declared))
+                        .collect(),
+                ),
+                (own, declared) => own.or(declared),
+            }
+        } else {
+            own
+        }
+    } else {
+        // A final expression of type `Never` does not have the expected
+        // success type, and still leaves the types of the bindings to infer.
+        infer_bindings(base_context).or_else(|| {
+            base_context.expected()?;
+            infer_bindings(&base_context.without_expected())
+        })
+    };
 
     for (index, item) in items.iter().enumerate() {
         let context = base_context
@@ -849,6 +899,23 @@ fn type_do_block(
         }
     }
     SurfaceExpressionAnalysis::valid_with_semantic_type(value, key)
+}
+
+fn is_known(binding: &SemanticValueType) -> bool {
+    !typed_type_contains_hole(&binding.type_ref)
+}
+
+/// Whether the inference of a do block leaves the type of a binding open.
+fn has_open_binding(
+    items: &[SurfaceDoItem],
+    bindings: Option<&[Option<SemanticValueType>]>,
+) -> bool {
+    bindings.is_none_or(|bindings| {
+        items.iter().zip(bindings).any(|(item, binding)| {
+            !matches!(item, SurfaceDoItem::Expression { .. })
+                && !binding.as_ref().is_some_and(is_known)
+        })
+    })
 }
 
 /// The first action of a do block inside an Effect body that is no Effect.

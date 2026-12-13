@@ -2,6 +2,7 @@
 // callback that cannot fail takes the declared failure, and an action that
 // fits the contract only by widening keeps its own type.
 import * as effects from "std/effect"
+import * as streams from "std/stream"
 
 type AppError deriving Show =
   | Missing String
@@ -49,6 +50,21 @@ effect fn block -> Int with Console fails ConsoleError = (do {
     println "block"
     succeed 4
 }) >>= \n -> succeed (n * 2)
+
+// An action keeps the type it has by itself when that type fits. These need
+// no service, and cannot fail, inside a contract that has both.
+effect fn quiet value: Int -> Unit = succeed ()
+
+fn numbers u: Unit -> streams.Stream<{}, Never, Int> = streams.fromArray [1, 2]
+
+effect fn consumed -> Unit with Console fails String =
+  streams.runForEach quiet (numbers ())
+
+effect fn ownTypes -> Array<Int> with Console fails String = do {
+  streams.runForEach quiet (numbers ())
+  effects.forEach (\n -> succeed ()) [1, 2]
+  traverse (\n -> succeed (n + 1)) [1, 2]
+}
 
 // The contract fixes the values that leave a type open.
 effect fn openSuccess -> Maybe<Int> fails String = succeed Nothing
@@ -112,6 +128,8 @@ pub effect fn main = do {
   println (show n)
   m <- block ()
   println (show m)
+  consumed () |> effects.attempt >>= \r -> println (show r)
+  effects.attempt (ownTypes ()) >>= \r -> println (show r)
   report "openSuccess" (openSuccess ())
   report "openFailure" (openFailure ())
   report "openEither" (openEither ())

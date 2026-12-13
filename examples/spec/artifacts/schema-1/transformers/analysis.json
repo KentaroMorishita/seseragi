@@ -4858,7 +4858,7 @@
         "start": 611,
         "end": 663
       },
-      "type": "Effect<{ console: Console }, ConsoleError, Int>"
+      "type": "Effect<{}, Never, Int>"
     },
     {
       "range": {
@@ -4900,7 +4900,7 @@
         "start": 644,
         "end": 661
       },
-      "type": "Effect<{ console: Console }, ConsoleError, Int>"
+      "type": "Effect<{}, Never, Int>"
     },
     {
       "range": {
