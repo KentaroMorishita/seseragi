@@ -572,13 +572,19 @@ pub(crate) fn infer_do_bindings(
     };
     let mut initializers = Vec::new();
     for item in items {
-        let (pattern, input, initializer, quantified) = match item {
+        let (pattern, input, initializer, quantified, scheme_constraints) = match item {
             SurfaceDoItem::Bind { pattern, value, .. } => {
                 let initializer = inference.expression(value, &environment)?;
                 let effect = crate::typed::type_ref::effect_from_value_type(
                     &inference.resolve(&initializer),
                 )?;
-                (pattern, effect.success, Some(initializer), BTreeSet::new())
+                (
+                    pattern,
+                    effect.success,
+                    Some(initializer),
+                    BTreeSet::new(),
+                    Vec::new(),
+                )
             }
             SurfaceDoItem::Let {
                 pattern,
@@ -586,17 +592,61 @@ pub(crate) fn infer_do_bindings(
                 value,
                 ..
             } => {
+                let before = inference.obligations.len();
                 let inferred = inference.expression(value, &environment)?;
+                let mut constraints = inference.obligations.split_off(before);
                 if let Some(annotation) = type_ref {
                     let annotation = context.semantic_value_from_type_ref(annotation);
                     inference.unify(&inferred, &context.evidence_type(&annotation))?;
                 }
-                let quantified = if context.infer_let(value).is_some() {
-                    inference.generalize(&inferred, &environment)
+                let value_type = inference.resolve(&inferred);
+                let mut ungrouped = value;
+                while let SurfaceExpr::Grouped { value, .. } = ungrouped {
+                    ungrouped = value;
+                }
+                let generalizable_alias = matches!(
+                    ungrouped,
+                    SurfaceExpr::Name {
+                        type_arguments: None,
+                        span,
+                        ..
+                    } if context
+                        .target(*span)
+                        .and_then(|target| environment.get(&target))
+                        .is_some_and(|scheme| {
+                            !scheme.quantified.is_empty() || !scheme.constraints.is_empty()
+                        })
+                );
+                let (quantified, scheme_constraints) = if type_ref.is_none()
+                    && (context.infer_let(value).is_some()
+                        || matches!(ungrouped, SurfaceExpr::Lambda { .. })
+                        || generalizable_alias)
+                {
+                    let mut quantified = inference.generalize(&value_type, &environment);
+                    for (constraint, _) in &constraints {
+                        for argument in &constraint.arguments {
+                            quantified.extend(inference.generalize(argument, &environment));
+                        }
+                    }
+                    let mut local_constraints = Vec::new();
+                    for (constraint, identity) in constraints.drain(..) {
+                        let depends_on_quantified = constraint.arguments.iter().any(|argument| {
+                            variables(&inference.resolve(argument))
+                                .iter()
+                                .any(|variable| quantified.contains(variable))
+                        });
+                        if depends_on_quantified {
+                            local_constraints.push((constraint, identity));
+                        } else {
+                            inference.obligations.push((constraint, identity));
+                        }
+                    }
+                    (quantified, local_constraints)
                 } else {
-                    BTreeSet::new()
+                    inference.obligations.extend(constraints);
+                    (BTreeSet::new(), Vec::new())
                 };
-                (pattern, inference.resolve(&inferred), None, quantified)
+                (pattern, value_type, None, quantified, scheme_constraints)
             }
             SurfaceDoItem::Expression { value, .. } => {
                 inference.expression(value, &environment)?;
@@ -615,7 +665,7 @@ pub(crate) fn infer_do_bindings(
                 Scheme {
                     value: context.evidence_type(&value),
                     quantified: quantified.clone(),
-                    constraints: Vec::new(),
+                    constraints: scheme_constraints.clone(),
                 },
             );
         }
@@ -1852,8 +1902,10 @@ fn variable(value: &TypedType) -> Option<&str> {
 }
 fn variables(value: &TypedType) -> BTreeSet<String> {
     let mut result = BTreeSet::new();
-    if let Some(variable) = variable(value) {
-        result.insert(variable.to_owned());
+    if let TypedType::Named { name, .. } = value {
+        if name.starts_with("?let") {
+            result.insert(name.clone());
+        }
     }
     map_children(value, |child| {
         result.extend(variables(child));
