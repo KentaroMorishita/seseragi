@@ -154,6 +154,23 @@ pub(super) fn type_record(
     result
 }
 
+fn qualified_member_prefix(expression: &SurfaceExpr) -> String {
+    match expression {
+        SurfaceExpr::Name { name, .. } => name.clone(),
+        SurfaceExpr::Member {
+            receiver, field, ..
+        } => {
+            let prefix = qualified_member_prefix(receiver);
+            if prefix.is_empty() {
+                field.clone()
+            } else {
+                format!("{prefix}.{field}")
+            }
+        }
+        _ => String::new(),
+    }
+}
+
 pub(super) fn type_member(
     receiver: &SurfaceExpr,
     field: &str,
@@ -162,11 +179,34 @@ pub(super) fn type_member(
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
     if context.target(span).is_some() {
-        let receiver_name = match receiver {
-            SurfaceExpr::Name { name, .. } => name.as_str(),
-            _ => "",
-        };
+        let receiver_name = qualified_member_prefix(receiver);
         return type_name(&format!("{receiver_name}.{field}"), span, context);
+    }
+    if let Some(owner) = context.type_target(receiver.span()) {
+        if let Some(signature) = context.inherent_method_by_owner(owner, field) {
+            return super::application::type_callable_value(&signature, span, context);
+        }
+        let owner_name = context
+            .resolution
+            .symbol(owner)
+            .map(|symbol| symbol.spelling.clone())
+            .unwrap_or_else(|| qualified_member_prefix(receiver));
+        let mut analysis = SurfaceExpressionAnalysis::valid_with_semantic_type(
+            TypedExpr::Variable {
+                callable_signature: None,
+                name: format!("{owner_name}.{field}"),
+                evidence: Vec::new(),
+                type_ref: TypedType::Hole,
+                origin: span,
+            },
+            SemanticTypeKey::Invalid,
+        );
+        analysis.record_issue = Some(RecordIssue::UnknownTypeMethod {
+            method: field_span,
+            name: field.to_owned(),
+            owner: owner_name,
+        });
+        return analysis;
     }
 
     let receiver_context = context

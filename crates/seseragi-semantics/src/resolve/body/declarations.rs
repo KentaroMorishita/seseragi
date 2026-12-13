@@ -47,12 +47,15 @@ pub(super) fn register_module_declarations(resolver: &mut Resolver, declarations
             } => {
                 resolver.register_module(SymbolNamespace::Type, SymbolKind::Type, name, *name_span);
                 for variant in variants {
-                    resolver.register_module(
+                    let id = resolver.register_module(
                         SymbolNamespace::Value,
                         SymbolKind::Constructor,
                         &variant.name,
                         variant.name_span,
                     );
+                    if variant.payload.is_none() {
+                        resolver.register_nullary_constructor(id);
+                    }
                 }
             }
             SurfaceDecl::Newtype {
@@ -80,14 +83,14 @@ pub(super) fn register_module_declarations(resolver: &mut Resolver, declarations
                 methods,
                 ..
             } => {
-                resolver.register_module(
+                let trait_id = resolver.register_module(
                     SymbolNamespace::Trait,
                     SymbolKind::Trait,
                     name,
                     *name_span,
                 );
                 for method in methods {
-                    resolver.register_trait_method(name, &method.name, method.name_span);
+                    resolver.register_trait_method(trait_id, name, &method.name, method.name_span);
                 }
             }
             SurfaceDecl::Operator {

@@ -30,12 +30,87 @@ pub(super) fn resolve_expression(
         }
         SurfaceExpr::Member {
             receiver,
+            field,
+            field_span,
             type_arguments,
             span,
             ..
         } => {
             if let Some(qualified) = qualified_module_member(resolver, scope, expression) {
-                resolver.reference(scope, SymbolNamespace::Value, &qualified, *span, true);
+                let mut handled = false;
+                if matches!(receiver.as_ref(), SurfaceExpr::Member { .. })
+                    && !resolver.has_namespace_member(scope, SymbolNamespace::Value, &qualified)
+                {
+                    if let Some(qualified_owner) =
+                        qualified_module_member(resolver, scope, receiver)
+                    {
+                        if resolver.is_namespace_nullary_constructor(scope, &qualified_owner) {
+                            resolve_expression(resolver, scope, receiver);
+                            handled = true;
+                        } else if resolver.has_namespace_member(
+                            scope,
+                            SymbolNamespace::Trait,
+                            &qualified_owner,
+                        ) {
+                            if let Some(trait_id) = resolver.reference(
+                                scope,
+                                SymbolNamespace::Trait,
+                                &qualified_owner,
+                                receiver.span(),
+                                false,
+                            ) {
+                                resolver.resolve_qualified_trait_method(
+                                    trait_id,
+                                    &qualified_owner,
+                                    receiver.span(),
+                                    false,
+                                    field,
+                                    *field_span,
+                                    *span,
+                                );
+                                handled = true;
+                            }
+                        } else if resolver.has_namespace_member(
+                            scope,
+                            SymbolNamespace::Type,
+                            &qualified_owner,
+                        ) {
+                            resolver.reference(
+                                scope,
+                                SymbolNamespace::Type,
+                                &qualified_owner,
+                                receiver.span(),
+                                true,
+                            );
+                            handled = true;
+                        }
+                    }
+                }
+                if !handled {
+                    resolver.reference(scope, SymbolNamespace::Value, &qualified, *span, true);
+                }
+            } else if let SurfaceExpr::Name {
+                name,
+                type_arguments: None,
+                span: receiver_span,
+            } = receiver.as_ref()
+            {
+                if let Some(trait_id) = resolver.resolve_direct_trait(scope, name) {
+                    resolver.resolve_qualified_trait_method(
+                        trait_id,
+                        name,
+                        *receiver_span,
+                        true,
+                        field,
+                        *field_span,
+                        *span,
+                    );
+                } else if resolver
+                    .resolve_direct_type(scope, name, *receiver_span)
+                    .is_none()
+                {
+                    resolve_expression(resolver, scope, receiver);
+                }
             } else {
                 resolve_expression(resolver, scope, receiver);
             }
