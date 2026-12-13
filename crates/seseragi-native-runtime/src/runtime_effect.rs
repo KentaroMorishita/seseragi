@@ -795,17 +795,15 @@ pub fn native_operation(name: &str, args: Vec<V>) -> V {
             c[1].write_reference(pair.index(1));
             Ok(result)
         }),
-        "std/prelude::println" | "console.println" | "std/console::println" => {
-            V::effect(
-                Instruction::ConsoleIo(|c, context| {
-                    if let Some(provider) = native_console_provider() {
-                        return provider(NativeConsoleOperation::PrintLine, c);
-                    }
-                    native_context_console(context, false, &format!("{}\n", console_text(&c[0])))
-                }),
-                args,
-            )
-        }
+        "std/prelude::println" | "console.println" | "std/console::println" => V::effect(
+            Instruction::ConsoleIo(|c, context| {
+                if let Some(provider) = native_console_provider() {
+                    return provider(NativeConsoleOperation::PrintLine, c);
+                }
+                native_context_console(context, false, &format!("{}\n", console_text(&c[0])))
+            }),
+            args,
+        ),
         "std/prelude::print" | "console.print" | "std/console::print" => V::effect(
             Instruction::ConsoleIo(|c, context| {
                 if let Some(provider) = native_console_provider() {
