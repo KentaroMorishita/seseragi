@@ -28,7 +28,7 @@ mod fallback;
 pub(crate) mod lambda;
 pub(crate) mod let_inference;
 pub(crate) mod match_expression;
-mod monad_do;
+pub(crate) mod monad_do;
 pub(super) mod pattern;
 mod record;
 mod recursion;

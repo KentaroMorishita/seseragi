@@ -188,6 +188,28 @@ fn a_block_inside_an_effect_body_reports_an_action_of_another_type() {
     }
 }
 
+/// The first action after the `let`s, or else the final expression, fixes the
+/// monad of a block inside an Effect body, as it does elsewhere.
+#[test]
+fn a_block_inside_an_effect_body_may_start_with_a_let() {
+    for statement in [
+        "let m = do { Just 1 }",
+        "let m = do { let n = 1; Just n }",
+        "let m = do { let n = 1; let (p, q) = (n, n); x <- Just p; Just (x + q) }",
+        "let m = do { let g = \\x -> x; Right (g 1) }",
+        "let m = [1, 2] |> map (\\a -> do { let b = a + 1; Just b })",
+        "let m = do { let k = 2; x <- stream.fromArray [1, k]; pure (x + 1) }",
+        "let m = do { let k = 2; println (show k) }",
+        "let m = do { let k = 2; succeed k }",
+    ] {
+        let source = format!(
+            "import * as stream from \"std/stream\"\n\
+             effect fn b = do {{\n  {statement}\n  println \"c\"\n}}\n"
+        );
+        assert_eq!(errors(&source), [], "{source}");
+    }
+}
+
 /// The actions of the block agree, so only the expression with the error is
 /// at fault. The name that a failed `<-` binds does not repeat the error.
 #[test]

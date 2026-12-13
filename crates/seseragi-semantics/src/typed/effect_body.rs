@@ -12,8 +12,8 @@ use super::pure_issues::{
 };
 use super::semantic_types::{SemanticTypeKey, SemanticValueType};
 use super::surface_expr::{
-    analyze_resolved_expression, application, ensure_recovery_hole_issue, named_type,
-    PureExpressionContext, SurfaceExpressionAnalysis,
+    analyze_resolved_expression, application, ensure_recovery_hole_issue,
+    monad_do::first_action_is_in, named_type, PureExpressionContext, SurfaceExpressionAnalysis,
 };
 use super::type_ref::{
     application_argument_type_from_expr, effect_success_type_from_expr, inferred_type_from_expr,
@@ -319,11 +319,12 @@ fn type_effect_expression_analysis(
         span,
     } = expression
     {
-        let failed_call = match type_non_effect_do(expression, items, context, issues) {
-            NonEffectDo::Typed(analysis) => return *analysis,
-            NonEffectDo::FailedCall(issue) => Some(issue),
-            NonEffectDo::No => None,
-        };
+        let failed_call =
+            match type_non_effect_do(expression, items, result.as_deref(), context, issues) {
+                NonEffectDo::Typed(analysis) => return *analysis,
+                NonEffectDo::FailedCall(issue) => Some(issue),
+                NonEffectDo::No => None,
+            };
         let reported = issues.count();
         let analysis = type_do_block(items, result.as_deref(), *span, context, resolution, issues);
         if let Some(issue) = failed_call {
@@ -360,14 +361,16 @@ enum NonEffectDo {
 }
 
 /// Spec 4.13: a do block inside an Effect body runs in another monad when its
-/// expected type, or else its first action, is a non-Effect monad such as
-/// `Maybe<Int>`.
+/// expected type, or else its first action or final expression, is a
+/// non-Effect monad such as `Maybe<Int>`.
 fn type_non_effect_do(
     expression: &SurfaceExpr,
     items: &[SurfaceDoItem],
+    result: Option<&SurfaceExpr>,
     context: &PureExpressionContext<'_>,
     issues: &mut EffectBodyIssues<'_>,
 ) -> NonEffectDo {
+    let origin = expression.span();
     let is_other_monad = |type_ref: &crate::TypedType| {
         super::type_ref::effect_from_value_type(type_ref).is_none()
             && matches!(
@@ -378,15 +381,19 @@ fn type_non_effect_do(
             )
     };
     let other_monad = match context.expected() {
-        Some(expected) => is_other_monad(&expected.type_ref),
-        None => match items.first() {
-            Some(SurfaceDoItem::Bind { value, .. } | SurfaceDoItem::Expression { value, .. }) => {
-                let first = analyze_resolved_expression(value, &context.without_expected());
-                first.pure_call_issue.is_none()
-                    && is_other_monad(&inferred_type_from_expr(&first.value))
-            }
-            _ => false,
-        },
+        Some(expected) if expected.type_ref != crate::TypedType::Hole => {
+            is_other_monad(&expected.type_ref)
+        }
+        // The body of the function is an Effect, whatever follows its `let`s.
+        _ if issues.own_block == Some(origin)
+            && !matches!(
+                items.first(),
+                Some(SurfaceDoItem::Bind { .. } | SurfaceDoItem::Expression { .. })
+            ) =>
+        {
+            false
+        }
+        _ => first_action_is_in(items, result, origin, context, is_other_monad),
     };
     if !other_monad {
         return NonEffectDo::No;

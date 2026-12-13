@@ -101,4 +101,12 @@ pub effect fn main = do {
       println "twice"
     }
   ]
+  // The first action after the `let` is a Maybe, so the block is one too.
+  let justs = [1, 2] |> map (\a -> do { let b = a + 1; Just b })
+  println (show justs)
+  let onlyFinal = do { let n = 1; Just (n + 1) }
+  println (show onlyFinal)
+  let items = do { let k = 2; x <- stream.fromArray [1, k]; pure (x + 1) }
+  zs <- stream.runCollect items
+  println (show zs)
 }

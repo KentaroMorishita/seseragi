@@ -36,6 +36,63 @@ pub(super) fn type_monad_do(
     analysis
 }
 
+/// Whether the first action of a do block without an expected type, or else
+/// its final expression, is in a monad that `is_other` accepts. The action may
+/// use the names of the `let` statements before it.
+pub(crate) fn first_action_is_in(
+    items: &[SurfaceDoItem],
+    result: Option<&SurfaceExpr>,
+    origin: ByteSpan,
+    base_context: &PureExpressionContext<'_>,
+    is_other: impl Fn(&TypedType) -> bool,
+) -> bool {
+    let base_context = base_context.without_expected().with_lexical_scope(origin);
+    let mut locals = BTreeMap::new();
+    let mut inferred_callables = BTreeMap::new();
+    let mut first = result;
+    for item in items {
+        let (pattern, type_ref, value) = match item {
+            SurfaceDoItem::Bind { value, .. } | SurfaceDoItem::Expression { value, .. } => {
+                first = Some(value);
+                break;
+            }
+            SurfaceDoItem::Let {
+                pattern,
+                type_ref,
+                value,
+                ..
+            } => (pattern, type_ref, value),
+        };
+        let binding = super::pattern::type_pattern_binding(
+            pattern,
+            type_ref.as_ref(),
+            value,
+            &base_context
+                .with_locals(locals.clone())
+                .with_inferred_callables(inferred_callables.clone()),
+            type_surface_expression,
+        );
+        inferred_callables.extend(
+            binding
+                .inferred_callable
+                .into_iter()
+                .chain(binding.component_callables),
+        );
+        locals.extend(binding.pattern.locals);
+    }
+    let Some(first) = first else {
+        return false;
+    };
+    let context = base_context
+        .with_locals(locals)
+        .with_inferred_callables(inferred_callables);
+    let actual = inferred_type_from_expr(&type_surface_expression(first, &context).value);
+    is_other(&actual)
+        && monad_parts(&actual).is_some_and(|(constructor, _)| {
+            DoMonad::select(partial(&constructor), first.span(), &context).is_ok()
+        })
+}
+
 /// The expected type, when it fixes the monad. An argument position such as
 /// `st.run 5 (do { ... })` expects `StateT<Int, M, A>` before the call has
 /// fixed `M`; the checker masks that slot to `_`. Such an expectation cannot
