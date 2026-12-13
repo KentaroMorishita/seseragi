@@ -184,6 +184,105 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
 "#,
             "m\nend\n",
         ),
+        (
+            "println-then-succeed-vs-mapped-succeed",
+            r#"import * as effects from "std/effect"
+
+effect fn loud -> Int with Console fails ConsoleError = do {
+  println "loud"
+  succeed 1
+}
+
+effect fn mapped -> Int with Console fails ConsoleError =
+  succeed 2 |> map (\x -> x)
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  r <- effects.race (loud ()) (mapped ())
+  println (show r)
+}
+"#,
+            "loud\n2\n",
+        ),
+        (
+            "mapped-succeed-vs-println-then-succeed",
+            r#"import * as effects from "std/effect"
+
+effect fn mapped -> Int with Console fails ConsoleError =
+  succeed 1 |> map (\x -> x)
+
+effect fn loud -> Int with Console fails ConsoleError = do {
+  println "loud"
+  succeed 2
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  r <- effects.race (mapped ()) (loud ())
+  println (show r)
+}
+"#,
+            "loud\n1\n",
+        ),
+        (
+            "mapped-succeed-vs-chained-succeed",
+            r#"import * as effects from "std/effect"
+
+effect fn mapped -> Int =
+  succeed 1 |> map (\x -> x)
+
+effect fn chained -> Int = do {
+  _ <- succeed ()
+  succeed 2
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  r <- effects.race (mapped ()) (chained ())
+  println (show r)
+}
+"#,
+            "1\n",
+        ),
+        (
+            "mapped-succeed-vs-immediate-succeed",
+            r#"import * as effects from "std/effect"
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  r <- effects.race (succeed 1 |> map (\x -> x)) (succeed 2)
+  println (show r)
+}
+"#,
+            "1\n",
+        ),
+        (
+            "map-error-attempt-recover-vs-chained-succeed",
+            r#"import * as effects from "std/effect"
+
+effect fn maybeFail flag: Bool -> Int fails String =
+  if flag then fail "e" else succeed 1
+
+effect fn chained -> Int fails String = do {
+  _ <- succeed ()
+  succeed 2
+}
+
+effect fn chainedEither -> Either<String, Int> = do {
+  _ <- succeed ()
+  let r: Either<String, Int> = Right 2
+  succeed r
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  a <- effects.recover (\_ -> succeed 0) (effects.race (effects.mapError (\e -> e) (maybeFail False)) (chained ()))
+  b <- effects.race (effects.recover (\_ -> succeed 0) (maybeFail False)) (effects.recover (\_ -> succeed 0) (chained ()))
+  c <- effects.race (effects.attempt (maybeFail False)) (chainedEither ())
+  let label = match c {
+    Right x -> show x
+    Left _ -> "err"
+  }
+  println (show a + "," + show b + "," + label)
+}
+"#,
+            "1,1,1\n",
+        ),
     ];
 
     let scratch = tempfile::tempdir().unwrap();

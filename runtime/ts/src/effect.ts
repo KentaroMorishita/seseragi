@@ -484,19 +484,68 @@ export function defer<Environment, Failure, Success>(
   return deferred
 }
 
-// Bind plans are internal and owned by their callable Effect value.
-// Interpret binds and deferred construction in one loop. Neither association
-// nor engine-specific tail calls may determine stack safety.
+// Effect plans are internal and owned by their callable Effect value.
+// Interpret binds, deferred construction, and pure combinators in one loop.
+// Neither association nor engine-specific tail calls may determine stack
+// safety, and pure combinators must not add extra scheduler turns.
 type ErasedEffect = Effect<unknown, unknown, unknown>
 type BindPlan = {
   readonly source: ErasedEffect
   readonly next: (value: unknown) => ErasedEffect
 }
+type MapPlan = {
+  readonly source: ErasedEffect
+  readonly mapper: (value: unknown) => unknown
+}
+type MapErrorPlan = {
+  readonly source: ErasedEffect
+  readonly mapper: (error: unknown) => unknown
+}
+type AttemptPlan = {
+  readonly source: ErasedEffect
+}
+type RecoverPlan = {
+  readonly source: ErasedEffect
+  readonly handler: (error: unknown) => ErasedEffect
+}
+type EffectContinuation =
+  | {
+      readonly kind: "bind"
+      readonly next: (value: unknown) => ErasedEffect
+      readonly source: RuntimeSource | undefined
+    }
+  | {
+      readonly kind: "map"
+      readonly mapper: (value: unknown) => unknown
+      readonly source: RuntimeSource | undefined
+    }
+  | {
+      readonly kind: "mapError"
+      readonly mapper: (error: unknown) => unknown
+      readonly source: RuntimeSource | undefined
+    }
+  | {
+      readonly kind: "attempt"
+      readonly source: RuntimeSource | undefined
+    }
+  | {
+      readonly kind: "recover"
+      readonly handler: (error: unknown) => ErasedEffect
+      readonly source: RuntimeSource | undefined
+    }
 const bindPlan = Symbol("seseragi.effect-bind")
+const mapPlan = Symbol("seseragi.effect-map")
+const mapErrorPlan = Symbol("seseragi.effect-map-error")
+const attemptPlan = Symbol("seseragi.effect-attempt")
+const recoverPlan = Symbol("seseragi.effect-recover")
 const deferPlan = Symbol("seseragi.effect-defer")
 const sourcePlan = Symbol("seseragi.effect-source")
 type PlannedEffect = ErasedEffect & {
   readonly [bindPlan]?: BindPlan
+  readonly [mapPlan]?: MapPlan
+  readonly [mapErrorPlan]?: MapErrorPlan
+  readonly [attemptPlan]?: AttemptPlan
+  readonly [recoverPlan]?: RecoverPlan
   readonly [deferPlan]?: (unit: Unit) => ErasedEffect
   readonly [sourcePlan]?: Readonly<{
     readonly effect: ErasedEffect
@@ -541,12 +590,11 @@ async function interpretBinds(
   environment: unknown,
   context: EffectContext
 ): Promise<unknown> {
-  const continuations: BindPlan["next"][] = []
-  const sources: (RuntimeSource | undefined)[] = []
+  const continuations: EffectContinuation[] = []
   let current = initial
   let source: RuntimeSource | undefined
   try {
-    while (true) {
+    outer: while (true) {
       while (true) {
         const located = (current as PlannedEffect)[sourcePlan]
         if (located !== undefined) {
@@ -556,9 +604,40 @@ async function interpretBinds(
         }
         const plan = (current as PlannedEffect)[bindPlan]
         if (plan !== undefined) {
-          continuations.push(plan.next)
-          sources.push(source)
+          continuations.push({ kind: "bind", next: plan.next, source })
           current = plan.source
+          continue
+        }
+        const mapped = (current as PlannedEffect)[mapPlan]
+        if (mapped !== undefined) {
+          continuations.push({ kind: "map", mapper: mapped.mapper, source })
+          current = mapped.source
+          continue
+        }
+        const mappedError = (current as PlannedEffect)[mapErrorPlan]
+        if (mappedError !== undefined) {
+          continuations.push({
+            kind: "mapError",
+            mapper: mappedError.mapper,
+            source,
+          })
+          current = mappedError.source
+          continue
+        }
+        const attempted = (current as PlannedEffect)[attemptPlan]
+        if (attempted !== undefined) {
+          continuations.push({ kind: "attempt", source })
+          current = attempted.source
+          continue
+        }
+        const recovered = (current as PlannedEffect)[recoverPlan]
+        if (recovered !== undefined) {
+          continuations.push({
+            kind: "recover",
+            handler: recovered.handler,
+            source,
+          })
+          current = recovered.source
           continue
         }
         const thunk = (current as PlannedEffect)[deferPlan]
@@ -568,14 +647,67 @@ async function interpretBinds(
         }
         break
       }
-      const value = await awaitWithCancellation(
-        current(environment, context),
-        context
-      )
-      const next = continuations.pop()
-      if (next === undefined) return value
-      source = sources.pop()
-      current = next(value)
+      let ok = true
+      let value: unknown
+      let failure: unknown
+      try {
+        value = await awaitWithCancellation(
+          current(environment, context),
+          context
+        )
+      } catch (error) {
+        ok = false
+        failure = error
+      }
+      while (true) {
+        if (ok) {
+          const frame = continuations.pop()
+          if (frame === undefined) return value
+          if (frame.kind === "bind") {
+            source = frame.source
+            current = frame.next(value)
+            continue outer
+          }
+          if (frame.kind === "map") {
+            throwIfCancelled(context)
+            source = frame.source
+            value = frame.mapper(value)
+            continue
+          }
+          if (frame.kind === "attempt") {
+            throwIfCancelled(context)
+            source = frame.source
+            value = Right(value)
+            continue
+          }
+          continue
+        }
+        if (isEffectCancellation(failure)) throw failure
+        if (!(failure instanceof TypedFailureSignal)) {
+          throw locateEffectDefect(failure, source)
+        }
+        const frame = continuations.pop()
+        if (frame === undefined) throw failure
+        if (frame.kind === "mapError") {
+          throwIfCancelled(context)
+          source = frame.source
+          failure = new TypedFailureSignal(frame.mapper(failure.error))
+          continue
+        }
+        if (frame.kind === "attempt") {
+          throwIfCancelled(context)
+          source = frame.source
+          value = Left(failure.error)
+          ok = true
+          continue
+        }
+        if (frame.kind === "recover") {
+          throwIfCancelled(context)
+          source = frame.source
+          current = frame.handler(failure.error)
+          continue outer
+        }
+      }
     }
   } catch (error) {
     throw locateEffectDefect(error, source)
@@ -617,15 +749,23 @@ export const effectFunctor = /* @__PURE__ */ Object.freeze({
     <Value, Result>(f: (value: Value) => Result) =>
     <Environment, Failure>(
       effect: Effect<Environment, Failure, Value>
-    ): Effect<Environment, Failure, Result> =>
-    async (environment, context) => {
-      const activeContext = context ?? createEffectExecution().context
-      return f(
-        await awaitWithCancellation(
-          effect(environment, activeContext),
-          activeContext
-        )
-      )
+    ): Effect<Environment, Failure, Result> => {
+      const mapped: Effect<Environment, Failure, Result> = (
+        environment,
+        context
+      ) =>
+        interpretBinds(
+          mapped as ErasedEffect,
+          environment,
+          context ?? createEffectExecution().context
+        ) as Promise<Result>
+      Object.defineProperty(mapped, mapPlan, {
+        value: {
+          source: effect as ErasedEffect,
+          mapper: f as (value: unknown) => unknown,
+        } satisfies MapPlan,
+      })
+      return mapped
     },
 })
 
@@ -692,46 +832,43 @@ export function fromMaybe<Failure, Success>(
 export function attempt<Environment, Failure, Success>(
   effect: Effect<Environment, Failure, Success>
 ): Effect<Environment, never, Either<Failure, Success>> {
-  return async (environment, context) => {
-    const activeContext = context ?? createEffectExecution().context
-    try {
-      return Right(
-        await awaitWithCancellation(
-          effect(environment, activeContext),
-          activeContext
-        )
-      )
-    } catch (error) {
-      if (isEffectCancellation(error)) throw error
-      if (error instanceof TypedFailureSignal) {
-        return Left(error.error as Failure)
-      }
-      throw error
-    }
-  }
+  const attempted: Effect<Environment, never, Either<Failure, Success>> = (
+    environment,
+    context
+  ) =>
+    interpretBinds(
+      attempted as ErasedEffect,
+      environment,
+      context ?? createEffectExecution().context
+    ) as Promise<Either<Failure, Success>>
+  Object.defineProperty(attempted, attemptPlan, {
+    value: {
+      source: effect as ErasedEffect,
+    } satisfies AttemptPlan,
+  })
+  return attempted
 }
 
 export function mapError<Environment, Failure, NextFailure, Success>(
   mapper: (error: Failure) => NextFailure,
   effect: Effect<Environment, Failure, Success>
 ): Effect<Environment, NextFailure, Success> {
-  return async (environment, context) => {
-    const activeContext = context ?? createEffectExecution().context
-    try {
-      return await awaitWithCancellation(
-        effect(environment, activeContext),
-        activeContext
-      )
-    } catch (error) {
-      if (isEffectCancellation(error)) {
-        throw error
-      }
-      if (error instanceof TypedFailureSignal) {
-        throw new TypedFailureSignal(mapper(error.error as Failure))
-      }
-      throw error
-    }
-  }
+  const mapped: Effect<Environment, NextFailure, Success> = (
+    environment,
+    context
+  ) =>
+    interpretBinds(
+      mapped as ErasedEffect,
+      environment,
+      context ?? createEffectExecution().context
+    ) as Promise<Success>
+  Object.defineProperty(mapped, mapErrorPlan, {
+    value: {
+      source: effect as ErasedEffect,
+      mapper: mapper as (error: unknown) => unknown,
+    } satisfies MapErrorPlan,
+  })
+  return mapped
 }
 
 /**
@@ -759,24 +896,22 @@ export function recover<Environment, Failure, NextFailure, Success>(
   handler: (error: Failure) => Effect<Environment, NextFailure, Success>,
   effect: Effect<Environment, Failure, Success>
 ): Effect<Environment, NextFailure, Success> {
-  return async (environment, context) => {
-    const activeContext = context ?? createEffectExecution().context
-    try {
-      return await awaitWithCancellation(
-        effect(environment, activeContext),
-        activeContext
-      )
-    } catch (error) {
-      if (isEffectCancellation(error)) throw error
-      if (error instanceof TypedFailureSignal) {
-        return awaitWithCancellation(
-          handler(error.error as Failure)(environment, activeContext),
-          activeContext
-        )
-      }
-      throw error
-    }
-  }
+  const recovered: Effect<Environment, NextFailure, Success> = (
+    environment,
+    context
+  ) =>
+    interpretBinds(
+      recovered as ErasedEffect,
+      environment,
+      context ?? createEffectExecution().context
+    ) as Promise<Success>
+  Object.defineProperty(recovered, recoverPlan, {
+    value: {
+      source: effect as ErasedEffect,
+      handler: handler as (error: unknown) => ErasedEffect,
+    } satisfies RecoverPlan,
+  })
+  return recovered
 }
 
 export function provide<Environment, Failure, Success>(

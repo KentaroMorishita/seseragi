@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.207] - 2026-12-13
+
+### Fixed
+
+- TypeScript runtime `Effect` combinators (`map`, `mapError`, `attempt`, and `recover`) now execute inside the `interpretBinds` continuation loop instead of nested recursive `async` wrappers (#1769).
+  - Deeply stacked `map`, `mapError`, `attempt`, and `recover` chains no longer overflow the call stack with `RangeError: Maximum call stack size exceeded.`, while preserving coldness, repeatability, typed failures, defects with source locations, and cancellation.
+  - Pure combinators no longer consume extra microtask turns around `atSource`, and native `Effect` `map`, `mapError`, and `attempt` no longer add extra checkpoint turns, so `race` with `map`, `mapError`, `attempt`, or `recover` against `succeed` chains and `println` matches across TS and native.
+
 ## [0.62.202] - 2026-12-13
 
 ### Fixed
