@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.62.200] - 2026-12-13
+
+### Fixed
+
+- A `do` block of `Effect` or `Stream` no longer needs a type annotation, wherever it is written, on TS and native (#1744). `let b = do { println "a"; println "b" }` at the top level used to fail where `b` was used, or to stop when the program started.
+  - The block needs the services of all its actions and fails with their failure type, by the same rules as the body of an `effect fn`. Two different failure types in one block are an error.
+  - The same holds inside an array, a tuple, the body of a `fn` or a lambda with annotated parameters, and as the argument of a generic function, as in `same (do { … })`.
+- A `do` block inside an `effect fn` now reports an action that is not an `Effect`, such as `Just 1` before `println "b"`, and a missing final expression. Such a program used to compile and then stop with `current is not a function`, or `Rust ABI: expected Effect` on native.
+  - An action whose value the block drops may have any success type. `acquireRelease (acquire ()) release` used to be rejected in a block that ends with `succeed ()`.
+- A sum that cannot have the type its context needs, such as `y + 1 == "a"` after `y <- Nothing`, is now a type error on both targets. Native used to stop with `SES-RUST-0001`.
+- A use of an `instance` that has an error of its own, such as `instance Add<Box, Box, _>`, no longer adds `SES-T0201` where the result is shown.
+
 ## [0.62.199] - 2026-12-13
 
 ### Fixed
@@ -7,6 +19,16 @@
 - A polymorphic `let` inside an `effect fn` `do` block, such as `let bind = flatMap` or `let bind = \f -> \x -> x >>= f`, now instantiates its type constructor independently at each use site on both TS and native (#1757).
   - Using the same local `bind` on `Effect` values with different services or `Never` failures and on `Maybe` within one function no longer leaks an earlier failure type (`SES-E0001`) or rejects a later call (`SES-T0101`).
   - Combining two different non-`Never` failure types in one call (such as `String` and `Int`) remains rejected.
+
+## [0.62.198] - 2026-12-13
+
+### Fixed
+
+- A failure type or a `where` trait that nothing declares is now reported once, where it is written, on TS and native (#1749).
+  - With `effect fn f n: Int -> Int fails Nope`, a `do` that runs `x <- f 1` and then `println` no longer also reports `SES-E0001` (more than one error type). The same holds for `Effect<{}, Nope, Int>` and for an alias of `Nope`. Two declared failure types in one `do` are still `SES-E0001`.
+  - With `fn f<A> x: A -> String where Nope<A>`, a call `f 1` no longer reports `SES-T0201` (`no Nope instance`). This covers `impl`, trait, and instance methods, `effect fn`, and qualified names such as `arrays.Nope`.
+  - When a call misses an instance of a declared trait too, as `Show<A>` next to `Nope<A>`, that `SES-T0201` is still reported.
+  - The `SES-N0001` for an undefined trait now labels the name `trait name`, instead of the declaration around it.
 
 ## [0.62.197] - 2026-12-13
 
