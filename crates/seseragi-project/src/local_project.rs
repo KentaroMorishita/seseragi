@@ -1,3 +1,4 @@
+mod cycle;
 mod error;
 mod import;
 mod model;
@@ -5,14 +6,14 @@ mod model;
 #[cfg(test)]
 mod tests;
 
-pub use error::LocalProjectLoadError;
+pub use error::{LocalProjectLoadError, SourceDiagnostics};
 pub use model::{LoadedLocalAnalysis, LoadedLocalDocuments, LoadedLocalProject, LoadedLocalTests};
 
 use crate::loader::audit;
 use crate::loader::filesystem;
 use crate::{
-    discover_local_package_graph, LoadedModule, LocalPackageGraph, ModuleGraph, ModuleIdentity,
-    ModuleRoot, PackageIdentity, PackageLoadError, SourceOverlay,
+    discover_local_package_graph, LoadedModule, LocalPackageGraph, ModuleGraph, ModuleGraphError,
+    ModuleIdentity, ModuleRoot, PackageIdentity, PackageLoadError, SourceOverlay,
 };
 use import::{resolve_import, ResolvedImport};
 use seseragi_syntax::parse_unlinked_module_interface;
@@ -589,9 +590,12 @@ impl<'a> SourceDiscovery<'a> {
                 .add_module(module.clone(), dependencies.clone())
                 .map_err(|error| LocalProjectLoadError::Graph(Box::new(error)))?;
         }
-        graph
-            .topological_order()
-            .map_err(|error| LocalProjectLoadError::Graph(Box::new(error)))?;
+        graph.topological_order().map_err(|error| match error {
+            ModuleGraphError::Cycle { modules } => cycle::import_cycle(modules, |module| {
+                (&self.modules[module], &self.edges[module])
+            }),
+            error => LocalProjectLoadError::Graph(Box::new(error)),
+        })?;
         Ok(graph)
     }
 }

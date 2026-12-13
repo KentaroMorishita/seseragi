@@ -2,7 +2,9 @@ use seseragi_driver::{
     compile_local_project_with_profile, compile_local_project_with_providers_and_profile,
     LinkedCompileError, ProjectCompileError,
 };
-use seseragi_project::{select_project_target, ProjectCommand, ProjectTarget};
+use seseragi_project::{
+    select_project_target, LocalProjectLoadError, ProjectCommand, ProjectTarget,
+};
 use seseragi_runtime::{
     project_main_contract, validate_target, DiagnosticFormat, ExecutionTarget, ProcessRunOptions,
     ProcessSignalMode, RandomSeed,
@@ -45,8 +47,13 @@ pub(crate) fn prepare_package_build(
     target: Option<ProjectTarget>,
     profile: Option<seseragi_project::BuildProfile>,
 ) -> Result<Option<PreparedPackageBuild>, String> {
-    let loaded = seseragi_project::load_local_project(path)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    let loaded = match seseragi_project::load_local_project(path) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            report_load_error(&error, DiagnosticFormat::Text)?;
+            return Ok(None);
+        }
+    };
     let root_package = loaded
         .packages()
         .package(loaded.packages().root())
@@ -206,8 +213,13 @@ fn compile_path_inner(
         seseragi_project::read_and_validate_lockfile(path).map(Some)
     };
     let lockfile = lockfile.map_err(|error| format!("{}: {error}", error.code()))?;
-    let project = seseragi_project::load_local_project(path)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    let project = match seseragi_project::load_local_project(path) {
+        Ok(project) => project,
+        Err(error) => {
+            report_load_error(&error, diagnostic_format)?;
+            return Ok(LocalProjectCompilation::Diagnostics);
+        }
+    };
     if command == ProjectCommand::Dev
         && project
             .packages()
@@ -413,6 +425,60 @@ pub(crate) fn render_provider_diagnostic(
     )
 }
 
+/// Prints the diagnostics of a package that could not be loaded. An error
+/// that points at no source position is returned as a message instead.
+pub(crate) fn report_load_error(
+    error: &LocalProjectLoadError,
+    diagnostic_format: DiagnosticFormat,
+) -> Result<(), String> {
+    let Some(diagnostics) = error.diagnostics() else {
+        return Err(format!("{}: {error}", error.code()));
+    };
+    let document = DiagnosticDocument {
+        path: &diagnostics.artifact.source,
+        source: &diagnostics.source,
+        artifact: &diagnostics.artifact,
+    };
+    eprint!("{}", render_diagnostics(diagnostic_format, &[document])?);
+    Ok(())
+}
+
+/// Prints the diagnostics of a package that did not compile. Returns false
+/// when the error carries none. `source` finds the text of a loaded module.
+pub(crate) fn report_compile_diagnostics<'a>(
+    error: &ProjectCompileError,
+    source: impl Fn(&str) -> Option<&'a str>,
+    diagnostic_format: DiagnosticFormat,
+) -> Result<bool, String> {
+    let modules = match error {
+        ProjectCompileError::Diagnostics { modules } => modules
+            .iter()
+            .map(|entry| (entry.module.as_str(), &entry.diagnostics))
+            .collect::<Vec<_>>(),
+        ProjectCompileError::Compile {
+            module,
+            error: LinkedCompileError::Diagnostics(diagnostics),
+        } => vec![(module.as_str(), diagnostics)],
+        _ => Vec::new(),
+    };
+    if modules.is_empty() {
+        return Ok(false);
+    }
+    let documents = modules
+        .into_iter()
+        .map(|(module, artifact)| {
+            Ok(DiagnosticDocument {
+                path: &artifact.source,
+                source: source(module)
+                    .ok_or_else(|| format!("compiler diagnostic module is missing: {module}"))?,
+                artifact,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    eprint!("{}", render_diagnostics(diagnostic_format, &documents)?);
+    Ok(true)
+}
+
 pub(crate) fn render_compile_result<T>(
     project: &seseragi_project::LoadedLocalProject,
     result: Result<T, seseragi_driver::LocalProjectCompileError>,
@@ -421,35 +487,13 @@ pub(crate) fn render_compile_result<T>(
     match result {
         Ok(compiled) => Ok(Some(compiled)),
         Err(error) => {
-            let diagnostic_modules = match error.error() {
-                ProjectCompileError::Diagnostics { modules } => modules
-                    .iter()
-                    .map(|entry| (entry.module.as_str(), &entry.diagnostics))
-                    .collect::<Vec<_>>(),
-                ProjectCompileError::Compile {
-                    module,
-                    error: LinkedCompileError::Diagnostics(diagnostics),
-                } => vec![(module.as_str(), diagnostics)],
-                _ => Vec::new(),
+            let source = |module: &str| {
+                project
+                    .modules()
+                    .find(|(identity, _)| seseragi_project::logical_module_id(identity) == module)
+                    .map(|(_, module)| module.source())
             };
-            if !diagnostic_modules.is_empty() {
-                let mut documents = Vec::with_capacity(diagnostic_modules.len());
-                for (module_id, diagnostics) in diagnostic_modules {
-                    let (_, module) = project
-                        .modules()
-                        .find(|(identity, _)| {
-                            seseragi_project::logical_module_id(identity) == module_id
-                        })
-                        .ok_or_else(|| {
-                            format!("compiler diagnostic module is missing: {module_id}")
-                        })?;
-                    documents.push(DiagnosticDocument {
-                        path: &diagnostics.source,
-                        source: module.source(),
-                        artifact: diagnostics,
-                    });
-                }
-                eprint!("{}", render_diagnostics(diagnostic_format, &documents)?);
+            if report_compile_diagnostics(error.error(), source, diagnostic_format)? {
                 return Ok(None);
             }
             if let ProjectCompileError::Provider { diagnostic } = error.error() {

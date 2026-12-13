@@ -17,8 +17,16 @@ pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
     }
     seseragi_project::read_and_validate_lockfile(&root)
         .map_err(|error| format!("{}: {error}", error.code()))?;
-    let project = seseragi_project::load_local_tests(&root)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    let project = match seseragi_project::load_local_tests(&root) {
+        Ok(project) => project,
+        Err(error) => {
+            crate::local_project::report_load_error(
+                &error,
+                seseragi_runtime::DiagnosticFormat::Text,
+            )?;
+            return Ok(2);
+        }
+    };
     let manifest = project
         .packages()
         .package(project.packages().root())

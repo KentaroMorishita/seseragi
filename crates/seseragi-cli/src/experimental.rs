@@ -479,11 +479,24 @@ fn load_checked_project_entry_with_profile(
         seseragi_project::read_and_validate_lockfile(path)
     }
     .map_err(|error| format!("{}: {error}", error.code()))?;
-    let project = match module {
+    let loaded = match module {
         Some(module) => seseragi_project::load_local_project_module(path, module),
         None => seseragi_project::load_local_project(path),
-    }
-    .map_err(|error| format!("{}: {error}", error.code()))?;
+    };
+    let project = match loaded {
+        Ok(project) => project,
+        Err(error) => {
+            crate::local_project::report_load_error(
+                &error,
+                seseragi_runtime::DiagnosticFormat::Text,
+            )?;
+            return if command == seseragi_project::ProjectCommand::Dev {
+                Ok(None)
+            } else {
+                Err(crate::REPORTED.to_owned())
+            };
+        }
+    };
     let entry_id = seseragi_project::logical_module_id(project.entry());
     let original = project
         .modules()
