@@ -12,6 +12,7 @@ pub type NativeCode = fn(&[V], &mut NativeContext) -> NativeOutcome;
 #[derive(Clone, Copy)]
 enum Instruction {
     Native(NativeCode),
+    ConsoleIo(NativeCode),
     Bind,
     Defer,
     Scoped,
@@ -130,6 +131,7 @@ enum NativeFrame {
 }
 enum NativeState {
     Evaluate(V),
+    YieldReturn(NativeOutcome),
     Return(NativeOutcome),
 }
 pub struct NativeContext {
@@ -314,6 +316,7 @@ impl NativeMachine {
                         && matches!(
                             instruction,
                             Instruction::Native(_)
+                                | Instruction::ConsoleIo(_)
                                 | Instruction::Concurrent(_)
                                 | Instruction::FileSystem(_)
                                 | Instruction::Stdin(_)
@@ -344,6 +347,13 @@ impl NativeMachine {
                                 .checkpoint()
                                 .and_then(|_| catch_native(|| code(&c, context))),
                         ),
+                        Instruction::ConsoleIo(code) => match context
+                            .checkpoint()
+                            .and_then(|_| catch_native(|| code(&c, context)))
+                        {
+                            Ok(value) => NativeState::YieldReturn(Ok(value)),
+                            Err(error) => NativeState::Return(Err(error)),
+                        },
                         Instruction::Concurrent(operation) => {
                             if let Err(exit) = context.checkpoint() {
                                 NativeState::Return(Err(exit))
@@ -496,6 +506,9 @@ impl NativeMachine {
                             Err(exit) => NativeState::Return(Err(exit.at(source))),
                         },
                     }
+                }
+                NativeState::YieldReturn(result) => {
+                    NativeState::Return(context.checkpoint().and_then(|_| result))
                 }
                 NativeState::Return(result) => {
                     let Some(frame) = stack.pop() else {
@@ -782,34 +795,42 @@ pub fn native_operation(name: &str, args: Vec<V>) -> V {
             c[1].write_reference(pair.index(1));
             Ok(result)
         }),
-        "std/prelude::println" | "console.println" | "std/console::println" => {
-            V::leaf(args, |c, context| {
+        "std/prelude::println" | "console.println" | "std/console::println" => V::effect(
+            Instruction::ConsoleIo(|c, context| {
                 if let Some(provider) = native_console_provider() {
                     return provider(NativeConsoleOperation::PrintLine, c);
                 }
                 native_context_console(context, false, &format!("{}\n", console_text(&c[0])))
-            })
-        }
-        "std/prelude::print" | "console.print" | "std/console::print" => {
-            V::leaf(args, |c, context| {
+            }),
+            args,
+        ),
+        "std/prelude::print" | "console.print" | "std/console::print" => V::effect(
+            Instruction::ConsoleIo(|c, context| {
                 if let Some(provider) = native_console_provider() {
                     return provider(NativeConsoleOperation::Print, c);
                 }
                 native_context_console(context, false, console_text(&c[0]))
-            })
-        }
-        "std/console::error" => V::leaf(args, |c, context| {
-            if let Some(provider) = native_console_provider() {
-                return provider(NativeConsoleOperation::Error, c);
-            }
-            native_context_console(context, true, console_text(&c[0]))
-        }),
-        "std/console::errorLine" => V::leaf(args, |c, context| {
-            if let Some(provider) = native_console_provider() {
-                return provider(NativeConsoleOperation::ErrorLine, c);
-            }
-            native_context_console(context, true, &format!("{}\n", console_text(&c[0])))
-        }),
+            }),
+            args,
+        ),
+        "std/console::error" => V::effect(
+            Instruction::ConsoleIo(|c, context| {
+                if let Some(provider) = native_console_provider() {
+                    return provider(NativeConsoleOperation::Error, c);
+                }
+                native_context_console(context, true, console_text(&c[0]))
+            }),
+            args,
+        ),
+        "std/console::errorLine" => V::effect(
+            Instruction::ConsoleIo(|c, context| {
+                if let Some(provider) = native_console_provider() {
+                    return provider(NativeConsoleOperation::ErrorLine, c);
+                }
+                native_context_console(context, true, &format!("{}\n", console_text(&c[0])))
+            }),
+            args,
+        ),
         "std/console::flush" => V::leaf(args, |c, context| {
             if let Some(provider) = native_console_provider() {
                 return provider(NativeConsoleOperation::Flush, c);
