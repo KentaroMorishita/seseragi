@@ -120,6 +120,14 @@ impl InherentMethodCatalog {
         name: &str,
     ) -> Option<&TopLevelPureFunction> {
         let owner = local_owner(receiver)?;
+        self.unique_by_owner(owner, name)
+    }
+
+    pub(super) fn unique_by_owner(
+        &self,
+        owner: SymbolId,
+        name: &str,
+    ) -> Option<&TopLevelPureFunction> {
         let methods = self.methods.get(&(owner, name.to_owned()))?;
         (methods.len() == 1).then(|| &methods[0])
     }

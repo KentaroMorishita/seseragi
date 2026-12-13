@@ -583,6 +583,14 @@ impl<'a> TypedResolution<'a> {
         self.inherent_methods.unique(receiver, name)
     }
 
+    pub(crate) fn inherent_method_by_owner(
+        &self,
+        owner: SymbolId,
+        name: &str,
+    ) -> Option<&TopLevelPureFunction> {
+        self.inherent_methods.unique_by_owner(owner, name)
+    }
+
     pub(crate) fn inherent_method_symbol(&self, target: &TypeRef, name: &str) -> Option<String> {
         let key = self
             .semantic_types
@@ -1048,6 +1056,7 @@ fn collect_callables(
     }
     collect_local_trait_methods(resolved, semantic_types, &mut callables);
     callables.extend(imports::collect_imported_callables(resolved));
+    callables.extend(imports::collect_imported_trait_methods(resolved));
     for symbol in &resolved.symbols {
         if symbol.namespace == SymbolNamespace::Operator {
             if symbol.canonical.as_deref() == Some("std/prelude:::") {

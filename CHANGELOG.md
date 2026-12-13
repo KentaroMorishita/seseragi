@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.189] - 2026-12-13
+
+### Fixed
+
+- Qualified `Trait.method` (spec 4.5) and `Type.method` (spec 1.5, 4.8) calls now resolve and type-check on both TS and native (#1745).
+  - Standard traits (`Eq.eq`, `Ord.compare`, `Show.show`, `Functor.map`, `Applicative.pure`, `Monad.flatMap`, `Semigroup.append`, `Monoid.empty`), local traits (including disambiguating traits that share a method name), and imported or namespace-qualified traits (`Render.render`, `domain.Render.render`) work as calls and function values.
+  - Inherent `impl` methods on structs, ADTs, and newtypes (`Foo.get f`, `Pair.swap p`, `domain.Counter.value c`) work as calls and function values, while private imported methods remain rejected.
+  - Missing method names on a known trait or type (`Eq.nope`, `Foo.nope`) report that the trait or type has no such method instead of reporting the trait or type as undefined.
+
 ## [0.62.188] - 2026-12-13
 
 ### Fixed

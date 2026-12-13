@@ -245,6 +245,8 @@ pub(super) struct Resolver {
     issues: Vec<ResolveIssue>,
     names: BTreeMap<(ScopeId, SymbolNamespace, String), SymbolId>,
     trait_methods: BTreeMap<(ScopeId, String), Vec<SymbolId>>,
+    trait_methods_by_trait: BTreeMap<(SymbolId, String), SymbolId>,
+    nullary_constructors: std::collections::BTreeSet<SymbolId>,
     dependency_symbols: BTreeMap<(SymbolNamespace, String), SymbolId>,
     prelude_names: BTreeMap<(SymbolNamespace, String), SymbolId>,
     /// Hidden imports behind Prelude constructors that a standard module
@@ -275,6 +277,8 @@ impl Resolver {
             issues: Vec::new(),
             names: BTreeMap::new(),
             trait_methods: BTreeMap::new(),
+            trait_methods_by_trait: BTreeMap::new(),
+            nullary_constructors: std::collections::BTreeSet::new(),
             dependency_symbols: BTreeMap::new(),
             prelude_names: BTreeMap::new(),
             prelude_imports: Vec::new(),
@@ -426,8 +430,24 @@ impl Resolver {
         )
     }
 
+    pub(super) fn register_nullary_constructor(&mut self, id: SymbolId) {
+        self.nullary_constructors.insert(id);
+    }
+
+    pub(super) fn register_imported_trait_method(
+        &mut self,
+        trait_id: SymbolId,
+        method_name: &str,
+        method_id: SymbolId,
+    ) {
+        self.trait_methods_by_trait
+            .entry((trait_id, method_name.to_owned()))
+            .or_insert(method_id);
+    }
+
     pub(super) fn register_trait_method(
         &mut self,
+        trait_id: SymbolId,
         trait_name: &str,
         spelling: &str,
         origin: ByteSpan,
@@ -445,7 +465,108 @@ impl Resolver {
             .entry((scope, spelling.to_owned()))
             .or_default()
             .push(id);
+        self.trait_methods_by_trait
+            .entry((trait_id, spelling.to_owned()))
+            .or_insert(id);
         id
+    }
+
+    pub(super) fn resolve_qualified_trait_method(
+        &mut self,
+        trait_id: SymbolId,
+        trait_spelling: &str,
+        receiver_span: ByteSpan,
+        record_receiver_ref: bool,
+        field: &str,
+        field_span: ByteSpan,
+        span: ByteSpan,
+    ) {
+        if record_receiver_ref {
+            self.references.push(ResolvedReference {
+                spelling: trait_spelling.to_owned(),
+                namespace: SymbolNamespace::Trait,
+                target: Some(trait_id),
+                candidates: Vec::new(),
+                origin: receiver_span,
+            });
+        }
+        let mut method_id = self
+            .trait_methods_by_trait
+            .get(&(trait_id, field.to_owned()))
+            .copied();
+        if method_id.is_none()
+            && self
+                .symbols
+                .get(trait_id.0 as usize)
+                .and_then(|symbol| symbol.canonical.as_deref())
+                .is_some_and(|canonical| canonical.starts_with("std/prelude::"))
+        {
+            self.materialize_prelude_trait_methods(field);
+            method_id = self
+                .trait_methods_by_trait
+                .get(&(trait_id, field.to_owned()))
+                .copied();
+        }
+        let spelling = format!("{trait_spelling}.{field}");
+        self.references.push(ResolvedReference {
+            spelling,
+            namespace: SymbolNamespace::Value,
+            target: method_id,
+            candidates: Vec::new(),
+            origin: span,
+        });
+        if method_id.is_none() {
+            self.issues.push(ResolveIssue {
+                code: "SES-N0001".to_owned(),
+                message_key: "name.unresolved".to_owned(),
+                primary: field_span,
+                hint: Some(format!("trait `{trait_spelling}` has no method `{field}`")),
+                suggestion: None,
+            });
+        }
+    }
+
+    fn is_value_receiver(&self, scope: ScopeId, name: &str) -> bool {
+        let Some(value_id) = self.lookup(scope, SymbolNamespace::Value, name) else {
+            return false;
+        };
+        self.symbols
+            .get(value_id.0 as usize)
+            .is_some_and(|symbol| symbol.kind != SymbolKind::Constructor)
+            || self.nullary_constructors.contains(&value_id)
+    }
+
+    pub(super) fn resolve_direct_trait(&mut self, scope: ScopeId, name: &str) -> Option<SymbolId> {
+        if self.is_module_binding(scope, name) || self.is_value_receiver(scope, name) {
+            return None;
+        }
+        if let Some(trait_id) = self.lookup(scope, SymbolNamespace::Trait, name) {
+            return Some(trait_id);
+        }
+        if self.lookup(scope, SymbolNamespace::Type, name).is_some() {
+            return None;
+        }
+        self.ensure_prelude(SymbolNamespace::Trait, name)
+    }
+
+    pub(super) fn resolve_direct_type(
+        &mut self,
+        scope: ScopeId,
+        name: &str,
+        receiver_span: ByteSpan,
+    ) -> Option<SymbolId> {
+        if self.is_module_binding(scope, name) || self.is_value_receiver(scope, name) {
+            return None;
+        }
+        let type_id = self.lookup(scope, SymbolNamespace::Type, name)?;
+        self.references.push(ResolvedReference {
+            spelling: name.to_owned(),
+            namespace: SymbolNamespace::Type,
+            target: Some(type_id),
+            candidates: Vec::new(),
+            origin: receiver_span,
+        });
+        Some(type_id)
     }
 
     pub(super) fn reference(
@@ -671,7 +792,7 @@ impl Resolver {
             {
                 continue;
             }
-            self.ensure_prelude(SymbolNamespace::Trait, method.trait_name);
+            let trait_id = self.ensure_prelude(SymbolNamespace::Trait, method.trait_name);
             let symbol = self.push_symbol(
                 self.module_scope(),
                 SymbolNamespace::Value,
@@ -684,6 +805,11 @@ impl Resolver {
                 .entry((self.module_scope(), method.name.to_owned()))
                 .or_default()
                 .push(symbol);
+            if let Some(trait_id) = trait_id {
+                self.trait_methods_by_trait
+                    .entry((trait_id, method.name.to_owned()))
+                    .or_insert(symbol);
+            }
         }
     }
 }

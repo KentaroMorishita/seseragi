@@ -792,22 +792,38 @@ pub(crate) fn type_application_with(
         ..
     } = callee
     {
-        let receiver_analysis = type_argument(receiver, &context.without_expected());
-        if let Some(signature) = context.inherent_method(&receiver_analysis.semantic_type, field) {
-            let mut method_arguments = Vec::with_capacity(argument_nodes.len() + 1);
-            method_arguments.push(receiver.as_ref());
-            method_arguments.extend(argument_nodes);
-            return type_known_application_with_explicit(
-                signature,
-                explicit_type_arguments,
-                *field_span,
-                &method_arguments,
-                expression.span(),
-                context,
-                &mut type_argument,
-            );
-        }
         if context.target(callee.span()).is_none() {
+            if let Some(owner) = context.type_target(receiver.span()) {
+                if let Some(signature) = context.inherent_method_by_owner(owner, field) {
+                    return type_known_application_with_explicit(
+                        signature,
+                        explicit_type_arguments,
+                        *field_span,
+                        &argument_nodes,
+                        expression.span(),
+                        context,
+                        &mut type_argument,
+                    );
+                }
+                return type_argument(callee, &context.without_expected());
+            }
+            let receiver_analysis = type_argument(receiver, &context.without_expected());
+            if let Some(signature) =
+                context.inherent_method(&receiver_analysis.semantic_type, field)
+            {
+                let mut method_arguments = Vec::with_capacity(argument_nodes.len() + 1);
+                method_arguments.push(receiver.as_ref());
+                method_arguments.extend(argument_nodes);
+                return type_known_application_with_explicit(
+                    signature,
+                    explicit_type_arguments,
+                    *field_span,
+                    &method_arguments,
+                    expression.span(),
+                    context,
+                    &mut type_argument,
+                );
+            }
             let field_value = type_argument(callee, &context.without_expected());
             if matches!(
                 application_argument_type_from_expr(&field_value.value),
