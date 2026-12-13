@@ -226,6 +226,12 @@ impl<'a> InitializationGraph<'a> {
             SurfaceExpr::Grouped { value, .. } => value.as_ref(),
             receiver => receiver,
         };
+        if let Some(owner) = self.target_at(receiver.span(), SymbolNamespace::Type) {
+            return self
+                .resolution
+                .inherent_method_by_owner(owner, field)
+                .map(|method| method.symbol.clone());
+        }
         let SurfaceExpr::Name { span, .. } = receiver else {
             return None;
         };

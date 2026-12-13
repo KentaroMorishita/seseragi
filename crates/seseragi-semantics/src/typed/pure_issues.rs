@@ -171,6 +171,11 @@ pub(crate) enum RecordIssue {
         structure: String,
         suggestion: Option<String>,
     },
+    UnknownTypeMethod {
+        method: ByteSpan,
+        name: String,
+        owner: String,
+    },
     MissingStructField {
         structure: ByteSpan,
         name: String,

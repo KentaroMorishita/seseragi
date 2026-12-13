@@ -156,7 +156,12 @@ pub(super) fn imported_callable(
         .collect::<Vec<_>>();
     // A zero-parameter function export, such as `std/stream::empty`, is a
     // generic value: keep it so a reference resolves to its canonical symbol.
-    if parameter_types.is_empty() && export.declaration_kind.as_deref() != Some("function") {
+    if parameter_types.is_empty()
+        && !matches!(
+            export.declaration_kind.as_deref(),
+            Some("function" | "trait-method")
+        )
+    {
         return None;
     }
     Some(TopLevelPureFunction {
@@ -174,6 +179,57 @@ pub(super) fn imported_callable(
         result: result.type_ref,
         semantic_result: result.key,
     })
+}
+
+pub(super) fn collect_imported_trait_methods(
+    resolved: &ResolvedModule,
+) -> BTreeMap<SymbolId, TopLevelPureFunction> {
+    let types = ImportedTypeContext::new(resolved);
+    let mut callables = BTreeMap::new();
+    for import in resolved
+        .imports
+        .iter()
+        .filter(|import| import.export.declaration_kind.as_deref() == Some("trait-method"))
+    {
+        let Some(owner_id) = import.member_owner else {
+            continue;
+        };
+        let Some(owner_import) = resolved.imports.iter().find(|candidate| {
+            candidate.symbol == owner_id && candidate.export.namespace == "trait"
+        }) else {
+            continue;
+        };
+        let Some(mut callable) = imported_callable(&types, import) else {
+            continue;
+        };
+        if callable.parameters.is_empty() {
+            let unit = super::canonical_unit_value_type();
+            callable.parameters.push(unit.type_ref);
+            callable.semantic_parameters.push(unit.key);
+        }
+        let trait_identity = owner_import.export.symbol.clone();
+        let self_constraint = TypedConstraint {
+            name: owner_import.export.name.clone(),
+            arguments: owner_import
+                .export
+                .scheme
+                .type_parameters
+                .iter()
+                .map(|parameter| crate::TypedType::Named {
+                    name: parameter.name.clone(),
+                    arguments: Vec::new(),
+                })
+                .collect(),
+        };
+        callable.constraints.insert(0, self_constraint);
+        callable
+            .constraint_identities
+            .insert(0, Some(trait_identity.clone()));
+        callable.trait_identity = Some(trait_identity);
+        callable.trait_method = Some(import.export.name.clone());
+        callables.insert(import.symbol, callable);
+    }
+    callables
 }
 
 #[cfg(test)]

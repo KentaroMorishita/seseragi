@@ -88,6 +88,17 @@ pub(super) fn record_diagnostic(
             suggestion.as_deref(),
             None,
         ),
+        RecordIssue::UnknownTypeMethod {
+            method,
+            name,
+            owner,
+        } => (
+            "type.method-unresolved",
+            *method,
+            format!("type `{owner}` has no method `{name}`"),
+            None,
+            None,
+        ),
         RecordIssue::MissingStructField { structure, name } => (
             "struct.field-missing",
             *structure,
