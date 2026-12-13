@@ -48,12 +48,11 @@ export type StreamCursor<Value> = Readonly<{
   close: () => Promise<void>
 }>
 
-// The brand keeps the environment invariant. The failure is covariant, as
-// in Effect, so a Stream that never fails fits where a failure is allowed.
+// The brand keeps the failure in the type. As in Effect, a Stream that needs
+// fewer services or never fails fits where more services or a failure are
+// allowed.
 export type Stream<Environment, Failure, Value> = Readonly<{
-  readonly [streamBrand]: (
-    environment: Environment
-  ) => readonly [Environment, Failure]
+  readonly [streamBrand]: (environment: Environment) => Failure
   readonly open: (
     environment: Environment,
     context: EffectContext

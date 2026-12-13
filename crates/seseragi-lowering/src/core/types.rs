@@ -53,6 +53,27 @@ pub struct CoreRecordField {
 }
 
 impl CoreType {
+    /// The services, the failure and the success type of an Effect or a Stream.
+    pub(crate) fn effect_or_stream_arguments(&self) -> Option<&[CoreType; 3]> {
+        match self {
+            Self::Named { name, arguments } if name == "Effect" => {
+                arguments.as_slice().try_into().ok()
+            }
+            Self::ExternalNamed {
+                canonical,
+                arguments,
+                ..
+            } if matches!(
+                canonical.as_str(),
+                "std/prelude::Effect" | "std/stream::Stream"
+            ) =>
+            {
+                arguments.as_slice().try_into().ok()
+            }
+            _ => None,
+        }
+    }
+
     /// Whether the type names `name` as a type without arguments, as a
     /// type parameter is written.
     pub(crate) fn mentions_type_parameter(&self, name: &str) -> bool {

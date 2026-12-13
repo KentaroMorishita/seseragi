@@ -2,6 +2,7 @@ use crate::{TypedConstraint, TypedRecordField, TypedType};
 use seseragi_syntax::TypeParameter;
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::widening::widen_arguments;
 use super::{application_result_type_from, TopLevelPureFunction};
 use crate::typed::semantic_types::{
     instantiate_callable_indexed_with_display_types, substitute_remaining_scheme_parameters,
@@ -17,6 +18,8 @@ pub(crate) struct InstantiatedApplication {
     pub(crate) evidence_constraints: Vec<TypedConstraint>,
     pub(crate) constraint_identities: Vec<Option<String>>,
     pub(crate) resolved_type_parameters: BTreeSet<String>,
+    /// Parameters that one more argument can still widen (spec 5.5, 5.6).
+    pub(crate) widening_type_parameters: BTreeSet<String>,
     /// Canonical projection of the existing owner-checked inference bindings.
     pub(crate) instantiated_type_arguments: BTreeMap<String, TypedType>,
 }
@@ -69,6 +72,17 @@ pub(crate) fn instantiated_application_indexed(
             &mut substitutions,
         );
     }
+    let fixed_by_context = substitutions
+        .iter()
+        .filter(|(_, type_ref)| !typed_type_contains_hole(type_ref))
+        .map(|(name, _)| name.clone())
+        .collect();
+    let widening = widen_arguments(
+        &signature.parameters,
+        &signature.type_parameters,
+        arguments,
+        &fixed_by_context,
+    );
     for (index, argument) in arguments {
         if let Some(parameter) = signature.parameters.get(*index) {
             infer_type_parameters(
@@ -79,6 +93,13 @@ pub(crate) fn instantiated_application_indexed(
             );
         }
     }
+    substitutions.extend(widening.exact.clone());
+    substitutions.extend(
+        widening
+            .joined
+            .iter()
+            .map(|(name, joined)| (name.clone(), joined.type_ref.clone())),
+    );
     let semantic_parameters = signature
         .parameters
         .iter()
@@ -117,6 +138,7 @@ pub(crate) fn instantiated_application_indexed(
             key: signature.semantic_result.clone(),
         },
         Some(&substitutions),
+        &widening.joined,
         arguments.len(),
     );
     // The semantic pass can infer through a renamed imported nominal even
@@ -168,6 +190,10 @@ pub(crate) fn instantiated_application_indexed(
             );
         }
     }
+    // What one argument alone gives is too narrow for a widened parameter.
+    evidence_bindings.retain(|name, _| {
+        !widening.joined.contains_key(name) && !widening.exact.contains_key(name)
+    });
     for (template, inferred) in &semantic.parameter_bindings {
         infer_type_parameters(
             template,
@@ -248,6 +274,7 @@ pub(crate) fn instantiated_application_indexed(
         evidence_constraints,
         constraint_identities: signature.constraint_identities.clone(),
         resolved_type_parameters: substitutions.keys().cloned().collect(),
+        widening_type_parameters: widening.open,
     };
     while application.parameters.len() < application_argument_count {
         let Some((parameter, result)) = application.result.function_parts() else {
@@ -380,7 +407,7 @@ fn collect_parameter_positions(
     }
 }
 
-fn is_effect_or_stream(type_ref: &TypedType) -> bool {
+pub(crate) fn is_effect_or_stream(type_ref: &TypedType) -> bool {
     match type_ref {
         TypedType::Named { name, arguments } => name == "Effect" && arguments.len() == 3,
         TypedType::ExternalNamed {
