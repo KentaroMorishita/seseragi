@@ -47,6 +47,8 @@ pub(super) fn widen_arguments(
     arguments: &[(usize, SemanticValueType)],
     // Type parameters that the expected type already fixes.
     fixed: &BTreeSet<String>,
+    // Type parameters that the expected type leaves partly open.
+    undecided: &BTreeSet<String>,
 ) -> Widening {
     let mut uses = Uses {
         type_parameters,
@@ -83,12 +85,23 @@ pub(super) fn widen_arguments(
             .iter()
             .map(|(_, value)| value)
             .collect::<Vec<_>>();
-        let joined = match part {
-            Part::Services => join_services(&values),
-            Part::Failure => join_failures(&values),
-            Part::Constructor | Part::Whole => join_effects(&values),
+        let join = |values: &[&SemanticValueType]| match part {
+            Part::Services => join_services(values),
+            Part::Failure => join_failures(values),
+            Part::Constructor | Part::Whole => join_effects(values),
         };
-        if let Some(joined) = joined.filter(|joined| joined.type_ref != first.type_ref) {
+        let joined = join(&values).or_else(|| {
+            // Any argument fits an open type. The type of the arguments that
+            // do join makes the call reject the others.
+            undecided.contains(name).then(|| {
+                values[1..].iter().fold(first.clone(), |joined, value| {
+                    join(&[&joined, value]).unwrap_or(joined)
+                })
+            })
+        });
+        if let Some(joined) =
+            joined.filter(|joined| undecided.contains(name) || joined.type_ref != first.type_ref)
+        {
             widening.joined.insert(name.clone(), joined);
         }
     }

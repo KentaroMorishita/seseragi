@@ -72,16 +72,16 @@ pub(crate) fn instantiated_application_indexed(
             &mut substitutions,
         );
     }
-    let fixed_by_context = substitutions
-        .iter()
-        .filter(|(_, type_ref)| !typed_type_contains_hole(type_ref))
-        .map(|(name, _)| name.clone())
-        .collect();
+    let (undecided, fixed): (BTreeSet<_>, BTreeSet<_>) = substitutions
+        .keys()
+        .cloned()
+        .partition(|name| typed_type_contains_hole(&substitutions[name]));
     let widening = widen_arguments(
         &signature.parameters,
         &signature.type_parameters,
         arguments,
-        &fixed_by_context,
+        &fixed,
+        &undecided,
     );
     for (index, argument) in arguments {
         if let Some(parameter) = signature.parameters.get(*index) {

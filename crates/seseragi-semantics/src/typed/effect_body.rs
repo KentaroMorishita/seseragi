@@ -107,6 +107,9 @@ pub(crate) fn analyze_effect_body_in_context(
     while let SurfaceExpr::Grouped { value, .. } = own_body {
         own_body = value;
     }
+    // As in the body of a `fn`, the type parameters of the declaration are
+    // types of their own, not types that are still to be decided.
+    let context = &context.with_lexical_scope(body.span());
     let mut issues = EffectBodyIssues::of_block(Some(own_body.span()));
     let analysis = if matches!(own_body, SurfaceExpr::Do { .. }) {
         // The block types each of its actions at the contract.
@@ -398,7 +401,7 @@ fn type_effect_expression_analysis(
                 issues.calls.push(*issue);
             }
         } else if issues.own_block != Some(*span) {
-            if let Some(issue) = nested_block_issue(&analysis.value, result.is_some()) {
+            if let Some(issue) = nested_block_issue(&analysis.value, result.is_some(), context) {
                 issues.monad_dos.push(issue);
             }
         }
@@ -918,8 +921,13 @@ fn has_open_binding(
     })
 }
 
-/// The first action of a do block inside an Effect body that is no Effect.
-fn nested_block_issue(block: &TypedExpr, has_result: bool) -> Option<MonadDoIssue> {
+/// The first action of a do block inside an Effect body that is no Effect, or
+/// that fails with another type than the actions before it (spec 5.6).
+fn nested_block_issue(
+    block: &TypedExpr,
+    has_result: bool,
+    context: &PureExpressionContext<'_>,
+) -> Option<MonadDoIssue> {
     let TypedExpr::DoBlock {
         statements,
         result,
@@ -931,16 +939,20 @@ fn nested_block_issue(block: &TypedExpr, has_result: bool) -> Option<MonadDoIssu
     if !has_result {
         return Some(MonadDoIssue::MissingFinalExpression { do_block: *origin });
     }
-    let action = statements
-        .iter()
-        .filter_map(|statement| match statement {
-            TypedDoStatement::Effect { value } | TypedDoStatement::Bind { value, .. } => {
-                Some(value)
-            }
-            TypedDoStatement::PureLet { .. } => None,
-        })
-        .chain([result.as_ref()])
-        .find(|action| !is_effect_expression(action))?;
+    let actions = || {
+        statements
+            .iter()
+            .filter_map(|statement| match statement {
+                TypedDoStatement::Effect { value } | TypedDoStatement::Bind { value, .. } => {
+                    Some(value)
+                }
+                TypedDoStatement::PureLet { .. } => None,
+            })
+            .chain([result.as_ref()])
+    };
+    let Some(action) = actions().find(|action| !is_effect_expression(action)) else {
+        return mixed_failure_issue(actions(), context);
+    };
     let actual = inferred_type_from_expr(action);
     // An action without a type has its own error.
     if actual == crate::TypedType::Hole {
@@ -951,6 +963,35 @@ fn nested_block_issue(block: &TypedExpr, has_result: bool) -> Option<MonadDoIssu
         expected: with_open_success(&application_argument_type_from_expr(block))?,
         actual,
     })
+}
+
+fn mixed_failure_issue<'a>(
+    actions: impl Iterator<Item = &'a TypedExpr>,
+    context: &PureExpressionContext<'_>,
+) -> Option<MonadDoIssue> {
+    let mut first = None;
+    for action in actions {
+        let actual = application_argument_type_from_expr(action);
+        let Some(failure) = effect_from_value_type(&actual).map(|effect| effect.failure) else {
+            continue;
+        };
+        if is_prelude_never(&failure) || typed_type_contains_hole(&failure) {
+            continue;
+        }
+        let failure = context.semantic_value_from_typed_type(&failure);
+        let Some((expected, expected_failure)) = &first else {
+            first = Some((actual, failure));
+            continue;
+        };
+        if !semantic_values_are_compatible(expected_failure, &failure) {
+            return Some(MonadDoIssue::ConstructorMismatch {
+                expression: expression_origin(action),
+                expected: with_open_success(expected)?,
+                actual,
+            });
+        }
+    }
+    None
 }
 
 /// The expected type of an action whose value the block drops.
@@ -1051,6 +1092,24 @@ fn imported_effect_constructor(
         "std/effect::fail" => Some(EffectConstructor::Fail),
         _ => None,
     }
+}
+
+/// Whether `expression` is `fail error`, whose success type only its context
+/// decides.
+pub(super) fn is_effect_failure(
+    expression: &SurfaceExpr,
+    resolution: &TypedResolution<'_>,
+) -> bool {
+    let mut expression = expression;
+    while let SurfaceExpr::Grouped { value, .. } = expression {
+        expression = value;
+    }
+    let (callee, arguments) = flatten_application(expression);
+    arguments.len() == 1
+        && resolution
+            .target(callee.span(), SymbolNamespace::Value)
+            .and_then(|target| resolution.symbol(target)?.canonical.as_deref())
+            .is_some_and(|canonical| matches!(canonical, "std/effect::fail" | "std/prelude::fail"))
 }
 
 // The Effect that `succeed` (or `pure`) or `fail` builds when the expected

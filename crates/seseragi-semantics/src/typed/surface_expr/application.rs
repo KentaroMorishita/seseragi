@@ -1228,7 +1228,8 @@ pub(crate) fn type_known_application_with_explicit(
         .collect::<Vec<_>>();
     // An argument that is a call whose own type arguments stay open, as
     // `effects.fail "x"` in `map (\_: Unit -> 0) (effects.fail "x")`, is typed
-    // once more after the others, which may fix them.
+    // once more after the others, which may fix them. An Effect body gives that
+    // call the success type `Never` at first, which would reject the others.
     let mut argument_order = std::collections::VecDeque::from(argument_order);
     let mut retried = std::collections::BTreeSet::new();
     while let Some(index) = argument_order.pop_front() {
@@ -1353,7 +1354,8 @@ pub(crate) fn type_known_application_with_explicit(
         let argument_context = context.with_expected(expected);
         let analysis = type_argument(argument, &argument_context);
         if !argument_order.is_empty()
-            && has_open_type_arguments(&analysis, argument)
+            && (has_open_type_arguments(&analysis, argument)
+                || crate::typed::effect_body::is_effect_failure(argument, context.resolution))
             && retried.insert(index)
         {
             argument_order.push_back(index);
