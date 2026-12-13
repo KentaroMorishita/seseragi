@@ -5,7 +5,7 @@ use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem};
 
 use super::{type_name, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::RecordIssue;
-use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
+use crate::typed::semantic_types::{is_standard_never_value, SemanticTypeKey, SemanticValueType};
 use crate::typed::type_ref::inferred_type_from_expr;
 
 pub(super) fn type_record(
@@ -58,9 +58,24 @@ pub(super) fn type_record(
                         name: name.clone(),
                     });
                 }
+                let field_expected = expected_field(name);
                 let analysis =
-                    type_surface_expression(value, &context.with_expected(expected_field(name)));
-                let type_ref = inferred_type_from_expr(&analysis.value);
+                    type_surface_expression(value, &context.with_expected(field_expected.clone()));
+                let raw_value = SemanticValueType {
+                    type_ref: inferred_type_from_expr(&analysis.value),
+                    key: analysis.semantic_type.clone(),
+                };
+                let field_value = match field_expected {
+                    Some(expected)
+                        if is_standard_never_value(&raw_value)
+                            && !crate::typed::type_ref::typed_type_contains_hole(
+                                &expected.type_ref,
+                            ) =>
+                    {
+                        expected
+                    }
+                    _ => raw_value,
+                };
                 typed_items.push(TypedRecordValueItem::Field {
                     name: name.clone(),
                     value: analysis.value.clone(),
@@ -71,16 +86,10 @@ pub(super) fn type_record(
                     TypedRecordField {
                         name: name.clone(),
                         optional: false,
-                        type_ref,
+                        type_ref: field_value.type_ref.clone(),
                     },
                 );
-                field_values.insert(
-                    name.clone(),
-                    SemanticValueType {
-                        type_ref: inferred_type_from_expr(&analysis.value),
-                        key: analysis.semantic_type.clone(),
-                    },
-                );
+                field_values.insert(name.clone(), field_value);
                 children.push(analysis);
             }
             SurfaceRecordItem::Spread { value, span } => {

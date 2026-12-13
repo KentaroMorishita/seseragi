@@ -767,7 +767,7 @@ fn select_resolved_evidence_inner(
                         recovered = resolution.semantic_value_from_typed_type(argument);
                         &recovered
                     };
-                    super::semantic_types::semantic_values_are_compatible(
+                    super::semantic_types::semantic_values_are_compatible_without_never(
                         argument,
                         &resolution.semantic_value_from_typed_type(required),
                     )
@@ -1304,7 +1304,7 @@ pub(crate) fn select_collection_evidence(
             .filter(|available| {
                 available.trait_identity == trait_identity
                     && matches!(available.constraint.arguments.as_slice(), [available, _]
-                    if super::semantic_types::semantic_values_are_compatible(
+                    if super::semantic_types::semantic_values_are_compatible_without_never(
                         &resolution.semantic_value_from_typed_type(available),
                         &resolution.semantic_value_from_typed_type(&collection),
                     ))
@@ -1389,10 +1389,10 @@ pub(crate) fn select_binary_operator_evidence(
             .filter(|available| {
                 available.trait_identity == trait_identity
                     && matches!(available.constraint.arguments.as_slice(), [available_left, available_right, _]
-                        if super::semantic_types::semantic_values_are_compatible(
+                        if super::semantic_types::semantic_values_are_compatible_without_never(
                             &resolution.semantic_value_from_typed_type(available_left),
                             &resolution.semantic_value_from_typed_type(&left),
-                        ) && super::semantic_types::semantic_values_are_compatible(
+                        ) && super::semantic_types::semantic_values_are_compatible_without_never(
                             &resolution.semantic_value_from_typed_type(available_right),
                             &resolution.semantic_value_from_typed_type(&right),
                         ))
@@ -1599,7 +1599,7 @@ fn partial_binary_head_matches(
 ) -> bool {
     candidate.iter().zip(expected).all(|(candidate, expected)| {
         expected.is_none_or(|expected| {
-            super::semantic_types::semantic_values_are_compatible(
+            super::semantic_types::semantic_values_are_compatible_without_never(
                 &resolution.semantic_value_from_typed_type(expected),
                 &resolution.semantic_value_from_typed_type(candidate),
             )
@@ -1747,7 +1747,7 @@ pub(crate) fn select_same_type_operator_reference_evidence(
                 available.trait_identity == trait_identity
                     && matches!(available.constraint.arguments.as_slice(), [value]
                     if expected.iter().all(|expected| expected.is_none_or(|expected| {
-                        super::semantic_types::semantic_values_are_compatible(
+                        super::semantic_types::semantic_values_are_compatible_without_never(
                             &resolution.semantic_value_from_typed_type(value),
                             &resolution.semantic_value_from_typed_type(expected),
                         )
@@ -1778,7 +1778,7 @@ pub(crate) fn select_same_type_operator_reference_evidence(
         .ok_or_else(missing)?;
     if !expected.iter().all(|expected| {
         expected.is_none_or(|expected| {
-            super::semantic_types::semantic_values_are_compatible(
+            super::semantic_types::semantic_values_are_compatible_without_never(
                 &resolution.semantic_value_from_typed_type(&value),
                 &resolution.semantic_value_from_typed_type(expected),
             )

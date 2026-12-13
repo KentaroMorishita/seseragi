@@ -10,6 +10,14 @@
   - When a call misses an instance of a declared trait too, as `Show<A>` next to `Nope<A>`, that `SES-T0201` is still reported.
   - The `SES-N0001` for an undefined trait now labels the name `trait name`, instead of the declaration around it.
 
+## [0.62.194] - 2026-12-13
+
+### Fixed
+
+- Standard `Never` bottom-type coercion (spec 2.2, 2.8, 3.3) now works in function returns, `let` annotations, call arguments, `if` branches, `match` arms, array/list literals, struct/record/tuple literals, and `??` fallbacks on both TS and native (#1751).
+  - Unwrapping `Either<Never, Int>` with `Left x -> x` and combining a `Never` branch with another type in `if` or `match` now type-check cleanly.
+  - Local `type Never` declarations, reverse coercion (`Int` to `Never`), invariant type arguments (`Array<Never>` to `Array<Int>`), and function parameter positions (`Never -> Int` to `Int -> Int`) remain rejected.
+
 ## [0.62.192] - 2026-12-13
 
 ### Fixed

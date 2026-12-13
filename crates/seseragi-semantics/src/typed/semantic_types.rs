@@ -197,14 +197,36 @@ pub(crate) fn nominal_type_ref(
     }
 }
 
+pub(crate) fn is_standard_never_value(value: &SemanticValueType) -> bool {
+    intrinsic_primitive_identity(value) == Some("std/prelude::Never")
+}
+
 pub(crate) fn semantic_values_are_compatible(
     expected: &SemanticValueType,
     actual: &SemanticValueType,
+) -> bool {
+    semantic_values_are_compatible_with_never(expected, actual, true)
+}
+
+pub(crate) fn semantic_values_are_compatible_without_never(
+    expected: &SemanticValueType,
+    actual: &SemanticValueType,
+) -> bool {
+    semantic_values_are_compatible_with_never(expected, actual, false)
+}
+
+fn semantic_values_are_compatible_with_never(
+    expected: &SemanticValueType,
+    actual: &SemanticValueType,
+    allow_never: bool,
 ) -> bool {
     if matches!(expected.type_ref, TypedType::TypeFunction { .. })
         || matches!(actual.type_ref, TypedType::TypeFunction { .. })
     {
         return semantic_values_have_same_identity(expected, actual);
+    }
+    if allow_never && is_standard_never_value(actual) {
+        return true;
     }
     if !matches!(
         (&expected.key, &actual.key),
@@ -263,7 +285,10 @@ pub(crate) fn semantic_values_are_compatible(
                 parameter: ap,
                 result: ar,
             },
-        ) => semantic_values_are_compatible(ep, ap) && semantic_values_are_compatible(er, ar),
+        ) => {
+            semantic_values_are_compatible_with_never(ep, ap, false)
+                && semantic_values_are_compatible_with_never(er, ar, allow_never)
+        }
         (
             SemanticTypeKey::Adt {
                 owner: expected_owner,
@@ -391,7 +416,7 @@ pub(crate) fn semantic_values_are_compatible(
                     .zip(expected_types.iter().zip(actual_types))
                     .all(
                         |((expected_key, actual_key), (expected_type, actual_type))| {
-                            semantic_values_are_compatible(
+                            semantic_values_are_compatible_with_never(
                                 &SemanticValueType {
                                     type_ref: expected_type.clone(),
                                     key: expected_key.clone(),
@@ -400,6 +425,7 @@ pub(crate) fn semantic_values_are_compatible(
                                     type_ref: actual_type.clone(),
                                     key: actual_key.clone(),
                                 },
+                                allow_never,
                             )
                         },
                     )
@@ -734,10 +760,9 @@ fn semantic_effect_arguments_are_compatible(
     ) = (expected, actual)
     else {
         return expected.len() == actual.len()
-            && expected
-                .iter()
-                .zip(actual)
-                .all(|(expected, actual)| semantic_values_are_compatible(expected, actual));
+            && expected.iter().zip(actual).all(|(expected, actual)| {
+                semantic_values_are_compatible_without_never(expected, actual)
+            });
     };
     // Effects that need fewer services can run in a host that supplies the
     // wider expected environment. Only Never can widen the failure type;
@@ -753,7 +778,7 @@ fn semantic_effect_arguments_are_compatible(
 /// `supplied` provides each of them. `supplied` may be a restricted merge such
 /// as `R & { clock: Clock }`, whose operands together supply the services.
 fn environment_widens(needed: &SemanticValueType, supplied: &SemanticValueType) -> bool {
-    if semantic_values_are_compatible(needed, supplied) {
+    if semantic_values_are_compatible_without_never(needed, supplied) {
         return true;
     }
     if matches!(&needed.type_ref, TypedType::Record { fields, .. } if fields.is_empty()) {

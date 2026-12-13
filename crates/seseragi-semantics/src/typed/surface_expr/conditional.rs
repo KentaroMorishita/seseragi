@@ -6,7 +6,7 @@ use super::{
 };
 use crate::typed::pure_issues::ConditionalIssue;
 use crate::typed::semantic_types::{
-    semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
+    is_standard_never_value, semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
 use crate::typed::type_ref::{
     application_argument_type_from_expr, inferred_type_from_expr, typed_type_contains_hole,
@@ -83,7 +83,13 @@ pub(crate) fn type_if_with(
         key: else_branch.semantic_type.clone(),
     };
     let same_identity = semantic_values_have_same_identity(&then_value, &else_value);
+    let then_is_never = is_standard_never_value(&then_value);
+    let else_is_never = is_standard_never_value(&else_value);
     let joined_type = if same_identity {
+        Some(then_type.clone())
+    } else if then_is_never {
+        Some(else_type.clone())
+    } else if else_is_never {
         Some(then_type.clone())
     } else {
         crate::typed::effect::join_branch_types(&then_value, &else_value)
@@ -122,8 +128,12 @@ pub(crate) fn type_if_with(
     } else {
         TypedType::Hole
     };
-    let semantic_type = if conditional_issue.is_none()
-        && (same_identity || then_branch.semantic_type == else_branch.semantic_type)
+    let semantic_type = if conditional_issue.is_none() && then_is_never {
+        else_branch.semantic_type.clone()
+    } else if conditional_issue.is_none()
+        && (else_is_never
+            || same_identity
+            || then_branch.semantic_type == else_branch.semantic_type)
     {
         then_branch.semantic_type.clone()
     } else {
