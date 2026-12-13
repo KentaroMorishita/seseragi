@@ -74,7 +74,6 @@ fn error_module(error: &ProjectCompileError) -> Option<&str> {
         | ProjectCompileError::UnexpectedInput { module }
         | ProjectCompileError::MissingInput { module }
         | ProjectCompileError::GraphImportMismatch { module, .. }
-        | ProjectCompileError::Link { module, .. }
         | ProjectCompileError::LinkTarget { module, .. }
         | ProjectCompileError::OutputPlan { module, .. }
         | ProjectCompileError::Compile { module, .. } => Some(module),

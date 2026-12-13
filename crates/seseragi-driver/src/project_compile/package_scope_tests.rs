@@ -1,5 +1,4 @@
 use super::*;
-use seseragi_project::LinkError;
 
 #[test]
 fn external_package_edges_do_not_expose_private_headers() {
@@ -35,9 +34,18 @@ fn external_package_edges_do_not_expose_private_headers() {
     )
     .unwrap_err();
 
-    assert!(matches!(
-        error,
-        ProjectCompileError::Link { errors, .. }
-            if matches!(errors.as_slice(), [LinkError::MissingExport { name, .. }] if name == "hidden")
-    ));
+    let ProjectCompileError::Diagnostics { modules } = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(modules.len(), 1);
+    assert_eq!(modules[0].module, "fixture/app@1.0.0::main");
+    let [diagnostic] = modules[0].diagnostics.diagnostics.as_slice() else {
+        panic!("{modules:?}");
+    };
+    // The other package keeps its private name to itself.
+    assert_eq!(diagnostic.code, "SES-N0104");
+    assert_eq!(
+        diagnostic.related[0].message,
+        "`math` has no export `hidden`"
+    );
 }

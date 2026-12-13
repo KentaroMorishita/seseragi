@@ -35,6 +35,8 @@ mod runtime_source;
 mod source_import;
 pub use runtime_source::{runtime_source_path, standalone_runtime_source_path};
 mod specifier;
+mod spelling;
+pub use spelling::closest_name;
 mod standard;
 mod target;
 mod virtual_package;
@@ -105,12 +107,12 @@ pub use specifier::{
     SpecifierError,
 };
 pub use standard::{
-    is_available_standard_module, is_standard_module, is_standard_void_html_tag,
-    standard_html_custom_props, standard_html_tag, standard_html_tag_props,
-    standard_module_interfaces, standard_module_registry_surface, standard_module_status,
-    standard_module_target, standard_svg_tag_props, StandardHtmlTag, StandardHtmlTagKind,
-    StandardModuleRegistrySurface, StandardModuleStatus, StandardModuleSurface,
-    StandardPreludeBoundary, STANDARD_HTML_TAGS,
+    closest_standard_module, is_available_standard_module, is_standard_module,
+    is_standard_void_html_tag, standard_html_custom_props, standard_html_tag,
+    standard_html_tag_props, standard_module_exporting, standard_module_interfaces,
+    standard_module_registry_surface, standard_module_status, standard_module_target,
+    standard_svg_tag_props, StandardHtmlTag, StandardHtmlTagKind, StandardModuleRegistrySurface,
+    StandardModuleStatus, StandardModuleSurface, StandardPreludeBoundary, STANDARD_HTML_TAGS,
 };
 pub use target::{
     select_project_target, ProjectCommand, ProjectTarget, TargetSelection, TargetSelectionError,
