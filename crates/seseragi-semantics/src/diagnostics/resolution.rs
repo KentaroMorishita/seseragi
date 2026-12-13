@@ -97,7 +97,8 @@ fn skip_trivia(mut text: &str) -> &str {
 }
 
 /// A name that an imported namespace exports says how to reach it. Another
-/// unresolved type name points at itself, not at the declaration around it.
+/// unresolved type or trait name points at itself, not at the declaration
+/// around it.
 fn issue_context(resolved: &ResolvedModule, issue: &ResolveIssue) -> Vec<RelatedDiagnostic> {
     let at_issue = |message: &str| {
         vec![RelatedDiagnostic {
@@ -109,8 +110,11 @@ fn issue_context(resolved: &ResolvedModule, issue: &ResolveIssue) -> Vec<Related
     if let Some(hint) = &issue.hint {
         return at_issue(hint);
     }
-    if unresolved_type_reference(resolved, issue.primary).is_some() {
+    if unresolved_reference(resolved, issue.primary, SymbolNamespace::Type).is_some() {
         return at_issue("type name");
+    }
+    if unresolved_reference(resolved, issue.primary, SymbolNamespace::Trait).is_some() {
+        return at_issue("trait name");
     }
     if let Some(name) = unresolved_value_reference(resolved, issue) {
         return at_issue(&format!("`{name}` is not defined or imported here"));
@@ -126,13 +130,17 @@ fn issue_context(resolved: &ResolvedModule, issue: &ResolveIssue) -> Vec<Related
         .unwrap_or_default()
 }
 
-fn unresolved_type_reference(resolved: &ResolvedModule, primary: ByteSpan) -> Option<&str> {
+fn unresolved_reference(
+    resolved: &ResolvedModule,
+    primary: ByteSpan,
+    namespace: SymbolNamespace,
+) -> Option<&str> {
     resolved
         .references
         .iter()
         .find(|reference| {
             reference.origin == primary
-                && reference.namespace == SymbolNamespace::Type
+                && reference.namespace == namespace
                 && reference.target.is_none()
         })
         .map(|reference| reference.spelling.as_str())
@@ -156,11 +164,21 @@ fn unresolved_value_reference<'a>(
 
 /// The spellings of the type names that did not resolve.
 pub(super) fn unresolved_type_names(resolved: &ResolvedModule) -> Vec<&str> {
+    unresolved_names(resolved, SymbolNamespace::Type)
+}
+
+/// The spellings of the trait names that did not resolve, as in a `where`
+/// clause or an instance head.
+pub(super) fn unresolved_trait_names(resolved: &ResolvedModule) -> Vec<&str> {
+    unresolved_names(resolved, SymbolNamespace::Trait)
+}
+
+fn unresolved_names(resolved: &ResolvedModule, namespace: SymbolNamespace) -> Vec<&str> {
     resolved
         .issues
         .iter()
         .filter(|issue| matches!(issue.code.as_str(), "SES-N0001" | "SES-N0104"))
-        .filter_map(|issue| unresolved_type_reference(resolved, issue.primary))
+        .filter_map(|issue| unresolved_reference(resolved, issue.primary, namespace))
         .collect()
 }
 
@@ -311,10 +329,7 @@ mod tests {
             artifact.diagnostics[0].primary,
             seseragi_syntax::ByteRange { start: 29, end: 36 }
         );
-        assert_eq!(
-            artifact.diagnostics[0].related[0].message,
-            "instance declaration"
-        );
+        assert_eq!(artifact.diagnostics[0].related[0].message, "trait name");
     }
 
     #[test]
