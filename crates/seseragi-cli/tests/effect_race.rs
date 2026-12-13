@@ -283,6 +283,45 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
 "#,
             "1,1,1\n",
         ),
+        (
+            "fail-combinators-in-race",
+            r#"import * as effects from "std/effect"
+
+effect fn ok -> Int fails String = succeed 1
+
+effect fn boom -> Int fails String = fail "e"
+
+effect fn handled -> Int fails String =
+  effects.attempt (boom ()) |> map (\_ -> 2)
+
+effect fn recovered -> Int fails String =
+  effects.recover (\_ -> succeed 2) (boom ())
+
+effect fn mappedErr -> Int fails String =
+  effects.mapError (\e -> e + "!") (boom ())
+
+effect fn chained -> Int fails String = do {
+  _ <- succeed ()
+  succeed 3
+}
+
+fn render value: Either<String, Int> -> String =
+  match value {
+    Right x -> "R:" + show x
+    Left e -> "L:" + e
+  }
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  r1 <- effects.attempt (effects.race (ok ()) (handled ()))
+  r2 <- effects.attempt (effects.race (ok ()) (recovered ()))
+  r3 <- effects.attempt (effects.race (ok ()) (mappedErr ()))
+  r4 <- effects.attempt (effects.race (handled ()) (chained ()))
+  r5 <- effects.attempt (effects.race (mappedErr ()) (chained ()))
+  println (render r1 + "," + render r2 + "," + render r3 + "," + render r4 + "," + render r5)
+}
+"#,
+            "R:1,R:1,R:1,R:2,L:e!\n",
+        ),
     ];
 
     let scratch = tempfile::tempdir().unwrap();

@@ -219,4 +219,40 @@ test("located map, mapError, attempt and recover do not add extra race turns", a
       {}
     )
   ).toEqual({ kind: "success", value: Right(1) })
+
+  const handledFail = atSource(
+    source,
+    () =>
+      effectFunctor.map(() => 2)(
+        atSource(
+          source,
+          () => attempt(atSource(source, () => fail("e"), true)),
+          true
+        )
+      ),
+    true
+  )
+  expect(await run(race(locatedOne, handledFail), {})).toEqual({
+    kind: "success",
+    value: 1,
+  })
+
+  const execution = createEffectExecution()
+  let bindCalled = false
+  const cancelledInMap = flatMap(
+    effectFunctor.map((value: number) => {
+      void execution.cancel()
+      return value + 1
+    })(succeed(1)),
+    (value) => {
+      bindCalled = true
+      return succeed(value)
+    }
+  )
+  await expect(
+    run(cancelledInMap, {}, execution.context)
+  ).rejects.toBeInstanceOf(EffectCancellation)
+  expect(bindCalled).toBe(false)
+  await execution.cancel()
+  await execution.close()
 })

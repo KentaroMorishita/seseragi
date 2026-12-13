@@ -650,11 +650,14 @@ async function interpretBinds(
       let ok = true
       let value: unknown
       let failure: unknown
+      let started: unknown
       try {
-        value = await awaitWithCancellation(
-          current(environment, context),
-          context
-        )
+        started = current(environment, context)
+      } catch (error) {
+        started = Promise.reject(error)
+      }
+      try {
+        value = await awaitWithCancellation(started, context)
       } catch (error) {
         ok = false
         failure = error
@@ -664,6 +667,7 @@ async function interpretBinds(
           const frame = continuations.pop()
           if (frame === undefined) return value
           if (frame.kind === "bind") {
+            throwIfCancelled(context)
             source = frame.source
             current = frame.next(value)
             continue outer
