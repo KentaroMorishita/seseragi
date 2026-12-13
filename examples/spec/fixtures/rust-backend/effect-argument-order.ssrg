@@ -1,0 +1,137 @@
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+effect fn loud -> Int with Console fails ConsoleError =
+  println "loud" |> map (\_ -> 3)
+
+effect fn typed -> Int fails String = effects.fail "typed"
+
+effect fn seven -> Int fails String = succeed 7
+
+effect fn quiet -> Unit with Console = succeed ()
+
+fn greeting u: Unit -> Effect<{ greeting: Int }, Never, Int> =
+  effects.service (\environment -> environment.greeting)
+
+fn depth u: Unit -> Effect<{ depth: Int }, Never, Int> =
+  effects.service (\environment -> environment.depth)
+
+fn same<R, E> x: Effect<R, E, Int> -> y: Effect<R, E, Int> -> Effect<R, E, Int> =
+  flatMap (\_ -> y) x
+
+fn pick<A> x: A -> y: A -> A = y
+
+fn andThen<F<_>, A, B> x: F<A> -> y: F<B> -> F<B>
+where Monad<F> =
+  x >>= (\_ -> y)
+
+fn second<R, E> pair: (Effect<R, E, Int>, Effect<R, E, Int>) -> Effect<R, E, Int> =
+  match pair {
+    (_, y) -> y
+  }
+
+fn handle<R, E, A> x: Effect<R, E, A> -> f: (E -> A) -> Effect<R, Never, A> =
+  effects.recover (\error -> succeed (f error)) x
+
+fn services environment: { console: Console } -> {
+  console: Console,
+  greeting: Int,
+  depth: Int
+} = { console: environment.console, greeting: 10, depth: 20 }
+
+// The first Effect needs no service and never fails; the second does.
+effect fn standardCalls -> Array<Int> with Console fails ConsoleError = do {
+  let recovered = effects.recover (\_ -> succeed 1) (loud ())
+  let recoveredByPipe = loud () |> effects.recover (\_ -> succeed 0)
+  let recoveredLoudly = effects.recover (\_ -> loud ()) (typed ())
+  let ensured = effects.ensuring (succeed ()) (loud ())
+  let ensuredQuietly = effects.ensuring (quiet ()) (succeed 1)
+  let cancellable = effects.onCancel (succeed ()) (loud ())
+  let applied = apply (succeed (\x: Int -> x + 1)) (loud ())
+  let mapped = flatMap (\x -> succeed x) (loud ())
+  a <- recovered
+  b <- recoveredByPipe
+  c <- recoveredLoudly
+  d <- ensured
+  e <- ensuredQuietly
+  f <- cancellable
+  g <- applied
+  h <- mapped
+  succeed [a, b, c, d, e, f, g, h]
+}
+
+effect fn ownCalls -> Array<Int> with Console fails ConsoleError = do {
+  let narrowFirst = same (succeed 2) (loud ())
+  let wideFirst = same (loud ()) (succeed 2)
+  let whole = pick (succeed 2) (loud ())
+  let constructor = andThen (succeed 2) (loud ())
+  let inTuple = second (succeed 2, loud ())
+  let failure = handle (succeed 4) (\message: String -> 0)
+  a <- narrowFirst
+  b <- wideFirst
+  c <- whole
+  d <- constructor
+  e <- inTuple
+  f <- failure
+  succeed [a, b, c, d, e, f]
+}
+
+// Each argument needs a service that the others do not.
+fn joinedServices u: Unit -> Effect<{
+  console: Console,
+  greeting: Int,
+  depth: Int
+}, ConsoleError, Array<Int>> =
+  do {
+    let direct = same (greeting ()) (depth ())
+    let nested = same (loud ()) (same (greeting ()) (same (succeed 0) (depth ())))
+    let callback = flatMap (\x -> depth () |> map (\y -> x + y)) (greeting ())
+    let reader = flatMap (\x -> effects.service (\e -> e.greeting + x)) (greeting ())
+    a <- direct
+    b <- nested
+    c <- callback
+    d <- reader
+    succeed [a, b, c, d]
+  }
+
+// Both sides of the second race give the same value.
+effect fn races -> (Either<String, Int>, Either<String, Int>) = do {
+  let mayFailFirst = effects.race (typed ()) (succeed 2)
+  let mayFailSecond = effects.race (succeed 7) (seven ())
+  a <- effects.attempt mayFailFirst
+  b <- effects.attempt mayFailSecond
+  succeed (a, b)
+}
+
+fn raceServices u: Unit -> Effect<{ greeting: Int, depth: Int }, Never, Int> =
+  effects.race (greeting ()) (depth ())
+
+effect fn streamCalls -> (Either<String, Array<Int>>, Array<Int>)
+with Console fails ConsoleError = do {
+  let failing = streams.concat (streams.fromArray [1]) (streams.fromEffect (typed ()))
+  let printing = streams.concat (streams.fromArray [1]) (streams.fromEffect (loud ()))
+  a <- effects.attempt (streams.runCollect failing)
+  b <- streams.runCollect printing
+  succeed (a, b)
+}
+
+fn streamServices u: Unit -> Effect<{ greeting: Int, depth: Int }, Never, Array<Int>> =
+  streams.concat (streams.fromEffect (greeting ())) (streams.fromEffect (depth ()))
+    |> streams.runCollect
+
+pub effect fn main = do {
+  standard <- standardCalls ()
+  println (show standard)
+  own <- ownCalls ()
+  println (show own)
+  joined <- effects.provideSome services (joinedServices ())
+  println (show joined)
+  raced <- races ()
+  println (show raced)
+  racedServices <- effects.provideSome services (raceServices ())
+  println (show racedServices)
+  streamed <- streamCalls ()
+  println (show streamed)
+  streamedServices <- effects.provideSome services (streamServices ())
+  println (show streamedServices)
+}
