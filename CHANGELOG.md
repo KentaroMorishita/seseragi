@@ -10,6 +10,16 @@
   - When a call misses an instance of a declared trait too, as `Show<A>` next to `Nope<A>`, that `SES-T0201` is still reported.
   - The `SES-N0001` for an undefined trait now labels the name `trait name`, instead of the declaration around it.
 
+## [0.62.192] - 2026-12-13
+
+### Fixed
+
+- A generic call whose type arguments nothing fixes, as in `let p = pair 1` or `let k = map f`, is now the only error for that value, on TS and native (#1747).
+  - `b <- k (succeed 5)` used to report only `This position requires an Effect value` at the use. It now reports `Generic callable value type could not be inferred` at the `let`, which is what to fix.
+  - `show (p "a")` no longer adds `SES-T0201` (`no Show<A> instance matches the inferred call arguments`), whether the `let` is in the same block or at the top level. The same holds after a call such as `let m = none ()`, whose `SES-T0101` is `Generic call type arguments could not be inferred`.
+  - A `<-` on a value that is not an Effect no longer hides the call errors of the other lines in the same `effect fn`. A line that uses the name it binds still adds nothing.
+  - Errors that do not come from such a value are still reported. To fix the value, annotate it, as in `let p: String -> (Int, String) = pair 1`.
+
 ## [0.62.191] - 2026-12-13
 
 ### Fixed
