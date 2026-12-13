@@ -782,8 +782,7 @@ fn a_call_does_not_repeat_an_undefined_constraint_trait() {
             "import * as arrays from \"std/array\"\n\
              fn f<A> x: A -> String where arrays.Nope<A> = \"x\"\nlet a = f 1",
             "pub effect fn main = println a\n",
-            // The span of a qualified constraint name ends at its first part.
-            ("SES-N0104", "arrays"),
+            ("SES-N0104", "arrays.Nope"),
         ),
     ] {
         assert_errors(declarations, main, &[cause]);
@@ -816,6 +815,54 @@ fn a_missing_instance_of_a_declared_trait_stays() {
             ),
             "pub effect fn main = println a\n",
             expected,
+        );
+    }
+}
+
+/// An undefined trait named through a namespace is reported at the whole
+/// name, without its type arguments, wherever `where` can be written.
+#[test]
+fn an_undefined_qualified_constraint_is_reported_at_its_whole_name() {
+    for (declarations, name) in [
+        (
+            "fn f<A> x: A -> String where arrays.Nope<A> = \"x\"",
+            "arrays.Nope",
+        ),
+        (
+            "fn f<A> x: A -> String where arrays . Nope<A> = \"x\"",
+            "arrays . Nope",
+        ),
+        (
+            "fn f<A> x: A -> String where Show<A>, arrays.Nope<A> = \"x\"",
+            "arrays.Nope",
+        ),
+        (
+            "effect fn f<A> x: A -> String where arrays.Nope<A> = pure \"x\"",
+            "arrays.Nope",
+        ),
+        (
+            "trait T<A> where arrays.Nope<A> {\n  fn m x: A -> String\n}",
+            "arrays.Nope",
+        ),
+        (
+            "trait T<A> {\n  fn m<B> x: A -> y: B -> String where arrays.Nope<B>\n}",
+            "arrays.Nope",
+        ),
+        (
+            "struct Box<A> { v: A }\n\
+             instance<A> Show<Box<A>> where arrays.Nope<A> {\n  fn show x: Box<A> -> String = \"x\"\n}",
+            "arrays.Nope",
+        ),
+        (
+            "struct Box<A> { v: A }\n\
+             impl<A> Box<A> where arrays.Nope<A> {\n  fn get self: Box<A> -> A = self.v\n}",
+            "arrays.Nope",
+        ),
+    ] {
+        assert_errors(
+            &format!("import * as arrays from \"std/array\"\n{declarations}"),
+            MAIN,
+            &[("SES-N0104", name)],
         );
     }
 }
