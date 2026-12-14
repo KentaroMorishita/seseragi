@@ -442,33 +442,28 @@ fn derived_member_type(resolution: &TypedResolution<'_>, type_ref: &TypeRef) -> 
                 .iter()
                 .map(|argument| derived_member_type(resolution, argument))
                 .collect();
-            let imported_canonical =
+            let target = resolution.target(*span, SymbolNamespace::Type);
+            let imported_canonical = target.and_then(|target| {
                 resolution
-                    .target(*span, SymbolNamespace::Type)
-                    .and_then(|target| {
-                        resolution
-                            .resolved()
-                            .imports
-                            .iter()
-                            .find(|import| import.symbol == target)
-                            .filter(|import| {
-                                matches!(
-                                    import.export.declaration_kind.as_deref(),
-                                    Some(
-                                        "type"
-                                            | "opaque-type"
-                                            | "newtype"
-                                            | "struct"
-                                            | "opaque-struct"
-                                    )
-                                )
-                            })
-                            .map(|import| import.export.symbol.clone())
-                    });
+                    .resolved()
+                    .imports
+                    .iter()
+                    .find(|import| import.symbol == target)
+                    .filter(|import| {
+                        matches!(
+                            import.export.declaration_kind.as_deref(),
+                            Some("type" | "opaque-type" | "newtype" | "struct" | "opaque-struct")
+                        )
+                    })
+                    .map(|import| import.export.symbol.clone())
+            });
             if imported_canonical.is_none()
                 && matches!(
                     &expanded,
                     TypedType::Named {
+                        name: expanded_name,
+                        ..
+                    } | TypedType::ExternalNamed {
                         name: expanded_name,
                         ..
                     } if expanded_name != name
@@ -482,9 +477,12 @@ fn derived_member_type(resolution: &TypedResolution<'_>, type_ref: &TypeRef) -> 
                     canonical,
                     arguments,
                 },
-                None => TypedType::Named {
-                    name: name.clone(),
-                    arguments,
+                None => match target {
+                    Some(owner) => resolution.nominal_type_ref(owner, name, arguments),
+                    None => TypedType::Named {
+                        name: name.clone(),
+                        arguments,
+                    },
                 },
             }
         }
@@ -625,23 +623,34 @@ pub(crate) fn derived_display_requirements(
         }
     }
     if matches!(trait_name, "Ord" | "Hash") {
-        let name = match declaration {
-            SurfaceDecl::Type { name, .. }
-            | SurfaceDecl::Struct { name, .. }
-            | SurfaceDecl::Newtype { name, .. } => name,
+        let (name, name_span) = match declaration {
+            SurfaceDecl::Type {
+                name, name_span, ..
+            }
+            | SurfaceDecl::Struct {
+                name, name_span, ..
+            }
+            | SurfaceDecl::Newtype {
+                name, name_span, ..
+            } => (name, *name_span),
             _ => unreachable!(),
+        };
+        let arguments = type_parameters
+            .iter()
+            .map(|parameter| named(&parameter.name))
+            .collect();
+        let derived = match resolution.declaration_symbol(name_span, SymbolKind::Type) {
+            Some(symbol) => resolution.nominal_type_ref(symbol.id, name, arguments),
+            None => TypedType::Named {
+                name: name.clone(),
+                arguments,
+            },
         };
         requirements.insert(
             0,
             TypedConstraint {
                 name: "Eq".to_owned(),
-                arguments: vec![TypedType::Named {
-                    name: name.clone(),
-                    arguments: type_parameters
-                        .iter()
-                        .map(|parameter| named(&parameter.name))
-                        .collect(),
-                }],
+                arguments: vec![derived],
             },
         );
     }
@@ -680,7 +689,26 @@ fn collect_nested_hash_eq(
     if !has_parameter(type_ref, parameters) {
         return;
     }
-    if let TypedType::ExternalNamed { canonical, .. } = type_ref {
+    let declaration = resolution
+        .resolved()
+        .declarations
+        .iter()
+        .find_map(|declaration| {
+            let parts = display_declaration(declaration, resolution)?;
+            let declared = resolution
+                .declaration_symbol(parts.1, SymbolKind::Type)?
+                .canonical
+                .as_deref()?;
+            let named = match type_ref {
+                TypedType::ExternalNamed { canonical, .. } => canonical == declared,
+                _ => {
+                    parts.0 == *name
+                        && !crate::typed::semantic_types::is_shadowing_builtin(name, declared)
+                }
+            };
+            (named && parts.3.iter().any(|trait_name| trait_name == "Hash")).then_some(parts)
+        });
+    if let (None, TypedType::ExternalNamed { canonical, .. }) = (&declaration, type_ref) {
         for instance in &resolution.resolved().dependency_instances {
             if !matches!(
                 instance.trait_identity.as_str(),
@@ -730,15 +758,6 @@ fn collect_nested_hash_eq(
         }
         return;
     }
-    let declaration = resolution
-        .resolved()
-        .declarations
-        .iter()
-        .find_map(|declaration| {
-            let parts = display_declaration(declaration, resolution)?;
-            (parts.0 == *name && parts.3.iter().any(|trait_name| trait_name == "Hash"))
-                .then_some(parts)
-        });
     if let Some((_, _, type_parameters, _, members, _, _)) = declaration {
         let required = TypedConstraint {
             name: "Eq".to_owned(),

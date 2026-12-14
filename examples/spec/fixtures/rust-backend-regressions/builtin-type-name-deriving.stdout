@@ -1,0 +1,8 @@
+Out { maybe: Some Low, pair: (Bool { v: a }, Int b), text: Text c, flag: Bool { v: d } }
+Out { maybe: Some (High 'z'), pair: (Bool { v: 'a' }, Int 'b'), text: Text 'c', flag: Bool { v: 'd' } }
+[True, False, True, True]
+Wrap { item: Some (Int w) }
+[True, False, True]
+Node (a, Some (Node (b, None)))
+[True, False, True]
+(Just 1, 1.5, text, True)

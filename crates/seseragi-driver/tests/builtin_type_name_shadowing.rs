@@ -2,7 +2,10 @@
 //! Literals and standard functions keep their builtin types (spec chapter 9).
 
 use seseragi_driver::{compile_module, CompileInput};
-use seseragi_semantics::TypedDecl;
+use seseragi_semantics::{
+    TypedDecl, TypedInstanceEvidence, TypedInstanceImplementation, TypedShowPayloadEvidence,
+    TypedType,
+};
 
 const DECLARATIONS: &[&str] = &[
     "type Array<A> = | LocalArray A",
@@ -148,5 +151,70 @@ fn a_local_instance_is_not_selected_for_a_builtin_value() {
             .expect("main body");
         assert!(body.contains("\"identity\":\""), "{source}\n{body}");
         assert!(!body.contains("Show<fixture/shadow::"), "{source}\n{body}");
+    }
+}
+
+fn payloads(implementation: &TypedInstanceImplementation) -> &[TypedShowPayloadEvidence] {
+    match implementation {
+        TypedInstanceImplementation::DerivedShow {
+            payload_evidence, ..
+        }
+        | TypedInstanceImplementation::DerivedStructural {
+            payload_evidence, ..
+        } => payload_evidence,
+        _ => &[],
+    }
+}
+
+/// A field written with the local name uses the instance of the local type,
+/// also through an alias and for the `Eq` that `Ord` and `Hash` require.
+#[test]
+fn a_derived_instance_uses_the_instances_of_local_member_types() {
+    const DERIVING: &str = "deriving Show, Debug, Eq, Ord, Hash";
+    for name in [
+        "Int", "Float", "Bool", "String", "Char", "Unit", "Ordering", "Never", "Range", "Maybe",
+        "List", "Array", "Either", "Effect", "Signal", "Task", "Console",
+    ] {
+        for (local, holder, member) in [
+            (format!("type {name}"), "Out".to_owned(), name.to_owned()),
+            (
+                format!("type {name}<A>"),
+                "Out<A>".to_owned(),
+                format!("{name}<A>"),
+            ),
+        ] {
+            let source = format!(
+                "{local} {DERIVING} = | Empty\nalias {} = {member}\nstruct {holder} {DERIVING} {{ direct: {member}, aliased: {} }}\n",
+                holder.replace("Out", "Alias"),
+                holder.replace("Out", "Alias"),
+            );
+            let compiled =
+                compile_module(CompileInput::new("shadow.ssrg", "fixture/shadow", &source))
+                    .unwrap_or_else(|error| panic!("{source}\n{error:?}"));
+            let local = format!("fixture/shadow::{name}");
+            let mut checked = 0;
+            for instance in &compiled.typed_hir.instances {
+                for payload in payloads(&instance.implementation) {
+                    assert!(
+                        matches!(&payload.evidence, TypedInstanceEvidence::Local { identity, .. }
+                            if identity.contains(&local)),
+                        "{source}\n{:?}",
+                        payload.evidence
+                    );
+                    checked += 1;
+                }
+                for required in &instance.constraints[..instance.supertrait_count] {
+                    assert!(
+                        matches!(&required.arguments[..], [TypedType::ExternalNamed { canonical, .. }]
+                            if *canonical == local)
+                            || matches!(&required.arguments[..], [TypedType::Named { name, .. }]
+                                if name == "Out"),
+                        "{source}\n{required:?}"
+                    );
+                }
+            }
+            // Two fields for each of the five derived instances of `Out`.
+            assert_eq!(checked, 10, "{source}");
+        }
     }
 }
