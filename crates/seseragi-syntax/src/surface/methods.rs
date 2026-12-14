@@ -90,9 +90,10 @@ impl SurfaceParser<'_> {
             self.parse_optional_type_parameters(name_index + 1, end);
         let where_index = self.find_raw(after_type_parameters, end, "where");
         let signature_end = where_index.unwrap_or(end);
-        let constraints = where_index
-            .map(|where_index| self.parse_constraints(where_index + 1, end))
-            .unwrap_or_default();
+        let constraints = match where_index {
+            Some(where_index) => self.parse_constraints(where_index + 1, end)?,
+            None => Vec::new(),
+        };
         let (parameters, return_type) =
             self.parse_curried_signature(after_type_parameters, signature_end)?;
         Some(SurfaceMethod {

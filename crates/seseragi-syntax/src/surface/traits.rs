@@ -19,10 +19,10 @@ impl SurfaceParser<'_> {
                 kind == TokenKind::PunctuationBraceLeft
             })
             .unwrap_or(end);
-        let constraints = self
-            .find_raw(after_type_parameters, body_start, "where")
-            .map(|where_index| self.parse_constraints(where_index + 1, body_start))
-            .unwrap_or_default();
+        let constraints = match self.find_raw(after_type_parameters, body_start, "where") {
+            Some(where_index) => self.parse_constraints(where_index + 1, body_start)?,
+            None => Vec::new(),
+        };
         let methods = self.parse_trait_methods(body_start, end);
 
         Some(SurfaceDecl::Trait {
