@@ -178,7 +178,9 @@ fn expected_element(
             canonical,
             arguments,
             ..
-        } if matches!(kind, CollectionKind::Array) && canonical == "std/prelude::Array" => {
+        } if (matches!(kind, CollectionKind::Array) && canonical == "std/prelude::Array")
+            || (matches!(kind, CollectionKind::List) && canonical == "std/prelude::List") =>
+        {
             arguments
         }
         _ => return None,

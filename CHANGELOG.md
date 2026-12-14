@@ -1,13 +1,24 @@
 # Change Log
 
-## [0.62.214] - 2026-12-14
+## [0.62.213] - 2026-12-14
 
 ### Fixed
 
-- Two different failure types in one `flatMap`, `>>=` or `do` are now always the type error `SES-T0101` (#1773). Where nothing fixed the failure type, as in `effects.attempt (flatMap (\_ -> println "a") (text ()))` with `text` failing with `String`, the program used to compile. It then printed a wrong message on TS and stopped on native. Convert one of the failures with `effects.mapError`.
-- A generic `effect fn` whose body is `source >>= \value -> …` now compiles on native. It used to stop with `SES-RUST-0001`.
-- `forEach` on native now accepts a callback that needs fewer services, or never fails, inside an `Effect` that needs them.
-- `effects.fail` beside another `Effect` in one call, as in `same (effects.fail "a") (text ())`, no longer stops with `SES-T0101` depending on the statements before it.
+- The service names after `with` in an `effect fn` are now checked, on TS and native (#1775).
+  - `with Clock` no longer crashes the compiler when a public function requires it and `Clock` is not imported by name.
+  - `with c.Clock`, a name in a module, is one requirement. It used to be read as `c` and `Clock`, so a caller had to provide a field `c` as well.
+  - An unknown name, such as `with Consol`, is `SES-N0001` at that name, with ``Did you mean `Console`?``. It used to compile, and `main` then failed with an error that did not name the cause.
+  - A type that is not a standard service, such as `Int` or a struct of your own, is `SES-E0001`. A service of your own takes a field name, as in `with primary: Database`.
+  - An imported or aliased name of a standard service, such as `import { Clock as Time }` and `with Time`, requires the standard field `clock`.
+  - Functions in one module that write the same service in different ways, such as `with HttpClient` and `with h.HttpClient`, can now call each other.
+
+## [0.62.212] - 2026-12-14
+
+### Fixed
+
+- Built-in `List` literals (`` `[...] ``) and `Array`/`List` comprehensions now retain their built-in collection owner when a local `type List<A>` or `type Array<A>` shadows the name, on both TS and native (#1779).
+  - Generic call inference, evidence preservation, and collection element expectation now treat `std/prelude::List` the same as `std/prelude::Array`, and `Array`/`List` comprehensions accept `ExternalNamed` collection expectations.
+  - TypeScript lowering now uses the freshened runtime alias for `ExternalNamed("std/prelude::List")` so generated code passes strict type checking when `List` is shadowed locally, and the native backend accepts canonical `std/prelude::List` display evidence.
 
 ## [0.62.211] - 2026-12-14
 

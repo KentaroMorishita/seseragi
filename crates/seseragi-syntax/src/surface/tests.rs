@@ -231,6 +231,7 @@ fn parses_effect_do_surface_decl() {
             }),
             requirements: vec![SurfaceRequirement::Shorthand {
                 name: "Console".to_owned(),
+                arguments: Vec::new(),
                 span: ByteSpan { start: 32, end: 39 },
             }],
             failure: Some(TypeRef::Named {
