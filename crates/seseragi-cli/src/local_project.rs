@@ -9,18 +9,46 @@ use seseragi_runtime::{
     project_main_contract, validate_target, DiagnosticFormat, ExecutionTarget, ProcessRunOptions,
     ProcessSignalMode, RandomSeed,
 };
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use crate::diagnostics::{render_diagnostics, DiagnosticDocument};
 
-pub(crate) fn containing_package(path: &Path) -> Option<std::path::PathBuf> {
-    let mut directory = if path.is_dir() { path } else { path.parent()? };
+/// The nearest directory at or above `path` that has a `seseragi.toml`.
+///
+/// The result keeps the spelling of `path` for as long as it names the parent
+/// directories. `.` and `..` do not, so the walk continues from the real path.
+/// A path that does not exist belongs to no package, so a mistyped file name
+/// is an error instead of a run of the package around it.
+pub(crate) fn containing_package(path: &Path) -> Option<PathBuf> {
+    let mut directory = if path.is_dir() {
+        path.to_owned()
+    } else if path.exists() {
+        named_parent(path)?
+    } else {
+        return None;
+    };
     loop {
         if directory.join("seseragi.toml").is_file() {
-            return Some(directory.to_owned());
+            return Some(directory);
         }
-        directory = directory.parent()?;
+        directory = match directory.components().next_back()? {
+            Component::Normal(_) => named_parent(&directory)?,
+            Component::CurDir | Component::ParentDir => {
+                directory.canonicalize().ok()?.parent()?.to_owned()
+            }
+            Component::RootDir | Component::Prefix(_) => return None,
+        };
     }
+}
+
+/// `Path::parent`, with the current directory spelled `.` instead of empty.
+fn named_parent(path: &Path) -> Option<PathBuf> {
+    let parent = path.parent()?;
+    Some(if parent.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        parent.to_owned()
+    })
 }
 
 pub(crate) enum LocalProjectCompilation {
@@ -32,7 +60,7 @@ pub(crate) struct ResolvedLocalProject {
     pub compiled: seseragi_driver::CompiledLocalProject,
     pub target: ProjectTarget,
     pub process_run_options: ProcessRunOptions,
-    pub source_snapshots: Vec<(std::path::PathBuf, Vec<u8>)>,
+    pub source_snapshots: Vec<(PathBuf, Vec<u8>)>,
 }
 
 pub(crate) struct PreparedPackageBuild {

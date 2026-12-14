@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.217] - 2026-12-14
+
+### Fixed
+
+- A relative path to a file or directory inside a package now selects that package, whichever directory the command starts in (#1778). `seseragi run src/main.ssrg` at the package root used to stop with `SES-K0102` or `SES-K0001`, and `seseragi run main.ssrg` in `src/` used to treat the file as if it were outside the package.
+  - This covers `run`, `build`, `test`, `benchmark`, `lint` and `doc`, on TS and native.
+  - A file outside every package still runs by itself.
+- `seseragi run` with the name of a file that does not exist is now always an error (#1778). Inside a package, `seseragi run ./src/missing.ssrg` used to run the package.
+
 ## [0.62.216] - 2026-12-14
 
 ### Fixed
