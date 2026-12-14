@@ -171,7 +171,7 @@ pub(crate) fn type_effectful_for_with(
         if invalid {
             SemanticTypeKey::Invalid
         } else {
-            SemanticTypeKey::Other
+            body_analysis.semantic_type.clone()
         },
     );
     result.pure_call_issue = issue;

@@ -124,28 +124,13 @@ pub(crate) fn typed_type_from_type_ref(resolved: &ResolvedModule, type_ref: &Typ
 
 pub(crate) fn inferred_type_from_expr(expr: &TypedExpr) -> TypedType {
     match expr {
-        TypedExpr::Unit { type_ref, .. } => type_ref.clone(),
-        TypedExpr::Integer { .. } => TypedType::Named {
-            name: "Int".to_owned(),
-            arguments: Vec::new(),
-        },
-        TypedExpr::Float { .. } => TypedType::Named {
-            name: "Float".to_owned(),
-            arguments: Vec::new(),
-        },
-        TypedExpr::Char { .. } => TypedType::Named {
-            name: "Char".to_owned(),
-            arguments: Vec::new(),
-        },
-        TypedExpr::String { .. } => TypedType::Named {
-            name: "String".to_owned(),
-            arguments: Vec::new(),
-        },
-        TypedExpr::Boolean { .. } => TypedType::Named {
-            name: "Bool".to_owned(),
-            arguments: Vec::new(),
-        },
-        TypedExpr::Variable { type_ref, .. }
+        TypedExpr::Unit { type_ref, .. }
+        | TypedExpr::Integer { type_ref, .. }
+        | TypedExpr::Float { type_ref, .. }
+        | TypedExpr::Char { type_ref, .. }
+        | TypedExpr::String { type_ref, .. }
+        | TypedExpr::Boolean { type_ref, .. }
+        | TypedExpr::Variable { type_ref, .. }
         | TypedExpr::FieldAccess { type_ref, .. }
         | TypedExpr::OptionalFieldAccess { type_ref, .. }
         | TypedExpr::Template { type_ref, .. }

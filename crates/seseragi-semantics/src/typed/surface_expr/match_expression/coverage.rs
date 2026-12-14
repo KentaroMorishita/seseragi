@@ -2,7 +2,7 @@ use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
 use crate::{SymbolId, TypedType};
 
 use super::super::pattern::{CoveragePattern, LiteralPattern};
-use super::super::PureExpressionContext;
+use super::super::{primitive_type_is, PureExpressionContext};
 
 // Bound source complexity, not the cardinality of a type's value domain.
 const MAX_STEPS: usize = 100_000;
@@ -337,17 +337,13 @@ fn signatures(value: &SemanticValueType, context: &PureExpressionContext<'_>) ->
                 })
                 .collect(),
         }],
-        TypedType::Named { name, arguments }
-            if name == "Bool" && arguments.is_empty() && value.key == SemanticTypeKey::Other =>
-        {
-            [false, true]
-                .into_iter()
-                .map(|value| Signature {
-                    constructor: Constructor::Literal(LiteralPattern::Boolean(value)),
-                    fields: Vec::new(),
-                })
-                .collect()
-        }
+        _ if primitive_type_is(&value.type_ref, &value.key, "Bool") => [false, true]
+            .into_iter()
+            .map(|value| Signature {
+                constructor: Constructor::Literal(LiteralPattern::Boolean(value)),
+                fields: Vec::new(),
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }

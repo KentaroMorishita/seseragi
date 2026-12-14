@@ -1474,11 +1474,11 @@ pub(crate) fn select_binary_operator_evidence(
                 available.trait_identity == trait_identity
                     && matches!(available.constraint.arguments.as_slice(), [available_left, available_right, _]
                         if super::semantic_types::semantic_values_are_compatible_without_never(
-                            &resolution.semantic_value_from_typed_type(available_left),
-                            &resolution.semantic_value_from_typed_type(&left),
+                            &evidence_value(available_left, resolution),
+                            &evidence_value(&left, resolution),
                         ) && super::semantic_types::semantic_values_are_compatible_without_never(
-                            &resolution.semantic_value_from_typed_type(available_right),
-                            &resolution.semantic_value_from_typed_type(&right),
+                            &evidence_value(available_right, resolution),
+                            &evidence_value(&right, resolution),
                         ))
             })
             .take(2)
@@ -1546,7 +1546,9 @@ pub(crate) fn select_binary_operator_evidence(
             return Err(missing());
         }
     }
-    let output = standard_binary_output(trait_name, &left, &right).ok_or_else(missing)?;
+    let output = standard_binary_output(trait_name, &left, &right)
+        .map(|output| resolution.owned_primitive(output))
+        .ok_or_else(missing)?;
     let constraint = TypedConstraint {
         name: trait_name.to_owned(),
         arguments: vec![left, right, output.clone()],
@@ -1649,6 +1651,7 @@ pub(crate) fn select_binary_operator_reference_evidence(
     }
     let matches = standard_binary_heads(trait_name)
         .into_iter()
+        .map(|head| head.map(|type_ref| resolution.owned_primitive(type_ref)))
         .filter(|head| partial_binary_head_matches(head, &expected, resolution))
         .take(2)
         .collect::<Vec<_>>();
@@ -1684,8 +1687,8 @@ fn partial_binary_head_matches(
     candidate.iter().zip(expected).all(|(candidate, expected)| {
         expected.is_none_or(|expected| {
             super::semantic_types::semantic_values_are_compatible_without_never(
-                &resolution.semantic_value_from_typed_type(expected),
-                &resolution.semantic_value_from_typed_type(candidate),
+                &evidence_value(expected, resolution),
+                &evidence_value(candidate, resolution),
             )
         })
     })

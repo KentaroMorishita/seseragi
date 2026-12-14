@@ -47,6 +47,8 @@ const BUILTINS: &[&str] = &[
     "struct Point { n: PRIM }\nimpl Point {\n  fn get self: Point -> PRIM = self.n\n}\nlet shown = show ((Point { n: LIT }).get)",
     "trait Size<A> {\n  fn size x: A -> Int\n}\ntrait Sized<A>\nwhere Size<A>\n{\n  fn sized x: A -> Int\n}\ninstance Size<PRIM> {\n  fn size x: PRIM -> Int = 1\n}\ninstance Sized<PRIM> {\n  fn sized x: PRIM -> Int = size x\n}\nlet total = sized LIT",
     "let shown = show [(LIT, LIT)]",
+    "effect fn act b: Bool -> Unit = if b then succeed () else for x <- [1] {\n  succeed ()\n}",
+    "fn pick b: Bool -> xs: Array<Int> -> Maybe<Int> = match b {\n  True -> xs[0]\n  False -> Nothing\n}",
     "let pairs = (\\x -> (x, LIT)) <$> Just LIT",
 ];
 
@@ -60,6 +62,26 @@ const BINDERS: &[&str] = &[
     "alias Over<@> = Array<@>",
 ];
 
+/// Expressions over builtin types, to evaluate where the parameter is in scope.
+const OPERATIONS: &[&str] = &[
+    "any (\\n -> n > 1) [1, 2]",
+    "map (\\n -> n > 1) [1]",
+    "Just 1 >>= \\n -> Just (n > 1)",
+    "reduce 0 (\\a -> \\b -> a + b) [1, 2]",
+    "reduce 0 (+) [1, 2]",
+    "Just (\\n -> n + 1) <*> Just 1",
+    "!(1 == 2) && 1 < 2",
+    "[n | n <- 1..3, n % 2 == 0]",
+    "join \",\" [\"a\", show 1]",
+    "(1, \"a\", True, (), 'c') == (1, \"a\", True, (), 'c')",
+    "map (\\n -> [n, 1][0]) [1]",
+    "`[1, 2] >>= \\n -> `[n * 2]",
+    "match 1 > 2 {\n    True -> \"a\"\n    False -> \"b\"\n  }",
+    "(LIT, [LIT], Just LIT)",
+    "map (\\n -> LIT) [1]",
+    "arrays.filter (\\n -> n > 1) [1, 2]",
+];
+
 /// Programs that take a builtin value for the parameter.
 const CONFUSIONS: &[&str] = &[
     "effect fn f<@> x: @ -> @ = succeed LIT",
@@ -67,6 +89,11 @@ const CONFUSIONS: &[&str] = &[
     "effect fn f<@> x: @ -> Array<@> = succeed [LIT]",
     "effect fn f<@> x: @ -> @ = if 1 == 1 then succeed x else succeed LIT",
     "effect fn f<@> xs: Array<@> -> Array<@> = succeed [LIT]",
+    "fn f<@> x: @ -> Array<@> = [n | n <- x..x]",
+    "fn f<@> x: @ -> @ = x + x",
+    "fn f<@> x: @ -> @ = if x then x else x",
+    "fn f<@> x: @ -> xs: Array<@> -> Maybe<@> = xs[x]",
+    "fn f<@> x: @ -> Array<@> = map (\\n -> LIT) [x]",
     "fn f<@> x: @ -> @ = if 1 == 1 then x else LIT",
     "fn f<@> x: Maybe<@> -> y: @ -> @ = match x {\n  Just z -> z\n  Nothing -> LIT\n}",
     "fn f<@> x: @ -> @ = {\n  fn inner y: @ -> @ = LIT\n  inner x\n}",
@@ -99,6 +126,20 @@ fn a_parameter_named_after_a_builtin_type_is_a_type_of_its_own() {
         for primitive in PRIMITIVES {
             for parameter in ["T", primitive.0] {
                 compiles(&fill(template, parameter, primitive)).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn builtin_operations_keep_their_types_in_the_scope_of_such_a_parameter() {
+    for operation in OPERATIONS {
+        for primitive in PRIMITIVES {
+            for parameter in ["T", primitive.0] {
+                let source = format!(
+                    "import * as arrays from \"std/array\"\nfn f<@> x: @ -> @ = {{\n  let value = {operation}\n  x\n}}"
+                );
+                compiles(&fill(&source, parameter, primitive)).unwrap();
             }
         }
     }

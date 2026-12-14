@@ -1103,7 +1103,7 @@ impl Inference<'_, '_> {
             self.fresh()
         } else {
             self.unify(&left, &right)?;
-            named("Bool")
+            self.context.resolution.owned_primitive(named("Bool"))
         };
         let arguments = if arithmetic {
             vec![left, right, result.clone()]
@@ -1654,7 +1654,8 @@ impl Inference<'_, '_> {
                 ..
             } => {
                 let condition = self.expression(condition, environment)?;
-                self.unify(&condition, &named("Bool"))?;
+                let boolean = self.context.resolution.owned_primitive(named("Bool"));
+                self.unify(&condition, &boolean)?;
                 let yes = self.expression(then_branch, environment)?;
                 let no = self.expression(else_branch, environment)?;
                 self.unify(&yes, &no)?;
@@ -1729,7 +1730,8 @@ impl Inference<'_, '_> {
             } => {
                 let receiver = self.expression(receiver, environment)?;
                 let index = self.expression(index, environment)?;
-                self.unify(&index, &named("Int"))?;
+                let position = self.context.resolution.owned_primitive(named("Int"));
+                self.unify(&index, &position)?;
                 let element = self.fresh();
                 self.unify(
                     &receiver,

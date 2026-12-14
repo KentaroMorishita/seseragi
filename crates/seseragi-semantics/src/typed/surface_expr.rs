@@ -972,6 +972,125 @@ pub(super) fn type_surface_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
+    let mut analysis = type_surface_expression_inner(expression, context);
+    own_reused_primitives(&mut analysis, context.resolution);
+    analysis
+}
+
+/// Gives each builtin primitive type in the type of an expression its owner
+/// when a type parameter of the module reuses its name. The name alone would
+/// mean the type parameter to the later stages.
+pub(super) fn own_reused_primitives(
+    analysis: &mut SurfaceExpressionAnalysis,
+    resolution: &TypedResolution<'_>,
+) {
+    let reused = resolution.primitive_named_parameters();
+    if reused.is_empty() {
+        return;
+    }
+    if let Some(type_ref) = analysis.value.value_type_mut() {
+        own_primitives(type_ref, &mut analysis.semantic_type, reused);
+    }
+    if let (
+        TypedExpr::EffectCall { effect, .. } | TypedExpr::EffectInvoke { effect, .. },
+        SemanticTypeKey::NamedGeneric { arguments, .. },
+    ) = (&mut analysis.value, &mut analysis.semantic_type)
+    {
+        if let [environment, failure, success] = arguments.as_mut_slice() {
+            own_argument(&mut effect.environment, environment, reused);
+            own_argument(&mut effect.failure, failure, reused);
+            own_argument(&mut effect.success, success, reused);
+        }
+    }
+}
+
+/// Owns the primitives of a part of a type, which its key names once more.
+fn own_argument(
+    type_ref: &mut TypedType,
+    value: &mut SemanticValueType,
+    reused: &BTreeMap<String, SymbolId>,
+) {
+    let same = *type_ref == value.type_ref;
+    own_primitives(&mut value.type_ref, &mut value.key, reused);
+    if same {
+        *type_ref = value.type_ref.clone();
+    }
+}
+
+pub(super) fn own_primitives(
+    type_ref: &mut TypedType,
+    key: &mut SemanticTypeKey,
+    reused: &BTreeMap<String, SymbolId>,
+) {
+    match (type_ref, key) {
+        (type_ref, key @ SemanticTypeKey::Other) => {
+            let TypedType::Named { name, arguments } = &*type_ref else {
+                return;
+            };
+            if arguments.is_empty() && reused.contains_key(name) {
+                let canonical = format!("std/prelude::{name}");
+                *type_ref = TypedType::ExternalNamed {
+                    name: name.clone(),
+                    canonical: canonical.clone(),
+                    arguments: Vec::new(),
+                };
+                *key = SemanticTypeKey::ExternalNominal {
+                    canonical,
+                    arguments: Vec::new(),
+                };
+            }
+        }
+        (
+            TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. },
+            SemanticTypeKey::Adt {
+                arguments: keys, ..
+            }
+            | SemanticTypeKey::Struct {
+                arguments: keys, ..
+            }
+            | SemanticTypeKey::ExternalNominal {
+                arguments: keys, ..
+            }
+            | SemanticTypeKey::NamedGeneric {
+                arguments: keys, ..
+            },
+        ) if arguments.len() == keys.len() => {
+            for (argument, key) in arguments.iter_mut().zip(keys) {
+                own_argument(argument, key, reused);
+            }
+        }
+        (TypedType::Tuple { elements }, SemanticTypeKey::Tuple(keys))
+            if elements.len() == keys.len() =>
+        {
+            for (element, key) in elements.iter_mut().zip(keys) {
+                own_primitives(element, key, reused);
+            }
+        }
+        (TypedType::Record { fields, .. }, SemanticTypeKey::Record(keys)) => {
+            for field in fields {
+                if let Some(key) = keys.get_mut(&field.name) {
+                    own_argument(&mut field.type_ref, key, reused);
+                }
+            }
+        }
+        (
+            TypedType::Function { parameter, result },
+            SemanticTypeKey::Function {
+                parameter: parameter_key,
+                result: result_key,
+            },
+        ) => {
+            own_argument(parameter, parameter_key, reused);
+            own_argument(result, result_key, reused);
+        }
+        _ => {}
+    }
+}
+
+fn type_surface_expression_inner(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
     if context.unproved_trait_operator(expression.span()) {
         return application::type_trait_operator_contract_error(expression.span(), context);
     }
@@ -1793,10 +1912,6 @@ pub(super) fn named_type(name: &str) -> TypedType {
         name: name.to_owned(),
         arguments: Vec::new(),
     }
-}
-
-pub(super) fn named_type_is(type_ref: &TypedType, expected: &str) -> bool {
-    matches!(type_ref, TypedType::Named { name, .. } if name == expected)
 }
 
 /// Whether the value has the checked primitive type `expected` in its bare

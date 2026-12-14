@@ -1,0 +1,68 @@
+import * as arrays from "std/array"
+import * as effects from "std/effect"
+import * as refs from "std/ref"
+
+type Level deriving Show = | Low | High Int
+
+fn unrelated<Unit> x: Unit -> Unit = x
+
+fn bools<Bool> x: Bool -> (Bool, Array<String>) = {
+  let negated = if ! (1 == 2) && 3 >= 2 then "yes" else "no"
+  let mapped = join "," (map (\n -> show (n > 1)) [1, 2])
+  let bound = show (Just 1 >>= \n -> Just (n > 1))
+  let guarded = show [n | n <- 1 .. 3, n > 1]
+  let found = show (any (\n -> n > 1) [1, 2], all (\n -> n > 1) [1, 2])
+  let kept = show (arrays.filter (\n -> n != 2) [1, 2, 3])
+  let matched = match 1 < 2 {
+    True -> "less"
+    False -> "more"
+  }
+  (x, [negated, mapped, bound, guarded, found, kept, matched])
+}
+
+fn ints<Int> x: Int -> (Int, Array<String>) = {
+  let total = show (reduce 0 (\a -> \b -> a + b) [1, 2], sum [3, 4], 7 % 4, 2 ** 3)
+  let applied = show (Just (\n -> n + 1) <*> Just 1)
+  let mapped = show ((\n -> n * 2) <$> [1, 2])
+  let folded = show (reduce 0 (+) [1, 2, 3])
+  let positioned = show ([5, 6][1], High 1)
+  (x, [total, applied, mapped, folded, positioned])
+}
+
+fn texts<String> x: String -> String = {
+  let equal = (1, "a", 'b', ()) == (1, "a" + "", 'b', ())
+  let joined = join "," ["a", `b${1}`] == "a,b1"
+  if equal && joined then x else x
+}
+
+effect fn counts<Int> x: Int -> Int = do {
+  counter <- refs.make 1
+  refs.update (\n -> n + 1) counter
+  n <- refs.get counter
+  _ <- succeed n >>= \m -> succeed (m + 1)
+  succeed x
+}
+
+effect fn prints<Unit> x: Unit -> Unit with Console fails ConsoleError = do {
+  println "start"
+  for n <- [1, 2] {
+    println (show n)
+  }
+  succeed x
+}
+
+effect fn act b: Bool -> Unit = if b then succeed () else for x <- [1] {
+  succeed ()
+}
+
+pub effect fn main = do {
+  println (show (bools 'b'))
+  println (show (ints 'i'))
+  println (show (texts 1.5))
+  n <- counts "n"
+  println n
+  u <- prints 'u'
+  println (show u)
+  act False
+  println (show (unrelated 1))
+}
