@@ -408,10 +408,17 @@ impl Backend<'_> {
                 {
                     return Err("Rust backend: forEach requires an Effect<R,E,Unit> result".into());
                 }
-                (
-                    vec![function(&[element], effect.clone()), collection],
-                    effect,
-                )
+                // The callback may need fewer services than the whole call, or
+                // never fail; the plan it returns is the same.
+                let callback = match &parameters[0] {
+                    CoreType::Function { result, .. }
+                        if local::widened_binding(&effect, result).as_ref() == Some(&effect) =>
+                    {
+                        result.as_ref().clone()
+                    }
+                    _ => effect.clone(),
+                };
+                (vec![function(&[element], callback), collection], effect)
             }
         };
         if full != function(&expected, output) {

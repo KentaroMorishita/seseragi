@@ -1,0 +1,98 @@
+// flatMap・do・for の中の Effect が、失敗と service の型を正しく持つことを確かめます。
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+
+effect fn broken -> Int fails String = effects.fail "broken"
+
+effect fn seven -> Int fails String = effects.succeed 7
+
+effect fn quiet -> Int = succeed 5
+
+effect fn loud -> Int with Console fails ConsoleError = println "loud" |> map (\_ -> 3)
+
+effect fn ignore value: Int -> Unit = succeed ()
+
+fn half value: Int -> Either<String, Int> =
+  if value > 4 then Right value else Left "small"
+
+fn same<R, E, A> first: Effect<R, E, A> -> second: Effect<R, E, A> -> Effect<R, E, A> =
+  second
+
+// The failure that mapError receives is the one its source fails with.
+effect fn mappedDo -> Int fails String =
+  effects.mapError (\error -> `${error}!`) (flatMap (\value -> do {
+      succeed (value + 1)
+  }) (broken ()))
+
+effect fn mappedMatch -> Int fails String =
+  effects.mapError (\error -> `${error}!`) (flatMap (\value -> match half value {
+      Right large -> succeed large
+      Left _ -> succeed 0
+  }) (broken ()))
+
+effect fn mappedCall -> Int fails String =
+  broken ()
+  >>= (\_ -> quiet ())
+  |> effects.mapError (\error -> `${error}!`)
+
+// The body of a `for` fails with the type the function declares.
+effect fn repeated -> Int fails String = do {
+  for _ <- [1, 2] {
+    flatMap (\_ -> succeed ()) (seven ())
+  }
+  for _ <- [1, 2] {
+    for _ <- [1, 2] {
+      seven () >>= \_ -> succeed ()
+    }
+  }
+  succeed 1
+}
+
+// The payload of `source` has the type parameter of the function.
+effect fn wrapped<E, A> source: Effect<{}, E, A> -> Maybe<A> fails E =
+  source
+  >>= \value -> succeed (Just value)
+
+effect fn paired<Item> source: Effect<{}, String, Item> -> Array<Item> fails String =
+  source
+  >>= \value -> succeed [
+    value,
+    value
+  ]
+
+// The callbacks need fewer services than the function has.
+effect fn consumed -> Int with Console fails ConsoleError = do {
+  flatMap (\value -> streams.runForEach ignore (streams.fromArray [value])) (loud ())
+  flatMap (\value -> forEach ignore [value]) (loud ())
+  loud () >>= \value -> forEach (\_ -> println "each") [value, value]
+  succeed 1
+}
+
+pub effect fn main = do {
+  first <- effects.attempt (mappedDo ())
+  println (show first)
+  second <- effects.attempt (mappedMatch ())
+  println (show second)
+  third <- effects.attempt (mappedCall ())
+  println (show third)
+  fourth <- effects.attempt (repeated ())
+  println (show fourth)
+  fifth <- effects.attempt (wrapped (seven ()))
+  println (show fifth)
+  sixth <- effects.attempt (paired (seven ()))
+  println (show sixth)
+  seventh <- effects.attempt (consumed ())
+  println (show seventh)
+  // The success type of `fail` comes from the other argument, whatever the
+  // statements before it are.
+  _ <- effects.attempt (flatMap (\_ -> println "unreached" |> effects.mapError show) (broken ()))
+  eighth <- effects.attempt (same (effects.fail "first") (broken ()))
+  println (show eighth)
+  ninth <- effects.attempt (do {
+      value <- loud () |> effects.mapError show
+      other <- broken ()
+      succeed (value + other)
+    }
+  )
+  println (show ninth)
+}
