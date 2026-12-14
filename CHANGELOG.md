@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.218] - 2026-12-14
+
+### Fixed
+
+- User-declared `struct`, ADT, and `newtype` declarations named `Ref` with `deriving` clauses now compile and run on the native Rust backend (#1788).
+  - Canonical type resolution in the native backend now checks the module's checked `type_names` before falling back to `std/ref::Ref`, so local `Ref` declarations keep their module owner while inferred standard `std/ref::Ref` values without an explicit type import continue to resolve to `std/ref::Ref`.
+
 ## [0.62.217] - 2026-12-14
 
 ### Fixed
