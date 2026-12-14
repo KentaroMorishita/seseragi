@@ -6,7 +6,7 @@ use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
-use super::open_branch::{common_type, has_open_position, is_open};
+use super::open_branch::{fixed_types, is_open};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 
 #[derive(Clone, Copy)]
@@ -181,26 +181,27 @@ fn element_fixed_by_siblings(
     checked_first: &mut Option<SurfaceExpressionAnalysis>,
 ) -> Option<SemanticValueType> {
     let context = context.without_expected();
-    let mut analyses = vec![type_surface_expression(elements.first()?, &context)];
-    let element = is_open(&analyses[0], &context)
+    let first = type_surface_expression(elements.first()?, &context);
+    let fixed = is_open(&first, &context)
         .then(|| {
-            analyses.extend(
-                elements[1..]
-                    .iter()
-                    .map(|element| type_surface_expression(element, &context)),
-            );
-            common_type(analyses.iter(), &context)
+            let others = elements[1..]
+                .iter()
+                .map(|element| type_surface_expression(element, &context))
+                .collect::<Vec<_>>();
+            fixed_types(&first, others.iter(), &context)
         })
+        .into_iter()
         .flatten()
-        .filter(|value| !has_open_position(value, &context));
-    let fixed = element.and_then(|element| {
-        let first =
-            type_surface_expression(&elements[0], &context.with_expected(Some(element.clone())));
-        first.pure_call_issue.is_none().then_some((element, first))
-    });
+        .find_map(|element| {
+            let first = type_surface_expression(
+                &elements[0],
+                &context.with_expected(Some(element.clone())),
+            );
+            first.pure_call_issue.is_none().then_some((element, first))
+        });
     let (element, first) = match fixed {
         Some((element, first)) => (Some(element), first),
-        None => (None, analyses.swap_remove(0)),
+        None => (None, first),
     };
     *checked_first = Some(first);
     element

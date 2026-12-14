@@ -35,14 +35,44 @@ pub(super) fn retype_against_siblings<'a>(
     context: &PureExpressionContext<'_>,
     type_body: &mut impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
 ) -> Option<SurfaceExpressionAnalysis> {
-    let expected = if is_untyped(branch) {
-        common_type(siblings, context)?
-    } else {
-        fixed_by(&checked_value(branch), &typed_values(siblings), context)?
-    };
-    let retyped = type_body(surface, &context.with_expected(Some(expected)));
-    (retyped.pure_call_issue.is_none() && retyped.semantic_type != SemanticTypeKey::Invalid)
-        .then_some(retyped)
+    fixed_types(branch, siblings, context)
+        .into_iter()
+        .map(|expected| type_body(surface, &context.with_expected(Some(expected))))
+        .find(|retyped| {
+            retyped.pure_call_issue.is_none() && retyped.semantic_type != SemanticTypeKey::Invalid
+        })
+}
+
+/// The types that `siblings` give an expression whose own type is open, the
+/// likeliest one first. Empty when the expression is not open.
+pub(super) fn fixed_types<'a>(
+    analysis: &SurfaceExpressionAnalysis,
+    siblings: impl Iterator<Item = &'a SurfaceExpressionAnalysis> + 'a,
+    context: &PureExpressionContext<'_>,
+) -> Vec<SemanticValueType> {
+    if !is_open(analysis, context) {
+        return Vec::new();
+    }
+    let own = known_parts(checked_value(analysis), context);
+    // The type of a failed call says nothing about the other branches. An
+    // expression such as `([], Just 1)` still fixes its second part.
+    let siblings = siblings
+        .filter(|sibling| sibling.pure_call_issue.is_none())
+        .map(|sibling| known_parts(checked_value(sibling), context))
+        .collect::<Vec<_>>();
+    // What is known of the expression itself decides first. Otherwise it has
+    // the type that the siblings have together: `Effect<{}, String, Int>` for
+    // `fail "f"` and `succeed 1`.
+    let mut types = Vec::from_iter(fixed_by(&own, &siblings, false, context));
+    if is_untyped(analysis) {
+        let together = siblings.iter().enumerate().find_map(|(index, sibling)| {
+            let others = [&siblings[..index], &siblings[index + 1..]].concat();
+            fixed_by(sibling, &others, true, context)
+                .or_else(|| (!is_incomplete(sibling, context)).then(|| sibling.clone()))
+        });
+        types.extend(together.filter(|value| !types.contains(value)));
+    }
+    types
 }
 
 /// Whether a sibling has to fix the type of an expression or a part of it.
@@ -62,49 +92,46 @@ fn is_untyped(analysis: &SurfaceExpressionAnalysis) -> bool {
         || typed_type_contains_hole(&application_argument_type_from_expr(&analysis.value))
 }
 
-fn typed_values<'a>(
-    analyses: impl Iterator<Item = &'a SurfaceExpressionAnalysis> + 'a,
-) -> Vec<SemanticValueType> {
-    analyses
-        .filter(|analysis| !is_untyped(analysis))
-        .map(checked_value)
-        .collect()
-}
-
-/// The type of the first typed expression, with its open positions taken from
-/// the others: `Maybe<Int>` for `Nothing` and `Just 1`.
-pub(super) fn common_type<'a>(
-    analyses: impl Iterator<Item = &'a SurfaceExpressionAnalysis> + 'a,
+/// `value` with keys for the known parts around a hole. The check of `[]`
+/// gives no key to the whole `Array<_>`.
+fn known_parts(
+    mut value: SemanticValueType,
     context: &PureExpressionContext<'_>,
-) -> Option<SemanticValueType> {
-    let values = typed_values(analyses);
-    let (first, others) = values.split_first()?;
-    Some(fixed_by(first, others, context).unwrap_or_else(|| first.clone()))
+) -> SemanticValueType {
+    if value.key == SemanticTypeKey::Invalid && value.type_ref != TypedType::Hole {
+        value = context.semantic_value_from_typed_type(&value.type_ref);
+    }
+    fill_children(&value, &value, &|part, _| {
+        known_parts(part.clone(), context)
+    })
+    .unwrap_or(value)
 }
 
 /// `value` with its open positions taken from `siblings`. `None` when they
-/// change nothing or leave a position open.
+/// change nothing or leave a position open. `join` also takes the positions
+/// that are `Never` from the siblings, as the type of the whole `match` does.
 fn fixed_by(
     value: &SemanticValueType,
     siblings: &[SemanticValueType],
+    join: bool,
     context: &PureExpressionContext<'_>,
 ) -> Option<SemanticValueType> {
-    let may_be_open = |value: &SemanticValueType| may_be_open(value, context);
-    if !has_position(value, &may_be_open) {
-        return None;
-    }
+    let unknown = |value: &SemanticValueType| value.type_ref == TypedType::Hole;
+    let may_be_open = |value: &SemanticValueType| unknown(value) || may_be_open(value, context);
+    let open =
+        |value: &SemanticValueType| may_be_open(value) || (join && is_standard_never_value(value));
     let mut filled = value.clone();
     // A sibling whose type only looks open, such as another `Nothing`, comes
     // after the ones whose type is certain.
     for sibling in siblings {
-        filled = fill(&filled, sibling, &may_be_open, &may_be_open);
+        filled = fill(&filled, sibling, &open, &may_be_open);
     }
     for sibling in siblings {
-        filled = fill(&filled, sibling, &may_be_open, &|value| {
-            is_open_position(value, context)
+        filled = fill(&filled, sibling, &open, &|value| {
+            unknown(value) || is_open_position(value, context)
         });
     }
-    (filled != *value && !has_open_position(&filled, context)).then_some(filled)
+    (filled != *value && !is_incomplete(&filled, context)).then_some(filled)
 }
 
 /// `value` with the `sibling`'s type at every position that `open` names,
@@ -294,11 +321,12 @@ fn names_declared_type(name: &str, context: &PureExpressionContext<'_>) -> bool 
         })
 }
 
-pub(super) fn has_open_position(
-    value: &SemanticValueType,
-    context: &PureExpressionContext<'_>,
-) -> bool {
-    has_position(value, &|value| is_open_position(value, context))
+/// Whether a position of the type is open or unknown.
+fn is_incomplete(value: &SemanticValueType, context: &PureExpressionContext<'_>) -> bool {
+    typed_type_contains_hole(&value.type_ref)
+        || has_position(value, &|value| {
+            value.key == SemanticTypeKey::Invalid || is_open_position(value, context)
+        })
 }
 
 /// Whether `found` holds for the type or for one of its parts.

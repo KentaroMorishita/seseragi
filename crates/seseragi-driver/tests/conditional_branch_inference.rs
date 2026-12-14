@@ -92,6 +92,77 @@ fn an_open_branch_takes_its_type_from_any_other_branch() {
     }
 }
 
+/// Every order of three branches.
+const ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+#[test]
+fn three_branches_fix_each_other_in_every_order() {
+    for (branches, accepted) in [
+        (["fail \"f\"", "succeed [n]", "succeed []"], true),
+        (
+            ["fail \"f\"", "succeed (none ())", "succeed (Just n)"],
+            true,
+        ),
+        (
+            ["fail \"f\"", "succeed (Left n)", "succeed (Right \"a\")"],
+            true,
+        ),
+        (["fail \"f\"", "succeed [n]", "succeed [\"a\"]"], false),
+        (["succeed []", "succeed [n]", "succeed [\"a\"]"], false),
+    ] {
+        for order in ORDERS {
+            let [first, second, third] = order.map(|index| branches[index]);
+            for body in [
+                format!("match n {{ 0 -> {first}; 1 -> {second}; _ -> {third} }}"),
+                format!("if n == 0 then {first} else if n == 1 then {second} else {third}"),
+            ] {
+                let source = format!(
+                    "fn none<T> u: Unit -> Maybe<T> = Nothing\n\neffect fn act n: Int = {body}\n"
+                );
+                let result = compile_module(CompileInput::new(
+                    "orders.ssrg",
+                    "fixture/branch-orders",
+                    &source,
+                ));
+                assert_eq!(result.is_ok(), accepted, "{source}");
+            }
+        }
+    }
+    for (branches, accepted) in [
+        (["([1], Nothing)", "([], Nothing)", "([], Just 1)"], true),
+        (
+            [
+                "{ a: [], b: Nothing }",
+                "{ a: [1], b: Nothing }",
+                "{ a: [], b: Just 1 }",
+            ],
+            true,
+        ),
+        (["Just []", "Nothing", "Just [1]"], true),
+        (
+            ["([1], Nothing)", "([], Nothing)", "([\"a\"], Just 1)"],
+            false,
+        ),
+    ] {
+        for order in ORDERS {
+            let [first, second, third] = order.map(|index| branches[index]);
+            for expression in [
+                format!("match 1 {{ 0 -> {first}; 1 -> {second}; _ -> {third} }}"),
+                format!("[{first}, {second}, {third}]"),
+            ] {
+                assert_eq!(messages(&expression).is_empty(), accepted, "{expression}");
+            }
+        }
+    }
+}
+
 #[test]
 fn branches_of_different_types_stay_errors_next_to_an_open_one() {
     for (expression, expected) in [
