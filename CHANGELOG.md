@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.235] - 2026-12-15
+
+### Fixed
+
+- `match` expressions over `let` bindings with unfixed type parameters (such as `let b = Just Nothing` or `let none = Nothing`) now erase unbound type parameter names to `unknown` in generated TypeScript scrutinee, result, and pattern-binding types so `tsc --strict` passes without `TS2304`, while preserving declared type parameters inside generic functions (#1804).
+
 ## [0.62.231] - 2026-12-15
 
 ### Fixed
