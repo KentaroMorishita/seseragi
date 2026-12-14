@@ -2,9 +2,16 @@ use super::*;
 
 pub(super) fn list_element(ty: &CoreType) -> Option<&CoreType> {
     match ty {
-        CoreType::Named { name, arguments } if name == "List" && arguments.len() == 1 => {
+        CoreType::Named { name, arguments }
+            if matches!(name.as_str(), "List" | "std/prelude::List") && arguments.len() == 1 =>
+        {
             Some(&arguments[0])
         }
+        CoreType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } if canonical == "std/prelude::List" && arguments.len() == 1 => Some(&arguments[0]),
         _ => None,
     }
 }
@@ -59,11 +66,13 @@ impl Backend<'_> {
         else {
             return Err("Rust backend: invalid canonical List display evidence arity".into());
         };
-        let ty = CoreType::Named {
-            name: "List".into(),
-            arguments: vec![element.clone()],
+        let [ty] = selected.constraint.arguments.as_slice() else {
+            return Err("Rust backend: invalid canonical List display constraint arity".into());
         };
-        if !standard_trait(selected, method, &ty) || !standard_trait(child, method, element) {
+        if !list_element(ty).is_some_and(|ty| ty == element)
+            || !standard_trait(selected, method, ty)
+            || !standard_trait(child, method, element)
+        {
             return Err("Rust backend: invalid canonical List display identity or child".into());
         }
         let child = self.evidence(std::slice::from_ref(child), scope)?;

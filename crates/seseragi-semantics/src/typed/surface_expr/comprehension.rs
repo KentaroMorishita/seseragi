@@ -223,9 +223,20 @@ fn expected_collection_element(
     context: &PureExpressionContext<'_>,
     result_collection: ResultCollection,
 ) -> Option<SemanticValueType> {
-    let TypedType::Named { name, arguments } = &context.expected()?.type_ref else {
-        return None;
+    let arguments = match &context.expected()?.type_ref {
+        TypedType::Named { name, arguments } if name == result_collection.name() => arguments,
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } if (matches!(result_collection, ResultCollection::Array)
+            && canonical == "std/prelude::Array")
+            || (matches!(result_collection, ResultCollection::List)
+                && canonical == "std/prelude::List") =>
+        {
+            arguments
+        }
+        _ => return None,
     };
-    (name == result_collection.name() && arguments.len() == 1)
-        .then(|| context.semantic_value_from_typed_type(&arguments[0]))
+    (arguments.len() == 1).then(|| context.semantic_value_from_typed_type(&arguments[0]))
 }
