@@ -2136,6 +2136,16 @@ fn effects_in_callbacks_and_loops_keep_their_types_in_strict_ts_and_native() {
 }
 
 #[test]
+fn open_branch_types_come_from_the_other_branches_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/open-branch-types.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/open-branch-types.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn constrained_std_functions_alias_in_lets_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/constrained-std-aliases.ssrg"),

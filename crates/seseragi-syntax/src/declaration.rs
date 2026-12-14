@@ -112,32 +112,59 @@ pub(crate) fn declaration_prefix_in(
     if opaque && context != DeclarationContext::Foreign {
         keyword = significant(tokens, keyword + 1, end).ok_or_else(|| span(keyword))?;
     }
+    let keyword_raw = tokens[keyword].raw.as_str();
     let allowed = match context {
         DeclarationContext::TopLevel => {
-            matches!(
-                tokens[keyword].raw.as_str(),
-                "let"
-                    | "fn"
-                    | "effect"
-                    | "type"
-                    | "newtype"
-                    | "alias"
-                    | "struct"
-                    | "trait"
-                    | "operator"
-            ) && (!opaque || matches!(tokens[keyword].raw.as_str(), "type" | "newtype" | "struct"))
+            if deprecation.is_some() {
+                matches!(
+                    keyword_raw,
+                    "let"
+                        | "fn"
+                        | "effect"
+                        | "type"
+                        | "newtype"
+                        | "alias"
+                        | "struct"
+                        | "trait"
+                        | "operator"
+                ) && (!opaque || matches!(keyword_raw, "type" | "newtype" | "struct"))
+            } else if opaque {
+                matches!(keyword_raw, "type" | "newtype" | "struct")
+            } else if public {
+                matches!(
+                    keyword_raw,
+                    "let"
+                        | "fn"
+                        | "effect"
+                        | "type"
+                        | "newtype"
+                        | "alias"
+                        | "struct"
+                        | "trait"
+                        | "operator"
+                        | "import"
+                        | "foreign"
+                )
+            } else {
+                true
+            }
         }
         DeclarationContext::Member => {
-            matches!(tokens[keyword].raw.as_str(), "fn" | "operator") && !opaque
+            if deprecation.is_some() || public || opaque {
+                matches!(keyword_raw, "fn" | "operator") && !opaque
+            } else {
+                true
+            }
         }
         DeclarationContext::Foreign => {
-            matches!(
-                tokens[keyword].raw.as_str(),
-                "pure" | "task" | "opaque" | "namespace"
-            ) && !public
+            if deprecation.is_some() || public {
+                matches!(keyword_raw, "pure" | "task" | "opaque" | "namespace") && !public
+            } else {
+                true
+            }
         }
     };
-    if deprecation.is_some() && !allowed {
+    if !allowed {
         return Err(span(keyword));
     }
     Ok(DeclarationPrefix {

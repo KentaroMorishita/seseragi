@@ -1,6 +1,7 @@
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
+use super::open_branch::retype_against_siblings;
 use super::{
     primitive_type_is, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis,
 };
@@ -54,18 +55,20 @@ pub(crate) fn type_if_with(
     let mut else_branch = type_body(else_surface, &branch_context);
     // A branch such as `fail "neg"` or `Left "x"` leaves a type argument open
     // that only the other branch fixes; type it again against that branch.
-    if let Some(retyped) = retype_against_sibling(
+    // `Left 1` and `Right n` fix one argument each, so both are typed again.
+    if let Some(retyped) = retype_against_siblings(
         then_surface,
         &then_branch,
-        &else_branch,
+        [&else_branch].into_iter(),
         &branch_context,
         &mut type_body,
     ) {
         then_branch = retyped;
-    } else if let Some(retyped) = retype_against_sibling(
+    }
+    if let Some(retyped) = retype_against_siblings(
         else_surface,
         &else_branch,
-        &then_branch,
+        [&then_branch].into_iter(),
         &branch_context,
         &mut type_body,
     ) {
@@ -159,27 +162,4 @@ pub(crate) fn type_if_with(
     result.merge_issues_from(then_branch);
     result.merge_issues_from(else_branch);
     result
-}
-
-fn retype_against_sibling(
-    surface: &SurfaceExpr,
-    branch: &SurfaceExpressionAnalysis,
-    sibling: &SurfaceExpressionAnalysis,
-    context: &PureExpressionContext<'_>,
-    type_body: &mut impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
-) -> Option<SurfaceExpressionAnalysis> {
-    let sibling_type = application_argument_type_from_expr(&sibling.value);
-    let open = branch.pure_call_issue.is_some()
-        || typed_type_contains_hole(&application_argument_type_from_expr(&branch.value));
-    if !open || sibling.pure_call_issue.is_some() || typed_type_contains_hole(&sibling_type) {
-        return None;
-    }
-    let retyped = type_body(
-        surface,
-        &context.with_expected(Some(SemanticValueType {
-            type_ref: sibling_type,
-            key: sibling.semantic_type.clone(),
-        })),
-    );
-    retyped.pure_call_issue.is_none().then_some(retyped)
 }

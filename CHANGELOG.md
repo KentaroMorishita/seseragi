@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.226] - 2026-12-15
+## [0.62.233] - 2026-12-15
 
 ### Fixed
 
@@ -10,6 +10,21 @@
   - Builtin operations work where such a parameter is in scope. `any (\n -> n > 1) [1, 2]` beside a parameter named `Bool` used to stop with `SES-T0101`, and `if 1 == 1 then …` with `SES-RUST-0001` on native.
   - A builtin value in place of such a parameter is now always a type error. `fn f<Int> x: Int -> Int = if 1 == 1 then x else 1` used to compile.
   - Such a parameter also works in operator declarations, instances, local functions, `unfold` callbacks, type aliases and generic functions stored in a `let`. `instance<Char> Iterable<Items<Char>, Char>` and `let saved = mapped`, where `mapped` has a parameter named `Float<_>`, used to stop with `SES-T0101`.
+  - A function value of another module, such as `pub let step: Int -> Int`, keeps its builtin types beside such a parameter. `fn f<Int> x: Int -> Int = step x` used to compile.
+
+## [0.62.228] - 2026-12-15
+
+### Fixed
+
+- A branch that leaves its type open now takes it from the other branches (#1795). `match n { 0 -> Nothing; _ -> Just n }` without an annotation used to stop with `SES-T0101`. The same applies to `if`, arrays, lists, and the branches of an `effect fn`, for `[]`, `Left` and `Right`, your own generic types, and tuples and records that contain them. Branches of different types are still an error.
+
+## [0.62.227] - 2026-12-15
+
+### Fixed
+
+- Malformed record types and invalid `pub` / `opaque` declaration modifiers now report `SES-P0001` instead of silently skipping extra tokens (#1796).
+  - Record types (`{ a: Int, ... }`) now reject missing commas, duplicate commas, missing colons/types, and stray tokens inside field lists across type declarations, `let` bindings, `effect fn` clauses (`with`, `fails`, `where`), `foreign` members, `operator` declarations, and `where` constraints.
+  - Declaration prefixes now reject stray tokens between `pub` and a declaration keyword, disallowed `pub` targets (such as `pub impl`, `pub instance`, `pub rec`), and `opaque` modifiers that are not followed by `type`, `newtype`, or `struct`.
 
 ## [0.62.224] - 2026-12-14
 

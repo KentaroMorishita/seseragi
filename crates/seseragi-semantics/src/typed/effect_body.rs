@@ -403,8 +403,29 @@ fn type_effect_expression_inner(
         return finish_effect_expression_analysis(analysis, issues);
     }
 
+    // A branch that leaves its type open is typed again at the type of another
+    // branch. Only one check of each branch reports its problems: the second
+    // one, unless it finds more than the first. `Invalid` then tells the caller
+    // that the branch does not have that type.
+    let own_block = issues.own_block;
+    let mut branch_issues = BTreeMap::<_, EffectBodyIssues>::new();
     let mut type_branch = |body: &SurfaceExpr, branch_context: &PureExpressionContext<'_>| {
-        type_effect_expression_analysis(body, branch_context, resolution, issues)
+        let mut own_issues = EffectBodyIssues::of_block(own_block);
+        let mut analysis =
+            type_effect_expression_analysis(body, branch_context, resolution, &mut own_issues);
+        let branch = (body.span().start, body.span().end);
+        if branch_issues
+            .get(&branch)
+            .is_some_and(|first| own_issues.count() > first.count())
+        {
+            analysis.semantic_type = SemanticTypeKey::Invalid;
+        }
+        if analysis.semantic_type != SemanticTypeKey::Invalid
+            || !branch_issues.contains_key(&branch)
+        {
+            branch_issues.insert(branch, own_issues);
+        }
+        analysis
     };
     let branch_analysis = match expression {
         SurfaceExpr::Match {
@@ -440,10 +461,15 @@ fn type_effect_expression_inner(
             result,
             *span,
             context,
-            &mut type_branch,
+            |body, body_context| {
+                type_effect_expression_analysis(body, body_context, resolution, issues)
+            },
         )),
         _ => None,
     };
+    for own_issues in branch_issues.into_values() {
+        issues.extend(own_issues);
+    }
     if let Some(analysis) = branch_analysis {
         return finish_effect_expression_analysis(analysis, issues);
     }

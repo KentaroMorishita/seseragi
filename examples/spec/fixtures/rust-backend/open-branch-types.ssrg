@@ -1,0 +1,123 @@
+// 型注釈のない `if`・`match`・配列で、`Nothing` などの決まっていない型が
+// ほかの分岐や要素から決まることを確かめます。
+
+import * as effects from "std/effect"
+
+type Opt<A> deriving Show =
+  | None
+  | Some A
+
+type Two<A, B> deriving Show =
+  | One A
+  | Other B
+  | Neither
+
+struct Box { value: Int, }
+
+// 関数呼び出しの結果の型は、分岐を検査するまで分かりません。
+fn conditional n: Int -> String = {
+  let total = if n == 0 then Nothing else Just (sum [n, 1])
+  let field = if n == 0 then Just ((Box { value: n }).value) else Nothing
+  show (total, field)
+}
+
+fn firstArm n: Int -> String = {
+  let found = match n {
+    0 -> Nothing
+    _ -> Just n
+  }
+  show found
+}
+
+fn middleArm n: Int -> String = {
+  let found = match n {
+    0 -> Nothing
+    1 -> Just (sum [n])
+    _ -> Nothing
+  }
+  show found
+}
+
+// 2つの型引数を、別々の腕が1つずつ決めます。
+fn bothArguments n: Int -> String = {
+  let side = match n {
+    0 -> Neither
+    1 -> One n
+    _ -> Other "x"
+  }
+  let either = match n {
+    0 -> Left "zero"
+    k when k > 1 -> Left "big"
+    k -> Right k
+  }
+  show (side, either)
+}
+
+fn nested n: Int -> String = {
+  let tuple = match n {
+    0 -> (Nothing, Left 1)
+    _ -> (Just n, Right "r")
+  }
+  let record = match n {
+    0 -> { q: None, n }
+    _ -> { q: Some n, n }
+  }
+  let array = match n {
+    0 -> []
+    _ -> [n]
+  }
+  show (tuple, record.q, array)
+}
+
+// 関数の型 parameter は、それ自体が決まった型です。
+fn generic<A> value: A -> n: Int -> Maybe<A> = {
+  let found = match n {
+    0 -> Nothing
+    _ -> Just value
+  }
+  found
+}
+
+// `Left` と `Right` の型 parameter も `A` と `B` という名前ですが、別の型です。
+fn mixed<A, B> first: A -> second: B -> n: Int -> String where Show<A>, Show<B> = {
+  let swapped = match n {
+    0 -> Left second
+    _ -> Right first
+  }
+  let number = match n {
+    0 -> Left first
+    _ -> Right (n + 1)
+  }
+  show (swapped, number)
+}
+
+effect fn action n: Int = match n {
+  0 -> succeed Nothing
+  1 -> effects.fail "one"
+  _ -> succeed (Just n)
+}
+
+effect fn collected n: Int = if n == 0 then succeed [] else succeed [n]
+
+pub effect fn main = do {
+  println (conditional 0)
+  println (conditional 2)
+  println (firstArm 0)
+  println (firstArm 3)
+  println (show (map middleArm [0, 1, 2]))
+  println (show (map bothArguments [0, 1, 2]))
+  println (nested 0)
+  println (nested 4)
+  println (show (generic "g" 0, generic "g" 1))
+  println (mixed "m" True 0)
+  println (mixed "m" True 1)
+  println (show [Nothing, Just (sum [1, 2]), Nothing])
+  println (show `[Left 1, Right (sum [1, 2])])
+  none <- effects.attempt (action 0)
+  one <- effects.attempt (action 1)
+  some <- effects.attempt (action 2)
+  println (show (none, one, some))
+  empty <- collected 0
+  filled <- collected 5
+  println (show (empty, filled))
+}

@@ -279,7 +279,7 @@ impl SurfaceParser<'_> {
         let equals = self.find_top_level_token(pattern_start, end, TokenKind::OperatorEquals);
         let pattern_limit = equals.unwrap_or(end);
         let (pattern, type_ref) =
-            self.parse_pattern_with_optional_type(pattern_start, pattern_limit);
+            self.parse_pattern_with_optional_type(pattern_start, pattern_limit)?;
         let body = equals.and_then(|equals| self.parse_expression(equals + 1, end));
 
         Some(SurfaceDecl::Let {
@@ -295,13 +295,23 @@ impl SurfaceParser<'_> {
         &self,
         start: usize,
         end: usize,
-    ) -> (SurfacePattern, Option<TypeRef>) {
+    ) -> Option<(SurfacePattern, Option<TypeRef>)> {
         let colon = self.find_top_level_token(start, end, TokenKind::PunctuationColon);
         let pattern_end = colon.unwrap_or(end);
-        (
+        let type_ref = match colon {
+            Some(colon) => {
+                let (type_ref, after_type) = self.parse_type_ref(colon + 1, end)?;
+                if self.next_significant_token(after_type, end).is_some() {
+                    return None;
+                }
+                Some(type_ref)
+            }
+            None => None,
+        };
+        Some((
             pattern::parse_pattern_range(self.tokens, start, pattern_end),
-            colon.and_then(|colon| self.parse_type_name(colon + 1, end)),
-        )
+            type_ref,
+        ))
     }
 
     fn parse_optional_type_parameters(

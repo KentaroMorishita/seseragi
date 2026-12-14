@@ -29,6 +29,7 @@ pub(crate) mod lambda;
 pub(crate) mod let_inference;
 pub(crate) mod match_expression;
 pub(crate) mod monad_do;
+mod open_branch;
 pub(super) mod pattern;
 mod record;
 mod recursion;
