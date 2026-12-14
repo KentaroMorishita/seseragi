@@ -252,6 +252,36 @@ fn inferred_builtin_list_owner_keeps_original_strict_ts_bun_node_and_native() {
 }
 
 #[test]
+fn builtin_values_keep_their_types_under_same_named_types_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-shadowing.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-shadowing.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn types_named_like_builtins_keep_their_own_methods_and_instances_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-owners.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-owners.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn types_named_like_builtins_derive_instances_from_their_own_members_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-deriving.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-deriving.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn generic_alias_calls_keep_success_errors_and_boundaries_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/generic-alias-calls.ssrg"),

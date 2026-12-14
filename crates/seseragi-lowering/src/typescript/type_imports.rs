@@ -162,11 +162,12 @@ fn collect_type_imports(
         }
         CoreType::TypeFunctionParameter { .. } => {}
         CoreType::Named { name, arguments } => {
-            if let Some(type_import) = if name == "List" && arguments.len() == 1 {
-                runtime_type_import("std/prelude::List")
-            } else {
-                unambiguous_runtime_type(name, bindings)
-            } {
+            let type_import = match (name.as_str(), arguments.len()) {
+                ("List", 1) => runtime_type_import("std/prelude::List"),
+                ("Effect", 3) => runtime_type_import("std/prelude::Effect"),
+                _ => unambiguous_runtime_type(name, bindings),
+            };
+            if let Some(type_import) = type_import {
                 push_unique(requirements, type_import.runtime_feature);
                 push_type_import_unique(
                     imports,
