@@ -12,7 +12,7 @@ version = "0.0.0"
 source_kind = "path"
 source = "vendor/model"
 manifest_digest = "sha256:682712bc174f53f645e1c76298272c0f7653213300d394f43aff7cc84df4e8a0"
-content_digest = "sha256:e2dc031415058b548d4d6c1ec4fac1fdd1e768f2224745308668381092ec77be"
+content_digest = "sha256:3600440aa57c74a3b70666d34dbabed13da140349e1ac92006aaea2ed0571a2a"
 dependencies = []
 
 [[packages]]
