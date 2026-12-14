@@ -270,7 +270,7 @@ fn is_standard_never(value: &SemanticValueType) -> bool {
         && crate::typed::type_ref::is_prelude_never(&value.type_ref)
 }
 
-fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
+pub(in crate::typed) fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
     match type_ref {
         TypeRef::Named { span, .. }
         | TypeRef::Hole { span }

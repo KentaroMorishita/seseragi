@@ -295,6 +295,10 @@ pub(crate) fn type_block_with(
                 if !constraints.is_empty() {
                     context = context.with_evidence_parameters(scoped_evidence);
                 }
+                if !context.resolution.primitive_named_parameters().is_empty() {
+                    // The type parameters of this function are in scope too.
+                    context = context.with_lexical_scope(value.span());
+                }
                 let analysis = if let Some(declaration) = &declaration {
                     let body = crate::typed::effect_body::analyze_effect_body_in_context(
                         value,

@@ -137,6 +137,52 @@ fn bare_name_means(resolved: &ResolvedModule, name: &str, symbol: &crate::Resolv
             .is_some_and(|canonical| is_shadowing_builtin(name, canonical))
 }
 
+/// A type parameter for each builtin primitive type whose name one of the module
+/// reuses.
+pub(super) fn primitive_named_parameters(resolved: &ResolvedModule) -> BTreeMap<String, SymbolId> {
+    resolved
+        .symbols
+        .iter()
+        .filter(|symbol| {
+            symbol.kind == SymbolKind::TypeParameter
+                && matches!(
+                    symbol.spelling.as_str(),
+                    "Unit" | "Bool" | "Int" | "Float" | "Char" | "String"
+                )
+        })
+        .map(|symbol| (symbol.spelling.clone(), symbol.id))
+        .collect()
+}
+
+/// The type parameters in scope at `span`, the innermost for each name.
+pub(super) fn lexical_type_parameters(
+    resolved: &ResolvedModule,
+    span: seseragi_syntax::ByteSpan,
+) -> BTreeMap<String, SymbolId> {
+    let mut scopes = resolved
+        .scopes
+        .iter()
+        .filter(|scope| scope.origin.start <= span.start && span.end <= scope.origin.end)
+        .collect::<Vec<_>>();
+    scopes.sort_by_key(|scope| {
+        (
+            std::cmp::Reverse(scope.origin.end - scope.origin.start),
+            scope.id,
+        )
+    });
+    let mut parameters = BTreeMap::new();
+    for scope in scopes {
+        for symbol in resolved.symbols.iter().filter(|symbol| {
+            symbol.scope == scope.id
+                && symbol.kind == SymbolKind::TypeParameter
+                && symbol.canonical.is_none()
+        }) {
+            parameters.insert(symbol.spelling.clone(), symbol.id);
+        }
+    }
+    parameters
+}
+
 /// Whether `symbol` is a builtin primitive type whose name a type parameter of
 /// the module reuses. A name that selected the builtin type then keeps its
 /// owner, so the bare name always means the type parameter.
@@ -1214,6 +1260,9 @@ pub(crate) struct SemanticTypeCatalog {
     /// never compared with them: they become holes, and the rest of the type
     /// still checks and infers.
     arity_mismatches: std::sync::Arc<crate::diagnostics::TypeArityMismatches>,
+    /// Whether a type parameter of the module reuses the name of a builtin
+    /// primitive type.
+    reuses_primitive_names: bool,
 }
 
 impl SemanticTypeCatalog {
@@ -1347,6 +1396,7 @@ impl SemanticTypeCatalog {
         let mut catalog = Self {
             aliases: aliases::AliasCatalog::new(resolved),
             arity_mismatches: std::sync::Arc::new(arity_mismatches),
+            reuses_primitive_names: !primitive_named_parameters(resolved).is_empty(),
             ..Self::default()
         };
         for (owner, name, parameters, parameter_names) in declarations.values() {
@@ -1496,7 +1546,21 @@ impl SemanticTypeCatalog {
     ) -> SemanticTypeKey {
         let owners = self.adts.keys().copied().collect::<BTreeSet<_>>();
         let struct_owners = self.structs.keys().copied().collect::<BTreeSet<_>>();
-        semantic_key_from_type_ref(resolved, &owners, &struct_owners, &self.aliases, type_ref)
+        let mut key =
+            semantic_key_from_type_ref(resolved, &owners, &struct_owners, &self.aliases, type_ref);
+        if self.reuses_primitive_names {
+            // An alias gives its arguments back without the binder they name.
+            let parameters = lexical_type_parameters(
+                resolved,
+                super::effect_analysis::contracts::type_ref_span(type_ref),
+            );
+            super::surface_expr::bind_type_parameters(
+                &mut self.aliases.expand(resolved, type_ref),
+                &mut key,
+                &parameters,
+            );
+        }
+        key
     }
 
     pub(crate) fn expand_type_ref(

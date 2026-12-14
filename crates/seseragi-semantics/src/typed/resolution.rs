@@ -71,18 +71,8 @@ impl<'a> TypedResolution<'a> {
                 .iter()
                 .map(|(symbol, value)| (*symbol, value.key.clone())),
         );
-        let primitive_named_parameters = resolved
-            .symbols
-            .iter()
-            .filter(|symbol| {
-                symbol.kind == SymbolKind::TypeParameter
-                    && matches!(
-                        symbol.spelling.as_str(),
-                        "Unit" | "Bool" | "Int" | "Float" | "Char" | "String"
-                    )
-            })
-            .map(|symbol| (symbol.spelling.clone(), symbol.id))
-            .collect();
+        let primitive_named_parameters =
+            super::semantic_types::primitive_named_parameters(resolved);
         let mut resolution = Self {
             resolved,
             top_level_values: imported_values
@@ -706,13 +696,22 @@ impl<'a> TypedResolution<'a> {
 
     /// A builtin primitive type that the compiler names itself, with its owner
     /// when a type parameter of the module reuses the name.
-    pub(crate) fn owned_primitive(&self, mut type_ref: TypedType) -> TypedType {
+    pub(crate) fn owned_primitive(&self, type_ref: TypedType) -> TypedType {
+        self.owned_primitive_value(type_ref).type_ref
+    }
+
+    /// The same type as the one expected of an expression.
+    pub(crate) fn owned_primitive_value(&self, type_ref: TypedType) -> SemanticValueType {
+        let mut value = SemanticValueType {
+            type_ref,
+            key: SemanticTypeKey::Other,
+        };
         super::surface_expr::own_primitives(
-            &mut type_ref,
-            &mut SemanticTypeKey::Other,
+            &mut value.type_ref,
+            &mut value.key,
             &self.primitive_named_parameters,
         );
-        type_ref
+        value
     }
 
     pub(crate) fn imported_type_canonical(&self, owner: SymbolId) -> Option<String> {
@@ -1563,7 +1562,7 @@ fn implicit_unit_value_type(resolved: &ResolvedModule) -> SemanticValueType {
     });
     let local_shadow = resolved.symbols.iter().any(|symbol| {
         symbol.spelling == "Unit"
-            && symbol.kind == SymbolKind::Type
+            && matches!(symbol.kind, SymbolKind::Type | SymbolKind::TypeParameter)
             && symbol.canonical.as_deref() != Some("std/prelude::Unit")
             && !resolved
                 .imports

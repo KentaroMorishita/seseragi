@@ -777,7 +777,11 @@ fn select_resolved_evidence_inner(
                     super::semantic_types::semantic_values_are_compatible_without_never(
                         argument,
                         &resolution.semantic_value_from_typed_type(required),
-                    )
+                    ) || !resolution.primitive_named_parameters().is_empty()
+                        && super::semantic_types::semantic_values_are_compatible_without_never(
+                            &evidence_value(&argument.type_ref, resolution),
+                            &evidence_value(required, resolution),
+                        )
                 })
     }) {
         return Some(TypedInstanceEvidence::Parameter {
@@ -816,7 +820,9 @@ fn select_contextual_standard_instance(
         return select_standard_instance(Some(trait_identity), constraint);
     }
     let [type_ref] = constraint.arguments.as_slice() else {
-        return select_standard_instance(Some(trait_identity), constraint);
+        return (!confuses_type_parameter(constraint, resolution))
+            .then(|| select_standard_instance(Some(trait_identity), constraint))
+            .flatten();
     };
     // Primitive heads also occur in the special (non-generic) registry. A
     // lexical nominal with that display name must not reach either registry.
@@ -1343,6 +1349,39 @@ fn standard_type_is_shadowed(
         .symbol(owner)
         .and_then(|symbol| symbol.canonical.as_deref())
         != Some(expected.as_str())
+}
+
+/// Whether a standard instance for `constraint` would take a type parameter for
+/// the builtin type that it is named after. The registry compares names alone.
+fn confuses_type_parameter(constraint: &TypedConstraint, resolution: &TypedResolution<'_>) -> bool {
+    if resolution.primitive_named_parameters().is_empty() {
+        return false;
+    }
+    let [collection, element] = constraint.arguments.as_slice() else {
+        return constraint
+            .arguments
+            .iter()
+            .any(|argument| primitive_display_parameter_is_shadowed(argument, resolution));
+    };
+    crate::prelude::special_collection_constraint(&constraint.name, collection).is_some_and(
+        |known| {
+            // A range names its element itself.
+            let takes_element = matches!(
+                collection,
+                TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. }
+                    if !arguments.is_empty()
+            );
+            let known = if takes_element {
+                known.arguments[1].clone()
+            } else {
+                resolution.owned_primitive(known.arguments[1].clone())
+            };
+            !super::semantic_types::semantic_values_have_same_identity(
+                &evidence_value(&known, resolution),
+                &evidence_value(element, resolution),
+            )
+        },
+    )
 }
 
 fn primitive_display_parameter_is_shadowed(

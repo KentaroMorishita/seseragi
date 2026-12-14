@@ -9,6 +9,7 @@
   - A type parameter of one declaration no longer affects `deriving`, instances or `for` in other declarations of the module. `fn over<Int> x: Int -> Int = x` used to make `struct Point deriving Show { n: Int }` stop with `SES-T0201`.
   - Builtin operations work where such a parameter is in scope. `any (\n -> n > 1) [1, 2]` beside a parameter named `Bool` used to stop with `SES-T0101`, and `if 1 == 1 then …` with `SES-RUST-0001` on native.
   - A builtin value in place of such a parameter is now always a type error. `fn f<Int> x: Int -> Int = if 1 == 1 then x else 1` used to compile.
+  - Such a parameter also works in operator declarations, instances, local functions, `unfold` callbacks, type aliases and generic functions stored in a `let`. `instance<Char> Iterable<Items<Char>, Char>` and `let saved = mapped`, where `mapped` has a parameter named `Float<_>`, used to stop with `SES-T0101`.
 
 ## [0.62.224] - 2026-12-14
 

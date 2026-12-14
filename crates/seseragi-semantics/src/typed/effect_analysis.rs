@@ -9,7 +9,7 @@ use super::pure_issues::{
 use super::type_ref::{effect_from_value_type, inferred_type_from_expr};
 use super::TypedResolution;
 
-mod contracts;
+pub(super) mod contracts;
 mod intrinsics;
 
 use contracts::{

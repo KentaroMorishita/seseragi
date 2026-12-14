@@ -321,7 +321,7 @@ fn type_effect_expression_analysis(
     issues: &mut EffectBodyIssues,
 ) -> SurfaceExpressionAnalysis {
     let mut analysis = type_effect_expression_inner(expression, context, resolution, issues);
-    super::surface_expr::own_reused_primitives(&mut analysis, resolution);
+    super::surface_expr::own_reused_primitives(&mut analysis, context);
     issues.action_types.insert(
         expression_origin(&analysis.value),
         analysis.semantic_type.clone(),

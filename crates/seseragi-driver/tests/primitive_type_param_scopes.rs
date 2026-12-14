@@ -35,6 +35,16 @@ const PARAMETERS: &[&str] = &[
     "import * as effects from \"std/effect\"\neffect fn f<@> x: @ -> @\nfails Either<@, @>\n= effects.fail (Left x)",
     "import * as effects from \"std/effect\"\neffect fn f<@> x: @ -> @\nfails @\n= do {\n  _ <- effects.fail x\n  succeed x\n}",
     "effect fn f<@> xs: Array<@> -> x: @ -> @ = do {\n  for y <- xs {\n    succeed ()\n  }\n  succeed x\n}",
+    "import * as arrays from \"std/array\"\nfn f<@> items: Array<@> -> Iterator<@> = unfold (\\index -> match arrays.get index items {\n  Nothing -> Nothing\n  Just value -> Just (value, index + 1)\n}) 0",
+    "newtype Items<A> = Array<A>\ninstance<@> Iterable<Items<@>, @> {\n  fn iterate source: Items<@> -> Iterator<@> = match source {\n    Items items -> iterate items\n  }\n}",
+    "operator<@> infixr 5 <+>\n  left: @ -> right: @ -> @\nwhere Semigroup<@> =\n  left",
+    "import * as json from \"std/json\"\nfn f<@> value: json.Json -> Either<json.DecodeError, @> where JsonDecode<@> = {\n  let decode: json.Json -> Either<json.DecodeError, @> = decodeJson\n  decode value\n}",
+    "fn f<A> left: A -> A where Eq<A> = {\n  fn inner<@> value: @ -> @ where Eq<@> = {\n    let same = eq value\n    let chosen: @ -> @ = \\x -> if same x then x else value\n    chosen value\n  }\n  inner left\n}",
+    "import * as either from \"std/transformer/either\"\nimport { EitherT } from \"std/transformer/either\"\nalias Stack<E, M<_>, A> = EitherT<E, M, A>\nfn f<E, M<_>, @> value: Either<E, @> -> Stack<E, M, @> where Monad<M> =\n  either.fromEither value",
+    "fn twice<@> g: (@ -> @ -> @) -> a: @ -> @ = g a a\nfn f<@> a: @ -> @ where Add<@, @, @> = twice (+) a",
+    "alias Items<A> = Array<A>\nfn f<@> items: Items<@> -> Items<@> where Eq<Items<@>> = if items == items then items else items",
+    "alias Wrap<F<_>, A> = F<A>\nfn f<@> value: Array<@> -> Wrap<Array, @> = value",
+    "fn mapped<@<_>, A, B> callback: (A -> B) -> values: @<A> -> @<B> where Functor<@> = map callback values\nfn inc value: Int -> Int = value + 1\nfn f -> Maybe<Int> = {\n  let saved = mapped\n  saved inc (Just 1)\n}\nfn g -> Maybe<Int> = {\n  let saved = mapped\n  let later: Maybe<Int> -> Maybe<Int> = saved inc\n  later (Just 1)\n}",
 ];
 
 /// Declarations that use the builtin type next to an unrelated parameter.
@@ -50,6 +60,9 @@ const BUILTINS: &[&str] = &[
     "effect fn act b: Bool -> Unit = if b then succeed () else for x <- [1] {\n  succeed ()\n}",
     "fn pick b: Bool -> xs: Array<Int> -> Maybe<Int> = match b {\n  True -> xs[0]\n  False -> Nothing\n}",
     "let pairs = (\\x -> (x, LIT)) <$> Just LIT",
+    "fn f<A> a: A -> b: A -> Bool where Eq<A> = {\n  let op: A -> A -> Bool = (==)\n  op a b\n}",
+    "fn apply<A> g: (A -> A -> Bool) -> a: A -> Bool = g a a\nlet same = apply (==) (1, True)",
+    "import * as signals from \"std/signal\"\neffect fn act = do {\n  a <- signals.make LIT\n  b <- signals.make LIT\n  s <- signals.subscribe (\\value: PRIM -> b := value) a\n  signals.unsubscribe s\n}",
 ];
 
 /// Where the unrelated parameter is declared.
@@ -102,6 +115,12 @@ const CONFUSIONS: &[&str] = &[
     "struct Box { v: PRIM }\nimpl Box {\n  fn get self: Box -> PRIM = self.v\n}\nfn f<@> x: @ -> box: Box -> @ = box.get",
     "trait Same<A> {\n  fn same x: A -> A\n}\ninstance Same<PRIM> {\n  fn same x: PRIM -> PRIM = x\n}\nfn f<@> x: @ -> @ = same x",
     "fn f<@> x: @ -> { v: String } = { v: show x }",
+    "operator<@> infixr 5 <+>\n  left: @ -> right: @ -> @ = LIT",
+    "fn f<A> a: A -> A = {\n  fn inner<@> y: @ -> @ = {\n    let z: @ = LIT\n    z\n  }\n  inner a\n}",
+    "fn apply<@> g: (@ -> @) -> a: @ -> @ = g a\nfn f<@> x: @ -> @ = apply (\\y -> y) LIT",
+    "newtype Items<A> = Array<A>\ninstance<@> Iterable<Items<@>, @> {\n  fn iterate source: Items<@> -> Iterator<@> = iterate [LIT]\n}",
+    "fn f<@> x: @ -> Iterator<@> = iterate [LIT]",
+    "alias Items<A> = Array<A>\nfn f<@> x: @ -> Items<@> = [LIT]",
 ];
 
 fn compiles(source: &str) -> Result<(), String> {
@@ -151,7 +170,7 @@ fn a_builtin_type_keeps_its_meaning_outside_the_scope_of_such_a_parameter() {
         for template in BUILTINS {
             for primitive in PRIMITIVES {
                 for parameter in ["T", primitive.0] {
-                    let source = format!("{binder}\n{template}");
+                    let source = format!("{template}\n{binder}");
                     compiles(&fill(&source, parameter, primitive)).unwrap();
                 }
             }

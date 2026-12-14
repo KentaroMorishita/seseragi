@@ -302,6 +302,16 @@ fn builtin_operations_work_beside_type_parameters_named_like_their_types_in_stri
 }
 
 #[test]
+fn declarations_with_type_parameters_named_like_builtins_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-declarations.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-declarations.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn generic_alias_calls_keep_success_errors_and_boundaries_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/generic-alias-calls.ssrg"),
