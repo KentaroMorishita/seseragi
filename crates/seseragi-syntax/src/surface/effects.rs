@@ -48,33 +48,58 @@ impl SurfaceParser<'_> {
             .flatten()
             .min()
             .unwrap_or(header_end);
-        let parameters = curried_signature
-            .as_ref()
-            .map(|(parameters, _)| parameters.clone())
-            .unwrap_or_else(|| self.parse_effect_parameters(after_type_parameters, parameter_end));
-        let return_type = curried_signature
-            .map(|(_, return_type)| return_type)
-            .or_else(|| arrow.and_then(|arrow| self.parse_type_name(arrow + 1, return_end)));
-        let requirements = with
-            .map(|with| {
+        let parameters = match curried_signature.as_ref() {
+            Some((parameters, _)) => parameters.clone(),
+            None => self.parse_effect_parameters(after_type_parameters, parameter_end)?,
+        };
+        let return_type = match curried_signature {
+            Some((_, return_type)) => Some(return_type),
+            None => match arrow {
+                Some(arrow) => {
+                    let (type_ref, after_type) = self.parse_type_ref(arrow + 1, return_end)?;
+                    if self
+                        .next_significant_token(after_type, return_end)
+                        .is_some()
+                    {
+                        return None;
+                    }
+                    Some(type_ref)
+                }
+                None => None,
+            },
+        };
+        let requirements = match with {
+            Some(with) => {
                 let requirement_end = [fails, where_index]
                     .into_iter()
                     .flatten()
                     .filter(|index| *index > with)
                     .min()
                     .unwrap_or(header_end);
-                self.parse_effect_requirements(with + 1, requirement_end)
-            })
-            .unwrap_or_default();
-        let failure = fails.and_then(|fails| {
-            let failure_end = where_index
-                .filter(|where_index| *where_index > fails)
-                .unwrap_or(header_end);
-            self.parse_type_name(fails + 1, failure_end)
-        });
-        let constraints = where_index
-            .map(|where_index| self.parse_constraints(where_index + 1, header_end))
-            .unwrap_or_default();
+                self.parse_effect_requirements(with + 1, requirement_end)?
+            }
+            None => Vec::new(),
+        };
+        let failure = match fails {
+            Some(fails) => {
+                let failure_end = where_index
+                    .filter(|where_index| *where_index > fails)
+                    .unwrap_or(header_end);
+                let (type_ref, after_type) = self.parse_type_ref(fails + 1, failure_end)?;
+                if self
+                    .next_significant_token(after_type, failure_end)
+                    .is_some()
+                {
+                    return None;
+                }
+                Some(type_ref)
+            }
+            None => None,
+        };
+        let constraints = match where_index {
+            Some(where_index) => self.parse_constraints(where_index + 1, header_end)?,
+            None => Vec::new(),
+        };
         let body = equals.and_then(|equals| self.parse_expression(equals + 1, end));
 
         Some(SurfaceDecl::EffectFn {
@@ -93,7 +118,7 @@ impl SurfaceParser<'_> {
         })
     }
 
-    fn parse_effect_parameters(&self, start: usize, end: usize) -> Vec<SurfaceParameter> {
+    fn parse_effect_parameters(&self, start: usize, end: usize) -> Option<Vec<SurfaceParameter>> {
         let mut parameters = Vec::new();
         let mut cursor = start;
         while let Some(name_index) = self.next_significant_token(cursor, end) {
@@ -108,9 +133,7 @@ impl SurfaceParser<'_> {
                 cursor = colon + 1;
                 continue;
             }
-            let Some((type_ref, after_type)) = self.parse_type_ref(colon + 1, end) else {
-                break;
-            };
+            let (type_ref, after_type) = self.parse_type_ref(colon + 1, end)?;
             parameters.push(SurfaceParameter {
                 name: self.tokens[name_index].raw.clone(),
                 name_span: self.byte_span(name_index).unwrap_or(ByteSpan {
@@ -121,10 +144,14 @@ impl SurfaceParser<'_> {
             });
             cursor = after_type;
         }
-        parameters
+        Some(parameters)
     }
 
-    fn parse_effect_requirements(&self, start: usize, end: usize) -> Vec<SurfaceRequirement> {
+    fn parse_effect_requirements(
+        &self,
+        start: usize,
+        end: usize,
+    ) -> Option<Vec<SurfaceRequirement>> {
         let mut requirements = Vec::new();
         let mut cursor = start;
         while let Some(name_index) = self.next_significant_token(cursor, end) {
@@ -141,20 +168,19 @@ impl SurfaceParser<'_> {
                 .is_some_and(|index| self.kind_at(index) == Some(TokenKind::PunctuationColon))
             {
                 let colon = after_name.expect("checked above");
-                if let Some((type_ref, after_type)) = self.parse_type_ref(colon + 1, end) {
-                    let type_span = type_ref_span(&type_ref);
-                    requirements.push(SurfaceRequirement::Field {
-                        name,
-                        name_span,
-                        type_ref,
-                        span: ByteSpan {
-                            start: name_span.start,
-                            end: type_span.end,
-                        },
-                    });
-                    cursor = skip_comma(self, after_type, end);
-                    continue;
-                }
+                let (type_ref, after_type) = self.parse_type_ref(colon + 1, end)?;
+                let type_span = type_ref_span(&type_ref);
+                requirements.push(SurfaceRequirement::Field {
+                    name,
+                    name_span,
+                    type_ref,
+                    span: ByteSpan {
+                        start: name_span.start,
+                        end: type_span.end,
+                    },
+                });
+                cursor = skip_comma(self, after_type, end);
+                continue;
             }
             // `c.Clock` and `Maybe<Int>` are one requirement each.
             let (name, arguments, span, after_type) = match self.parse_type_atom(name_index, end) {
@@ -175,7 +201,7 @@ impl SurfaceParser<'_> {
             });
             cursor = skip_comma(self, after_type, end);
         }
-        requirements
+        Some(requirements)
     }
 }
 

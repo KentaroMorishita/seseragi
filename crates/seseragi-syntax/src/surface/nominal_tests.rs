@@ -314,27 +314,20 @@ fn record_types_and_declaration_modifiers_reject_extra_tokens_and_invalid_target
         "alias E4 = { a: { x: Int y: Int } }\n",
         "type F = | F1 { a: Int garbage }\n",
         "fn g x: { a: Int b: Int } -> Int = x.a\n",
+        "fn g<A> x: A -> Int where Show<{ a: Int b: Int }> = 1\n",
         "let h: { a: Int b: Int } = { a: 1, b: 2 }\n",
         "pub let h: { a: Int b: Int } = { a: 1, b: 2 }\n",
         "fn local_let -> Int = { let h: { a: Int b: Int } = { a: 1, b: 2 }; h.a }\n",
         "effect fn do_let -> Int = do { let h: { a: Int b: Int } = { a: 1, b: 2 }; pure h.a }\n",
-        // Extra tokens between `pub` and declaration, or disallowed `pub` targets
-        "pub garbage struct S { x: Int }\n",
-        "pub garbage fn i x: Int -> Int = x\n",
-        "pub 1 let j = 1\n",
-        "pub impl Int { fn id self -> Int = self }\n",
-        "pub instance Show<Int> { fn show self -> String = \"\" }\n",
-        "pub rec { fn a -> Int = 1 }\n",
-        // `opaque` without a type/newtype/struct target
-        "pub opaque fn k x: Int -> Int = x\n",
-        "pub opaque T = | T1\n",
-        "pub opaque N = Int\n",
-        "opaque fn k x: Int -> Int = x\n",
-        "opaque T = | T1\n",
-        "opaque N = Int\n",
-        // Invalid modifiers on member declarations
-        "impl Int { pub garbage fn id self -> Int = self }\n",
-        "impl Int { pub opaque fn id self -> Int = self }\n",
+        "effect fn k -> Int fails { a: Int b: Int } = succeed 1\n",
+        "effect fn k x: { a: Int b: Int } -> Int = succeed 1\n",
+        "effect fn k -> { a: Int b: Int } = succeed { a: 1, b: 2 }\n",
+        "effect fn k -> Int with env: { a: Int b: Int } = succeed 1\n",
+        "effect fn k -> Int where Show<{ a: Int b: Int }> = succeed 1\n",
+        "foreign \"typescript\" from \"./h.mjs\" { pure fn hid x: { a: Int b: Int } -> Int }\n",
+        "foreign \"typescript\" from \"./h.mjs\" { pure fn hid x: Int -> { a: Int b: Int } }\n",
+        "operator infixl 6 <+> left: { a: Int b: Int } -> right: Int -> Int = left.a\n",
+        "trait T where Show<{ a: Int b: Int }> {}\n",
     ];
     for source in invalid_cases {
         let diagnostics = crate::parse_diagnostics("invalid-record-and-prefix.ssrg", source);
@@ -344,6 +337,50 @@ fn record_types_and_declaration_modifiers_reject_extra_tokens_and_invalid_target
                 .iter()
                 .any(|d| d.code == "SES-P0001"),
             "expected SES-P0001 for:\n{source}\n{:#?}",
+            diagnostics.diagnostics
+        );
+    }
+
+    let invalid_modifier_cases = [
+        // Extra tokens between `pub` and declaration, or disallowed `pub` targets
+        ("pub garbage struct S { x: Int }\n", "garbage"),
+        ("pub garbage fn i x: Int -> Int = x\n", "garbage"),
+        ("pub 1 let j = 1\n", "1"),
+        (
+            "struct S { x: Int }\npub impl S { fn id self: S -> Int = self.x }\n",
+            "impl",
+        ),
+        (
+            "struct S { x: Int }\npub instance Show<S> { fn show self: S -> String = \"\" }\n",
+            "instance",
+        ),
+        ("pub rec { fn a n: Int -> Int = n }\n", "rec"),
+        // `opaque` without a type/newtype/struct target
+        ("pub opaque fn k x: Int -> Int = x\n", "fn"),
+        ("pub opaque T = | T1\n", "T"),
+        ("pub opaque N = Int\n", "N"),
+        ("opaque fn k x: Int -> Int = x\n", "fn"),
+        ("opaque T = | T1\n", "T"),
+        ("opaque N = Int\n", "N"),
+        // Invalid modifiers on member declarations
+        (
+            "struct S { x: Int }\nimpl S { pub garbage fn id self: S -> Int = self.x }\n",
+            "garbage",
+        ),
+        (
+            "struct S { x: Int }\nimpl S { pub opaque fn id self: S -> Int = self.x }\n",
+            "fn",
+        ),
+    ];
+    for (source, expected_token) in invalid_modifier_cases {
+        let diagnostics = crate::parse_diagnostics("invalid-modifier.ssrg", source);
+        assert!(
+            diagnostics.diagnostics.iter().any(|d| {
+                d.code == "SES-P0001"
+                    && d.message_key == "parser.invalid-declaration-modifiers"
+                    && &source[d.primary.start..d.primary.end] == expected_token
+            }),
+            "expected SES-P0001 modifier diagnostic at `{expected_token}` for:\n{source}\n{:#?}",
             diagnostics.diagnostics
         );
     }

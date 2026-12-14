@@ -155,6 +155,22 @@ impl SurfaceParser<'_> {
                             self.declaration_span(keyword, header_end)
                                 .expect("function header"),
                         ));
+                    } else if self.kind_at(keyword) == Some(TokenKind::KeywordEffect)
+                        && !matches!(declaration, Some(SurfaceDecl::EffectFn { .. }))
+                    {
+                        diagnostics.push(error(
+                            "parser.function-annotations-required",
+                            self.declaration_span(keyword, header_end)
+                                .expect("effect function header"),
+                        ));
+                    } else if self.raw_at(keyword) == Some("trait")
+                        && !matches!(declaration, Some(SurfaceDecl::Trait { .. }))
+                    {
+                        diagnostics.push(error(
+                            "parser.invalid-type-declaration",
+                            self.declaration_span(keyword, header_end)
+                                .expect("trait header"),
+                        ));
                     }
                 } else {
                     diagnostics.push(error(
@@ -162,6 +178,22 @@ impl SurfaceParser<'_> {
                         self.byte_span(name_keyword).expect("declaration keyword"),
                     ));
                 }
+            } else if self.raw_at(keyword) == Some("operator")
+                && !matches!(declaration, Some(SurfaceDecl::Operator { .. }))
+            {
+                diagnostics.push(error(
+                    "parser.operator-signature-required",
+                    self.declaration_span(keyword, header_end)
+                        .expect("operator header"),
+                ));
+            } else if matches!(self.raw_at(keyword), Some("impl" | "instance"))
+                && declaration.is_none()
+            {
+                diagnostics.push(error(
+                    "parser.invalid-type-declaration",
+                    self.declaration_span(keyword, header_end)
+                        .expect("impl or instance header"),
+                ));
             }
         }
 
@@ -451,11 +483,19 @@ impl SurfaceParser<'_> {
                 }
             };
             let member = self.parse_foreign_member(member_start, member_end);
-            if let Some(deprecation) = prefix.deprecation.filter(|_| member.is_none()) {
-                diagnostics.push(error(
-                    "parser.invalid-declaration-modifiers",
-                    deprecation.origin,
-                ));
+            if member.is_none() {
+                if let Some(deprecation) = prefix.deprecation {
+                    diagnostics.push(error(
+                        "parser.invalid-declaration-modifiers",
+                        deprecation.origin,
+                    ));
+                } else {
+                    let span = self
+                        .declaration_span(member_start, member_end)
+                        .or_else(|| self.byte_span(member_start))
+                        .expect("foreign member");
+                    diagnostics.push(error("parser.invalid-type-declaration", span));
+                }
             }
             if matches!(member, Some(crate::SurfaceForeignMember::Namespace { .. })) {
                 if let Some(open) =
