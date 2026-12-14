@@ -164,6 +164,36 @@ fn three_branches_fix_each_other_in_every_order() {
 }
 
 #[test]
+fn a_parameter_that_no_branch_fixes_does_not_stop_the_others() {
+    let chain = |[first, second, third]: [&str; 3]| {
+        format!("if n == 0 then {first} else if n == 1 then {second} else {third}")
+    };
+    let mut values = vec![
+        "if n == 0 then [] else [Nothing]".to_owned(),
+        "if n == 0 then [Nothing] else []".to_owned(),
+        "if n == 0 then none () else Nothing".to_owned(),
+        "if n == 0 then Nothing else none ()".to_owned(),
+    ];
+    for branches in [
+        ["Go n", "Idle", "Go 5"],
+        ["([], Just n)", "([\"a\"], none ())", "([], Nothing)"],
+    ] {
+        for order in ORDERS {
+            values.push(chain(order.map(|index| branches[index])));
+        }
+    }
+    for value in values {
+        for head in ["fn f n: Int", "fn f<A> x: A -> n: Int"] {
+            let source = format!(
+                "type Step<A, B> = | Go A | Stop B | Idle\nfn none<T> u: Unit -> Maybe<T> = Nothing\n{head} -> Int = {{\n  let z = {value}\n  n\n}}\n"
+            );
+            compile_module(CompileInput::new("open.ssrg", "fixture/left-open", &source))
+                .unwrap_or_else(|error| panic!("{source}{error:#?}"));
+        }
+    }
+}
+
+#[test]
 fn branches_of_different_types_stay_errors_next_to_an_open_one() {
     for (expression, expected) in [
         (

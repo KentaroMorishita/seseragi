@@ -54,25 +54,38 @@ pub(super) fn fixed_types<'a>(
         return Vec::new();
     }
     let own = known_parts(checked_value(analysis), context);
-    // The type of a failed call says nothing about the other branches. An
-    // expression such as `([], Just 1)` still fixes its second part.
-    let siblings = siblings
-        .filter(|sibling| sibling.pure_call_issue.is_none())
+    // A failed call still shows a part of the type, as `(["a"], none ())` does,
+    // but a sibling without a problem comes first.
+    let (checked, failed): (Vec<_>, Vec<_>) =
+        siblings.partition(|sibling| sibling.pure_call_issue.is_none());
+    let bases = checked.len();
+    let siblings = checked
+        .into_iter()
+        .chain(failed)
         .map(|sibling| known_parts(checked_value(sibling), context))
         .collect::<Vec<_>>();
     // What is known of the expression itself decides first. Otherwise it has
     // the type that the siblings have together: `Effect<{}, String, Int>` for
     // `fail "f"` and `succeed 1`.
-    let mut types = Vec::from_iter(fixed_by(&own, &siblings, false, context));
+    let mut types = Vec::from_iter(filled_from(&own, &siblings, false, context));
     if is_untyped(analysis) {
-        let together = siblings.iter().enumerate().find_map(|(index, sibling)| {
+        for (index, sibling) in siblings[..bases].iter().enumerate() {
             let others = [&siblings[..index], &siblings[index + 1..]].concat();
-            fixed_by(sibling, &others, true, context)
-                .or_else(|| (!is_incomplete(sibling, context)).then(|| sibling.clone()))
-        });
-        types.extend(together.filter(|value| !types.contains(value)));
+            types.extend(filled_from(sibling, &others, true, context));
+            types.push(sibling.clone());
+        }
     }
-    types
+    types.retain(|value| !typed_type_contains_hole(&value.type_ref));
+    // No branch may fix a parameter, such as the `B` of `Left 1`. The type that
+    // leaves the fewest open still lets the branches agree.
+    types.sort_by_key(|value| has_open_position(value, context));
+    let mut distinct = Vec::new();
+    for value in types {
+        if !distinct.contains(&value) {
+            distinct.push(value);
+        }
+    }
+    distinct
 }
 
 /// Whether a sibling has to fix the type of an expression or a part of it.
@@ -108,9 +121,9 @@ fn known_parts(
 }
 
 /// `value` with its open positions taken from `siblings`. `None` when they
-/// change nothing or leave a position open. `join` also takes the positions
+/// change nothing. `join` also takes the positions
 /// that are `Never` from the siblings, as the type of the whole `match` does.
-fn fixed_by(
+fn filled_from(
     value: &SemanticValueType,
     siblings: &[SemanticValueType],
     join: bool,
@@ -131,7 +144,7 @@ fn fixed_by(
             unknown(value) || is_open_position(value, context)
         });
     }
-    (filled != *value && !is_incomplete(&filled, context)).then_some(filled)
+    (filled != *value).then_some(filled)
 }
 
 /// `value` with the `sibling`'s type at every position that `open` names,
@@ -321,12 +334,11 @@ fn names_declared_type(name: &str, context: &PureExpressionContext<'_>) -> bool 
         })
 }
 
-/// Whether a position of the type is open or unknown.
-fn is_incomplete(value: &SemanticValueType, context: &PureExpressionContext<'_>) -> bool {
-    typed_type_contains_hole(&value.type_ref)
-        || has_position(value, &|value| {
-            value.key == SemanticTypeKey::Invalid || is_open_position(value, context)
-        })
+/// Whether the type has an open position, or one that has no key.
+fn has_open_position(value: &SemanticValueType, context: &PureExpressionContext<'_>) -> bool {
+    has_position(value, &|value| {
+        value.key == SemanticTypeKey::Invalid || is_open_position(value, context)
+    })
 }
 
 /// Whether `found` holds for the type or for one of its parts.
