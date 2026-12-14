@@ -1112,8 +1112,15 @@ pub(super) fn type_ref_from_core_type_with_erasure(
             }
         }
         CoreType::Named { name, arguments } => TypeScriptType::Reference {
-            name: runtime_type_import_for_surface(name)
-                .map(|type_import| safe_identifier(type_import.export_name))
+            // A module's own type spelled Effect carries its canonical owner,
+            // so the bare spelling is the Prelude type under its import alias.
+            name: (name == "Effect" && arguments.len() == 3)
+                .then(|| imported_types.get("std/prelude::Effect").cloned())
+                .flatten()
+                .or_else(|| {
+                    runtime_type_import_for_surface(name)
+                        .map(|type_import| safe_identifier(type_import.export_name))
+                })
                 .unwrap_or_else(|| local_name(name)),
             arguments: arguments
                 .iter()

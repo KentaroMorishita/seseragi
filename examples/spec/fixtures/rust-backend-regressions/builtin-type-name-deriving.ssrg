@@ -1,0 +1,39 @@
+type Maybe<A> deriving Show, Debug, Eq, Ord, Hash = | None | Some A
+type Float deriving Show, Debug, Eq, Ord, Hash = | Low | High Char
+type String deriving Show, Debug, Eq, Ord, Hash = | Text Char
+struct Bool deriving Show, Debug, Eq, Ord, Hash { v: Char }
+newtype Int deriving Show, Debug, Eq, Ord, Hash = Char
+alias Flag = Bool
+
+struct Out deriving Show, Debug, Eq, Ord, Hash { maybe: Maybe<Float>, pair: (Bool, Int), text: String, flag: Flag, }
+
+struct Wrap<A> deriving Show, Debug, Eq, Ord, Hash { item: Maybe<A> }
+
+type Tree<A> deriving Show, Debug, Eq, Ord, Hash =
+  | Leaf
+  | Node (A, Maybe<Tree<A>>)
+
+pub effect fn main = do {
+  let low = Out {
+    maybe: Some Low,
+    pair: (Bool { v: 'a' }, Int 'b'),
+    text: Text 'c',
+    flag: Bool { v: 'd' }
+  }
+  let high = Out {
+    maybe: Some (High 'z'),
+    pair: (Bool { v: 'a' }, Int 'b'),
+    text: Text 'c',
+    flag: Bool { v: 'd' }
+  }
+  println (show low)
+  println (debug high)
+  println (show [low == low, low == high, low < high, hash low == hash low])
+  let wrap = Wrap { item: Some (Int 'w') }
+  println (show wrap)
+  println (show [wrap == wrap, wrap < wrap, hash wrap == hash wrap])
+  let tree = Node ('a', Some (Node ('b', None)))
+  println (show tree)
+  println (show [tree == tree, tree<Leaf, hash tree == hash tree])
+  println (show (Just 1, 1.5, "text", True))
+}

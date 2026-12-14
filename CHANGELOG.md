@@ -7,6 +7,15 @@
 - User-declared `struct`, ADT, and `newtype` declarations named `Ref` with `deriving` clauses now compile and run on the native Rust backend (#1788).
   - Canonical type resolution in the native backend now checks the module's checked `type_names` before falling back to `std/ref::Ref`, so local `Ref` declarations keep their module owner while inferred standard `std/ref::Ref` values without an explicit type import continue to resolve to `std/ref::Ref`.
 
+## [0.62.216] - 2026-12-14
+
+### Fixed
+
+- A type that reuses a built-in name, such as `type Maybe<A>`, `type Array<A>` or `type Int`, no longer breaks expressions that do not name it (#1781). With such a type in the module, `Just 1 >>= \x -> Just (x + 1)`, `reduce`, `map (\x -> x + 1) [1, 2]`, comprehensions and `show (arrays.get 0 [1, 2])` used to stop with `SES-T0101` or `SES-T0201`, on TS and native.
+  - Literals and standard functions keep their built-in types. The name written in source, such as `Maybe<Int>` in an annotation, still means your own type, and the two types never match each other.
+  - This covers every built-in type name, types imported from another module, and `map`, `flatMap`, `>>=` and `do` over `Effect` values next to your own `type Effect<R, E, A>`. The generated TypeScript passes strict type checking.
+  - `deriving` on a type whose fields use your own type through an alias, such as `alias Flag = Bool` next to `struct Bool`, no longer stops with `SES-T0201`.
+
 ## [0.62.215] - 2026-12-14
 
 ### Fixed
