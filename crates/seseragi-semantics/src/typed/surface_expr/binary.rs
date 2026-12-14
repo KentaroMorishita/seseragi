@@ -188,8 +188,8 @@ pub(super) fn type_binary(
     let mut result = SurfaceExpressionAnalysis::valid_with_semantic_type(
         TypedExpr::Binary {
             operator: operator.to_owned(),
-            left: Box::new(left.value.clone()),
-            right: Box::new(right.value.clone()),
+            left: boxed_operand(&left),
+            right: boxed_operand(&right),
             evidence,
             type_ref: result_type,
             origin: span,
@@ -206,6 +206,13 @@ pub(super) fn type_binary(
         }
     }
     result
+}
+
+/// Kept out of `type_binary`, whose frame repeats at every level of a nested
+/// expression and would hold the copy.
+#[inline(never)]
+fn boxed_operand(operand: &SurfaceExpressionAnalysis) -> Box<TypedExpr> {
+    Box::new(operand.value.clone())
 }
 
 #[inline(never)]

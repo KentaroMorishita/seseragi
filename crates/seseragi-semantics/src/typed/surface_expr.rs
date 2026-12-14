@@ -972,6 +972,19 @@ pub(super) fn type_surface_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
+    if context.resolution.primitive_named_parameters().is_empty() {
+        return type_surface_expression_inner(expression, context);
+    }
+    type_owned_expression(expression, context)
+}
+
+/// Kept out of `type_surface_expression`, whose frame repeats at every level
+/// of a nested expression.
+#[inline(never)]
+fn type_owned_expression(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
     let mut analysis = type_surface_expression_inner(expression, context);
     own_reused_primitives(&mut analysis, context.resolution);
     analysis
