@@ -674,6 +674,16 @@ impl<'a> TypedResolution<'a> {
         super::semantic_types::nominal_type_ref(self.resolved, owner, name, arguments)
     }
 
+    /// Whether a type parameter of this module reuses the spelling of the
+    /// builtin type `name`. A nominal type that does so keeps its canonical
+    /// owner instead, so it never captures the bare spelling.
+    pub(crate) fn type_parameter_reuses_spelling(&self, name: &str) -> bool {
+        self.resolved
+            .symbols
+            .iter()
+            .any(|symbol| symbol.kind == SymbolKind::TypeParameter && symbol.spelling == name)
+    }
+
     pub(crate) fn imported_type_canonical(&self, owner: SymbolId) -> Option<String> {
         super::semantic_types::imported_type_canonical(self.resolved, owner)
     }

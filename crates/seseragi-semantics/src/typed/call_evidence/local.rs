@@ -393,7 +393,11 @@ fn match_derived_display(
         TypedType::Named {
             name: actual,
             arguments,
-        } if actual == name => arguments,
+        } if actual == name
+            && !super::super::semantic_types::is_shadowing_builtin(name, canonical) =>
+        {
+            arguments
+        }
         TypedType::ExternalNamed {
             canonical: actual,
             arguments,

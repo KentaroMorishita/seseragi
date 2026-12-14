@@ -120,6 +120,23 @@ pub(super) fn is_shadowing_builtin(name: &str, canonical: &str) -> bool {
             .any(|sum| sum.name == name && sum.canonical == canonical)
 }
 
+/// Whether a typed `name` without a canonical owner can mean `symbol`.
+///
+/// A declared or imported type that reuses a builtin spelling always carries
+/// its canonical owner (see [`nominal_type_ref`]). The bare spelling is then
+/// the builtin type of a literal or a standard function, whatever the module
+/// declares under that name.
+fn bare_name_means(resolved: &ResolvedModule, name: &str, symbol: &crate::ResolvedSymbol) -> bool {
+    (symbol.spelling == name
+        || resolved.imports.iter().any(|import| {
+            import.in_scope && import.symbol == symbol.id && import.local_name == name
+        }))
+        && !symbol
+            .canonical
+            .as_deref()
+            .is_some_and(|canonical| is_shadowing_builtin(name, canonical))
+}
+
 /// Disambiguate an actual nominal declaration or checked import whose spelling
 /// is a backend primitive. Type parameters, primitive values and ordinary names
 /// are unchanged; the resolved owner proves identity at construction sites too.
@@ -1403,14 +1420,8 @@ impl SemanticTypeCatalog {
             },
             TypedType::TypeFunctionParameter { .. } => SemanticTypeKey::Other,
             TypedType::Named { name, arguments } => {
-                let matches_local_name = |symbol: &crate::ResolvedSymbol| {
-                    symbol.spelling == *name
-                        || resolved.imports.iter().any(|import| {
-                            import.in_scope
-                                && import.symbol == symbol.id
-                                && import.local_name == *name
-                        })
-                };
+                let matches_local_name =
+                    |symbol: &crate::ResolvedSymbol| bare_name_means(resolved, name, symbol);
                 let mut owners = resolved
                     .symbols
                     .iter()
@@ -1903,12 +1914,7 @@ fn semantic_key_from_expanded_type(
             // do, so a qualified opaque element keeps its nominal owner.
             let mut candidates = resolved.symbols.iter().filter(|symbol| {
                 symbol.kind == SymbolKind::Type
-                    && (symbol.spelling == *name
-                        || resolved.imports.iter().any(|import| {
-                            import.in_scope
-                                && import.symbol == symbol.id
-                                && import.local_name == *name
-                        }))
+                    && bare_name_means(resolved, name, symbol)
                     && (owners.contains(&symbol.id) || struct_owners.contains(&symbol.id))
             });
             let owner = candidates

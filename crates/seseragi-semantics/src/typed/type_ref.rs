@@ -1,5 +1,7 @@
-use crate::{TypedEffect, TypedExpr, TypedType};
+use crate::{ResolvedModule, SymbolNamespace, TypedEffect, TypedExpr, TypedType};
 use seseragi_syntax::{InterfaceType, TypeRef};
+
+use super::semantic_types::nominal_type_ref;
 
 pub(crate) fn typed_type_from_interface_type(type_ref: InterfaceType) -> Option<TypedType> {
     match type_ref {
@@ -67,14 +69,32 @@ pub(crate) fn typed_type_from_interface_type(type_ref: InterfaceType) -> Option<
     }
 }
 
-pub(crate) fn typed_type_from_type_ref(type_ref: &TypeRef) -> TypedType {
+/// The type as written, without expanding aliases. A declared or imported type
+/// that reuses a builtin spelling keeps its canonical owner.
+pub(crate) fn typed_type_from_type_ref(resolved: &ResolvedModule, type_ref: &TypeRef) -> TypedType {
+    let typed = |type_ref: &TypeRef| typed_type_from_type_ref(resolved, type_ref);
     match type_ref {
         TypeRef::Named {
-            name, arguments, ..
-        } => TypedType::Named {
-            name: name.clone(),
-            arguments: arguments.iter().map(typed_type_from_type_ref).collect(),
-        },
+            name,
+            arguments,
+            span,
+        } => {
+            let arguments = arguments.iter().map(typed).collect();
+            let owner = resolved
+                .references
+                .iter()
+                .find(|reference| {
+                    reference.namespace == SymbolNamespace::Type && reference.origin == *span
+                })
+                .and_then(|reference| reference.target);
+            match owner {
+                Some(owner) => nominal_type_ref(resolved, owner, name, arguments),
+                None => TypedType::Named {
+                    name: name.clone(),
+                    arguments,
+                },
+            }
+        }
         TypeRef::Hole { .. } => TypedType::Hole,
         TypeRef::Record { closed, fields, .. } => TypedType::Record {
             closed: *closed,
@@ -83,21 +103,21 @@ pub(crate) fn typed_type_from_type_ref(type_ref: &TypeRef) -> TypedType {
                 .map(|field| crate::TypedRecordField {
                     name: field.name.clone(),
                     optional: field.optional,
-                    type_ref: typed_type_from_type_ref(&field.type_ref),
+                    type_ref: typed(&field.type_ref),
                 })
                 .collect(),
         },
         TypeRef::Tuple { elements, .. } => TypedType::Tuple {
-            elements: elements.iter().map(typed_type_from_type_ref).collect(),
+            elements: elements.iter().map(typed).collect(),
         },
         TypeRef::Function {
             parameter, result, ..
         } => TypedType::Function {
-            parameter: Box::new(typed_type_from_type_ref(parameter)),
-            result: Box::new(typed_type_from_type_ref(result)),
+            parameter: Box::new(typed(parameter)),
+            result: Box::new(typed(result)),
         },
         TypeRef::RequirementMerge { operands, .. } => {
-            normalize_requirement_merge(operands.iter().map(typed_type_from_type_ref).collect())
+            normalize_requirement_merge(operands.iter().map(typed).collect())
         }
     }
 }

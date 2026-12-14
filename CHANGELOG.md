@@ -1,5 +1,23 @@
 # Change Log
 
+## [0.62.217] - 2026-12-14
+
+### Fixed
+
+- A relative path to a file or directory inside a package now selects that package, whichever directory the command starts in (#1778). `seseragi run src/main.ssrg` at the package root used to stop with `SES-K0102` or `SES-K0001`, and `seseragi run main.ssrg` in `src/` used to treat the file as if it were outside the package.
+  - This covers `run`, `build`, `test`, `benchmark`, `lint` and `doc`, on TS and native.
+  - A file outside every package still runs by itself.
+- `seseragi run` with the name of a file that does not exist is now always an error (#1778). Inside a package, `seseragi run ./src/missing.ssrg` used to run the package.
+
+## [0.62.216] - 2026-12-14
+
+### Fixed
+
+- A type that reuses a built-in name, such as `type Maybe<A>`, `type Array<A>` or `type Int`, no longer breaks expressions that do not name it (#1781). With such a type in the module, `Just 1 >>= \x -> Just (x + 1)`, `reduce`, `map (\x -> x + 1) [1, 2]`, comprehensions and `show (arrays.get 0 [1, 2])` used to stop with `SES-T0101` or `SES-T0201`, on TS and native.
+  - Literals and standard functions keep their built-in types. The name written in source, such as `Maybe<Int>` in an annotation, still means your own type, and the two types never match each other.
+  - This covers every built-in type name, types imported from another module, and `map`, `flatMap`, `>>=` and `do` over `Effect` values next to your own `type Effect<R, E, A>`. The generated TypeScript passes strict type checking.
+  - `deriving` on a type whose fields use your own type through an alias, such as `alias Flag = Bool` next to `struct Bool`, no longer stops with `SES-T0201`.
+
 ## [0.62.215] - 2026-12-14
 
 ### Fixed

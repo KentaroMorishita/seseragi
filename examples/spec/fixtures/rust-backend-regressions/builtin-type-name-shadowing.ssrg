@@ -1,0 +1,44 @@
+import * as arrays from "std/array"
+
+type Array<A> = | LocalArray A
+type List<A> = | LocalList A
+type Maybe<A> = | LocalMaybe A
+type Either<E, A> = | LocalLeft E | LocalRight A
+type Effect<R, E, A> = | LocalEffect A
+type Int = | LocalInt
+type Float = | LocalFloat
+type Bool = | LocalBool
+type String = | LocalString
+type Unit = | LocalUnit
+type Ordering = | LocalOrdering
+
+pub effect fn main = do {
+  println (show ([1, 2] >>= \x -> [x, x]))
+  println (show (reduce 0 (\a -> \b -> a + b) [1, 2, 3]))
+  println (show (map (\x -> x + 1) [1, 2]))
+  println (show (arrays.filter (\x -> x > 1) [1, 2]))
+  println (show (arrays.get 0 [1, 2]))
+  println (show [x + 1 | x <- [1, 2]])
+  println (show (`[1, 2] >>= \x -> `[x, x]))
+  println (show (reduce 0 (\a -> \b -> a + b) `[1, 2, 3]))
+  println (show (Just 1 >>= \x -> Just (x + 1)))
+  println (show (map (\x -> x + 1) (Just 1)))
+  println (show ((\x y -> x + y) <$> Just 2 <*> Just 3))
+  println (show (map (\x -> x + 1) (if True then Right 1 else Left "a")))
+  println (show ((if True then Right 1 else Left "a") >>= \x -> Right (x + 1)))
+  println (show (map (\s -> s + "b") ["a"]))
+  println (show (map (\b -> !b) [True]))
+  println (show (map (\x -> x + 1.5) [1.0]))
+  a <- map (\x -> x + 1) (succeed 1)
+  println (show a)
+  b <- flatMap (\x -> succeed (x * 2)) (succeed 3)
+  println (show b)
+  c <- succeed 4 >>= \x -> succeed (x + 1)
+  println (show c)
+  d <- do {
+    x <- succeed 1
+    y <- succeed 2
+    succeed (x + y)
+  }
+  println (show d)
+}

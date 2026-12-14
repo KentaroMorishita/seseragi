@@ -226,7 +226,7 @@ fn validate_instance(
 
     let typed_arguments = arguments
         .iter()
-        .map(crate::typed::typed_type_from_type_ref)
+        .map(|argument| crate::typed::typed_type_from_type_ref(resolved, argument))
         .collect::<Vec<_>>();
     let scoped = crate::typed::scoped_call_evidence(constraints, resolution);
     for required in

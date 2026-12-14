@@ -1,0 +1,9 @@
+other
+local local
+other
+[local 1, local 2]
+Just other
+Array { item: 1 }
+[Array { item: local }]
+[2, 3]
+[False]
