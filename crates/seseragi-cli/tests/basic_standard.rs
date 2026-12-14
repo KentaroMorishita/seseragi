@@ -282,6 +282,16 @@ fn types_named_like_builtins_derive_instances_from_their_own_members_in_strict_t
 }
 
 #[test]
+fn type_parameters_named_like_builtins_stay_apart_from_them_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-parameters.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-parameters.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn generic_alias_calls_keep_success_errors_and_boundaries_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/generic-alias-calls.ssrg"),

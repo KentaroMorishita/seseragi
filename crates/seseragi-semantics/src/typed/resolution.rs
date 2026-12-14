@@ -36,6 +36,7 @@ pub(crate) struct TypedResolution<'a> {
     imported_effects: BTreeMap<SymbolId, imported_effects::ImportedEffectFunction>,
     semantic_values: BTreeMap<SymbolId, SemanticTypeKey>,
     semantic_types: SemanticTypeCatalog,
+    primitive_named_parameters: BTreeMap<String, SymbolId>,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
 }
@@ -85,6 +86,18 @@ impl<'a> TypedResolution<'a> {
             imported_effects: imported_effects::collect_imported_effects(resolved),
             semantic_values,
             semantic_types,
+            primitive_named_parameters: resolved
+                .symbols
+                .iter()
+                .filter(|symbol| {
+                    symbol.kind == SymbolKind::TypeParameter
+                        && matches!(
+                            symbol.spelling.as_str(),
+                            "Unit" | "Bool" | "Int" | "Float" | "Char" | "String"
+                        )
+                })
+                .map(|symbol| (symbol.spelling.clone(), symbol.id))
+                .collect(),
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
         };
@@ -682,6 +695,12 @@ impl<'a> TypedResolution<'a> {
             .symbols
             .iter()
             .any(|symbol| symbol.kind == SymbolKind::TypeParameter && symbol.spelling == name)
+    }
+
+    /// A type parameter for each builtin primitive type whose name one of this
+    /// module reuses.
+    pub(crate) fn primitive_named_parameters(&self) -> &BTreeMap<String, SymbolId> {
+        &self.primitive_named_parameters
     }
 
     pub(crate) fn imported_type_canonical(&self, owner: SymbolId) -> Option<String> {
@@ -1768,6 +1787,15 @@ fn standard_trait_method_callable(
     }
 }
 
+/// Fills in what each type in a standard signature stands for: a parameter of
+/// the function, or the builtin type of that name.
+fn with_scheme_identity(mut callable: TopLevelPureFunction) -> TopLevelPureFunction {
+    let key = |type_ref| standard_scheme_value(type_ref, &callable.type_parameters).key;
+    callable.semantic_parameters = callable.parameters.iter().map(key).collect();
+    callable.semantic_result = key(&callable.result);
+    callable
+}
+
 fn standard_scheme_value(
     type_ref: &TypedType,
     parameters: &[seseragi_syntax::TypeParameter],
@@ -1802,6 +1830,10 @@ fn standard_scheme_value(
         } => SemanticTypeKey::ExternalNominal {
             canonical: canonical.clone(),
             arguments: arguments.iter().map(child).collect(),
+        },
+        TypedType::Function { parameter, result } => SemanticTypeKey::Function {
+            parameter: Box::new(child(parameter)),
+            result: Box::new(child(result)),
         },
         TypedType::Tuple { elements } => {
             SemanticTypeKey::Tuple(elements.iter().map(|value| child(value).key).collect())
@@ -1895,7 +1927,7 @@ fn standard_reduce_callable() -> TopLevelPureFunction {
         name: "C".to_owned(),
         arguments: Vec::new(),
     };
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: "std/prelude::reduce".to_owned(),
         trait_identity: None,
         trait_method: None,
@@ -1920,16 +1952,16 @@ fn standard_reduce_callable() -> TopLevelPureFunction {
             },
             collection,
         ],
-        semantic_parameters: vec![SemanticTypeKey::Other; 3],
+        semantic_parameters: Vec::new(),
         result: accumulator,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 fn standard_join_callable() -> TopLevelPureFunction {
     let collection = named_type("C");
     let string = named_type("String");
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: "std/prelude::join".to_owned(),
         trait_identity: None,
         trait_method: None,
@@ -1940,16 +1972,16 @@ fn standard_join_callable() -> TopLevelPureFunction {
         }],
         constraint_identities: vec![None],
         parameters: vec![string.clone(), collection],
-        semantic_parameters: vec![SemanticTypeKey::Other; 2],
+        semantic_parameters: Vec::new(),
         result: string,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 fn standard_sum_callable() -> TopLevelPureFunction {
     let collection = named_type("C");
     let element = named_type("A");
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: "std/prelude::sum".to_owned(),
         trait_identity: None,
         trait_method: None,
@@ -1973,16 +2005,16 @@ fn standard_sum_callable() -> TopLevelPureFunction {
         ],
         constraint_identities: vec![None; 3],
         parameters: vec![collection],
-        semantic_parameters: vec![SemanticTypeKey::Other],
+        semantic_parameters: Vec::new(),
         result: element,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 fn standard_product_callable() -> TopLevelPureFunction {
     let collection = named_type("C");
     let element = named_type("A");
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: "std/prelude::product".to_owned(),
         trait_identity: None,
         trait_method: None,
@@ -2006,16 +2038,16 @@ fn standard_product_callable() -> TopLevelPureFunction {
         ],
         constraint_identities: vec![None; 3],
         parameters: vec![collection],
-        semantic_parameters: vec![SemanticTypeKey::Other],
+        semantic_parameters: Vec::new(),
         result: element,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 fn standard_combine_callable() -> TopLevelPureFunction {
     let collection = named_type("C");
     let element = named_type("A");
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: "std/prelude::combine".to_owned(),
         trait_identity: None,
         trait_method: None,
@@ -2035,17 +2067,17 @@ fn standard_combine_callable() -> TopLevelPureFunction {
         ],
         constraint_identities: vec![None; 2],
         parameters: vec![collection],
-        semantic_parameters: vec![SemanticTypeKey::Other],
+        semantic_parameters: Vec::new(),
         result: element,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 fn standard_predicate_aggregate_callable(name: &str) -> TopLevelPureFunction {
     let collection = named_type("C");
     let element = named_type("A");
     let boolean = named_type("Bool");
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: format!("std/prelude::{name}"),
         trait_identity: None,
         trait_method: None,
@@ -2065,10 +2097,10 @@ fn standard_predicate_aggregate_callable(name: &str) -> TopLevelPureFunction {
             },
             collection,
         ],
-        semantic_parameters: vec![SemanticTypeKey::Other; 2],
+        semantic_parameters: Vec::new(),
         result: boolean,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 /// Spec 9.8: `succeed<R, E, A>: A -> Effect<R, E, A>` and
@@ -2084,7 +2116,7 @@ fn standard_effect_constructor_callable(canonical: &str) -> TopLevelPureFunction
         "Effect",
         vec![named_type("R"), named_type("E"), named_type("A")],
     );
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: canonical.to_owned(),
         trait_identity: None,
         trait_method: None,
@@ -2096,10 +2128,10 @@ fn standard_effect_constructor_callable(canonical: &str) -> TopLevelPureFunction
         constraints: Vec::new(),
         constraint_identities: Vec::new(),
         parameters: vec![parameter],
-        semantic_parameters: vec![SemanticTypeKey::Other],
+        semantic_parameters: Vec::new(),
         result,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 fn standard_for_each_callable() -> TopLevelPureFunction {
@@ -2108,7 +2140,7 @@ fn standard_for_each_callable() -> TopLevelPureFunction {
     let failure = named_type("E");
     let element = named_type("A");
     let effect = named_type_with("Effect", vec![environment, failure, named_type("Unit")]);
-    TopLevelPureFunction {
+    with_scheme_identity(TopLevelPureFunction {
         symbol: "std/prelude::forEach".to_owned(),
         trait_identity: None,
         trait_method: None,
@@ -2130,10 +2162,10 @@ fn standard_for_each_callable() -> TopLevelPureFunction {
             },
             collection,
         ],
-        semantic_parameters: vec![SemanticTypeKey::Other; 2],
+        semantic_parameters: Vec::new(),
         result: effect,
         semantic_result: SemanticTypeKey::Other,
-    }
+    })
 }
 
 /// `todo : forall A. String -> A` (spec 9.1). It satisfies any expected type

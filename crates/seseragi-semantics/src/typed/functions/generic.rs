@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::widening::widen_arguments;
 use super::{application_result_type_from, TopLevelPureFunction};
 use crate::typed::semantic_types::{
-    instantiate_callable_indexed_with_display_types, substitute_remaining_scheme_parameters,
-    SemanticTypeKey, SemanticValueType,
+    instantiate_callable_indexed_with_display_types, intrinsic_primitive_identity,
+    substitute_remaining_scheme_parameters, SemanticTypeKey, SemanticValueType,
 };
 use crate::typed::type_ref::typed_type_contains_hole;
 
@@ -426,12 +426,9 @@ pub(crate) fn is_effect_or_stream(type_ref: &TypedType) -> bool {
 
 pub(crate) fn evidence_type(value: &SemanticValueType) -> TypedType {
     match (&value.type_ref, &value.key) {
-        (TypedType::Named { name, arguments }, SemanticTypeKey::Other)
-            if arguments.is_empty()
-                && matches!(
-                    name.as_str(),
-                    "Unit" | "Bool" | "Int" | "Float" | "Char" | "String"
-                ) =>
+        (TypedType::Named { name, .. }, _)
+            if intrinsic_primitive_identity(value)
+                .is_some_and(|canonical| canonical != "std/prelude::Never") =>
         {
             TypedType::ExternalNamed {
                 name: name.clone(),

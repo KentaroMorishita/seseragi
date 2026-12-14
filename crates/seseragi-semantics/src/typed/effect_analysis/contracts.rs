@@ -5,6 +5,7 @@ use super::{
     EffectFailureOrigin, EffectFunctionIssue, ExplicitEnvironmentOrigin, ExplicitFailureOrigin,
 };
 use crate::typed::effect::explicit_environment;
+use crate::typed::effect_body::{ActionTypes, EffectBodyAnalysis};
 use crate::typed::resolution::implicit_service;
 use crate::typed::semantic_types::{
     semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
@@ -14,6 +15,7 @@ use crate::typed::TypedResolution;
 
 pub(super) fn explicit_success_mismatch(
     body: &TypedExpr,
+    analysis: &EffectBodyAnalysis,
     declared_success: Option<&TypeRef>,
     function: ByteSpan,
     resolution: &TypedResolution<'_>,
@@ -22,7 +24,7 @@ pub(super) fn explicit_success_mismatch(
         .map(|success| resolution.semantic_value_from_type_ref(success))
         .unwrap_or_else(|| resolution.semantic_value_from_typed_type(&named("Unit")));
     let effect = effect_from_value_type(&application_argument_type_from_expr(body))?;
-    let actual = resolution.semantic_value_from_typed_type(&effect.success);
+    let actual = analysis.success(&effect.success, resolution);
     if is_standard_never(&actual) || semantic_values_have_same_identity(&declared, &actual) {
         return None;
     }
@@ -39,13 +41,14 @@ pub(super) fn explicit_environment_mismatch(
     declared_success: Option<&TypeRef>,
     requirements: &[SurfaceRequirement],
     function: ByteSpan,
+    actions: &ActionTypes,
     resolution: &TypedResolution<'_>,
 ) -> Option<EffectFunctionIssue> {
     let declared = explicit_environment(requirements, resolution);
     let mut operations = Vec::new();
     collect_explicit_environments(body, &mut operations);
     operations.retain(|operation| {
-        !environment_satisfies(&declared, &operation.environment, requirements, resolution)
+        !environment_satisfies(&declared, operation, requirements, actions, resolution)
     });
     (!operations.is_empty()).then_some(EffectFunctionIssue::ExplicitEnvironmentMismatch {
         primary: requirements
@@ -60,8 +63,9 @@ pub(super) fn explicit_environment_mismatch(
 
 fn environment_satisfies(
     declared: &TypedType,
-    actual: &TypedType,
+    operation: &ExplicitEnvironmentOrigin,
     requirements: &[SurfaceRequirement],
+    actions: &ActionTypes,
     resolution: &TypedResolution<'_>,
 ) -> bool {
     let (
@@ -73,11 +77,17 @@ fn environment_satisfies(
             fields: actual_fields,
             ..
         },
-    ) = (declared, actual)
+    ) = (declared, &operation.environment)
     else {
         return false;
     };
     actual_fields.iter().all(|actual_field| {
+        let actual = actions.service(
+            operation.origin,
+            &actual_field.name,
+            &actual_field.type_ref,
+            resolution,
+        );
         declared_fields
             .iter()
             .zip(requirements)
@@ -89,9 +99,8 @@ fn environment_satisfies(
                     && declared_field.optional == actual_field.optional
                     && environment_field_types_have_same_identity(
                         &resolution.semantic_value_from_type_ref(&requirement.type_ref()),
-                        &actual_field.type_ref,
+                        &actual,
                         service,
-                        resolution,
                     )
             })
     })
@@ -99,14 +108,10 @@ fn environment_satisfies(
 
 fn environment_field_types_have_same_identity(
     declared: &SemanticValueType,
-    actual: &TypedType,
+    actual: &SemanticValueType,
     implicit_service: Option<(&str, &str)>,
-    resolution: &TypedResolution<'_>,
 ) -> bool {
-    if semantic_values_have_same_identity(
-        declared,
-        &resolution.semantic_value_from_typed_type(actual),
-    ) {
+    if semantic_values_have_same_identity(declared, actual) {
         return true;
     }
 
@@ -116,7 +121,7 @@ fn environment_field_types_have_same_identity(
     // with a binding must satisfy the checked identity above.
     implicit_service.is_some_and(|(module, service)| {
         matches!(
-            actual,
+            &actual.type_ref,
             TypedType::ExternalNamed { canonical, arguments, .. }
                 if arguments.is_empty() && *canonical == format!("{module}::{service}")
         )
@@ -189,6 +194,7 @@ fn result_origin(expression: &TypedExpr) -> ByteSpan {
 pub(super) fn explicit_failure_mismatch(
     body: &TypedExpr,
     declared_failure: Option<&TypeRef>,
+    actions: &ActionTypes,
     resolution: &TypedResolution<'_>,
 ) -> Option<EffectFunctionIssue> {
     let declared = declared_failure
@@ -197,7 +203,7 @@ pub(super) fn explicit_failure_mismatch(
     let mut failures = Vec::new();
     collect_explicit_failures(body, &mut failures);
     failures.retain(|failure| {
-        let actual = resolution.semantic_value_from_typed_type(&failure.failure);
+        let actual = actions.failure(failure.origin, &failure.failure, resolution);
         !is_standard_never(&actual) && !semantic_values_have_same_identity(&declared, &actual)
     });
     let first = failures.first()?;
@@ -284,13 +290,14 @@ fn named(name: &str) -> TypedType {
 
 pub(super) fn compact_failure_conflict(
     body: &TypedExpr,
+    actions: &ActionTypes,
     resolution: &TypedResolution<'_>,
 ) -> Option<EffectFunctionIssue> {
     let mut failures = Vec::new();
     collect_failures(body, &mut failures);
     let mut distinct: Vec<(SemanticValueType, EffectFailureOrigin)> = Vec::new();
     for failure in failures {
-        let semantic = resolution.semantic_value_from_typed_type(&failure.failure);
+        let semantic = actions.failure(failure.origin, &failure.failure, resolution);
         if is_standard_never(&semantic)
             || distinct
                 .iter()
@@ -359,6 +366,7 @@ fn collect_failures(expression: &TypedExpr, failures: &mut Vec<EffectFailureOrig
 #[cfg(test)]
 mod tests {
     use super::compact_failure_conflict;
+    use crate::typed::effect_body::ActionTypes;
     use crate::typed::TypedResolution;
     use crate::{TypedDoStatement, TypedEffect, TypedExpr, TypedType};
     use seseragi_syntax::ByteSpan;
@@ -369,8 +377,8 @@ mod tests {
         let resolved = crate::resolve_module("fixture/main.ssrg", "");
         let resolution = TypedResolution::new(&resolved);
 
-        let issue =
-            compact_failure_conflict(&body, &resolution).expect("distinct owners must conflict");
+        let issue = compact_failure_conflict(&body, &ActionTypes::default(), &resolution)
+            .expect("distinct owners must conflict");
         let super::EffectFunctionIssue::CompactFailureConflict { failures, .. } = issue else {
             panic!("expected compact failure conflict");
         };
@@ -392,7 +400,10 @@ mod tests {
         let resolved = crate::resolve_module("fixture/main.ssrg", "");
         let resolution = TypedResolution::new(&resolved);
 
-        assert_eq!(compact_failure_conflict(&body, &resolution), None);
+        assert_eq!(
+            compact_failure_conflict(&body, &ActionTypes::default(), &resolution),
+            None
+        );
     }
 
     #[test]
@@ -418,7 +429,7 @@ mod tests {
         let resolved = crate::resolve_module("fixture/main.ssrg", "");
         let resolution = TypedResolution::new(&resolved);
 
-        let issue = compact_failure_conflict(&body, &resolution)
+        let issue = compact_failure_conflict(&body, &ActionTypes::default(), &resolution)
             .expect("different generic arguments must conflict");
         let super::EffectFunctionIssue::CompactFailureConflict { failures, .. } = issue else {
             panic!("expected compact failure conflict");
@@ -439,7 +450,10 @@ mod tests {
         let resolved = crate::resolve_module("fixture/main.ssrg", "");
         let resolution = TypedResolution::new(&resolved);
 
-        assert_eq!(compact_failure_conflict(&body, &resolution), None);
+        assert_eq!(
+            compact_failure_conflict(&body, &ActionTypes::default(), &resolution),
+            None
+        );
     }
 
     #[test]
@@ -472,7 +486,7 @@ mod tests {
         let resolved = crate::resolve_module("fixture/main.ssrg", "");
         let resolution = TypedResolution::new(&resolved);
 
-        let issue = compact_failure_conflict(&body, &resolution)
+        let issue = compact_failure_conflict(&body, &ActionTypes::default(), &resolution)
             .expect("branch result failure must conflict with the statement failure");
         let super::EffectFunctionIssue::CompactFailureConflict { failures, .. } = issue else {
             panic!("expected compact failure conflict");

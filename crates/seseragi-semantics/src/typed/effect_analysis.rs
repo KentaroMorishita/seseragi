@@ -170,7 +170,7 @@ pub(crate) fn validate_effect_function(
     let Some(surface_body) = body.as_ref() else {
         return Vec::new();
     };
-    let typed_body = body_analysis.value;
+    let typed_body = body_analysis.value.clone();
 
     if !body_analysis.conditional_issues.is_empty() {
         return body_analysis
@@ -269,6 +269,7 @@ pub(crate) fn validate_effect_function(
         let mut issues = Vec::new();
         issues.extend(explicit_success_mismatch(
             &typed_body,
+            &body_analysis,
             return_type.as_ref(),
             *span,
             resolution,
@@ -278,17 +279,19 @@ pub(crate) fn validate_effect_function(
             return_type.as_ref(),
             requirements,
             *span,
+            &body_analysis.action_types,
             resolution,
         ));
         issues.extend(explicit_failure_mismatch(
             &typed_body,
             failure.as_ref(),
+            &body_analysis.action_types,
             resolution,
         ));
         return issues;
     }
 
-    compact_failure_conflict(&typed_body, resolution)
+    compact_failure_conflict(&typed_body, &body_analysis.action_types, resolution)
         .into_iter()
         .collect()
 }

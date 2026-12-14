@@ -1124,6 +1124,22 @@ fn canonicalize_abi_type_ref(type_ref: &TypedType) -> TypedType {
     }
 }
 
+/// The checked type of an evidence argument. Evidence keeps the owner of a
+/// builtin type whose name a type parameter reuses, so the name alone means
+/// the type parameter.
+fn evidence_value(type_ref: &TypedType, resolution: &TypedResolution<'_>) -> SemanticValueType {
+    if resolution.primitive_named_parameters().is_empty()
+        || matches!(type_ref, TypedType::TypeFunction { .. })
+    {
+        return resolution.semantic_value_from_typed_type(type_ref);
+    }
+    resolution.semantic_types().value_with_type_parameters(
+        resolution.resolved(),
+        type_ref.clone(),
+        resolution.primitive_named_parameters(),
+    )
+}
+
 /// Retain canonical scalar/collection evidence where a lexical relookup would
 /// change its already inferred identity. Ordinary programs keep their existing
 /// typed evidence shape. The caller must supply identity-encoded evidence types,

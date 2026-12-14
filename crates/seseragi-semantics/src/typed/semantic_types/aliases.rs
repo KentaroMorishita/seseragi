@@ -638,10 +638,10 @@ pub(super) fn external_canonical(
     alias_target: bool,
 ) -> Option<String> {
     let canonical = canonical(resolved, symbol)?;
-    if resolved
+    if let Some(prelude) = resolved
         .symbols
         .iter()
-        .any(|candidate| candidate.id == symbol && candidate.kind == SymbolKind::Prelude)
+        .find(|candidate| candidate.id == symbol && candidate.kind == SymbolKind::Prelude)
     {
         if let Some(provider) = crate::prelude::provider_type_for_prelude(&canonical) {
             return Some(provider.canonical.into());
@@ -650,18 +650,7 @@ pub(super) fn external_canonical(
         // scope. Preserve it when another generic binder can reuse the name;
         // display-only application inference must not substitute that binder
         // into the alias's separate primitive result or field.
-        if matches!(
-            canonical.as_str(),
-            "std/prelude::Unit"
-                | "std/prelude::Bool"
-                | "std/prelude::Int"
-                | "std/prelude::Float"
-                | "std/prelude::Char"
-                | "std/prelude::String"
-        ) && resolved.symbols.iter().any(|candidate| {
-            candidate.kind == SymbolKind::TypeParameter
-                && candidate.spelling == canonical.rsplit("::").next().unwrap()
-        }) {
+        if super::primitive_name_is_reused(resolved, prelude) {
             return Some(canonical);
         }
     }

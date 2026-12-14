@@ -137,6 +137,30 @@ fn bare_name_means(resolved: &ResolvedModule, name: &str, symbol: &crate::Resolv
             .is_some_and(|canonical| is_shadowing_builtin(name, canonical))
 }
 
+/// Whether `symbol` is a builtin primitive type whose name a type parameter of
+/// the module reuses. A name that selected the builtin type then keeps its
+/// owner, so the bare name always means the type parameter.
+pub(super) fn primitive_name_is_reused(
+    resolved: &ResolvedModule,
+    symbol: &crate::ResolvedSymbol,
+) -> bool {
+    symbol.kind == SymbolKind::Prelude
+        && matches!(
+            symbol.canonical.as_deref(),
+            Some(
+                "std/prelude::Unit"
+                    | "std/prelude::Bool"
+                    | "std/prelude::Int"
+                    | "std/prelude::Float"
+                    | "std/prelude::Char"
+                    | "std/prelude::String"
+            )
+        )
+        && resolved.symbols.iter().any(|candidate| {
+            candidate.kind == SymbolKind::TypeParameter && candidate.spelling == symbol.spelling
+        })
+}
+
 /// Disambiguate an actual nominal declaration or checked import whose spelling
 /// is a backend primitive. Type parameters, primitive values and ordinary names
 /// are unchanged; the resolved owner proves identity at construction sites too.
@@ -197,9 +221,11 @@ pub(crate) fn nominal_type_ref(
                         _ => false,
                     }))
     });
-    if nominal {
+    let selected_primitive =
+        symbol.is_some_and(|symbol| primitive_name_is_reused(resolved, symbol));
+    if nominal || selected_primitive {
         if let Some(canonical) = symbol.and_then(|symbol| symbol.canonical.clone()) {
-            if is_shadowing_builtin(name, &canonical) {
+            if selected_primitive || is_shadowing_builtin(name, &canonical) {
                 return TypedType::ExternalNamed {
                     name: name.into(),
                     canonical,
@@ -682,7 +708,7 @@ pub(crate) fn semantic_values_have_same_identity(
 /// (`Other` with the primitive value encoding). Public schemes can retain its
 /// explicit canonical owner instead. Compare those two encodings without
 /// looking their spelling up again in a caller's nominal or binder scope.
-fn intrinsic_primitive_identity(value: &SemanticValueType) -> Option<&'static str> {
+pub(crate) fn intrinsic_primitive_identity(value: &SemanticValueType) -> Option<&'static str> {
     let canonical = match (&value.type_ref, &value.key) {
         (TypedType::Named { name, arguments }, SemanticTypeKey::Other) if arguments.is_empty() => {
             return match name.as_str() {
@@ -696,8 +722,10 @@ fn intrinsic_primitive_identity(value: &SemanticValueType) -> Option<&'static st
                 _ => None,
             };
         }
-        // A module with its own type spelled Never keeps the Prelude Never
-        // under its canonical owner, still with the intrinsic Other key.
+        // Either half can carry the owner alone: a module with its own type
+        // spelled Never keeps the Prelude Never under its canonical owner with
+        // the intrinsic Other key, and a declaration can spell out a type
+        // whose owner only its key retains.
         (
             TypedType::ExternalNamed {
                 canonical,
@@ -705,8 +733,18 @@ fn intrinsic_primitive_identity(value: &SemanticValueType) -> Option<&'static st
                 ..
             },
             SemanticTypeKey::Other,
-        ) if canonical == "std/prelude::Never" && arguments.is_empty() => {
-            return Some("std/prelude::Never");
+        ) if arguments.is_empty() => canonical,
+        (
+            TypedType::Named { name, arguments },
+            SemanticTypeKey::ExternalNominal {
+                canonical,
+                arguments: children,
+            },
+        ) if arguments.is_empty()
+            && children.is_empty()
+            && canonical.strip_prefix("std/prelude::") == Some(name) =>
+        {
+            canonical
         }
         (
             TypedType::ExternalNamed {
@@ -753,6 +791,75 @@ fn intrinsic_primitive_relation(
         // Unknown/recovery keys, nominal owners and compound types retain the
         // existing dedicated rules. Other alone never proves a primitive.
         _ => None,
+    }
+}
+
+/// Whether one of two types spelled alike has a builtin type where the other
+/// has a type parameter of the same name.
+pub(crate) fn confuses_parameter_with_primitive(
+    left: &SemanticValueType,
+    right: &SemanticValueType,
+) -> bool {
+    let parameter = |value: &SemanticValueType| {
+        matches!(
+            value.key,
+            SemanticTypeKey::TypeParameter(_) | SemanticTypeKey::SchemeParameter(_)
+        )
+    };
+    // `Never` widens to every type, so it never stands in for a parameter.
+    let primitive = |value: &SemanticValueType| {
+        intrinsic_primitive_identity(value).is_some_and(|name| name != "std/prelude::Never")
+    };
+    if (primitive(left) && parameter(right)) || (parameter(left) && primitive(right)) {
+        return true;
+    }
+    let any = |left: &[SemanticValueType], right: &[SemanticValueType]| {
+        left.iter()
+            .zip(right)
+            .any(|(left, right)| confuses_parameter_with_primitive(left, right))
+    };
+    match (&left.key, &right.key) {
+        (
+            SemanticTypeKey::Adt { arguments: a, .. }
+            | SemanticTypeKey::Struct { arguments: a, .. }
+            | SemanticTypeKey::ExternalNominal { arguments: a, .. }
+            | SemanticTypeKey::NamedGeneric { arguments: a, .. },
+            SemanticTypeKey::Adt { arguments: b, .. }
+            | SemanticTypeKey::Struct { arguments: b, .. }
+            | SemanticTypeKey::ExternalNominal { arguments: b, .. }
+            | SemanticTypeKey::NamedGeneric { arguments: b, .. },
+        ) => any(a, b),
+        (SemanticTypeKey::Record(a), SemanticTypeKey::Record(b)) => a.iter().any(|(name, left)| {
+            b.get(name)
+                .is_some_and(|right| confuses_parameter_with_primitive(left, right))
+        }),
+        (
+            SemanticTypeKey::Function {
+                parameter: ap,
+                result: ar,
+            },
+            SemanticTypeKey::Function {
+                parameter: bp,
+                result: br,
+            },
+        ) => confuses_parameter_with_primitive(ap, bp) || confuses_parameter_with_primitive(ar, br),
+        (SemanticTypeKey::Tuple(a), SemanticTypeKey::Tuple(b)) => {
+            let (TypedType::Tuple { elements: at }, TypedType::Tuple { elements: bt }) =
+                (&left.type_ref, &right.type_ref)
+            else {
+                return false;
+            };
+            let values = |types: &[TypedType], keys: &[SemanticTypeKey]| {
+                types
+                    .iter()
+                    .cloned()
+                    .zip(keys.iter().cloned())
+                    .map(|(type_ref, key)| SemanticValueType { type_ref, key })
+                    .collect::<Vec<_>>()
+            };
+            any(&values(at, a), &values(bt, b))
+        }
+        _ => false,
     }
 }
 
