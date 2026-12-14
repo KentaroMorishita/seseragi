@@ -54,7 +54,10 @@ impl UndeterminedErrors {
                 SymbolKind::Type => {
                     types.insert(symbol.spelling.clone());
                 }
-                SymbolKind::TypeParameter => {
+                // Those of an imported or a Prelude type have a canonical name,
+                // and nothing in this module can name them: an `E` met here
+                // is not the one of `Fiber<E, A>`.
+                SymbolKind::TypeParameter if symbol.canonical.is_none() => {
                     if let Some(scope) = scopes.get(&symbol.scope.0) {
                         type_parameters.push((symbol.spelling.clone(), *scope));
                     }
@@ -315,26 +318,35 @@ impl UndeterminedErrors {
         let unfixed = diagnostics
             .iter()
             .filter(|diagnostic| is_unfixed_generic(diagnostic))
-            .map(|diagnostic| byte_span(diagnostic.primary))
+            .map(|diagnostic| {
+                let primary = byte_span(diagnostic.primary);
+                // The other operands give a generic function passed as a value
+                // its type, as the source Effect in `mapError show source`.
+                let user = match diagnostic.message_key.as_str() {
+                    "call.value-type-unresolved" => sources.parts.whole_call(primary),
+                    _ => primary,
+                };
+                (primary, sources.parts_used_in(user))
+            })
             .collect::<Vec<_>>();
         if unfixed.is_empty() {
             return;
         }
         let uses = unfixed
             .iter()
-            .map(|call| sources.reached(sources.parts_used_in(*call)))
+            .map(|(_, used)| sources.reached(used.clone()))
             .collect::<Vec<_>>();
         let leads_to = |user: usize, cause: usize| {
             uses[user]
                 .iter()
-                .any(|part| contains(*part, unfixed[cause]))
+                .any(|part| contains(*part, unfixed[cause].0))
         };
         // Of two that use each other, neither is the one to drop.
         let causes = (0..unfixed.len())
             .filter(|user| {
                 !(0..unfixed.len()).any(|cause| leads_to(*user, cause) && !leads_to(cause, *user))
             })
-            .map(|index| unfixed[index])
+            .map(|index| unfixed[index].0)
             .collect::<Vec<_>>();
         sources.causes = causes;
         diagnostics.retain(|diagnostic| {
@@ -356,7 +368,8 @@ impl UndeterminedErrors {
 }
 
 /// Whether `diagnostic` is about a generic function whose type arguments
-/// nothing fixes. Its primary span is the whole call.
+/// nothing fixes. Its primary span is the whole call, or the name of a
+/// function passed as a value.
 fn is_unfixed_generic(diagnostic: &Diagnostic) -> bool {
     matches!(
         diagnostic.message_key.as_str(),

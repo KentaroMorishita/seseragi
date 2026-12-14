@@ -705,33 +705,7 @@ fn type_do_block(
     } else {
         type_effect_expression_analysis
     };
-    let infer_bindings =
-        |context: &PureExpressionContext<'_>| infer_do_bindings(items, result, context);
-    let inferred_bindings = if issues.own_block == Some(origin) {
-        // As for the actions, the contract fixes only what the block leaves
-        // open by itself.
-        let own = infer_bindings(&base_context.without_expected());
-        if base_context.expected().is_some() && has_open_binding(items, own.as_deref()) {
-            match (own, infer_bindings(base_context)) {
-                (Some(own), Some(declared)) => Some(
-                    own.into_iter()
-                        .zip(declared)
-                        .map(|(own, declared)| own.filter(is_known).or(declared))
-                        .collect(),
-                ),
-                (own, declared) => own.or(declared),
-            }
-        } else {
-            own
-        }
-    } else {
-        // A final expression of type `Never` does not have the expected
-        // success type, and still leaves the types of the bindings to infer.
-        infer_bindings(base_context).or_else(|| {
-            base_context.expected()?;
-            infer_bindings(&base_context.without_expected())
-        })
-    };
+    let inferred_bindings = infer_do_bindings(items, result, base_context);
 
     for (index, item) in items.iter().enumerate() {
         let context = base_context
@@ -902,23 +876,6 @@ fn type_do_block(
         }
     }
     SurfaceExpressionAnalysis::valid_with_semantic_type(value, key)
-}
-
-fn is_known(binding: &SemanticValueType) -> bool {
-    !typed_type_contains_hole(&binding.type_ref)
-}
-
-/// Whether the inference of a do block leaves the type of a binding open.
-fn has_open_binding(
-    items: &[SurfaceDoItem],
-    bindings: Option<&[Option<SemanticValueType>]>,
-) -> bool {
-    bindings.is_none_or(|bindings| {
-        items.iter().zip(bindings).any(|(item, binding)| {
-            !matches!(item, SurfaceDoItem::Expression { .. })
-                && !binding.as_ref().is_some_and(is_known)
-        })
-    })
 }
 
 /// The first action of a do block inside an Effect body that is no Effect, or

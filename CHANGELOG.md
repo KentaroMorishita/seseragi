@@ -1,12 +1,20 @@
 # Change Log
 
-## [0.62.223] - 2026-12-14
+## [0.62.227] - 2026-12-15
 
 ### Fixed
 
 - Malformed record types and invalid `pub` / `opaque` declaration modifiers now report `SES-P0001` instead of silently skipping extra tokens (#1796).
-  - Record types (`{ a: Int, ... }`) now reject missing commas, duplicate commas, missing colons/types, and stray tokens inside field lists, and malformed type annotations on `let` bindings now report `SES-P0001` instead of dropping the annotation.
+  - Record types (`{ a: Int, ... }`) now reject missing commas, duplicate commas, missing colons/types, and stray tokens inside field lists across type declarations, `let` bindings, `effect fn` clauses (`with`, `fails`, `where`), `foreign` members, `operator` declarations, and `where` constraints.
   - Declaration prefixes now reject stray tokens between `pub` and a declaration keyword, disallowed `pub` targets (such as `pub impl`, `pub instance`, `pub rec`), and `opaque` modifiers that are not followed by `type`, `newtype`, or `struct`.
+
+## [0.62.224] - 2026-12-14
+
+### Fixed
+
+- A call whose type arguments are open, such as `q <- queue.unbounded ()`, is now the type error `SES-T0101` in an `effect fn` with a written contract too (#1791). Since 0.62.204 the contract used to fix the element type, also in a `do` inside `if`, `match`, a lambda or an annotated `let`. Write the type argument, as in `queue.unbounded<Int> ()`.
+- The result of such a call no longer causes a second error where another call uses it, as in `makeQueue () |> effects.mapError show`.
+- The production build of a small program is about 1 KB smaller, because `map`, `mapError`, `attempt`, `recover` and `flatMap` of `Effect` share one runtime form.
 
 ## [0.62.221] - 2026-12-14
 
