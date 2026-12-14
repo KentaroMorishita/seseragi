@@ -167,8 +167,15 @@
                         "kind": "lambda",
                         "parameter": "",
                         "body": {
-                          "kind": "runtime-call",
+                          "kind": "type-application-call",
                           "callee": "_ssrg_maybe_Just",
+                          "typeArguments": [
+                            {
+                              "kind": "reference",
+                              "name": "B",
+                              "arguments": []
+                            }
+                          ],
                           "arguments": [
                             {
                               "kind": "runtime-call",

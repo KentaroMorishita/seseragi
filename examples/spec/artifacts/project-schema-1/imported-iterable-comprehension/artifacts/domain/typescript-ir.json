@@ -474,8 +474,21 @@
               "kind": "lambda",
               "parameter": "",
               "body": {
-                "kind": "runtime-call",
+                "kind": "type-application-call",
                 "callee": "_ssrg_maybe_Just",
+                "typeArguments": [
+                  {
+                    "kind": "tuple",
+                    "elements": [
+                      {
+                        "kind": "number"
+                      },
+                      {
+                        "kind": "number"
+                      }
+                    ]
+                  }
+                ],
                 "arguments": [
                   {
                     "kind": "tuple",
