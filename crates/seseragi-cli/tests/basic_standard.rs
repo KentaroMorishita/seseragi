@@ -242,6 +242,16 @@ fn inferred_validation_alias_calls_keep_original_strict_ts_bun_node_and_native()
 }
 
 #[test]
+fn inferred_builtin_list_owner_keeps_original_strict_ts_bun_node_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/inferred-builtin-list-owner.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/inferred-builtin-list-owner.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn generic_alias_calls_keep_success_errors_and_boundaries_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/generic-alias-calls.ssrg"),

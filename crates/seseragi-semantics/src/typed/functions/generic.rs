@@ -448,16 +448,21 @@ pub(crate) fn evidence_type(value: &SemanticValueType) -> TypedType {
                 name: inferred,
                 arguments,
             },
-        ) if name == "Array"
+        ) if matches!(name.as_str(), "Array" | "List")
             && inferred == name
             && actual_arguments.len() == 1
             && arguments.len() == 1 =>
         {
             // This identity comes from the inferred collection, not a lexical
             // relookup of an instance head or a same-named type parameter.
+            let canonical = if name == "Array" {
+                "std/prelude::Array"
+            } else {
+                "std/prelude::List"
+            };
             TypedType::ExternalNamed {
                 name: name.clone(),
-                canonical: "std/prelude::Array".into(),
+                canonical: canonical.into(),
                 arguments: evidence_arguments(actual_arguments, arguments),
             }
         }

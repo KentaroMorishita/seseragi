@@ -1180,12 +1180,19 @@ pub(super) fn type_ref_from_core_type_with_erasure(
         CoreType::ExternalNamed { arguments, .. }
             if canonical_inline_type_name(type_ref) == Some("List") =>
         {
-            TypeScriptType::List {
-                element: Box::new(type_ref_from_core_type_with_erasure(
-                    &arguments[0],
-                    imported_types,
-                    type_constructor_parameters,
-                )?),
+            let element = type_ref_from_core_type_with_erasure(
+                &arguments[0],
+                imported_types,
+                type_constructor_parameters,
+            )?;
+            match imported_types.imported_names.get("std/prelude::List") {
+                Some(alias) if alias != "List" => TypeScriptType::Reference {
+                    name: alias.clone(),
+                    arguments: vec![element],
+                },
+                _ => TypeScriptType::List {
+                    element: Box::new(element),
+                },
             }
         }
         CoreType::ExternalNamed { arguments, .. }
