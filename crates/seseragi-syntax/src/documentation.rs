@@ -452,7 +452,7 @@ mod tests {
             "  /// Trait member.\n",
             "  deprecated \"Use render\" fn old value: A -> String\n",
             "}\n",
-            "pub struct Box { pub value: Int }\n",
+            "pub struct Box { value: Int }\n",
             "impl Box {\n",
             "  /// Inherent member.\n",
             "  pub deprecated \"Use read\" fn old self: Box -> Int = self.value\n",
@@ -488,7 +488,7 @@ mod tests {
             "pub trait Render<A> {\n",
             "  /// ```seseragi\n  /// let traitExample: Int = 1\n  /// ```\n",
             "  fn old value: A -> String\n}\n",
-            "pub struct Box { pub value: Int }\nimpl Box {\n",
+            "pub struct Box { value: Int }\nimpl Box {\n",
             "  /// ```seseragi\n  /// let methodExample: Int = 2\n  /// ```\n",
             "  pub fn read self: Box -> Int = self.value\n}\n",
         );

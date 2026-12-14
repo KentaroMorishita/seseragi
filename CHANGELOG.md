@@ -1,13 +1,22 @@
 # Change Log
 
-## [0.62.220] - 2026-12-14
+## [0.62.222] - 2026-12-14
 
 ### Fixed
 
-- A type parameter named `Int`, `Unit`, `Bool`, `String`, `Float` or `Char` now behaves as it does under any other name (#1790).
+- A type parameter named `Int`, `Unit`, `Bool`, `String`, `Float` or `Char` now behaves as it does under any other name, on TS and native (#1790).
   - `effect fn over<Unit> x: Unit -> Unit = succeed x` used to stop with `SES-E0001`.
-  - A type parameter of one declaration no longer affects `deriving` or the instances of other declarations in the module. `fn over<Int> x: Int -> Int = x` used to make `struct Point deriving Show { n: Int }` stop with `SES-T0201`.
+  - A type parameter of one declaration no longer affects `deriving`, instances or `for` in other declarations of the module. `fn over<Int> x: Int -> Int = x` used to make `struct Point deriving Show { n: Int }` stop with `SES-T0201`.
+  - Builtin operations work where such a parameter is in scope. `any (\n -> n > 1) [1, 2]` beside a parameter named `Bool` used to stop with `SES-T0101`, and `if 1 == 1 then …` with `SES-RUST-0001` on native.
   - A builtin value in place of such a parameter is now always a type error. `fn f<Int> x: Int -> Int = if 1 == 1 then x else 1` used to compile.
+
+## [0.62.221] - 2026-12-14
+
+### Fixed
+
+- Malformed `struct`, `type`, `newtype`, and `alias` declarations now report `SES-P0001` instead of silently skipping invalid tokens (#1793).
+  - `struct` fields now reject optional `?` markers, missing colons/types, missing or duplicate commas, unclosed braces, and extra tokens between field names and `:`.
+  - `deriving` clauses on `struct`, `type`, and `newtype` now reject empty, parenthesized (e.g. `deriving (Show, Eq)`), or trailing-comma trait lists, and `struct`/`type`/`newtype`/`alias` headers no longer skip stray tokens before `{`, `=`, or the first `|`.
 
 ## [0.62.219] - 2026-12-14
 
