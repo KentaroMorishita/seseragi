@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.225] - 2026-12-14
+
+### Fixed
+
+- A branch that leaves its type open now takes it from the other branches (#1795). `match n { 0 -> Nothing; _ -> Just n }` without an annotation used to stop with `SES-T0101`. The same applies to `if`, arrays, lists, and the branches of an `effect fn`, for `[]`, `Left` and `Right`, your own generic types, and tuples and records that contain them. Branches of different types are still an error.
+
 ## [0.62.221] - 2026-12-14
 
 ### Fixed
