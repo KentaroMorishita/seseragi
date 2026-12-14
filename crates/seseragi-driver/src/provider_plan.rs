@@ -303,7 +303,12 @@ fn main_requirement_spans(input: &ProjectModuleInput) -> BTreeMap<String, ByteSp
     requirements
         .iter()
         .map(|requirement| match requirement {
-            SurfaceRequirement::Shorthand { name, span } => (lower_camel(name), *span),
+            SurfaceRequirement::Shorthand { name, span, .. } => {
+                let service = name
+                    .rsplit_once('.')
+                    .map_or(name.as_str(), |(_, name)| name);
+                (lower_camel(service), *span)
+            }
             SurfaceRequirement::Field { name, span, .. } => (name.clone(), *span),
         })
         .collect()

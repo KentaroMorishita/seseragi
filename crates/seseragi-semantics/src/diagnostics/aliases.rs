@@ -2,11 +2,12 @@ use crate::{ResolvedModule, SymbolId, SymbolKind, SymbolNamespace};
 use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, SurfaceBlockItem,
     SurfaceComprehensionClause, SurfaceDecl, SurfaceDoItem, SurfaceExpr, SurfaceImplMember,
-    SurfaceTemplatePart, TypeRef, Visibility,
+    SurfaceRequirement, SurfaceTemplatePart, TypeRef, Visibility,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
 mod argument_kinds;
+mod service_requirements;
 
 pub(super) fn collect_alias_diagnostics(
     resolved: &ResolvedModule,
@@ -19,6 +20,7 @@ pub(super) fn collect_alias_diagnostics(
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, resolution, diagnostics);
+    service_requirements::collect(resolved, resolution, diagnostics);
 }
 
 /// The types that `SES-T0601` or `SES-T0604` reports for a wrong number or
@@ -697,6 +699,9 @@ fn type_target(resolved: &ResolvedModule, origin: ByteSpan) -> Option<SymbolId> 
 trait TypeAnnotationVisitor {
     fn visit_type(&mut self, _type_ref: &TypeRef) {}
 
+    /// A `with` requirement of an `effect fn`, before the types in it.
+    fn visit_requirement(&mut self, _requirement: &SurfaceRequirement) {}
+
     fn visit_type_parameters(
         &mut self,
         _parameters: &[seseragi_syntax::TypeParameter],
@@ -771,6 +776,19 @@ impl<F: FnMut(&TypeRef)> TypeAnnotationVisitor for F {
     }
 }
 
+fn walk_requirement(requirement: &SurfaceRequirement, visit: &mut impl TypeAnnotationVisitor) {
+    visit.visit_requirement(requirement);
+    match requirement {
+        // The name itself is a service, which takes no type arguments.
+        SurfaceRequirement::Shorthand { arguments, .. } => {
+            for argument in arguments {
+                walk_type(argument, visit);
+            }
+        }
+        SurfaceRequirement::Field { type_ref, .. } => walk_type(type_ref, visit),
+    }
+}
+
 fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotationVisitor) {
     for declaration in declarations {
         if let Some(parameters) = declaration_type_parameters(declaration) {
@@ -795,10 +813,7 @@ fn walk_module_types(declarations: &[SurfaceDecl], visit: &mut impl TypeAnnotati
                     .iter()
                     .for_each(|type_ref| walk_type(type_ref, visit));
                 for requirement in requirements {
-                    if let seseragi_syntax::SurfaceRequirement::Field { type_ref, .. } = requirement
-                    {
-                        walk_type(type_ref, visit);
-                    }
+                    walk_requirement(requirement, visit);
                 }
                 failure
                     .iter()
@@ -1139,6 +1154,9 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                         visit.visit_type_parameters(type_parameters, *span);
                         for parameter in parameters {
                             walk_type(&parameter.type_ref, visit);
+                        }
+                        for requirement in effect.iter().flat_map(|effect| &effect.requirements) {
+                            walk_requirement(requirement, visit);
                         }
                         // A local effect function without a return type gets
                         // a hole at its name; no `_` was written there.

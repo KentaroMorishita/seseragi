@@ -186,6 +186,15 @@ effect fn initialize -> Unit = succeed ()
 `with Console` は標準serviceが宣言するcanonical requirement名を使う糖衣で、ここでは
 `{ console: Console }` へ展開します。標準serviceにcanonical名がない場合や、同じservice型を
 複数要求する場合は `with primary: Database, replica: Database` のようにfield名を明示します。
+
+field名を省略して書けるserviceは、10章の表にある標準serviceだけです。
+
+- 標準serviceの名前は、importしなくても `with` に書けます。`with clock.Clock` のようにmodule名を付けた名前や、
+  importやaliasで付けた別名も書けます。どの書き方でも、field名は標準serviceのもの（`clock`）です。
+- 見つからない名前は、その位置の `SES-N0001` です。moduleにない名前は `SES-N0104` です。
+- `Int` のようにserviceでない型や、自分で定義した型は、その位置の `SES-E0001` です。自分で定義したserviceには
+  field名を書きます。
+
 `effect fn` は型表記だけの糖衣であり、Effectの評価・実行境界を変更しません。
 
 ### effectful `for`

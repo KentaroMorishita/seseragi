@@ -539,8 +539,9 @@
             {
               "name": "httpClient",
               "type": {
-                "kind": "named",
+                "kind": "external-named",
                 "name": "HttpClient",
+                "canonical": "std/http::HttpClient",
                 "arguments": []
               }
             }
