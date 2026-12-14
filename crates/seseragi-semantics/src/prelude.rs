@@ -4642,8 +4642,15 @@ fn collection_type_arguments<'a>(
 }
 
 fn prelude_named_type_is(type_ref: &TypedType, expected: &str) -> bool {
-    matches!(type_ref, TypedType::Named { name, arguments }
-        if name == expected && arguments.is_empty())
+    match type_ref {
+        TypedType::Named { name, arguments } => name == expected && arguments.is_empty(),
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } => arguments.is_empty() && canonical.strip_prefix("std/prelude::") == Some(expected),
+        _ => false,
+    }
 }
 
 fn external_named_type_is(type_ref: &TypedType, expected: &str) -> bool {

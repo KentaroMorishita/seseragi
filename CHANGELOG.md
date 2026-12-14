@@ -1,13 +1,11 @@
 # Change Log
 
-## [0.62.214] - 2026-12-14
+## [0.62.215] - 2026-12-14
 
 ### Fixed
 
-- Two different failure types in one `flatMap`, `>>=` or `do` are now always the type error `SES-T0101` (#1773). Where nothing fixed the failure type, as in `effects.attempt (flatMap (\_ -> println "a") (text ()))` with `text` failing with `String`, the program used to compile. It then printed a wrong message on TS and stopped on native. Convert one of the failures with `effects.mapError`.
-- A generic `effect fn` whose body is `source >>= \value -> …` now compiles on native. It used to stop with `SES-RUST-0001`.
-- `forEach` on native now accepts a callback that needs fewer services, or never fails, inside an `Effect` that needs them.
-- `effects.fail` beside another `Effect` in one call, as in `same (effects.fail "a") (text ())`, no longer stops with `SES-T0101` depending on the statements before it.
+- Type parameters named after built-in primitive types (`Int`, `Float`, `Bool`, `String`, `Char`, `Unit`) no longer cause `reduce`, array/list comprehensions, or unary `!`/`-` in other functions of the same module to fail with `SES-T0101` or `SES-T0201` (#1783).
+  - Standard instance selection now canonicalizes nested `std/prelude::<Primitive>` type references, `prelude_named_type_is` recognizes canonical prelude primitive names, and `primitive_type_is` / unary operator checking accept `ExternalNamed` primitive types while preserving scoped type parameter semantics within their declaring function.
 
 ## [0.62.213] - 2026-12-14
 
