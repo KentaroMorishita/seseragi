@@ -47,6 +47,40 @@ fn preserves_explicit_effect_contract_clauses() {
 }
 
 #[test]
+fn a_qualified_or_applied_requirement_is_one_requirement() {
+    let source = "effect fn run -> Int with c.Clock, Maybe<Int>, Console = succeed 1\n";
+    let module = parse_surface_ast("main.ssrg", source);
+    let SurfaceDecl::EffectFn { requirements, .. } = &module.declarations[0] else {
+        panic!("expected effect function declaration");
+    };
+    let written = requirements
+        .iter()
+        .map(|requirement| {
+            let SurfaceRequirement::Shorthand {
+                name, arguments, ..
+            } = requirement
+            else {
+                panic!("expected a requirement without a field name");
+            };
+            let span = requirement.span();
+            (
+                name.as_str(),
+                arguments.len(),
+                &source[span.start..span.end],
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        written,
+        [
+            ("c.Clock", 0, "c.Clock"),
+            ("Maybe", 1, "Maybe<Int>"),
+            ("Console", 0, "Console"),
+        ]
+    );
+}
+
+#[test]
 fn parses_curried_effect_function_parameters() {
     let module = parse_surface_ast(
         "main.ssrg",

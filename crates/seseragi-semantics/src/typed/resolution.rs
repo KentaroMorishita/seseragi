@@ -1616,16 +1616,16 @@ fn explicit_requirement_field(
             name.clone(),
             semantic_typed_type_from_type_ref(type_ref, resolved, semantic_types),
         ),
-        SurfaceRequirement::Shorthand { name, span } => {
-            let type_ref = TypeRef::Named {
-                name: name.clone(),
-                arguments: Vec::new(),
-                span: *span,
-            };
+        SurfaceRequirement::Shorthand { name, .. } => {
+            let type_ref = requirement.type_ref();
             let typed = semantic_typed_type_from_type_ref(&type_ref, resolved, semantic_types);
+            let service =
+                standard_service_name(&semantic_types.key_from_type_ref(resolved, &type_ref));
             (
-                lower_first(name),
-                unresolved_clock_service(resolved, *span, &typed),
+                // `with c.Clock` and an imported or aliased name of `Clock`
+                // all require the field `clock`.
+                lower_first(service.unwrap_or_else(|| unqualified(name))),
+                implicit_service_type(resolved, requirement, typed),
             )
         }
     };
@@ -1636,33 +1636,73 @@ fn explicit_requirement_field(
     }
 }
 
-/// `with Clock` has no lexical type of its own. That shorthand is the
-/// standard service. A resolved parameter or local type spelled `Clock`
-/// keeps the type this function already produced.
-fn unresolved_clock_service(
+/// A standard service named in `with` without an import has no binding, so
+/// its type comes from the module that declares it. A resolved parameter or
+/// local type spelled like the service keeps the type it already has.
+fn implicit_service_type(
     resolved: &ResolvedModule,
-    span: ByteSpan,
-    type_ref: &TypedType,
+    requirement: &SurfaceRequirement,
+    type_ref: TypedType,
 ) -> TypedType {
-    let unresolved = resolved
-        .references
-        .iter()
-        .find(|reference| reference.namespace == SymbolNamespace::Type && reference.origin == span)
-        .and_then(|reference| reference.target)
-        .is_none();
-    if unresolved
-        && matches!(
-            type_ref,
-            TypedType::Named { name, arguments } if name == "Clock" && arguments.is_empty()
-        )
-    {
-        return TypedType::ExternalNamed {
-            name: "Clock".to_owned(),
-            canonical: "std/clock::Clock".to_owned(),
+    match implicit_service(requirement, |span| {
+        resolved
+            .references
+            .iter()
+            .find(|reference| {
+                reference.namespace == SymbolNamespace::Type && reference.origin == span
+            })
+            .and_then(|reference| reference.target)
+    }) {
+        Some((module, service)) => TypedType::ExternalNamed {
+            name: service.to_owned(),
+            canonical: format!("{module}::{service}"),
             arguments: Vec::new(),
-        };
+        },
+        None => type_ref,
     }
-    type_ref.clone()
+}
+
+/// The module and the name of the standard service that `requirement` names
+/// without an import. `target` finds the binding of a type name.
+pub(crate) fn implicit_service(
+    requirement: &SurfaceRequirement,
+    target: impl Fn(ByteSpan) -> Option<SymbolId>,
+) -> Option<(&'static str, &'static str)> {
+    let SurfaceRequirement::Shorthand {
+        name,
+        arguments,
+        span,
+    } = requirement
+    else {
+        return None;
+    };
+    if !arguments.is_empty() || target(*span).is_some() {
+        return None;
+    }
+    seseragi_project::standard_services().find(|(_, service)| service == name)
+}
+
+/// The standard service that `key` is, if it is one. Its name gives the
+/// requirement field that `with` leaves out.
+pub(crate) fn standard_service_name(key: &SemanticTypeKey) -> Option<&'static str> {
+    let (module, name) = match key {
+        SemanticTypeKey::ExternalNominal {
+            canonical,
+            arguments,
+        } if arguments.is_empty() => canonical.split_once("::")?,
+        // A name that the Prelude or `with` itself provides has no binding.
+        SemanticTypeKey::NamedGeneric { name, arguments } if arguments.is_empty() => {
+            ("std/prelude", name.as_str())
+        }
+        _ => return None,
+    };
+    seseragi_project::standard_services()
+        .find(|(owner, service)| *service == name && (*owner == module || module == "std/prelude"))
+        .map(|(_, service)| service)
+}
+
+fn unqualified(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |(_, member)| member)
 }
 
 fn lower_first(value: &str) -> String {

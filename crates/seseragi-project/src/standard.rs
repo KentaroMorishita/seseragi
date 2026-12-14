@@ -995,6 +995,15 @@ pub fn standard_module_exporting(
         .map(|module| module.specifier)
 }
 
+/// The standard services that `with` can name without a field name, such as
+/// `Clock`, each with the module that declares it.
+pub fn standard_services() -> impl Iterator<Item = (&'static str, &'static str)> {
+    STANDARD_MODULES
+        .iter()
+        .flat_map(|module| module.capability_services)
+        .filter_map(|identity| identity.split_once("::"))
+}
+
 /// The available standard module whose name is closest to `specifier`.
 pub fn closest_standard_module(specifier: &str) -> Option<String> {
     // The shared prefix must not make unrelated names look close.
