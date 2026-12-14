@@ -154,7 +154,7 @@ fn typed_method(
                     arguments: constraint
                         .arguments
                         .iter()
-                        .map(typed_type_from_type_ref)
+                        .map(|argument| typed_type_from_type_ref(resolution.resolved(), argument))
                         .collect(),
                 })
                 .collect(),
@@ -165,7 +165,7 @@ fn typed_method(
                     canonical_reference(resolution, constraint.name_span, SymbolNamespace::Trait)
                 })
                 .collect(),
-            type_ref: typed_type_from_type_ref(&method.return_type),
+            type_ref: typed_type_from_type_ref(resolution.resolved(), &method.return_type),
         },
         parameters,
         body,

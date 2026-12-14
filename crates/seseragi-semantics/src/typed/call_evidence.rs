@@ -158,7 +158,9 @@ pub(crate) fn scoped_call_evidence_from(
                 arguments: constraint
                     .arguments
                     .iter()
-                    .map(super::type_ref::typed_type_from_type_ref)
+                    .map(|argument| {
+                        super::type_ref::typed_type_from_type_ref(resolution.resolved(), argument)
+                    })
                     .collect(),
             };
             let mut evidence = vec![ScopedCallEvidence {
@@ -387,7 +389,12 @@ fn direct_supertrait_constraints_inner(
                         arguments: constraint
                             .arguments
                             .iter()
-                            .map(super::type_ref::typed_type_from_type_ref)
+                            .map(|argument| {
+                                super::type_ref::typed_type_from_type_ref(
+                                    resolution.resolved(),
+                                    argument,
+                                )
+                            })
                             .map(|argument| {
                                 super::functions::substitute_type_parameters(
                                     &argument,
@@ -925,7 +932,10 @@ fn contextual_standard_type_ref(
             .imports
             .iter()
             .find(|import| {
-                import.in_scope && import.export.namespace == "type" && import.local_name == name
+                import.in_scope
+                    && import.export.namespace == "type"
+                    && import.local_name == name
+                    && !super::semantic_types::is_shadowing_builtin(&name, &import.export.symbol)
             })
             .map(|import| import.export.symbol.clone())
     });
@@ -1074,12 +1084,7 @@ pub(crate) fn preserve_evidence_identity(
         else {
             unreachable!()
         };
-        let shadowed = resolution.resolved().symbols.iter().any(|symbol| {
-            symbol.kind == crate::SymbolKind::TypeParameter && symbol.spelling == *collection_name
-        });
-        let ordinary = !shadowed
-            && matches!(resolution.semantic_value_from_typed_type(&collection).key,
-            super::semantic_types::SemanticTypeKey::NamedGeneric { name, .. } if name == *collection_name);
+        let ordinary = !resolution.type_parameter_reuses_spelling(collection_name);
         let arguments = collection_args
             .iter()
             .map(|ty| preserve_evidence_identity(ty, resolution))
@@ -1104,14 +1109,12 @@ pub(crate) fn preserve_evidence_identity(
         };
     }
     if let Some(primitive) = canonical_primitive_type_ref(type_ref) {
-        let parameter_shadow = matches!(&primitive, TypedType::Named {name, ..} if resolution.resolved().symbols.iter().any(|symbol| symbol.kind == crate::SymbolKind::TypeParameter && symbol.spelling == *name));
-        return if !parameter_shadow
-            && resolution.semantic_value_from_typed_type(&primitive).key
-                == super::semantic_types::SemanticTypeKey::Other
-        {
-            primitive
-        } else {
+        let shadowed = matches!(&primitive, TypedType::Named { name, .. }
+            if resolution.type_parameter_reuses_spelling(name));
+        return if shadowed {
             type_ref.clone()
+        } else {
+            primitive
         };
     }
     match type_ref {

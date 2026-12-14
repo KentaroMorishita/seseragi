@@ -55,7 +55,7 @@ impl InherentMethodCatalog {
                         arguments: constraint
                             .arguments
                             .iter()
-                            .map(typed_type_from_type_ref)
+                            .map(|argument| typed_type_from_type_ref(resolved, argument))
                             .collect(),
                     })
                     .collect::<Vec<_>>();
@@ -74,7 +74,7 @@ impl InherentMethodCatalog {
                     parameters: method
                         .parameters
                         .iter()
-                        .map(|parameter| typed_type_from_type_ref(&parameter.type_ref))
+                        .map(|parameter| typed_type_from_type_ref(resolved, &parameter.type_ref))
                         .collect(),
                     semantic_parameters: method
                         .parameters
@@ -83,7 +83,7 @@ impl InherentMethodCatalog {
                             semantic_types.key_from_type_ref(resolved, &parameter.type_ref)
                         })
                         .collect(),
-                    result: typed_type_from_type_ref(&method.return_type),
+                    result: typed_type_from_type_ref(resolved, &method.return_type),
                     semantic_result: semantic_types
                         .key_from_type_ref(resolved, &method.return_type),
                 };
