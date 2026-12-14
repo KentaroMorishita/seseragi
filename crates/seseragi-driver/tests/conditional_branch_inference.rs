@@ -193,6 +193,22 @@ fn a_parameter_that_no_branch_fixes_does_not_stop_the_others() {
     }
 }
 
+// Trying one type for each arm, instead of each different type, takes minutes.
+#[test]
+fn a_match_with_many_open_arms_is_checked() {
+    for arms in [&["[]", "[n]"][..], &["Nothing", "Just n", "none ()"]] {
+        let arms = (0..240)
+            .map(|index| format!("{index} -> {}; ", arms[index % arms.len()]))
+            .collect::<String>();
+        let source = format!(
+            "fn none<T> u: Unit -> Maybe<T> = Nothing\nfn f n: Int -> Int = {{\n  let z = match n {{ {arms}_ -> {} }}\n  1\n}}\n",
+            if arms.contains("Just") { "Just n" } else { "[n]" }
+        );
+        compile_module(CompileInput::new("open.ssrg", "fixture/many-arms", &source))
+            .unwrap_or_else(|error| panic!("{error:#?}"));
+    }
+}
+
 #[test]
 fn branches_of_different_types_stay_errors_next_to_an_open_one() {
     for (expression, expected) in [

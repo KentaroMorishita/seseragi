@@ -1100,6 +1100,8 @@ pub(crate) struct SemanticConstructorSignature {
 pub(crate) struct SemanticTypeCatalog {
     adts: BTreeMap<SymbolId, SemanticAdt>,
     structs: BTreeMap<SymbolId, SemanticStruct>,
+    /// The type parameters of all the `adts` and `structs`.
+    declared_parameters: BTreeSet<SymbolId>,
     constructors: BTreeMap<SymbolId, SymbolId>,
     aliases: aliases::AliasCatalog,
     /// The types written with a wrong number or kind of type arguments.
@@ -1368,6 +1370,14 @@ impl SemanticTypeCatalog {
         catalog.collect_imported_adts(resolved);
         catalog.collect_imported_structs(resolved);
         catalog.collect_imported_adts(resolved);
+        catalog.declared_parameters = catalog
+            .adts
+            .values()
+            .map(|adt| &adt.type_parameters)
+            .chain(catalog.structs.values().map(|value| &value.type_parameters))
+            .flatten()
+            .copied()
+            .collect();
         catalog
     }
 
@@ -1647,11 +1657,7 @@ impl SemanticTypeCatalog {
 
     /// Whether an ADT or a struct declares this type parameter.
     pub(crate) fn declares_parameter(&self, parameter: SymbolId) -> bool {
-        self.adts
-            .values()
-            .map(|adt| &adt.type_parameters)
-            .chain(self.structs.values().map(|value| &value.type_parameters))
-            .any(|parameters| parameters.contains(&parameter))
+        self.declared_parameters.contains(&parameter)
     }
 }
 

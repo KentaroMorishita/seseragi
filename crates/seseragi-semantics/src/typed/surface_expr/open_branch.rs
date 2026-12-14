@@ -43,6 +43,10 @@ pub(super) fn retype_against_siblings<'a>(
         })
 }
 
+/// How many siblings' types are completed from the others. Branches that agree
+/// rarely need a second one; many different types belong to a wrong program.
+const MOST_STARTING_TYPES: usize = 8;
+
 /// The types that `siblings` give an expression whose own type is open, the
 /// likeliest one first. Empty when the expression is not open.
 pub(super) fn fixed_types<'a>(
@@ -58,12 +62,15 @@ pub(super) fn fixed_types<'a>(
     // but a sibling without a problem comes first.
     let (checked, failed): (Vec<_>, Vec<_>) =
         siblings.partition(|sibling| sibling.pure_call_issue.is_none());
-    let bases = checked.len();
-    let siblings = checked
-        .into_iter()
-        .chain(failed)
-        .map(|sibling| known_parts(checked_value(sibling), context))
-        .collect::<Vec<_>>();
+    // A `match` can have many arms, but they have few different types.
+    let known = |siblings: Vec<&SurfaceExpressionAnalysis>| {
+        distinct(siblings.into_iter().map(checked_value))
+            .into_iter()
+            .map(|value| known_parts(value, context))
+    };
+    let mut siblings = distinct(known(checked));
+    let bases = siblings.len().min(MOST_STARTING_TYPES);
+    siblings = distinct(siblings.into_iter().chain(known(failed)));
     // What is known of the expression itself decides first. Otherwise it has
     // the type that the siblings have together: `Effect<{}, String, Int>` for
     // `fail "f"` and `succeed 1`.
@@ -79,13 +86,18 @@ pub(super) fn fixed_types<'a>(
     // No branch may fix a parameter, such as the `B` of `Left 1`. The type that
     // leaves the fewest open still lets the branches agree.
     types.sort_by_key(|value| has_open_position(value, context));
-    let mut distinct = Vec::new();
-    for value in types {
-        if !distinct.contains(&value) {
-            distinct.push(value);
+    distinct(types)
+}
+
+/// The values without repeated ones, in the order in which they first appear.
+fn distinct(values: impl IntoIterator<Item = SemanticValueType>) -> Vec<SemanticValueType> {
+    let mut kept = Vec::new();
+    for value in values {
+        if !kept.contains(&value) {
+            kept.push(value);
         }
     }
-    distinct
+    kept
 }
 
 /// Whether a sibling has to fix the type of an expression or a part of it.
@@ -121,8 +133,8 @@ fn known_parts(
 }
 
 /// `value` with its open positions taken from `siblings`. `None` when they
-/// change nothing. `join` also takes the positions
-/// that are `Never` from the siblings, as the type of the whole `match` does.
+/// change nothing. `join` also takes the positions that are `Never` from the
+/// siblings, as the type of the whole `match` does.
 fn filled_from(
     value: &SemanticValueType,
     siblings: &[SemanticValueType],
