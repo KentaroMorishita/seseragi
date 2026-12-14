@@ -1,0 +1,15 @@
+(Nothing, Just 0)
+(Just 3, Nothing)
+Nothing
+Just 3
+[Nothing, Just 1, Nothing]
+[(Neither, Left zero), (One 1, Right 1), (Other x, Left big)]
+((Nothing, Left 1), None, [])
+((Just 4, Right r), Some 4, [4])
+(Nothing, Just g)
+(Left True, Left m)
+(Right m, Right 2)
+[Nothing, Just 3, Nothing]
+`[Left 1, Right 3]
+(Right Nothing, Left one, Right (Just 2))
+([], [5])

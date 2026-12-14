@@ -48,3 +48,123 @@ fn conditional_inference_preserves_lexical_generic_payload_and_nominal_owners() 
         );
     }
 }
+
+/// The message keys of `let z = <expression>` in a module of its own.
+fn messages(expression: &str) -> Vec<String> {
+    let source = format!("let z = {expression}\n\npub let shown: Int = 1\n");
+    match compile_module(CompileInput::new(
+        "open.ssrg",
+        "fixture/open-branch",
+        &source,
+    )) {
+        Ok(_) => Vec::new(),
+        Err(error) => error
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message_key.clone())
+            .collect(),
+    }
+}
+
+#[test]
+fn an_open_branch_takes_its_type_from_any_other_branch() {
+    for (open, closed) in [
+        ("Nothing", "Just (sum [1])"),
+        ("[]", "[sum [1]]"),
+        ("Left 1", "Right (sum [1])"),
+        ("(Nothing, 1)", "(Just (sum [1]), 1)"),
+        ("{ q: Nothing }", "{ q: Just (sum [1]) }"),
+        ("Just Nothing", "Just (Just (sum [1]))"),
+        ("succeed Nothing", "succeed (Just (sum [1]))"),
+        ("succeed []", "succeed [sum [1]]"),
+    ] {
+        for (first, second) in [(open, closed), (closed, open)] {
+            for expression in [
+                format!("if 1 == 1 then {first} else {second}"),
+                format!("match 1 {{ 1 -> {first}; _ -> {second} }}"),
+                format!("match 1 {{ 1 -> {first}; 2 -> {second}; _ -> {first} }}"),
+                format!("[{first}, {second}]"),
+                format!("`[{first}, {second}, {first}]"),
+            ] {
+                assert_eq!(messages(&expression), Vec::<String>::new(), "{expression}");
+            }
+        }
+    }
+}
+
+#[test]
+fn branches_of_different_types_stay_errors_next_to_an_open_one() {
+    for (expression, expected) in [
+        (
+            "match 1 { 1 -> Nothing; 2 -> Just 1; _ -> Just \"a\" }",
+            "match.branch-type-mismatch",
+        ),
+        (
+            "match 1 { 1 -> Nothing; _ -> Left 1 }",
+            "match.branch-type-mismatch",
+        ),
+        (
+            "match 1 { 1 -> Left 1; 2 -> Right \"a\"; _ -> Right 1 }",
+            "match.branch-type-mismatch",
+        ),
+        ("if 1 == 1 then Nothing else 1", "if.branch-type-mismatch"),
+    ] {
+        assert_eq!(messages(expression), [expected], "{expression}");
+    }
+}
+
+#[test]
+fn a_type_in_scope_is_not_taken_for_the_parameter_of_a_constructor() {
+    for (branches, accepted) in [
+        (["Nothing", "Just n"], true),
+        (["Nothing", "Just x"], true),
+        (["Left x", "Right n"], true),
+        (["Left n", "Right x"], true),
+        (["succeed Nothing", "succeed (Just n)"], true),
+        (["Just x", "Just n"], false),
+        (["Left x", "Left n"], false),
+        (["succeed (Just x)", "succeed (Just n)"], false),
+    ] {
+        for [first, second] in [branches, [branches[1], branches[0]]] {
+            let value = format!("match n {{ 0 -> {first}; _ -> {second} }}");
+            for source in [
+                format!("fn f<A> x: A -> n: Int -> Int = {{\n  let z = {value}\n  n\n}}\n"),
+                format!("fn f<B> x: B -> n: Int -> Int = {{\n  let z = {value}\n  n\n}}\n"),
+                format!(
+                    "type A = | K\nfn f x: A -> n: Int -> Int = {{\n  let z = {value}\n  n\n}}\n"
+                ),
+            ] {
+                let result = compile_module(CompileInput::new(
+                    "scope.ssrg",
+                    "fixture/branch-scope",
+                    &source,
+                ));
+                assert_eq!(result.is_ok(), accepted, "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_effect_body_reports_only_the_last_check_of_a_branch() {
+    for (body, expected) in [
+        ("if n == 0 then succeed [] else succeed [n]", 0),
+        ("match n { 0 -> succeed []; _ -> succeed [n] }", 0),
+        (
+            "match n { 0 -> do { println missing; succeed Nothing }; _ -> succeed (Just n) }",
+            1,
+        ),
+        ("if n == 0 then succeed [] else succeed []", 2),
+    ] {
+        let source = format!("effect fn act n: Int = {body}\n\npub let shown: Int = 1\n");
+        let found = match compile_module(CompileInput::new(
+            "effect.ssrg",
+            "fixture/effect-branch",
+            &source,
+        )) {
+            Ok(_) => 0,
+            Err(error) => error.diagnostics.len(),
+        };
+        assert_eq!(found, expected, "{body}");
+    }
+}

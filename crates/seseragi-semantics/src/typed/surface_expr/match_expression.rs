@@ -2,9 +2,7 @@ use crate::typed::pure_issues::MatchIssue;
 use crate::typed::semantic_types::{
     is_standard_never_value, semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
-use crate::typed::type_ref::{
-    application_argument_type_from_expr, inferred_type_from_expr, typed_type_contains_hole,
-};
+use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 use crate::{TypedExpr, TypedMatchArm, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceMatchArm};
 
@@ -14,6 +12,7 @@ use super::{
 
 mod coverage;
 
+use super::open_branch::{checked_value, retype_against_siblings};
 use super::pattern::type_pattern;
 use coverage::analyze_coverage;
 
@@ -46,6 +45,8 @@ pub(crate) fn type_match_with(
     };
     let mut result_type: Option<(TypedType, ByteSpan)> = None;
     let mut result_value: Option<SemanticValueType> = None;
+    let mut checked_arms = Vec::with_capacity(arms.len());
+    let mut bodies = Vec::with_capacity(arms.len());
     let mut typed_arms = Vec::with_capacity(arms.len());
     let mut coverage_arms = Vec::with_capacity(arms.len());
     let mut issues = Vec::new();
@@ -76,12 +77,33 @@ pub(crate) fn type_match_with(
             }
         }
 
-        let body = type_body(&arm.body, &arm_context);
-        let body_type = application_argument_type_from_expr(&body.value);
-        let body_value = SemanticValueType {
-            type_ref: body_type.clone(),
-            key: body.semantic_type.clone(),
-        };
+        bodies.push(type_body(&arm.body, &arm_context));
+        checked_arms.push((pattern.typed, guard, arm_context));
+    }
+
+    // `Nothing` in one arm takes its type from `Just 1` in another one,
+    // wherever the two stand.
+    if context
+        .expected()
+        .is_none_or(|value| typed_type_contains_hole(&value.type_ref))
+    {
+        for (index, (arm, (_, _, arm_context))) in arms.iter().zip(&checked_arms).enumerate() {
+            let siblings = bodies[..index].iter().chain(&bodies[index + 1..]);
+            if let Some(retyped) = retype_against_siblings(
+                &arm.body,
+                &bodies[index],
+                siblings,
+                arm_context,
+                &mut type_body,
+            ) {
+                bodies[index] = retyped;
+            }
+        }
+    }
+
+    for ((arm, (pattern, guard, _)), body) in arms.iter().zip(checked_arms).zip(bodies) {
+        let body_value = checked_value(&body);
+        let body_type = body_value.type_ref.clone();
         let same_identity = result_value
             .as_ref()
             .is_some_and(|expected| semantic_values_have_same_identity(expected, &body_value));
@@ -145,7 +167,7 @@ pub(crate) fn type_match_with(
 
         let typed_guard = guard.as_ref().map(|guard| guard.value.clone());
         typed_arms.push(TypedMatchArm {
-            pattern: pattern.typed,
+            pattern,
             guard: typed_guard,
             body: body.value.clone(),
             origin: arm.span,

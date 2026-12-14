@@ -6,6 +6,7 @@ use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
+use super::open_branch::{common_type, has_open_position, is_open};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 
 #[derive(Clone, Copy)]
@@ -69,6 +70,7 @@ fn type_collection(
     if elements.is_empty() {
         return empty_collection(span, expected_element, kind);
     }
+    let mut checked_first = None;
     let expected_element = match expected_element {
         Some(expected) if !typed_type_contains_hole(&expected.type_ref) => Some(expected),
         expected => {
@@ -80,11 +82,13 @@ fn type_collection(
                     None => inferred,
                 })
                 .or(expected)
+                .or_else(|| element_fixed_by_siblings(elements, context, &mut checked_first))
         }
     };
 
     let first_context = context.with_expected(expected_element.clone());
-    let first = type_surface_expression(&elements[0], &first_context);
+    let first =
+        checked_first.unwrap_or_else(|| type_surface_expression(&elements[0], &first_context));
     let inferred_element = SemanticValueType {
         type_ref: inferred_type_from_expr(&first.value),
         key: first.semantic_type.clone(),
@@ -166,6 +170,40 @@ fn type_collection(
         result.merge_issues_from(child);
     }
     result
+}
+
+/// The element type of `[Nothing, Just n]`, whose first element leaves it
+/// open. `checked_first` keeps the check of the first element at the returned
+/// type, so that nested collections do not repeat it at every level.
+fn element_fixed_by_siblings(
+    elements: &[SurfaceExpr],
+    context: &PureExpressionContext<'_>,
+    checked_first: &mut Option<SurfaceExpressionAnalysis>,
+) -> Option<SemanticValueType> {
+    let context = context.without_expected();
+    let mut analyses = vec![type_surface_expression(elements.first()?, &context)];
+    let element = is_open(&analyses[0], &context)
+        .then(|| {
+            analyses.extend(
+                elements[1..]
+                    .iter()
+                    .map(|element| type_surface_expression(element, &context)),
+            );
+            common_type(analyses.iter(), &context)
+        })
+        .flatten()
+        .filter(|value| !has_open_position(value, &context));
+    let fixed = element.and_then(|element| {
+        let first =
+            type_surface_expression(&elements[0], &context.with_expected(Some(element.clone())));
+        first.pure_call_issue.is_none().then_some((element, first))
+    });
+    let (element, first) = match fixed {
+        Some((element, first)) => (Some(element), first),
+        None => (None, analyses.swap_remove(0)),
+    };
+    *checked_first = Some(first);
+    element
 }
 
 fn expected_element(

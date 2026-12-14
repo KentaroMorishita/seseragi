@@ -1644,6 +1644,15 @@ impl SemanticTypeCatalog {
     pub(crate) fn struct_type(&self, owner: SymbolId) -> Option<&SemanticStruct> {
         self.structs.get(&owner)
     }
+
+    /// Whether an ADT or a struct declares this type parameter.
+    pub(crate) fn declares_parameter(&self, parameter: SymbolId) -> bool {
+        self.adts
+            .values()
+            .map(|adt| &adt.type_parameters)
+            .chain(self.structs.values().map(|value| &value.type_parameters))
+            .any(|parameters| parameters.contains(&parameter))
+    }
 }
 
 fn semantic_key_from_type_ref(
