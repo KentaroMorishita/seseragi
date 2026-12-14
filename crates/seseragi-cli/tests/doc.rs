@@ -126,7 +126,7 @@ const API_SOURCE: &str = concat!(
     "  deprecated \"Use render\" fn old value: A -> String\n",
     "}\n",
     "instance Render<Int> { fn old value: Int -> String = \"value\" }\n",
-    "pub struct Box { pub value: Int }\n",
+    "pub struct Box { value: Int }\n",
     "impl Box {\n",
     "  /// Inherent member.\n",
     "  pub deprecated \"Use read\" fn old self: Box -> Int = self.value\n",
@@ -165,7 +165,7 @@ fn document_bytes(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
 #[test]
 fn selected_operator_notices_reach_the_actual_doc_and_lint_commands() {
     let project = LockedProject::doc_tests();
-    let source = "// 演算 🙂\npub struct Box { pub value: Int }\nimpl Box { deprecated \"Use combine\" since \"0.61.0\" operator + self -> other: Box -> Box = Box { value: self.value + other.value } }\npub fn combine left: Box -> right: Box -> Box = left + right\npub fn scalar -> Int = 1 + 2\n";
+    let source = "// 演算 🙂\npub struct Box { value: Int }\nimpl Box { deprecated \"Use combine\" since \"0.61.0\" operator + self -> other: Box -> Box = Box { value: self.value + other.value } }\npub fn combine left: Box -> right: Box -> Box = left + right\npub fn scalar -> Int = 1 + 2\n";
     fs::write(project.source(), source).unwrap();
     project.update_lock();
     let output = generate(&project, &[]);
@@ -452,7 +452,7 @@ fn tests_trait_and_inherent_member_fences_before_document_publication() {
         "pub trait Render<A> {\n",
         "  /// ```seseragi\n  /// let traitExample: Int = 1\n  /// ```\n",
         "  deprecated \"Use render\" fn old value: A -> String\n}\n",
-        "pub struct Box { pub value: Int }\nimpl Box {\n",
+        "pub struct Box { value: Int }\nimpl Box {\n",
         "  /// ```seseragi\n  /// let methodExample: Int = 2\n  /// ```\n",
         "  pub deprecated \"Use read\" fn old self: Box -> Int = self.value\n}\n",
     );

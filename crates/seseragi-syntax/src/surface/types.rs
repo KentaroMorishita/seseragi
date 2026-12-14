@@ -18,11 +18,16 @@ impl SurfaceParser<'_> {
         let name = self.identifier_name_at(name_index)?;
         let (type_parameters, after_type_parameters) =
             self.parse_optional_type_parameters(name_index + 1, end);
-        let (deriving, after_deriving) = self.parse_optional_deriving(after_type_parameters, end);
-        let equals = self.find_significant_token(after_deriving, end, |kind| {
-            kind == TokenKind::OperatorEquals
-        })?;
-        let representation = self.parse_type_name(equals + 1, end)?;
+        let (deriving, after_deriving) =
+            self.parse_optional_deriving(after_type_parameters, end)?;
+        let equals = self.next_significant_token(after_deriving, end)?;
+        if self.kind_at(equals) != Some(TokenKind::OperatorEquals) {
+            return None;
+        }
+        let (representation, after_type) = self.parse_type_ref(equals + 1, end)?;
+        if self.next_significant_token(after_type, end).is_some() {
+            return None;
+        }
 
         Some(SurfaceDecl::Newtype {
             visibility,
@@ -47,10 +52,14 @@ impl SurfaceParser<'_> {
         let name = self.identifier_name_at(name_index)?;
         let (type_parameters, after_type_parameters) =
             self.parse_optional_type_parameters(name_index + 1, end);
-        let equals = self.find_significant_token(after_type_parameters, end, |kind| {
-            kind == TokenKind::OperatorEquals
-        })?;
-        let target = self.parse_type_name(equals + 1, end)?;
+        let equals = self.next_significant_token(after_type_parameters, end)?;
+        if self.kind_at(equals) != Some(TokenKind::OperatorEquals) {
+            return None;
+        }
+        let (target, after_type) = self.parse_type_ref(equals + 1, end)?;
+        if self.next_significant_token(after_type, end).is_some() {
+            return None;
+        }
 
         Some(SurfaceDecl::Alias {
             visibility,
@@ -77,10 +86,12 @@ impl SurfaceParser<'_> {
         let name = self.identifier_name_at(name_index)?;
         let (type_parameters, after_type_parameters) =
             self.parse_optional_type_parameters(name_index + 1, end);
-        let (deriving, after_deriving) = self.parse_optional_deriving(after_type_parameters, end);
-        let equals = self.find_significant_token(after_deriving, end, |kind| {
-            kind == TokenKind::OperatorEquals
-        })?;
+        let (deriving, after_deriving) =
+            self.parse_optional_deriving(after_type_parameters, end)?;
+        let equals = self.next_significant_token(after_deriving, end)?;
+        if self.kind_at(equals) != Some(TokenKind::OperatorEquals) {
+            return None;
+        }
 
         Some(SurfaceDecl::Type {
             visibility,
@@ -95,8 +106,12 @@ impl SurfaceParser<'_> {
     }
 
     fn parse_type_variants(&self, start: usize, end: usize) -> Option<Vec<SurfaceVariant>> {
+        let first = self.next_significant_token(start, end)?;
+        if self.raw_at(first) != Some("|") {
+            return None;
+        }
         let mut variants = Vec::new();
-        let mut cursor = start;
+        let mut cursor = first;
         while let Some(pipe) = self.find_raw(cursor, end, "|") {
             let variant_end = self.find_raw(pipe + 1, end, "|").unwrap_or(end);
             let name_index = self.next_significant_token(pipe + 1, end)?;
@@ -148,11 +163,16 @@ impl SurfaceParser<'_> {
         let name = self.identifier_name_at(name_index)?;
         let (type_parameters, after_type_parameters) =
             self.parse_optional_type_parameters(name_index + 1, end);
-        let (deriving, after_deriving) = self.parse_optional_deriving(after_type_parameters, end);
-        let body_start = self.find_significant_token(after_deriving, end, |kind| {
-            kind == TokenKind::PunctuationBraceLeft
-        })?;
-        let body_end = self.find_matching_brace(body_start, end).unwrap_or(end);
+        let (deriving, after_deriving) =
+            self.parse_optional_deriving(after_type_parameters, end)?;
+        let body_start = self.next_significant_token(after_deriving, end)?;
+        if self.kind_at(body_start) != Some(TokenKind::PunctuationBraceLeft) {
+            return None;
+        }
+        let body_end = self.find_matching_brace(body_start, end)?;
+        if self.next_significant_token(body_end + 1, end).is_some() {
+            return None;
+        }
 
         Some(SurfaceDecl::Struct {
             visibility,
@@ -161,68 +181,58 @@ impl SurfaceParser<'_> {
             name_span: self.byte_span(name_index)?,
             type_parameters,
             deriving,
-            fields: self.parse_struct_fields(body_start + 1, body_end),
+            fields: self.parse_struct_fields(body_start + 1, body_end)?,
             span: self.declaration_span(top_start, end)?,
         })
     }
 
-    fn parse_struct_fields(&self, start: usize, end: usize) -> Vec<SurfaceField> {
+    fn parse_struct_fields(&self, start: usize, end: usize) -> Option<Vec<SurfaceField>> {
         let mut fields = Vec::new();
         let mut cursor = start;
         while let Some(name_index) = self.next_significant_token(cursor, end) {
-            let Some(name) = self.identifier_name_at(name_index) else {
-                cursor = name_index + 1;
-                continue;
-            };
-            let Some(colon) = self.find_significant_token(name_index + 1, end, |kind| {
-                kind == TokenKind::PunctuationColon
-            }) else {
-                break;
-            };
-            let Some((type_ref, after_type)) = self.parse_type_ref(colon + 1, end) else {
-                break;
-            };
-            let Some(name_span) = self.byte_span(name_index) else {
-                break;
-            };
+            let name = self.identifier_name_at(name_index)?;
+            let colon = self.next_significant_token(name_index + 1, end)?;
+            if self.kind_at(colon) != Some(TokenKind::PunctuationColon) {
+                return None;
+            }
+            let (type_ref, after_type) = self.parse_type_ref(colon + 1, end)?;
+            let name_span = self.byte_span(name_index)?;
             fields.push(SurfaceField {
                 name,
                 name_span,
                 type_ref,
             });
-            cursor = self
-                .next_significant_token(after_type, end)
-                .filter(|separator| self.kind_at(*separator) == Some(TokenKind::PunctuationComma))
-                .map(|separator| separator + 1)
-                .unwrap_or(after_type);
+            let Some(separator) = self.next_significant_token(after_type, end) else {
+                break;
+            };
+            if self.kind_at(separator) != Some(TokenKind::PunctuationComma) {
+                return None;
+            }
+            cursor = separator + 1;
         }
-        fields
+        Some(fields)
     }
 
-    fn parse_optional_deriving(&self, start: usize, end: usize) -> (Vec<String>, usize) {
+    fn parse_optional_deriving(&self, start: usize, end: usize) -> Option<(Vec<String>, usize)> {
         let Some(deriving_keyword) = self.next_significant_token(start, end) else {
-            return (Vec::new(), start);
+            return Some((Vec::new(), start));
         };
         if self.raw_at(deriving_keyword) != Some("deriving") {
-            return (Vec::new(), start);
+            return Some((Vec::new(), start));
         }
 
         let mut deriving = Vec::new();
         let mut cursor = deriving_keyword + 1;
         loop {
-            let Some(name_index) = self.next_significant_token(cursor, end) else {
-                return (deriving, cursor);
-            };
-            let Some(name) = self.identifier_name_at(name_index) else {
-                return (deriving, cursor);
-            };
+            let name_index = self.next_significant_token(cursor, end)?;
+            let name = self.identifier_name_at(name_index)?;
             deriving.push(name);
 
             let Some(separator) = self.next_significant_token(name_index + 1, end) else {
-                return (deriving, name_index + 1);
+                return Some((deriving, name_index + 1));
             };
             if self.kind_at(separator) != Some(TokenKind::PunctuationComma) {
-                return (deriving, separator);
+                return Some((deriving, separator));
             }
             cursor = separator + 1;
         }
