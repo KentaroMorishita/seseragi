@@ -789,6 +789,40 @@ pub enum TypedExpr {
     },
 }
 
+impl TypedExpr {
+    /// The type that the expression carries. An Effect keeps its three parts
+    /// in their own places instead.
+    pub(crate) fn value_type_mut(&mut self) -> Option<&mut TypedType> {
+        match self {
+            Self::Unit { type_ref, .. }
+            | Self::Integer { type_ref, .. }
+            | Self::Float { type_ref, .. }
+            | Self::Char { type_ref, .. }
+            | Self::String { type_ref, .. }
+            | Self::Template { type_ref, .. }
+            | Self::Boolean { type_ref, .. }
+            | Self::Variable { type_ref, .. }
+            | Self::FieldAccess { type_ref, .. }
+            | Self::OptionalFieldAccess { type_ref, .. }
+            | Self::Call { type_ref, .. }
+            | Self::Lambda { type_ref, .. }
+            | Self::Tuple { type_ref, .. }
+            | Self::Array { type_ref, .. }
+            | Self::List { type_ref, .. }
+            | Self::Record { type_ref, .. }
+            | Self::ArrayComprehension { type_ref, .. }
+            | Self::ListComprehension { type_ref, .. }
+            | Self::Binary { type_ref, .. }
+            | Self::Unary { type_ref, .. }
+            | Self::If { type_ref, .. }
+            | Self::Match { type_ref, .. }
+            | Self::Block { type_ref, .. }
+            | Self::MonadDo { type_ref, .. } => Some(type_ref),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",

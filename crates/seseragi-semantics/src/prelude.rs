@@ -3771,6 +3771,12 @@ pub fn type_constructor_arity(spelling: &str) -> Option<u32> {
     }
 }
 
+/// Whether `spelling`, applied to type arguments, can name a builtin type.
+/// `Float<A>` cannot: only a type parameter can have that form.
+pub(crate) fn is_applied_type_constructor(spelling: &str) -> bool {
+    type_constructor_arity(spelling).is_some_and(|arity| arity > 0)
+}
+
 pub(crate) struct PreludeProviderType {
     pub(crate) canonical: &'static str,
     pub(crate) module: &'static str,

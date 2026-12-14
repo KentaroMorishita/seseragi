@@ -1,0 +1,70 @@
+import * as arrays from "std/array"
+import * as signals from "std/signal"
+import * as either from "std/transformer/either"
+import { EitherT } from "std/transformer/either"
+
+alias Stack<E, M<_>, A> = EitherT<E, M, A>
+alias Items<A> = Array<A>
+
+newtype Reversed<A> = Array<A>
+
+instance<Char> Iterable<Reversed<Char>, Char> {
+  fn iterate source: Reversed<Char> -> Iterator<Char> = match source {
+    Reversed items -> unfold (\index -> match arrays.get index items {
+        Nothing -> Nothing
+        Just value -> Just (value, index - 1)
+    }) (arrays.length items - 1)
+  }
+}
+
+operator<String> infixr 5 <+> left: String -> right: String -> String
+where Semigroup<String> =
+  append left right
+
+fn unrelated<Bool> x: Bool -> Bool = x
+fn ignored<Unit> x: Unit -> Unit = x
+
+fn same<A> a: A -> b: A -> Bool where Eq<A> = {
+  let equal: A -> A -> Bool = (==)
+  equal a b
+}
+
+fn apply<Float> g: (Float -> Float -> Float) -> a: Float -> Float = g a a
+fn doubled<Float> a: Float -> Float where Add<Float, Float, Float> = apply (+) a
+
+fn kept<Int> items: Items<Int> -> Items<Int> where Eq<Items<Int>> =
+  if items == items then items else []
+
+fn nested<A> left: A -> A where Eq<A> = {
+  fn inner<Char> value: Char -> Char where Eq<Char> = {
+    let chosen: Char -> Char = \x -> if x == value then x else value
+    chosen value
+  }
+  inner left
+}
+
+fn embed<E, M<_>, Char> value: Either<E, Char> -> Stack<E, M, Char> where Monad<M> =
+  either.fromEither value
+
+fn opened number: Int -> Maybe<Either<String, Int>> = {
+  let value: Either<String, Int> = Right number
+  let stacked: Stack<String, Maybe, Int> = embed value
+  stacked.run
+}
+
+effect fn mirrored = do {
+  source <- signals.make 10
+  copy <- signals.make 0
+  subscription <- signals.subscribe (\value: Int -> copy := value) source
+  source := 12
+  signals.unsubscribe subscription
+}
+
+pub effect fn main = do {
+  mirrored ()
+  println (show [y | y <- Reversed [1, 2, 3]])
+  println ("a" <+> "b" <+> "c")
+  println (show (same 1 1, same "a" "b", doubled 4, kept [1, 2], nested 'x'))
+  println (show (opened 1))
+  println (show (unrelated True, ignored ()))
+}

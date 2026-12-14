@@ -1,5 +1,8 @@
+use crate::typed::effect_body::effect_success_semantic;
 use crate::typed::pure_issues::PureCallIssue;
-use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
+use crate::typed::semantic_types::{
+    intrinsic_primitive_identity, SemanticTypeKey, SemanticValueType,
+};
 use crate::typed::type_ref::{
     application_argument_type_from_expr, effect_from_value_type, inferred_type_from_expr,
     typed_type_contains_hole,
@@ -25,6 +28,18 @@ pub(super) fn type_effectful_for(
         context,
         type_surface_expression,
     )
+}
+
+/// Whether the body succeeds with the builtin `Unit`, which its checked type
+/// tells apart from a type parameter named `Unit`.
+fn succeeds_with_unit(success: &TypedType, body: &SurfaceExpressionAnalysis) -> bool {
+    let checked = effect_success_semantic(body).filter(|checked| checked.type_ref == *success);
+    match checked {
+        Some(checked) if !matches!(checked.key, SemanticTypeKey::Invalid) => {
+            intrinsic_primitive_identity(checked) == Some("std/prelude::Unit")
+        }
+        _ => matches!(success, TypedType::Named { name, .. } if name == "Unit"),
+    }
 }
 
 pub(crate) fn type_effectful_for_with(
@@ -84,7 +99,7 @@ pub(crate) fn type_effectful_for_with(
             }
             Some(effect)
                 if !typed_type_contains_hole(&effect.success)
-                    && !named_type_is(&effect.success, "Unit") =>
+                    && !succeeds_with_unit(&effect.success, &body_analysis) =>
             {
                 Some(PureCallIssue::EffectfulForBodyNotUnit {
                     body: body.span(),
@@ -156,7 +171,7 @@ pub(crate) fn type_effectful_for_with(
         if invalid {
             SemanticTypeKey::Invalid
         } else {
-            SemanticTypeKey::Other
+            body_analysis.semantic_type.clone()
         },
     );
     result.pure_call_issue = issue;
@@ -164,12 +179,4 @@ pub(crate) fn type_effectful_for_with(
     result.merge_issues_from(source_analysis);
     result.merge_issues_from(body_analysis);
     result
-}
-
-fn named_type_is(type_ref: &TypedType, expected: &str) -> bool {
-    matches!(
-        type_ref,
-        TypedType::Named { name, arguments }
-            if name == expected && arguments.is_empty()
-    )
 }

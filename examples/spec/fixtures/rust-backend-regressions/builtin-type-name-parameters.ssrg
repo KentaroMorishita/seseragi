@@ -1,0 +1,40 @@
+import * as effects from "std/effect"
+
+effect fn over<Unit> x: Unit -> Unit = succeed x
+
+effect fn failing<Int> x: Int -> Int fails Int = effects.fail x
+
+fn local<String> x: String -> Array<String> = {
+  fn pair y: String -> Array<String> = [x, y]
+  pair x
+}
+
+struct Point deriving Show, Eq, Ord, Hash { n: Int, name: String }
+
+type Event deriving Show, Eq = | Moved (Int, Int) | Named String | Idle Unit
+
+impl Point {
+  fn double self: Point -> Int = self.n * 2
+}
+
+trait Size<A> {
+  fn size x: A -> Int
+}
+
+instance Size<Int> {
+  fn size x: Int -> Int = x
+}
+
+pub effect fn main = do {
+  a <- over 1
+  b <- effects.attempt (failing "no")
+  let p = Point { n: 2, name: "p" }
+  println (show a)
+  println (show b)
+  println (show (local 'x'))
+  println (show p)
+  println (show (p == Point { n: 2, name: "q" }, p<Point { n: 3, name: "p" }))
+  println (show p.double)
+  println (show [Moved (1, 2), Named "n", Idle ()])
+  println (show (size 4 + p.double))
+}

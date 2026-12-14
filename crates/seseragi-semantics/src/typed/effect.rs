@@ -2,7 +2,8 @@ use crate::{unit_type, TypedDoStatement, TypedEffect, TypedExpr, TypedRecordFiel
 use seseragi_syntax::{SurfaceRequirement, TypeRef};
 
 use super::semantic_types::{
-    semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
+    confuses_parameter_with_primitive, semantic_values_have_same_identity, SemanticTypeKey,
+    SemanticValueType,
 };
 use super::type_ref::{
     application_argument_type_from_expr, effect_from_value_type, effect_success_type_from_expr,
@@ -34,12 +35,32 @@ pub(crate) fn declared_effect_value(
     resolution: &TypedResolution<'_>,
 ) -> Option<SemanticValueType> {
     (!inferred_contract).then(|| {
-        resolution.semantic_value_from_typed_type(&effect_value_type(&explicit_effect(
-            return_type,
-            requirements,
-            failure,
-            resolution,
-        )))
+        let mut value = resolution.semantic_value_from_typed_type(&effect_value_type(
+            &explicit_effect(return_type, requirements, failure, resolution),
+        ));
+        // The names in the contract decide whether a part is a builtin type or
+        // a type parameter that reuses its name.
+        if let SemanticTypeKey::NamedGeneric { arguments, .. } = &mut value.key {
+            if let [services, failure_part, success] = arguments.as_mut_slice() {
+                if let SemanticTypeKey::Record(services) = &mut services.key {
+                    for requirement in requirements {
+                        let name = explicit_environment_field(requirement, resolution).name;
+                        if let Some(service) = services.get_mut(&name) {
+                            service.key = resolution
+                                .semantic_value_from_type_ref(&requirement.type_ref())
+                                .key;
+                        }
+                    }
+                }
+                if let Some(type_ref) = failure {
+                    failure_part.key = resolution.semantic_value_from_type_ref(type_ref).key;
+                }
+                if let Some(type_ref) = return_type {
+                    success.key = resolution.semantic_value_from_type_ref(type_ref).key;
+                }
+            }
+        }
+        value
     })
 }
 
@@ -234,6 +255,9 @@ pub(super) fn join_branch_types(
     left: &SemanticValueType,
     right: &SemanticValueType,
 ) -> Option<TypedType> {
+    if confuses_parameter_with_primitive(left, right) {
+        return None;
+    }
     if left.type_ref == right.type_ref {
         return Some(left.type_ref.clone());
     }

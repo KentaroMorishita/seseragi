@@ -276,8 +276,10 @@ impl Backend<'_> {
         {
             return Err("Rust backend: unproven standard monad dictionary".into());
         }
+        // The canonical name, because a type parameter in scope may be named
+        // `Int`.
         let marker = CoreType::Named {
-            name: "Int".into(),
+            name: "std/prelude::Int".into(),
             arguments: vec![],
         };
         let applied = if matches!(constructor, CoreType::TypeFunction { .. }) {

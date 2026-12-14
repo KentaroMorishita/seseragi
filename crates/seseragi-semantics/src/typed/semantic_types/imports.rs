@@ -60,7 +60,7 @@ impl SemanticTypeCatalog {
                         canonical: import.export.symbol.clone(),
                         spelling: import.local_name.clone(),
                         payload: payload.map(|type_ref| {
-                            self.value_with_type_parameters(resolved, type_ref, &parameter_ids)
+                            self.imported_member_type(resolved, type_ref, &parameter_ids)
                         }),
                     })
                 })
@@ -134,11 +134,7 @@ impl SemanticTypeCatalog {
                     let type_ref = typed_type_from_interface_type(field.type_ref.clone())?;
                     Some(SemanticStructField {
                         name: field.name.clone(),
-                        type_ref: self.value_with_type_parameters(
-                            resolved,
-                            type_ref,
-                            &parameter_ids,
-                        ),
+                        type_ref: self.imported_member_type(resolved, type_ref, &parameter_ids),
                     })
                 })
                 .collect::<Vec<_>>();
@@ -160,6 +156,24 @@ impl SemanticTypeCatalog {
                 },
             );
         }
+    }
+
+    /// The type of a field or payload of an imported type. A primitive name in
+    /// it means the builtin type, whatever the parameters of this module are
+    /// called.
+    fn imported_member_type(
+        &self,
+        resolved: &ResolvedModule,
+        type_ref: TypedType,
+        parameters: &BTreeMap<String, crate::SymbolId>,
+    ) -> SemanticValueType {
+        let mut value = self.value_with_type_parameters(resolved, type_ref, parameters);
+        crate::typed::surface_expr::own_primitives(
+            &mut value.type_ref,
+            &mut value.key,
+            &self.primitive_named_parameters,
+        );
+        value
     }
 
     pub(crate) fn value_with_type_parameters(

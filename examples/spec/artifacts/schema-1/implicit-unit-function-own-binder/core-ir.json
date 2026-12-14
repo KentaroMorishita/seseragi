@@ -210,8 +210,9 @@
                 },
                 "argumentTypes": [
                   {
-                    "kind": "named",
+                    "kind": "external-named",
                     "name": "Unit",
+                    "canonical": "std/prelude::Unit",
                     "arguments": []
                   }
                 ],
@@ -323,8 +324,9 @@
               "arguments": []
             },
             {
-              "kind": "named",
+              "kind": "external-named",
               "name": "Unit",
+              "canonical": "std/prelude::Unit",
               "arguments": []
             }
           ]
@@ -367,8 +369,9 @@
           "arguments": []
         },
         "success": {
-          "kind": "named",
+          "kind": "external-named",
           "name": "Unit",
+          "canonical": "std/prelude::Unit",
           "arguments": []
         },
         "arguments": [
