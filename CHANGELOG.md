@@ -6,6 +6,12 @@
 
 - The generated TypeScript of `Just`, `Left`, `Right`, `Sum` and `Product` around another call, such as `Right (sum [n, 1])` in a function that returns `Either<A, Int>`, now passes a strict type check (#1800). TypeScript used to infer the payload type from the whole expected value and reported `TS2322`. The result of running the program does not change.
 
+## [0.62.231] - 2026-12-15
+
+### Fixed
+
+- Trailing `;` terminators on `alias`, `newtype`, `struct`, `type`, `trait` method, and `foreign` member declarations (including multiple declarations separated by `;` on one line) are now accepted as valid syntax (#1803), while non-`;` stray tokens continue to report `SES-P0001`.
+
 ## [0.62.228] - 2026-12-15
 
 ### Fixed
