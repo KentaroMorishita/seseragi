@@ -1262,9 +1262,9 @@ pub(crate) struct SemanticTypeCatalog {
     /// never compared with them: they become holes, and the rest of the type
     /// still checks and infers.
     arity_mismatches: std::sync::Arc<crate::diagnostics::TypeArityMismatches>,
-    /// Whether a type parameter of the module reuses the name of a builtin
-    /// primitive type.
-    reuses_primitive_names: bool,
+    /// A type parameter for each builtin primitive type whose name one of the
+    /// module reuses.
+    primitive_named_parameters: BTreeMap<String, SymbolId>,
 }
 
 impl SemanticTypeCatalog {
@@ -1398,7 +1398,7 @@ impl SemanticTypeCatalog {
         let mut catalog = Self {
             aliases: aliases::AliasCatalog::new(resolved),
             arity_mismatches: std::sync::Arc::new(arity_mismatches),
-            reuses_primitive_names: !primitive_named_parameters(resolved).is_empty(),
+            primitive_named_parameters: primitive_named_parameters(resolved),
             ..Self::default()
         };
         for (owner, name, parameters, parameter_names) in declarations.values() {
@@ -1558,7 +1558,7 @@ impl SemanticTypeCatalog {
         let struct_owners = self.structs.keys().copied().collect::<BTreeSet<_>>();
         let mut key =
             semantic_key_from_type_ref(resolved, &owners, &struct_owners, &self.aliases, type_ref);
-        if self.reuses_primitive_names {
+        if !self.primitive_named_parameters.is_empty() {
             // An alias gives its arguments back without the binder they name.
             let parameters = lexical_type_parameters(
                 resolved,

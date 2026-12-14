@@ -45,6 +45,8 @@ const PARAMETERS: &[&str] = &[
     "alias Items<A> = Array<A>\nfn f<@> items: Items<@> -> Items<@> where Eq<Items<@>> = if items == items then items else items",
     "alias Wrap<F<_>, A> = F<A>\nfn f<@> value: Array<@> -> Wrap<Array, @> = value",
     "fn mapped<@<_>, A, B> callback: (A -> B) -> values: @<A> -> @<B> where Functor<@> = map callback values\nfn inc value: Int -> Int = value + 1\nfn f -> Maybe<Int> = {\n  let saved = mapped\n  saved inc (Just 1)\n}\nfn g -> Maybe<Int> = {\n  let saved = mapped\n  let later: Maybe<Int> -> Maybe<Int> = saved inc\n  later (Just 1)\n}",
+    "type Opt<@> =\n  | None\n  | Some @\nfn f b: Bool -> Opt<PRIM> = {\n  let found = if b then None else Some LIT\n  found\n}\neffect fn g b: Bool = if b then succeed (None, 1) else succeed (Some LIT, 2)",
+    "type Opt<A> =\n  | None\n  | Some A\nfn f<@> x: @ -> b: Bool2 -> Opt<@> = {\n  let found = [None, Some x]\n  let chosen = if b then None else Some x\n  chosen\n}\nalias Bool2 = Bool",
 ];
 
 /// Declarations that use the builtin type next to an unrelated parameter.
@@ -201,6 +203,9 @@ instance Size<Int> {{ fn size x: Int -> Int = x }}
 pub fn sized<A> x: A -> Int where Size<A> = size x
 pub fn over<{exporter}> x: {exporter} -> {exporter} = x
 pub effect fn give<{exporter}> x: {exporter} -> {exporter} = succeed x
+pub let one: Int = 1
+pub fn need x: Int -> Int = x
+pub effect fn act x: Int = succeed x
 "#
         );
         let dependency =
@@ -226,14 +231,17 @@ pub effect fn give<{exporter}> x: {exporter} -> {exporter} = succeed x
                     .with_instance_exports(instances)],
             )
             .unwrap();
-        let compile = |result: &str| {
+        let compile = |result: &str, action: &str| {
             let source = format!(
                 r#"
-import {{ Box, Size, sized, over, give }} from "./lib"
+import {{ Box, Size, sized, over, give, one, need, act }} from "./lib"
 fn mine<{importer}> x: {importer} -> Array<{importer}> = [over x]
 effect fn eff<{importer}> x: {importer} -> {importer} = give x
 struct Own deriving Show {{ b: Box, n: Int }}
+alias Count = Int
 fn last<{importer}> x: {importer} -> {importer} = {result}
+fn count<{importer}> x: {importer} -> Count = need one
+effect fn run<{importer}> x: {importer} = {action}
 let total = Size.size 1 + sized (Box {{ v: 2 }}).v
 let shown = show (Own {{ b: Box {{ v: 3 }}, n: 4 }})
 "#
@@ -245,8 +253,21 @@ let shown = show (Own {{ b: Box {{ v: 3 }}, n: 4 }})
             .unwrap();
             compile_linked_module(linked, &source, &plan).map(|_| ())
         };
-        compile("x").unwrap_or_else(|error| panic!("{exporter} {importer}\n{error:#?}"));
-        assert!(compile("sized x").is_err(), "{exporter} {importer}");
-        assert!(compile("over 1").is_err(), "{exporter} {importer}");
+        compile("x", "act one").unwrap_or_else(|error| panic!("{exporter} {importer}\n{error:#?}"));
+        for (result, action) in [
+            ("sized x", "act 1"),
+            ("over 1", "act 1"),
+            ("one", "act 1"),
+            ("need 1", "act 1"),
+            ("(Box { v: 1 }).v", "act 1"),
+            ("x", "act x"),
+            ("x", "succeed (need x)"),
+            ("x", "succeed (Box { v: x })"),
+        ] {
+            assert!(
+                compile(result, action).is_err(),
+                "{exporter} {importer}: {result}, {action}"
+            );
+        }
     }
 }
