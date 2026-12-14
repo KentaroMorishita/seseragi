@@ -9,7 +9,7 @@ fn public_notices_survive_both_artifacts_without_changing_standard_mappings() {
         "pub deprecated \"Use Modern\" type Legacy = | Legacy\n",
         "deprecated \"Internal\" fn hidden -> Int = 1\n",
         "pub trait Render<A> { deprecated \"Use render\" fn old value: A -> String }\n",
-        "pub struct Box { pub value: Int }\n",
+        "pub struct Box { value: Int }\n",
         "impl Box { pub deprecated \"Use read\" fn old self: Box -> Int = self.value }\n",
         "pub foreign \"typescript\" from \"./host.mjs\" {\n",
         "  deprecated \"Use host current\" pure fn oldHost value: Int -> Int\n",

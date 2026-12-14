@@ -235,6 +235,7 @@ impl SurfaceParser<'_> {
                 _ => self.tokens[keyword].end,
             };
             let body_start = self.tokens.partition_point(|token| token.end <= head_end);
+            let before = diagnostics.len();
             if let Some(open) = self.find_significant_token(body_start, end, |kind| {
                 kind == TokenKind::PunctuationBraceLeft
             }) {
@@ -334,10 +335,24 @@ impl SurfaceParser<'_> {
                     self.unexpected_statements(close + 1, end, diagnostics);
                 }
             }
+            if self.raw_at(keyword) == Some("struct")
+                && declaration.is_none()
+                && diagnostics.len() == before
+            {
+                if let Some(span) = self.declaration_span(start, end) {
+                    diagnostics.push(error("parser.invalid-type-declaration", span));
+                }
+            }
         } else if matches!(self.raw_at(keyword), Some("alias" | "newtype")) {
+            let before = diagnostics.len();
             if let Some(equals) = equals {
                 if let Some((_, after_type)) = self.parse_type_ref(equals + 1, end) {
                     self.unexpected_statements(after_type, end, diagnostics);
+                }
+            }
+            if declaration.is_none() && diagnostics.len() == before {
+                if let Some(span) = self.declaration_span(start, end) {
+                    diagnostics.push(error("parser.invalid-type-declaration", span));
                 }
             }
         } else if self.raw_at(keyword) == Some("type") {
