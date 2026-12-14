@@ -2094,8 +2094,15 @@
                                             "kind": "lambda",
                                             "parameter": "",
                                             "body": {
-                                              "kind": "runtime-call",
+                                              "kind": "type-application-call",
                                               "callee": "_ssrg_sum_Sum",
+                                              "typeArguments": [
+                                                {
+                                                  "kind": "reference",
+                                                  "name": "Tally",
+                                                  "arguments": []
+                                                }
+                                              ],
                                               "arguments": [
                                                 {
                                                   "kind": "record",
@@ -2136,8 +2143,15 @@
                                             "kind": "lambda",
                                             "parameter": "",
                                             "body": {
-                                              "kind": "runtime-call",
+                                              "kind": "type-application-call",
                                               "callee": "_ssrg_sum_Sum",
+                                              "typeArguments": [
+                                                {
+                                                  "kind": "reference",
+                                                  "name": "Tally",
+                                                  "arguments": []
+                                                }
+                                              ],
                                               "arguments": [
                                                 {
                                                   "kind": "record",
@@ -2411,8 +2425,15 @@
                                             "kind": "lambda",
                                             "parameter": "",
                                             "body": {
-                                              "kind": "runtime-call",
+                                              "kind": "type-application-call",
                                               "callee": "_ssrg_product_Product",
+                                              "typeArguments": [
+                                                {
+                                                  "kind": "reference",
+                                                  "name": "Ordered",
+                                                  "arguments": []
+                                                }
+                                              ],
                                               "arguments": [
                                                 {
                                                   "kind": "record",
@@ -2453,8 +2474,15 @@
                                             "kind": "lambda",
                                             "parameter": "",
                                             "body": {
-                                              "kind": "runtime-call",
+                                              "kind": "type-application-call",
                                               "callee": "_ssrg_product_Product",
+                                              "typeArguments": [
+                                                {
+                                                  "kind": "reference",
+                                                  "name": "Ordered",
+                                                  "arguments": []
+                                                }
+                                              ],
                                               "arguments": [
                                                 {
                                                   "kind": "record",

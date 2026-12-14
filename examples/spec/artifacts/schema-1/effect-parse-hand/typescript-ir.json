@@ -351,8 +351,15 @@
                   "kind": "lambda",
                   "parameter": "",
                   "body": {
-                    "kind": "runtime-call",
+                    "kind": "type-application-call",
                     "callee": "_ssrg_either_Left",
+                    "typeArguments": [
+                      {
+                        "kind": "reference",
+                        "name": "HandInputError",
+                        "arguments": []
+                      }
+                    ],
                     "arguments": [
                       {
                         "kind": "runtime-call",

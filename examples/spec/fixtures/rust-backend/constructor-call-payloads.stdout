@@ -1,0 +1,12 @@
+(Left s, Right 2)
+(Left s, Right 2)
+(Left s, Right 2)
+(Right s, Left 2)
+(Just (Left s), Just (Right 2))
+(Left s, Right Nothing, Right (Just 3))
+(Left s, Right 1, Right 3)
+(Left s, Right [3, 2])
+(Left s, Right (2, Just s))
+3
+2
+3
