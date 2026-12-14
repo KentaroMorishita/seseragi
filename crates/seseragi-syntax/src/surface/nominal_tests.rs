@@ -415,3 +415,60 @@ effect fn where_with_fails<A> x: A -> Int where Show<A> with Console fails Strin
         diagnostics.diagnostics
     );
 }
+
+#[test]
+fn declarations_and_members_accept_trailing_semicolons() {
+    let source = "\
+alias S = Int;\n\
+newtype N = Int;\n\
+struct Boxed { v: Int };\n\
+alias A = Int; alias B = String\n\
+type T = | T1 | T2;\n\
+type U = | U1 Int | U2 { a: Int };\n\
+trait Showable {\n\
+  fn render self: Self -> String;\n\
+  fn show_more self: Self -> String where Show<Self>;\n\
+};\n\
+foreign \"typescript\" from \"./h.mjs\" {\n\
+  pure fn hid x: Int -> Int;\n\
+  task fn fetch url: String -> String = \"fetch\";\n\
+  pure value version: String;\n\
+  opaque type Handle;\n\
+  pure fn one x: Int -> Int; pure fn two x: Int -> Int;\n\
+  namespace ns {\n\
+    pure fn nested x: Int -> Int;\n\
+  };\n\
+};\n\
+pub effect fn main = println \"x\";\n";
+    let module = parse_surface_ast("trailing-semicolons.ssrg", source);
+    let diagnostics = crate::parse_diagnostics("trailing-semicolons.ssrg", source);
+    assert!(
+        diagnostics.diagnostics.is_empty(),
+        "unexpected diagnostics: {:#?}",
+        diagnostics.diagnostics
+    );
+    // 9 top-level declarations + 7 projected foreign members
+    assert_eq!(module.declarations.len(), 16);
+    assert_eq!(module.foreign_modules.len(), 1);
+    assert_eq!(module.foreign_modules[0].members.len(), 7);
+
+    let invalid_cases = [
+        "alias A = Int extra;\n",
+        "newtype N = Int extra;\n",
+        "struct S { v: Int } extra;\n",
+        "struct S { v: Int; }\n",
+        "type T = | A; | B\n",
+        "foreign \"typescript\" from \"./h.mjs\" { pure fn hid x: { a: Int b: Int } -> Int; }\n",
+    ];
+    for source in invalid_cases {
+        let diagnostics = crate::parse_diagnostics("invalid-semicolons.ssrg", source);
+        assert!(
+            diagnostics
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "SES-P0001"),
+            "expected SES-P0001 for:\n{source}\n{:#?}",
+            diagnostics.diagnostics
+        );
+    }
+}
