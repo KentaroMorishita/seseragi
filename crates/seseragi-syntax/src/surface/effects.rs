@@ -68,23 +68,21 @@ impl SurfaceParser<'_> {
                 None => None,
             },
         };
+        let clause_end = |clause_start: usize| {
+            [with, fails, where_index]
+                .into_iter()
+                .flatten()
+                .filter(|index| *index > clause_start)
+                .min()
+                .unwrap_or(header_end)
+        };
         let requirements = match with {
-            Some(with) => {
-                let requirement_end = [fails, where_index]
-                    .into_iter()
-                    .flatten()
-                    .filter(|index| *index > with)
-                    .min()
-                    .unwrap_or(header_end);
-                self.parse_effect_requirements(with + 1, requirement_end)?
-            }
+            Some(with) => self.parse_effect_requirements(with + 1, clause_end(with))?,
             None => Vec::new(),
         };
         let failure = match fails {
             Some(fails) => {
-                let failure_end = where_index
-                    .filter(|where_index| *where_index > fails)
-                    .unwrap_or(header_end);
+                let failure_end = clause_end(fails);
                 let (type_ref, after_type) = self.parse_type_ref(fails + 1, failure_end)?;
                 if self
                     .next_significant_token(after_type, failure_end)
@@ -97,7 +95,9 @@ impl SurfaceParser<'_> {
             None => None,
         };
         let constraints = match where_index {
-            Some(where_index) => self.parse_constraints(where_index + 1, header_end)?,
+            Some(where_index) => {
+                self.parse_constraints(where_index + 1, clause_end(where_index))?
+            }
             None => Vec::new(),
         };
         let body = equals.and_then(|equals| self.parse_expression(equals + 1, end));

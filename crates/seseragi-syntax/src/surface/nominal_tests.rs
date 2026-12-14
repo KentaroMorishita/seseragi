@@ -404,7 +404,10 @@ pub opaque type Hidden = | H1\n\
 pub opaque newtype Secret = Int\n\
 pub opaque struct Boxed { value: Int }\n\
 pub let answer: { a: Int, b?: String } = { a: 1 }\n\
-pub fn read x: { a: Int, b?: String } -> Int = x.a\n";
+pub fn read x: { a: Int, b?: String } -> Int = x.a\n\
+effect fn fails_before_with -> Int fails String with Console = succeed 1\n\
+effect fn where_before_fails<A> x: A -> Int where Show<A> fails String = succeed 1\n\
+effect fn where_with_fails<A> x: A -> Int where Show<A> with Console fails String = succeed 1\n";
     let diagnostics = crate::parse_diagnostics("valid-record-and-prefix.ssrg", source);
     assert!(
         diagnostics.diagnostics.is_empty(),
