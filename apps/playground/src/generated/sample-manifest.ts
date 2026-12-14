@@ -1833,7 +1833,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestHash": "sha256:819372a6322dc873a827e4e3199da2da28f11f0af9a8083f38e4f285d00a3c75",
       "guidePath": "examples/samples/web-starter/guide.md",
       "sourceHash": "sha256:a1b9bc82d1c92c4d220752eb9e6d0bef2e88fca2413e14a8b8e4dbffa5780880",
-      "workspaceHash": "sha256:211438d0537b558e59dd5bbc7bda60b56e61368226cc4be3cb99f8e65b99e241",
+      "workspaceHash": "sha256:8bbd481ce7703fcc679824e2289f35b55a4bca89926ee364148bfc155c242d49",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -1851,7 +1851,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "app.ssrg",
             "sourcePath": "examples/samples/web-starter/src/app.ssrg",
-            "sourceHash": "sha256:edef73c32bf9009f94835421fb8f5b8f2413ad2b92cbafc4bd4cb86086787a51"
+            "sourceHash": "sha256:1665438b2d55969fb5cfbbd675365837c92230c0f44f2a918f608d499a74c3c0"
           }
         ]
       }

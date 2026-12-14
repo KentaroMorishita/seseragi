@@ -551,6 +551,54 @@ fn a_use_of_an_ambiguous_call_does_not_repeat_its_error() {
     );
 }
 
+/// An `effect fn` without a contract takes its type from its body, so a
+/// failed body leaves the Effect that its callers get open.
+#[test]
+fn a_use_of_a_failed_effect_function_does_not_repeat_its_error() {
+    const CAUSE: (&str, &str) = ("SES-T0101", "queue.unbounded ()");
+    // `Queue<A>` and `Fiber<E, A>` have type parameters, but they are not the
+    // `E` and `A` that the failed body leaves open.
+    let declarations = "import * as effects from \"std/effect\"\n\
+                        import * as queue from \"std/queue\"\n\
+                        effect fn take = do {\n  q <- queue.unbounded ()\n  queue.take q\n}\n\
+                        effect fn make = do {\n  q <- queue.unbounded ()\n  succeed q\n}";
+    for (declaration, statements) in [
+        (
+            "",
+            vec!["r <- effects.attempt (take ())", "println (show r)"],
+        ),
+        ("", vec!["r <- effects.attempt (take ())", "println `${r}`"]),
+        (
+            "effect fn next = do {\n  n <- take ()\n  succeed (n + 1)\n}",
+            vec!["r <- effects.attempt (next ())", "println (show r)"],
+        ),
+        (
+            "effect fn next = make () |> mapError show",
+            vec!["println \"x\""],
+        ),
+        (
+            "effect fn next = mapError show (make ())",
+            vec!["println \"x\""],
+        ),
+    ] {
+        assert_errors(
+            &format!("{declarations}\n{declaration}"),
+            &body(&statements),
+            &[CAUSE, CAUSE],
+        );
+    }
+    // The `E` of the function is a type of its own, which has no `Show`.
+    assert_errors(
+        &format!(
+            "{declarations}\neffect fn tell<E> action: Effect<{{}}, E, Int> -> Unit\n\
+             with Console\nfails ConsoleError = do {{\n  \
+             r <- effects.attempt action\n  println (show r)\n}}"
+        ),
+        MAIN,
+        &[CAUSE, CAUSE, ("SES-T0201", "show")],
+    );
+}
+
 /// `map` has no place in the source, so it does not count as declared by a
 /// function at the very start of the file.
 #[test]
@@ -584,6 +632,7 @@ fn an_error_beside_an_ambiguous_call_stays() {
         // In the same statement as the value whose type is open.
         ("let t = (p \"a\", none ())", ("SES-T0101", "none ()")),
         ("let t = (p \"a\", \\r -> r.v)", ("SES-T0101", "r")),
+        ("let t = (p \"a\", show)", ("SES-T0101", "show")),
     ] {
         assert_errors(
             PAIR,

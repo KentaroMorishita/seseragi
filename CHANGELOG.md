@@ -1,5 +1,21 @@
 # Change Log
 
+## [0.62.224] - 2026-12-14
+
+### Fixed
+
+- A call whose type arguments are open, such as `q <- queue.unbounded ()`, is now the type error `SES-T0101` in an `effect fn` with a written contract too (#1791). Since 0.62.204 the contract used to fix the element type, also in a `do` inside `if`, `match`, a lambda or an annotated `let`. Write the type argument, as in `queue.unbounded<Int> ()`.
+- The result of such a call no longer causes a second error where another call uses it, as in `makeQueue () |> effects.mapError show`.
+- The production build of a small program is about 1 KB smaller, because `map`, `mapError`, `attempt`, `recover` and `flatMap` of `Effect` share one runtime form.
+
+## [0.62.221] - 2026-12-14
+
+### Fixed
+
+- Malformed `struct`, `type`, `newtype`, and `alias` declarations now report `SES-P0001` instead of silently skipping invalid tokens (#1793).
+  - `struct` fields now reject optional `?` markers, missing colons/types, missing or duplicate commas, unclosed braces, and extra tokens between field names and `:`.
+  - `deriving` clauses on `struct`, `type`, and `newtype` now reject empty, parenthesized (e.g. `deriving (Show, Eq)`), or trailing-comma trait lists, and `struct`/`type`/`newtype`/`alias` headers no longer skip stray tokens before `{`, `=`, or the first `|`.
+
 ## [0.62.219] - 2026-12-14
 
 ### Fixed
