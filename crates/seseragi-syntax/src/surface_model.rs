@@ -461,8 +461,13 @@ pub struct SurfaceConstraint {
     rename_all_fields = "camelCase"
 )]
 pub enum SurfaceRequirement {
+    /// `with Console`: a standard service whose field name is left out.
     Shorthand {
         name: String,
+        /// No service takes type arguments. They are kept so that a later
+        /// check can report them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        arguments: Vec<TypeRef>,
         span: ByteSpan,
     },
     Field {
@@ -472,6 +477,30 @@ pub enum SurfaceRequirement {
         type_ref: TypeRef,
         span: ByteSpan,
     },
+}
+
+impl SurfaceRequirement {
+    /// The type of the required service, as written.
+    pub fn type_ref(&self) -> TypeRef {
+        match self {
+            Self::Shorthand {
+                name,
+                arguments,
+                span,
+            } => TypeRef::Named {
+                name: name.clone(),
+                arguments: arguments.clone(),
+                span: *span,
+            },
+            Self::Field { type_ref, .. } => type_ref.clone(),
+        }
+    }
+
+    pub fn span(&self) -> ByteSpan {
+        match self {
+            Self::Shorthand { span, .. } | Self::Field { span, .. } => *span,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

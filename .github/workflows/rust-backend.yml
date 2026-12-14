@@ -297,6 +297,7 @@ jobs:
           bun scripts/cargo-test-shard.ts ${{ matrix.shard }}/3
           --locked -p seseragi-cli
           --test filesystem
+          --test with_service_names
           --test fibers
           --test async_filesystem
           --test inherited_equality

@@ -53,8 +53,8 @@ use interface::typed_interface_from_modules;
 pub(crate) use pure_issues::{
     ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
-pub(crate) use resolution::{standard_reference_callables, TypedResolution};
-pub(crate) use semantic_types::semantic_values_are_compatible;
+pub(crate) use resolution::{standard_reference_callables, standard_service_name, TypedResolution};
+pub(crate) use semantic_types::{semantic_values_are_compatible, SemanticTypeKey};
 use surface::typed_decls_from_surface;
 pub(crate) use surface_expr::pattern::type_pattern;
 pub(crate) use surface_expr::{analyze_resolved_expression, PureExpressionContext};

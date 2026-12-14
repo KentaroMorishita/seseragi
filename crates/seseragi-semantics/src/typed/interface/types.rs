@@ -285,6 +285,19 @@ impl<'a> InterfaceTypes<'a> {
                             .collect(),
                     };
                 }
+                // `with Clock` requires the standard service without importing
+                // it, so no binding names the module that declares it.
+                if let Some((module, export)) = seseragi_project::standard_services()
+                    .find(|(module, export)| *canonical == format!("{module}::{export}"))
+                {
+                    return InterfaceType::ExternalNamed {
+                        name: name.clone(),
+                        canonical: canonical.clone(),
+                        provider_module: module.to_owned(),
+                        provider_export: export.to_owned(),
+                        arguments: Vec::new(),
+                    };
+                }
                 panic!("external typed nominal has provider provenance: {canonical}");
             }
             TypedType::Hole => InterfaceType::Hole,
