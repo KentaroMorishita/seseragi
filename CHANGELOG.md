@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.232] - 2026-12-15
+
+### Fixed
+
+- The generated TypeScript of `Just`, `Left`, `Right`, `Sum` and `Product` around another call, such as `Right (sum [n, 1])` in a function that returns `Either<A, Int>`, now passes a strict type check (#1800). TypeScript used to infer the payload type from the whole expected value and reported `TS2322`. The result of running the program does not change.
+
 ## [0.62.228] - 2026-12-15
 
 ### Fixed
