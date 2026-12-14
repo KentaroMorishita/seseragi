@@ -246,8 +246,7 @@ fn type_declarations_reject_invalid_fields_deriving_and_extra_tokens() {
         "struct E { a: Int b: String }\n",
         "struct F { a: Int,, b: String }\n",
         "struct G { a: Int\n",
-        "struct H { pub : Int }\n",
-        "struct I { pub pub a: Int }\n",
+        "pub struct H { pub a: Int }\n",
         "type E deriving (Show, Eq) = | E1\n",
         "type E deriving = | E1\n",
         "type E extra = | E1\n",
@@ -282,7 +281,6 @@ fn type_declarations_reject_invalid_fields_deriving_and_extra_tokens() {
 fn valid_type_declarations_with_deriving_and_trailing_comma_still_parse() {
     let source = "\
 struct Empty deriving Show {}\n\
-pub struct Box { pub value: Int, }\n\
 struct Point<A> deriving Show, Eq {\n\
   x: A,\n\
   y: { label?: String },\n\
@@ -299,5 +297,5 @@ alias Pair<A> = (A, A)\n";
         "unexpected diagnostics: {:#?}",
         diagnostics.diagnostics
     );
-    assert_eq!(module.declarations.len(), 6);
+    assert_eq!(module.declarations.len(), 5);
 }

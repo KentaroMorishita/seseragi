@@ -3,7 +3,7 @@ import * as signals from "std/signal"
 import { MutableSignal, Signal } from "std/signal"
 
 // The page state. Add fields here as the app grows.
-pub struct StarterState { pub count: Int, }
+pub struct StarterState { count: Int, }
 
 pub type StarterAction =
   | Increment

@@ -1138,7 +1138,7 @@ fn inherent_member_completion_uses_the_receiver_owner_and_keeps_deprecated_tags(
 #[test]
 fn selected_operator_notices_do_not_mark_ordinary_addition_or_offer_invalid_rename() {
     let uri = "file:///operator-notice.ssrg";
-    let source = "// 演算 🙂\npub struct Box { pub value: Int }\nimpl Box { deprecated \"Use combine\" since \"0.61.0\" operator + self -> other: Box -> Box = other }\npub fn answer left: Box -> right: Box -> Box = left + right\npub fn ordinary -> Int = 1 + 2\n";
+    let source = "// 演算 🙂\npub struct Box { value: Int }\nimpl Box { deprecated \"Use combine\" since \"0.61.0\" operator + self -> other: Box -> Box = other }\npub fn answer left: Box -> right: Box -> Box = left + right\npub fn ordinary -> Int = 1 + 2\n";
     for (name, encoding) in [
         ("utf-8", PositionEncoding::Utf8),
         ("utf-16", PositionEncoding::Utf16),
