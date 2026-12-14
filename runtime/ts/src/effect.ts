@@ -469,19 +469,7 @@ export function succeed<Success>(
 export function defer<Environment, Failure, Success>(
   thunk: (unit: Unit) => Effect<Environment, Failure, Success>
 ): Effect<Environment, Failure, Success> {
-  const deferred: Effect<Environment, Failure, Success> = (
-    environment,
-    context
-  ) =>
-    interpretBinds(
-      deferred as ErasedEffect,
-      environment,
-      context ?? createEffectExecution().context
-    ) as Promise<Success>
-  Object.defineProperty(deferred, deferPlan, {
-    value: thunk as (unit: Unit) => ErasedEffect,
-  })
-  return deferred
+  return planned({ thunk: thunk as (unit: Unit) => ErasedEffect })
 }
 
 // Effect plans are internal and owned by their callable Effect value.
@@ -489,69 +477,40 @@ export function defer<Environment, Failure, Success>(
 // Neither association nor engine-specific tail calls may determine stack
 // safety, and pure combinators must not add extra scheduler turns.
 type ErasedEffect = Effect<unknown, unknown, unknown>
-type BindPlan = {
+type StepPlan = {
   readonly source: ErasedEffect
-  readonly next: (value: unknown) => ErasedEffect
+  /** Receives the value of `source`. Without it, a success passes by. */
+  readonly onSuccess?: (value: never) => unknown
+  /** Receives the typed failure of `source`. Without it, a failure passes by. */
+  readonly onFailure?: (error: never) => unknown
+  /** What the handler returns: the next Effect, or this step's own result. */
+  readonly returns: "effect" | "success" | "failure"
 }
-type MapPlan = {
-  readonly source: ErasedEffect
-  readonly mapper: (value: unknown) => unknown
+type EffectPlan =
+  | StepPlan
+  | { readonly thunk: (unit: Unit) => ErasedEffect }
+  | { readonly at: RuntimeSource; readonly source: ErasedEffect }
+/** A step whose source runs, with the position to report for its handler. */
+type Continuation = readonly [StepPlan, RuntimeSource | undefined]
+const effectPlan = Symbol("seseragi.effect-plan")
+type PlannedEffect = ErasedEffect & { readonly [effectPlan]?: EffectPlan }
+
+function planned<Environment, Failure, Success>(
+  plan: EffectPlan
+): Effect<Environment, Failure, Success> {
+  const effect: Effect<Environment, Failure, Success> = (
+    environment,
+    context
+  ) =>
+    interpretPlans(
+      effect as ErasedEffect,
+      environment,
+      context ?? createEffectExecution().context
+    ) as Promise<Success>
+  Object.defineProperty(effect, effectPlan, { value: plan })
+  return effect
 }
-type MapErrorPlan = {
-  readonly source: ErasedEffect
-  readonly mapper: (error: unknown) => unknown
-}
-type AttemptPlan = {
-  readonly source: ErasedEffect
-}
-type RecoverPlan = {
-  readonly source: ErasedEffect
-  readonly handler: (error: unknown) => ErasedEffect
-}
-type EffectContinuation =
-  | {
-      readonly kind: "bind"
-      readonly next: (value: unknown) => ErasedEffect
-      readonly source: RuntimeSource | undefined
-    }
-  | {
-      readonly kind: "map"
-      readonly mapper: (value: unknown) => unknown
-      readonly source: RuntimeSource | undefined
-    }
-  | {
-      readonly kind: "mapError"
-      readonly mapper: (error: unknown) => unknown
-      readonly source: RuntimeSource | undefined
-    }
-  | {
-      readonly kind: "attempt"
-      readonly source: RuntimeSource | undefined
-    }
-  | {
-      readonly kind: "recover"
-      readonly handler: (error: unknown) => ErasedEffect
-      readonly source: RuntimeSource | undefined
-    }
-const bindPlan = Symbol("seseragi.effect-bind")
-const mapPlan = Symbol("seseragi.effect-map")
-const mapErrorPlan = Symbol("seseragi.effect-map-error")
-const attemptPlan = Symbol("seseragi.effect-attempt")
-const recoverPlan = Symbol("seseragi.effect-recover")
-const deferPlan = Symbol("seseragi.effect-defer")
-const sourcePlan = Symbol("seseragi.effect-source")
-type PlannedEffect = ErasedEffect & {
-  readonly [bindPlan]?: BindPlan
-  readonly [mapPlan]?: MapPlan
-  readonly [mapErrorPlan]?: MapErrorPlan
-  readonly [attemptPlan]?: AttemptPlan
-  readonly [recoverPlan]?: RecoverPlan
-  readonly [deferPlan]?: (unit: Unit) => ErasedEffect
-  readonly [sourcePlan]?: Readonly<{
-    readonly effect: ErasedEffect
-    readonly source: RuntimeSource
-  }>
-}
+
 export function atSource<Value>(
   source: RuntimeSource,
   action: () => Value,
@@ -560,17 +519,9 @@ export function atSource<Value>(
   try {
     const value = action()
     if (!effect || typeof value !== "function") return value
-    if ((value as PlannedEffect)[sourcePlan] !== undefined) return value
-    const located: ErasedEffect = (environment, context) =>
-      interpretBinds(
-        located,
-        environment,
-        context ?? createEffectExecution().context
-      )
-    Object.defineProperty(located, sourcePlan, {
-      value: { effect: value as ErasedEffect, source },
-    })
-    return located as Value
+    const plan = (value as PlannedEffect)[effectPlan]
+    if (plan !== undefined && "at" in plan) return value
+    return planned({ at: source, source: value as ErasedEffect }) as Value
   } catch (error) {
     throw locateEffectDefect(error, source)
   }
@@ -585,132 +536,65 @@ function locateEffectDefect(
     : locateRuntimeDefect(error, source)
 }
 
-async function interpretBinds(
+async function interpretPlans(
   initial: ErasedEffect,
   environment: unknown,
   context: EffectContext
 ): Promise<unknown> {
-  const continuations: EffectContinuation[] = []
-  let current = initial
+  const continuations: Continuation[] = []
+  let current = initial as PlannedEffect
   let source: RuntimeSource | undefined
   try {
-    outer: while (true) {
+    while (true) {
       while (true) {
-        const located = (current as PlannedEffect)[sourcePlan]
-        if (located !== undefined) {
-          source = located.source
-          current = located.effect
-          continue
-        }
-        const plan = (current as PlannedEffect)[bindPlan]
-        if (plan !== undefined) {
-          continuations.push({ kind: "bind", next: plan.next, source })
+        const plan = current[effectPlan]
+        if (plan === undefined) break
+        if ("thunk" in plan) {
+          current = plan.thunk(unit)
+        } else {
+          if ("at" in plan) source = plan.at
+          else continuations.push([plan, source])
           current = plan.source
-          continue
         }
-        const mapped = (current as PlannedEffect)[mapPlan]
-        if (mapped !== undefined) {
-          continuations.push({ kind: "map", mapper: mapped.mapper, source })
-          current = mapped.source
-          continue
-        }
-        const mappedError = (current as PlannedEffect)[mapErrorPlan]
-        if (mappedError !== undefined) {
-          continuations.push({
-            kind: "mapError",
-            mapper: mappedError.mapper,
-            source,
-          })
-          current = mappedError.source
-          continue
-        }
-        const attempted = (current as PlannedEffect)[attemptPlan]
-        if (attempted !== undefined) {
-          continuations.push({ kind: "attempt", source })
-          current = attempted.source
-          continue
-        }
-        const recovered = (current as PlannedEffect)[recoverPlan]
-        if (recovered !== undefined) {
-          continuations.push({
-            kind: "recover",
-            handler: recovered.handler,
-            source,
-          })
-          current = recovered.source
-          continue
-        }
-        const thunk = (current as PlannedEffect)[deferPlan]
-        if (thunk !== undefined) {
-          current = thunk(unit)
-          continue
-        }
-        break
       }
+      // `result` is the value after a success, or what was thrown.
       let ok = true
-      let value: unknown
-      let failure: unknown
-      let started: unknown
+      let result: unknown
       try {
-        started = current(environment, context)
+        result = current(environment, context)
       } catch (error) {
-        started = Promise.reject(error)
+        result = Promise.reject(error)
       }
       try {
-        value = await awaitWithCancellation(started, context)
+        result = await awaitWithCancellation(result, context)
       } catch (error) {
         ok = false
-        failure = error
+        result = error
       }
       while (true) {
-        if (ok) {
-          const frame = continuations.pop()
-          if (frame === undefined) return value
-          if (frame.kind === "bind") {
-            throwIfCancelled(context)
-            source = frame.source
-            current = frame.next(value)
-            continue outer
-          }
-          if (frame.kind === "map") {
-            throwIfCancelled(context)
-            source = frame.source
-            value = frame.mapper(value)
-            continue
-          }
-          if (frame.kind === "attempt") {
-            throwIfCancelled(context)
-            source = frame.source
-            value = Right(value)
-            continue
-          }
-          continue
+        // A defect or a cancellation ends the whole plan.
+        const continuation: Continuation | undefined =
+          ok || result instanceof TypedFailureSignal
+            ? continuations.pop()
+            : undefined
+        if (continuation === undefined) {
+          if (ok) return result
+          throw result
         }
-        if (isEffectCancellation(failure)) throw failure
-        if (!(failure instanceof TypedFailureSignal)) {
-          throw locateEffectDefect(failure, source)
+        const [step, stepSource]: Continuation = continuation
+        const handler = ok ? step.onSuccess : step.onFailure
+        if (handler === undefined) continue
+        throwIfCancelled(context)
+        source = stepSource
+        const returned = handler(
+          (ok ? result : (result as TypedFailureSignal<unknown>).error) as never
+        )
+        if (step.returns === "effect") {
+          current = returned as PlannedEffect
+          break
         }
-        const frame = continuations.pop()
-        if (frame === undefined) throw failure
-        if (frame.kind === "mapError") {
-          throwIfCancelled(context)
-          source = frame.source
-          failure = new TypedFailureSignal(frame.mapper(failure.error))
-          continue
-        }
-        if (frame.kind === "attempt") {
-          throwIfCancelled(context)
-          source = frame.source
-          value = Left(failure.error)
-          ok = true
-          continue
-        }
-        if (frame.kind === "recover") {
-          throwIfCancelled(context)
-          source = frame.source
-          current = frame.handler(failure.error)
-          continue outer
-        }
+        ok = step.returns === "success"
+        result = ok ? returned : new TypedFailureSignal(returned)
       }
     }
   } catch (error) {
@@ -729,23 +613,11 @@ export function flatMap<
   effect: Effect<Environment, Failure, Success>,
   next: (value: Success) => Effect<NextEnvironment, NextFailure, NextSuccess>
 ): Effect<Environment & NextEnvironment, Failure | NextFailure, NextSuccess> {
-  const bound: Effect<
-    Environment & NextEnvironment,
-    Failure | NextFailure,
-    NextSuccess
-  > = (environment, context) =>
-    interpretBinds(
-      bound as ErasedEffect,
-      environment,
-      context ?? createEffectExecution().context
-    ) as Promise<NextSuccess>
-  Object.defineProperty(bound, bindPlan, {
-    value: {
-      source: effect as ErasedEffect,
-      next: next as (value: unknown) => ErasedEffect,
-    } satisfies BindPlan,
+  return planned({
+    source: effect as ErasedEffect,
+    onSuccess: next,
+    returns: "effect",
   })
-  return bound
 }
 
 export const effectFunctor = /* @__PURE__ */ Object.freeze({
@@ -753,24 +625,12 @@ export const effectFunctor = /* @__PURE__ */ Object.freeze({
     <Value, Result>(f: (value: Value) => Result) =>
     <Environment, Failure>(
       effect: Effect<Environment, Failure, Value>
-    ): Effect<Environment, Failure, Result> => {
-      const mapped: Effect<Environment, Failure, Result> = (
-        environment,
-        context
-      ) =>
-        interpretBinds(
-          mapped as ErasedEffect,
-          environment,
-          context ?? createEffectExecution().context
-        ) as Promise<Result>
-      Object.defineProperty(mapped, mapPlan, {
-        value: {
-          source: effect as ErasedEffect,
-          mapper: f as (value: unknown) => unknown,
-        } satisfies MapPlan,
-      })
-      return mapped
-    },
+    ): Effect<Environment, Failure, Result> =>
+      planned({
+        source: effect as ErasedEffect,
+        onSuccess: f,
+        returns: "success",
+      }),
 })
 
 export const effectApplicative = /* @__PURE__ */ Object.freeze({
@@ -836,43 +696,23 @@ export function fromMaybe<Failure, Success>(
 export function attempt<Environment, Failure, Success>(
   effect: Effect<Environment, Failure, Success>
 ): Effect<Environment, never, Either<Failure, Success>> {
-  const attempted: Effect<Environment, never, Either<Failure, Success>> = (
-    environment,
-    context
-  ) =>
-    interpretBinds(
-      attempted as ErasedEffect,
-      environment,
-      context ?? createEffectExecution().context
-    ) as Promise<Either<Failure, Success>>
-  Object.defineProperty(attempted, attemptPlan, {
-    value: {
-      source: effect as ErasedEffect,
-    } satisfies AttemptPlan,
+  return planned({
+    source: effect as ErasedEffect,
+    onSuccess: Right,
+    onFailure: Left,
+    returns: "success",
   })
-  return attempted
 }
 
 export function mapError<Environment, Failure, NextFailure, Success>(
   mapper: (error: Failure) => NextFailure,
   effect: Effect<Environment, Failure, Success>
 ): Effect<Environment, NextFailure, Success> {
-  const mapped: Effect<Environment, NextFailure, Success> = (
-    environment,
-    context
-  ) =>
-    interpretBinds(
-      mapped as ErasedEffect,
-      environment,
-      context ?? createEffectExecution().context
-    ) as Promise<Success>
-  Object.defineProperty(mapped, mapErrorPlan, {
-    value: {
-      source: effect as ErasedEffect,
-      mapper: mapper as (error: unknown) => unknown,
-    } satisfies MapErrorPlan,
+  return planned({
+    source: effect as ErasedEffect,
+    onFailure: mapper,
+    returns: "failure",
   })
-  return mapped
 }
 
 /**
@@ -900,22 +740,11 @@ export function recover<Environment, Failure, NextFailure, Success>(
   handler: (error: Failure) => Effect<Environment, NextFailure, Success>,
   effect: Effect<Environment, Failure, Success>
 ): Effect<Environment, NextFailure, Success> {
-  const recovered: Effect<Environment, NextFailure, Success> = (
-    environment,
-    context
-  ) =>
-    interpretBinds(
-      recovered as ErasedEffect,
-      environment,
-      context ?? createEffectExecution().context
-    ) as Promise<Success>
-  Object.defineProperty(recovered, recoverPlan, {
-    value: {
-      source: effect as ErasedEffect,
-      handler: handler as (error: unknown) => ErasedEffect,
-    } satisfies RecoverPlan,
+  return planned({
+    source: effect as ErasedEffect,
+    onFailure: handler,
+    returns: "effect",
   })
-  return recovered
 }
 
 export function provide<Environment, Failure, Success>(
