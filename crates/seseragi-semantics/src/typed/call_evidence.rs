@@ -972,7 +972,17 @@ pub(super) fn select_standard_instance(
     } else {
         constraint
     };
-    if let Some(identity) = crate::standard::standard_module_instance(trait_identity, constraint) {
+    let lookup_constraint = TypedConstraint {
+        name: constraint.name.clone(),
+        arguments: constraint
+            .arguments
+            .iter()
+            .map(canonicalize_abi_type_ref)
+            .collect(),
+    };
+    if let Some(identity) =
+        crate::standard::standard_module_instance(trait_identity, &lookup_constraint)
+    {
         return Some(standard_evidence(identity.to_owned()));
     }
     if let Some(evidence) = select_structural_standard_instance(trait_identity, constraint) {
@@ -983,7 +993,7 @@ pub(super) fn select_standard_instance(
     {
         return None;
     }
-    let identity = standard_instance_identity(constraint)?;
+    let identity = standard_instance_identity(&lookup_constraint)?;
     if let Some(instance) = crate::prelude::standard_instance_by_identity(&identity) {
         let [type_ref] = constraint.arguments.as_slice() else {
             return None;
@@ -1015,7 +1025,7 @@ pub(super) fn select_standard_instance(
     // instance can therefore cross a generic boundary as first-class
     // evidence; lowering materializes its canonical runtime dictionary when
     // the call actually needs one.
-    (crate::prelude::special_standard_instance(constraint).is_some()
+    (crate::prelude::special_standard_instance(&lookup_constraint).is_some()
         || crate::prelude::standard_instance_by_identity(&identity).is_some())
     .then(|| standard_evidence(identity))
 }
@@ -1066,6 +1076,52 @@ fn canonical_collection_type_ref(type_ref: &TypedType) -> Option<TypedType> {
 
 fn canonical_abi_type_ref(type_ref: &TypedType) -> Option<TypedType> {
     canonical_primitive_type_ref(type_ref).or_else(|| canonical_collection_type_ref(type_ref))
+}
+
+fn canonicalize_abi_type_ref(type_ref: &TypedType) -> TypedType {
+    if let Some(canonical) = canonical_abi_type_ref(type_ref) {
+        return match canonical {
+            TypedType::Named { name, arguments } => TypedType::Named {
+                name,
+                arguments: arguments.iter().map(canonicalize_abi_type_ref).collect(),
+            },
+            other => other,
+        };
+    }
+    match type_ref {
+        TypedType::Named { name, arguments } => TypedType::Named {
+            name: name.clone(),
+            arguments: arguments.iter().map(canonicalize_abi_type_ref).collect(),
+        },
+        TypedType::ExternalNamed {
+            name,
+            canonical,
+            arguments,
+        } => TypedType::ExternalNamed {
+            name: name.clone(),
+            canonical: canonical.clone(),
+            arguments: arguments.iter().map(canonicalize_abi_type_ref).collect(),
+        },
+        TypedType::Tuple { elements } => TypedType::Tuple {
+            elements: elements.iter().map(canonicalize_abi_type_ref).collect(),
+        },
+        TypedType::Record { closed, fields } => TypedType::Record {
+            closed: *closed,
+            fields: fields
+                .iter()
+                .map(|field| crate::TypedRecordField {
+                    name: field.name.clone(),
+                    optional: field.optional,
+                    type_ref: canonicalize_abi_type_ref(&field.type_ref),
+                })
+                .collect(),
+        },
+        TypedType::Function { parameter, result } => TypedType::Function {
+            parameter: Box::new(canonicalize_abi_type_ref(parameter)),
+            result: Box::new(canonicalize_abi_type_ref(result)),
+        },
+        _ => type_ref.clone(),
+    }
 }
 
 /// Retain canonical scalar/collection evidence where a lexical relookup would

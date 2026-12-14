@@ -1330,22 +1330,18 @@ fn type_unary(
     let operand_type = super::type_ref::inferred_type_from_expr(&operand_analysis.value);
     let result_type = allowed
         .iter()
-        .find(|candidate| {
-            **candidate == operand_type
-                && match operator {
-                    "!" => {
-                        primitive_type_is(&operand_type, &operand_analysis.semantic_type, "Bool")
-                    }
-                    "-" => {
-                        primitive_type_is(&operand_type, &operand_analysis.semantic_type, "Int")
-                            || primitive_type_is(
-                                &operand_type,
-                                &operand_analysis.semantic_type,
-                                "Float",
-                            )
-                    }
-                    _ => false,
-                }
+        .find(|candidate| match (operator, candidate) {
+            ("!", TypedType::Named { name, arguments })
+                if name == "Bool" && arguments.is_empty() =>
+            {
+                primitive_type_is(&operand_type, &operand_analysis.semantic_type, "Bool")
+            }
+            ("-", TypedType::Named { name, arguments })
+                if (name == "Int" || name == "Float") && arguments.is_empty() =>
+            {
+                primitive_type_is(&operand_type, &operand_analysis.semantic_type, name)
+            }
+            _ => false,
         })
         .cloned()
         .unwrap_or(TypedType::Hole);
@@ -1357,10 +1353,8 @@ fn type_unary(
             actual: operand_type,
         }
     });
-    let semantic_type = if operator == "!" && result_type != TypedType::Hole {
+    let semantic_type = if matches!(operator, "!" | "-") && result_type != TypedType::Hole {
         SemanticTypeKey::Other
-    } else if operator == "-" && result_type != TypedType::Hole {
-        operand_analysis.semantic_type.clone()
     } else {
         context.semantic_value_from_typed_type(&result_type).key
     };
@@ -1810,8 +1804,25 @@ pub(super) fn primitive_type_is(
     key: &SemanticTypeKey,
     expected: &str,
 ) -> bool {
-    *key == SemanticTypeKey::Other
-        && matches!(type_ref, TypedType::Named { name, arguments } if name == expected && arguments.is_empty())
+    (*key == SemanticTypeKey::Other
+        && matches!(type_ref, TypedType::Named { name, arguments } if name == expected && arguments.is_empty()))
+        || matches!(
+            (type_ref, key),
+            (
+                TypedType::ExternalNamed {
+                    canonical,
+                    arguments,
+                    ..
+                },
+                SemanticTypeKey::ExternalNominal {
+                    canonical: owner,
+                    arguments: children,
+                },
+            ) if canonical == owner
+                && arguments.is_empty()
+                && children.is_empty()
+                && canonical.strip_prefix("std/prelude::") == Some(expected)
+        )
 }
 
 fn unquote_string(raw: &str) -> String {
