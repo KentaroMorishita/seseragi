@@ -79,6 +79,17 @@ impl AliasCatalog {
                 },
             );
         }
+        // A primitive name in an imported alias means the builtin type, whatever
+        // the type parameters of this module are called.
+        let builtins = super::primitive_named_parameters(resolved)
+            .into_keys()
+            .map(|spelling| ExternalTypeBinding {
+                arity: Some(0),
+                canonical: format!("std/prelude::{spelling}"),
+                spelling,
+                provider: None,
+            })
+            .collect::<Vec<_>>();
         for import in resolved.imports.iter().filter(|import| {
             import.export.namespace == "type"
                 && import.export.declaration_kind.as_deref() == Some("alias")
@@ -106,7 +117,13 @@ impl AliasCatalog {
                         .collect(),
                     target: AliasTarget::Imported {
                         type_ref,
-                        bindings: import.scheme_type_bindings.clone().unwrap_or_default(),
+                        bindings: import
+                            .scheme_type_bindings
+                            .iter()
+                            .flatten()
+                            .chain(&builtins)
+                            .cloned()
+                            .collect(),
                     },
                 });
         }

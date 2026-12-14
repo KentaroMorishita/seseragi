@@ -206,6 +206,10 @@ pub effect fn give<{exporter}> x: {exporter} -> {exporter} = succeed x
 pub let one: Int = 1
 pub fn need x: Int -> Int = x
 pub effect fn act x: Int = succeed x
+pub alias Whole = Int
+pub alias Pair<A> = (A, Int)
+pub alias Many<{exporter}> = Array<{exporter}>
+pub let pair: Pair<String> = ("a", 1)
 "#
         );
         let dependency =
@@ -234,7 +238,7 @@ pub effect fn act x: Int = succeed x
         let compile = |result: &str, action: &str| {
             let source = format!(
                 r#"
-import {{ Box, Size, sized, over, give, one, need, act }} from "./lib"
+import {{ Box, Size, sized, over, give, one, need, act, Whole, Pair, Many, pair }} from "./lib"
 fn mine<{importer}> x: {importer} -> Array<{importer}> = [over x]
 effect fn eff<{importer}> x: {importer} -> {importer} = give x
 struct Own deriving Show {{ b: Box, n: Int }}
@@ -242,6 +246,14 @@ alias Count = Int
 fn last<{importer}> x: {importer} -> {importer} = {result}
 fn count<{importer}> x: {importer} -> Count = need one
 effect fn run<{importer}> x: {importer} = {action}
+alias Mine = Whole
+fn whole<{importer}> x: {importer} -> Whole = one
+fn second<{importer}> x: {importer} -> Mine = {{
+  let paired: Pair<String> = pair
+  let (_, number) = paired
+  number
+}}
+fn kept<{importer}> x: {importer} -> Many<{importer}> = [x]
 let total = Size.size 1 + sized (Box {{ v: 2 }}).v
 let shown = show (Own {{ b: Box {{ v: 3 }}, n: 4 }})
 "#
@@ -260,6 +272,11 @@ let shown = show (Own {{ b: Box {{ v: 3 }}, n: 4 }})
             ("one", "act 1"),
             ("need 1", "act 1"),
             ("(Box { v: 1 }).v", "act 1"),
+            ("{ let y: Whole = x\n  x }", "act 1"),
+            ("{ let y: Mine = x\n  x }", "act 1"),
+            ("{ let y: Pair<Bool> = (True, x)\n  x }", "act 1"),
+            ("{ let y: Many<Bool> = [x]\n  x }", "act 1"),
+            ("{ let y: Whole = 1\n  y }", "act 1"),
             ("x", "act x"),
             ("x", "succeed (need x)"),
             ("x", "succeed (Box { v: x })"),
