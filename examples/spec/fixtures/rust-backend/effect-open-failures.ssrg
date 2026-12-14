@@ -1,0 +1,55 @@
+// effects.fail の成功の型を、同じ呼び出しのほかの引数から決めることを確かめます。
+import * as effects from "std/effect"
+
+effect fn plain -> Int = succeed 1
+
+fn same<R, E, A> first: Effect<R, E, A> -> second: Effect<R, E, A> -> Effect<R, E, A> =
+  second
+
+pub effect fn main = do {
+  // Recover with a callback.
+  r1 <- effects.attempt (effects.recover (\_ -> succeed 1) (effects.fail "f"))
+  println (show r1)
+  r2 <- effects.attempt (effects.fail "f" |> effects.recover (\_ -> succeed 1))
+  println (show r2)
+  r3 <- effects.attempt (
+    effects.recover (\_ -> succeed 1)
+      (effects.mapError (\error -> `${error}!`) (effects.fail "f"))
+  )
+  println (show r3)
+  r4 <- effects.attempt (effects.recover (\error -> succeed (error, 1)) (effects.fail "f"))
+  println (show r4)
+  r5 <- effects.attempt (effects.recover (\error -> do {
+        let message = `${error}!`
+        succeed message
+    }) (effects.fail "f"))
+  println (show r5)
+  r6 <- effects.attempt (
+    effects.recover (\_ -> effects.recover (\_ -> succeed 1) (effects.fail "g"))
+      (effects.fail "f")
+  )
+  println (show r6)
+  // Beside a call that holds a callback.
+  r7 <- effects.attempt (same ((\value -> value) <$> plain ()) (effects.fail "f"))
+  println (show r7)
+  r8 <- effects.attempt (same (effects.fail "f") ((\value -> value) <$> plain ()))
+  println (show r8)
+  // A callback with an annotated parameter.
+  r9 <- effects.attempt (map (\value: Int -> value + 1) (effects.fail "f"))
+  println (show r9)
+  r10 <- effects.attempt (flatMap (\value: Int -> succeed (value + 1)) (effects.fail "f"))
+  println (show r10)
+  r11 <- effects.attempt (effects.fail "f" >>= \value: Int -> succeed value)
+  println (show r11)
+  // A callback that does not need the type.
+  r12 <- effects.attempt ((\_ -> 1) <$> effects.fail "f")
+  println (show r12)
+  r13 <- effects.attempt (effects.recover (\_ -> plain ()) (effects.fail "f"))
+  println (show r13)
+  r14 <- effects.attempt (effects.recover (\error -> effects.fail `${error}!`) (effects.fail "f"))
+  println (show r14)
+  // Without an expected type, as the value of a `let`.
+  let saved = effects.recover (\_ -> succeed 1) (effects.fail "f")
+  last <- effects.attempt saved
+  println (show last)
+}
