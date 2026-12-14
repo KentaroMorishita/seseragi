@@ -12,6 +12,18 @@
   - Such a parameter also works in operator declarations, instances, local functions, `unfold` callbacks, type aliases and generic functions stored in a `let`. `instance<Char> Iterable<Items<Char>, Char>` and `let saved = mapped`, where `mapped` has a parameter named `Float<_>`, used to stop with `SES-T0101`.
   - A function value of another module, such as `pub let step: Int -> Int`, keeps its builtin types beside such a parameter. `fn f<Int> x: Int -> Int = step x` used to compile.
 
+## [0.62.232] - 2026-12-15
+
+### Fixed
+
+- The generated TypeScript of `Just`, `Left`, `Right`, `Sum` and `Product` around another call, such as `Right (sum [n, 1])` in a function that returns `Either<A, Int>`, now passes a strict type check (#1800). TypeScript used to infer the payload type from the whole expected value and reported `TS2322`. The result of running the program does not change.
+
+## [0.62.231] - 2026-12-15
+
+### Fixed
+
+- Trailing `;` terminators on `alias`, `newtype`, `struct`, `type`, `trait` method, and `foreign` member declarations (including multiple declarations separated by `;` on one line) are now accepted as valid syntax (#1803), while non-`;` stray tokens continue to report `SES-P0001`.
+
 ## [0.62.228] - 2026-12-15
 
 ### Fixed

@@ -1559,9 +1559,17 @@ fn lower_call(
                 origin,
             )?
         } else if let Some(constructor) = runtime_sum_constructor(&callee) {
-            TypeScriptExpr::RuntimeCall {
-                callee: constructor.local_name.to_owned(),
-                arguments,
+            let callee = constructor.local_name.to_owned();
+            let type_arguments =
+                sum_payload_type_arguments(callee_signature.as_ref(), &arguments, imported_types)?;
+            if type_arguments.is_empty() {
+                TypeScriptExpr::RuntimeCall { callee, arguments }
+            } else {
+                TypeScriptExpr::TypeApplicationCall {
+                    callee,
+                    type_arguments,
+                    arguments,
+                }
             }
         } else if let Some(operation) = runtime_web_html_operation(&callee) {
             if callee == "std/web/dom::DomFailure" {
@@ -3418,4 +3426,39 @@ fn ordinary_call_type_arguments(
         })
         .transpose()
         .map(Option::unwrap_or_default)
+}
+
+/// The type argument of a standard sum constructor such as `Right`, whose
+/// runtime function takes only the payload type. TypeScript would infer it from
+/// the whole expected union, so `Right (f x)` at `Either<A, Int>` would get
+/// `A | number`. A literal or a name has its own type and needs no argument.
+fn sum_payload_type_arguments(
+    signature: Option<&crate::CoreCallSignature>,
+    arguments: &[TypeScriptExpr],
+    imported_types: &TypeScriptTypeContext,
+) -> Lowered<Vec<super::TypeScriptType>> {
+    let (Some(signature), [payload]) = (signature, arguments) else {
+        return Ok(Vec::new());
+    };
+    if matches!(
+        payload,
+        TypeScriptExpr::Undefined
+            | TypeScriptExpr::Bigint { .. }
+            | TypeScriptExpr::Number { .. }
+            | TypeScriptExpr::String { .. }
+            | TypeScriptExpr::Boolean { .. }
+            | TypeScriptExpr::Identifier { .. }
+            | TypeScriptExpr::RuntimeReference { .. }
+    ) {
+        return Ok(Vec::new());
+    }
+    let payload = signature.type_parameters.iter().position(|parameter| {
+        matches!(signature.parameters.as_slice(), [CoreType::Named { name, arguments }]
+            if arguments.is_empty() && *name == parameter.name)
+    });
+    let instantiated = ordinary_call_type_arguments(Some(signature), imported_types)?;
+    Ok(payload
+        .and_then(|index| instantiated.into_iter().nth(index))
+        .into_iter()
+        .collect())
 }

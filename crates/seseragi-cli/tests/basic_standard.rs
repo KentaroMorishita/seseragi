@@ -479,6 +479,16 @@ fn do_values_with_unfixed_types_match_strict_ts_and_native() {
 }
 
 #[test]
+fn constructors_around_calls_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/constructor-call-payloads.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/constructor-call-payloads.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn local_lets_with_unfixed_types_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/let-unfixed-values.ssrg"),

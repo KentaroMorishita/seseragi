@@ -918,8 +918,22 @@
                                           "kind": "lambda",
                                           "parameter": "",
                                           "body": {
-                                            "kind": "runtime-call",
+                                            "kind": "type-application-call",
                                             "callee": "_ssrg_maybe_Just",
+                                            "typeArguments": [
+                                              {
+                                                "kind": "either",
+                                                "error": {
+                                                  "kind": "string"
+                                                },
+                                                "value": {
+                                                  "kind": "list",
+                                                  "element": {
+                                                    "kind": "number"
+                                                  }
+                                                }
+                                              }
+                                            ],
                                             "arguments": [
                                               {
                                                 "kind": "runtime-call",
@@ -933,8 +947,16 @@
                                                     "kind": "lambda",
                                                     "parameter": "",
                                                     "body": {
-                                                      "kind": "runtime-call",
+                                                      "kind": "type-application-call",
                                                       "callee": "_ssrg_either_Right",
+                                                      "typeArguments": [
+                                                        {
+                                                          "kind": "list",
+                                                          "element": {
+                                                            "kind": "number"
+                                                          }
+                                                        }
+                                                      ],
                                                       "arguments": [
                                                         {
                                                           "kind": "runtime-call",
@@ -992,8 +1014,22 @@
                                           "kind": "lambda",
                                           "parameter": "",
                                           "body": {
-                                            "kind": "runtime-call",
+                                            "kind": "type-application-call",
                                             "callee": "_ssrg_maybe_Just",
+                                            "typeArguments": [
+                                              {
+                                                "kind": "either",
+                                                "error": {
+                                                  "kind": "string"
+                                                },
+                                                "value": {
+                                                  "kind": "list",
+                                                  "element": {
+                                                    "kind": "number"
+                                                  }
+                                                }
+                                              }
+                                            ],
                                             "arguments": [
                                               {
                                                 "kind": "runtime-call",
@@ -1115,8 +1151,22 @@
                                           "kind": "lambda",
                                           "parameter": "",
                                           "body": {
-                                            "kind": "runtime-call",
+                                            "kind": "type-application-call",
                                             "callee": "_ssrg_maybe_Just",
+                                            "typeArguments": [
+                                              {
+                                                "kind": "either",
+                                                "error": {
+                                                  "kind": "string"
+                                                },
+                                                "value": {
+                                                  "kind": "list",
+                                                  "element": {
+                                                    "kind": "boolean"
+                                                  }
+                                                }
+                                              }
+                                            ],
                                             "arguments": [
                                               {
                                                 "kind": "runtime-call",
@@ -1130,8 +1180,16 @@
                                                     "kind": "lambda",
                                                     "parameter": "",
                                                     "body": {
-                                                      "kind": "runtime-call",
+                                                      "kind": "type-application-call",
                                                       "callee": "_ssrg_either_Right",
+                                                      "typeArguments": [
+                                                        {
+                                                          "kind": "list",
+                                                          "element": {
+                                                            "kind": "boolean"
+                                                          }
+                                                        }
+                                                      ],
                                                       "arguments": [
                                                         {
                                                           "kind": "runtime-call",
@@ -1189,8 +1247,22 @@
                                           "kind": "lambda",
                                           "parameter": "",
                                           "body": {
-                                            "kind": "runtime-call",
+                                            "kind": "type-application-call",
                                             "callee": "_ssrg_maybe_Just",
+                                            "typeArguments": [
+                                              {
+                                                "kind": "either",
+                                                "error": {
+                                                  "kind": "string"
+                                                },
+                                                "value": {
+                                                  "kind": "list",
+                                                  "element": {
+                                                    "kind": "boolean"
+                                                  }
+                                                }
+                                              }
+                                            ],
                                             "arguments": [
                                               {
                                                 "kind": "runtime-call",

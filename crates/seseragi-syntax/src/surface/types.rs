@@ -11,6 +11,7 @@ impl SurfaceParser<'_> {
         decl_start: usize,
         end: usize,
     ) -> Option<SurfaceDecl> {
+        let end = self.trim_trailing_semicolons(decl_start, end);
         let name_index = self.next_significant_token(decl_start + 1, end)?;
         if self.kind_at(name_index) != Some(TokenKind::IdentifierUpper) {
             return None;
@@ -48,6 +49,7 @@ impl SurfaceParser<'_> {
         decl_start: usize,
         end: usize,
     ) -> Option<SurfaceDecl> {
+        let end = self.trim_trailing_semicolons(decl_start, end);
         let name_index = self.next_significant_token(decl_start + 1, end)?;
         let name = self.identifier_name_at(name_index)?;
         let (type_parameters, after_type_parameters) =
@@ -79,6 +81,7 @@ impl SurfaceParser<'_> {
         decl_start: usize,
         end: usize,
     ) -> Option<SurfaceDecl> {
+        let end = self.trim_trailing_semicolons(decl_start, end);
         let name_index = self.next_significant_token(decl_start + 1, end)?;
         if self.kind_at(name_index) != Some(TokenKind::IdentifierUpper) {
             return None;
@@ -159,6 +162,7 @@ impl SurfaceParser<'_> {
         decl_start: usize,
         end: usize,
     ) -> Option<SurfaceDecl> {
+        let end = self.trim_trailing_semicolons(decl_start, end);
         let name_index = self.next_significant_token(decl_start + 1, end)?;
         let name = self.identifier_name_at(name_index)?;
         let (type_parameters, after_type_parameters) =
