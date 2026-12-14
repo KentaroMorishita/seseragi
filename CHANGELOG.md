@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.220] - 2026-12-14
+
+### Fixed
+
+- A type parameter named `Int`, `Unit`, `Bool`, `String`, `Float` or `Char` now behaves as it does under any other name (#1790).
+  - `effect fn over<Unit> x: Unit -> Unit = succeed x` used to stop with `SES-E0001`.
+  - A type parameter of one declaration no longer affects `deriving` or the instances of other declarations in the module. `fn over<Int> x: Int -> Int = x` used to make `struct Point deriving Show { n: Int }` stop with `SES-T0201`.
+  - A builtin value in place of such a parameter is now always a type error. `fn f<Int> x: Int -> Int = if 1 == 1 then x else 1` used to compile.
+
 ## [0.62.219] - 2026-12-14
 
 ### Fixed
