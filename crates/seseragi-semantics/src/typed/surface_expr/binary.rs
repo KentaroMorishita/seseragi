@@ -2,7 +2,7 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{standard_operator, ByteSpan, StandardOperatorKind, SurfaceExpr};
 
 use super::{
-    named_type, named_type_is, primitive_type_is, type_surface_expression, PureExpressionContext,
+    named_type, primitive_type_is, type_surface_expression, PureExpressionContext,
     SurfaceExpressionAnalysis,
 };
 use crate::typed::pure_issues::{PureCallIssue, RangeIssue};
@@ -166,10 +166,10 @@ pub(super) fn type_binary(
         };
         (bool_type, Vec::new())
     } else {
-        let result_type = binary_result_type(operator, &left.value, &right.value);
+        let result_type = binary_result_type(operator, &left, &right);
         (result_type, Vec::new())
     };
-    let range_issue = range_issue(operator, left_span, &left_type, right_span, &right_type);
+    let range_issue = range_issue(operator, [left_span, right_span], [&left, &right]);
     let semantic_type = if missing_instance.is_some() || result_type == TypedType::Hole {
         crate::typed::semantic_types::SemanticTypeKey::Invalid
     } else if let Some(key) = arithmetic_output_identity {
@@ -188,8 +188,8 @@ pub(super) fn type_binary(
     let mut result = SurfaceExpressionAnalysis::valid_with_semantic_type(
         TypedExpr::Binary {
             operator: operator.to_owned(),
-            left: Box::new(left.value.clone()),
-            right: Box::new(right.value.clone()),
+            left: boxed_operand(&left),
+            right: boxed_operand(&right),
             evidence,
             type_ref: result_type,
             origin: span,
@@ -206,6 +206,13 @@ pub(super) fn type_binary(
         }
     }
     result
+}
+
+/// Kept out of `type_binary`, whose frame repeats at every level of a nested
+/// expression and would hold the copy.
+#[inline(never)]
+fn boxed_operand(operand: &SurfaceExpressionAnalysis) -> Box<TypedExpr> {
+    Box::new(operand.value.clone())
 }
 
 #[inline(never)]
@@ -402,53 +409,48 @@ fn filled_from(
     (!typed_type_contains_hole(&filled)).then(|| context.semantic_value_from_typed_type(&filled))
 }
 
-fn binary_result_type(operator: &str, left: &TypedExpr, right: &TypedExpr) -> TypedType {
-    let left_type = inferred_type_from_expr(left);
-    let right_type = inferred_type_from_expr(right);
-    if matches!(operator, ".." | "..=")
-        && named_type_is(&left_type, "Int")
-        && named_type_is(&right_type, "Int")
-    {
-        return TypedType::Named {
+fn binary_result_type(
+    operator: &str,
+    left: &SurfaceExpressionAnalysis,
+    right: &SurfaceExpressionAnalysis,
+) -> TypedType {
+    let both = |primitive| operand_is(left, primitive) && operand_is(right, primitive);
+    let operand = || inferred_type_from_expr(&left.value);
+    match operator {
+        ".." | "..=" if both("Int") => TypedType::Named {
             name: "Range".to_owned(),
-            arguments: vec![named_type("Int")],
-        };
+            arguments: vec![operand()],
+        },
+        "+" | "-" | "*" | "/" | "%" | "**" if both("Int") => operand(),
+        "+" if both("String") => operand(),
+        _ => TypedType::Hole,
     }
-    if matches!(operator, "+" | "-" | "*" | "/" | "%" | "**")
-        && named_type_is(&left_type, "Int")
-        && named_type_is(&right_type, "Int")
-    {
-        return named_type("Int");
-    }
-    if operator == "+"
-        && named_type_is(&left_type, "String")
-        && named_type_is(&right_type, "String")
-    {
-        return named_type("String");
-    }
-    TypedType::Hole
+}
+
+fn operand_is(operand: &SurfaceExpressionAnalysis, primitive: &str) -> bool {
+    primitive_type_is(
+        &inferred_type_from_expr(&operand.value),
+        &operand.semantic_type,
+        primitive,
+    )
 }
 
 fn range_issue(
     operator: &str,
-    left: ByteSpan,
-    left_type: &TypedType,
-    right: ByteSpan,
-    right_type: &TypedType,
+    spans: [ByteSpan; 2],
+    operands: [&SurfaceExpressionAnalysis; 2],
 ) -> Option<RangeIssue> {
     if !matches!(operator, ".." | "..=") {
         return None;
     }
-    if !named_type_is(left_type, "Int") {
-        return Some(RangeIssue {
-            endpoint: left,
-            position: "start",
-            actual: left_type.clone(),
-        });
-    }
-    (!named_type_is(right_type, "Int")).then(|| RangeIssue {
-        endpoint: right,
-        position: "end",
-        actual: right_type.clone(),
-    })
+    ["start", "end"]
+        .into_iter()
+        .zip(spans)
+        .zip(operands)
+        .find(|(_, operand)| !operand_is(operand, "Int"))
+        .map(|((position, endpoint), operand)| RangeIssue {
+            endpoint,
+            position,
+            actual: inferred_type_from_expr(&operand.value),
+        })
 }

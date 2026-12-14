@@ -777,7 +777,11 @@ fn select_resolved_evidence_inner(
                     super::semantic_types::semantic_values_are_compatible_without_never(
                         argument,
                         &resolution.semantic_value_from_typed_type(required),
-                    )
+                    ) || !resolution.primitive_named_parameters().is_empty()
+                        && super::semantic_types::semantic_values_are_compatible_without_never(
+                            &evidence_value(&argument.type_ref, resolution),
+                            &evidence_value(required, resolution),
+                        )
                 })
     }) {
         return Some(TypedInstanceEvidence::Parameter {
@@ -816,7 +820,9 @@ fn select_contextual_standard_instance(
         return select_standard_instance(Some(trait_identity), constraint);
     }
     let [type_ref] = constraint.arguments.as_slice() else {
-        return select_standard_instance(Some(trait_identity), constraint);
+        return (!confuses_type_parameter(constraint, resolution))
+            .then(|| select_standard_instance(Some(trait_identity), constraint))
+            .flatten();
     };
     // Primitive heads also occur in the special (non-generic) registry. A
     // lexical nominal with that display name must not reach either registry.
@@ -1124,6 +1130,22 @@ fn canonicalize_abi_type_ref(type_ref: &TypedType) -> TypedType {
     }
 }
 
+/// The checked type of an evidence argument. Evidence keeps the owner of a
+/// builtin type whose name a type parameter reuses, so the name alone means
+/// the type parameter.
+fn evidence_value(type_ref: &TypedType, resolution: &TypedResolution<'_>) -> SemanticValueType {
+    if resolution.primitive_named_parameters().is_empty()
+        || matches!(type_ref, TypedType::TypeFunction { .. })
+    {
+        return resolution.semantic_value_from_typed_type(type_ref);
+    }
+    resolution.semantic_types().value_with_type_parameters(
+        resolution.resolved(),
+        type_ref.clone(),
+        resolution.primitive_named_parameters(),
+    )
+}
+
 /// Retain canonical scalar/collection evidence where a lexical relookup would
 /// change its already inferred identity. Ordinary programs keep their existing
 /// typed evidence shape. The caller must supply identity-encoded evidence types,
@@ -1329,6 +1351,39 @@ fn standard_type_is_shadowed(
         != Some(expected.as_str())
 }
 
+/// Whether a standard instance for `constraint` would take a type parameter for
+/// the builtin type that it is named after. The registry compares names alone.
+fn confuses_type_parameter(constraint: &TypedConstraint, resolution: &TypedResolution<'_>) -> bool {
+    if resolution.primitive_named_parameters().is_empty() {
+        return false;
+    }
+    let [collection, element] = constraint.arguments.as_slice() else {
+        return constraint
+            .arguments
+            .iter()
+            .any(|argument| primitive_display_parameter_is_shadowed(argument, resolution));
+    };
+    crate::prelude::special_collection_constraint(&constraint.name, collection).is_some_and(
+        |known| {
+            // A range names its element itself.
+            let takes_element = matches!(
+                collection,
+                TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. }
+                    if !arguments.is_empty()
+            );
+            let known = if takes_element {
+                known.arguments[1].clone()
+            } else {
+                resolution.owned_primitive(known.arguments[1].clone())
+            };
+            !super::semantic_types::semantic_values_have_same_identity(
+                &evidence_value(&known, resolution),
+                &evidence_value(element, resolution),
+            )
+        },
+    )
+}
+
 fn primitive_display_parameter_is_shadowed(
     type_ref: &TypedType,
     resolution: &TypedResolution<'_>,
@@ -1458,11 +1513,11 @@ pub(crate) fn select_binary_operator_evidence(
                 available.trait_identity == trait_identity
                     && matches!(available.constraint.arguments.as_slice(), [available_left, available_right, _]
                         if super::semantic_types::semantic_values_are_compatible_without_never(
-                            &resolution.semantic_value_from_typed_type(available_left),
-                            &resolution.semantic_value_from_typed_type(&left),
+                            &evidence_value(available_left, resolution),
+                            &evidence_value(&left, resolution),
                         ) && super::semantic_types::semantic_values_are_compatible_without_never(
-                            &resolution.semantic_value_from_typed_type(available_right),
-                            &resolution.semantic_value_from_typed_type(&right),
+                            &evidence_value(available_right, resolution),
+                            &evidence_value(&right, resolution),
                         ))
             })
             .take(2)
@@ -1530,7 +1585,9 @@ pub(crate) fn select_binary_operator_evidence(
             return Err(missing());
         }
     }
-    let output = standard_binary_output(trait_name, &left, &right).ok_or_else(missing)?;
+    let output = standard_binary_output(trait_name, &left, &right)
+        .map(|output| resolution.owned_primitive(output))
+        .ok_or_else(missing)?;
     let constraint = TypedConstraint {
         name: trait_name.to_owned(),
         arguments: vec![left, right, output.clone()],
@@ -1633,6 +1690,7 @@ pub(crate) fn select_binary_operator_reference_evidence(
     }
     let matches = standard_binary_heads(trait_name)
         .into_iter()
+        .map(|head| head.map(|type_ref| resolution.owned_primitive(type_ref)))
         .filter(|head| partial_binary_head_matches(head, &expected, resolution))
         .take(2)
         .collect::<Vec<_>>();
@@ -1668,8 +1726,8 @@ fn partial_binary_head_matches(
     candidate.iter().zip(expected).all(|(candidate, expected)| {
         expected.is_none_or(|expected| {
             super::semantic_types::semantic_values_are_compatible_without_never(
-                &resolution.semantic_value_from_typed_type(expected),
-                &resolution.semantic_value_from_typed_type(candidate),
+                &evidence_value(expected, resolution),
+                &evidence_value(candidate, resolution),
             )
         })
     })

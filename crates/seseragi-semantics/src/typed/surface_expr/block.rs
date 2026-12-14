@@ -243,17 +243,14 @@ pub(crate) fn type_block_with(
                         });
                 let mut expected = base_context.semantic_value_from_type_ref(return_type);
                 if let Some(effect) = effect {
-                    let contract = crate::typed::effect::typed_effect_from_surface(
+                    expected = crate::typed::effect::declared_effect_value(
                         &Some(return_type.clone()),
                         &effect.requirements,
                         effect.failure.as_ref(),
                         false,
-                        &merged.value,
                         base_context.resolution,
-                    );
-                    expected = base_context.semantic_value_from_typed_type(
-                        &crate::typed::type_ref::effect_value_type(&contract),
-                    );
+                    )
+                    .unwrap_or(expected);
                 }
                 let local_function_type = function_type(parameters, expected.clone(), base_context);
                 let mut function_locals = locals.clone();
@@ -264,6 +261,18 @@ pub(crate) fn type_block_with(
                     locals.insert(symbol, local_function_type);
                 }
                 function_locals.extend(base_context.parameter_locals(&typed_parameters));
+                // As for a top-level function, the written type decides whether
+                // a parameter has a builtin type or a type parameter's.
+                for parameter in parameters {
+                    if let Some(local) = base_context
+                        .declaration_symbol(parameter.name_span, SymbolKind::Parameter)
+                        .and_then(|symbol| function_locals.get_mut(&symbol))
+                    {
+                        local.key = base_context
+                            .semantic_value_from_type_ref(&parameter.type_ref)
+                            .key;
+                    }
+                }
                 let (scoped_evidence, inherited) = inherit_enclosing_constraints(
                     base_context,
                     &mut inferred_callables,
@@ -285,6 +294,10 @@ pub(crate) fn type_block_with(
                 }
                 if !constraints.is_empty() {
                     context = context.with_evidence_parameters(scoped_evidence);
+                }
+                if !context.resolution.primitive_named_parameters().is_empty() {
+                    // The type parameters of this function are in scope too.
+                    context = context.with_lexical_scope(value.span());
                 }
                 let analysis = if let Some(declaration) = &declaration {
                     let body = crate::typed::effect_body::analyze_effect_body_in_context(

@@ -7,7 +7,9 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
 use super::open_branch::{fixed_types, is_open};
-use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
+use super::{
+    primitive_type_is, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis,
+};
 
 #[derive(Clone, Copy)]
 enum CollectionKind {
@@ -322,12 +324,7 @@ pub(super) fn type_index(
             receiver: receiver.span(),
             actual: receiver_type,
         })
-    } else if (index_type
-        != (TypedType::Named {
-            name: "Int".to_owned(),
-            arguments: vec![],
-        })
-        || offset.semantic_type != SemanticTypeKey::Other)
+    } else if !primitive_type_is(&index_type, &offset.semantic_type, "Int")
         && offset.semantic_type != SemanticTypeKey::Invalid
     {
         Some(ArrayIssue::InvalidIndexType {

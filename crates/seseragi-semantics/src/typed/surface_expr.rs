@@ -99,31 +99,9 @@ impl<'a> PureExpressionContext<'a> {
     }
 
     pub(super) fn with_lexical_scope(&self, span: ByteSpan) -> Self {
-        let resolved = self.resolution.resolved();
-        let mut scopes = resolved
-            .scopes
-            .iter()
-            .filter(|scope| scope.origin.start <= span.start && span.end <= scope.origin.end)
-            .collect::<Vec<_>>();
-        scopes.sort_by_key(|scope| {
-            (
-                std::cmp::Reverse(scope.origin.end - scope.origin.start),
-                scope.id,
-            )
-        });
         let mut context = self.with_expected(self.expected.clone());
-        context.lexical_type_parameters.clear();
-        for scope in scopes {
-            for symbol in resolved.symbols.iter().filter(|symbol| {
-                symbol.scope == scope.id
-                    && symbol.kind == SymbolKind::TypeParameter
-                    && symbol.canonical.is_none()
-            }) {
-                context
-                    .lexical_type_parameters
-                    .insert(symbol.spelling.clone(), symbol.id);
-            }
-        }
+        context.lexical_type_parameters =
+            super::semantic_types::lexical_type_parameters(self.resolution.resolved(), span);
         context
     }
 
@@ -383,6 +361,21 @@ impl<'a> PureExpressionContext<'a> {
                 self.hydrate_semantic_value(result),
             );
         }
+        // Where a type parameter reuses a primitive name, a builtin type has its
+        // owner. A bare name is then the type parameter in scope.
+        if let (TypedType::Named { name, arguments }, SemanticTypeKey::Other) =
+            (&value.type_ref, &value.key)
+        {
+            if arguments.is_empty()
+                && self.lexical_type_parameters.contains_key(name)
+                && self
+                    .resolution
+                    .primitive_named_parameters()
+                    .contains_key(name)
+            {
+                return self.semantic_value_from_typed_type(&value.type_ref);
+            }
+        }
         // Other + the intrinsic Unit type is a previously checked primitive,
         // not an unresolved source name. Make that identity explicit before
         // crossing a lexical binder with the same spelling.
@@ -450,6 +443,7 @@ impl<'a> PureExpressionContext<'a> {
                     })
                 });
             if crate::prelude::is_standalone_symbol(SymbolNamespace::Type, name)
+                && crate::prelude::type_constructor_arity(name) != Some(0)
                 && !is_prelude_sum_owner
             {
                 // Builtin collection/constructor identities cannot be captured
@@ -973,6 +967,199 @@ pub(super) fn type_surface_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
+    if context.resolution.primitive_named_parameters().is_empty() {
+        return type_surface_expression_inner(expression, context);
+    }
+    type_owned_expression(expression, context)
+}
+
+/// Kept out of `type_surface_expression`, whose frame repeats at every level
+/// of a nested expression.
+#[inline(never)]
+fn type_owned_expression(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
+    let mut analysis = type_surface_expression_inner(expression, context);
+    own_reused_primitives(&mut analysis, context);
+    analysis
+}
+
+/// Settles what each bare primitive name in the type of an expression means when
+/// a type parameter of the module reuses one. A builtin type gets its owner, as
+/// the name alone means the type parameter to the later stages.
+pub(super) fn own_reused_primitives(
+    analysis: &mut SurfaceExpressionAnalysis,
+    context: &PureExpressionContext<'_>,
+) {
+    let reused = context.resolution.primitive_named_parameters();
+    if reused.is_empty() {
+        return;
+    }
+    let builtin = names_builtin_types_itself(&analysis.value);
+    let meaning = |name: &str| match context.lexical_type_parameters.get(name) {
+        Some(parameter) if !builtin => Some(SemanticValueType {
+            type_ref: named_type(name),
+            key: SemanticTypeKey::TypeParameter(*parameter),
+        }),
+        _ => owned_builtin(name, reused),
+    };
+    if let Some(type_ref) = analysis.value.value_type_mut() {
+        settle_names(type_ref, &mut analysis.semantic_type, &meaning);
+    }
+    if let (
+        TypedExpr::EffectCall { effect, .. } | TypedExpr::EffectInvoke { effect, .. },
+        SemanticTypeKey::NamedGeneric { arguments, .. },
+    ) = (&mut analysis.value, &mut analysis.semantic_type)
+    {
+        if let [environment, failure, success] = arguments.as_mut_slice() {
+            settle_argument(&mut effect.environment, environment, &meaning);
+            settle_argument(&mut effect.failure, failure, &meaning);
+            settle_argument(&mut effect.success, success, &meaning);
+        }
+    }
+}
+
+/// Whether the type of `value` comes from the compiler and not from the source.
+/// Elsewhere a bare name without a key can be a type parameter whose key was
+/// not carried along.
+fn names_builtin_types_itself(value: &TypedExpr) -> bool {
+    matches!(
+        value,
+        TypedExpr::Unit { .. }
+            | TypedExpr::Integer { .. }
+            | TypedExpr::Float { .. }
+            | TypedExpr::Char { .. }
+            | TypedExpr::String { .. }
+            | TypedExpr::Template { .. }
+            | TypedExpr::Boolean { .. }
+            | TypedExpr::Unary { .. }
+            | TypedExpr::Binary { .. }
+            | TypedExpr::EffectCall { .. }
+    )
+}
+
+/// The builtin type called `name`, if a type parameter of the module reuses it.
+fn owned_builtin(name: &str, reused: &BTreeMap<String, SymbolId>) -> Option<SemanticValueType> {
+    reused.contains_key(name).then(|| {
+        let canonical = format!("std/prelude::{name}");
+        SemanticValueType {
+            type_ref: TypedType::ExternalNamed {
+                name: name.to_owned(),
+                canonical: canonical.clone(),
+                arguments: Vec::new(),
+            },
+            key: SemanticTypeKey::ExternalNominal {
+                canonical,
+                arguments: Vec::new(),
+            },
+        }
+    })
+}
+
+/// Gives each builtin primitive type in `type_ref` its owner when a type
+/// parameter of the module reuses its name.
+pub(super) fn own_primitives(
+    type_ref: &mut TypedType,
+    key: &mut SemanticTypeKey,
+    reused: &BTreeMap<String, SymbolId>,
+) {
+    settle_names(type_ref, key, &|name| owned_builtin(name, reused));
+}
+
+/// Gives the bare names in `type_ref` that mean one of `parameters` its key.
+pub(super) fn bind_type_parameters(
+    type_ref: &mut TypedType,
+    key: &mut SemanticTypeKey,
+    parameters: &BTreeMap<String, SymbolId>,
+) {
+    settle_names(type_ref, key, &|name| {
+        parameters.get(name).map(|parameter| SemanticValueType {
+            type_ref: named_type(name),
+            key: SemanticTypeKey::TypeParameter(*parameter),
+        })
+    });
+}
+
+/// Settles the names in a part of a type, which its key spells out once more.
+fn settle_argument(
+    type_ref: &mut TypedType,
+    value: &mut SemanticValueType,
+    meaning: &dyn Fn(&str) -> Option<SemanticValueType>,
+) {
+    let same = *type_ref == value.type_ref;
+    settle_names(&mut value.type_ref, &mut value.key, meaning);
+    if same {
+        *type_ref = value.type_ref.clone();
+    }
+}
+
+fn settle_names(
+    type_ref: &mut TypedType,
+    key: &mut SemanticTypeKey,
+    meaning: &dyn Fn(&str) -> Option<SemanticValueType>,
+) {
+    match (type_ref, key) {
+        (type_ref, key @ SemanticTypeKey::Other) => {
+            let TypedType::Named { name, arguments } = &*type_ref else {
+                return;
+            };
+            if let Some(value) = arguments.is_empty().then(|| meaning(name)).flatten() {
+                *type_ref = value.type_ref;
+                *key = value.key;
+            }
+        }
+        (
+            TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. },
+            SemanticTypeKey::Adt {
+                arguments: keys, ..
+            }
+            | SemanticTypeKey::Struct {
+                arguments: keys, ..
+            }
+            | SemanticTypeKey::ExternalNominal {
+                arguments: keys, ..
+            }
+            | SemanticTypeKey::NamedGeneric {
+                arguments: keys, ..
+            },
+        ) if arguments.len() == keys.len() => {
+            for (argument, key) in arguments.iter_mut().zip(keys) {
+                settle_argument(argument, key, meaning);
+            }
+        }
+        (TypedType::Tuple { elements }, SemanticTypeKey::Tuple(keys))
+            if elements.len() == keys.len() =>
+        {
+            for (element, key) in elements.iter_mut().zip(keys) {
+                settle_names(element, key, meaning);
+            }
+        }
+        (TypedType::Record { fields, .. }, SemanticTypeKey::Record(keys)) => {
+            for field in fields {
+                if let Some(key) = keys.get_mut(&field.name) {
+                    settle_argument(&mut field.type_ref, key, meaning);
+                }
+            }
+        }
+        (
+            TypedType::Function { parameter, result },
+            SemanticTypeKey::Function {
+                parameter: parameter_key,
+                result: result_key,
+            },
+        ) => {
+            settle_argument(parameter, parameter_key, meaning);
+            settle_argument(result, result_key, meaning);
+        }
+        _ => {}
+    }
+}
+
+fn type_surface_expression_inner(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
     if context.unproved_trait_operator(expression.span()) {
         return application::type_trait_operator_contract_error(expression.span(), context);
     }
@@ -1320,10 +1507,7 @@ fn type_unary(
                     || primitive_type_is(&expected.type_ref, &expected.key, "Float")
             })
             .cloned(),
-        "!" => Some(SemanticValueType {
-            type_ref: named_type("Bool"),
-            key: SemanticTypeKey::Other,
-        }),
+        "!" => Some(context.resolution.owned_primitive_value(named_type("Bool"))),
         _ => None,
     };
     let operand_analysis =
@@ -1600,15 +1784,14 @@ fn type_standard_operator_reference(
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
     let valid = context.operator_target(span).is_some();
+    let builtin = |name| context.resolution.owned_primitive(named_type(name));
     let (left, right, output) = context
         .expected()
         .and_then(|expected| curried_binary_parts(&expected.type_ref))
         .unwrap_or_else(|| match operator.kind {
-            StandardOperatorKind::Arithmetic => {
-                (named_type("Int"), named_type("Int"), named_type("Int"))
-            }
+            StandardOperatorKind::Arithmetic => (builtin("Int"), builtin("Int"), builtin("Int")),
             StandardOperatorKind::Equality | StandardOperatorKind::Comparison => {
-                (named_type("Int"), named_type("Int"), named_type("Bool"))
+                (builtin("Int"), builtin("Int"), builtin("Bool"))
             }
         });
     let mut missing_instance = None;
@@ -1643,11 +1826,7 @@ fn type_standard_operator_reference(
                     right,
                 ) {
                     Ok((value, evidence)) => (
-                        curried_binary_type_with_parameters(
-                            value.clone(),
-                            value,
-                            named_type("Bool"),
-                        ),
+                        curried_binary_type_with_parameters(value.clone(), value, builtin("Bool")),
                         vec![evidence],
                     ),
                     Err(constraint) => {
@@ -1794,10 +1973,6 @@ pub(super) fn named_type(name: &str) -> TypedType {
         name: name.to_owned(),
         arguments: Vec::new(),
     }
-}
-
-pub(super) fn named_type_is(type_ref: &TypedType, expected: &str) -> bool {
-    matches!(type_ref, TypedType::Named { name, .. } if name == expected)
 }
 
 /// Whether the value has the checked primitive type `expected` in its bare

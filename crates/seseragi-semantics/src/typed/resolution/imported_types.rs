@@ -18,6 +18,7 @@ pub(super) struct ImportedTypeContext {
     canonical_owners: BTreeMap<String, SymbolId>,
     prelude_owners: BTreeMap<(String, usize), SymbolId>,
     struct_owners: BTreeSet<SymbolId>,
+    primitive_named_parameters: BTreeMap<String, SymbolId>,
 }
 
 impl ImportedTypeContext {
@@ -112,10 +113,32 @@ impl ImportedTypeContext {
             canonical_owners,
             prelude_owners,
             struct_owners,
+            primitive_named_parameters: super::super::semantic_types::primitive_named_parameters(
+                resolved,
+            ),
         }
     }
 
+    /// The type that `module` exports, as this module names it. A primitive name
+    /// in it means the builtin type, whatever the parameters of this module are
+    /// called.
     pub(super) fn semantic_value(
+        &self,
+        type_ref: InterfaceType,
+        module: &str,
+        type_parameters: &BTreeSet<String>,
+        bindings: &[ExternalTypeBinding],
+    ) -> Option<SemanticValueType> {
+        let mut value = self.localized_value(type_ref, module, type_parameters, bindings)?;
+        super::super::surface_expr::own_primitives(
+            &mut value.type_ref,
+            &mut value.key,
+            &self.primitive_named_parameters,
+        );
+        Some(value)
+    }
+
+    fn localized_value(
         &self,
         type_ref: InterfaceType,
         module: &str,
@@ -379,7 +402,7 @@ impl ImportedTypeContext {
                     .iter()
                     .cloned()
                     .map(|argument| {
-                        self.semantic_value(argument, module, type_parameters, bindings)
+                        self.localized_value(argument, module, type_parameters, bindings)
                     })
                     .collect::<Option<Vec<_>>>()?;
                 if type_parameters.contains(name) {
@@ -473,7 +496,7 @@ impl ImportedTypeContext {
                     .iter()
                     .cloned()
                     .map(|argument| {
-                        self.semantic_value(argument, module, type_parameters, bindings)
+                        self.localized_value(argument, module, type_parameters, bindings)
                     })
                     .collect::<Option<Vec<_>>>()?;
                 Some(if arguments.is_empty() {
@@ -494,7 +517,7 @@ impl ImportedTypeContext {
                     .iter()
                     .cloned()
                     .map(|argument| {
-                        self.semantic_value(argument, module, type_parameters, bindings)
+                        self.localized_value(argument, module, type_parameters, bindings)
                     })
                     .collect::<Option<Vec<_>>>()?;
                 Some(match self.canonical_owners.get(canonical) {
@@ -517,7 +540,7 @@ impl ImportedTypeContext {
                     .map(|field| {
                         Some((
                             field.name.clone(),
-                            self.semantic_value(
+                            self.localized_value(
                                 field.type_ref.clone(),
                                 module,
                                 type_parameters,
@@ -529,13 +552,13 @@ impl ImportedTypeContext {
             )),
             InterfaceType::Hole => Some(SemanticTypeKey::Invalid),
             InterfaceType::Function { parameter, result } => Some(SemanticTypeKey::Function {
-                parameter: Box::new(self.semantic_value(
+                parameter: Box::new(self.localized_value(
                     (**parameter).clone(),
                     module,
                     type_parameters,
                     bindings,
                 )?),
-                result: Box::new(self.semantic_value(
+                result: Box::new(self.localized_value(
                     (**result).clone(),
                     module,
                     type_parameters,

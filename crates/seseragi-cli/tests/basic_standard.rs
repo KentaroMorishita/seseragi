@@ -282,6 +282,36 @@ fn types_named_like_builtins_derive_instances_from_their_own_members_in_strict_t
 }
 
 #[test]
+fn type_parameters_named_like_builtins_stay_apart_from_them_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-parameters.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-parameters.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn builtin_operations_work_beside_type_parameters_named_like_their_types_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-operations.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-operations.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn declarations_with_type_parameters_named_like_builtins_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-declarations.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/builtin-type-name-declarations.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn generic_alias_calls_keep_success_errors_and_boundaries_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/generic-alias-calls.ssrg"),
@@ -444,6 +474,16 @@ fn do_values_with_unfixed_types_match_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend/do-unresolved-values.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/do-unresolved-values.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn constructors_around_calls_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/constructor-call-payloads.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/constructor-call-payloads.stdout"
         ))],
     );
 }

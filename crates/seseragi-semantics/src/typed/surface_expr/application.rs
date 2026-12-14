@@ -502,7 +502,7 @@ fn available_method_type(ty: &TypedType, context: &PureExpressionContext<'_>) ->
                         arguments.iter().all(|a| known(&a.key, context))
                     }
                     SemanticTypeKey::NamedGeneric { name, arguments } => {
-                        crate::prelude::type_constructor_arity(name).is_some()
+                        crate::prelude::is_applied_type_constructor(name)
                             && arguments.iter().all(|a| known(&a.key, context))
                     }
                     SemanticTypeKey::Application {
@@ -693,7 +693,7 @@ fn closed_method_type(ty: &TypedType, context: &PureExpressionContext<'_>) -> bo
                 | SemanticTypeKey::Struct { .. }
                 | SemanticTypeKey::ExternalNominal { .. } => true,
                 SemanticTypeKey::NamedGeneric { name, .. } => {
-                    crate::prelude::type_constructor_arity(name).is_some()
+                    crate::prelude::is_applied_type_constructor(name)
                 }
                 SemanticTypeKey::Other => matches!(ty, TypedType::Named { name, .. }
                     if crate::prelude::type_constructor_arity(name).is_some()),

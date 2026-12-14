@@ -478,6 +478,16 @@ impl SurfaceParser<'_> {
         })
     }
 
+    pub(super) fn trim_trailing_semicolons(&self, start: usize, mut end: usize) -> usize {
+        while let Some(last) = self.previous_significant_token(end) {
+            if last < start || self.kind_at(last) != Some(TokenKind::PunctuationSemicolon) {
+                break;
+            }
+            end = last;
+        }
+        end
+    }
+
     fn kind_at(&self, index: usize) -> Option<TokenKind> {
         self.tokens.get(index).map(|token| token.kind)
     }

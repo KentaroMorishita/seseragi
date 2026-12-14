@@ -36,6 +36,7 @@ pub(crate) struct TypedResolution<'a> {
     imported_effects: BTreeMap<SymbolId, imported_effects::ImportedEffectFunction>,
     semantic_values: BTreeMap<SymbolId, SemanticTypeKey>,
     semantic_types: SemanticTypeCatalog,
+    primitive_named_parameters: BTreeMap<String, SymbolId>,
     binding_facts: std::cell::RefCell<Option<source_facts::BindingFacts>>,
     prelude_never: TypedType,
 }
@@ -70,13 +71,15 @@ impl<'a> TypedResolution<'a> {
                 .iter()
                 .map(|(symbol, value)| (*symbol, value.key.clone())),
         );
+        let primitive_named_parameters =
+            super::semantic_types::primitive_named_parameters(resolved);
         let mut resolution = Self {
             resolved,
             top_level_values: imported_values
                 .into_iter()
                 .map(|(symbol, value)| (symbol, value.type_ref))
                 .collect(),
-            callables: collect_callables(resolved, &semantic_types),
+            callables: collect_callables(resolved, &semantic_types, &primitive_named_parameters),
             destructured_let_parameters: BTreeMap::new(),
             inherent_methods: inherent_methods::InherentMethodCatalog::new(
                 resolved,
@@ -85,6 +88,7 @@ impl<'a> TypedResolution<'a> {
             imported_effects: imported_effects::collect_imported_effects(resolved),
             semantic_values,
             semantic_types,
+            primitive_named_parameters,
             binding_facts: std::cell::RefCell::new(None),
             prelude_never: prelude_never_type(resolved),
         };
@@ -684,6 +688,32 @@ impl<'a> TypedResolution<'a> {
             .any(|symbol| symbol.kind == SymbolKind::TypeParameter && symbol.spelling == name)
     }
 
+    /// A type parameter for each builtin primitive type whose name one of this
+    /// module reuses.
+    pub(crate) fn primitive_named_parameters(&self) -> &BTreeMap<String, SymbolId> {
+        &self.primitive_named_parameters
+    }
+
+    /// A builtin primitive type that the compiler names itself, with its owner
+    /// when a type parameter of the module reuses the name.
+    pub(crate) fn owned_primitive(&self, type_ref: TypedType) -> TypedType {
+        self.owned_primitive_value(type_ref).type_ref
+    }
+
+    /// The same type as the one expected of an expression.
+    pub(crate) fn owned_primitive_value(&self, type_ref: TypedType) -> SemanticValueType {
+        let mut value = SemanticValueType {
+            type_ref,
+            key: SemanticTypeKey::Other,
+        };
+        super::surface_expr::own_primitives(
+            &mut value.type_ref,
+            &mut value.key,
+            &self.primitive_named_parameters,
+        );
+        value
+    }
+
     pub(crate) fn imported_type_canonical(&self, owner: SymbolId) -> Option<String> {
         super::semantic_types::imported_type_canonical(self.resolved, owner)
     }
@@ -799,6 +829,7 @@ fn contains_type_parameter(
 fn collect_callables(
     resolved: &ResolvedModule,
     semantic_types: &SemanticTypeCatalog,
+    reused: &BTreeMap<String, SymbolId>,
 ) -> BTreeMap<SymbolId, TopLevelPureFunction> {
     let mut callables = BTreeMap::new();
     for declaration in &resolved.declarations {
@@ -1169,6 +1200,13 @@ fn collect_callables(
             _ => {}
         }
     }
+    if !reused.is_empty() {
+        for symbol in &resolved.symbols {
+            if let Some(callable) = callables.get_mut(&symbol.id) {
+                own_scheme_primitives(callable, symbol.kind == SymbolKind::Prelude, reused);
+            }
+        }
+    }
     // Preserve explicitly quantified callable schemes through simple aliases.
     // Captured monomorphic values are not generalized here.
     for _ in 0..resolved.symbols.len() {
@@ -1524,7 +1562,7 @@ fn implicit_unit_value_type(resolved: &ResolvedModule) -> SemanticValueType {
     });
     let local_shadow = resolved.symbols.iter().any(|symbol| {
         symbol.spelling == "Unit"
-            && symbol.kind == SymbolKind::Type
+            && matches!(symbol.kind, SymbolKind::Type | SymbolKind::TypeParameter)
             && symbol.canonical.as_deref() != Some("std/prelude::Unit")
             && !resolved
                 .imports
@@ -1768,6 +1806,35 @@ fn standard_trait_method_callable(
     }
 }
 
+/// Gives the builtin primitive types in a signature their owner when a type
+/// parameter of the module reuses the name. A Prelude signature names its own
+/// parameters and the builtin types alike, so its keys are filled in first.
+fn own_scheme_primitives(
+    callable: &mut TopLevelPureFunction,
+    prelude: bool,
+    reused: &BTreeMap<String, SymbolId>,
+) {
+    if prelude {
+        let key = |type_ref| standard_scheme_value(type_ref, &callable.type_parameters).key;
+        callable.semantic_parameters = callable.parameters.iter().map(key).collect();
+        callable.semantic_result = key(&callable.result);
+    }
+    let types = callable.parameters.iter_mut().chain([&mut callable.result]);
+    let keys = callable
+        .semantic_parameters
+        .iter_mut()
+        .chain([&mut callable.semantic_result]);
+    for (type_ref, key) in types.zip(keys) {
+        super::surface_expr::own_primitives(type_ref, key, reused);
+    }
+    for constraint in &mut callable.constraints {
+        for type_ref in &mut constraint.arguments {
+            let mut key = standard_scheme_value(type_ref, &callable.type_parameters).key;
+            super::surface_expr::own_primitives(type_ref, &mut key, reused);
+        }
+    }
+}
+
 fn standard_scheme_value(
     type_ref: &TypedType,
     parameters: &[seseragi_syntax::TypeParameter],
@@ -1802,6 +1869,10 @@ fn standard_scheme_value(
         } => SemanticTypeKey::ExternalNominal {
             canonical: canonical.clone(),
             arguments: arguments.iter().map(child).collect(),
+        },
+        TypedType::Function { parameter, result } => SemanticTypeKey::Function {
+            parameter: Box::new(child(parameter)),
+            result: Box::new(child(result)),
         },
         TypedType::Tuple { elements } => {
             SemanticTypeKey::Tuple(elements.iter().map(|value| child(value).key).collect())
@@ -2623,7 +2694,7 @@ mod tests {
             &resolved,
             crate::diagnostics::TypeArityMismatches::collect(&resolved),
         );
-        let callables = collect_callables(&resolved, &semantic_types);
+        let callables = collect_callables(&resolved, &semantic_types, &BTreeMap::new());
         assert_eq!(callables.len(), 3);
         assert!(callables
             .values()

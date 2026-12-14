@@ -79,6 +79,17 @@ impl AliasCatalog {
                 },
             );
         }
+        // A primitive name in an imported alias means the builtin type, whatever
+        // the type parameters of this module are called.
+        let builtins = super::primitive_named_parameters(resolved)
+            .into_keys()
+            .map(|spelling| ExternalTypeBinding {
+                arity: Some(0),
+                canonical: format!("std/prelude::{spelling}"),
+                spelling,
+                provider: None,
+            })
+            .collect::<Vec<_>>();
         for import in resolved.imports.iter().filter(|import| {
             import.export.namespace == "type"
                 && import.export.declaration_kind.as_deref() == Some("alias")
@@ -106,7 +117,13 @@ impl AliasCatalog {
                         .collect(),
                     target: AliasTarget::Imported {
                         type_ref,
-                        bindings: import.scheme_type_bindings.clone().unwrap_or_default(),
+                        bindings: import
+                            .scheme_type_bindings
+                            .iter()
+                            .flatten()
+                            .chain(&builtins)
+                            .cloned()
+                            .collect(),
                     },
                 });
         }
@@ -638,10 +655,10 @@ pub(super) fn external_canonical(
     alias_target: bool,
 ) -> Option<String> {
     let canonical = canonical(resolved, symbol)?;
-    if resolved
+    if let Some(prelude) = resolved
         .symbols
         .iter()
-        .any(|candidate| candidate.id == symbol && candidate.kind == SymbolKind::Prelude)
+        .find(|candidate| candidate.id == symbol && candidate.kind == SymbolKind::Prelude)
     {
         if let Some(provider) = crate::prelude::provider_type_for_prelude(&canonical) {
             return Some(provider.canonical.into());
@@ -650,18 +667,7 @@ pub(super) fn external_canonical(
         // scope. Preserve it when another generic binder can reuse the name;
         // display-only application inference must not substitute that binder
         // into the alias's separate primitive result or field.
-        if matches!(
-            canonical.as_str(),
-            "std/prelude::Unit"
-                | "std/prelude::Bool"
-                | "std/prelude::Int"
-                | "std/prelude::Float"
-                | "std/prelude::Char"
-                | "std/prelude::String"
-        ) && resolved.symbols.iter().any(|candidate| {
-            candidate.kind == SymbolKind::TypeParameter
-                && candidate.spelling == canonical.rsplit("::").next().unwrap()
-        }) {
+        if super::primitive_name_is_reused(resolved, prelude) {
             return Some(canonical);
         }
     }
