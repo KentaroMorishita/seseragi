@@ -232,3 +232,69 @@ fn nested_record_types_keep_their_struct_fields_and_following_utf8_ranges() {
         source.trim_end().trim_start_matches("// 雪🙂\n")
     );
 }
+
+#[test]
+fn type_declarations_reject_invalid_fields_deriving_and_extra_tokens() {
+    let invalid_cases = [
+        "struct A deriving (Show, Eq) { x: Int }\n",
+        "struct A deriving { x: Int }\n",
+        "struct A deriving Show, { x: Int }\n",
+        "struct A extra { x: Int }\n",
+        "struct B { a: Int, b?: String }\n",
+        "struct C { a: Int, garbage }\n",
+        "struct D { a foo bar: Int }\n",
+        "struct E { a: Int b: String }\n",
+        "struct F { a: Int,, b: String }\n",
+        "struct G { a: Int\n",
+        "type E deriving (Show, Eq) = | E1\n",
+        "type E deriving = | E1\n",
+        "type E extra = | E1\n",
+        "type F = garbage | F1\n",
+        "newtype G deriving (Show, Eq) = Int\n",
+        "newtype G deriving = Int\n",
+        "newtype G extra = Int\n",
+        "newtype G = Int extra\n",
+        "alias H foo bar = Int\n",
+        "alias H = Int extra\n",
+    ];
+    for source in invalid_cases {
+        let module = parse_surface_ast("invalid-type-decl.ssrg", source);
+        let diagnostics = crate::parse_diagnostics("invalid-type-decl.ssrg", source);
+        assert!(
+            module.declarations.is_empty(),
+            "unexpected parsed declaration for:\n{source}\n{:#?}",
+            module.declarations
+        );
+        assert!(
+            diagnostics
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "SES-P0001"),
+            "expected SES-P0001 for:\n{source}\n{:#?}",
+            diagnostics.diagnostics
+        );
+    }
+}
+
+#[test]
+fn valid_type_declarations_with_deriving_and_trailing_comma_still_parse() {
+    let source = "\
+struct Empty deriving Show {}\n\
+struct Point<A> deriving Show, Eq {\n\
+  x: A,\n\
+  y: { label?: String },\n\
+}\n\
+type Choice<A> deriving Show, Eq =\n\
+  | Left A\n\
+  | Right Int\n\
+newtype Id deriving Show, Eq = Int\n\
+alias Pair<A> = (A, A)\n";
+    let module = parse_surface_ast("valid-type-decl.ssrg", source);
+    let diagnostics = crate::parse_diagnostics("valid-type-decl.ssrg", source);
+    assert!(
+        diagnostics.diagnostics.is_empty(),
+        "unexpected diagnostics: {:#?}",
+        diagnostics.diagnostics
+    );
+    assert_eq!(module.declarations.len(), 5);
+}
