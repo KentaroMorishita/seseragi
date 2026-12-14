@@ -16,10 +16,10 @@ impl SurfaceParser<'_> {
         let body_start = self.find_significant_token(after_target, end, |kind| {
             kind == TokenKind::PunctuationBraceLeft
         })?;
-        let constraints = self
-            .find_raw(after_target, body_start, "where")
-            .map(|where_index| self.parse_constraints(where_index + 1, body_start))
-            .unwrap_or_default();
+        let constraints = match self.find_raw(after_target, body_start, "where") {
+            Some(where_index) => self.parse_constraints(where_index + 1, body_start)?,
+            None => Vec::new(),
+        };
 
         Some(SurfaceDecl::Impl {
             type_parameters,

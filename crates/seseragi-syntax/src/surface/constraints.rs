@@ -3,39 +3,39 @@ use crate::token::TokenKind;
 use crate::ByteSpan;
 
 impl SurfaceParser<'_> {
-    pub(super) fn parse_constraints(&self, start: usize, end: usize) -> Vec<SurfaceConstraint> {
+    pub(super) fn parse_constraints(
+        &self,
+        start: usize,
+        end: usize,
+    ) -> Option<Vec<SurfaceConstraint>> {
         let mut constraints = Vec::new();
         let mut cursor = start;
         while let Some(next) = self.next_significant_token(cursor, end) {
-            let Some((constraint, after_constraint)) = self.parse_type_ref(next, end) else {
-                break;
-            };
-            if let TypeRef::Named {
+            let (constraint, after_constraint) = self.parse_type_ref(next, end)?;
+            let TypeRef::Named {
                 name,
                 arguments,
                 span,
             } = constraint
-            {
-                let Some(name_span) = self.constraint_name_span(next, after_constraint, span)
-                else {
-                    break;
-                };
-                constraints.push(SurfaceConstraint {
-                    name,
-                    name_span,
-                    arguments,
-                    span,
-                });
-            }
+            else {
+                return None;
+            };
+            let name_span = self.constraint_name_span(next, after_constraint, span)?;
+            constraints.push(SurfaceConstraint {
+                name,
+                name_span,
+                arguments,
+                span,
+            });
             let Some(separator) = self.next_significant_token(after_constraint, end) else {
                 break;
             };
             if self.kind_at(separator) != Some(TokenKind::PunctuationComma) {
-                break;
+                return None;
             }
             cursor = separator + 1;
         }
-        constraints
+        Some(constraints)
     }
 
     /// The whole constraint name, including the parts that qualify it but not
