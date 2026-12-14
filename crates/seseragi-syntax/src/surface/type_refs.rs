@@ -199,7 +199,7 @@ impl SurfaceParser<'_> {
 
     fn parse_record_type_ref(&self, open_brace: usize, end: usize) -> Option<(TypeRef, usize)> {
         let close_brace = self.find_matching_brace(open_brace, end)?;
-        let fields = self.parse_record_type_fields(open_brace + 1, close_brace);
+        let fields = self.parse_record_type_fields(open_brace + 1, close_brace)?;
         let span = ByteSpan {
             start: self.tokens.get(open_brace)?.start,
             end: self.tokens.get(close_brace)?.end,
@@ -260,49 +260,42 @@ impl SurfaceParser<'_> {
         Some((TypeRef::Tuple { elements, span }, close_paren + 1))
     }
 
-    fn parse_record_type_fields(&self, start: usize, end: usize) -> Vec<TypeRecordField> {
+    fn parse_record_type_fields(&self, start: usize, end: usize) -> Option<Vec<TypeRecordField>> {
         let mut fields = Vec::new();
         let mut cursor = start;
         while let Some(name_index) = self.next_significant_token(cursor, end) {
-            let Some(name) = self.identifier_name_at(name_index) else {
-                cursor = name_index + 1;
-                continue;
-            };
-            let Some(name_span) = self.byte_span(name_index) else {
-                break;
-            };
-            let after_name = self.next_significant_token(name_index + 1, end);
-            let optional =
-                after_name.is_some_and(|index| matches!(self.raw_at(index), Some("?" | "?:")));
-            let colon = if after_name.is_some_and(|index| self.raw_at(index) == Some("?:")) {
-                after_name
+            let name = self.identifier_name_at(name_index)?;
+            let name_span = self.byte_span(name_index)?;
+            let after_name = self.next_significant_token(name_index + 1, end)?;
+            let (optional, colon) = if self.raw_at(after_name) == Some("?:") {
+                (true, after_name)
+            } else if self.raw_at(after_name) == Some("?") {
+                let colon = self.next_significant_token(after_name + 1, end)?;
+                if self.kind_at(colon) != Some(TokenKind::PunctuationColon) {
+                    return None;
+                }
+                (true, colon)
+            } else if self.kind_at(after_name) == Some(TokenKind::PunctuationColon) {
+                (false, after_name)
             } else {
-                let colon_start = if optional {
-                    after_name.map(|index| index + 1).unwrap_or(name_index + 1)
-                } else {
-                    name_index + 1
-                };
-                self.find_significant_token(colon_start, end, |kind| {
-                    kind == TokenKind::PunctuationColon
-                })
+                return None;
             };
-            let Some(colon) = colon else { break };
-            let Some((type_ref, after_type)) = self.parse_type_ref(colon + 1, end) else {
-                break;
-            };
+            let (type_ref, after_type) = self.parse_type_ref(colon + 1, end)?;
             fields.push(TypeRecordField {
                 name,
                 name_span,
                 optional,
                 type_ref,
             });
-            cursor = self
-                .next_significant_token(after_type, end)
-                .filter(|separator| self.kind_at(*separator) == Some(TokenKind::PunctuationComma))
-                .map(|separator| separator + 1)
-                .unwrap_or(after_type);
+            let Some(separator) = self.next_significant_token(after_type, end) else {
+                break;
+            };
+            if self.kind_at(separator) != Some(TokenKind::PunctuationComma) {
+                return None;
+            }
+            cursor = separator + 1;
         }
-        fields
+        Some(fields)
     }
 
     pub(super) fn find_matching_brace(&self, open_brace: usize, end: usize) -> Option<usize> {

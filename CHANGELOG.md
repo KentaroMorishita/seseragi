@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.227] - 2026-12-15
+
+### Fixed
+
+- Malformed record types and invalid `pub` / `opaque` declaration modifiers now report `SES-P0001` instead of silently skipping extra tokens (#1796).
+  - Record types (`{ a: Int, ... }`) now reject missing commas, duplicate commas, missing colons/types, and stray tokens inside field lists across type declarations, `let` bindings, `effect fn` clauses (`with`, `fails`, `where`), `foreign` members, `operator` declarations, and `where` constraints.
+  - Declaration prefixes now reject stray tokens between `pub` and a declaration keyword, disallowed `pub` targets (such as `pub impl`, `pub instance`, `pub rec`), and `opaque` modifiers that are not followed by `type`, `newtype`, or `struct`.
+
 ## [0.62.224] - 2026-12-14
 
 ### Fixed
