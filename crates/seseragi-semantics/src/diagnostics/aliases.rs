@@ -722,6 +722,10 @@ trait TypeAnnotationVisitor {
     /// resolution leaves it open, since only the type of the receiver or of the
     /// operands tells which method, field or operator it is.
     fn visit_member_name(&mut self, _name: &str, _span: ByteSpan) {}
+
+    /// A function application or an operator, whose `operands` are typed
+    /// together.
+    fn visit_call(&mut self, _span: ByteSpan, _operands: &[&SurfaceExpr]) {}
 }
 
 #[derive(Default)]
@@ -729,6 +733,8 @@ pub(super) struct InferenceParts {
     /// Every part of the module whose types are worked out together.
     pub(super) spans: Vec<ByteSpan>,
     pub(super) member_names: Vec<(String, ByteSpan)>,
+    /// Each operand of a call or an operator, with the whole call.
+    operands: Vec<(ByteSpan, ByteSpan)>,
 }
 
 impl TypeAnnotationVisitor for InferenceParts {
@@ -739,6 +745,16 @@ impl TypeAnnotationVisitor for InferenceParts {
     fn visit_member_name(&mut self, name: &str, span: ByteSpan) {
         self.member_names.push((name.to_owned(), span));
     }
+
+    fn visit_call(&mut self, span: ByteSpan, operands: &[&SurfaceExpr]) {
+        for operand in operands {
+            let mut operand = *operand;
+            while let SurfaceExpr::Grouped { value, .. } = operand {
+                operand = value;
+            }
+            self.operands.push((operand.span(), span));
+        }
+    }
 }
 
 impl InferenceParts {
@@ -746,6 +762,20 @@ impl InferenceParts {
         let mut parts = Self::default();
         walk_module_types(&resolved.declarations, &mut parts);
         parts
+    }
+
+    /// The outermost call that types `operand` together with its other
+    /// operands: all of `load () |> mapError show` for the `show`.
+    pub(super) fn whole_call(&self, operand: ByteSpan) -> ByteSpan {
+        let mut whole = operand;
+        while let Some((_, call)) = self
+            .operands
+            .iter()
+            .find(|(operand, call)| *operand == whole && call != operand)
+        {
+            whole = *call;
+        }
+        whole
     }
 }
 
@@ -1021,9 +1051,16 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
             walk_expression_types(body, visit);
         }
         SurfaceExpr::Application {
-            function, argument, ..
+            function,
+            argument,
+            span,
+            ..
+        } => {
+            visit.visit_call(*span, &[function, argument]);
+            walk_expression_types(function, visit);
+            walk_expression_types(argument, visit);
         }
-        | SurfaceExpr::Assignment {
+        SurfaceExpr::Assignment {
             target: function,
             value: argument,
             ..
@@ -1041,8 +1078,10 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
             operator_span,
             left,
             right,
+            span,
             ..
         } => {
+            visit.visit_call(*span, &[left, right]);
             visit.visit_member_name(operator, *operator_span);
             walk_expression_types(left, visit);
             walk_expression_types(right, visit);
@@ -1095,7 +1134,14 @@ fn walk_expression_types(expression: &SurfaceExpr, visit: &mut impl TypeAnnotati
                 }
             }
         }
-        SurfaceExpr::InfixChain { first, steps, .. } => {
+        SurfaceExpr::InfixChain {
+            first, steps, span, ..
+        } => {
+            let operands = [first.as_ref()]
+                .into_iter()
+                .chain(steps.iter().map(|step| &step.operand))
+                .collect::<Vec<_>>();
+            visit.visit_call(*span, &operands);
             walk_expression_types(first, visit);
             for step in steps {
                 visit.visit_member_name(&step.operator, step.operator_span);
