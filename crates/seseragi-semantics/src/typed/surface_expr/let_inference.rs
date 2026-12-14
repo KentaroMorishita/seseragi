@@ -545,6 +545,10 @@ pub(super) fn infer_call_arguments(
 /// Effect binds share monomorphic variables with later statements. Supply
 /// solved initializer expectations to the ordinary checker without assigning
 /// a polymorphic scheme to values produced by executing an Effect.
+///
+/// The Effect that `context` expects of the whole block decides no binding: a
+/// call such as `queue.unbounded ()` whose type arguments only that Effect
+/// would fix is ambiguous (spec 2.12).
 pub(crate) fn infer_do_bindings(
     items: &[SurfaceDoItem],
     result: Option<&SurfaceExpr>,
@@ -672,15 +676,7 @@ pub(crate) fn infer_do_bindings(
         initializers.push(initializer);
     }
     if let Some(result) = result {
-        let actual = inference.expression(result, &environment)?;
-        if let Some(expected) = context.expected() {
-            let success = |value: &TypedType| {
-                crate::typed::type_ref::effect_from_value_type(value)
-                    .map(|effect| effect.success)
-                    .unwrap_or_else(|| value.clone())
-            };
-            inference.unify(&success(&actual), &success(&expected.type_ref))?;
-        }
+        inference.expression(result, &environment)?;
     }
     inference.solve_outputs()?;
     Some(

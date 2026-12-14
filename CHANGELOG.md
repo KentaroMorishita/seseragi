@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.222] - 2026-12-14
+## [0.62.226] - 2026-12-15
 
 ### Fixed
 
@@ -9,6 +9,14 @@
   - A type parameter of one declaration no longer affects `deriving`, instances or `for` in other declarations of the module. `fn over<Int> x: Int -> Int = x` used to make `struct Point deriving Show { n: Int }` stop with `SES-T0201`.
   - Builtin operations work where such a parameter is in scope. `any (\n -> n > 1) [1, 2]` beside a parameter named `Bool` used to stop with `SES-T0101`, and `if 1 == 1 then …` with `SES-RUST-0001` on native.
   - A builtin value in place of such a parameter is now always a type error. `fn f<Int> x: Int -> Int = if 1 == 1 then x else 1` used to compile.
+
+## [0.62.224] - 2026-12-14
+
+### Fixed
+
+- A call whose type arguments are open, such as `q <- queue.unbounded ()`, is now the type error `SES-T0101` in an `effect fn` with a written contract too (#1791). Since 0.62.204 the contract used to fix the element type, also in a `do` inside `if`, `match`, a lambda or an annotated `let`. Write the type argument, as in `queue.unbounded<Int> ()`.
+- The result of such a call no longer causes a second error where another call uses it, as in `makeQueue () |> effects.mapError show`.
+- The production build of a small program is about 1 KB smaller, because `map`, `mapError`, `attempt`, `recover` and `flatMap` of `Effect` share one runtime form.
 
 ## [0.62.221] - 2026-12-14
 
