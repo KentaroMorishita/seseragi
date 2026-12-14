@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.231] - 2026-12-15
+
+### Fixed
+
+- Trailing `;` terminators on `alias`, `newtype`, `struct`, `type`, `trait` method, and `foreign` member declarations (including multiple declarations separated by `;` on one line) are now accepted as valid syntax (#1803), while non-`;` stray tokens continue to report `SES-P0001`.
+
 ## [0.62.228] - 2026-12-15
 
 ### Fixed

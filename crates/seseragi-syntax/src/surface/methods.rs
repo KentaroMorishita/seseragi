@@ -74,6 +74,7 @@ impl SurfaceParser<'_> {
     }
 
     pub(super) fn parse_trait_method(&self, start: usize, end: usize) -> Option<SurfaceMethod> {
+        let end = self.trim_trailing_semicolons(start, end);
         let prefix = crate::declaration::declaration_prefix_in(
             self.tokens,
             start,

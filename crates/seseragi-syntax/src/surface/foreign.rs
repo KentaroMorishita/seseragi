@@ -89,6 +89,7 @@ impl SurfaceParser<'_> {
         start: usize,
         end: usize,
     ) -> Option<SurfaceForeignMember> {
+        let end = self.trim_trailing_semicolons(start, end);
         let prefix = crate::declaration::declaration_prefix_in(
             self.tokens,
             start,
