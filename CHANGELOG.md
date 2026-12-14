@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.215] - 2026-12-14
+
+### Fixed
+
+- Type parameters named after built-in primitive types (`Int`, `Float`, `Bool`, `String`, `Char`, `Unit`) no longer cause `reduce`, array/list comprehensions, or unary `!`/`-` in other functions of the same module to fail with `SES-T0101` or `SES-T0201` (#1783).
+  - Standard instance selection now canonicalizes nested `std/prelude::<Primitive>` type references, `prelude_named_type_is` recognizes canonical prelude primitive names, and `primitive_type_is` / unary operator checking accept `ExternalNamed` primitive types while preserving scoped type parameter semantics within their declaring function.
+
 ## [0.62.212] - 2026-12-14
 
 ### Fixed
