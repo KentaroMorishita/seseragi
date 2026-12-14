@@ -386,7 +386,7 @@ impl<'a> PureExpressionContext<'a> {
         // not an unresolved source name. Make that identity explicit before
         // crossing a lexical binder with the same spelling.
         if self.lexical_type_parameters.contains_key("Unit")
-            && primitive_type_is(&value.type_ref, &value.key, "Unit")
+            && intrinsic_type_is(&value.type_ref, &value.key, "Unit")
         {
             return super::resolution::canonical_unit_value_type();
         }
@@ -414,7 +414,7 @@ impl<'a> PureExpressionContext<'a> {
         // declaration; annotated nominal values have their own non-Other key.
         if ["Unit", "Bool", "Int", "Float", "Char", "String"]
             .iter()
-            .any(|name| primitive_type_is(&value.type_ref, &value.key, name))
+            .any(|name| intrinsic_type_is(&value.type_ref, &value.key, name))
         {
             return value;
         }
@@ -581,7 +581,7 @@ impl<'a> PureExpressionContext<'a> {
         // A checked closed alias can expand to intrinsic Unit. Preserve that
         // identity in annotations just as for literals and stored references;
         // do not re-resolve a nominal or a parameter through its display name.
-        if primitive_type_is(&value.type_ref, &value.key, "Unit") {
+        if intrinsic_type_is(&value.type_ref, &value.key, "Unit") {
             self.hydrate_semantic_value(value)
         } else {
             value
@@ -1330,22 +1330,18 @@ fn type_unary(
     let operand_type = super::type_ref::inferred_type_from_expr(&operand_analysis.value);
     let result_type = allowed
         .iter()
-        .find(|candidate| {
-            **candidate == operand_type
-                && match operator {
-                    "!" => {
-                        primitive_type_is(&operand_type, &operand_analysis.semantic_type, "Bool")
-                    }
-                    "-" => {
-                        primitive_type_is(&operand_type, &operand_analysis.semantic_type, "Int")
-                            || primitive_type_is(
-                                &operand_type,
-                                &operand_analysis.semantic_type,
-                                "Float",
-                            )
-                    }
-                    _ => false,
-                }
+        .find(|candidate| match (operator, candidate) {
+            ("!", TypedType::Named { name, arguments })
+                if name == "Bool" && arguments.is_empty() =>
+            {
+                primitive_type_is(&operand_type, &operand_analysis.semantic_type, "Bool")
+            }
+            ("-", TypedType::Named { name, arguments })
+                if (name == "Int" || name == "Float") && arguments.is_empty() =>
+            {
+                primitive_type_is(&operand_type, &operand_analysis.semantic_type, name)
+            }
+            _ => false,
         })
         .cloned()
         .unwrap_or(TypedType::Hole);
@@ -1357,10 +1353,8 @@ fn type_unary(
             actual: operand_type,
         }
     });
-    let semantic_type = if operator == "!" && result_type != TypedType::Hole {
+    let semantic_type = if matches!(operator, "!" | "-") && result_type != TypedType::Hole {
         SemanticTypeKey::Other
-    } else if operator == "-" && result_type != TypedType::Hole {
-        operand_analysis.semantic_type.clone()
     } else {
         context.semantic_value_from_typed_type(&result_type).key
     };
@@ -1541,7 +1535,7 @@ fn type_declared_name(
         return application::type_callable_value(&signature, span, context);
     }
     if let Some(value_type) = context.parameters.get(&target) {
-        let value_type = if primitive_type_is(&value_type.type_ref, &value_type.key, "Unit") {
+        let value_type = if intrinsic_type_is(&value_type.type_ref, &value_type.key, "Unit") {
             context.hydrate_semantic_value(value_type.clone())
         } else {
             value_type.clone()
@@ -1805,13 +1799,39 @@ pub(super) fn named_type_is(type_ref: &TypedType, expected: &str) -> bool {
     matches!(type_ref, TypedType::Named { name, .. } if name == expected)
 }
 
+/// Whether the value has the checked primitive type `expected` in its bare
+/// form. A value that carries the Prelude owner is not in that form, and
+/// hydration still has to project it to the current scope.
+fn intrinsic_type_is(type_ref: &TypedType, key: &SemanticTypeKey, expected: &str) -> bool {
+    *key == SemanticTypeKey::Other
+        && matches!(type_ref, TypedType::Named { name, arguments } if name == expected && arguments.is_empty())
+}
+
+/// Whether the value has the primitive type `expected`, in its bare form or
+/// with the Prelude owner.
 pub(super) fn primitive_type_is(
     type_ref: &TypedType,
     key: &SemanticTypeKey,
     expected: &str,
 ) -> bool {
-    *key == SemanticTypeKey::Other
-        && matches!(type_ref, TypedType::Named { name, arguments } if name == expected && arguments.is_empty())
+    intrinsic_type_is(type_ref, key, expected)
+        || matches!(
+            (type_ref, key),
+            (
+                TypedType::ExternalNamed {
+                    canonical,
+                    arguments,
+                    ..
+                },
+                SemanticTypeKey::ExternalNominal {
+                    canonical: owner,
+                    arguments: children,
+                },
+            ) if canonical == owner
+                && arguments.is_empty()
+                && children.is_empty()
+                && canonical.strip_prefix("std/prelude::") == Some(expected)
+        )
 }
 
 fn unquote_string(raw: &str) -> String {

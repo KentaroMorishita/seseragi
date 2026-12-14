@@ -158,7 +158,9 @@ pub(crate) fn scoped_call_evidence_from(
                 arguments: constraint
                     .arguments
                     .iter()
-                    .map(super::type_ref::typed_type_from_type_ref)
+                    .map(|argument| {
+                        super::type_ref::typed_type_from_type_ref(resolution.resolved(), argument)
+                    })
                     .collect(),
             };
             let mut evidence = vec![ScopedCallEvidence {
@@ -387,7 +389,12 @@ fn direct_supertrait_constraints_inner(
                         arguments: constraint
                             .arguments
                             .iter()
-                            .map(super::type_ref::typed_type_from_type_ref)
+                            .map(|argument| {
+                                super::type_ref::typed_type_from_type_ref(
+                                    resolution.resolved(),
+                                    argument,
+                                )
+                            })
                             .map(|argument| {
                                 super::functions::substitute_type_parameters(
                                     &argument,
@@ -925,7 +932,10 @@ fn contextual_standard_type_ref(
             .imports
             .iter()
             .find(|import| {
-                import.in_scope && import.export.namespace == "type" && import.local_name == name
+                import.in_scope
+                    && import.export.namespace == "type"
+                    && import.local_name == name
+                    && !super::semantic_types::is_shadowing_builtin(&name, &import.export.symbol)
             })
             .map(|import| import.export.symbol.clone())
     });
@@ -962,7 +972,17 @@ pub(super) fn select_standard_instance(
     } else {
         constraint
     };
-    if let Some(identity) = crate::standard::standard_module_instance(trait_identity, constraint) {
+    let lookup_constraint = TypedConstraint {
+        name: constraint.name.clone(),
+        arguments: constraint
+            .arguments
+            .iter()
+            .map(canonicalize_abi_type_ref)
+            .collect(),
+    };
+    if let Some(identity) =
+        crate::standard::standard_module_instance(trait_identity, &lookup_constraint)
+    {
         return Some(standard_evidence(identity.to_owned()));
     }
     if let Some(evidence) = select_structural_standard_instance(trait_identity, constraint) {
@@ -973,7 +993,7 @@ pub(super) fn select_standard_instance(
     {
         return None;
     }
-    let identity = standard_instance_identity(constraint)?;
+    let identity = standard_instance_identity(&lookup_constraint)?;
     if let Some(instance) = crate::prelude::standard_instance_by_identity(&identity) {
         let [type_ref] = constraint.arguments.as_slice() else {
             return None;
@@ -1005,7 +1025,7 @@ pub(super) fn select_standard_instance(
     // instance can therefore cross a generic boundary as first-class
     // evidence; lowering materializes its canonical runtime dictionary when
     // the call actually needs one.
-    (crate::prelude::special_standard_instance(constraint).is_some()
+    (crate::prelude::special_standard_instance(&lookup_constraint).is_some()
         || crate::prelude::standard_instance_by_identity(&identity).is_some())
     .then(|| standard_evidence(identity))
 }
@@ -1058,6 +1078,52 @@ fn canonical_abi_type_ref(type_ref: &TypedType) -> Option<TypedType> {
     canonical_primitive_type_ref(type_ref).or_else(|| canonical_collection_type_ref(type_ref))
 }
 
+fn canonicalize_abi_type_ref(type_ref: &TypedType) -> TypedType {
+    if let Some(canonical) = canonical_abi_type_ref(type_ref) {
+        return match canonical {
+            TypedType::Named { name, arguments } => TypedType::Named {
+                name,
+                arguments: arguments.iter().map(canonicalize_abi_type_ref).collect(),
+            },
+            other => other,
+        };
+    }
+    match type_ref {
+        TypedType::Named { name, arguments } => TypedType::Named {
+            name: name.clone(),
+            arguments: arguments.iter().map(canonicalize_abi_type_ref).collect(),
+        },
+        TypedType::ExternalNamed {
+            name,
+            canonical,
+            arguments,
+        } => TypedType::ExternalNamed {
+            name: name.clone(),
+            canonical: canonical.clone(),
+            arguments: arguments.iter().map(canonicalize_abi_type_ref).collect(),
+        },
+        TypedType::Tuple { elements } => TypedType::Tuple {
+            elements: elements.iter().map(canonicalize_abi_type_ref).collect(),
+        },
+        TypedType::Record { closed, fields } => TypedType::Record {
+            closed: *closed,
+            fields: fields
+                .iter()
+                .map(|field| crate::TypedRecordField {
+                    name: field.name.clone(),
+                    optional: field.optional,
+                    type_ref: canonicalize_abi_type_ref(&field.type_ref),
+                })
+                .collect(),
+        },
+        TypedType::Function { parameter, result } => TypedType::Function {
+            parameter: Box::new(canonicalize_abi_type_ref(parameter)),
+            result: Box::new(canonicalize_abi_type_ref(result)),
+        },
+        _ => type_ref.clone(),
+    }
+}
+
 /// Retain canonical scalar/collection evidence where a lexical relookup would
 /// change its already inferred identity. Ordinary programs keep their existing
 /// typed evidence shape. The caller must supply identity-encoded evidence types,
@@ -1074,12 +1140,7 @@ pub(crate) fn preserve_evidence_identity(
         else {
             unreachable!()
         };
-        let shadowed = resolution.resolved().symbols.iter().any(|symbol| {
-            symbol.kind == crate::SymbolKind::TypeParameter && symbol.spelling == *collection_name
-        });
-        let ordinary = !shadowed
-            && matches!(resolution.semantic_value_from_typed_type(&collection).key,
-            super::semantic_types::SemanticTypeKey::NamedGeneric { name, .. } if name == *collection_name);
+        let ordinary = !resolution.type_parameter_reuses_spelling(collection_name);
         let arguments = collection_args
             .iter()
             .map(|ty| preserve_evidence_identity(ty, resolution))
@@ -1104,14 +1165,12 @@ pub(crate) fn preserve_evidence_identity(
         };
     }
     if let Some(primitive) = canonical_primitive_type_ref(type_ref) {
-        let parameter_shadow = matches!(&primitive, TypedType::Named {name, ..} if resolution.resolved().symbols.iter().any(|symbol| symbol.kind == crate::SymbolKind::TypeParameter && symbol.spelling == *name));
-        return if !parameter_shadow
-            && resolution.semantic_value_from_typed_type(&primitive).key
-                == super::semantic_types::SemanticTypeKey::Other
-        {
-            primitive
-        } else {
+        let shadowed = matches!(&primitive, TypedType::Named { name, .. }
+            if resolution.type_parameter_reuses_spelling(name));
+        return if shadowed {
             type_ref.clone()
+        } else {
+            primitive
         };
     }
     match type_ref {

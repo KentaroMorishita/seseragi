@@ -1,0 +1,44 @@
+type Int = | LocalInt | Other
+type Maybe<A> = | LocalMaybe A | Empty
+type Bool = | Yes | No
+struct Array<A> deriving Show, Eq { item: A }
+
+impl Int {
+  fn flip self: Int -> Int = match self { LocalInt -> Other; Other -> LocalInt }
+
+  fn pack self: Int -> Maybe<Int> = LocalMaybe self
+}
+
+impl<A> Maybe<A> {
+  fn orElse self: Maybe<A> -> other: A -> A =
+    match self { LocalMaybe value -> value; Empty -> other }
+}
+
+instance Show<Int> {
+  fn show value: Int -> String = match value { LocalInt -> "local"; Other -> "other" }
+}
+
+instance<A> Show<Maybe<A>> where Show<A> {
+  fn show value: Maybe<A> -> String =
+    match value { LocalMaybe item -> "local " + show item; Empty -> "empty" }
+}
+
+trait Keep<A> {
+  fn keep value: A -> A
+}
+
+instance Keep<Int> {
+  fn keep value: Int -> Int = value.flip
+}
+
+pub effect fn main = do {
+  println (show (keep LocalInt))
+  println (show (LocalInt.pack))
+  println (show ((LocalMaybe Other).orElse LocalInt))
+  println (show (map (\value -> LocalMaybe value) [1, 2]))
+  println (show (Just LocalInt >>= \value -> Just (value.flip)))
+  println (show (Array { item: 1 }))
+  println (show [Array { item: LocalInt }])
+  println (show (map (\value -> value + 1) [1, 2]))
+  println (show (map (\value -> !value) [True]))
+}

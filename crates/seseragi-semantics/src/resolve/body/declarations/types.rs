@@ -75,11 +75,15 @@ pub(super) fn resolve_requirements(
 ) {
     for requirement in requirements {
         match requirement {
-            SurfaceRequirement::Shorthand { name, span } => {
-                // Shorthand service requirements may be supplied by provider metadata.
-                // Retain any actual lexical owner without adding a new unresolved-name
-                // rule for those existing implicit service requirements.
-                resolver.reference(scope, SymbolNamespace::Type, name, *span, false);
+            SurfaceRequirement::Shorthand {
+                name,
+                arguments,
+                span,
+            } => {
+                resolver.reference_service(scope, name, *span);
+                for argument in arguments {
+                    resolve_type_ref(resolver, scope, argument);
+                }
             }
             SurfaceRequirement::Field { type_ref, .. } => {
                 resolve_type_ref(resolver, scope, type_ref);

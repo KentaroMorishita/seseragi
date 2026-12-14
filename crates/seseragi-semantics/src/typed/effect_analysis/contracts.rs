@@ -5,6 +5,7 @@ use super::{
     EffectFailureOrigin, EffectFunctionIssue, ExplicitEnvironmentOrigin, ExplicitFailureOrigin,
 };
 use crate::typed::effect::explicit_environment;
+use crate::typed::resolution::implicit_service;
 use crate::typed::semantic_types::{
     semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
@@ -49,20 +50,12 @@ pub(super) fn explicit_environment_mismatch(
     (!operations.is_empty()).then_some(EffectFunctionIssue::ExplicitEnvironmentMismatch {
         primary: requirements
             .first()
-            .map(requirement_span)
+            .map(SurfaceRequirement::span)
             .or_else(|| declared_success.map(type_ref_span))
             .unwrap_or(function),
         declared,
         operations,
     })
-}
-
-fn requirement_span(requirement: &SurfaceRequirement) -> ByteSpan {
-    match requirement {
-        SurfaceRequirement::Shorthand { span, .. } | SurfaceRequirement::Field { span, .. } => {
-            *span
-        }
-    }
 }
 
 fn environment_satisfies(
@@ -89,25 +82,15 @@ fn environment_satisfies(
             .iter()
             .zip(requirements)
             .any(|(declared_field, requirement)| {
-                let (source, implicit_shorthand) = match requirement {
-                    SurfaceRequirement::Shorthand { name, span } => (
-                        TypeRef::Named {
-                            name: name.clone(),
-                            arguments: vec![],
-                            span: *span,
-                        },
-                        resolution
-                            .target(*span, crate::SymbolNamespace::Type)
-                            .is_none(),
-                    ),
-                    SurfaceRequirement::Field { type_ref, .. } => (type_ref.clone(), false),
-                };
+                let service = implicit_service(requirement, |span| {
+                    resolution.target(span, crate::SymbolNamespace::Type)
+                });
                 declared_field.name == actual_field.name
                     && declared_field.optional == actual_field.optional
                     && environment_field_types_have_same_identity(
-                        &resolution.semantic_value_from_type_ref(&source),
+                        &resolution.semantic_value_from_type_ref(&requirement.type_ref()),
                         &actual_field.type_ref,
-                        implicit_shorthand,
+                        service,
                         resolution,
                     )
             })
@@ -117,7 +100,7 @@ fn environment_satisfies(
 fn environment_field_types_have_same_identity(
     declared: &SemanticValueType,
     actual: &TypedType,
-    implicit_shorthand: bool,
+    implicit_service: Option<(&str, &str)>,
     resolution: &TypedResolution<'_>,
 ) -> bool {
     if semantic_values_have_same_identity(
@@ -127,21 +110,17 @@ fn environment_field_types_have_same_identity(
         return true;
     }
 
-    // Existing provider shorthand such as `with Clock` may have no lexical
-    // type reference. Only that unresolved shorthand retains the legacy
-    // hydrated/unhydrated comparison. A resolved binder, alias or nominal
-    // owner must satisfy the checked identity above.
-    implicit_shorthand
-        && matches!(
-            (&declared.type_ref, actual),
-            (
-                TypedType::Named { name: declared_name, arguments: declared_arguments },
-                TypedType::ExternalNamed { name: actual_name, canonical, arguments: actual_arguments },
-            ) if declared_arguments.is_empty()
-                && actual_arguments.is_empty()
-                && declared_name == actual_name
-                && canonical.ends_with(&format!("::{declared_name}"))
+    // A standard service named without an import has no binding to compare.
+    // The other side may reach the same service through a module or under
+    // another name, so compare the service rather than its spelling. A name
+    // with a binding must satisfy the checked identity above.
+    implicit_service.is_some_and(|(module, service)| {
+        matches!(
+            actual,
+            TypedType::ExternalNamed { canonical, arguments, .. }
+                if arguments.is_empty() && *canonical == format!("{module}::{service}")
         )
+    })
 }
 
 fn collect_explicit_environments(

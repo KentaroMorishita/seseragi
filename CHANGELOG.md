@@ -9,6 +9,34 @@
   - A file outside every package still runs by itself.
 - `seseragi run` with the name of a file that does not exist is now always an error (#1778). Inside a package, `seseragi run ./src/missing.ssrg` used to run the package.
 
+## [0.62.216] - 2026-12-14
+
+### Fixed
+
+- A type that reuses a built-in name, such as `type Maybe<A>`, `type Array<A>` or `type Int`, no longer breaks expressions that do not name it (#1781). With such a type in the module, `Just 1 >>= \x -> Just (x + 1)`, `reduce`, `map (\x -> x + 1) [1, 2]`, comprehensions and `show (arrays.get 0 [1, 2])` used to stop with `SES-T0101` or `SES-T0201`, on TS and native.
+  - Literals and standard functions keep their built-in types. The name written in source, such as `Maybe<Int>` in an annotation, still means your own type, and the two types never match each other.
+  - This covers every built-in type name, types imported from another module, and `map`, `flatMap`, `>>=` and `do` over `Effect` values next to your own `type Effect<R, E, A>`. The generated TypeScript passes strict type checking.
+  - `deriving` on a type whose fields use your own type through an alias, such as `alias Flag = Bool` next to `struct Bool`, no longer stops with `SES-T0201`.
+
+## [0.62.215] - 2026-12-14
+
+### Fixed
+
+- Type parameters named after built-in primitive types (`Int`, `Float`, `Bool`, `String`, `Char`, `Unit`) no longer cause `reduce`, array/list comprehensions, or unary `!`/`-` in other functions of the same module to fail with `SES-T0101` or `SES-T0201` (#1783).
+  - Standard instance selection now canonicalizes nested `std/prelude::<Primitive>` type references, `prelude_named_type_is` recognizes canonical prelude primitive names, and `primitive_type_is` / unary operator checking accept `ExternalNamed` primitive types while preserving scoped type parameter semantics within their declaring function.
+
+## [0.62.213] - 2026-12-14
+
+### Fixed
+
+- The service names after `with` in an `effect fn` are now checked, on TS and native (#1775).
+  - `with Clock` no longer crashes the compiler when a public function requires it and `Clock` is not imported by name.
+  - `with c.Clock`, a name in a module, is one requirement. It used to be read as `c` and `Clock`, so a caller had to provide a field `c` as well.
+  - An unknown name, such as `with Consol`, is `SES-N0001` at that name, with ``Did you mean `Console`?``. It used to compile, and `main` then failed with an error that did not name the cause.
+  - A type that is not a standard service, such as `Int` or a struct of your own, is `SES-E0001`. A service of your own takes a field name, as in `with primary: Database`.
+  - An imported or aliased name of a standard service, such as `import { Clock as Time }` and `with Time`, requires the standard field `clock`.
+  - Functions in one module that write the same service in different ways, such as `with HttpClient` and `with h.HttpClient`, can now call each other.
+
 ## [0.62.212] - 2026-12-14
 
 ### Fixed

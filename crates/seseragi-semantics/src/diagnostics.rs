@@ -210,7 +210,7 @@ fn collect_decl_diagnostics(
     {
         let typed_arguments = arguments
             .iter()
-            .map(crate::typed::typed_type_from_type_ref)
+            .map(|argument| crate::typed::typed_type_from_type_ref(resolution.resolved(), argument))
             .collect::<Vec<_>>();
         let supertraits = crate::typed::direct_supertrait_constraints(
             *trait_name_span,

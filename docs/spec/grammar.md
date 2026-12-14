@@ -41,7 +41,7 @@ effect-fn-contract = [ "->", type,
                        [ effect-requirements ], [ effect-failure ],
                        [ constraints ] ] ;
 effect-requirements = "with", capability, { ",", capability } ;
-capability      = upper-name | lower-name, ":", type ;
+capability      = type-name | lower-name, ":", type ;
 effect-failure  = "fails", type ;
 
 type-decl       = "type", upper-name, [ type-params ], [ deriving-clause ], "=",
