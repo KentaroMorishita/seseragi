@@ -101,6 +101,14 @@ impl SurfaceParser<'_> {
                         pattern.span(),
                     ));
                 }
+            } else if let Some(colon) =
+                self.find_top_level_token(keyword + 1, header_end, TokenKind::PunctuationColon)
+            {
+                let span = self
+                    .declaration_span(colon, header_end)
+                    .or_else(|| self.byte_span(colon))
+                    .expect("let type annotation");
+                diagnostics.push(error("parser.invalid-type-declaration", span));
             }
         } else {
             let name_keyword = if self.kind_at(keyword) == Some(TokenKind::KeywordEffect) {

@@ -73,7 +73,11 @@ fn parse_segment(tokens: &[Token], start: usize, end: usize) -> Option<ParsedSeg
             tokens,
             non_eof_token_count: tokens.len(),
         };
-        let (pattern, type_ref) = surface.parse_pattern_with_optional_type(first + 1, pattern_end);
+        let Some((pattern, type_ref)) =
+            surface.parse_pattern_with_optional_type(first + 1, pattern_end)
+        else {
+            return Some(ParsedSegment::Expression(SurfaceExpr::Error { span }));
+        };
         return Some(ParsedSegment::Let(SurfaceDoItem::Let {
             pattern,
             type_ref,

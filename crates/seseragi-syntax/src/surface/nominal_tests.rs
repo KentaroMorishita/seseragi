@@ -299,3 +299,79 @@ alias Pair<A> = (A, A)\n";
     );
     assert_eq!(module.declarations.len(), 5);
 }
+
+#[test]
+fn record_types_and_declaration_modifiers_reject_extra_tokens_and_invalid_targets() {
+    let invalid_cases = [
+        // Record types with extra tokens, missing commas, or malformed fields
+        "alias A = { a: Int garbage }\n",
+        "alias B = { garbage a: Int }\n",
+        "alias C = { a: Int b: String }\n",
+        "alias D = { a foo: Int }\n",
+        "alias E = { a: Int,, b: Int }\n",
+        "alias E2 = { , a: Int }\n",
+        "alias E3 = { a: Int, garbage }\n",
+        "alias E4 = { a: { x: Int y: Int } }\n",
+        "type F = | F1 { a: Int garbage }\n",
+        "fn g x: { a: Int b: Int } -> Int = x.a\n",
+        "let h: { a: Int b: Int } = { a: 1, b: 2 }\n",
+        "pub let h: { a: Int b: Int } = { a: 1, b: 2 }\n",
+        "fn local_let -> Int = { let h: { a: Int b: Int } = { a: 1, b: 2 }; h.a }\n",
+        "effect fn do_let -> Int = do { let h: { a: Int b: Int } = { a: 1, b: 2 }; pure h.a }\n",
+        // Extra tokens between `pub` and declaration, or disallowed `pub` targets
+        "pub garbage struct S { x: Int }\n",
+        "pub garbage fn i x: Int -> Int = x\n",
+        "pub 1 let j = 1\n",
+        "pub impl Int { fn id self -> Int = self }\n",
+        "pub instance Show<Int> { fn show self -> String = \"\" }\n",
+        "pub rec { fn a -> Int = 1 }\n",
+        // `opaque` without a type/newtype/struct target
+        "pub opaque fn k x: Int -> Int = x\n",
+        "pub opaque T = | T1\n",
+        "pub opaque N = Int\n",
+        "opaque fn k x: Int -> Int = x\n",
+        "opaque T = | T1\n",
+        "opaque N = Int\n",
+        // Invalid modifiers on member declarations
+        "impl Int { pub garbage fn id self -> Int = self }\n",
+        "impl Int { pub opaque fn id self -> Int = self }\n",
+    ];
+    for source in invalid_cases {
+        let diagnostics = crate::parse_diagnostics("invalid-record-and-prefix.ssrg", source);
+        assert!(
+            diagnostics
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "SES-P0001"),
+            "expected SES-P0001 for:\n{source}\n{:#?}",
+            diagnostics.diagnostics
+        );
+    }
+}
+
+#[test]
+fn valid_record_types_and_declaration_modifiers_still_parse() {
+    let source = "\
+pub import \"./dep.ssrg\" { dep }\n\
+pub foreign \"typescript\" from \"./host.mjs\" {\n\
+  pure fn host_id x: Int -> Int\n\
+}\n\
+alias EmptyRec = {}\n\
+alias TrailingComma = { a: Int, }\n\
+alias OptionalField = { a?: Int, b ? : String, }\n\
+alias MultilineRec = {\n\
+  a: Int,\n\
+  b?: { nested: String },\n\
+}\n\
+pub opaque type Hidden = | H1\n\
+pub opaque newtype Secret = Int\n\
+pub opaque struct Boxed { value: Int }\n\
+pub let answer: { a: Int, b?: String } = { a: 1 }\n\
+pub fn read x: { a: Int, b?: String } -> Int = x.a\n";
+    let diagnostics = crate::parse_diagnostics("valid-record-and-prefix.ssrg", source);
+    assert!(
+        diagnostics.diagnostics.is_empty(),
+        "unexpected diagnostics: {:#?}",
+        diagnostics.diagnostics
+    );
+}
