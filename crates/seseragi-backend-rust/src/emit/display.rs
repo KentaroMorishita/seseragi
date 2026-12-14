@@ -279,40 +279,19 @@ pub(super) fn canonical_type(
                         | "Either"
                         | "Sum"
                         | "Product"
-                        | "Ref"
                         | "Effect"
                 );
-                let name = if !declaration_scope && name == "Ref" {
-                    // Inferred Ref keys denote the standard opaque type in
-                    // std/ref. Source declarations/imports use their checked
-                    // owner below; a local nominal Ref keeps ExternalNamed.
-                    "std/ref::Ref".to_owned()
-                } else if !declaration_scope && prelude {
+                let name = if !declaration_scope && prelude {
                     format!("std/prelude::{name}")
                 } else if let Some(canonical) = type_names.get(&(owner.to_owned(), name.clone())) {
                     canonical.clone()
                 } else if name.contains("::") {
                     name.clone()
-                } else if matches!(
-                    name.as_str(),
-                    "Unit"
-                        | "Never"
-                        | "Int"
-                        | "Bool"
-                        | "String"
-                        | "Char"
-                        | "Float"
-                        | "Ordering"
-                        | "List"
-                        | "Array"
-                        | "Range"
-                        | "Maybe"
-                        | "Either"
-                        | "Sum"
-                        | "Product"
-                        | "Ref"
-                        | "Effect"
-                ) {
+                } else if name == "Ref" {
+                    // Inferred Ref keys without a local/imported Ref binding denote
+                    // the standard opaque type in std/ref.
+                    "std/ref::Ref".to_owned()
+                } else if prelude {
                     format!("std/prelude::{name}")
                 } else {
                     format!("{owner}::{name}")
