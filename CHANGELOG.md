@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.221] - 2026-12-14
+
+### Fixed
+
+- Malformed `struct`, `type`, `newtype`, and `alias` declarations now report `SES-P0001` instead of silently skipping invalid tokens (#1793).
+  - `struct` fields now reject optional `?` markers, missing colons/types, missing or duplicate commas, unclosed braces, and extra tokens between field names and `:`.
+  - `deriving` clauses on `struct`, `type`, and `newtype` now reject empty, parenthesized (e.g. `deriving (Show, Eq)`), or trailing-comma trait lists, and `struct`/`type`/`newtype`/`alias` headers no longer skip stray tokens before `{`, `=`, or the first `|`.
+
 ## [0.62.219] - 2026-12-14
 
 ### Fixed
