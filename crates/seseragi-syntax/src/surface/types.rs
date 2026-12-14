@@ -189,7 +189,12 @@ impl SurfaceParser<'_> {
     fn parse_struct_fields(&self, start: usize, end: usize) -> Option<Vec<SurfaceField>> {
         let mut fields = Vec::new();
         let mut cursor = start;
-        while let Some(name_index) = self.next_significant_token(cursor, end) {
+        while let Some(first_index) = self.next_significant_token(cursor, end) {
+            let name_index = if self.kind_at(first_index) == Some(TokenKind::KeywordPub) {
+                self.next_significant_token(first_index + 1, end)?
+            } else {
+                first_index
+            };
             let name = self.identifier_name_at(name_index)?;
             let colon = self.next_significant_token(name_index + 1, end)?;
             if self.kind_at(colon) != Some(TokenKind::PunctuationColon) {
