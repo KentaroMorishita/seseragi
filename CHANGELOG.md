@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.214] - 2026-12-14
+
+### Fixed
+
+- Two different failure types in one `flatMap`, `>>=` or `do` are now always the type error `SES-T0101` (#1773). Where nothing fixed the failure type, as in `effects.attempt (flatMap (\_ -> println "a") (text ()))` with `text` failing with `String`, the program used to compile. It then printed a wrong message on TS and stopped on native. Convert one of the failures with `effects.mapError`.
+- A generic `effect fn` whose body is `source >>= \value -> …` now compiles on native. It used to stop with `SES-RUST-0001`.
+- `forEach` on native now accepts a callback that needs fewer services, or never fails, inside an `Effect` that needs them.
+- `effects.fail` beside another `Effect` in one call, as in `same (effects.fail "a") (text ())`, no longer stops with `SES-T0101` depending on the statements before it.
+
 ## [0.62.213] - 2026-12-14
 
 ### Fixed
