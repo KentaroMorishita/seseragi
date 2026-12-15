@@ -1,0 +1,22 @@
+// A field that uses a type parameter of its struct takes the type that the
+// other fields decide, so `Nothing`, `Right 2` and `[]` need no annotation.
+struct Pair<A> { first: A, second: Maybe<A> }
+struct Result<A> { value: A, outcome: Either<String, A>, other: Either<A, String> }
+struct Batch<A> { head: A, rest: Array<A>, pick: A -> Maybe<A> }
+struct Nested<A> { value: A, deep: Maybe<Maybe<A>>, pair: (Maybe<A>, Array<A>) }
+struct Two<A, B> { key: A, entry: Either<A, B> }
+
+pub effect fn main = do {
+  let pair = Pair { first: 1, second: Nothing }
+  let flipped = Pair { second: Nothing, first: "first" }
+  let updated = Pair { ...pair, second: Nothing }
+  let result = Result { value: 2, outcome: Right 3, other: Right "r" }
+  let batch = Batch { head: 'x', rest: [], pick: \c -> Nothing }
+  let nested = Nested { value: 4, deep: Just Nothing, pair: (Nothing, []) }
+  let two = Two { key: 5, entry: Right True }
+  println (show (pair.first, pair.second, flipped.first, flipped.second))
+  println (show updated.second)
+  println (show (result.value, result.outcome, result.other))
+  println (show (batch.head, batch.rest, batch.pick 'y'))
+  println (show (nested.value, nested.deep, nested.pair, two.key, two.entry))
+}

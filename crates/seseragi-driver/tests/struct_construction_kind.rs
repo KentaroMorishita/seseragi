@@ -142,3 +142,35 @@ fn a_field_without_type_parameters_checks_its_value_while_the_struct_infers_the_
         assert_eq!(analyze_module(input()).diagnostics, error);
     }
 }
+
+#[test]
+fn an_open_value_takes_the_field_type_that_the_other_fields_decide() {
+    let source = "// 雪🙂\nstruct Pair<A> { first: A, second: Maybe<A> }\nlet ok = Pair { second: Nothing, first: 1 }\nlet empty = Pair { first: 1, second: [] }\n";
+    for profile in [BuildProfile::Development, BuildProfile::Release] {
+        let input =
+            || CompileInput::new("pair-雪🙂.ssrg", "proof/struct", source).with_profile(profile);
+        let error = compile_module(input()).unwrap_err();
+        assert_eq!(error.diagnostics.len(), 1, "{error:?}");
+        let diagnostic = &error.diagnostics[0];
+        assert_eq!(
+            &source[diagnostic.primary.start..diagnostic.primary.end],
+            "[]",
+            "{error:?}"
+        );
+        assert_eq!(analyze_module(input()).diagnostics, error);
+    }
+}
+
+#[test]
+fn an_open_value_of_another_type_is_reported_at_the_value() {
+    let source = "struct Pair<A> { first: A, second: Maybe<A> }\nlet bad = Pair { first: 1, second: Just \"雪🙂\" }\n";
+    let error = compile_module(CompileInput::new("pair.ssrg", "proof/struct", source)).unwrap_err();
+    assert_eq!(error.diagnostics.len(), 1, "{error:?}");
+    let diagnostic = &error.diagnostics[0];
+    assert_eq!(diagnostic.code, "SES-T0101", "{error:?}");
+    assert_eq!(
+        &source[diagnostic.primary.start..diagnostic.primary.end],
+        "Just \"雪🙂\"",
+        "{error:?}"
+    );
+}
