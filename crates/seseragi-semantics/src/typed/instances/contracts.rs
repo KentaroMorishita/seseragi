@@ -104,55 +104,112 @@ pub(crate) fn analyze_instance_contracts(
             else {
                 return None;
             };
-            let standard = standard_trait_contract(resolved, *trait_name_span);
-            let parameters;
-            let standard_methods;
-            let contract = if let Some(trait_spec) = standard {
-                parameters = trait_spec
-                    .type_parameters
-                    .iter()
-                    .map(|parameter| {
-                        if parameter.arity == 0 {
-                            TypeParameter::value(parameter.name)
-                        } else {
-                            TypeParameter::constructor(parameter.name, parameter.arity)
-                        }
-                    })
-                    .collect::<Vec<_>>();
-                standard_methods = crate::prelude::TRAIT_METHODS
-                    .iter()
-                    .filter(|method| method.trait_name == trait_spec.name)
-                    .map(|method| {
-                        crate::typed::interface::prelude_method_interface(method, *trait_name_span)
-                    })
-                    .collect::<Vec<_>>();
-                TraitContract::Imported {
-                    name: trait_spec.name,
-                    canonical: trait_spec.canonical,
-                    parameters: &parameters,
-                    methods: &standard_methods,
-                    bindings: &[],
-                    trait_bindings: &[],
-                    import_span: *trait_name_span,
-                }
-            } else {
-                trait_contract(resolved, *trait_name_span)?
-            };
-            Some(validate_instance(
-                resolved,
-                resolution,
-                type_parameters,
-                trait_name,
-                *trait_name_span,
-                arguments,
-                constraints,
-                methods,
-                *span,
-                contract,
-            ))
+            with_trait_contract(resolved, *trait_name_span, |contract| {
+                validate_instance(
+                    resolved,
+                    resolution,
+                    type_parameters,
+                    trait_name,
+                    *trait_name_span,
+                    arguments,
+                    constraints,
+                    methods,
+                    *span,
+                    contract,
+                )
+            })
         })
         .flatten()
         .collect()
+}
+
+/// For each `where` constraint that the trait declares on `method`, in the
+/// trait's order, the position of the same constraint in the instance
+/// method's own `where`. None when the method does not match its trait
+/// method, which the contract check reports.
+pub(crate) fn instance_method_constraint_order(
+    resolved: &ResolvedModule,
+    trait_name_span: ByteSpan,
+    arguments: &[TypeRef],
+    method: &SurfaceMethod,
+) -> Option<Vec<usize>> {
+    with_trait_contract(resolved, trait_name_span, |contract| match contract {
+        TraitContract::Local {
+            parameters,
+            methods,
+            span,
+        } => {
+            let expected = methods
+                .iter()
+                .find(|expected| expected.name == method.name)?;
+            types::method_contracts(resolved, span, parameters, arguments, expected, method)
+        }
+        TraitContract::Imported {
+            name,
+            canonical,
+            parameters,
+            methods,
+            bindings,
+            trait_bindings,
+            ..
+        } => {
+            let expected = methods
+                .iter()
+                .find(|expected| expected.name == method.name)?;
+            types::imported_method_contracts(
+                resolved,
+                arguments,
+                expected,
+                method,
+                types::ImportedMethodContext {
+                    trait_parameters: parameters,
+                    bindings,
+                    trait_bindings,
+                    trait_name: name,
+                    trait_canonical: canonical,
+                },
+            )
+        }
+    })
+    .flatten()?
+    .constraint_order()
+}
+
+/// Calls `f` with the contract of the trait an instance names: a Prelude
+/// trait, a trait of this module, or an imported trait.
+fn with_trait_contract<R>(
+    resolved: &ResolvedModule,
+    trait_name_span: ByteSpan,
+    f: impl FnOnce(TraitContract<'_>) -> R,
+) -> Option<R> {
+    let Some(trait_spec) = standard_trait_contract(resolved, trait_name_span) else {
+        return Some(f(trait_contract(resolved, trait_name_span)?));
+    };
+    let parameters = trait_spec
+        .type_parameters
+        .iter()
+        .map(|parameter| {
+            if parameter.arity == 0 {
+                TypeParameter::value(parameter.name)
+            } else {
+                TypeParameter::constructor(parameter.name, parameter.arity)
+            }
+        })
+        .collect::<Vec<_>>();
+    let methods = crate::prelude::TRAIT_METHODS
+        .iter()
+        .filter(|method| method.trait_name == trait_spec.name)
+        .map(|method| crate::typed::interface::prelude_method_interface(method, trait_name_span))
+        .collect::<Vec<_>>();
+    Some(f(TraitContract::Imported {
+        name: trait_spec.name,
+        canonical: trait_spec.canonical,
+        parameters: &parameters,
+        methods: &methods,
+        bindings: &[],
+        trait_bindings: &[],
+        import_span: trait_name_span,
+    }))
 }
 
 fn standard_trait_contract(
