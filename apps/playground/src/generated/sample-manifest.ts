@@ -682,7 +682,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
       "manifestHash": "sha256:81d7e7953ab270ea17bcd53edaabef97f24f03c58fb989d8faaa69626fa8c45c",
       "guidePath": "examples/samples/form-todo/guide.md",
       "sourceHash": "sha256:0a787f56f71344b395ea135efe1ddd1a8a3fba0bb6bc4cf2c9402fd1dc73a971",
-      "workspaceHash": "sha256:b049964c4fa3041a6e4f5ce90e528093f72e3bd3e6349b5c91e227f9c0340b0c",
+      "workspaceHash": "sha256:8a220178dc7d810b3dec6071a7d768b0fc8d259c5ba5187c590525536403dfb8",
       "project": {
         "entryFile": "main.ssrg",
         "activeFile": "app.ssrg",
@@ -714,7 +714,7 @@ export const generatedSamples: readonly GeneratedSample[] = [
           {
             "path": "booking/model.ssrg",
             "sourcePath": "examples/samples/form-todo/src/booking/model.ssrg",
-            "sourceHash": "sha256:de1c68294c3558570e203fa15cfef3a2d8c3225c624507682d51a67b3ae7a0b4"
+            "sourceHash": "sha256:29454ae243087f327d8f79a2f2a3d040bd4d115e89f3bd30cde27182f65bcd68"
           },
           {
             "path": "components/checkout.ssrg",

@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.252] - 2026-12-16
+## [0.62.254] - 2026-12-16
 
 ### Fixed
 
@@ -9,6 +9,17 @@
   - An `Applicative` instance for `alias Res<A> = Ei<String, A>`, or for a head with a nested `_` such as `Lift<Either<E, _>, _>`, stopped with `required supertrait instance ... is not available` although the `Functor` instance was there.
   - A method that wrote `Lift<Either<E, _>, A>` in an instance for `Lift<Either<E>>` was reported as not matching its trait.
   - On native, `Applicative`, `Monad` and `Traversable` instances whose head ends in `_` stopped with `unproven monad supertrait` or `unproven canonical Traversable supertrait`, even when nothing used them.
+
+## [0.62.253] - 2026-12-16
+
+### Fixed
+
+- `seseragi format` no longer turns a valid source into one that does not compile, and settles in one pass at any width (#1829). This also applies to formatting in the editor and the Playground, whose Format button can choose a narrower width.
+  - A long line no longer breaks inside a one-line block. `for x <- xs { println (...) }` used to become `{ println` with its argument on the next line, which reads as two statements and stops with `SES-P0001`. The block now breaks after `{` and before `}`, with its body one level in. A one-line record with a single field breaks the same way.
+  - A record type in the type arguments of an `instance`, as in `instance Tag<Box<{}>> {`, is no longer taken for the instance body, and stays on its line.
+  - The `}` that ends a one-line `instance` and the variants of a long `type` line now get, in the first pass, the indent a second pass gives them.
+  - A condition no longer breaks between `if` or `&&` and a prefix `!`.
+  - A source that the parser recovered from an error, such as a `match` arm with no body, is left as it is written.
 
 ## [0.62.251] - 2026-12-16
 

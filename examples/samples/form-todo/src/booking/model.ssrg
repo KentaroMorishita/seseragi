@@ -290,8 +290,7 @@ fn isValidEmailAddress raw: String -> Bool = {
     (2, Just local, Just domain) -> {
       let labels = text.split "." domain
       ! text.isEmpty local
-        &&
-        !text.contains " " raw
+        && !text.contains " " raw
         && arrays.length labels >= 2
         && all (\part: String -> !text.isEmpty part) labels
     }
