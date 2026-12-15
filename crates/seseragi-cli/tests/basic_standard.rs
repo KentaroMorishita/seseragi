@@ -2156,6 +2156,16 @@ fn effects_in_callbacks_and_loops_keep_their_types_in_strict_ts_and_native() {
 }
 
 #[test]
+fn a_failure_takes_its_success_type_from_the_other_arguments_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/effect-open-failures.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/effect-open-failures.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn open_branch_types_come_from_the_other_branches_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/open-branch-types.ssrg"),
@@ -5288,5 +5298,58 @@ fn standard_applicatives_keep_effect_order_cold_replay_and_user_supertraits() {
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/standard-applicative-effect.stdout"
         ))],
+    );
+}
+
+#[test]
+fn match_on_unfixed_let_values_passes_strict_ts_and_native() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("match-unfixed-let.ssrg");
+    fs::write(
+        &path,
+        r#"fn block_match u: Unit -> String = {
+  let b = Just Nothing
+  match b {
+    Just Nothing -> "block-nothing"
+    Just x -> match x {
+      Nothing -> "block-inner-nothing"
+      Just _ -> "block-inner-just"
+    }
+    Nothing -> "block-none"
+  }
+}
+
+fn none_match u: Unit -> String = {
+  let none = Nothing
+  match none {
+    Nothing -> "none"
+    Just _ -> "just"
+  }
+}
+
+fn generic_match<A> value: Maybe<A> -> String = match value {
+  Just _ -> "generic-just"
+  Nothing -> "generic-nothing"
+}
+
+pub effect fn main = do {
+  let b = Just Nothing
+  match b {
+    Just Nothing -> println "do-nothing"
+    _ -> println "do-other"
+  }
+  println (block_match ())
+  println (none_match ())
+  println (generic_match (Just 1))
+  println (generic_match<Int> Nothing)
+}
+"#,
+    )
+    .expect("write match-unfixed-let source");
+    compare(
+        &path,
+        &[Case::success(
+            b"do-nothing\nblock-nothing\nnone\ngeneric-just\ngeneric-nothing\n",
+        )],
     );
 }
