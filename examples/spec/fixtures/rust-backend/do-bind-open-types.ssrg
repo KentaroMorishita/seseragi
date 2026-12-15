@@ -1,0 +1,104 @@
+import * as effects from "std/effect"
+import * as queue from "std/queue"
+import { QueueClosed } from "std/queue"
+
+type Step<A, B> = | Go A | Stop B | Idle
+
+struct Box<A> { value: A, count: Int }
+
+fn size box: Box<Maybe<Int>> -> Int = box.count
+
+// Later statements fix the element type of the queue.
+fn takeFn u: Unit -> Effect<{}, QueueClosed, Int> = do {
+  q <- queue.unbounded ()
+  queue.offer 1 q
+  queue.take q
+}
+
+effect fn takeEffect -> Int fails QueueClosed = do {
+  q <- queue.unbounded ()
+  queue.offer 2 q
+  queue.take q
+}
+
+// The use of the queue may be inside another block.
+effect fn takeNested -> Array<Int> fails QueueClosed = do {
+  q <- queue.unbounded ()
+  for value <- [3, 4] {
+    queue.offer value q
+  }
+  first <- queue.take q
+  second <- do {
+    value <- queue.take q
+    succeed (value * 10)
+  }
+  succeed [first, second]
+}
+
+// The expected type fixes a value that its own expression leaves open.
+fn noneFn u: Unit -> Effect<{}, String, Maybe<Int>> = do {
+  value <- succeed Nothing
+  succeed value
+}
+
+effect fn noneEffect -> Maybe<Int> fails String = do {
+  value <- succeed Nothing
+  succeed value
+}
+
+fn noneEither u: Unit -> Either<String, Maybe<Int>> = do {
+  value <- Right Nothing
+  Right value
+}
+
+fn noneMaybe u: Unit -> Maybe<Maybe<Int>> = do {
+  value <- Just Nothing
+  Just value
+}
+
+// Every form of use takes the same type.
+effect fn uses -> (Int, Bool, Int, Array<Maybe<Int>>) = do {
+  value <- succeed Nothing
+  let matched = match value {
+    Nothing -> 5
+    Just n -> n
+  }
+  let same = value == Just 1
+  let boxed = size (Box { value: value, count: value ?? 6 })
+  succeed (matched, same, boxed, [value, Just 7])
+}
+
+effect fn step -> Int = do {
+  value <- succeed (Go 8)
+  let stopped = match value {
+    Go _ -> "go"
+    Stop text -> text
+    Idle -> "idle"
+  }
+  _ <- succeed stopped
+  succeed (match value { Go n -> n; Stop _ -> 0; Idle -> 1 })
+}
+
+// The open type of `Nothing` is not the `A` of this function.
+fn generic<A> value: A -> Effect<{}, String, (Maybe<Int>, Array<A>)> = do {
+  none <- succeed Nothing
+  some <- succeed (Just value)
+  succeed (none, match some { Just x -> [x]; Nothing -> [] })
+}
+
+pub effect fn main = do {
+  a <- effects.attempt (takeFn ())
+  b <- effects.attempt (takeEffect ())
+  c <- effects.attempt (takeNested ())
+  println (show (a, b, c))
+  d <- effects.attempt (noneFn ())
+  e <- effects.attempt (noneEffect ())
+  println (show (d, e))
+  println (show (noneEither (), noneMaybe ()))
+  f <- uses ()
+  println (show f)
+  g <- step ()
+  println (show g)
+  h <- effects.attempt (generic "x")
+  println (show h)
+}

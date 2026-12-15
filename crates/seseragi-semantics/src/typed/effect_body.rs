@@ -12,10 +12,9 @@ use super::pure_issues::{
 };
 use super::semantic_types::{semantic_values_are_compatible, SemanticTypeKey, SemanticValueType};
 use super::surface_expr::{
-    analyze_resolved_expression, application, ensure_recovery_hole_issue,
-    let_inference::{infer_closed_type, infer_do_bindings},
-    monad_do::first_action_is_in,
-    named_type, PureExpressionContext, SurfaceExpressionAnalysis,
+    analyze_resolved_expression, application, do_binding::DoBindings, ensure_recovery_hole_issue,
+    let_inference::infer_closed_type, monad_do::first_action_is_in, named_type,
+    PureExpressionContext, SurfaceExpressionAnalysis,
 };
 use super::type_ref::{
     application_argument_type_from_expr, effect_from_value_type, effect_success_type_from_expr,
@@ -846,7 +845,7 @@ fn type_do_block(
     } else {
         type_effect_expression_analysis
     };
-    let inferred_bindings = infer_do_bindings(items, result, base_context);
+    let bindings = DoBindings::new(items, result, base_context);
 
     for (index, item) in items.iter().enumerate() {
         let context = base_context
@@ -870,14 +869,25 @@ fn type_do_block(
                 value,
                 span,
             } => {
-                let context = context.with_expected(
-                    inferred_bindings
-                        .as_ref()
-                        .and_then(|bindings| bindings[index].clone()),
+                let type_value = |expected| {
+                    let mut issues = EffectBodyIssues::of_block(issues.own_block);
+                    let context = context.with_expected(expected);
+                    let analysis =
+                        type_effect_expression_analysis(value, &context, resolution, &mut issues);
+                    (analysis, issues)
+                };
+                let bound = bindings.bound_value(
+                    index,
+                    type_value(None),
+                    |_, issues| issues.count() > 0,
+                    |expected| type_value(Some(expected)),
                 );
-                let analysis = type_effect_expression_analysis(value, &context, resolution, issues);
-                let success = effect_success_semantic(&analysis);
-                let input = success.cloned().unwrap_or_else(|| {
+                issues.extend(bound.issues);
+                let analysis = bound.analysis;
+                let success = bound
+                    .payload
+                    .or_else(|| effect_success_semantic(&analysis).cloned());
+                let input = success.unwrap_or_else(|| {
                     resolution.semantic_value_from_typed_type(&effect_success_type_from_expr(
                         &analysis.value,
                     ))

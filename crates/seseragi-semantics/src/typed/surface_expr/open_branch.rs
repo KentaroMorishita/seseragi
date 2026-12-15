@@ -111,6 +111,15 @@ pub(super) fn is_open(
         })
 }
 
+/// Whether a part of a type may still be open, or is unknown.
+pub(super) fn may_have_open_position(
+    value: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    typed_type_contains_hole(&value.type_ref)
+        || has_position(value, &|value| may_be_open(value, context))
+}
+
 /// Whether the check of an expression left its type or a part of it unknown.
 fn is_untyped(analysis: &SurfaceExpressionAnalysis) -> bool {
     analysis.pure_call_issue.is_some()
@@ -135,7 +144,7 @@ fn known_parts(
 /// `value` with its open positions taken from `siblings`. `None` when they
 /// change nothing. `join` also takes the positions that are `Never` from the
 /// siblings, as the type of the whole `match` does.
-fn filled_from(
+pub(super) fn filled_from(
     value: &SemanticValueType,
     siblings: &[SemanticValueType],
     join: bool,
@@ -298,7 +307,10 @@ fn arguments_mut(key: &mut SemanticTypeKey) -> Option<&mut Vec<SemanticValueType
 
 /// Whether nothing has fixed this type yet: it is still a parameter of the
 /// type that a constructor such as `Nothing` belongs to, or of a signature.
-fn is_open_position(value: &SemanticValueType, context: &PureExpressionContext<'_>) -> bool {
+pub(super) fn is_open_position(
+    value: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
     match &value.key {
         SemanticTypeKey::SchemeParameter(_) => true,
         SemanticTypeKey::TypeParameter(parameter) => {

@@ -332,6 +332,9 @@ let narrowFirst = same (succeed 2) (log ())
 let wideFirst = same (log ()) (succeed 2)
 ```
 
+do blockの `name <- value` では、`name` を使う後続の文からも `value` の型の制約を集めます
+（4.13）。
+
 曖昧な呼び出しのエラーは、型引数が決まらなかった呼び出し式を指します。明示型引数か、
 戻り型を決める型注釈を加えると解消できます。その呼び出しの結果を使う後続の式は、
 別のエラーとして報告しません。
