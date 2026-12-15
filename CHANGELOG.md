@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.239] - 2026-12-15
+
+### Fixed
+
+- A struct built with a type argument that nothing fixes, such as `Cell { v: Nothing, n: 1 }` for `struct Cell<A> { v: Maybe<A>, n: Int }`, now writes `unknown` for that argument in the generated TypeScript (#1811). The struct expression used to keep the declared name `A`, so `tsc --strict` failed with `TS2304`. This covers a struct bound by `let`, used directly, matched with `match`, put in an array, and one whose open part is deeper in a field (`v: Just Nothing`). Inside a function that declares the type parameter, such as `fn f<A> x: A -> Cell<A> = Cell { v: Just x, n: 1 }`, the struct keeps the type `Cell<A>`.
+
 ## [0.62.237] - 2026-12-15
 
 ### Fixed
