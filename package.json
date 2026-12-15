@@ -1,6 +1,6 @@
 {
   "name": "seseragi",
-  "version": "0.62.246",
+  "version": "0.62.250",
   "private": true,
   "workspaces": [
     "runtime/ts"
