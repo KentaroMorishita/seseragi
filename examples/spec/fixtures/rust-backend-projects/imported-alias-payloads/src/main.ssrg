@@ -11,9 +11,10 @@ import {
   Tree,
   Leaf,
   Node,
+  Total,
+  Marked,
   made
 } from "./model"
-import { Total, Marked } from "./facade"
 import * as model from "./model"
 
 fn count entry: Entry -> Int = match entry {

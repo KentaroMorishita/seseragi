@@ -1,2 +1,0 @@
-pub alias Count = Int
-pub alias Tagged<A> = (A, Int)

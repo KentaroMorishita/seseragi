@@ -1,5 +1,5 @@
-import { Count, Tagged } from "./units"
-
+pub alias Count = Int
+pub alias Tagged<A> = (A, Int)
 alias Label = String
 alias Callback<A> = A -> Count
 
