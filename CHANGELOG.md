@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.62.255] - 2026-12-16
+
+### Fixed
+
+- `seseragi format` now indents the lines that follow a `//` comment in the middle of an expression or a signature (#1832). This also applies to formatting in the editor and the Playground. Sources with no comment inside an expression or a signature are laid out as before.
+  - The next line sits one level past the line where the declaration, member, statement, `match` arm, field or element starts. It used to sit at the same level, so `+ extra` after `let result = width // in pixels` looked like a statement of its own.
+  - When a comment stands between `then` and `else`, `else` starts its own line and each branch sits one level past it. `else` used to move to the end of the branch before it.
+
 ## [0.62.253] - 2026-12-16
 
 ### Fixed
