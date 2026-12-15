@@ -10,6 +10,11 @@
   - The expected type of the block decides what a value such as `succeed Nothing` leaves open. `effect fn next -> Maybe<Int> fails String = do { r <- succeed Nothing; succeed r }` used to stop with `SES-E0001`.
   - A call whose type arguments only the expected type of the block would fix, such as `q <- queue.unbounded ()` followed by `succeed q`, is still a type error in both forms (spec 2.12).
   - The specification now describes these rules in 4.13.
+## [0.62.235] - 2026-12-15
+
+### Fixed
+
+- `match` expressions over `let` bindings with unfixed type parameters (such as `let b = Just Nothing` or `let none = Nothing`) now erase unbound type parameter names to `unknown` in generated TypeScript scrutinee, result, and pattern-binding types so `tsc --strict` passes without `TS2304`, while preserving declared type parameters inside generic functions (#1804).
 
 ## [0.62.234] - 2026-12-15
 

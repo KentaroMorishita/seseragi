@@ -35,6 +35,73 @@ pub fn matchingValues values: Array<(Int, Int)> -> Array<Int> =
 }
 
 #[test]
+fn match_erases_unbound_let_type_params_but_keeps_declared_function_params() {
+    let source = r#"pub fn block_match u: Unit -> String = {
+  let b = Just Nothing
+  match b {
+    Just Nothing -> "nothing"
+    Just _ -> "just"
+    Nothing -> "none"
+  }
+}
+
+pub fn none_match u: Unit -> String = {
+  let none = Nothing
+  match none {
+    Nothing -> "none"
+    Just _ -> "just"
+  }
+}
+
+pub fn generic_match<A> value: Maybe<A> -> Bool = match value {
+  Just _ -> True
+  Nothing -> False
+}
+
+pub effect fn main = do {
+  let b = Just Nothing
+  match b {
+    Just Nothing -> println "nothing"
+    _ -> println "other"
+  }
+}
+"#;
+    let typed = type_module("artifact/match-unbound-let/main.ssrg", source);
+    let core = lower_typed_module(typed).expect("valid test lowering input");
+    let typescript = lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+    let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+
+    assert!(
+        bundle.typescript.contains(
+            "$ssrg_match: { readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: { readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: unknown } }"
+        ),
+        "expected erased scrutinee type for `Just Nothing`:\n{}",
+        bundle.typescript
+    );
+    assert!(
+        bundle.typescript.contains(
+            "$ssrg_match: { readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: unknown }"
+        ),
+        "expected erased scrutinee type for `Nothing`:\n{}",
+        bundle.typescript
+    );
+    assert!(
+        bundle.typescript.contains(
+            "$ssrg_match: { readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: A }"
+        ),
+        "declared generic type parameter `A` should stay `A`:\n{}",
+        bundle.typescript
+    );
+    for segment in bundle.typescript.split("$ssrg_match:").skip(1) {
+        let param_type = segment.split("):").next().unwrap_or(segment);
+        assert!(
+            !param_type.contains("Let"),
+            "unbound let type parameter leaked into $ssrg_match type:\n{param_type}"
+        );
+    }
+}
+
+#[test]
 fn dispatches_user_iterable_comprehension_through_its_dictionary() {
     let source = r#"pub type Bucket =
   | Bucket Int
