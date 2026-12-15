@@ -53,10 +53,14 @@ pub(super) fn collect_nominal_argument_kind_diagnostics(
 /// Only a position that takes a type constructor (an `F<_>` argument, a
 /// constraint argument) may leave arguments out. Aliases keep
 /// their own `alias.arity-mismatch` check.
+///
+/// An alias is not an error here, but `open_aliases` gets each one that is
+/// written with a `_` where a value type belongs, such as `Constant<_>`.
 pub(super) fn collect_type_arity_diagnostics(
     resolved: &ResolvedModule,
     declarations: &[SurfaceDecl],
     diagnostics: &mut Vec<Diagnostic>,
+    open_aliases: &mut BTreeSet<(usize, usize)>,
 ) {
     let mut binders = BinderKinds {
         resolved,
@@ -93,15 +97,15 @@ pub(super) fn collect_type_arity_diagnostics(
             .any(|argument| matches!(argument, TypeRef::Hole { .. }));
         let alias = type_target(resolved, *span)
             .and_then(|target| super::alias_parameters(resolved, target));
-        let declared = match alias {
-            // `alias.arity-mismatch` reports a wrong number of arguments. Here
-            // only a `_` that leaves the alias partly applied is left.
-            Some(parameters) if holed && arguments.len() == parameters.len() => parameters.len(),
-            Some(_) => return,
-            None => match declared_arity(resolved, &binders.arities, name, *span) {
-                Some(declared) => declared,
-                None => return,
-            },
+        if alias.is_some() {
+            // `alias.arity-mismatch` reports a wrong number of arguments.
+            if holed && !constructor.contains(&key) {
+                open_aliases.insert(key);
+            }
+            return;
+        }
+        let Some(declared) = declared_arity(resolved, &binders.arities, name, *span) else {
+            return;
         };
         let over_applied = arguments.len() > declared;
         let partial = arguments.len() < declared || holed;

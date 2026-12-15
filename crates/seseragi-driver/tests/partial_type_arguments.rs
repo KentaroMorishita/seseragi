@@ -69,10 +69,20 @@ fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
         "struct S { x: Maybe<Either<Int>>, y: Int }\npub fn make u: Unit -> S = S { x: Nothing, y: 1 }\n",
         "fn f value: Array<Maybe<Int, Int>> -> Int = 1\npub fn use u: Unit -> Int = f []\n",
         "fn f value: Maybe<_> -> Int = 1\npub fn use u: Unit -> Int = f (Just 1)\n",
-        "alias Text<A> = Either<String, A>\nfn f value: Text<_> -> Int = 1\npub fn use u: Unit -> Int = f (Right 1)\n",
     ] {
         let found = diagnostics(source);
         assert_eq!(found.len(), 1, "{source}: {found:?}");
         assert!(found[0].0.starts_with("SES-T06"), "{found:?}");
+    }
+}
+
+#[test]
+fn an_alias_with_a_hole_in_a_value_type_keeps_its_meaning() {
+    for source in [
+        "alias Text<A> = Either<String, A>\nfn f value: Text<_> -> Int = 1\npub fn use u: Unit -> Int = f (Right 1)\n",
+        "alias Constant<A> = Int\nfn f value: Constant<_> -> String = \"ok\"\n",
+        "alias Constant<A> = Int\nalias Number = Constant<_>\nfn f value: Number -> String = \"ok\"\n",
+    ] {
+        assert_eq!(diagnostics(source), [], "{source}");
     }
 }

@@ -27,7 +27,11 @@ pub(super) struct AliasCatalog {
 }
 
 impl AliasCatalog {
-    pub(super) fn new(resolved: &ResolvedModule) -> Self {
+    pub(super) fn new(
+        resolved: &ResolvedModule,
+        arity_mismatches: &crate::diagnostics::TypeArityMismatches,
+    ) -> Self {
+        let written = arity_mismatches.without_reported();
         let mut definitions = BTreeMap::new();
         for declaration in &resolved.declarations {
             let SurfaceDecl::Alias {
@@ -75,11 +79,7 @@ impl AliasCatalog {
                         .iter()
                         .map(|parameter| parameter.arity)
                         .collect(),
-                    target: AliasTarget::Local(
-                        crate::diagnostics::TypeArityMismatches::default()
-                            .holed(target)
-                            .into_owned(),
-                    ),
+                    target: AliasTarget::Local(written.holed(target).into_owned()),
                 },
             );
         }

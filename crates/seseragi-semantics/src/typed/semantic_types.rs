@@ -12,7 +12,8 @@ mod substitution;
 pub(super) fn closed_alias_is_intrinsic_unit(resolved: &ResolvedModule, owner: SymbolId) -> bool {
     // Normalize the selected alias owner with its checked target bindings.
     // An unresolved, parameterized or nominal target cannot prove Unit.
-    match aliases::AliasCatalog::new(resolved).expand_closed_owner(resolved, owner) {
+    let reported = crate::diagnostics::TypeArityMismatches::default();
+    match aliases::AliasCatalog::new(resolved, &reported).expand_closed_owner(resolved, owner) {
         Some(TypedType::Named { name, arguments }) => name == "Unit" && arguments.is_empty(),
         Some(TypedType::ExternalNamed {
             canonical,
@@ -1396,7 +1397,7 @@ impl SemanticTypeCatalog {
             .collect::<BTreeSet<_>>();
 
         let mut catalog = Self {
-            aliases: aliases::AliasCatalog::new(resolved),
+            aliases: aliases::AliasCatalog::new(resolved, &arity_mismatches),
             arity_mismatches: std::sync::Arc::new(arity_mismatches),
             primitive_named_parameters: primitive_named_parameters(resolved),
             ..Self::default()
@@ -1556,7 +1557,7 @@ impl SemanticTypeCatalog {
     ) -> SemanticTypeKey {
         self.key_from_read_type_ref(
             resolved,
-            &crate::diagnostics::TypeArityMismatches::default().holed(type_ref),
+            &self.arity_mismatches.without_reported().holed(type_ref),
         )
     }
 
