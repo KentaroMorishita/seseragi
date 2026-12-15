@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.62.252] - 2026-12-16
+
+### Fixed
+
+- An instance head written with `_` or with a type alias now means the same constructor everywhere (#1835). `Functor<Either<E, _>>` and `Functor<Either<E>>` already named the same instance, but these programs did not compile:
+  - Using such an instance from another module, as with `instance<S> Functor<Ei<S, _>>` for an imported `Ei`, stopped with `no Functor instance matches the inferred call arguments`.
+  - An `Applicative` instance for `alias Res<A> = Ei<String, A>`, or for a head with a nested `_` such as `Lift<Either<E, _>, _>`, stopped with `required supertrait instance ... is not available` although the `Functor` instance was there.
+  - A method that wrote `Lift<Either<E, _>, A>` in an instance for `Lift<Either<E>>` was reported as not matching its trait.
+  - On native, `Applicative`, `Monad` and `Traversable` instances whose head ends in `_` stopped with `unproven monad supertrait` or `unproven canonical Traversable supertrait`, even when nothing used them.
+
 ## [0.62.251] - 2026-12-16
 
 ### Fixed
