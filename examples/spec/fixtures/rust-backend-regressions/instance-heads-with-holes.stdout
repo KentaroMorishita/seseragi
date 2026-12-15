@@ -9,3 +9,7 @@ Nothing
 3
 (ab, [1, 2], 15)
 xy 5
+done 1 True 1 [1]
+failed False failed
+box 2 False 2 [2]
+[False, True]

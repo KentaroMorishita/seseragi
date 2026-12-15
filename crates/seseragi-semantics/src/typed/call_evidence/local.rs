@@ -618,6 +618,23 @@ fn align_partial_constructors_in(template: &mut TypedType, actual: &mut TypedTyp
     }
 }
 
+/// `Either<E, _>` as `Either<E>`, also as an argument of another constructor.
+/// Only for a comparison with the head of an instance without type parameters:
+/// the kind of the trait parameter tells a constructor from a type whose
+/// elements are not known yet, so the two never become the same head.
+pub(super) fn without_open_arguments(ty: &TypedType) -> TypedType {
+    let mut ty = ty.clone();
+    if let Some(arguments) = nominal_arguments(&mut ty) {
+        while arguments.last() == Some(&TypedType::Hole) {
+            arguments.pop();
+        }
+        for argument in arguments {
+            *argument = without_open_arguments(argument);
+        }
+    }
+    ty
+}
+
 /// A bare name other than the one it meets may be a type parameter of the
 /// instance. That takes the whole type, with the elements not known yet.
 fn may_be_type_parameter(template: &TypedType, actual: &TypedType) -> bool {

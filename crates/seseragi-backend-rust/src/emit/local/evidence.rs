@@ -179,33 +179,35 @@ impl Backend<'_> {
             .dictionaries
             .get(index)
             .ok_or("Rust backend: dictionary parameter out of scope")?;
+        // Both are written in this scope, so neither has a type variable left
+        // to decide.
+        let (mut declared, mut constraint) = (declared.clone(), selected.constraint.clone());
+        for (declared, selected) in declared.arguments.iter_mut().zip(&mut constraint.arguments) {
+            (*declared, *selected) =
+                super::aligned_constructors(declared, selected, &BTreeMap::new());
+        }
         let declared_arguments = declared
             .arguments
             .iter()
             .map(|ty| self.local_canonical_type(ty, scope))
             .collect::<Result<Vec<_>>>()?;
-        let selected_arguments = selected
-            .constraint
+        let selected_arguments = constraint
             .arguments
             .iter()
             .map(|ty| self.local_canonical_type(ty, scope))
             .collect::<Result<Vec<_>>>()?;
         // A user parent's arguments follow its declaration, so they may differ
         // from the child constraint's; that path compares them itself.
-        let user = self.user_supertrait_constraint(declared, &selected.constraint, scope);
-        let inherited = self.standard_parameter_constraint(declared, &selected.constraint, scope);
-        if !self.valid_constraint_label(declared)
+        let user = self.user_supertrait_constraint(&declared, &constraint, scope);
+        let inherited = self.standard_parameter_constraint(&declared, &constraint, scope);
+        if !self.valid_constraint_label(&declared)
             || (!user && declared_arguments != selected_arguments)
             || (!user
                 && !inherited
-                && (!label_matches(declared, &selected.constraint.name)
-                    || selected
-                        .constraint
-                        .trait_identity
-                        .as_ref()
-                        .is_some_and(|identity| {
-                            declared.trait_identity.as_ref() != Some(identity)
-                        })))
+                && (!label_matches(&declared, &constraint.name)
+                    || constraint.trait_identity.as_ref().is_some_and(|identity| {
+                        declared.trait_identity.as_ref() != Some(identity)
+                    })))
         {
             return Err("Rust backend: dictionary parameter constraint mismatch".into());
         }
@@ -237,7 +239,8 @@ impl Backend<'_> {
                 .iter()
                 .zip(&selected.constraint.arguments)
             {
-                let (template, actual) = super::aligned_constructors(template, actual);
+                let (template, actual) =
+                    super::aligned_constructors(template, actual, &callable.variables);
                 self.match_local_type(
                     &template,
                     &actual,

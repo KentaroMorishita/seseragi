@@ -347,7 +347,9 @@ fn match_imported_instance(
         let argument_identities = constraint
             .arguments
             .iter()
-            .map(|argument| canonical_typed_type(argument, resolution))
+            .map(|argument| {
+                canonical_typed_type(&super::local::without_open_arguments(argument), resolution)
+            })
             .collect::<Option<Vec<_>>>()?;
         if crate::instance_identity::canonical_instance_head_key(
             &instance.trait_identity,

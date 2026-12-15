@@ -6,3 +6,7 @@ bad 0
 [2, 4, 6]
 ab 42
 Right 3
+done 1 True 1 [1]
+failed False failed
+box 2 False 2 [2]
+[False, True]

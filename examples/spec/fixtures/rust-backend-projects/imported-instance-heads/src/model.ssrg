@@ -89,3 +89,55 @@ instance<E> Applicative<Lift<Either<E, _>, _>> {
       (Lift g, Lift inner) -> Lift (g <*> inner)
     }
 }
+
+pub trait Describe<F<_>> {
+  fn describe<A> value: F<A> -> String where Show<A>
+}
+
+pub trait Compare<F<_>> where Describe<F> {
+  fn holds<A> value: F<A> -> expected: A -> Bool where Eq<A>
+  fn pair<A, B> value: F<A> -> f: (A -> B) -> String where Show<A>, Show<B>
+}
+
+instance<E> Describe<Outcome<E, _>> {
+  fn describe<A> value: Outcome<E, A> -> String where Show<A> = match value {
+    Failed _ -> "failed"
+    Done item -> `done ${item}`
+  }
+}
+
+instance<E> Compare<Outcome<E, _>> {
+  fn holds<A> value: Outcome<E, A> -> expected: A -> Bool where Eq<A> = match value {
+    Failed _ -> False
+    Done item -> item == expected
+  }
+
+  fn pair<A, B> value: Outcome<E, A> -> f: (A -> B) -> String where Show<A>, Show<B> =
+    match value {
+      Failed _ -> "failed"
+      Done item -> `${item} ${f item}`
+    }
+}
+
+instance Describe<Box<_>> {
+  fn describe<A> value: Box<A> -> String where Show<A> = match value {
+    Box item -> `box ${item}`
+  }
+}
+
+instance Compare<Box<_>> {
+  fn holds<A> value: Box<A> -> expected: A -> Bool where Eq<A> = match value {
+    Box item -> item == expected
+  }
+
+  fn pair<A, B> value: Box<A> -> f: (A -> B) -> String where Show<A>, Show<B> =
+    match value {
+      Box item -> `${item} ${f item}`
+    }
+}
+
+pub fn summary<F<_>> value: F<Int> -> String where Compare<F> =
+  `${describe value} ${holds value 1} ${pair value (\n -> [n])}`
+
+pub fn matching<F<_>> value: F<Int> -> expected: Int -> Bool where Compare<F> =
+  holds value expected

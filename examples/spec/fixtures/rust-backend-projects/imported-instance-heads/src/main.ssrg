@@ -1,4 +1,14 @@
-import { Box, Done, Failed, Lift, Named, Outcome, Tagged as Pair } from "./model"
+import {
+  Box,
+  Done,
+  Failed,
+  matching,
+  Lift,
+  Named,
+  Outcome,
+  summary,
+  Tagged as Pair
+} from "./model"
 
 fn positive value: Int -> Outcome<String, Int> =
   if value > 0 then Done value else Failed `bad ${value}`
@@ -42,6 +52,10 @@ fn renderLift value: Lift<Either<String, _>, Int> -> String = match value {
   Lift inner -> show inner
 }
 
+fn done value: Int -> Outcome<String, Int> = Done value
+
+fn failed error: String -> Outcome<String, Int> = Failed error
+
 pub effect fn main = do {
   println (render (total 1 2))
   println (render (total 1 (0 - 2)))
@@ -51,4 +65,9 @@ pub effect fn main = do {
   println (renderBox (doubled [1, 2, 3]))
   println (renderNamed (product ()))
   println (renderLift (lifted ()))
+  println (summary (done 1))
+  println (summary (failed "no"))
+  println (summary (Box 2))
+  let matches = matching (done 3)
+  println (show (map matches [2, 3]))
 }

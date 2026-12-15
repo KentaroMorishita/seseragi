@@ -134,6 +134,59 @@ fn tagged u: Unit -> Tagged<String, Int> =
   <$> Tagged ("x", 9)
   <*> Tagged ("y", 4)
 
+trait Describe<F<_>> {
+  fn describe<A> value: F<A> -> String where Show<A>
+}
+
+trait Compare<F<_>> where Describe<F> {
+  fn holds<A> value: F<A> -> expected: A -> Bool where Eq<A>
+  fn pair<A, B> value: F<A> -> f: (A -> B) -> String where Show<A>, Show<B>
+}
+
+instance<E> Describe<Outcome<E, _>> {
+  fn describe<A> value: Outcome<E, A> -> String where Show<A> = match value {
+    Failed _ -> "failed"
+    Done item -> `done ${item}`
+  }
+}
+
+instance<E> Compare<Outcome<E, _>> {
+  fn holds<A> value: Outcome<E, A> -> expected: A -> Bool where Eq<A> = match value {
+    Failed _ -> False
+    Done item -> item == expected
+  }
+
+  fn pair<A, B> value: Outcome<E, A> -> f: (A -> B) -> String where Show<A>, Show<B> =
+    match value {
+      Failed _ -> "failed"
+      Done item -> `${item} ${f item}`
+    }
+}
+
+instance Describe<Box<_>> {
+  fn describe<A> value: Box<A> -> String where Show<A> = match value {
+    Box item -> `box ${item}`
+  }
+}
+
+instance Compare<Box<_>> {
+  fn holds<A> value: Box<A> -> expected: A -> Bool where Eq<A> = match value {
+    Box item -> item == expected
+  }
+
+  fn pair<A, B> value: Box<A> -> f: (A -> B) -> String where Show<A>, Show<B> =
+    match value {
+      Box item -> `${item} ${f item}`
+    }
+}
+
+fn done value: Int -> Outcome<String, Int> = Done value
+
+fn failed error: String -> Outcome<String, Int> = Failed error
+
+fn summary<F<_>> value: F<Int> -> String where Compare<F> =
+  `${describe value} ${holds value 1} ${pair value (\n -> [n])}`
+
 pub effect fn main = do {
   println (render (twice (check 4)))
   println (render (twice (check (-4))))
@@ -153,4 +206,9 @@ pub effect fn main = do {
       Tagged (tag, n) -> `${tag} ${n}`
     }
   )
+  println (summary (done 1))
+  println (summary (failed "no"))
+  println (summary (Box 2))
+  let matches = holds (done 3)
+  println (show (map matches [2, 3]))
 }

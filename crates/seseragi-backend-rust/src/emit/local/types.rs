@@ -52,15 +52,32 @@ pub(in crate::emit) fn instance_constructor(head: &CoreType) -> CoreType {
     constructor
 }
 
+/// The type given to a parameter that takes `arity` arguments. A parameter such
+/// as `F<_>` is given a constructor, so its trailing holes are arguments it
+/// still takes. Any other parameter is given a whole type, where a hole is a
+/// type that nothing decided.
+pub(in crate::emit) fn parameter_type(arity: u32, actual: &CoreType) -> CoreType {
+    if arity > 0 {
+        instance_constructor(actual)
+    } else {
+        actual.clone()
+    }
+}
+
 /// Writes a partly applied constructor the same way in a declared constraint
 /// and in the selected one: a trailing argument that each side leaves out or
 /// writes as `_` goes. A hole against a written argument is a type that nothing
-/// decided, as in `Array<_>`, and stays.
+/// decided, as in `Array<_>`, and stays. So does one given to a type variable
+/// that stands for a whole type.
 pub(in crate::emit) fn aligned_constructors(
     declared: &CoreType,
     selected: &CoreType,
+    variables: &BTreeMap<String, u32>,
 ) -> (CoreType, CoreType) {
     let (mut declared, mut selected) = (declared.clone(), selected.clone());
+    if matches!(&declared, CoreType::Named { name, .. } if variables.get(name) == Some(&0)) {
+        return (declared, selected);
+    }
     if let (
         CoreType::Named {
             arguments: left, ..
@@ -81,15 +98,8 @@ pub(in crate::emit) fn aligned_constructors(
                 .get(index)
                 .is_none_or(|argument| matches!(argument, CoreType::Hole))
         };
-        // A bare name may be a type variable that takes the whole type, so
-        // only a side that writes arguments shows how many are open.
         let mut written = left.len().max(right.len());
-        while !left.is_empty()
-            && !right.is_empty()
-            && written > 0
-            && open(left, written - 1)
-            && open(right, written - 1)
-        {
+        while written > 0 && open(left, written - 1) && open(right, written - 1) {
             written -= 1;
         }
         left.truncate(written);

@@ -9,6 +9,7 @@
   - An `Applicative` instance for `alias Res<A> = Ei<String, A>`, or for a head with a nested `_` such as `Lift<Either<E, _>, _>`, stopped with `required supertrait instance ... is not available` although the `Functor` instance was there.
   - A method that wrote `Lift<Either<E, _>, A>` in an instance for `Lift<Either<E>>` was reported as not matching its trait.
   - On native, `Applicative`, `Monad` and `Traversable` instances whose head ends in `_` stopped with `unproven monad supertrait` or `unproven canonical Traversable supertrait`, even when nothing used them.
+  - On native, an instance whose head ends in `_` also stopped when its trait has a method with its own `where`, such as `fn describe<A> value: F<A> -> String where Show<A>`.
 
 ## [0.62.253] - 2026-12-16
 
