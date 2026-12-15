@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.257] - 2026-12-16
+
+### Fixed
+
+- An instance method whose `where` lists its constraints in another order than its trait now gets each dictionary it asks for, on TS and native (#1838). With `fn describe<A> ... where Show<A>, Eq<A>` in the trait and `where Eq<A>, Show<A>` in the instance, the check passed, but the TS program stopped with the Defect `__ssrg$evidence$0.eq is not a function`, and the native build stopped with `local callable dictionary trait mismatch`. The method now receives its dictionaries in the trait's order, also when the trait comes from another module. The specification now states that the order may differ.
+
 ## [0.62.253] - 2026-12-16
 
 ### Fixed
