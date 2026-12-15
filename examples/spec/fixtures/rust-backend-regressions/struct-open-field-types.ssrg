@@ -14,7 +14,8 @@ pub effect fn main = do {
   let batch = Batch { head: 'x', rest: [], pick: \c -> Nothing }
   let nested = Nested { value: 4, deep: Just Nothing, pair: (Nothing, []) }
   let two = Two { key: 5, entry: Right True }
-  println (show (pair.first, pair.second, flipped.first, flipped.second, updated.second))
+  println (show (pair.first, pair.second, flipped.first, flipped.second))
+  println (show updated.second)
   println (show (result.value, result.outcome, result.other))
   println (show (batch.head, batch.rest, batch.pick 'y'))
   println (show (nested.value, nested.deep, nested.pair, two.key, two.entry))

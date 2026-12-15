@@ -1,4 +1,5 @@
-(1, Nothing, first, Nothing, Nothing)
+(1, Nothing, first, Nothing)
+Nothing
 (2, Right 3, Right r)
 (x, [], Nothing)
 (4, Just Nothing, (Nothing, []), 5, Right True)
