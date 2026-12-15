@@ -127,4 +127,36 @@ mod child_process_host_tests {
             .tagged("std/child-process::ChildInputAfterClose"));
         assert!(child.child_process().0.borrow().writer.is_none());
     }
+    #[test]
+    fn closing_stdin_after_the_child_stopped_succeeds() {
+        let resource = NativeChildResource::start(&command("cat >/dev/null"), false)
+            .unwrap_or_else(|_| panic!("spawn failed"));
+        let child = V::ChildProcess(Shared::new(resource));
+        let mut close = NativeChildTask::start(NativeChildOperation::Close, vec![child.clone()])
+            .unwrap_or_else(|_| panic!("task failed"));
+        assert!(poll(&mut close).is_ok());
+        let input = |event: V| {
+            NativeChildTask::start(NativeChildOperation::Input, vec![child.clone(), event])
+                .unwrap_or_else(|_| panic!("task failed"))
+        };
+        let late = || {
+            V::adt(
+                "std/child-process::WriteChildStdin",
+                V::Bytes(Shared::new(b"late".to_vec())),
+            )
+        };
+        let failure = |task: &mut NativeChildTask| {
+            let Err(NativeExit::Failure(error)) = poll(task) else {
+                panic!("expected an input failure")
+            };
+            error.value
+        };
+        // Data written after the child stopped is not delivered.
+        let error = failure(&mut input(late()));
+        assert!(error.tagged("std/child-process::ChildInputFailed"));
+        // The input stream may still end after the child stopped.
+        assert!(poll(&mut input(V::adt("std/child-process::CloseChildStdin", V::Unit))).is_ok());
+        let error = failure(&mut input(late()));
+        assert!(error.tagged("std/child-process::ChildInputAfterClose"));
+    }
 }

@@ -197,7 +197,12 @@ impl NativeChildState {
             ));
         }
         let (send, receive) = std::sync::mpsc::channel();
-        if self.stdin_closed {
+        // Closing succeeds when stdin is already closed, and also when the
+        // child has stopped and released its stdin, as on the TypeScript
+        // target. A streaming child stops as soon as it exits, so the input
+        // stream can still end after that.
+        let released = close && bytes.is_empty() && self.input.is_none();
+        if self.stdin_closed || released {
             let _ = send.send(Ok(()));
         } else {
             self.input
