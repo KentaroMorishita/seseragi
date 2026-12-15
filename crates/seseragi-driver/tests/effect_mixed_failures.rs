@@ -122,3 +122,41 @@ fn a_callback_takes_its_parameter_from_a_failure() {
         );
     }
 }
+
+/// The success type that a `fail` takes from the other arguments does not hide
+/// a failure, or a success type, that differs.
+#[test]
+fn a_failure_typed_by_its_siblings_keeps_their_errors() {
+    for (action, primary) in [
+        (
+            "same ((\\x -> x) <$> text ()) (effects.fail (Bad { n: 1 }))",
+            "(effects.fail (Bad { n: 1 }))",
+        ),
+        (
+            "same ((\\x -> x) <$> loud ()) (effects.fail \"f\")",
+            "(effects.fail \"f\")",
+        ),
+        (
+            "flatMap (\\n: Int -> bad ()) (effects.fail \"f\")",
+            "(effects.fail \"f\")",
+        ),
+        (
+            "same ((\\x -> x) <$> plain ()) (map (\\_ -> \"s\") (effects.fail \"f\"))",
+            "\"s\"",
+        ),
+        (
+            "effects.recover (\\error -> match error { \"f\" -> succeed 1\n _ -> succeed \"s\" }) (effects.fail \"f\")",
+            "succeed \"s\"",
+        ),
+        (
+            "effects.recover (\\error -> match error { \"f\" -> effects.fail 1\n \"g\" -> succeed 2\n _ -> effects.fail \"s\" }) (effects.fail \"f\")",
+            "effects.fail \"s\"",
+        ),
+    ] {
+        assert_eq!(
+            diagnostics(action),
+            [format!("SES-T0101 {primary}")],
+            "{action}"
+        );
+    }
+}
