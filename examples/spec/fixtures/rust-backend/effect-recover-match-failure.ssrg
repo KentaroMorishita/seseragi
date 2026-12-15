@@ -1,0 +1,46 @@
+// effects.recover の callback で失敗の値を match し、取り出した中身を
+// effects.fail に渡せることを確かめます。
+import * as effects from "std/effect"
+
+type LoadError =
+  | NotFound
+  | Broken String
+
+effect fn load -> Int fails LoadError = effects.fail (Broken "x")
+
+effect fn missing -> Int fails LoadError = effects.fail NotFound
+
+effect fn lookup -> Int fails Maybe<String> = effects.fail (Just "y")
+
+pub effect fn main = do {
+  r1 <- effects.attempt (
+    effects.recover (\error -> match error {
+      NotFound -> succeed 0
+      Broken reason -> effects.fail reason
+    }) (load ())
+  )
+  println (show r1)
+  // The arms in the other order.
+  r2 <- effects.attempt (
+    effects.recover (\error -> match error {
+      Broken reason -> effects.fail reason
+      NotFound -> succeed 0
+    }) (missing ())
+  )
+  println (show r2)
+  // Bound to a let without an annotation.
+  let recovered = effects.recover (\error -> match error {
+    NotFound -> succeed 0
+    Broken reason -> effects.fail reason
+  }) (load ())
+  r3 <- effects.attempt recovered
+  println (show r3)
+  // A Maybe failure.
+  r4 <- effects.attempt (
+    effects.recover (\error -> match error {
+      Nothing -> succeed 0
+      Just reason -> effects.fail `${reason}!`
+    }) (lookup ())
+  )
+  println (show r4)
+}

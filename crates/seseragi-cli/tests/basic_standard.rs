@@ -2166,6 +2166,16 @@ fn a_failure_takes_its_success_type_from_the_other_arguments_in_strict_ts_and_na
 }
 
 #[test]
+fn a_recover_callback_fails_with_a_value_its_match_takes_out_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/effect-recover-match-failure.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/effect-recover-match-failure.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn open_branch_types_come_from_the_other_branches_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/open-branch-types.ssrg"),

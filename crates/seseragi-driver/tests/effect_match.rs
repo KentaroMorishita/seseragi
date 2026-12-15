@@ -169,3 +169,62 @@ pub effect fn display<A> value: Maybe<A> -> Unit with Console fails ConsoleError
         "{diagnostics:?}"
     );
 }
+
+#[test]
+fn recover_callback_fails_with_a_value_its_match_takes_out() {
+    let program = |arms: &str| {
+        format!(
+            r#"
+import * as effects from "std/effect"
+type LoadError =
+  | NotFound
+  | Broken String
+effect fn load -> Int fails LoadError = effects.fail (Broken "x")
+pub effect fn main = do {{
+  r <- effects.attempt (
+    effects.recover (\error -> match error {{
+      {arms}
+    }}) (load ())
+  )
+  println (show r)
+}}
+"#
+        )
+    };
+    let source = program("NotFound -> succeed 0\n      Broken reason -> effects.fail reason");
+    compile_module(CompileInput::new(
+        "recover.ssrg",
+        "fixture/recover",
+        &source,
+    ))
+    .expect("the scrutinee's type comes from the effect that recover handles");
+    // Arms that fail with different types stay an error (spec 5.6).
+    let source = program("NotFound -> effects.fail 1\n      Broken reason -> effects.fail reason");
+    let diagnostics = compile_module(CompileInput::new("mixed.ssrg", "fixture/mixed", &source))
+        .expect_err("arms must agree on the failure type");
+    assert!(
+        diagnostics
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message_key == "match.branch-type-mismatch"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn let_function_matching_its_unannotated_parameter_stays_generic() {
+    let source = r#"
+pub effect fn main = do {
+  let zero = \x -> match x {
+    _ -> 0
+  }
+  println (show (zero "a"))
+  let same = \x -> match x {
+    y -> y
+  }
+  println (show (same 5))
+}
+"#;
+    compile_module(CompileInput::new("let.ssrg", "fixture/let", source))
+        .expect("a match that binds nothing inside a pattern keeps the let generic");
+}

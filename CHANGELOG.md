@@ -9,6 +9,14 @@
   - A value of that type can be passed on to them from another module. This used to be a type error.
   - A type with the same name in the importing module is now a type error there. It used to compile for constructors, struct fields and function values, and the program failed while running.
 
+## [0.62.237] - 2026-12-15
+
+### Fixed
+
+- The callback of `effects.recover` may now `match` on the error and fail again with a value a pattern takes out, without a type annotation on the callback parameter (#1808). `effects.recover (\error -> match error {…}) (load ())` with an arm `Broken reason -> effects.fail reason` used to stop with `SES-T0101` where nothing outside the call fixed the failure type, as inside `effects.attempt` or in a `let` without an annotation.
+  - Arms that fail with different types are still a type error.
+
+
 ## [0.62.236] - 2026-12-15
 
 ### Fixed
