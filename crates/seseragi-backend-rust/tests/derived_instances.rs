@@ -267,6 +267,34 @@ pub fn probe -> String = {
 "#, "(True, False, False, { a: text, z?: Nothing }, { a: \"text\", z?: Just 1 }, True, True, Named { a: text, z?: Nothing }, Named { a: \"text\", z?: Just 1 }, True)\n");
 }
 
+/// A type parameter named `Int` and the builtin `Int` an alias opens are two
+/// types. Each payload takes its own dictionary (#1812).
+#[test]
+fn derived_payloads_keep_a_builtin_alias_apart_from_a_same_name_type_parameter() {
+    compare(r#"
+import * as json from "std/json"
+alias Al = Int
+type C<Int> deriving Eq, Ord, Hash, Show, Debug = | C (Int, Al) | P Al
+type M<Int> deriving Eq, Show = | M (Maybe<Int>, Maybe<Al>)
+struct S<Int> deriving Eq, Show, Debug, JsonEncode, JsonDecode { x: Int, y: Al, z: (Int, Al) }
+fn read text: String -> Either<json.JsonReadError, S<String>> = json.decodeString text
+fn decode text: String -> String = match read text {
+  Right value -> show value
+  Left _ -> "rejected"
+}
+pub fn probe -> String = {
+  let one = C ("a", 1)
+  let two = C ("a", 2)
+  let four: C<String> = P 4
+  let s = S { x: "b", y: 3, z: ("c", 4) }
+  show (show one, debug four, one == two, one < two, four < one, hash one == hash (C ("a", 1)),
+    show (M (Just True, Just 5)), M (Just True, Just 5) == M (Just True, Just 6),
+    show s, debug s, s == S { x: "b", y: 3, z: ("c", 4) },
+    json.encodeString s, decode "{\"x\":\"d\",\"y\":5,\"z\":[\"e\",6]}", decode "{\"x\":\"d\",\"y\":\"5\",\"z\":[\"e\",6]}")
+}
+"#, "(C (a, 1), P 4, False, True, False, True, M (Just True, Just 5), False, S { x: b, y: 3, z: (c, 4) }, S { x: \"b\", y: 3, z: (\"c\", 4) }, True, {\"x\":\"b\",\"y\":3,\"z\":[\"c\",4]}, S { x: d, y: 5, z: (e, 6) }, rejected)\n");
+}
+
 #[test]
 fn derived_factories_reject_forged_heads_members_and_children() {
     let compiled = compile_module(CompileInput::new(
