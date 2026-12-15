@@ -81,8 +81,11 @@
                 "arguments": []
               },
               "result": {
-                "kind": "named",
+                "kind": "external-named",
                 "name": "String",
+                "canonical": "std/prelude::String",
+                "providerModule": "std/prelude",
+                "providerExport": "String",
                 "arguments": []
               }
             }
@@ -129,8 +132,11 @@
                 "arguments": []
               },
               "result": {
-                "kind": "named",
+                "kind": "external-named",
                 "name": "String",
+                "canonical": "std/prelude::String",
+                "providerModule": "std/prelude",
+                "providerExport": "String",
                 "arguments": []
               }
             }

@@ -328,6 +328,32 @@ pub(crate) fn typed_interface_from_modules(
         mark(&foreign.members, &mut exports);
     }
 
+    // The shallow export has each method signature as it is written. A type
+    // there that is not `pub`, or an alias of one, would name a type of the
+    // importing module, so the checked signature replaces it.
+    for export in &mut exports {
+        if export.namespace != "trait" || export.declaration_kind.as_deref() != Some("trait") {
+            continue;
+        }
+        for method in &mut export.methods {
+            let Some(declaration) = typed.trait_methods.iter().find(|declaration| {
+                declaration.trait_identity == export.symbol && declaration.method == method.name
+            }) else {
+                continue;
+            };
+            let types = types
+                .with_parameters(&declaration.trait_parameters)
+                .with_parameters(&declaration.signature.type_parameters);
+            method.scheme.type_ref = declaration.signature.parameters.iter().rev().fold(
+                types.convert(&declaration.signature.result),
+                |result, parameter| InterfaceType::Function {
+                    parameter: Box::new(types.convert(parameter)),
+                    result: Box::new(result),
+                },
+            );
+        }
+    }
+
     // A final typed interface replaces shallow instance heads with canonical
     // evidence. Retaining both would expose one source declaration twice.
     let mut instances = Vec::new();

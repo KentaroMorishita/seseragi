@@ -6,6 +6,14 @@
 
 - A type alias in the signature of a `pub fn` in an `impl` block now means its target in every module that calls the method, on TS and native (#1818). With `pub alias Count = Int` and `impl U { pub fn twice self: U -> Count = ... }`, `let t: Int = u.twice` in another module used to stop with `SES-T0101`, and `show (u.twice)` with `no Show<Count> instance`. This also holds when the type is passed on with `pub import`. A `newtype` or `struct` in the signature stays its own type.
 
+## [0.62.244] - 2026-12-15
+
+### Fixed
+
+- A type that is not `pub` keeps its identity in the method signatures of a `pub trait` (#1813). An `instance` in another module that writes its own type with the same name, or an alias of it, is now the type error `SES-T0101`. It used to compile, and the program failed while running or printed a wrong value. This covers the type as a parameter, as the result, inside another type (`Maybe<Hidden>`), and through an alias that is not `pub`.
+  - Instances in the trait's own module still work from another module, also when that module has a type with the same name.
+  - An `instance` in another module may write the target of an alias that a method signature names, such as `Int` for `pub alias Count = Int`, without importing the alias. This used to be `SES-T0101`.
+
 ## [0.62.242] - 2026-12-15
 
 ### Fixed

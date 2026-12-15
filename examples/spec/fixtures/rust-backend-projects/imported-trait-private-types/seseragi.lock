@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/imported-trait-private-types@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/imported-trait-private-types@0.0.0#workspace:."
+name = "fixture/imported-trait-private-types"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:7edb80731f0a5c1e113ea68b9e6b4e75e34771ce81bb783f8df5cfe2a6079c1f"
+content_digest = "sha256:e27ab875397d5f6f6aa09b9782ba20d7e69b2482b39ca2df11c8e3e1ee415ac1"
+dependencies = []
