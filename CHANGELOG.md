@@ -6,6 +6,11 @@
 
 - On the native target, `children.runStreaming` no longer sometimes ends with `ChildInputFailed` after `SignalChild` or `KillChild` (#1817). The child stops as soon as its exit is seen, and the input stream could still end after that. Closing stdin then failed instead of doing nothing. Closing stdin now succeeds once the child has stopped, as on the TypeScript target. Writing data after the child stopped still fails.
 
+## [0.62.239] - 2026-12-15
+
+### Fixed
+
+- A struct built with a type argument that nothing fixes, such as `Cell { v: Nothing, n: 1 }` for `struct Cell<A> { v: Maybe<A>, n: Int }`, now writes `unknown` for that argument in the generated TypeScript (#1811). The struct expression used to keep the declared name `A`, so `tsc --strict` failed with `TS2304`. This covers a struct bound by `let`, used directly, matched with `match`, put in an array, and one whose open part is deeper in a field (`v: Just Nothing`). Inside a function that declares the type parameter, such as `fn f<A> x: A -> Cell<A> = Cell { v: Just x, n: 1 }`, the struct keeps the type `Cell<A>`.
 
 ## [0.62.237] - 2026-12-15
 
