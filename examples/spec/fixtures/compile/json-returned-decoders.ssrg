@@ -34,9 +34,9 @@ pub effect fn main -> Unit with Console fails ConsoleError = do {
   let partial: json.Decoder<Int> -> json.Decoder<Int> = json.field<Int> "count"
   println $ scalar (partial decodeJson<Int> (input "{\"count\":9}"))
   let factory: String -> json.Decoder<Int> -> json.Decoder<Int> = json.field<Int>
-    println $ scalar (factory "count" decodeJson<Int> (input "{\"count\":10}"))
+  println $ scalar (factory "count" decodeJson<Int> (input "{\"count\":10}"))
   let choiceFactory: Array<json.Decoder<Int>> -> json.Decoder<Int> = json.oneOf<Int>
-    println $ scalar (choiceFactory [decodeJson<Int>] (input "11"))
+  println $ scalar (choiceFactory [decodeJson<Int>] (input "11"))
   println $
     scalar ((json.field<Int> "count" decodeJson<Int>) (input "{\"count\":\"bad\"}"))
 }

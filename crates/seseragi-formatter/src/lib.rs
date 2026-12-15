@@ -1075,6 +1075,94 @@ let result=(account','\u{03BB}','\'','\\')
     }
 
     #[test]
+    fn lays_out_a_line_with_a_trailing_comment_like_the_line_without_it() {
+        let source = concat!(
+            "effect fn say text: String -> Unit with Console = ",
+            "println text |> effects.recover ignore    // a comment past the line width\n",
+            "\n",
+            "fn decode text: String -> Either<json.DecodeError, Int> =\n",
+            "  json.decodeString text  // decode\n",
+            "\n",
+            "instance Show<Box> {\n",
+            "  fn show value: Box -> String =\n",
+            "    match value { Box item -> item } // body\n",
+            "} // end\n",
+            "\n",
+            "pub effect fn main -> Unit with Console fails String =\n",
+            "  effects.scoped $\n",
+            "    do { // scope\n",
+            "      effects.succeed ()\n",
+            "    }\n",
+        );
+        let expected = concat!(
+            "effect fn say text: String -> Unit with Console = ",
+            "println text |> effects.recover ignore // a comment past the line width\n",
+            "\n",
+            "fn decode text: String -> Either<json.DecodeError, Int> = ",
+            "json.decodeString text // decode\n",
+            "\n",
+            "instance Show<Box> {\n",
+            "  fn show value: Box -> String = match value { Box item -> item } // body\n",
+            "} // end\n",
+            "\n",
+            "pub effect fn main -> Unit with Console fails String = effects.scoped $ do { // scope\n",
+            "  effects.succeed ()\n",
+            "}\n",
+        );
+        assert_safe_and_converged_fixture(source, expected);
+    }
+
+    #[test]
+    fn keeps_items_on_their_lines_in_a_group_with_a_comment() {
+        let source = concat!(
+            "struct User {\n",
+            "  id: Int,\n",
+            "  name: String // shown to others\n",
+            "}\n",
+            "\n",
+            "let sizes = [\n",
+            "  1, // small\n",
+            "  2,\n",
+            "  3\n",
+            "]\n",
+            "\n",
+            "let squares = [ // up to three\n",
+            "  x * x\n",
+            "  | x <- sizes\n",
+            "]\n",
+        );
+        let expected = source.replace("  x * x\n  | x", "  x * x | x");
+        assert_safe_and_converged_fixture(source, &expected);
+    }
+
+    #[test]
+    fn indents_a_line_that_continues_a_do_item_after_a_comment() {
+        let source = concat!(
+            "pub effect fn main -> Unit = do {\n",
+            "  first <- server.listen { hostname: \"127.0.0.1\", port: 1, path: \"/socket\", ",
+            "handler: handle done } // first\n",
+            "    |> effects.mapError errorMessage\n",
+            "  let select: String -> Either<String, Int> = choose<Int>\n",
+            "  println (select \"a\")\n",
+            "}\n",
+        );
+        let expected = concat!(
+            "pub effect fn main -> Unit = do {\n",
+            "  first <- server.listen {\n",
+            "    hostname: \"127.0.0.1\",\n",
+            "    port: 1,\n",
+            "    path: \"/socket\",\n",
+            "    handler: handle done\n",
+            "  } // first\n",
+            "    |> effects.mapError errorMessage\n",
+            "  let select: String -> Either<String, Int> = choose<Int>\n",
+            "  println (select \"a\")\n",
+            "}\n",
+        );
+        assert_safe_and_converged_fixture(source, expected);
+    }
+
+    #[test]
     fn canonicalizes_alias_layout_without_changing_its_type_structure() {
         let source = concat!(
             "pub alias Pair<A> = { left: A, right: A }  \r\n",
