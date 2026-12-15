@@ -5,7 +5,10 @@ name: Conformance artifacts
 # standard library surfaces: prelude, registry, parity and reference) with
 # the current compiler on every pull request, so an output change without its
 # regenerated artifact fails here instead of in the release source gate. The
-# kinds that need tsc, Node or provider tools stay in the full gate.
+# generated modules and the multi-module projects (project-schema-1) are also
+# type-checked with tsc, so they run in their own job with the Playground
+# dependencies. The kinds that need provider tools or run programs stay in the
+# full gate.
 on:
   pull_request:
     paths:
@@ -16,6 +19,7 @@ on:
       - "crates/**"
       - "runtime/ts/**"
       - "examples/spec/**"
+      - "apps/playground/bun.lock"
   push:
     branches: [main]
     paths:
@@ -26,6 +30,7 @@ on:
       - "crates/**"
       - "runtime/ts/**"
       - "examples/spec/**"
+      - "apps/playground/bun.lock"
   workflow_dispatch:
 
 # Manual canonical runs have unique groups; only superseded PR runs cancel.
@@ -51,9 +56,38 @@ jobs:
       # Restore on every event; save only from main so PRs cannot evict it.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: conformance-artifacts
+          shared-key: conformance-artifacts
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
       - name: Compare the committed compiler artifacts with the current compiler
         run: >-
           cargo run --locked -p seseragi-conformance -- .
           --only=tokenStream,losslessCst,surfaceAst,diagnostics,semanticDiagnostics,analysis,moduleInterface,resolvedAst,typedHir,typedInterface,coreIr,typescriptIr,standardLibrary
+
+  generated-artifacts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.97.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+      # compiler-artifacts saves this cache; this job only restores it.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: conformance-artifacts
+          save-if: false
+      - name: Install tsc and the Node types
+        run: bun install --cwd apps/playground --frozen-lockfile
+      - name: Compare and type-check the generated modules and projects
+        run: >-
+          cargo run --locked -p seseragi-conformance -- .
+          --only=generatedModule,projectCompile
