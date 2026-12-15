@@ -38,7 +38,7 @@ pub(super) fn format_valid_module(
     );
     let mut statement_blocks = HashSet::new();
     collect_statement_blocks(&cst.root, &tokens.tokens, &mut statement_blocks);
-    let split = |line| {
+    let split = |line, line_width| {
         split_long_line(
             line,
             &tokens.tokens,
@@ -48,7 +48,10 @@ pub(super) fn format_valid_module(
             line_width,
         )
     };
-    let mut lines: VecDeque<LogicalLine> = lines.into_iter().flat_map(&split).collect();
+    let mut lines: VecDeque<LogicalLine> = lines
+        .into_iter()
+        .flat_map(|line| split(line, line_width))
+        .collect();
     let mut output = Vec::new();
     let mut delimiter_depth = 0usize;
     let mut implementation_member_seen = false;
@@ -93,12 +96,25 @@ pub(super) fn format_valid_module(
             };
         let shift = shift_inside(&mut open_constructs, indent, leading_closers);
         let continuation = continuations.line(first, &tokens.tokens, &delimiters, &places);
-        let else_indents = continuation
-            .as_ref()
-            .map(|continuation| continuation.else_indents.clone())
-            .unwrap_or_default();
-        let indent =
-            (indent + shift).max(continuation.map_or(0, |continuation| continuation.indent));
+        let mut indent = indent + shift;
+        let mut else_indents = Vec::new();
+        if let Some(continuation) = continuation {
+            indent = indent.max(continuation.indent);
+            else_indents = continuation.else_indents;
+            // The added indent leaves less room than the line had when it was
+            // split, so it may have to split after all.
+            let room = line_width.saturating_sub(indent * 2);
+            let parts = split(LogicalLine::Content(content.clone()), room);
+            if parts.len() > 1 {
+                output.truncate(written);
+                implementation_member_seen = member_seen;
+                open_constructs = constructs;
+                for part in parts.into_iter().rev() {
+                    lines.push_front(part);
+                }
+                continue;
+            }
+        }
         let mut line_places = HashMap::new();
         let mut splits = Splits::default();
         let formatted = format_logical_line(
@@ -151,7 +167,10 @@ pub(super) fn format_valid_module(
                 last.push(comment);
             }
             for part in parts.into_iter().rev() {
-                for line in split(LogicalLine::Content(part)).into_iter().rev() {
+                for line in split(LogicalLine::Content(part), line_width)
+                    .into_iter()
+                    .rev()
+                {
                     lines.push_front(line);
                 }
             }

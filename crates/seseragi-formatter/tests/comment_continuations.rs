@@ -67,3 +67,24 @@ fn indents_blocks_opened_on_a_continuation() {
     let source = "fn pick a: Int -> Int = {\n  add 1 // one\n    $ match a {\n      0 -> 1\n      _ -> 2\n    }\n}\n";
     assert_eq!(format(source), source);
 }
+
+#[test]
+fn counts_the_added_indent_when_splitting_a_one_line_block() {
+    // Every width around the line's own, so that the line fits without the
+    // added indent but not with it.
+    for source in [
+        "let outer: Maybe<Int> // why\n  = do { first; second third }\n",
+        "fn outer a: Int -> Int // why\n  = { let b = 1; second third }\n",
+        "fn outer a: Int -> Int = {\n  first // why\n    $ do { first; second third }\n}\n",
+    ] {
+        for width in 20..48 {
+            let first = format_with_width(source, width);
+            let second = format_with_width(&first, width);
+            assert_eq!(first, second, "width {width}");
+            assert!(
+                first.lines().all(|line| line.trim() != "="),
+                "width {width}\n{first}"
+            );
+        }
+    }
+}
