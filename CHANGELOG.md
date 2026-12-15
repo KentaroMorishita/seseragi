@@ -1,10 +1,16 @@
 # Change Log
 
-## [0.62.247] - 2026-12-15
+## [0.62.249] - 2026-12-15
 
 ### Fixed
 
 - In a struct with type parameters, a field whose declared type uses none of them now gives its value that type while the type arguments are still being inferred (#1821). `Tagged { value: True, note: Nothing }` for `struct Tagged<T> { value: T, note: Maybe<Int> }` used to be the type error `SES-T0101` (`requires Maybe<Int>, received Maybe<A>`). `Right 1` failed the same way, and `[]` failed with `Array empty element type unknown`. They now compile on both targets, in any field order, also inside a tuple or a function in that field.
+
+## [0.62.248] - 2026-12-15
+
+### Fixed
+
+- A type alias in the signature of a `pub fn` in an `impl` block now means its target in every module that calls the method, on TS and native (#1818). With `pub alias Count = Int` and `impl U { pub fn twice self: U -> Count = ... }`, `let t: Int = u.twice` in another module used to stop with `SES-T0101`, and `show (u.twice)` with `no Show<Count> instance`. This also holds when the type is passed on with `pub import`. A `newtype` or `struct` in the signature stays its own type.
 
 ## [0.62.246] - 2026-12-15
 
