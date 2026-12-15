@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.238] - 2026-12-15
+## [0.62.241] - 2026-12-15
 
 ### Fixed
 
@@ -8,6 +8,12 @@
 - A type that is not `pub` keeps its identity in the constructors, struct fields, functions and `let` values that its module makes public.
   - A value of that type can be passed on to them from another module. This used to be a type error.
   - A type with the same name in the importing module is now a type error there. It used to compile for constructors, struct fields and function values, and the program failed while running.
+
+## [0.62.239] - 2026-12-15
+
+### Fixed
+
+- A struct built with a type argument that nothing fixes, such as `Cell { v: Nothing, n: 1 }` for `struct Cell<A> { v: Maybe<A>, n: Int }`, now writes `unknown` for that argument in the generated TypeScript (#1811). The struct expression used to keep the declared name `A`, so `tsc --strict` failed with `TS2304`. This covers a struct bound by `let`, used directly, matched with `match`, put in an array, and one whose open part is deeper in a field (`v: Just Nothing`). Inside a function that declares the type parameter, such as `fn f<A> x: A -> Cell<A> = Cell { v: Just x, n: 1 }`, the struct keeps the type `Cell<A>`.
 
 ## [0.62.237] - 2026-12-15
 

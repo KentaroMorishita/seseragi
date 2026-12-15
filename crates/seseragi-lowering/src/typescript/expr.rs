@@ -389,8 +389,18 @@ fn lower_structural_expr(
                     })
                 })
                 .collect::<Lowered<_>>()?,
+            // A struct built with an unfixed type argument (`Cell { v:
+            // Nothing, n: 1 }`) keeps the declared parameter name in its
+            // checked type. Outside a function that declares it, the name
+            // means nothing, so the assertion writes `unknown` like a `let`
+            // annotation does.
             asserted_type: (!matches!(type_ref, crate::CoreType::Record { .. }))
-                .then(|| super::types::type_ref_from_core_type(&type_ref, imported_types))
+                .then(|| {
+                    super::types::type_ref_from_core_type(
+                        &type_ref,
+                        &imported_types.erasing_unbound_names(),
+                    )
+                })
                 .transpose()?,
         },
         CoreExpr::Array {

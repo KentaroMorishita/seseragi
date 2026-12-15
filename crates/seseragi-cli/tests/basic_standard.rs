@@ -5373,3 +5373,47 @@ pub effect fn main = do {
         )],
     );
 }
+
+#[test]
+fn struct_with_unfixed_type_argument_passes_strict_ts_and_native() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("struct-unfixed.ssrg");
+    fs::write(
+        &path,
+        r#"struct Cell<A> deriving Show { v: Maybe<A>, n: Int }
+
+fn wrap<A> x: A -> Cell<A> = Cell { v: Just x, n: 1 }
+
+fn empty_cell<A> u: Unit -> Cell<A> = {
+  let c = Cell { v: Nothing, n: 3 }
+  c
+}
+
+pub effect fn main = do {
+  let c = Cell { v: Nothing, n: 1 }
+  println (show c.n)
+  println (show (Cell { v: Nothing, n: 2 }).n)
+  match Cell { v: Nothing, n: 3 } {
+    Cell { v: Nothing, n } -> println (show n)
+    _ -> println "match-other"
+  }
+  match [Cell { v: Nothing, n: 4 }] {
+    [cell] -> println (show cell.n)
+    _ -> println "array-other"
+  }
+  let d = Cell { v: Just Nothing, n: 5 }
+  println (show d.n)
+  println (show (wrap "s"))
+  let e: Cell<Int> = empty_cell ()
+  println (show e)
+}
+"#,
+    )
+    .expect("write struct-unfixed source");
+    compare(
+        &path,
+        &[Case::success(
+            b"1\n2\n3\n4\n5\nCell { v: Just s, n: 1 }\nCell { v: Nothing, n: 3 }\n",
+        )],
+    );
+}
