@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.62.243] - 2026-12-15
+## [0.62.246] - 2026-12-15
 
 ### Fixed
 
@@ -10,12 +10,20 @@
   - In a struct deriving `JsonEncode`, a field `b: Al` was written as `"b":"2"` for the number 2, and `JsonDecode` rejected a number there.
 
   This covers `Eq`, `Ord`, `Hash`, `Show`, `Debug`, `JsonEncode` and `JsonDecode` on types and structs, and an alias inside `Maybe` or a tuple.
+## [0.62.244] - 2026-12-15
+
+### Fixed
+
+- A type that is not `pub` keeps its identity in the method signatures of a `pub trait` (#1813). An `instance` in another module that writes its own type with the same name, or an alias of it, is now the type error `SES-T0101`. It used to compile, and the program failed while running or printed a wrong value. This covers the type as a parameter, as the result, inside another type (`Maybe<Hidden>`), and through an alias that is not `pub`.
+  - Instances in the trait's own module still work from another module, also when that module has a type with the same name.
+  - An `instance` in another module may write the target of an alias that a method signature names, such as `Int` for `pub alias Count = Int`, without importing the alias. This used to be `SES-T0101`.
 
 ## [0.62.242] - 2026-12-15
 
 ### Fixed
 
 - On the native target, `children.runStreaming` no longer sometimes ends with `ChildInputFailed` after `SignalChild` or `KillChild` (#1817). The child stops as soon as its exit is seen, and the input stream could still end after that. Closing stdin then failed instead of doing nothing. Closing stdin now succeeds once the child has stopped, as on the TypeScript target. Writing data after the child stopped still fails.
+
 ## [0.62.241] - 2026-12-15
 
 ### Fixed

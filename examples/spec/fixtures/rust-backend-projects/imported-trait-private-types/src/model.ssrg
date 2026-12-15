@@ -1,0 +1,36 @@
+// `Hidden` is not `pub`, but the public traits below name it. Another
+// module can use their instances here; its own `Hidden` is a different type.
+struct Hidden deriving Show { value: Int }
+alias Secret = Hidden
+
+pub struct Shown deriving Show { value: Int }
+pub alias Label = Shown
+
+pub trait Give<A> {
+  fn give a: A -> hidden: Hidden -> Int
+  fn giveSecret a: A -> secret: Secret -> Int
+  fn maybeGive a: A -> hidden: Maybe<Hidden> -> Int
+  fn make a: A -> Hidden
+}
+
+instance Give<Int> {
+  fn give a: Int -> hidden: Hidden -> Int = a + hidden.value
+  fn giveSecret a: Int -> secret: Secret -> Int = a * secret.value
+  fn maybeGive a: Int -> hidden: Maybe<Hidden> -> Int = match hidden {
+    Just h -> a - h.value
+    Nothing -> a
+  }
+  fn make a: Int -> Hidden = Hidden { value: a * 10 }
+}
+
+pub trait Show2<A> {
+  fn show2 a: A -> label: Label -> String
+}
+
+pub fn useGive<A> a: A -> Int where Give<A> =
+  give a (Hidden { value: 3 })
+    + giveSecret a (Hidden { value: 2 })
+    + maybeGive a (Just (Hidden { value: 1 }))
+    + (make a).value
+
+pub fn useShow2<A> a: A -> String where Show2<A> = show2 a (Shown { value: 7 })
