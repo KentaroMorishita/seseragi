@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.247] - 2026-12-15
+
+### Fixed
+
+- In a struct with type parameters, a field whose declared type uses none of them now gives its value that type while the type arguments are still being inferred (#1821). `Tagged { value: True, note: Nothing }` for `struct Tagged<T> { value: T, note: Maybe<Int> }` used to be the type error `SES-T0101` (`requires Maybe<Int>, received Maybe<A>`). `Right 1` failed the same way, and `[]` failed with `Array empty element type unknown`. They now compile on both targets, in any field order, also inside a tuple or a function in that field.
+
 ## [0.62.244] - 2026-12-15
 
 ### Fixed
