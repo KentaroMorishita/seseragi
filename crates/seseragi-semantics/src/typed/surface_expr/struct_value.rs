@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{SymbolId, TypedExpr, TypedRecordValueItem, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceRecordItem, TypeRef};
 
+use super::open_branch::is_open;
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::RecordIssue;
 use crate::typed::semantic_types::{
@@ -190,6 +191,7 @@ pub(super) fn type_struct(
             };
             let mut templates = Vec::new();
             let mut actuals = Vec::new();
+            let mut open_values = Vec::new();
             let mut spread_type = None;
             for (item, analysis) in &analyzed_items {
                 let actual = SemanticValueType {
@@ -203,6 +205,7 @@ pub(super) fn type_struct(
                         {
                             templates.push(field.type_ref.clone());
                             actuals.push(actual);
+                            open_values.push(is_open(analysis, context));
                         }
                     }
                     SurfaceRecordItem::Spread { .. }
@@ -219,12 +222,41 @@ pub(super) fn type_struct(
                     SurfaceRecordItem::Spread { .. } => {}
                 }
             }
-            let inferred =
-                instantiate_callable(&templates, spread_type.as_ref(), &actuals, &result_template);
-            let inferred = match inferred.result.key {
-                SemanticTypeKey::Struct { arguments, .. } => arguments,
-                _ => Vec::new(),
+            let infer = |without_open: bool| {
+                let (templates, actuals): (Vec<_>, Vec<_>) = templates
+                    .iter()
+                    .zip(&actuals)
+                    .zip(&open_values)
+                    .filter(|(_, open)| !(without_open && **open))
+                    .map(|((template, actual), _)| (template.clone(), actual.clone()))
+                    .unzip();
+                let inferred = instantiate_callable(
+                    &templates,
+                    spread_type.as_ref(),
+                    &actuals,
+                    &result_template,
+                );
+                match inferred.result.key {
+                    SemanticTypeKey::Struct { arguments, .. } => arguments,
+                    _ => Vec::new(),
+                }
             };
+            // A value whose own type is still open, such as `Nothing` with its
+            // `Maybe<A>`, says nothing of the struct's arguments, and its `A`
+            // would stand for the struct's own `A`. The other fields decide
+            // first; the open values are typed again below with what they
+            // decide.
+            let decided = open_values
+                .contains(&true)
+                .then(|| infer(true))
+                .filter(|arguments| {
+                    arguments.len() == struct_type.type_parameters.len()
+                        && !arguments.iter().any(|argument| {
+                            argument.key == SemanticTypeKey::Invalid
+                                || is_unresolved_argument(argument, &struct_type.type_parameters)
+                        })
+                });
+            let inferred = decided.unwrap_or_else(|| infer(false));
             match known_arguments {
                 Some(known) if known.len() == inferred.len() => known
                     .into_iter()
@@ -242,14 +274,9 @@ pub(super) fn type_struct(
             }
         })
     });
-    let has_unresolved_arguments = arguments.iter().any(|argument| {
-        typed_type_contains_hole(&argument.type_ref)
-            || matches!(
-                &argument.key,
-                SemanticTypeKey::TypeParameter(parameter)
-                    if struct_type.type_parameters.contains(parameter)
-            )
-    });
+    let has_unresolved_arguments = arguments
+        .iter()
+        .any(|argument| is_unresolved_argument(argument, &struct_type.type_parameters));
     let expected_type = context.resolution.nominal_type_ref(
         owner,
         &struct_type.name,
@@ -271,6 +298,36 @@ pub(super) fn type_struct(
         .into_iter()
         .map(|field| (field.name, field.type_ref))
         .collect::<BTreeMap<_, _>>();
+
+    // A value that was open while the arguments were inferred now has the
+    // field type that they decide: `Nothing` in `b: Maybe<A>` becomes a
+    // `Maybe<Int>` once `a: 1` fixes `A`. A value that does not have that
+    // type keeps its first result, and the field check reports it.
+    if !has_unresolved_arguments {
+        for (item, analysis) in &mut analyzed_items {
+            let SurfaceRecordItem::Field { name, value, .. } = item else {
+                continue;
+            };
+            let Some(expected) = fields.get(name) else {
+                continue;
+            };
+            if typed_type_contains_hole(&expected.type_ref) || !is_open(analysis, context) {
+                continue;
+            }
+            let actual = SemanticValueType {
+                type_ref: inferred_type_from_expr(&analysis.value),
+                key: analysis.semantic_type.clone(),
+            };
+            if !analysis.has_issues() && semantic_values_are_compatible(expected, &actual) {
+                continue;
+            }
+            let retyped =
+                type_surface_expression(value, &context.with_expected(Some(expected.clone())));
+            if !retyped.has_issues() && retyped.semantic_type != SemanticTypeKey::Invalid {
+                *analysis = retyped;
+            }
+        }
+    }
 
     let mut seen = BTreeSet::new();
     let mut typed_items = Vec::with_capacity(items.len());
@@ -473,6 +530,16 @@ fn invalid_struct_inner(
         result.merge_issues_from(child);
     }
     result
+}
+
+/// Whether an inferred argument is still unknown, or is still the struct's
+/// own parameter.
+fn is_unresolved_argument(argument: &SemanticValueType, parameters: &[SymbolId]) -> bool {
+    typed_type_contains_hole(&argument.type_ref)
+        || matches!(
+            &argument.key,
+            SemanticTypeKey::TypeParameter(parameter) if parameters.contains(parameter)
+        )
 }
 
 /// Whether `value` uses one of the struct's own type parameters, by identity
