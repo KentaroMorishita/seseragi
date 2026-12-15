@@ -62,10 +62,15 @@ impl Backend<'_> {
             || parent.name != "Functor"
             || parent.trait_identity.as_deref() != Some("std/prelude::Functor")
             || parent.arguments.len() != 1
-            || self.declared_method_type_kind(constructor, scope) != Some(1)
-            || self.declared_method_type_kind(&parent.arguments[0], scope) != Some(1)
+        {
+            return Err("Rust backend: unproven canonical Traversable supertrait".into());
+        }
+        let constructor = &local::instance_constructor(constructor);
+        let parent_constructor = local::instance_constructor(&parent.arguments[0]);
+        if self.declared_method_type_kind(constructor, scope) != Some(1)
+            || self.declared_method_type_kind(&parent_constructor, scope) != Some(1)
             || self.local_canonical_type(constructor, scope)?
-                != self.local_canonical_type(&parent.arguments[0], scope)?
+                != self.local_canonical_type(&parent_constructor, scope)?
         {
             return Err("Rust backend: unproven canonical Traversable supertrait".into());
         }

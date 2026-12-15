@@ -237,7 +237,14 @@ impl Backend<'_> {
                 .iter()
                 .zip(&selected.constraint.arguments)
             {
-                self.match_local_type(template, actual, &callable.variables, &mut bindings, scope)?;
+                let (template, actual) = super::aligned_constructors(template, actual);
+                self.match_local_type(
+                    &template,
+                    &actual,
+                    &callable.variables,
+                    &mut bindings,
+                    scope,
+                )?;
             }
             self.validate_parameter_evidence(selected, scope)?;
             match &selected.evidence {
@@ -293,15 +300,19 @@ impl Backend<'_> {
                                 .map(|ty| (p.name.clone(), ty))
                         })
                         .collect::<Result<BTreeMap<_, _>>>()?;
+                    // `Either<E, _>` in an instance head and `Either<E>` in the
+                    // selected constraint name the same constructor.
                     let canonical = |ty| {
                         display::canonical_type(
-                            ty,
+                            &super::instance_constructor(ty),
                             &self.owners[identity],
                             &arguments,
                             self.type_names,
                             true,
                         )
                     };
+                    let selected_type =
+                        |ty| self.local_canonical_type(&super::instance_constructor(ty), scope);
                     let instantiated = instance
                         .arguments
                         .iter()
@@ -311,7 +322,7 @@ impl Backend<'_> {
                         .constraint
                         .arguments
                         .iter()
-                        .map(|ty| self.local_canonical_type(ty, scope))
+                        .map(selected_type)
                         .collect::<Result<Vec<_>>>()?;
                     if instantiated.as_ref() != Some(&actual) {
                         return Err("Rust backend: local callable instance type mismatch".into());
@@ -326,7 +337,7 @@ impl Backend<'_> {
                             .constraint
                             .arguments
                             .iter()
-                            .map(|ty| self.local_canonical_type(ty, scope))
+                            .map(selected_type)
                             .collect::<Result<Vec<_>>>()?;
                         if expected.as_ref() != Some(&actual)
                             || argument

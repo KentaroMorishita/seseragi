@@ -266,21 +266,19 @@ fn infer_functional_instance_candidate(
         &instance.provider_module,
         &instance.type_parameters,
     )?;
-    let collection_template = super::local::normalize_partial_constructor_template(
-        &collection_template.type_ref,
-        collection,
-    );
+    let (collection_template, aligned_collection) =
+        super::local::align_partial_constructors(&collection_template.type_ref, collection);
     let mut substitutions = BTreeMap::<String, TypedType>::new();
     infer_type_parameters(
         &collection_template,
-        collection,
+        &aligned_collection,
         &instance.type_parameters,
         &mut substitutions,
     );
     let expected_collection = substitute_type_parameters(&collection_template, &substitutions);
     if !semantic_values_are_compatible_without_never(
         &super::evidence_value(&expected_collection, resolution),
-        &super::evidence_value(collection, resolution),
+        &super::evidence_value(&aligned_collection, resolution),
     ) {
         return None;
     }
@@ -381,15 +379,13 @@ fn match_imported_instance(
                     .map(|value| value.type_ref)
             })
             .collect::<Option<Vec<_>>>()?;
-        let matching_templates = templates
+        let (matching_templates, matching_arguments): (Vec<_>, Vec<_>) = templates
             .iter()
             .zip(&constraint.arguments)
-            .map(|(template, actual)| {
-                super::local::normalize_partial_constructor_template(template, actual)
-            })
-            .collect::<Vec<_>>();
+            .map(|(template, actual)| super::local::align_partial_constructors(template, actual))
+            .unzip();
         let mut substitutions = BTreeMap::<String, TypedType>::new();
-        for (template, actual) in matching_templates.iter().zip(&constraint.arguments) {
+        for (template, actual) in matching_templates.iter().zip(&matching_arguments) {
             infer_type_parameters(
                 template,
                 actual,
@@ -405,7 +401,7 @@ fn match_imported_instance(
         let matches = matching_templates
             .iter()
             .map(|template| substitute_type_parameters(template, &substitutions))
-            .zip(&constraint.arguments)
+            .zip(&matching_arguments)
             .all(|(expected, actual)| {
                 semantic_values_are_compatible_without_never(
                     &super::evidence_value(&expected, resolution),

@@ -17,8 +17,22 @@ pub(crate) fn canonical_instance_head_key(
     };
     CanonicalInstanceHeadKey {
         trait_identity,
-        argument_identities: argument_identities.to_vec(),
+        argument_identities: argument_identities
+            .iter()
+            .map(|identity| without_open_arguments(identity))
+            .collect(),
     }
+}
+
+/// `Either<E,_>` and `Either<E>` name the same constructor, so they are the
+/// same instance head. Only the comparison key drops the holes; the identity
+/// that artifacts carry keeps the spelling of the source.
+fn without_open_arguments(identity: &str) -> String {
+    let mut identity = identity.to_owned();
+    while identity.contains(",_>") {
+        identity = identity.replace(",_>", ">");
+    }
+    identity.replace("<_>", "")
 }
 
 pub(crate) fn canonical_instance_identity(trait_name: &str, type_identity: &str) -> String {

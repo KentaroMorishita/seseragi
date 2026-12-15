@@ -1,0 +1,91 @@
+pub type Outcome<E, A> =
+  | Failed E
+  | Done A
+
+pub newtype Box<A> = A
+
+pub newtype Lift<F<_>, A> = F<A>
+
+pub type Tagged<T, A> =
+  | Tagged (T, A)
+
+pub alias Named<A> = Tagged<String, A>
+
+instance<E> Functor<Outcome<E, _>> {
+  fn map<A, B> f: (A -> B) -> value: Outcome<E, A> -> Outcome<E, B> = match value {
+    Failed error -> Failed error
+    Done item -> Done (f item)
+  }
+}
+
+instance<E> Applicative<Outcome<E, _>> {
+  fn pure<A> value: A -> Outcome<E, A> = Done value
+
+  fn apply<A, B> f: Outcome<E, A -> B> -> value: Outcome<E, A> -> Outcome<E, B> =
+    match f {
+      Failed error -> Failed error
+      Done g -> map g value
+    }
+}
+
+instance<E> Monad<Outcome<E, _>> {
+  fn flatMap<A, B> f: (A -> Outcome<E, B>) -> value: Outcome<E, A> -> Outcome<E, B> =
+    match value {
+      Failed error -> Failed error
+      Done item -> f item
+    }
+}
+
+instance<E> Traversable<Outcome<E, _>> {
+  fn traverse<F<_>, A, B> f: (A -> F<B>) -> value: Outcome<E, A> -> F<Outcome<E, B>>
+  where Applicative<F> =
+    match value {
+      Failed error -> pure (Failed error)
+      Done item -> map (\next -> Done next) (f item)
+    }
+}
+
+instance Functor<Box<_>> {
+  fn map<A, B> f: (A -> B) -> value: Box<A> -> Box<B> = match value {
+    Box item -> Box (f item)
+  }
+}
+
+instance Applicative<Box> {
+  fn pure<A> value: A -> Box<A> = Box value
+
+  fn apply<A, B> f: Box<A -> B> -> value: Box<A> -> Box<B> = match f {
+    Box g -> map g value
+  }
+}
+
+instance Functor<Named> {
+  fn map<A, B> f: (A -> B) -> value: Named<A> -> Named<B> = match value {
+    Tagged (tag, item) -> Tagged (tag, f item)
+  }
+}
+
+instance Applicative<Named> {
+  fn pure<A> value: A -> Named<A> = Tagged ("", value)
+
+  fn apply<A, B> f: Named<A -> B> -> value: Named<A> -> Named<B> = match (f, value) {
+    (Tagged (left, g), Tagged (right, item)) -> Tagged (`${left}${right}`, g item)
+  }
+}
+
+instance<E> Functor<Lift<Either<E, _>, _>> {
+  fn map<A, B> f: (A -> B) -> value: Lift<Either<E, _>, A> -> Lift<Either<E, _>, B> =
+    match value {
+      Lift inner -> Lift (map f inner)
+    }
+}
+
+instance<E> Applicative<Lift<Either<E, _>, _>> {
+  fn pure<A> value: A -> Lift<Either<E, _>, A> = Lift (Right value)
+
+  fn apply<A, B> f: Lift<Either<E, _>, A -> B> -> value: Lift<Either<E, _>, A>
+    -> Lift<Either<E, _>, B> =
+    match (f, value) {
+      (Lift g, Lift inner) -> Lift (g <*> inner)
+    }
+}

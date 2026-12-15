@@ -37,6 +37,67 @@ pub(in crate::emit) fn partly_applied(argument: &CoreType) -> CoreType {
     }
 }
 
+/// The constructor an instance head names: `Either<E, _>` is `Either<E>` and
+/// `Box<_>` is `Box`. The head always stands for a constructor, so unlike
+/// `partly_applied` no hole stays when the arguments are only holes.
+pub(in crate::emit) fn instance_constructor(head: &CoreType) -> CoreType {
+    let mut constructor = head.clone();
+    if let CoreType::Named { arguments, .. } | CoreType::ExternalNamed { arguments, .. } =
+        &mut constructor
+    {
+        while matches!(arguments.last(), Some(CoreType::Hole)) {
+            arguments.pop();
+        }
+    }
+    constructor
+}
+
+/// Writes a partly applied constructor the same way in a declared constraint
+/// and in the selected one: a trailing argument that each side leaves out or
+/// writes as `_` goes. A hole against a written argument is a type that nothing
+/// decided, as in `Array<_>`, and stays.
+pub(in crate::emit) fn aligned_constructors(
+    declared: &CoreType,
+    selected: &CoreType,
+) -> (CoreType, CoreType) {
+    let (mut declared, mut selected) = (declared.clone(), selected.clone());
+    if let (
+        CoreType::Named {
+            arguments: left, ..
+        }
+        | CoreType::ExternalNamed {
+            arguments: left, ..
+        },
+        CoreType::Named {
+            arguments: right, ..
+        }
+        | CoreType::ExternalNamed {
+            arguments: right, ..
+        },
+    ) = (&mut declared, &mut selected)
+    {
+        let open = |arguments: &[CoreType], index: usize| {
+            arguments
+                .get(index)
+                .is_none_or(|argument| matches!(argument, CoreType::Hole))
+        };
+        // A bare name may be a type variable that takes the whole type, so
+        // only a side that writes arguments shows how many are open.
+        let mut written = left.len().max(right.len());
+        while !left.is_empty()
+            && !right.is_empty()
+            && written > 0
+            && open(left, written - 1)
+            && open(right, written - 1)
+        {
+            written -= 1;
+        }
+        left.truncate(written);
+        right.truncate(written);
+    }
+    (declared, selected)
+}
+
 fn nominal_parts(ty: &CoreType) -> Option<(CoreType, Vec<CoreType>)> {
     match ty {
         CoreType::Named { name, arguments } => Some((

@@ -312,6 +312,16 @@ fn struct_fields_without_type_parameters_type_open_values_in_strict_ts_and_nativ
 }
 
 #[test]
+fn instance_heads_with_holes_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/instance-heads-with-holes.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/instance-heads-with-holes.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn declarations_with_type_parameters_named_like_builtins_run_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-declarations.ssrg"),
@@ -327,6 +337,16 @@ fn generic_alias_calls_keep_success_errors_and_boundaries_in_strict_ts_and_nativ
         &root().join("examples/spec/fixtures/rust-backend-regressions/generic-alias-calls.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend-regressions/generic-alias-calls.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn imported_instance_heads_with_holes_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-instance-heads"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-instance-heads/expected.stdout"
         ))],
     );
 }
