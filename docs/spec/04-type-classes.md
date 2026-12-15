@@ -313,6 +313,42 @@ irrefutable patternでなければなりません。literal、複数constructor 
 最初のbind、最後の式、または期待型から `M` を決定します。複数候補が残る場合は曖昧
 エラーです。
 
+`name <- value` で束縛した名前は、一つの型を持ちます。`let` とは違い、型schemeへ
+量化しません。その型は次の順で決めます。
+
+1. `value` だけで型が決まれば、その型にする。
+2. 決まらない部分は、同じdo blockの後続の文と最後の式での使い方から決める。
+3. それでも決まらない部分は、`value` が単独で型検査を通る場合に限り、do blockの期待型から
+   決める。`succeed Nothing` がこれに当たる。
+
+`x <- Nothing` のように `value` の結果の型が丸ごと決まらない場合は、`x` に値が届くことは
+ありません。このとき `x` はどの型としても使えます。
+
+決まった型に合わない使い方は型エラーです。do blockの期待型からしか型引数が決まらない
+呼び出しは、2.12の曖昧な呼び出しです。この規則は、`effect fn` の本体のdo blockでも、
+ほかの場所のdo blockでも同じです。
+
+```seseragi
+import * as queue from "std/queue"
+import { Queue, QueueClosed } from "std/queue"
+
+fn first u: Unit -> Effect<{}, QueueClosed, Int> = do {
+  q <- queue.unbounded ()     // 後続の文から Queue<Int> に決まる
+  queue.offer 1 q
+  queue.take q
+}
+
+fn none u: Unit -> Effect<{}, Never, Maybe<Int>> = do {
+  value <- succeed Nothing    // 期待型から Maybe<Int> に決まる
+  succeed value
+}
+
+fn create u: Unit -> Effect<{}, Never, Queue<Int>> = do {
+  q <- queue.unbounded ()     // エラー: 期待型からしか決まらない
+  succeed q
+}
+```
+
 異なるmonadをdo blockへ暗黙liftしません。transformerの `lift`、`Effect.fromEither` などを
 明示して同じ `M` に揃えます。これにより、どのfailure・state・environmentが使われるかを
 構文から追跡できます。
