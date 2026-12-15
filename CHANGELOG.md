@@ -6,6 +6,17 @@
 
 - In a struct with type parameters, a field whose declared type uses none of them now gives its value that type while the type arguments are still being inferred (#1821). `Tagged { value: True, note: Nothing }` for `struct Tagged<T> { value: T, note: Maybe<Int> }` used to be the type error `SES-T0101` (`requires Maybe<Int>, received Maybe<A>`). `Right 1` failed the same way, and `[]` failed with `Array empty element type unknown`. They now compile on both targets, in any field order, also inside a tuple or a function in that field.
 
+## [0.62.246] - 2026-12-15
+
+### Fixed
+
+- A derived instance now gives a builtin type that an alias opens its own dictionary, even when a type parameter of the same declaration has the builtin's name (#1812). With `alias Al = Int`, `type C<Int> deriving Show = | C (Int, Al)` used to stop native compilation with `dictionary parameter constraint mismatch`. On TS, the `Al` payload took the dictionary of the type parameter `Int`, so the program gave wrong results:
+  - `show (C (True, 1))` printed `C (True, True)`, and `C ("a", 1) < C ("a", 2)` was `False`.
+  - `debug (C ("a", 1))` stopped while running with `number is not iterable`.
+  - In a struct deriving `JsonEncode`, a field `b: Al` was written as `"b":"2"` for the number 2, and `JsonDecode` rejected a number there.
+
+  This covers `Eq`, `Ord`, `Hash`, `Show`, `Debug`, `JsonEncode` and `JsonDecode` on types and structs, and an alias inside `Maybe` or a tuple.
+
 ## [0.62.244] - 2026-12-15
 
 ### Fixed
@@ -41,7 +52,6 @@
 
 - The callback of `effects.recover` may now `match` on the error and fail again with a value a pattern takes out, without a type annotation on the callback parameter (#1808). `effects.recover (\error -> match error {…}) (load ())` with an arm `Broken reason -> effects.fail reason` used to stop with `SES-T0101` where nothing outside the call fixed the failure type, as inside `effects.attempt` or in a `let` without an annotation.
   - Arms that fail with different types are still a type error.
-
 
 ## [0.62.236] - 2026-12-15
 
@@ -1910,7 +1920,6 @@
 ### Fixed
 
 - Concurrent native builds that share a runtime build no longer fail to link with a missing runtime library. Cargo rewrites its copy of the library on every build, so programs now link a copy that is replaced atomically and only when its content changes.
-
 
 ## [0.61.150] - 2026-11-07
 
