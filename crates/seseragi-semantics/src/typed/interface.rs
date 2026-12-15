@@ -260,6 +260,29 @@ pub(crate) fn typed_interface_from_modules(
                     }
                 }
             }
+            // The shallow method has its signature as it is written, so an
+            // alias in it would look like a type of its own to another module.
+            TypedDecl::Fn {
+                symbol,
+                visibility: Visibility::Public,
+                scheme,
+                parameters,
+                ..
+            } if is_inherent_method_symbol(&typed.module, symbol) => {
+                let Some((owner, name)) = symbol.rsplit_once("::") else {
+                    continue;
+                };
+                let Some(method) = exports
+                    .iter_mut()
+                    .filter(|export| export.namespace == "type" && export.symbol == owner)
+                    .flat_map(|export| &mut export.methods)
+                    .find(|method| method.name == name)
+                else {
+                    continue;
+                };
+                let types = types.with_parameters(&scheme.type_parameters);
+                method.scheme = function_scheme(scheme, parameters, &types);
+            }
             _ => {}
         }
     }
@@ -469,32 +492,7 @@ fn typed_value_export(
                 visibility: *visibility,
                 declaration_kind: Some("function".to_owned()),
                 declaration: *origin,
-                scheme: InterfaceScheme {
-                    type_parameters: scheme.type_parameters.clone(),
-                    constraints: scheme
-                        .constraints
-                        .iter()
-                        .enumerate()
-                        .map(|(index, constraint)| InterfaceConstraint {
-                            name: constraint.name.clone(),
-                            trait_identity: scheme
-                                .constraint_identities
-                                .get(index)
-                                .cloned()
-                                .flatten(),
-                            arguments: constraint
-                                .arguments
-                                .iter()
-                                .map(|argument| types.convert(argument))
-                                .collect(),
-                        })
-                        .collect(),
-                    type_ref: function_interface_type(
-                        parameters,
-                        &types.convert(&scheme.type_ref),
-                        types,
-                    ),
-                },
+                scheme: function_scheme(scheme, parameters, types),
                 methods: Vec::new(),
                 representation: None,
             })
@@ -583,6 +581,32 @@ fn interface_scheme_from_typed_scheme(
             })
             .collect(),
         type_ref: types.convert(&scheme.type_ref),
+    }
+}
+
+/// The caller scopes `types` to the scheme's type parameters.
+fn function_scheme(
+    scheme: &TypedScheme,
+    parameters: &[TypedParameter],
+    types: &InterfaceTypes<'_>,
+) -> InterfaceScheme {
+    InterfaceScheme {
+        type_parameters: scheme.type_parameters.clone(),
+        constraints: scheme
+            .constraints
+            .iter()
+            .enumerate()
+            .map(|(index, constraint)| InterfaceConstraint {
+                name: constraint.name.clone(),
+                trait_identity: scheme.constraint_identities.get(index).cloned().flatten(),
+                arguments: constraint
+                    .arguments
+                    .iter()
+                    .map(|argument| types.convert(argument))
+                    .collect(),
+            })
+            .collect(),
+        type_ref: function_interface_type(parameters, &types.convert(&scheme.type_ref), types),
     }
 }
 

@@ -150,3 +150,112 @@ fn private_types_in_public_declarations_keep_their_owner() {
         );
     }
 }
+
+const UNITS: &str = r#"
+pub alias Count = Int
+pub newtype Meters = Int
+"#;
+
+/// The method signatures name aliases that `lib` imports from `units`.
+const METHODS: &str = r#"
+import { Count, Meters } from "./units"
+pub struct U { n: Count }
+impl U {
+  pub fn twice self: U -> Count = self.n * 2
+  pub fn add self: U -> m: Count -> Count = self.n + m
+  pub fn pair self: U -> (Count, Count) = (self.n, self.n)
+  pub fn pick<A> self: U -> value: A -> (Count, A) = (self.n, value)
+  pub fn meters self: U -> Meters = Meters self.n
+}
+"#;
+
+const FACADE: &str = "pub import { U } from \"./lib\"\n";
+
+fn compile_methods(from: &str, main: &str) -> Result<(), ProjectCompileError> {
+    const UNITS_ID: &str = "fixture/model@1.0.0::units";
+    const LIB_ID: &str = "fixture/model@1.0.0::lib";
+    const FACADE_ID: &str = "fixture/model@1.0.0::facade";
+    const MAIN_ID: &str = "fixture/app@1.0.0::main";
+    let mut graph = ModuleGraph::new();
+    graph.add_module(UNITS_ID.to_owned(), []).unwrap();
+    graph
+        .add_module(
+            LIB_ID.to_owned(),
+            [("./units".to_owned(), UNITS_ID.to_owned())],
+        )
+        .unwrap();
+    graph
+        .add_module(
+            FACADE_ID.to_owned(),
+            [("./lib".to_owned(), LIB_ID.to_owned())],
+        )
+        .unwrap();
+    graph
+        .add_module(
+            MAIN_ID.to_owned(),
+            [(
+                from.to_owned(),
+                if from == "lib" { LIB_ID } else { FACADE_ID }.to_owned(),
+            )],
+        )
+        .unwrap();
+    let model = |name: &str, source: &str| {
+        let id = format!("fixture/model@1.0.0::{name}");
+        ProjectModuleInput::new(
+            format!("model/src/{name}.ssrg"),
+            id,
+            source,
+            format!("dist/model/{name}.js"),
+        )
+        .with_package_scope("fixture/model@1.0.0")
+    };
+    compile_project(
+        graph,
+        [
+            model("units", UNITS),
+            model("lib", METHODS),
+            model("facade", FACADE),
+            ProjectModuleInput::new("app/src/main.ssrg", MAIN_ID, main, "dist/app/main.js")
+                .with_package_scope("fixture/app@1.0.0"),
+        ],
+    )
+    .map(|_| ())
+}
+
+#[test]
+fn aliases_in_inherent_method_signatures_mean_their_target_in_another_package() {
+    for from in ["lib", "facade"] {
+        let program = |body: &str| {
+            format!(
+                "import {{ U }} from \"{from}\"\n\
+                 pub effect fn main = do {{\n  let u = U {{ n: 4 }}\n  {body}\n}}\n"
+            )
+        };
+        for body in [
+            "let t: Int = u.twice\n  println (show t)",
+            "println (show (u.twice))",
+            "println (show (u.add 1 + 1))",
+            "println (show (match u.pair { (a, b) -> a + b }))",
+            "println (show (match u.pick \"a\" { (n, s) -> n + 1 }))",
+        ] {
+            let main = program(body);
+            compile_methods(from, &main).unwrap_or_else(|error| panic!("{main}\n{error:#?}"));
+        }
+        for body in [
+            "let t: String = u.twice\n  println t",
+            "println (show (u.add \"a\"))",
+            "let t: Int = u.meters\n  println (show t)",
+        ] {
+            let main = program(body);
+            let error = compile_methods(from, &main)
+                .err()
+                .unwrap_or_else(|| panic!("compiled:\n{main}"));
+            assert!(
+                matches!(&error, ProjectCompileError::Diagnostics { modules }
+                    if modules.iter().any(|module| module.diagnostics.diagnostics.iter()
+                        .any(|diagnostic| diagnostic.code == "SES-T0101"))),
+                "{main}\n{error:#?}"
+            );
+        }
+    }
+}
