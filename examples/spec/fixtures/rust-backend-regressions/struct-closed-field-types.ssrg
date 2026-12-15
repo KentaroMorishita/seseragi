@@ -1,0 +1,21 @@
+// A struct with type parameters gives its other fields their declared types,
+// so `Nothing`, `Right 1` and `[]` need no annotation.
+struct Tagged<T> { value: T, note: Maybe<Int> }
+struct Outcome<T> { result: Either<String, Int>, value: T }
+struct Batch<T> { value: T, items: Array<Int> }
+struct Nested<T> { value: T, pair: (Maybe<Int>, Array<String>), pick: Int -> Maybe<Int> }
+struct Both<T> { value: Maybe<T>, note: Maybe<Int> }
+
+pub effect fn main = do {
+  let tagged = Tagged { value: True, note: Nothing }
+  let flipped = Tagged { note: Nothing, value: "first" }
+  let outcome = Outcome { result: Right 1, value: 2 }
+  let batch = Batch { value: 'x', items: [] }
+  let nested = Nested { value: 3, pair: (Nothing, []), pick: \n -> Nothing }
+  let both = Both { value: Just "inner", note: Nothing }
+  let annotated: Both<Int> = Both { value: Nothing, note: Nothing }
+  println (show (tagged.value, tagged.note, flipped.value, flipped.note))
+  println (show (outcome.result, outcome.value, batch.value, batch.items))
+  println (show (nested.value, nested.pair, nested.pick 4))
+  println (show (both.value, both.note, annotated.value, annotated.note))
+}

@@ -1,0 +1,4 @@
+(True, Nothing, first, Nothing)
+(Right 1, 2, x, [])
+(3, (Nothing, []), Nothing)
+(Just inner, Nothing, Nothing, Nothing)
