@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{TypedExpr, TypedRecordValueItem, TypedType};
+use crate::{SymbolId, TypedExpr, TypedRecordValueItem, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceRecordItem, TypeRef};
 
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
@@ -106,7 +106,27 @@ pub(super) fn type_struct(
                 .semantic_types()
                 .instantiate_struct_fields(owner, arguments)
         })
-        .unwrap_or_default()
+        .unwrap_or_else(|| {
+            // While the type arguments are still to be inferred, a field whose
+            // declared type uses none of them, such as `w: Maybe<Int>`, still
+            // gives its value an expected type. `Nothing`, `Right 1` and `[]`
+            // need it to fix their own type arguments.
+            if explicit_arguments.is_some() {
+                return Vec::new();
+            }
+            struct_type
+                .fields
+                .iter()
+                .filter(|field| {
+                    !mentions_type_parameter(
+                        &field.type_ref,
+                        &struct_type.type_parameters,
+                        &struct_type.type_parameter_names,
+                    )
+                })
+                .cloned()
+                .collect()
+        })
         .into_iter()
         .map(|field| (field.name, field.type_ref))
         .collect::<BTreeMap<_, _>>();
@@ -453,4 +473,81 @@ fn invalid_struct_inner(
         result.merge_issues_from(child);
     }
     result
+}
+
+/// Whether `value` uses one of the struct's own type parameters, by identity
+/// or, where the key was not resolved, by name.
+fn mentions_type_parameter(
+    value: &SemanticValueType,
+    parameters: &[SymbolId],
+    names: &[String],
+) -> bool {
+    key_mentions_type_parameter(&value.key, parameters)
+        || type_ref_mentions_name(&value.type_ref, names)
+}
+
+fn key_mentions_type_parameter(key: &SemanticTypeKey, parameters: &[SymbolId]) -> bool {
+    let any = |values: &[SemanticValueType]| {
+        values
+            .iter()
+            .any(|value| key_mentions_type_parameter(&value.key, parameters))
+    };
+    match key {
+        SemanticTypeKey::TypeParameter(parameter) => parameters.contains(parameter),
+        SemanticTypeKey::TypeFunction { body, .. } => {
+            key_mentions_type_parameter(&body.key, parameters)
+        }
+        SemanticTypeKey::Application {
+            constructor,
+            arguments,
+        } => key_mentions_type_parameter(&constructor.key, parameters) || any(arguments),
+        SemanticTypeKey::Adt { arguments, .. }
+        | SemanticTypeKey::Struct { arguments, .. }
+        | SemanticTypeKey::ExternalNominal { arguments, .. }
+        | SemanticTypeKey::NamedGeneric { arguments, .. }
+        | SemanticTypeKey::RequirementMerge(arguments) => any(arguments),
+        SemanticTypeKey::Tuple(keys) => keys
+            .iter()
+            .any(|key| key_mentions_type_parameter(key, parameters)),
+        SemanticTypeKey::Record(fields) => fields
+            .values()
+            .any(|field| key_mentions_type_parameter(&field.key, parameters)),
+        SemanticTypeKey::Function { parameter, result } => {
+            key_mentions_type_parameter(&parameter.key, parameters)
+                || key_mentions_type_parameter(&result.key, parameters)
+        }
+        // A primitive such as `Int` has no structured key; its spelling is
+        // checked by name. An invalid key says nothing, so do not use it.
+        SemanticTypeKey::Other | SemanticTypeKey::SchemeParameter(_) => false,
+        SemanticTypeKey::Invalid => true,
+    }
+}
+
+fn type_ref_mentions_name(type_ref: &TypedType, names: &[String]) -> bool {
+    match type_ref {
+        TypedType::Named { name, arguments } => {
+            names.contains(name)
+                || arguments
+                    .iter()
+                    .any(|argument| type_ref_mentions_name(argument, names))
+        }
+        TypedType::ExternalNamed { arguments, .. } => arguments
+            .iter()
+            .any(|argument| type_ref_mentions_name(argument, names)),
+        TypedType::Record { fields, .. } => fields
+            .iter()
+            .any(|field| type_ref_mentions_name(&field.type_ref, names)),
+        TypedType::Tuple { elements } => elements
+            .iter()
+            .any(|element| type_ref_mentions_name(element, names)),
+        TypedType::Function { parameter, result } => {
+            type_ref_mentions_name(parameter, names) || type_ref_mentions_name(result, names)
+        }
+        TypedType::TypeFunction { body, .. } => type_ref_mentions_name(body, names),
+        TypedType::RequirementMerge { operands } => operands
+            .iter()
+            .any(|operand| type_ref_mentions_name(operand, names)),
+        TypedType::TypeFunctionParameter { .. } => false,
+        TypedType::Hole => true,
+    }
 }

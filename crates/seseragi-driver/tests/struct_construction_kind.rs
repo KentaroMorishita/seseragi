@@ -124,3 +124,21 @@ fn aliases_check_fields_against_the_canonical_struct_arguments() {
         }
     }
 }
+
+#[test]
+fn a_field_without_type_parameters_checks_its_value_while_the_struct_infers_the_rest() {
+    let source = "// 雪🙂\nstruct Tagged<T> { value: T, note: Maybe<Int> }\nlet ok = Tagged { value: True, note: Nothing }\nlet bad = Tagged { value: True, note: Just \"雪🙂\" }\n";
+    for profile in [BuildProfile::Development, BuildProfile::Release] {
+        let input =
+            || CompileInput::new("tagged-雪🙂.ssrg", "proof/struct", source).with_profile(profile);
+        let error = compile_module(input()).unwrap_err();
+        assert_eq!(error.diagnostics.len(), 1, "{error:?}");
+        let diagnostic = &error.diagnostics[0];
+        assert_eq!(
+            &source[diagnostic.primary.start..diagnostic.primary.end],
+            "\"雪🙂\"",
+            "{error:?}"
+        );
+        assert_eq!(analyze_module(input()).diagnostics, error);
+    }
+}
