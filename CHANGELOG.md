@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.248] - 2026-12-15
+
+### Fixed
+
+- A type alias in the signature of a `pub fn` in an `impl` block now means its target in every module that calls the method, on TS and native (#1818). With `pub alias Count = Int` and `impl U { pub fn twice self: U -> Count = ... }`, `let t: Int = u.twice` in another module used to stop with `SES-T0101`, and `show (u.twice)` with `no Show<Count> instance`. This also holds when the type is passed on with `pub import`. A `newtype` or `struct` in the signature stays its own type.
+
 ## [0.62.246] - 2026-12-15
 
 ### Fixed
