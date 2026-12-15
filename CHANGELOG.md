@@ -6,6 +6,33 @@
 
 - `match` expressions over `let` bindings with unfixed type parameters (such as `let b = Just Nothing` or `let none = Nothing`) now erase unbound type parameter names to `unknown` in generated TypeScript scrutinee, result, and pattern-binding types so `tsc --strict` passes without `TS2304`, while preserving declared type parameters inside generic functions (#1804).
 
+## [0.62.234] - 2026-12-15
+
+### Fixed
+
+- `effects.fail` now takes its success type from the other arguments of the call when nothing outside the call fixes it (#1784). `effects.attempt (effects.recover (\_ -> succeed 1) (effects.fail "f"))` used to stop with `SES-T0101` because the success type was already decided to be `Never`.
+  - This also covers `|>`, `effects.mapError` around the failure, a call that holds a callback beside it, and `map`, `flatMap` and `>>=` with an annotated callback parameter.
+  - The callback of `effects.recover` may fail again in some `match` arms, and may read a field of a struct error, as in `\error -> succeed error.code`.
+  - Where the callback parameter is not annotated and nothing else decides its type, as in `map (\n -> n + 1) (effects.fail "f")`, the program is still a type error. Annotate the parameter.
+
+## [0.62.233] - 2026-12-15
+
+### Fixed
+
+- A type parameter named `Int`, `Unit`, `Bool`, `String`, `Float` or `Char` now behaves as it does under any other name, on TS and native (#1790).
+  - `effect fn over<Unit> x: Unit -> Unit = succeed x` used to stop with `SES-E0001`.
+  - A type parameter of one declaration no longer affects `deriving`, instances or `for` in other declarations of the module. `fn over<Int> x: Int -> Int = x` used to make `struct Point deriving Show { n: Int }` stop with `SES-T0201`.
+  - Builtin operations work where such a parameter is in scope. `any (\n -> n > 1) [1, 2]` beside a parameter named `Bool` used to stop with `SES-T0101`, and `if 1 == 1 then …` with `SES-RUST-0001` on native.
+  - A builtin value in place of such a parameter is now always a type error. `fn f<Int> x: Int -> Int = if 1 == 1 then x else 1` used to compile.
+  - Such a parameter also works in operator declarations, instances, local functions, `unfold` callbacks, type aliases and generic functions stored in a `let`. `instance<Char> Iterable<Items<Char>, Char>` and `let saved = mapped`, where `mapped` has a parameter named `Float<_>`, used to stop with `SES-T0101`.
+  - A function value of another module, such as `pub let step: Int -> Int`, keeps its builtin types beside such a parameter. `fn f<Int> x: Int -> Int = step x` used to compile.
+
+## [0.62.232] - 2026-12-15
+
+### Fixed
+
+- The generated TypeScript of `Just`, `Left`, `Right`, `Sum` and `Product` around another call, such as `Right (sum [n, 1])` in a function that returns `Either<A, Int>`, now passes a strict type check (#1800). TypeScript used to infer the payload type from the whole expected value and reported `TS2322`. The result of running the program does not change.
+
 ## [0.62.231] - 2026-12-15
 
 ### Fixed

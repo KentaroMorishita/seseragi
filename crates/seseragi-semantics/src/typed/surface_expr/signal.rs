@@ -74,6 +74,12 @@ pub(super) fn type_assignment(
             let call = crate::standard::standard_signal_set_recovery_call();
             (call.canonical, call.result)
         });
+    let mut task = crate::standard::signal_task_with_failure(call.1, &context.prelude_never());
+    if let TypedType::Named { arguments, .. } = &mut task {
+        if let Some(success) = arguments.last_mut() {
+            *success = context.resolution.owned_primitive(success.clone());
+        }
+    }
     let mut result = SurfaceExpressionAnalysis::valid(TypedExpr::Call {
         callee_signature: None,
         callee: call.0.to_owned(),
@@ -83,7 +89,7 @@ pub(super) fn type_assignment(
         deferred_evidence_type_constructor_parameters: Vec::new(),
         evidence_argument_index: None,
         trait_dispatch: None,
-        type_ref: crate::standard::signal_task_with_failure(call.1, &context.prelude_never()),
+        type_ref: task,
         origin: span,
     });
     result.merge_issues_from(target);

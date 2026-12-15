@@ -1,0 +1,81 @@
+// A standard constructor takes the type of its own payload, not the types of
+// the whole expected value, when the payload comes from another call.
+type Slot<A> = | Empty | Full A
+struct Point { x: Int, y: Int }
+
+fn id<A> value: A -> A = value
+
+fn annotated<A> first: A -> n: Int -> Either<A, Int> = {
+  let number: Either<A, Int> = match n {
+    0 -> Left first
+    _ -> Right (sum [n, 1])
+  }
+  number
+}
+
+fn byMatch<A> first: A -> n: Int -> Either<A, Int> = match n {
+  0 -> Left first
+  _ -> Right (sum [n, 1])
+}
+
+fn byIf<A> first: A -> n: Int -> Either<A, Int> =
+  if n == 0 then Left first else Right (sum [n, 1])
+
+fn swapped<A> first: A -> n: Int -> Either<Int, A> =
+  if n == 0 then Right first else Left (sum [n, 1])
+
+fn nested<A> first: A -> n: Int -> Maybe<Either<A, Int>> =
+  if n == 0 then Just (Left first) else Just (Right (sum [n, 1]))
+
+fn optional<A> first: A -> n: Int -> Either<A, Maybe<Int>> =
+  if n == 0 then
+    Left first
+  else if n == 1 then
+    Right Nothing
+  else
+    Right (Just (sum [
+      n,
+      1
+    ]))
+
+fn conditional<A> first: A -> n: Int -> Either<A, Int> =
+  if n == 0 then Left (id first) else Right (if n == 1 then id n else sum [n, 1])
+
+fn collected<A> first: A -> n: Int -> Either<A, Array<Int>> =
+  if n == 0 then Left first else Right [sum [n, 1], id n]
+
+fn paired<A> first: A -> n: Int -> Either<A, (Int, Maybe<A>)> =
+  if n == 0 then Left first else Right (id n, Just (id first))
+
+fn function<A> first: A -> n: Int -> Either<A, Int -> Int> =
+  if n == 0 then Left first else Right (\x -> x + n)
+
+fn declared<A> first: A -> n: Int -> Either<Slot<A>, Point> =
+  if n == 0 then Left (Full (id first)) else Right (Point { x: id n, y: 2 })
+
+fn slot<A> first: A -> n: Int -> Slot<Either<A, Int>> =
+  if n == 0 then Full (Left first) else Full (Right (sum [n, 1]))
+
+pub effect fn main = do {
+  println (show (annotated "s" 0, annotated "s" 1))
+  println (show (byMatch "s" 0, byMatch "s" 1))
+  println (show (byIf "s" 0, byIf "s" 1))
+  println (show (swapped "s" 0, swapped "s" 1))
+  println (show (nested "s" 0, nested "s" 1))
+  println (show (optional "s" 0, optional "s" 1, optional "s" 2))
+  println (show (conditional "s" 0, conditional "s" 1, conditional "s" 2))
+  println (show (collected "s" 0, collected "s" 2))
+  println (show (paired "s" 0, paired "s" 2))
+  match function "s" 2 {
+    Right f -> println (show (f 1))
+    Left text -> println text
+  }
+  match declared "s" 2 {
+    Right point -> println (show point.x)
+    Left _ -> println "slot"
+  }
+  match slot "s" 2 {
+    Full (Right n) -> println (show n)
+    _ -> println "other"
+  }
+}

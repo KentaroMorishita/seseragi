@@ -180,8 +180,9 @@
                 {
                   "kind": "unit",
                   "type": {
-                    "kind": "named",
+                    "kind": "external-named",
                     "name": "Unit",
+                    "canonical": "std/prelude::Unit",
                     "arguments": []
                   },
                   "origin": {
@@ -217,8 +218,9 @@
                 },
                 "argumentTypes": [
                   {
-                    "kind": "named",
+                    "kind": "external-named",
                     "name": "Unit",
+                    "canonical": "std/prelude::Unit",
                     "arguments": []
                   }
                 ],
@@ -336,8 +338,9 @@
           "arguments": []
         },
         "success": {
-          "kind": "named",
+          "kind": "external-named",
           "name": "Unit",
+          "canonical": "std/prelude::Unit",
           "arguments": []
         }
       },
@@ -367,8 +370,9 @@
             "arguments": []
           },
           "success": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "Unit",
+            "canonical": "std/prelude::Unit",
             "arguments": []
           }
         },
@@ -384,8 +388,9 @@
                   {
                     "kind": "unit",
                     "type": {
-                      "kind": "named",
+                      "kind": "external-named",
                       "name": "Unit",
+                      "canonical": "std/prelude::Unit",
                       "arguments": []
                     },
                     "origin": {

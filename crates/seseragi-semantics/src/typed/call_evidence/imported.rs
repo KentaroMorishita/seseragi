@@ -145,8 +145,8 @@ fn infer_binary_instance_candidate(
     for (template, actual) in [(&templates[0], left), (&templates[1], right)] {
         let expected = substitute_type_parameters(template, &substitutions);
         if !semantic_values_are_compatible_without_never(
-            &resolution.semantic_value_from_typed_type(&expected),
-            &resolution.semantic_value_from_typed_type(actual),
+            &super::evidence_value(&expected, resolution),
+            &super::evidence_value(actual, resolution),
         ) {
             return None;
         }
@@ -213,8 +213,8 @@ fn infer_binary_instance_candidate_from_partial(
         };
         let candidate = substitute_type_parameters(template, &substitutions);
         if !semantic_values_are_compatible_without_never(
-            &resolution.semantic_value_from_typed_type(&candidate),
-            &resolution.semantic_value_from_typed_type(actual),
+            &super::evidence_value(&candidate, resolution),
+            &super::evidence_value(actual, resolution),
         ) {
             return None;
         }
@@ -279,8 +279,8 @@ fn infer_functional_instance_candidate(
     );
     let expected_collection = substitute_type_parameters(&collection_template, &substitutions);
     if !semantic_values_are_compatible_without_never(
-        &resolution.semantic_value_from_typed_type(&expected_collection),
-        &resolution.semantic_value_from_typed_type(collection),
+        &super::evidence_value(&expected_collection, resolution),
+        &super::evidence_value(collection, resolution),
     ) {
         return None;
     }
@@ -408,8 +408,8 @@ fn match_imported_instance(
             .zip(&constraint.arguments)
             .all(|(expected, actual)| {
                 semantic_values_are_compatible_without_never(
-                    &resolution.semantic_value_from_typed_type(&expected),
-                    &resolution.semantic_value_from_typed_type(actual),
+                    &super::evidence_value(&expected, resolution),
+                    &super::evidence_value(actual, resolution),
                 )
             });
         if !matches {

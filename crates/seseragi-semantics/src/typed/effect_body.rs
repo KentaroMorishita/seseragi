@@ -31,6 +31,7 @@ use operation_contract::operation_effect;
 pub(crate) struct EffectBodyAnalysis {
     pub(crate) value: TypedExpr,
     pub(crate) semantic_type: SemanticTypeKey,
+    pub(crate) action_types: ActionTypes,
     pub(crate) conditional_issues: Vec<ConditionalIssue>,
     pub(crate) call_issues: Vec<PureCallIssue>,
     pub(crate) monad_do_issues: Vec<MonadDoIssue>,
@@ -40,8 +41,83 @@ pub(crate) struct EffectBodyAnalysis {
     pub(crate) pattern_issues: Vec<MatchIssue>,
 }
 
+/// The checked type of each action of an Effect body, by the origin of its
+/// typed expression.
+///
+/// A typed expression names a type by its spelling only. This keeps apart the
+/// builtin `Int` and a type parameter named `Int`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ActionTypes(BTreeMap<(usize, usize), SemanticTypeKey>);
+
+impl ActionTypes {
+    fn insert(&mut self, action: ByteSpan, key: SemanticTypeKey) {
+        self.0.insert((action.start, action.end), key);
+    }
+
+    /// The service `name` of type `type_ref` that `action` needs.
+    pub(crate) fn service(
+        &self,
+        action: ByteSpan,
+        name: &str,
+        type_ref: &crate::TypedType,
+        resolution: &TypedResolution<'_>,
+    ) -> SemanticValueType {
+        let service = match self.arguments(action).map(|arguments| &arguments[0].key) {
+            Some(SemanticTypeKey::Record(services)) => services.get(name),
+            _ => None,
+        };
+        checked_or_named(service, type_ref, resolution)
+    }
+
+    /// The failure of `action`, whose typed expression names it `type_ref`.
+    pub(crate) fn failure(
+        &self,
+        action: ByteSpan,
+        type_ref: &crate::TypedType,
+        resolution: &TypedResolution<'_>,
+    ) -> SemanticValueType {
+        checked_or_named(
+            self.arguments(action).map(|arguments| &arguments[1]),
+            type_ref,
+            resolution,
+        )
+    }
+
+    /// The failure that a do block of `actions` takes over from one of them.
+    fn block_failure<'a>(
+        &self,
+        actions: impl Iterator<Item = &'a TypedExpr>,
+        type_ref: &crate::TypedType,
+    ) -> Option<&SemanticValueType> {
+        actions
+            .filter_map(|action| self.arguments(expression_origin(action)))
+            .map(|arguments| &arguments[1])
+            .find(|failure| {
+                failure.type_ref == *type_ref && failure.key != SemanticTypeKey::Invalid
+            })
+    }
+
+    fn arguments(&self, action: ByteSpan) -> Option<&[SemanticValueType]> {
+        effect_arguments(self.0.get(&(action.start, action.end))?)
+    }
+}
+
+/// The checked type of a part of an Effect. A part whose check left no type,
+/// or another one than its typed expression has, is read by its name.
+fn checked_or_named(
+    checked: Option<&SemanticValueType>,
+    type_ref: &crate::TypedType,
+    resolution: &TypedResolution<'_>,
+) -> SemanticValueType {
+    checked
+        .filter(|checked| checked.type_ref == *type_ref && checked.key != SemanticTypeKey::Invalid)
+        .cloned()
+        .unwrap_or_else(|| resolution.semantic_value_from_typed_type(type_ref))
+}
+
 #[derive(Default)]
 pub(super) struct EffectBodyIssues {
+    action_types: ActionTypes,
     /// The body's own do block, whose statements `effect_analysis` checks
     /// together with the contract of the function.
     own_block: Option<ByteSpan>,
@@ -52,6 +128,21 @@ pub(super) struct EffectBodyIssues {
     pub(super) records: Vec<RecordIssue>,
     pub(super) ranges: Vec<RangeIssue>,
     pub(super) patterns: Vec<MatchIssue>,
+}
+
+impl EffectBodyAnalysis {
+    /// The success of the body, whose typed expression names it `type_ref`.
+    pub(crate) fn success(
+        &self,
+        type_ref: &crate::TypedType,
+        resolution: &TypedResolution<'_>,
+    ) -> SemanticValueType {
+        checked_or_named(
+            effect_arguments(&self.semantic_type).map(|arguments| &arguments[2]),
+            type_ref,
+            resolution,
+        )
+    }
 }
 
 impl EffectBodyIssues {
@@ -73,6 +164,7 @@ impl EffectBodyIssues {
     }
 
     fn extend(&mut self, other: Self) {
+        self.action_types.0.extend(other.action_types.0);
         self.conditionals.extend(other.conditionals);
         self.calls.extend(other.calls);
         self.monad_dos.extend(other.monad_dos);
@@ -126,6 +218,7 @@ pub(crate) fn analyze_effect_body_in_context(
     EffectBodyAnalysis {
         value: final_analysis.value,
         semantic_type,
+        action_types: issues.action_types,
         conditional_issues: issues.conditionals,
         call_issues: issues.calls,
         monad_do_issues: issues.monad_dos,
@@ -159,6 +252,7 @@ fn type_declared_action(
         &mut own_issues,
     );
     if own_issues.count() == 0 && fits_contract(&own.value, &contract.type_ref, context) {
+        issues.extend(own_issues);
         return own;
     }
     let mut declared_issues = EffectBodyIssues::of_block(issues.own_block);
@@ -167,6 +261,7 @@ fn type_declared_action(
     // The caller compares the type of an action without errors with the
     // contract, and reports the difference.
     if declared_issues.count() > 0 && own_issues.count() == 0 {
+        issues.extend(own_issues);
         return own;
     }
     issues.extend(declared_issues);
@@ -220,6 +315,21 @@ fn type_effect_expression(
 }
 
 fn type_effect_expression_analysis(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+    resolution: &TypedResolution<'_>,
+    issues: &mut EffectBodyIssues,
+) -> SurfaceExpressionAnalysis {
+    let mut analysis = type_effect_expression_inner(expression, context, resolution, issues);
+    super::surface_expr::own_reused_primitives(&mut analysis, context);
+    issues.action_types.insert(
+        expression_origin(&analysis.value),
+        analysis.semantic_type.clone(),
+    );
+    analysis
+}
+
+fn type_effect_expression_inner(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
     resolution: &TypedResolution<'_>,
@@ -427,7 +537,12 @@ fn type_effect_expression_analysis(
                 issues.calls.push(*issue);
             }
         } else if issues.own_block != Some(*span) {
-            if let Some(issue) = nested_block_issue(&analysis.value, result.is_some(), context) {
+            if let Some(issue) = nested_block_issue(
+                &analysis.value,
+                result.is_some(),
+                context,
+                &issues.action_types,
+            ) {
                 issues.monad_dos.push(issue);
             }
         }
@@ -898,10 +1013,35 @@ fn type_do_block(
         .key;
     if let SemanticTypeKey::NamedGeneric { name, arguments } = &mut key {
         if name == "Effect" && arguments.len() == 3 {
+            if let Some(failure) = issues
+                .action_types
+                .block_failure(block_actions(&value), &arguments[1].type_ref)
+            {
+                arguments[1] = failure.clone();
+            }
             arguments[2] = success;
         }
     }
     SurfaceExpressionAnalysis::valid_with_semantic_type(value, key)
+}
+
+/// The actions of a do block, with its final expression last.
+fn block_actions(block: &TypedExpr) -> impl Iterator<Item = &TypedExpr> {
+    let (statements, result) = match block {
+        TypedExpr::DoBlock {
+            statements, result, ..
+        } => (statements.as_slice(), Some(result.as_ref())),
+        _ => (&[][..], None),
+    };
+    statements
+        .iter()
+        .filter_map(|statement| match statement {
+            TypedDoStatement::Effect { value } | TypedDoStatement::Bind { value, .. } => {
+                Some(value)
+            }
+            TypedDoStatement::PureLet { .. } => None,
+        })
+        .chain(result)
 }
 
 /// The first action of a do block inside an Effect body that is no Effect, or
@@ -910,31 +1050,16 @@ fn nested_block_issue(
     block: &TypedExpr,
     has_result: bool,
     context: &PureExpressionContext<'_>,
+    action_types: &ActionTypes,
 ) -> Option<MonadDoIssue> {
-    let TypedExpr::DoBlock {
-        statements,
-        result,
-        origin,
-    } = block
-    else {
+    let TypedExpr::DoBlock { origin, .. } = block else {
         return None;
     };
     if !has_result {
         return Some(MonadDoIssue::MissingFinalExpression { do_block: *origin });
     }
-    let actions = || {
-        statements
-            .iter()
-            .filter_map(|statement| match statement {
-                TypedDoStatement::Effect { value } | TypedDoStatement::Bind { value, .. } => {
-                    Some(value)
-                }
-                TypedDoStatement::PureLet { .. } => None,
-            })
-            .chain([result.as_ref()])
-    };
-    let Some(action) = actions().find(|action| !is_effect_expression(action)) else {
-        return mixed_failure_issue(actions(), context);
+    let Some(action) = block_actions(block).find(|action| !is_effect_expression(action)) else {
+        return mixed_failure_issue(block, context, action_types);
     };
     let actual = inferred_type_from_expr(action);
     // An action without a type has its own error.
@@ -948,12 +1073,13 @@ fn nested_block_issue(
     })
 }
 
-fn mixed_failure_issue<'a>(
-    actions: impl Iterator<Item = &'a TypedExpr>,
+fn mixed_failure_issue(
+    block: &TypedExpr,
     context: &PureExpressionContext<'_>,
+    action_types: &ActionTypes,
 ) -> Option<MonadDoIssue> {
     let mut first = None;
-    for action in actions {
+    for action in block_actions(block) {
         let actual = application_argument_type_from_expr(action);
         let Some(failure) = effect_from_value_type(&actual).map(|effect| effect.failure) else {
             continue;
@@ -961,7 +1087,10 @@ fn mixed_failure_issue<'a>(
         if is_prelude_never(&failure) || typed_type_contains_hole(&failure) {
             continue;
         }
-        let failure = context.semantic_value_from_typed_type(&failure);
+        let failure = action_types
+            .block_failure(std::iter::once(action), &failure)
+            .cloned()
+            .unwrap_or_else(|| context.semantic_value_from_typed_type(&failure));
         let Some((expected, expected_failure)) = &first else {
             first = Some((actual, failure));
             continue;
@@ -992,17 +1121,24 @@ fn with_open_success(expected: &crate::TypedType) -> Option<crate::TypedType> {
     }
 }
 
-fn effect_success_semantic(analysis: &SurfaceExpressionAnalysis) -> Option<&SemanticValueType> {
-    match &analysis.semantic_type {
+pub(super) fn effect_success_semantic(
+    analysis: &SurfaceExpressionAnalysis,
+) -> Option<&SemanticValueType> {
+    effect_arguments(&analysis.semantic_type)?.get(2)
+}
+
+/// The services, failure and success of an Effect type.
+fn effect_arguments(key: &SemanticTypeKey) -> Option<&[SemanticValueType]> {
+    match key {
         SemanticTypeKey::NamedGeneric { name, arguments }
             if name == "Effect" && arguments.len() == 3 =>
         {
-            arguments.get(2)
+            Some(arguments)
         }
         SemanticTypeKey::ExternalNominal {
             canonical,
             arguments,
-        } if canonical == "std/prelude::Effect" && arguments.len() == 3 => arguments.get(2),
+        } if canonical == "std/prelude::Effect" && arguments.len() == 3 => Some(arguments),
         _ => None,
     }
 }

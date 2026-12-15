@@ -502,7 +502,7 @@ fn available_method_type(ty: &TypedType, context: &PureExpressionContext<'_>) ->
                         arguments.iter().all(|a| known(&a.key, context))
                     }
                     SemanticTypeKey::NamedGeneric { name, arguments } => {
-                        crate::prelude::type_constructor_arity(name).is_some()
+                        crate::prelude::is_applied_type_constructor(name)
                             && arguments.iter().all(|a| known(&a.key, context))
                     }
                     SemanticTypeKey::Application {
@@ -693,7 +693,7 @@ fn closed_method_type(ty: &TypedType, context: &PureExpressionContext<'_>) -> bo
                 | SemanticTypeKey::Struct { .. }
                 | SemanticTypeKey::ExternalNominal { .. } => true,
                 SemanticTypeKey::NamedGeneric { name, .. } => {
-                    crate::prelude::type_constructor_arity(name).is_some()
+                    crate::prelude::is_applied_type_constructor(name)
                 }
                 SemanticTypeKey::Other => matches!(ty, TypedType::Named { name, .. }
                     if crate::prelude::type_constructor_arity(name).is_some()),
@@ -1204,6 +1204,13 @@ pub(crate) fn type_known_application_with_explicit(
         });
     let expected_application = context.expected().or(solved_result.as_ref());
     let inferred_arguments = inferred_call.map(|call| call.arguments);
+    let failure_successes = super::let_inference::infer_failure_successes(
+        &signature,
+        argument_nodes,
+        inferred_arguments.as_deref().unwrap_or_default(),
+        expected_application,
+        context,
+    );
     // Arguments that need a callable context wait for the others. Among them,
     // an unannotated lambda goes last: in `filter (\x -> x > 2) (map f xs)`,
     // the `map` call also waits, and only its result fixes `x`.
@@ -1352,11 +1359,17 @@ pub(crate) fn type_known_application_with_explicit(
             }
             _ => expected,
         };
+        let expected = match &failure_successes[index] {
+            Some(success) => Some(expect_success(expected, success, context)),
+            None => expected,
+        };
         let argument_context = context.with_expected(expected);
         let analysis = type_argument(argument, &argument_context);
         let retry_position = if has_open_type_arguments(&analysis, argument) {
             argument_order.len()
-        } else if crate::typed::effect_body::is_effect_failure(argument, context.resolution) {
+        } else if failure_successes[index].is_none()
+            && crate::typed::effect_body::is_effect_failure(argument, context.resolution)
+        {
             argument_order
                 .iter()
                 .position(|index| requires_callable_context(argument_nodes[*index], context))
@@ -2944,6 +2957,27 @@ fn fill_open_lambda_expectation(
     context.semantic_value_from_typed_type(&filled)
 }
 
+/// The expected Effect of an argument that succeeds with `success`, where
+/// nothing else decided what it succeeds with.
+fn expect_success(
+    expected: Option<SemanticValueType>,
+    success: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> SemanticValueType {
+    let succeeds = TypedType::Named {
+        name: "Effect".to_owned(),
+        arguments: vec![TypedType::Hole, TypedType::Hole, success.clone()],
+    };
+    let Some(expected) = expected else {
+        return context.semantic_value_from_typed_type(&succeeds);
+    };
+    let filled = fill_holes(&expected.type_ref, &succeeds);
+    if filled == expected.type_ref {
+        return expected;
+    }
+    context.semantic_value_from_typed_type(&filled)
+}
+
 /// An unannotated lambda whose parameter type the expected result fixes,
 /// even when the result leaves other slots open: in `Just (\x -> x * 2)`
 /// expected as `Maybe<(Int -> _)>`, `x` is an `Int`.
@@ -3299,7 +3333,7 @@ fn call_issue(
         )
 }
 
-fn flatten_application(expression: &SurfaceExpr) -> (&SurfaceExpr, Vec<&SurfaceExpr>) {
+pub(super) fn flatten_application(expression: &SurfaceExpr) -> (&SurfaceExpr, Vec<&SurfaceExpr>) {
     let mut callee = expression;
     let mut arguments = Vec::new();
     loop {
