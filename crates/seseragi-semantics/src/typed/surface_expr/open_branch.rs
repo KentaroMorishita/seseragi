@@ -359,7 +359,10 @@ fn names_declared_type(name: &str, context: &PureExpressionContext<'_>) -> bool 
 }
 
 /// Whether the type has an open position, or one that has no key.
-fn has_open_position(value: &SemanticValueType, context: &PureExpressionContext<'_>) -> bool {
+pub(super) fn has_open_position(
+    value: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> bool {
     has_position(value, &|value| {
         value.key == SemanticTypeKey::Invalid || is_open_position(value, context)
     })

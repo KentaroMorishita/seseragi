@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.251] - 2026-12-16
+
+### Fixed
+
+- In a struct with type parameters, a field whose declared type uses them now gives `Nothing`, `Right 2` or `[]` the type that the other fields decide (#1826). `Pair { first: 1, second: Nothing }` for `struct Pair<A> { first: A, second: Maybe<A> }` used to be the type error `SES-T0101` (`requires Maybe<Int>, received Maybe<A>`). With `second` written first, the error moved to `first` (`requires A, received Int`). `Right 2` in `Either<String, A>` failed the same way, and `[]` in `Array<A>` failed with `Array empty element type unknown`. They now compile on both targets, also inside a tuple or a function in that field, and in an update such as `Pair { ...pair, second: Nothing }`. A value of another type, such as `Just "x"` there, is still reported at the value.
+
 ## [0.62.250] - 2026-12-15
 
 ### Fixed
