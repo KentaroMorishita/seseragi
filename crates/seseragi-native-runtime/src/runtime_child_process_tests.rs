@@ -155,7 +155,11 @@ mod child_process_host_tests {
         let error = failure(&mut input(late()));
         assert!(error.tagged("std/child-process::ChildInputFailed"));
         // The input stream may still end after the child stopped.
-        assert!(poll(&mut input(V::adt("std/child-process::CloseChildStdin", V::Unit))).is_ok());
+        assert!(poll(&mut input(V::adt(
+            "std/child-process::CloseChildStdin",
+            V::Unit
+        )))
+        .is_ok());
         let error = failure(&mut input(late()));
         assert!(error.tagged("std/child-process::ChildInputAfterClose"));
     }
