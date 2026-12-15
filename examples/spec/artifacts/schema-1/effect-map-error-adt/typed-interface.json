@@ -91,8 +91,11 @@
         "type": {
           "kind": "function",
           "parameter": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "HandInputError",
+            "canonical": "artifact/effect-map-error-adt::HandInputError",
+            "providerModule": "artifact/effect-map-error-adt",
+            "providerExport": "HandInputError",
             "arguments": []
           },
           "result": {

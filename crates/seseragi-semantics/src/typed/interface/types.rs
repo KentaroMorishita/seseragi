@@ -78,36 +78,13 @@ impl<'a> InterfaceTypes<'a> {
         types.convert(type_ref)
     }
 
-    /// Public declaration identity must travel with aliases and callable
-    /// signatures, even when a facade exports only an alias for that type.
-    /// The provider is the checked public declaration, never its display name
-    /// reconstructed in the consumer or a private representation.
-    pub(super) fn with_public_owners(mut self, module: &crate::TypedModule) -> Self {
-        for declaration in &module.declarations {
-            if let crate::TypedDecl::Struct {
-                symbol,
-                name,
-                visibility: seseragi_syntax::Visibility::Public,
-                ..
-            }
-            | crate::TypedDecl::Adt {
-                symbol,
-                name,
-                visibility: seseragi_syntax::Visibility::Public,
-                ..
-            } = declaration
-            {
-                self.nominal_owners
-                    .insert(name.clone(), (symbol.clone(), module.module.clone()));
-            }
-        }
-        self
-    }
-
-    /// An instance can travel through a facade that renames its nominal head.
-    /// Retain the declaration owner in the dictionary interface itself instead
-    /// of requiring the consumer to import the provider's original spelling.
-    pub(super) fn with_instance_owners(mut self, module: &crate::TypedModule) -> Self {
+    /// Declaration identity must travel with aliases, callable signatures,
+    /// members and instances, even when a facade exports only an alias for that
+    /// type or renames it. Private types are included: a public signature can
+    /// name one, and a type of the importing module with the same name must not
+    /// stand in for it. The provider is the checked declaration, never its
+    /// display name reconstructed in the consumer.
+    pub(super) fn with_declared_owners(mut self, module: &crate::TypedModule) -> Self {
         for declaration in &module.declarations {
             if let crate::TypedDecl::Struct { symbol, name, .. }
             | crate::TypedDecl::Adt { symbol, name, .. } = declaration

@@ -1,0 +1,47 @@
+import {
+  Entry,
+  Plain,
+  Pair,
+  Many,
+  Named,
+  Held,
+  Box,
+  Both,
+  Handler,
+  Tree,
+  Leaf,
+  Node,
+  made
+} from "./model"
+import { Total, Marked } from "./facade"
+import * as model from "./model"
+
+fn count entry: Entry -> Int = match entry {
+  Plain n -> n + 1
+  Pair (n, _) -> n + 2
+  Many items -> sum items
+  Named record -> record.count + 3
+  Held boxes -> sum [box.value | box <- boxes]
+}
+
+fn size tree: Tree -> Int = match tree {
+  Leaf n -> n
+  Node items -> sum (map size items)
+}
+
+// The parameter shares its name with the type behind the alias.
+fn tagged<Int> value: Int -> Both<Int> = Both (value, 1)
+
+pub effect fn main = do {
+  println (match Plain 1 { Plain n -> show n; _ -> "other" })
+  println (show [count made, count (Pair (1, "a")), count (Many [1, 2])])
+  println (show [
+    count (Named ({ count: 1, label: "b" })),
+    count (Held [Box { value: 5 }])
+  ])
+  println (show (size (Node [Leaf 1, Node [Leaf 2]])))
+  println (show (tagged "c"))
+  println (match Handler (\text: String -> 7) { Handler run -> show (run "d") })
+  println (match Marked ("e", 8) { Marked (text, n) -> text + show (n + 1) })
+  println (show (Total 1 == Total 1, model.Plain 9, map Plain [1, 2]))
+}

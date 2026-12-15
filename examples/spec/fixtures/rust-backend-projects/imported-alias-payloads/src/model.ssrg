@@ -1,0 +1,30 @@
+import { Count, Tagged } from "./units"
+
+alias Label = String
+alias Callback<A> = A -> Count
+
+pub struct Box deriving Show { value: Count }
+pub alias Boxes = Array<Box>
+
+pub type Entry deriving Show =
+  | Plain Count
+  | Pair (Count, Label)
+  | Many (Array<Count>)
+  | Named { count: Count, label: Label }
+  | Held Boxes
+
+pub type Both<A> deriving Show =
+  | Both (Tagged<A>)
+  | Neither
+
+pub type Handler<A> =
+  | Handler (Callback<A>)
+
+pub type Tree deriving Show =
+  | Leaf Count
+  | Node (Array<Tree>)
+
+pub newtype Total deriving Show, Eq = Count
+pub newtype Marked<A> deriving Show = Tagged<A>
+
+pub let made: Entry = Plain 4
