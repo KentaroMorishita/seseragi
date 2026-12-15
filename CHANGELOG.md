@@ -7,6 +7,12 @@
 - The callback of `effects.recover` may now `match` on the error and fail again with a value a pattern takes out, without a type annotation on the callback parameter (#1808). `effects.recover (\error -> match error {…}) (load ())` with an arm `Broken reason -> effects.fail reason` used to stop with `SES-T0101` where nothing outside the call fixed the failure type, as inside `effects.attempt` or in a `let` without an annotation.
   - Arms that fail with different types are still a type error.
 
+## [0.62.235] - 2026-12-15
+
+### Fixed
+
+- `match` expressions over `let` bindings with unfixed type parameters (such as `let b = Just Nothing` or `let none = Nothing`) now erase unbound type parameter names to `unknown` in generated TypeScript scrutinee, result, and pattern-binding types so `tsc --strict` passes without `TS2304`, while preserving declared type parameters inside generic functions (#1804).
+
 ## [0.62.234] - 2026-12-15
 
 ### Fixed

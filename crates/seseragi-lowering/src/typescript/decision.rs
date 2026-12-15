@@ -28,13 +28,14 @@ pub(super) fn lower_core_pattern_decision(
 ) -> Lowered<TypeScriptPatternDecision> {
     let origin = core_pattern_origin(&pattern).clone();
     let imported_types = &imported_types.with_origin(&origin);
+    let erased_types = imported_types.erasing_unbound_names();
     (|| {
         let scrutinee_type = type_ref_from_core_type(
             &core_pattern_type(&pattern),
-            &imported_types.with_private_representation(),
+            &erased_types.with_private_representation(),
         )?;
-        let private_representation = scrutinee_type
-            != type_ref_from_core_type(&core_pattern_type(&pattern), imported_types)?;
+        let private_representation =
+            scrutinee_type != type_ref_from_core_type(&core_pattern_type(&pattern), &erased_types)?;
         let mut tests = Vec::new();
         let mut bindings = Vec::new();
         lower_pattern(
@@ -42,7 +43,7 @@ pub(super) fn lower_core_pattern_decision(
             &mut Vec::new(),
             &mut tests,
             &mut bindings,
-            imported_types,
+            &erased_types,
         )?;
         Ok(TypeScriptPatternDecision {
             private_representation,
@@ -63,11 +64,10 @@ pub(super) fn lower_core_decision(
     imported_types: &TypeScriptTypeContext,
 ) -> Lowered<TypeScriptExpr> {
     let erases_newtype = branches.iter().flat_map(|branch| &branch.tests).any(|test| matches!(test, CoreDecisionTest::Constructor { constructor, .. } if imported_types.is_erased_newtype(constructor)));
-    let public_type = type_ref_from_core_type(&scrutinee_type, imported_types)?;
-    let private_type = type_ref_from_core_type(
-        &scrutinee_type,
-        &imported_types.with_private_representation(),
-    )?;
+    let erased_types = imported_types.erasing_unbound_names();
+    let public_type = type_ref_from_core_type(&scrutinee_type, &erased_types)?;
+    let private_type =
+        type_ref_from_core_type(&scrutinee_type, &erased_types.with_private_representation())?;
     let scrutinee = lower_core_expr_to_typescript(scrutinee, imported_values, imported_types)?;
     let scrutinee = if public_type != private_type {
         super::types::assert_private_representation(scrutinee, private_type.clone())
@@ -120,7 +120,7 @@ pub(super) fn lower_core_decision(
                 substitute_bindings(&mut branch.value, &renames);
                 return Ok(TypeScriptExpr::CheckedResult {
                     value: Box::new(branch.value.clone()),
-                    type_ref: type_ref_from_core_type(&type_ref, imported_types)?,
+                    type_ref: type_ref_from_core_type(&type_ref, &erased_types)?,
                 });
             }
         }
@@ -129,7 +129,7 @@ pub(super) fn lower_core_decision(
         scrutinee: Box::new(scrutinee),
         scrutinee_type: private_type,
         branches,
-        type_ref: type_ref_from_core_type(&type_ref, imported_types)?,
+        type_ref: type_ref_from_core_type(&type_ref, &erased_types)?,
     })
 }
 
@@ -386,8 +386,11 @@ fn lower_binding(
 ) -> Lowered<TypeScriptDecisionBinding> {
     Ok(TypeScriptDecisionBinding {
         name: safe_identifier(&binding.name),
-        type_ref: type_ref_from_core_type(&binding.type_ref, imported_types)
-            .map_err(|error| error.at(&binding.origin))?,
+        type_ref: type_ref_from_core_type(
+            &binding.type_ref,
+            &imported_types.erasing_unbound_names(),
+        )
+        .map_err(|error| error.at(&binding.origin))?,
         path: binding.path.into_iter().map(lower_projection).collect(),
     })
 }
