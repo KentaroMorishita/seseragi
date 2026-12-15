@@ -61,10 +61,12 @@ impl TypeArityMismatches {
         }
     }
 
-    /// `type_ref` itself when it has no such type, so the common case copies
-    /// nothing.
+    /// `type_ref` as the type check reads it: without the `_` written at the
+    /// end of a type's arguments, and with a hole for each type that has the
+    /// wrong number of them. `type_ref` itself when it has neither, so the
+    /// common case copies nothing.
     pub(crate) fn holed<'t>(&self, type_ref: &'t TypeRef) -> std::borrow::Cow<'t, TypeRef> {
-        if self.within(type_ref) {
+        if self.within(type_ref) || self.leaves_arguments_open(type_ref) {
             std::borrow::Cow::Owned(self.without_mismatches(type_ref))
         } else {
             std::borrow::Cow::Borrowed(type_ref)
@@ -83,6 +85,32 @@ impl TypeArityMismatches {
             .any(|(start, end)| outer.start <= *start && *end <= outer.end)
     }
 
+    /// The arguments without the `_` written at the end. A hole that stands
+    /// for a reported type stays.
+    fn written_arguments<'t>(&self, arguments: &'t [TypeRef]) -> &'t [TypeRef] {
+        crate::typed::written_arguments(arguments, |span| {
+            self.spans.contains(&(span.start, span.end))
+        })
+    }
+
+    /// Whether `type_ref` contains a type whose last argument is written `_`.
+    fn leaves_arguments_open(&self, type_ref: &TypeRef) -> bool {
+        let open = |type_ref: &TypeRef| self.leaves_arguments_open(type_ref);
+        match type_ref {
+            TypeRef::Named { arguments, .. } => {
+                self.written_arguments(arguments).len() < arguments.len()
+                    || arguments.iter().any(open)
+            }
+            TypeRef::Record { fields, .. } => fields.iter().any(|field| open(&field.type_ref)),
+            TypeRef::Tuple { elements, .. } => elements.iter().any(open),
+            TypeRef::Function {
+                parameter, result, ..
+            } => open(parameter) || open(result),
+            TypeRef::RequirementMerge { operands, .. } => operands.iter().any(open),
+            TypeRef::Hole { .. } => false,
+        }
+    }
+
     /// `type_ref` with each type that has the wrong number of arguments
     /// replaced by a hole, so the rest of it still types and infers.
     pub(crate) fn without_mismatches(&self, type_ref: &TypeRef) -> TypeRef {
@@ -90,7 +118,7 @@ impl TypeArityMismatches {
         if self.spans.contains(&(span.start, span.end)) {
             return TypeRef::Hole { span };
         }
-        if !self.within(type_ref) {
+        if !self.within(type_ref) && !self.leaves_arguments_open(type_ref) {
             return type_ref.clone();
         }
         match type_ref {
@@ -100,7 +128,8 @@ impl TypeArityMismatches {
                 span,
             } => TypeRef::Named {
                 name: name.clone(),
-                arguments: arguments
+                arguments: self
+                    .written_arguments(arguments)
                     .iter()
                     .map(|argument| self.without_mismatches(argument))
                     .collect(),

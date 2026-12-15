@@ -75,7 +75,11 @@ impl AliasCatalog {
                         .iter()
                         .map(|parameter| parameter.arity)
                         .collect(),
-                    target: AliasTarget::Local(target.clone()),
+                    target: AliasTarget::Local(
+                        crate::diagnostics::TypeArityMismatches::default()
+                            .holed(target)
+                            .into_owned(),
+                    ),
                 },
             );
         }

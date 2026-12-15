@@ -1543,13 +1543,24 @@ impl SemanticTypeCatalog {
         resolved: &ResolvedModule,
         type_ref: &TypeRef,
     ) -> SemanticTypeKey {
-        self.key_from_type_ref_as_written(resolved, &self.arity_mismatches.holed(type_ref))
+        self.key_from_read_type_ref(resolved, &self.arity_mismatches.holed(type_ref))
     }
 
     /// The key of `type_ref` as written, without turning a type with a wrong
     /// number of type arguments into a hole. An inherent impl target names
     /// its owner this way even when it leaves its type arguments out.
     pub(crate) fn key_from_type_ref_as_written(
+        &self,
+        resolved: &ResolvedModule,
+        type_ref: &TypeRef,
+    ) -> SemanticTypeKey {
+        self.key_from_read_type_ref(
+            resolved,
+            &crate::diagnostics::TypeArityMismatches::default().holed(type_ref),
+        )
+    }
+
+    fn key_from_read_type_ref(
         &self,
         resolved: &ResolvedModule,
         type_ref: &TypeRef,

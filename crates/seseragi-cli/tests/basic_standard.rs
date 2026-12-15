@@ -332,6 +332,26 @@ fn instance_heads_with_holes_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn partial_type_arguments_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/partial-type-arguments.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/partial-type-arguments.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn imported_partial_type_arguments_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-partial-type-arguments"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-partial-type-arguments/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn declarations_with_type_parameters_named_like_builtins_run_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-declarations.ssrg"),

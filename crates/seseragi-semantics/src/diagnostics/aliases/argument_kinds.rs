@@ -88,14 +88,23 @@ pub(super) fn collect_type_arity_diagnostics(
         if kind_checked.contains(&key) {
             return;
         }
-        let Some(declared) = declared_arity(resolved, &binders.arities, name, *span) else {
-            return;
+        let holed = arguments
+            .iter()
+            .any(|argument| matches!(argument, TypeRef::Hole { .. }));
+        let alias = type_target(resolved, *span)
+            .and_then(|target| super::alias_parameters(resolved, target));
+        let declared = match alias {
+            // `alias.arity-mismatch` reports a wrong number of arguments. Here
+            // only a `_` that leaves the alias partly applied is left.
+            Some(parameters) if holed && arguments.len() == parameters.len() => parameters.len(),
+            Some(_) => return,
+            None => match declared_arity(resolved, &binders.arities, name, *span) {
+                Some(declared) => declared,
+                None => return,
+            },
         };
         let over_applied = arguments.len() > declared;
-        let partial = arguments.len() < declared
-            || arguments
-                .iter()
-                .any(|argument| matches!(argument, TypeRef::Hole { .. }));
+        let partial = arguments.len() < declared || holed;
         if over_applied || (partial && !constructor.contains(&key)) {
             diagnostics.push(error("SES-T0601", "type.arity-mismatch", *span));
         }
@@ -243,9 +252,6 @@ fn declared_arity(
     span: ByteSpan,
 ) -> Option<usize> {
     let target = type_target(resolved, span)?;
-    if super::alias_parameters(resolved, target).is_some() {
-        return None;
-    }
     let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
     if symbol.kind == SymbolKind::TypeParameter {
         return binders.get(&target).map(|arity| *arity as usize);
