@@ -286,8 +286,7 @@ impl Comparison {
     fn matches(self, expected: Option<ContractMethod>, actual: Option<ContractMethod>) -> bool {
         match (self, expected, actual) {
             (Self::Exact, Some(expected), Some(actual)) => {
-                expected.type_ref == actual.type_ref
-                    && sorted(expected.constraints) == sorted(actual.constraints)
+                without_open_arguments(expected) == without_open_arguments(actual)
             }
             (Self::AroundHoles, Some(expected), Some(actual)) => {
                 agree_around_holes(&expected.type_ref, &actual.type_ref)
@@ -306,11 +305,62 @@ impl Comparison {
     }
 }
 
-/// `where` constraints are compared as a set: an implementation may list them
-/// in another order than its trait.
-fn sorted(mut constraints: Vec<model::ContractConstraint>) -> Vec<model::ContractConstraint> {
-    constraints.sort();
-    constraints
+/// `Either<E, _>` and `Either<E>` are the same constructor, so a signature may
+/// use either one where its contract uses the other. `where` constraints are
+/// compared as a set: an implementation may list them in another order than
+/// its trait.
+fn without_open_arguments(method: ContractMethod) -> ContractMethod {
+    let mut method = open_arguments_dropped(method);
+    method.constraints.sort();
+    method
+}
+
+/// `method` with every trailing `_` argument dropped, its constraints kept in
+/// their written order.
+fn open_arguments_dropped(mut method: ContractMethod) -> ContractMethod {
+    drop_open_arguments(&mut method.type_ref);
+    for constraint in &mut method.constraints {
+        constraint
+            .arguments
+            .iter_mut()
+            .for_each(drop_open_arguments);
+    }
+    method
+}
+
+fn drop_open_arguments(type_ref: &mut ContractType) {
+    match type_ref {
+        ContractType::Apply {
+            constructor,
+            arguments,
+        } => {
+            drop_open_arguments(constructor);
+            arguments.iter_mut().for_each(drop_open_arguments);
+            while arguments.last() == Some(&ContractType::Hole) {
+                arguments.pop();
+            }
+            if arguments.is_empty() {
+                *type_ref = (**constructor).clone();
+            }
+        }
+        ContractType::TypeFunction { body, .. } => drop_open_arguments(body),
+        ContractType::Function { parameter, result } => {
+            drop_open_arguments(parameter);
+            drop_open_arguments(result);
+        }
+        ContractType::Record { fields, .. } => fields
+            .iter_mut()
+            .for_each(|(_, _, field)| drop_open_arguments(field)),
+        ContractType::Tuple(elements) | ContractType::RequirementMerge(elements) => {
+            elements.iter_mut().for_each(drop_open_arguments)
+        }
+        ContractType::TypeFunctionParameter { .. }
+        | ContractType::Binder(_)
+        | ContractType::Parameter(_)
+        | ContractType::AliasSlot { .. }
+        | ContractType::Named(_)
+        | ContractType::Hole => {}
+    }
 }
 
 fn all_agree_around_holes(expected: &[ContractType], actual: &[ContractType]) -> bool {
@@ -405,6 +455,10 @@ impl MethodContracts {
         let (Some(expected), Some(actual)) = self.0? else {
             return None;
         };
+        let (expected, actual) = (
+            open_arguments_dropped(expected),
+            open_arguments_dropped(actual),
+        );
         if expected.constraints.len() != actual.constraints.len() {
             return None;
         }

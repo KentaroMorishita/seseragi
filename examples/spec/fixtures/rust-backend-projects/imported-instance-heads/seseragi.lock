@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/imported-instance-heads@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/imported-instance-heads@0.0.0#workspace:."
+name = "fixture/imported-instance-heads"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:2345a49727d80873e9faa5537dba992263c4f61c29ed8c214d03d1f1f821d381"
+content_digest = "sha256:de5936b88d61f661c60494cb538b90bf9e09216c0d837c0915b6839df63a980e"
+dependencies = []
