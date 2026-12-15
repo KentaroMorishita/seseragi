@@ -8,6 +8,12 @@
   - Instances in the trait's own module still work from another module, also when that module has a type with the same name.
   - An `instance` in another module may write the target of an alias that a method signature names, such as `Int` for `pub alias Count = Int`, without importing the alias. This used to be `SES-T0101`.
 
+## [0.62.242] - 2026-12-15
+
+### Fixed
+
+- On the native target, `children.runStreaming` no longer sometimes ends with `ChildInputFailed` after `SignalChild` or `KillChild` (#1817). The child stops as soon as its exit is seen, and the input stream could still end after that. Closing stdin then failed instead of doing nothing. Closing stdin now succeeds once the child has stopped, as on the TypeScript target. Writing data after the child stopped still fails.
+
 ## [0.62.241] - 2026-12-15
 
 ### Fixed
