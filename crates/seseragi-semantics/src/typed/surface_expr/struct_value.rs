@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{SymbolId, TypedExpr, TypedRecordValueItem, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceRecordItem, TypeRef};
 
-use super::open_branch::is_open;
+use super::open_branch::{has_open_position, is_open};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::RecordIssue;
 use crate::typed::semantic_types::{
@@ -302,8 +302,14 @@ pub(super) fn type_struct(
     // A value that was open while the arguments were inferred now has the
     // field type that they decide: `Nothing` in `b: Maybe<A>` becomes a
     // `Maybe<Int>` once `a: 1` fixes `A`. A value that does not have that
-    // type keeps its first result, and the field check reports it.
-    if !has_unresolved_arguments {
+    // type keeps its first result, and the field check reports it. Arguments
+    // that are still open themselves decide nothing, and typing a nested
+    // struct again at every level would double the work per level.
+    let decided = !has_unresolved_arguments
+        && !arguments
+            .iter()
+            .any(|argument| has_open_position(argument, context));
+    if decided {
         for (item, analysis) in &mut analyzed_items {
             let SurfaceRecordItem::Field { name, value, .. } = item else {
                 continue;
