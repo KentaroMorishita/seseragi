@@ -689,6 +689,18 @@ pub(crate) fn select_derived_instance_evidence(
     requirements: &[TypedConstraint],
     resolution: &TypedResolution<'_>,
 ) -> Option<TypedInstanceEvidence> {
+    // A derived requirement names the declaration's own type parameters. When
+    // one is spelled like a builtin (`type C<Int>`), its display name must not
+    // be read again as that builtin: a payload `Int` reached through an alias
+    // is the builtin and needs its own dictionary (#1812).
+    let source_arguments = |arguments: &[TypedType]| {
+        (!resolution.primitive_named_parameters().is_empty()).then(|| {
+            arguments
+                .iter()
+                .map(|argument| evidence_value(argument, resolution))
+                .collect::<Vec<_>>()
+        })
+    };
     let scoped = requirements
         .iter()
         .cloned()
@@ -701,17 +713,18 @@ pub(crate) fn select_derived_instance_evidence(
                 resolution,
             )
             .into_iter()
-            .map(move |required| ScopedCallEvidence {
+            .map(|required| ScopedCallEvidence {
                 trait_identity: required.trait_identity,
+                source_arguments: source_arguments(&required.constraint.arguments),
                 constraint: required.constraint,
                 index,
-                source_arguments: None,
-            });
+            })
+            .collect::<Vec<_>>();
             std::iter::once(ScopedCallEvidence {
                 trait_identity,
+                source_arguments: source_arguments(&constraint.arguments),
                 constraint,
                 index,
-                source_arguments: None,
             })
             .chain(inherited)
         })
