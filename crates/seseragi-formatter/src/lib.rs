@@ -7,6 +7,7 @@
 //! operator chains, collections, and nested blocks. Token order and
 //! non-trivia spelling are preserved.
 
+mod continuation;
 mod layout;
 mod range;
 pub use range::{format_cst_range, FormatEdit};
