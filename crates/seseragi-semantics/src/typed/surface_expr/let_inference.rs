@@ -1,6 +1,10 @@
 //! Local constraint inference for lambda initializers, applications and Effect
 //! binds. Inference variables live only in this pass; the ordinary checker
 //! validates inferred types and selects required dictionaries.
+mod do_block;
+
+pub(super) use do_block::{infer_do_bindings, InferredBindings};
+
 use super::PureExpressionContext;
 use crate::typed::functions::{substitute_type_parameters, TopLevelPureFunction};
 use crate::typed::semantic_types::{
@@ -9,7 +13,7 @@ use crate::typed::semantic_types::{
 use crate::typed::type_ref::{application_argument_type_from_expr, typed_type_contains_hole};
 use crate::{SymbolId, TypedConstraint, TypedRecordField, TypedType};
 use seseragi_syntax::{
-    SurfaceBlockItem, SurfaceDoItem, SurfaceExpr, SurfacePattern, SurfaceRecordItem, TypeParameter,
+    SurfaceBlockItem, SurfaceExpr, SurfacePattern, SurfaceRecordItem, TypeParameter,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -348,6 +352,7 @@ pub(crate) fn infer(
         context,
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
+        skips_unknown: false,
     };
     let environment = inference_environment(context);
     let value = match operator_reference {
@@ -515,6 +520,7 @@ pub(super) fn infer_call_arguments(
         context,
         open_field_receivers: true,
         value_variables: BTreeSet::new(),
+        skips_unknown: false,
     };
     let mut result = inference.signature(signature, None);
     let mut inferred = Vec::new();
@@ -542,155 +548,6 @@ pub(super) fn infer_call_arguments(
     })
 }
 
-/// Effect binds share monomorphic variables with later statements. Supply
-/// solved initializer expectations to the ordinary checker without assigning
-/// a polymorphic scheme to values produced by executing an Effect.
-///
-/// The Effect that `context` expects of the whole block decides no binding: a
-/// call such as `queue.unbounded ()` whose type arguments only that Effect
-/// would fix is ambiguous (spec 2.12).
-pub(crate) fn infer_do_bindings(
-    items: &[SurfaceDoItem],
-    result: Option<&SurfaceExpr>,
-    context: &PureExpressionContext<'_>,
-) -> Option<Vec<Option<SemanticValueType>>> {
-    if !items
-        .iter()
-        .any(|item| matches!(item, SurfaceDoItem::Bind { .. }))
-    {
-        return None;
-    }
-    let mut environment = inference_environment(context);
-    let mut inference = Inference {
-        prefix: match items.first()? {
-            SurfaceDoItem::Bind { span, .. }
-            | SurfaceDoItem::Let { span, .. }
-            | SurfaceDoItem::Expression { span, .. } => span.start,
-        },
-        next: 0,
-        substitutions: BTreeMap::new(),
-        obligations: Vec::new(),
-        context,
-        open_field_receivers: false,
-        value_variables: BTreeSet::new(),
-    };
-    let mut initializers = Vec::new();
-    for item in items {
-        let (pattern, input, initializer, quantified, scheme_constraints) = match item {
-            SurfaceDoItem::Bind { pattern, value, .. } => {
-                let initializer = inference.expression(value, &environment)?;
-                let effect = crate::typed::type_ref::effect_from_value_type(
-                    &inference.resolve(&initializer),
-                )?;
-                (
-                    pattern,
-                    effect.success,
-                    Some(initializer),
-                    BTreeSet::new(),
-                    Vec::new(),
-                )
-            }
-            SurfaceDoItem::Let {
-                pattern,
-                type_ref,
-                value,
-                ..
-            } => {
-                let before = inference.obligations.len();
-                let inferred = inference.expression(value, &environment)?;
-                let mut constraints = inference.obligations.split_off(before);
-                if let Some(annotation) = type_ref {
-                    let annotation = context.semantic_value_from_type_ref(annotation);
-                    inference.unify(&inferred, &context.evidence_type(&annotation))?;
-                }
-                let value_type = inference.resolve(&inferred);
-                let mut ungrouped = value;
-                while let SurfaceExpr::Grouped { value, .. } = ungrouped {
-                    ungrouped = value;
-                }
-                let generalizable_alias = matches!(
-                    ungrouped,
-                    SurfaceExpr::Name {
-                        type_arguments: None,
-                        span,
-                        ..
-                    } if context
-                        .target(*span)
-                        .and_then(|target| environment.get(&target))
-                        .is_some_and(|scheme| {
-                            !scheme.quantified.is_empty() || !scheme.constraints.is_empty()
-                        })
-                );
-                let (quantified, scheme_constraints) = if type_ref.is_none()
-                    && (context.infer_let(value).is_some()
-                        || matches!(ungrouped, SurfaceExpr::Lambda { .. })
-                        || generalizable_alias)
-                {
-                    let mut quantified = inference.generalize(&value_type, &environment);
-                    for (constraint, _) in &constraints {
-                        for argument in &constraint.arguments {
-                            quantified.extend(inference.generalize(argument, &environment));
-                        }
-                    }
-                    let mut local_constraints = Vec::new();
-                    for (constraint, identity) in constraints.drain(..) {
-                        let depends_on_quantified = constraint.arguments.iter().any(|argument| {
-                            variables(&inference.resolve(argument))
-                                .iter()
-                                .any(|variable| quantified.contains(variable))
-                        });
-                        if depends_on_quantified {
-                            local_constraints.push((constraint, identity));
-                        } else {
-                            inference.obligations.push((constraint, identity));
-                        }
-                    }
-                    (quantified, local_constraints)
-                } else {
-                    inference.obligations.extend(constraints);
-                    (BTreeSet::new(), Vec::new())
-                };
-                (pattern, value_type, None, quantified, scheme_constraints)
-            }
-            SurfaceDoItem::Expression { value, .. } => {
-                inference.expression(value, &environment)?;
-                initializers.push(None);
-                continue;
-            }
-        };
-        let input = context.semantic_value_from_typed_type(&input);
-        let pattern = super::pattern::type_pattern(pattern, &input, context);
-        if !pattern.is_irrefutable() || !pattern.issues.is_empty() {
-            return None;
-        }
-        for (symbol, value) in pattern.locals {
-            environment.insert(
-                symbol,
-                Scheme {
-                    value: context.evidence_type(&value),
-                    quantified: quantified.clone(),
-                    constraints: scheme_constraints.clone(),
-                },
-            );
-        }
-        initializers.push(initializer);
-    }
-    if let Some(result) = result {
-        inference.expression(result, &environment)?;
-    }
-    inference.solve_outputs()?;
-    Some(
-        initializers
-            .into_iter()
-            .map(|initializer| {
-                let value = inference.resolve(&initializer?);
-                (variables(&value).is_empty() && !typed_type_contains_hole(&value))
-                    .then(|| context.semantic_value_from_typed_type(&value))
-            })
-            .collect(),
-    )
-}
-
 /// The type of an expression that nothing around it fixes, when the
 /// expression alone decides all of it. The ordinary checker still validates
 /// the expression against it.
@@ -707,6 +564,7 @@ pub(crate) fn infer_closed_type(
         context,
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
+        skips_unknown: false,
     };
     let inferred = inference.expression(value, &environment)?;
     inference.solve_outputs()?;
@@ -731,6 +589,7 @@ pub(super) fn infer_branch_result(
         context,
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
+        skips_unknown: false,
     };
     let yes = inference.expression(then_branch, &environment)?;
     let no = inference.expression(else_branch, &environment)?;
@@ -757,6 +616,7 @@ pub(super) fn infer_collection_element(
         context,
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
+        skips_unknown: false,
     };
     let element = inference.fresh();
     for expression in elements {
@@ -821,6 +681,7 @@ pub(super) fn infer_binary_operands(
         context,
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
+        skips_unknown: false,
     };
     let left = inference.expression(left, &environment)?;
     let right = inference.expression(right, &environment)?;
@@ -853,6 +714,7 @@ pub(super) fn infer_match_scrutinee(
         context,
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
+        skips_unknown: false,
     };
     let input = inference.expression(scrutinee, &environment)?;
     let result = inference.fresh();
@@ -951,6 +813,10 @@ struct Inference<'a, 'b> {
     /// the open `Maybe<A>` through, while `fail "no"` leaves the success
     /// type of its own call undecided, which is an ambiguous call.
     value_variables: BTreeSet<String>,
+    /// Whether an expression the solver cannot type stands for a fresh
+    /// variable, as in the statements of a do block, instead of ending the
+    /// inference.
+    skips_unknown: bool,
 }
 impl Inference<'_, '_> {
     fn instance_heads(
@@ -1220,6 +1086,9 @@ impl Inference<'_, '_> {
         if let Some(solved) = self.unify_applied_variable(&right, &left) {
             return solved;
         }
+        if let Some(solved) = self.unify_effects(&left, &right) {
+            return solved;
+        }
         // A named import and an interface return can spell the same nominal
         // differently. Compare the resolved owner and expanded arguments;
         // aliases can reorder, fix or erase arguments, so their raw display
@@ -1367,6 +1236,22 @@ impl Inference<'_, '_> {
         self.substitutions.insert(name.clone(), head);
         Some(self.unify_many(arguments, rest))
     }
+    /// `Array<element>` or `List<element>`. A literal already proves its
+    /// collection owner. Retain that identity before the solver drops its
+    /// semantic key, as for captured values in `inference_environment`.
+    fn collection(&self, name: &str, element: TypedType) -> TypedType {
+        let arguments = vec![self.context.semantic_value_from_typed_type(&element)];
+        self.context.evidence_type(&SemanticValueType {
+            type_ref: TypedType::Named {
+                name: name.to_owned(),
+                arguments: vec![element],
+            },
+            key: SemanticTypeKey::NamedGeneric {
+                name: name.to_owned(),
+                arguments,
+            },
+        })
+    }
     fn unify_many(&mut self, left: &[TypedType], right: &[TypedType]) -> Option<()> {
         if left.len() != right.len() {
             return None;
@@ -1478,6 +1363,19 @@ impl Inference<'_, '_> {
         )
     }
     fn expression(
+        &mut self,
+        expression: &SurfaceExpr,
+        environment: &BTreeMap<SymbolId, Scheme>,
+    ) -> Option<TypedType> {
+        if !self.skips_unknown {
+            return self.typed_expression(expression, environment);
+        }
+        match self.statement_expression(expression, environment) {
+            Some(value) => Some(value),
+            None => Some(self.fresh()),
+        }
+    }
+    fn typed_expression(
         &mut self,
         expression: &SurfaceExpr,
         environment: &BTreeMap<SymbolId, Scheme>,
@@ -1622,26 +1520,9 @@ impl Inference<'_, '_> {
                     "Array"
                 } else {
                     "List"
-                }
-                .to_owned();
-                let arguments = vec![self.resolve(&element)];
-                let value = SemanticValueType {
-                    type_ref: TypedType::Named {
-                        name: name.clone(),
-                        arguments: arguments.clone(),
-                    },
-                    key: SemanticTypeKey::NamedGeneric {
-                        name,
-                        arguments: arguments
-                            .iter()
-                            .map(|argument| self.context.semantic_value_from_typed_type(argument))
-                            .collect(),
-                    },
                 };
-                // A literal already proves its collection owner. Retain that
-                // identity before the solver drops its semantic key, as for
-                // captured values in inference_environment.
-                Some(self.context.evidence_type(&value))
+                let element = self.resolve(&element);
+                Some(self.collection(name, element))
             }
             SurfaceExpr::If {
                 condition,

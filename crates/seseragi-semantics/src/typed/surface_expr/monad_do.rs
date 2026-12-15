@@ -6,6 +6,7 @@ use seseragi_syntax::{
 };
 use std::collections::BTreeMap;
 
+use super::do_binding::DoBindings;
 use super::pattern::type_pattern;
 use super::{
     type_surface_expression, PureExpressionContext, SemanticTypeKey, SurfaceExpressionAnalysis,
@@ -147,6 +148,7 @@ fn type_monad_do_with(
             .unwrap_or(SemanticTypeKey::Invalid),
     );
 
+    let bindings = DoBindings::new(items, result, base_context);
     for (index, item) in items.iter().enumerate() {
         let context = base_context
             .with_locals(locals.clone())
@@ -188,9 +190,19 @@ fn type_monad_do_with(
                 value,
                 span,
             } => {
-                let analysis = bound_value
+                let own = bound_value
                     .take()
                     .unwrap_or_else(|| type_surface_expression(value, &context));
+                let bound = bindings.bound_value(
+                    index,
+                    (own, ()),
+                    |analysis, ()| analysis.has_issues(),
+                    |expected| {
+                        let context = context.with_expected(Some(expected));
+                        (type_surface_expression(value, &context), ())
+                    },
+                );
+                let analysis = bound.analysis;
                 let actual = inferred_type_from_expr(&analysis.value);
                 if monad.is_none() {
                     let actions = joined::Actions {
@@ -213,8 +225,17 @@ fn type_monad_do_with(
                         monad_type_issue(value.span(), constructor, &analysis, &context)
                     });
                 }
-                if let Some(type_ref) = payload.map(|payload| unfixed_as_hole(payload, &context)) {
-                    let pattern_input = base_context.semantic_value_from_typed_type(&type_ref);
+                if let Some(payload) = payload {
+                    // A value with errors of its own leaves nothing to compare.
+                    let pattern_input = bound.payload.unwrap_or_else(|| {
+                        let payload = if analysis.has_issues() {
+                            unfixed_as_hole(payload, &context)
+                        } else {
+                            payload
+                        };
+                        base_context.semantic_value_from_typed_type(&payload)
+                    });
+                    let type_ref = pattern_input.type_ref.clone();
                     let mut pattern_analysis = type_pattern(pattern, &pattern_input, &context);
                     // `1 <- Nothing`: a target cannot test a value whose type
                     // nothing fixes in a bind, and none ever arrives.
@@ -560,8 +581,7 @@ fn monad_type_issue(
         })
 }
 
-/// A bound value nothing constrains, such as the `Nothing` of
-/// `_ <- Nothing`, keeps its constructor's own type parameter, which names no
+/// A type parameter of a constructor, such as the `A` of `Nothing`, names no
 /// type here. Like the element of `[]`, it becomes a hole, so no backend
 /// writes a type name that does not exist.
 pub(super) fn unfixed_as_hole(
