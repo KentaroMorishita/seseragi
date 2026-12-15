@@ -11,6 +11,11 @@
 
   This covers `Eq`, `Ord`, `Hash`, `Show`, `Debug`, `JsonEncode` and `JsonDecode` on types and structs, and an alias inside `Maybe` or a tuple.
 
+## [0.62.242] - 2026-12-15
+
+### Fixed
+
+- On the native target, `children.runStreaming` no longer sometimes ends with `ChildInputFailed` after `SignalChild` or `KillChild` (#1817). The child stops as soon as its exit is seen, and the input stream could still end after that. Closing stdin then failed instead of doing nothing. Closing stdin now succeeds once the child has stopped, as on the TypeScript target. Writing data after the child stopped still fails.
 ## [0.62.241] - 2026-12-15
 
 ### Fixed
