@@ -1,0 +1,18 @@
+import { Give, Show2, Shown, useGive, useShow2 } from "./model"
+
+// Same names as the private types of `model`, with other fields.
+struct Hidden { text: String }
+alias Secret = Hidden
+
+type Dog = | Dog
+
+instance Show2<Dog> {
+  fn show2 a: Dog -> label: Shown -> String = "dog:" + show label.value
+}
+
+pub effect fn main = do {
+  println (show (useGive 4))
+  println (useShow2 Dog)
+  let local = Hidden { text: "local" }
+  println local.text
+}

@@ -150,3 +150,49 @@ fn private_types_in_public_declarations_keep_their_owner() {
         );
     }
 }
+
+/// Public traits whose method signatures name the private `Hidden`, directly,
+/// through a private alias, inside another type, or as the result.
+const PRIVATE_TRAITS: &str = r#"
+struct Hidden deriving Show { value: Int }
+alias Alias = Hidden
+pub trait Direct<A> { fn direct a: A -> hidden: Hidden -> Int }
+pub trait Aliased<A> { fn aliased a: A -> hidden: Alias -> Int }
+pub trait Nested<A> { fn nested a: A -> hidden: Maybe<Hidden> -> Int }
+pub trait Made<A> { fn made a: A -> Hidden }
+instance Direct<Int> { fn direct a: Int -> hidden: Hidden -> Int = a + hidden.value }
+instance Aliased<Int> { fn aliased a: Int -> hidden: Alias -> Int = a + hidden.value }
+instance Nested<Int> {
+  fn nested a: Int -> hidden: Maybe<Hidden> -> Int = match hidden { Just h -> a + h.value; Nothing -> a }
+}
+instance Made<Int> { fn made a: Int -> Hidden = Hidden { value: a } }
+pub fn useDirect<A> a: A -> Int where Direct<A> = direct a (Hidden { value: 1 })
+pub fn useAliased<A> a: A -> Int where Aliased<A> = aliased a (Hidden { value: 1 })
+pub fn useNested<A> a: A -> Int where Nested<A> = nested a (Just (Hidden { value: 1 }))
+pub fn useMade<A> a: A -> Int where Made<A> = (made a).value
+"#;
+
+#[test]
+fn private_types_in_public_trait_methods_keep_their_owner() {
+    const IMPORT: &str = "import { Direct, Aliased, Nested, Made, useDirect, useAliased, useNested, useMade } from \"model\"\n";
+    const LOCAL: &str = "struct Hidden { text: String }\nalias Alias = Hidden\ntype Dog = | Dog\n";
+    for local in ["", LOCAL] {
+        accepts(
+            PRIVATE_TRAITS,
+            &format!(
+                "{IMPORT}{local}pub effect fn main = println (show (useDirect 1 + useAliased 1 + useNested 1 + useMade 1))\n"
+            ),
+        );
+    }
+    for instance in [
+        "instance Direct<Dog> { fn direct a: Dog -> hidden: Hidden -> Int = 0 }",
+        "instance Aliased<Dog> { fn aliased a: Dog -> hidden: Alias -> Int = 0 }",
+        "instance Nested<Dog> { fn nested a: Dog -> hidden: Maybe<Hidden> -> Int = 0 }",
+        "instance Made<Dog> { fn made a: Dog -> Hidden = Hidden { text: \"a\" } }",
+    ] {
+        rejects(
+            PRIVATE_TRAITS,
+            &format!("{IMPORT}{LOCAL}{instance}\npub effect fn main = println \"x\"\n"),
+        );
+    }
+}
