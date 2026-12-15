@@ -7,6 +7,17 @@
 - The callback of `effects.recover` may now `match` on the error and fail again with a value a pattern takes out, without a type annotation on the callback parameter (#1808). `effects.recover (\error -> match error {…}) (load ())` with an arm `Broken reason -> effects.fail reason` used to stop with `SES-T0101` where nothing outside the call fixed the failure type, as inside `effects.attempt` or in a `let` without an annotation.
   - Arms that fail with different types are still a type error.
 
+
+## [0.62.236] - 2026-12-15
+
+### Fixed
+
+- A value that `<-` binds in a `do` block, and whose type is only partly known, can no longer be used as a value of another type (#1802). In `fn f u: Unit -> Effect<{}, String, Array<Int>> = do { x <- succeed Nothing; succeed x }`, the program used to compile and then stop on both targets. It is now the type error `SES-T0101`. The same holds for `Either`, `Maybe` and the other monads, and for every use of the name: arguments, annotated `let`s, tuples, records, arrays, `if`, `match`, struct fields and comparisons.
+- A `do` block now types `<-` the same way in the body of an `effect fn` and in a `fn` that returns an `Effect` (#1799).
+  - The statements after `q <- queue.unbounded ()` decide its element type in both forms. `queue.offer 1 q` used to fix it only in an `effect fn`. Statements inside `match`, `for`, a nested `do` and comprehensions count too.
+  - The expected type of the block decides what a value such as `succeed Nothing` leaves open. `effect fn next -> Maybe<Int> fails String = do { r <- succeed Nothing; succeed r }` used to stop with `SES-E0001`.
+  - A call whose type arguments only the expected type of the block would fix, such as `q <- queue.unbounded ()` followed by `succeed q`, is still a type error in both forms (spec 2.12).
+  - The specification now describes these rules in 4.13.
 ## [0.62.235] - 2026-12-15
 
 ### Fixed
