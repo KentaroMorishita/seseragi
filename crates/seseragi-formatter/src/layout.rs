@@ -34,9 +34,20 @@ pub(super) fn format_valid_module(
     // Split long inline statement blocks at their existing structural boundaries
     // before wrapping applications, so local bindings receive their own indent.
     let lines = lines.into_iter().flat_map(|line| {
-        let LogicalLine::Content(indices) = &line else {
+        let LogicalLine::Content(content) = &line else {
             return vec![line];
         };
+        let (indices, comment) = split_trailing_comment(content, &tokens.tokens);
+        // Closers that share a line each get their own line, so lay them out
+        // the way a later run reads them.
+        let closers = leading_closers(indices, &tokens.tokens, &angles);
+        if closers > 1 && closers == indices.len() {
+            let mut lines: Vec<_> = indices.iter().map(|index| vec![*index]).collect();
+            if let Some(last) = lines.last_mut() {
+                last.extend(comment);
+            }
+            return lines.into_iter().map(LogicalLine::Content).collect();
+        }
         if display_width(&render_flat(indices, &tokens.tokens, &angles)) <= line_width {
             return vec![line];
         }
@@ -101,6 +112,9 @@ pub(super) fn format_valid_module(
         if !part.is_empty() {
             result.push(LogicalLine::Content(part));
         }
+        if let (Some(comment), Some(LogicalLine::Content(last))) = (comment, result.last_mut()) {
+            last.push(comment);
+        }
         result
     });
     let mut output = Vec::new();
@@ -111,22 +125,23 @@ pub(super) fn format_valid_module(
     let mut open_constructs: Vec<OpenConstruct> = Vec::new();
 
     for line in lines {
-        let LogicalLine::Content(indices) = line else {
+        let LogicalLine::Content(content) = line else {
             push_blank_line(&mut output);
             continue;
         };
+        let (indices, comment) = split_trailing_comment(&content, &tokens.tokens);
         let Some(first) = indices.first().copied() else {
             continue;
         };
         let starts_implementation_member = member_bodies[first] == Some(MemberBody::Implementation)
-            && starts_bodyless_member(&indices, &tokens.tokens, Some(MemberBody::Implementation));
+            && starts_bodyless_member(indices, &tokens.tokens, Some(MemberBody::Implementation));
         if starts_implementation_member {
             if implementation_member_seen {
                 push_blank_line(&mut output);
             }
             implementation_member_seen = true;
         }
-        let leading_closers = leading_closers(&indices, &tokens.tokens, &angles);
+        let leading_closers = leading_closers(indices, &tokens.tokens, &angles);
         let structural_depth = delimiter_depth.saturating_sub(leading_closers);
         let continuation = declaration_continuation(cst, first, &tokens.tokens);
         let do_item_continuation = do_item_continuation(cst, &token_lines, first, &tokens.tokens);
@@ -140,11 +155,11 @@ pub(super) fn format_valid_module(
             } else {
                 branch_continuation
             };
-        let shift = shift_inside(&mut open_constructs, indent, &indices, leading_closers);
+        let shift = shift_inside(&mut open_constructs, indent, leading_closers);
         let indent = indent + shift;
         let mut token_indents = HashMap::new();
         output.extend(format_logical_line(
-            &indices,
+            indices,
             &tokens.tokens,
             &angles,
             &delimiters,
@@ -153,8 +168,12 @@ pub(super) fn format_valid_module(
             line_width,
             &mut token_indents,
         ));
+        if let (Some(comment), Some(last)) = (comment, output.last_mut()) {
+            last.push(' ');
+            last.push_str(tokens.tokens[comment].raw.trim_end());
+        }
         record_open_constructs(
-            &indices,
+            indices,
             &tokens.tokens,
             &angles,
             &delimiters,
@@ -179,7 +198,7 @@ pub(super) fn format_valid_module(
             }
         }
         delimiter_depth =
-            updated_delimiter_depth(delimiter_depth, &indices, &tokens.tokens, &angles);
+            updated_delimiter_depth(delimiter_depth, indices, &tokens.tokens, &angles);
     }
 
     while output.last().is_some_and(|line| line.is_empty()) {
@@ -236,6 +255,25 @@ fn collect_match_body_braces(node: &CstNode, tokens: &[Token], braces: &mut Hash
 enum LogicalLine {
     Blank,
     Content(Vec<usize>),
+}
+
+/// Separates the `//` comment that ends a logical line from its code.
+///
+/// The code is laid out as if the comment were absent, and the comment then
+/// follows the last token. A line holding only a comment has no code to
+/// separate it from and stays whole.
+fn split_trailing_comment<'a>(
+    indices: &'a [usize],
+    tokens: &[Token],
+) -> (&'a [usize], Option<usize>) {
+    match indices.split_last() {
+        Some((last, code))
+            if !code.is_empty() && tokens[*last].kind == TokenKind::TriviaComment =>
+        {
+            (code, Some(*last))
+        }
+        _ => (indices, None),
+    }
 }
 
 fn logical_lines(
@@ -304,17 +342,27 @@ fn should_join(
     angles: &HashSet<usize>,
     member_bodies: &[Option<MemberBody>],
 ) -> bool {
-    if current
-        .iter()
-        .chain(next)
-        .any(|index| tokens[*index].kind == TokenKind::TriviaComment)
-    {
+    // A comment runs to the end of its line, so nothing can follow it. A
+    // comment at the end of the next line does not keep the two lines apart.
+    let is_comment = |index: &usize| tokens[*index].kind == TokenKind::TriviaComment;
+    if current.last().is_some_and(is_comment) || next.first().is_some_and(is_comment) {
         return false;
     }
     let previous = *current.last().expect("non-empty logical line");
     let following = next[0];
     let previous_token = &tokens[previous];
     let following_token = &tokens[following];
+    let enclosing = delimiters.enclosing(following);
+
+    // A comment inside a group keeps the group on several lines. Its items
+    // then stay on the lines they were written on, so that a comment keeps
+    // describing the same items.
+    if enclosing.is_some_and(|open| {
+        delimiters.contains_comment(open)
+            && (previous == open || previous_token.kind == TokenKind::PunctuationComma)
+    }) {
+        return false;
+    }
 
     if let Some(open) = current.iter().rev().find(|index| {
         is_open_delimiter(tokens[**index].kind)
@@ -327,8 +375,10 @@ fn should_join(
                 && delimiters.match_body_open(*open);
     }
 
+    // Inside a group `|` starts the generators of a comprehension, which
+    // continue the element. Elsewhere it starts a variant of a type.
     if following_token.raw == "|" {
-        return false;
+        return enclosing.is_some();
     }
 
     if is_close_delimiter(following_token.kind) {
@@ -495,20 +545,6 @@ fn format_logical_line(
     line_width: usize,
     token_indents: &mut HashMap<usize, usize>,
 ) -> Vec<String> {
-    let leading = leading_closers(indices, tokens, angles);
-    if leading > 1 && leading == indices.len() {
-        return indices
-            .iter()
-            .enumerate()
-            .map(|(position, index)| {
-                // The base already excludes every leading closer. Re-add
-                // only the delimiters that remain open after this token.
-                let indent = base_indent + leading - position - 1;
-                token_indents.insert(*index, indent);
-                format!("{}{}", "  ".repeat(indent), tokens[*index].raw.trim_end())
-            })
-            .collect();
-    }
     let flat = render_flat(indices, tokens, angles);
     let needs_breaking = display_width(&flat) + base_indent * 2 > line_width;
     if needs_breaking {
@@ -837,7 +873,6 @@ struct OpenConstruct {
 fn shift_inside(
     open_constructs: &mut [OpenConstruct],
     indent: usize,
-    indices: &[usize],
     leading_closers: usize,
 ) -> usize {
     let Some(innermost) = open_constructs.last() else {
@@ -846,10 +881,6 @@ fn shift_inside(
     let shift = innermost.shift.unwrap_or_else(|| {
         let minimum = if leading_closers == 0 {
             innermost.head_indent + 1
-        } else if leading_closers > 1 && leading_closers == indices.len() {
-            // A line made only of closers prints the first one a level per
-            // remaining closer past the base.
-            innermost.head_indent.saturating_sub(leading_closers - 1)
         } else {
             innermost.head_indent
         };
@@ -1432,11 +1463,7 @@ impl<'a> LineWriter<'a> {
     fn push(&mut self, index: usize) {
         if let Some(previous) = self.previous {
             if needs_space(previous, index, self.tokens, self.angles) {
-                if self.tokens[index].kind == TokenKind::TriviaComment {
-                    self.current.push_str("  ");
-                } else {
-                    self.current.push(' ');
-                }
+                self.current.push(' ');
             }
         }
         self.current.push_str(self.tokens[index].raw.trim_end());
@@ -1745,14 +1772,23 @@ struct Delimiters {
     joinable: HashSet<usize>,
     match_bodies: HashSet<usize>,
     branch_depth: Vec<usize>,
+    /// The innermost delimiter open around each token.
+    enclosing: Vec<Option<usize>>,
+    /// Opening delimiters with a comment anywhere before their closer.
+    commented: HashSet<usize>,
 }
 
 impl Delimiters {
     fn new(tokens: &[Token], angles: &HashSet<usize>, match_body_braces: &HashSet<usize>) -> Self {
         let mut matching = vec![None; tokens.len()];
+        let mut enclosing = vec![None; tokens.len()];
+        let mut commented = HashSet::new();
         let mut stack: Vec<usize> = Vec::new();
         for (index, token) in tokens.iter().enumerate() {
-            if is_open_delimiter(token.kind) {
+            enclosing[index] = stack.last().copied();
+            if token.kind == TokenKind::TriviaComment {
+                commented.extend(stack.iter().copied());
+            } else if is_open_delimiter(token.kind) {
                 stack.push(index);
             } else if is_close_delimiter(token.kind) {
                 let Some(open) = stack.pop() else {
@@ -1815,11 +1851,21 @@ impl Delimiters {
             joinable,
             match_bodies: match_body_braces.clone(),
             branch_depth,
+            enclosing,
+            commented,
         }
     }
 
     fn matching(&self, index: usize) -> Option<usize> {
         self.matching.get(index).copied().flatten()
+    }
+
+    fn enclosing(&self, index: usize) -> Option<usize> {
+        self.enclosing.get(index).copied().flatten()
+    }
+
+    fn contains_comment(&self, open: usize) -> bool {
+        self.commented.contains(&open)
     }
 
     fn joinable_open(&self, index: usize) -> bool {
@@ -2059,6 +2105,8 @@ fn display_width(text: &str) -> usize {
     text.chars().count()
 }
 
+/// The extra indent of a line that continues a `let` or `<-` item of a `do`
+/// block. Lines inside a delimiter of the item take their indent from it.
 fn do_item_continuation(
     cst: &CstArtifact,
     token_lines: &[usize],
@@ -2068,31 +2116,37 @@ fn do_item_continuation(
     let Some(item) = enclosing_do_item(&cst.root, first) else {
         return 0;
     };
-    if token_lines.get(item.start_token) == token_lines.get(first) {
+    let Some(start) = (item.start_token..first).find(|index| {
+        !is_trivia(tokens[*index].kind) && tokens[*index].kind != TokenKind::TriviaComment
+    }) else {
+        return 0;
+    };
+    if token_lines.get(start) == token_lines.get(first) || is_close_delimiter(tokens[first].kind) {
         return 0;
     }
-    if item.kind == "do-bind-item" {
-        return 1;
+    let mut depth = 0usize;
+    let mut binds = tokens[start].kind == TokenKind::KeywordLet
+        || tokens[first].kind == TokenKind::OperatorBind;
+    for token in &tokens[start..first] {
+        if is_open_delimiter(token.kind) {
+            depth += 1;
+        } else if is_close_delimiter(token.kind) {
+            depth = depth.saturating_sub(1);
+        } else if depth == 0 && token.kind == TokenKind::OperatorBind {
+            binds = true;
+        }
     }
-    let starts_with_let = (item.start_token..item.end_token)
-        .find(|index| !is_trivia(tokens[*index].kind))
-        .is_some_and(|index| tokens[index].kind == TokenKind::KeywordLet);
-    usize::from(starts_with_let)
+    usize::from(binds && depth == 0)
 }
 
 fn enclosing_do_item(node: &CstNode, token: usize) -> Option<&CstNode> {
-    if !node.children.is_empty() {
-        if let Some(item) = node
-            .children
-            .iter()
-            .find_map(|child| enclosing_do_item(child, token))
-        {
-            return Some(item);
-        }
-    }
-    matches!(node.kind.as_str(), "do-bind-item" | "do-expression-item")
-        .then_some(node)
-        .filter(|node| node.start_token <= token && token < node.end_token)
+    node.children
+        .iter()
+        .find_map(|child| enclosing_do_item(child, token))
+        .or_else(|| {
+            (node.kind == "complete-do-item" && node.start_token <= token && token < node.end_token)
+                .then_some(node)
+        })
 }
 
 #[derive(Clone, Copy)]

@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.250] - 2026-12-15
+
+### Fixed
+
+- `seseragi format` now settles in one pass when a line ends with a `//` comment, so `seseragi format --check` passes right after it (#1827). This also applies to formatting in the editor and the Playground.
+  - The code on such a line is laid out as if the comment were absent. The comment used to count toward the line width, could remove the indent of a body, and was sometimes set off by two spaces.
+  - Inside brackets that contain a comment, line breaks after the opening bracket and after commas stay where they were written. `struct User { id: Int,` used to end up on one line, with the next field and its comment below.
+  - A `do` item after a `let` that ends with a type argument, such as `let read = json.field<Int>`, is no longer indented as a part of that `let`. This changes the output for sources without comments too.
+
 ## [0.62.249] - 2026-12-15
 
 ### Fixed
@@ -22,6 +31,7 @@
   - In a struct deriving `JsonEncode`, a field `b: Al` was written as `"b":"2"` for the number 2, and `JsonDecode` rejected a number there.
 
   This covers `Eq`, `Ord`, `Hash`, `Show`, `Debug`, `JsonEncode` and `JsonDecode` on types and structs, and an alias inside `Maybe` or a tuple.
+
 ## [0.62.244] - 2026-12-15
 
 ### Fixed
