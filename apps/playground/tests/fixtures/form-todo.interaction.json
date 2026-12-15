@@ -4,7 +4,7 @@
   "sourcePath": "examples/samples/form-todo/src/main.ssrg",
   "manifest": {
     "sourceHash": "sha256:0a787f56f71344b395ea135efe1ddd1a8a3fba0bb6bc4cf2c9402fd1dc73a971",
-    "workspaceHash": "sha256:b049964c4fa3041a6e4f5ce90e528093f72e3bd3e6349b5c91e227f9c0340b0c"
+    "workspaceHash": "sha256:8a220178dc7d810b3dec6071a7d768b0fc8d259c5ba5187c590525536403dfb8"
   },
   "runner": {
     "kind": "browser-use",
