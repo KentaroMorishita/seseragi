@@ -12,7 +12,7 @@ instance Tag<Flip<Int>> {
 
 pub effect fn main = do {
   let selected: String -> Foreign<Bool, Int> -> String = tag<Flip<Int>, Bool>
-    let saved = selected "saved="
+  let saved = selected "saved="
   let value = create<Bool, Int> True 42
   println (saved value)
   println (selected "again=" value)
