@@ -163,7 +163,7 @@ fn an_open_value_takes_the_field_type_that_the_other_fields_decide() {
 
 #[test]
 fn open_values_fix_what_they_can_and_the_other_fields_the_rest() {
-    let source = "struct Half<A, B> { x: Either<A, B>, y: B }\nstruct Two<A, B> { x: Either<A, B>, y: B, z: A }\nstruct Both<A> { a: A, b: Maybe<A> }\nlet half = Half { x: Left 1, y: \"雪🙂\" }\nlet later = Half { x: Left 1, y: Nothing }\nlet first = Half { y: Nothing, x: Left 1 }\nfn same<A, B> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }\nfn swapped<B, A> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }\nlet empty = Both { a: Nothing, b: Nothing }\nlet right = Both { a: Right 2, b: Nothing }\n";
+    let source = "struct Half<A, B> { x: Either<A, B>, y: B }\nstruct Two<A, B> { x: Either<A, B>, y: B, z: A }\nstruct Both<A> { a: A, b: Maybe<A> }\nlet half = Half { x: Left 1, y: \"雪🙂\" }\nlet later = Half { x: Left 1, y: Nothing }\nlet first = Half { y: Nothing, x: Left 1 }\nfn same<A, B> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }\nfn swapped<B, A> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }\nlet empty = Both { a: Nothing, b: Nothing }\nlet right = Both { a: Right 2, b: Nothing }\nstruct Same<A> { p: A, q: A }\nlet deeper = Same { p: Nothing, q: Just Nothing }\nlet shallower = Same { q: Just Nothing, p: Nothing }\nlet sides = Half { x: Right (Left 1), y: Right \"x\" }\nlet flipped = Half { y: Right \"x\", x: Right (Left 1) }\n";
     for profile in [BuildProfile::Development, BuildProfile::Release] {
         let input = || CompileInput::new("open.ssrg", "proof/struct", source).with_profile(profile);
         assert!(

@@ -214,6 +214,32 @@ fn fill(
     .unwrap_or_else(|| value.clone())
 }
 
+/// `value` with each open position taken from `other` where `other` says
+/// more there, even when that part is open in turn: `Maybe<A>` and
+/// `Maybe<Maybe<A>>` give `Maybe<Maybe<A>>`.
+pub(super) fn fixed_by(
+    value: &SemanticValueType,
+    other: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> SemanticValueType {
+    let open = |value: &SemanticValueType| {
+        value.type_ref == TypedType::Hole
+            || value.key == SemanticTypeKey::Invalid
+            || is_open_position(value, context)
+    };
+    if open(value) {
+        return if open(other) {
+            value.clone()
+        } else {
+            other.clone()
+        };
+    }
+    fill_children(value, other, &|value, other| {
+        fixed_by(value, other, context)
+    })
+    .unwrap_or_else(|| value.clone())
+}
+
 /// `None` when the two types are not built alike.
 fn fill_children(
     value: &SemanticValueType,

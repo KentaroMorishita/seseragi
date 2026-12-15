@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{SymbolId, TypedExpr, TypedRecordValueItem, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceRecordItem, TypeRef};
 
-use super::open_branch::{has_open_position, is_open, is_open_field_value, is_open_position};
+use super::open_branch::{
+    fixed_by, has_open_position, is_open, is_open_field_value, is_open_position,
+};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::RecordIssue;
 use crate::typed::semantic_types::{
@@ -259,7 +261,7 @@ pub(super) fn type_struct(
                 all.into_iter()
                     .enumerate()
                     .map(|(index, all)| {
-                        from_fields
+                        let mut candidates = from_fields
                             .iter()
                             .filter_map(|(open, arguments)| {
                                 let argument = arguments.get(index)?;
@@ -275,8 +277,18 @@ pub(super) fn type_struct(
                                 };
                                 known.then_some((rank, argument))
                             })
-                            .min_by_key(|(rank, _)| *rank)
-                            .map_or(all, |(_, argument)| argument.clone())
+                            .collect::<Vec<_>>();
+                        // Open values fix different parts of one argument:
+                        // `p: Nothing` and `q: Just Nothing` give `Maybe<A>`
+                        // and `Maybe<Maybe<A>>`. Each part takes the first type
+                        // that fixes it.
+                        candidates.sort_by_key(|(rank, _)| *rank);
+                        let mut candidates = candidates.into_iter().map(|(_, argument)| argument);
+                        candidates.next().map_or(all, |first| {
+                            candidates.fold(first.clone(), |argument, other| {
+                                fixed_by(&argument, other, context)
+                            })
+                        })
                     })
                     .collect()
             } else {

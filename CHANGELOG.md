@@ -9,6 +9,7 @@
   - `Two { x: Left x, y, z: x }` inside `fn f<A, B>`, where the result depended on the names of the function's type parameters (`requires A, received B`).
   - `P { a: Nothing, b: Nothing }` for `struct P<A> { a: A, b: Maybe<A> }`, with `a: Right 2` or `a: Just Nothing` as well. The struct gets `P<Maybe<A>>`, as a variant with the same payload does.
   - `Half { x: Left 1, y: Nothing }`, which failed only when `x` came first.
+  - Open values that fix different parts of one type argument, as `T { p: Nothing, q: Just Nothing }` for `struct T<A> { p: A, q: A }` does (`T<Maybe<Maybe<A>>>`), in either order.
 - `[]` in a field whose type the other fields leave open, as in `P { a: [], b: Nothing }`, still needs an annotation.
 
 ## [0.62.254] - 2026-12-16
