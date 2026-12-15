@@ -57,8 +57,11 @@
               "providerExport": "Html",
               "arguments": [
                 {
-                  "kind": "named",
+                  "kind": "external-named",
                   "name": "Action",
+                  "canonical": "artifact/web-form-events::Action",
+                  "providerModule": "artifact/web-form-events",
+                  "providerExport": "Action",
                   "arguments": []
                 }
               ]

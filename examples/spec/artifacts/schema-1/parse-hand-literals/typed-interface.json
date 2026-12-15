@@ -125,8 +125,11 @@
         "type": {
           "kind": "function",
           "parameter": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "Hand",
+            "canonical": "artifact/parse-hand-literals::Hand",
+            "providerModule": "artifact/parse-hand-literals",
+            "providerExport": "Hand",
             "arguments": []
           },
           "result": {

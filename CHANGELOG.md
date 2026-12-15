@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.241] - 2026-12-15
+
+### Fixed
+
+- A type alias in the payload of a `pub type` or `pub newtype` now means its target in every module that imports the constructor, on TS and native (#1809). With `pub alias Al = Int`, `pub type K = | K Al` used to make `K 1` in another module stop with `argument 1 expected Al, received Int`.
+- A type that is not `pub` keeps its identity in the constructors, struct fields, functions and `let` values that its module makes public.
+  - A value of that type can be passed on to them from another module. This used to be a type error.
+  - A type with the same name in the importing module is now a type error there. It used to compile for constructors, struct fields and function values, and the program failed while running.
+
 ## [0.62.239] - 2026-12-15
 
 ### Fixed

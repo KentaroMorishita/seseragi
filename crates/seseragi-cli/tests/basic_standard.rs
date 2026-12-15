@@ -332,6 +332,16 @@ fn imported_generic_alias_calls_keep_strict_ts_and_native_results() {
 }
 
 #[test]
+fn imported_constructor_payload_aliases_keep_strict_ts_and_native_results() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-alias-payloads"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-alias-payloads/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn basic_long_effect_sequence_keeps_every_statement_in_both_profiles() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/basic-long-effect-sequence.ssrg"),

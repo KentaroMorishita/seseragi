@@ -208,8 +208,11 @@
         "type": {
           "kind": "function",
           "parameter": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "StdinError",
+            "canonical": "std/prelude::StdinError",
+            "providerModule": "std/stdin",
+            "providerExport": "StdinError",
             "arguments": []
           },
           "result": {
@@ -258,8 +261,11 @@
         "type": {
           "kind": "function",
           "parameter": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "String",
+            "canonical": "std/prelude::String",
+            "providerModule": "std/prelude",
+            "providerExport": "String",
             "arguments": []
           },
           "result": {
@@ -287,8 +293,11 @@
         "type": {
           "kind": "function",
           "parameter": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "ConsoleError",
+            "canonical": "std/prelude::ConsoleError",
+            "providerModule": "std/console",
+            "providerExport": "ConsoleError",
             "arguments": []
           },
           "result": {
