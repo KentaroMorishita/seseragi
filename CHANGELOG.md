@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.62.253] - 2026-12-16
+
+### Fixed
+
+- `seseragi format` no longer turns a valid source into one that does not compile, and settles in one pass at any width (#1829). This also applies to formatting in the editor and the Playground, whose Format button can choose a narrower width.
+  - A long line no longer breaks inside a one-line block. `for x <- xs { println (...) }` used to become `{ println` with its argument on the next line, which reads as two statements and stops with `SES-P0001`. The block now breaks after `{` and before `}`, with its body one level in. A one-line record with a single field breaks the same way.
+  - A record type in the type arguments of an `instance`, as in `instance Tag<Box<{}>> {`, is no longer taken for the instance body, and stays on its line.
+  - The `}` that ends a one-line `instance` and the variants of a long `type` line now get, in the first pass, the indent a second pass gives them.
+  - A condition no longer breaks between `if` or `&&` and a prefix `!`.
+  - A source that the parser recovered from an error, such as a `match` arm with no body, is left as it is written.
+
 ## [0.62.250] - 2026-12-15
 
 ### Fixed

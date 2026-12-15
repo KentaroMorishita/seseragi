@@ -11,7 +11,7 @@ mod layout;
 mod range;
 pub use range::{format_cst_range, FormatEdit};
 
-use seseragi_syntax::{CstArtifact, TokenStream};
+use seseragi_syntax::{CstArtifact, CstNode, TokenStream};
 
 pub const DEFAULT_LINE_WIDTH: usize = 88;
 
@@ -53,7 +53,7 @@ pub fn format_cst_with_options(
     options: FormatOptions,
 ) -> FormattedSource {
     let original = tokens.reconstructed_text();
-    if !cst.errors.is_empty() || !cst.missing.is_empty() {
+    if !cst.errors.is_empty() || !cst.missing.is_empty() || has_error_node(&cst.root) {
         return FormattedSource {
             text: original,
             changed: false,
@@ -65,6 +65,12 @@ pub fn format_cst_with_options(
         changed: text != original,
         text,
     }
+}
+
+/// Whether the tree recovered from an error, such as a match arm that has no
+/// body: its lines may only read the same way as they are written.
+fn has_error_node(node: &CstNode) -> bool {
+    node.kind == "complete-error" || node.children.iter().any(has_error_node)
 }
 
 #[cfg(test)]
