@@ -111,6 +111,27 @@ pub(super) fn is_open(
         })
 }
 
+/// Whether a struct field value may leave a part of its type for the other
+/// fields to fix. A value whose whole type is a type parameter in scope, such
+/// as `y` of `y: B` inside `fn f<A, B>`, has that type even when a declaration
+/// has a parameter of the same name: no constructor such as `Nothing` gives a
+/// bare parameter.
+pub(super) fn is_open_field_value(
+    analysis: &SurfaceExpressionAnalysis,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let in_scope = !is_untyped(analysis)
+        && matches!(
+            &analysis.semantic_type,
+            SemanticTypeKey::TypeParameter(parameter)
+                if context
+                    .lexical_type_parameters
+                    .values()
+                    .any(|bound| bound == parameter)
+        );
+    !in_scope && is_open(analysis, context)
+}
+
 /// Whether a part of a type may still be open, or is unknown.
 pub(super) fn may_have_open_position(
     value: &SemanticValueType,

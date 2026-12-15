@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{SymbolId, TypedExpr, TypedRecordValueItem, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceRecordItem, TypeRef};
 
-use super::open_branch::{has_open_position, is_open};
+use super::open_branch::{has_open_position, is_open, is_open_field_value, is_open_position};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::RecordIssue;
 use crate::typed::semantic_types::{
@@ -205,7 +205,7 @@ pub(super) fn type_struct(
                         {
                             templates.push(field.type_ref.clone());
                             actuals.push(actual);
-                            open_values.push(is_open(analysis, context));
+                            open_values.push(is_open_field_value(analysis, context));
                         }
                     }
                     SurfaceRecordItem::Spread { .. }
@@ -222,13 +222,13 @@ pub(super) fn type_struct(
                     SurfaceRecordItem::Spread { .. } => {}
                 }
             }
-            let infer = |without_open: bool| {
+            let infer = |keep: &dyn Fn(usize) -> bool| {
                 let (templates, actuals): (Vec<_>, Vec<_>) = templates
                     .iter()
                     .zip(&actuals)
-                    .zip(&open_values)
-                    .filter(|(_, open)| !(without_open && **open))
-                    .map(|((template, actual), _)| (template.clone(), actual.clone()))
+                    .enumerate()
+                    .filter(|(index, _)| keep(*index))
+                    .map(|(_, (template, actual))| (template.clone(), actual.clone()))
                     .unzip();
                 let inferred = instantiate_callable(
                     &templates,
@@ -241,22 +241,47 @@ pub(super) fn type_struct(
                     _ => Vec::new(),
                 }
             };
+            let all = infer(&|_| true);
             // A value whose own type is still open, such as `Nothing` with its
-            // `Maybe<A>`, says nothing of the struct's arguments, and its `A`
-            // would stand for the struct's own `A`. The other fields decide
-            // first; the open values are typed again below with what they
-            // decide.
-            let decided = open_values
-                .contains(&true)
-                .then(|| infer(true))
-                .filter(|arguments| {
-                    arguments.len() == struct_type.type_parameters.len()
-                        && !arguments.iter().any(|argument| {
-                            argument.key == SemanticTypeKey::Invalid
-                                || is_unresolved_argument(argument, &struct_type.type_parameters)
-                        })
-                });
-            let inferred = decided.unwrap_or_else(|| infer(false));
+            // `Maybe<A>`, says little of the struct's arguments, and its `A`
+            // would stand for the struct's own `A`. Each argument comes from
+            // the field that says the most of it: a value that is not open,
+            // then an open value that gives more than an open parameter, as
+            // `y: Nothing` gives `Maybe<A>` where `x: Left 1` gives only the
+            // open `B` of `x: Either<A, B>`. The open values are typed again
+            // below with what the arguments decide.
+            let inferred = if open_values.contains(&true) {
+                let from_fields = open_values
+                    .iter()
+                    .enumerate()
+                    .map(|(field, open)| (*open, infer(&|index| index == field)))
+                    .collect::<Vec<_>>();
+                all.into_iter()
+                    .enumerate()
+                    .map(|(index, all)| {
+                        from_fields
+                            .iter()
+                            .filter_map(|(open, arguments)| {
+                                let argument = arguments.get(index)?;
+                                let known = argument.key != SemanticTypeKey::Invalid
+                                    && !is_unresolved_argument(
+                                        argument,
+                                        &struct_type.type_parameters,
+                                    );
+                                let rank = match (open, is_open_position(argument, context)) {
+                                    (false, _) => 0,
+                                    (true, false) => 1,
+                                    (true, true) => 2,
+                                };
+                                known.then_some((rank, argument))
+                            })
+                            .min_by_key(|(rank, _)| *rank)
+                            .map_or(all, |(_, argument)| argument.clone())
+                    })
+                    .collect()
+            } else {
+                all
+            };
             match known_arguments {
                 Some(known) if known.len() == inferred.len() => known
                     .into_iter()
@@ -302,14 +327,17 @@ pub(super) fn type_struct(
     // A value that was open while the arguments were inferred now has the
     // field type that they decide: `Nothing` in `b: Maybe<A>` becomes a
     // `Maybe<Int>` once `a: 1` fixes `A`. A value that does not have that
-    // type keeps its first result, and the field check reports it. Arguments
-    // that are still open themselves decide nothing, and typing a nested
-    // struct again at every level would double the work per level.
-    let decided = !has_unresolved_arguments
-        && !arguments
+    // type keeps its first result, and the field check reports it.
+    //
+    // Arguments with an open part, such as the `Maybe<A>` that `a: Nothing`
+    // gives, still decide the other fields: `b: Nothing` becomes a
+    // `Maybe<Maybe<A>>`. Then only a value without a problem is typed again.
+    // A nested struct with a wrong field would otherwise be typed twice at
+    // every level, and the work would double per level.
+    if !has_unresolved_arguments {
+        let open_arguments = arguments
             .iter()
             .any(|argument| has_open_position(argument, context));
-    if decided {
         for (item, analysis) in &mut analyzed_items {
             let SurfaceRecordItem::Field { name, value, .. } = item else {
                 continue;
@@ -317,7 +345,10 @@ pub(super) fn type_struct(
             let Some(expected) = fields.get(name) else {
                 continue;
             };
-            if typed_type_contains_hole(&expected.type_ref) || !is_open(analysis, context) {
+            if typed_type_contains_hole(&expected.type_ref)
+                || !is_open(analysis, context)
+                || open_arguments && analysis.has_issues()
+            {
                 continue;
             }
             let actual = SemanticValueType {
