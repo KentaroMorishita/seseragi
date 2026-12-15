@@ -16,7 +16,6 @@
   - In a struct deriving `JsonEncode`, a field `b: Al` was written as `"b":"2"` for the number 2, and `JsonDecode` rejected a number there.
 
   This covers `Eq`, `Ord`, `Hash`, `Show`, `Debug`, `JsonEncode` and `JsonDecode` on types and structs, and an alias inside `Maybe` or a tuple.
-
 ## [0.62.244] - 2026-12-15
 
 ### Fixed
@@ -52,6 +51,7 @@
 
 - The callback of `effects.recover` may now `match` on the error and fail again with a value a pattern takes out, without a type annotation on the callback parameter (#1808). `effects.recover (\error -> match error {…}) (load ())` with an arm `Broken reason -> effects.fail reason` used to stop with `SES-T0101` where nothing outside the call fixed the failure type, as inside `effects.attempt` or in a `let` without an annotation.
   - Arms that fail with different types are still a type error.
+
 
 ## [0.62.236] - 2026-12-15
 
@@ -1920,6 +1920,7 @@
 ### Fixed
 
 - Concurrent native builds that share a runtime build no longer fail to link with a missing runtime library. Cargo rewrites its copy of the library on every build, so programs now link a copy that is replaced atomically and only when its content changes.
+
 
 ## [0.61.150] - 2026-11-07
 
