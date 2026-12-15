@@ -14,7 +14,7 @@ pub(super) fn format_valid_module(
     collect_match_body_braces(&cst.root, &tokens.tokens, &mut match_keywords);
     let match_body_braces = match_keywords.keys().copied().collect();
     let delimiters = Delimiters::new(&tokens.tokens, &angles, &match_body_braces);
-    let member_bodies = member_body_map(&tokens.tokens);
+    let member_bodies = member_body_map(&tokens.tokens, &angles);
     let declaration_starts = cst
         .root
         .children
@@ -159,7 +159,8 @@ pub(super) fn format_valid_module(
         );
         for (position, index) in indices.iter().copied().enumerate() {
             if tokens.tokens[index].kind == TokenKind::PunctuationBraceLeft
-                && member_body_for_open(index, &tokens.tokens) == Some(MemberBody::Implementation)
+                && member_body_for_open(index, &tokens.tokens, &angles)
+                    == Some(MemberBody::Implementation)
             {
                 implementation_member_seen = starts_bodyless_member(
                     &indices[position + 1..],
@@ -218,7 +219,7 @@ fn split_long_line(
         .copied()
         .filter_map(|open| {
             let member_body = tokens[open].kind == TokenKind::PunctuationBraceLeft
-                && member_body_for_open(open, tokens).is_some();
+                && member_body_for_open(open, tokens, angles).is_some();
             if !statement_blocks.contains(&open) && !member_body {
                 return None;
             }
@@ -568,13 +569,15 @@ enum MemberBody {
     Implementation,
 }
 
-fn member_body_map(tokens: &[Token]) -> Vec<Option<MemberBody>> {
+fn member_body_map(tokens: &[Token], angles: &HashSet<usize>) -> Vec<Option<MemberBody>> {
     let mut result = vec![None; tokens.len()];
     let mut bodies = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
         result[index] = bodies.last().copied().flatten();
         match token.kind {
-            TokenKind::PunctuationBraceLeft => bodies.push(member_body_for_open(index, tokens)),
+            TokenKind::PunctuationBraceLeft => {
+                bodies.push(member_body_for_open(index, tokens, angles))
+            }
             TokenKind::PunctuationBraceRight => {
                 bodies.pop();
             }
@@ -584,12 +587,15 @@ fn member_body_map(tokens: &[Token]) -> Vec<Option<MemberBody>> {
     result
 }
 
-fn member_body_for_open(open: usize, tokens: &[Token]) -> Option<MemberBody> {
-    // `>` not yet matched by a `<`, and `}` not yet matched by a `{`, between
-    // the brace and the token being read. A record type in the header's type
-    // arguments, as in `instance Tag<Box<{}>> {`, is not the body. Type
-    // arguments are written tight, `Box<A>`, so a spaced `a > b` compares.
-    let mut angles = 0usize;
+fn member_body_for_open(
+    open: usize,
+    tokens: &[Token],
+    angles: &HashSet<usize>,
+) -> Option<MemberBody> {
+    // Type-argument `>` not yet matched by a `<`, and `}` not yet matched by a
+    // `{`, between the brace and the token being read. A record type in the
+    // header's type arguments, as in `instance Tag<Box<{}>> {`, is not the body.
+    let mut open_angles = 0usize;
     let mut braces = 0usize;
     for (index, token) in tokens[..open]
         .iter()
@@ -597,18 +603,15 @@ fn member_body_for_open(open: usize, tokens: &[Token]) -> Option<MemberBody> {
         .rev()
         .filter(|(_, token)| !is_trivia(token.kind))
     {
-        let tight = index
-            .checked_sub(1)
-            .map(|previous| &tokens[previous])
-            .is_some_and(|previous| !is_trivia(previous.kind) && previous.end == token.start);
+        let angle = angles.contains(&index);
         match (token.kind, token.raw.as_str()) {
-            (_, ">") if tight => angles += 1,
-            (_, "<") if tight => angles = angles.checked_sub(1)?,
-            (TokenKind::PunctuationBraceRight, _) if angles > 0 => braces += 1,
+            (_, ">") if angle => open_angles += 1,
+            (_, "<") if angle => open_angles = open_angles.checked_sub(1)?,
+            (TokenKind::PunctuationBraceRight, _) if open_angles > 0 => braces += 1,
             (TokenKind::PunctuationBraceLeft, _) if braces > 0 => braces -= 1,
             _ => {}
         }
-        if braces > 0 || token.kind == TokenKind::PunctuationBraceLeft && angles > 0 {
+        if braces > 0 || token.kind == TokenKind::PunctuationBraceLeft && open_angles > 0 {
             continue;
         }
         if matches!(
@@ -686,7 +689,7 @@ fn format_logical_line(
 
     let has_member_boundary = indices.iter().copied().any(|index| {
         tokens[index].kind == TokenKind::PunctuationBraceLeft
-            && member_body_for_open(index, tokens).is_some()
+            && member_body_for_open(index, tokens, angles).is_some()
             || tokens[index].kind == TokenKind::PunctuationBraceRight
                 && member_bodies.get(index).copied().flatten().is_some()
     });
@@ -935,7 +938,7 @@ fn format_logical_line(
                 .push((index, is_block_brace(index, tokens, delimiters)));
             if expanded.contains(&position)
                 || token.kind == TokenKind::PunctuationBraceLeft
-                    && member_body_for_open(index, tokens).is_some()
+                    && member_body_for_open(index, tokens, angles).is_some()
             {
                 writer.break_line(child_indent);
             }
@@ -1169,9 +1172,9 @@ fn mark_expanded_groups(
         let global_open = indices[position];
         let global_close = delimiters.matching(global_open);
         let record_like = tokens[indices[position]].kind == TokenKind::PunctuationBraceLeft
-            && is_record_like_brace(indices[position], tokens);
+            && is_record_like_brace(indices[position], tokens, angles);
         let member_body = tokens[indices[position]].kind == TokenKind::PunctuationBraceLeft
-            && member_body_for_open(indices[position], tokens).is_some();
+            && member_body_for_open(indices[position], tokens, angles).is_some();
         let application_group = tokens[indices[position]].kind == TokenKind::PunctuationParenLeft
             && local_close.is_some_and(|close| {
                 (position + 1..close).any(|current| {
@@ -1238,7 +1241,7 @@ fn group_line_width(
     local: &LocalDelimiters,
 ) -> usize {
     if tokens[indices[open]].kind == TokenKind::PunctuationBraceLeft
-        && is_record_like_brace(indices[open], tokens)
+        && is_record_like_brace(indices[open], tokens, angles)
     {
         let mut start = open;
         while start > 0
@@ -1264,7 +1267,7 @@ fn group_line_width(
                     .rev()
                     .find(|position| {
                         tokens[indices[*position]].kind == TokenKind::PunctuationBraceLeft
-                            && member_body_for_open(indices[*position], tokens).is_some()
+                            && member_body_for_open(indices[*position], tokens, angles).is_some()
                     })
                     .map_or(0, |position| position + 1)
             }
@@ -1972,7 +1975,7 @@ impl Delimiters {
             if !match_body_braces.contains(&open)
                 && (!matches!(kind, TokenKind::PunctuationBraceLeft)
                     || has_direct_comma_in_range(open, close, tokens, &matching, angles)
-                    || is_record_like_brace(open, tokens))
+                    || is_record_like_brace(open, tokens, angles))
             {
                 joinable.insert(open);
             }
@@ -2042,8 +2045,8 @@ impl Delimiters {
     }
 }
 
-fn is_record_like_brace(open: usize, tokens: &[Token]) -> bool {
-    if member_body_for_open(open, tokens).is_some() {
+fn is_record_like_brace(open: usize, tokens: &[Token], angles: &HashSet<usize>) -> bool {
+    if member_body_for_open(open, tokens, angles).is_some() {
         return false;
     }
     for token in tokens[..open]
@@ -2411,7 +2414,7 @@ fn leading_closers(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>)
 mod tests {
     use seseragi_syntax::{lex, TokenKind};
 
-    use super::{member_body_for_open, member_body_map, MemberBody};
+    use super::{angle_tokens, member_body_for_open, member_body_map, MemberBody};
 
     #[test]
     fn recognizes_implementation_body_boundaries() {
@@ -2430,12 +2433,13 @@ mod tests {
             .rposition(|token| token.kind == TokenKind::PunctuationBraceRight)
             .expect("impl body close");
 
+        let angles = angle_tokens(&tokens.tokens);
         assert_eq!(
-            member_body_for_open(open, &tokens.tokens),
+            member_body_for_open(open, &tokens.tokens, &angles),
             Some(MemberBody::Implementation)
         );
         assert_eq!(
-            member_body_map(&tokens.tokens)[close],
+            member_body_map(&tokens.tokens, &angles)[close],
             Some(MemberBody::Implementation)
         );
     }

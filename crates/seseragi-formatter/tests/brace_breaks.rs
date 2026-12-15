@@ -124,6 +124,27 @@ instance Tag<Box<{ a: Int }>> {
 }
 
 #[test]
+fn a_comparison_without_spaces_does_not_reach_an_earlier_trait() {
+    let source = "trait Size<A> {
+  fn size value: A -> Int
+}
+
+fn clamp value: Int -> { value: Int } = if value>3 then { value: 3 } else { value: value }
+";
+    assert_eq!(
+        format(source, 88),
+        "trait Size<A> {
+  fn size value: A -> Int
+}
+
+fn clamp value: Int -> { value: Int } =
+  if value > 3 then { value: 3 } else { value: value }
+"
+    );
+    assert_stable(source);
+}
+
+#[test]
 fn a_one_line_instance_settles_in_one_pass() {
     let source = "instance Render<Mode> { fn render value: Mode -> String = match value { Compact -> \"compact\"
     Wide -> \"wide\" } }
