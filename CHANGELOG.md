@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.62.243] - 2026-12-15
+
+### Fixed
+
+- A derived instance now gives a builtin type that an alias opens its own dictionary, even when a type parameter of the same declaration has the builtin's name (#1812). With `alias Al = Int`, `type C<Int> deriving Show = | C (Int, Al)` used to stop native compilation with `dictionary parameter constraint mismatch`. On TS, the `Al` payload took the dictionary of the type parameter `Int`, so the program gave wrong results:
+  - `show (C (True, 1))` printed `C (True, True)`, and `C ("a", 1) < C ("a", 2)` was `False`.
+  - `debug (C ("a", 1))` stopped while running with `number is not iterable`.
+  - In a struct deriving `JsonEncode`, a field `b: Al` was written as `"b":"2"` for the number 2, and `JsonDecode` rejected a number there.
+
+  This covers `Eq`, `Ord`, `Hash`, `Show`, `Debug`, `JsonEncode` and `JsonDecode` on types and structs, and an alias inside `Maybe` or a tuple.
+
 ## [0.62.241] - 2026-12-15
 
 ### Fixed
