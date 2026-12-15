@@ -102,6 +102,58 @@ pub effect fn main = do {
 }
 
 #[test]
+fn struct_literal_erases_unbound_type_params_but_keeps_declared_function_params() {
+    let source = r#"struct Cell<A> { v: Maybe<A>, n: Int }
+
+pub fn wrap<A> x: A -> Cell<A> = Cell { v: Just x, n: 1 }
+
+pub fn empty_cell<A> u: Unit -> Cell<A> = {
+  let c = Cell { v: Nothing, n: 3 }
+  c
+}
+
+pub effect fn main = do {
+  let c = Cell { v: Nothing, n: 1 }
+  let d = Cell { v: Just Nothing, n: 2 }
+  println (show (c.n + d.n))
+}
+"#;
+    let typed = type_module("artifact/struct-unbound/main.ssrg", source);
+    let core = lower_typed_module(typed).expect("valid test lowering input");
+    let typescript = lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+    let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+
+    assert!(
+        bundle
+            .typescript
+            .contains("const c: Cell<unknown> = (({ \"v\": _ssrg_maybe_Nothing, \"n\": 1 } as const) as unknown as Cell<unknown>)"),
+        "expected erased struct type for `Cell {{ v: Nothing, n: 1 }}`:\n{}",
+        bundle.typescript
+    );
+    assert!(
+        bundle.typescript.contains(
+            "as unknown as Cell<{ readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: unknown }>)"
+        ),
+        "expected erased nested struct type for `v: Just Nothing`:\n{}",
+        bundle.typescript
+    );
+    let declared = bundle
+        .typescript
+        .lines()
+        .filter(|line| {
+            line.starts_with("export const wrap") || line.starts_with("export const empty_cell")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(declared.len(), 2, "{}", bundle.typescript);
+    for line in declared {
+        assert!(
+            line.contains("as unknown as Cell<A>)") && !line.contains("Cell<unknown>"),
+            "declared generic type parameter `A` should stay `A`:\n{line}"
+        );
+    }
+}
+
+#[test]
 fn dispatches_user_iterable_comprehension_through_its_dictionary() {
     let source = r#"pub type Bucket =
   | Bucket Int
