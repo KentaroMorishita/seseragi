@@ -6,11 +6,15 @@ mod do_block;
 pub(super) use do_block::{infer_do_bindings, InferredBindings};
 
 use super::PureExpressionContext;
-use crate::typed::functions::{substitute_type_parameters, TopLevelPureFunction};
+use crate::typed::functions::{
+    is_effect_or_stream, substitute_type_parameters, TopLevelPureFunction,
+};
 use crate::typed::semantic_types::{
     semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
-use crate::typed::type_ref::{application_argument_type_from_expr, typed_type_contains_hole};
+use crate::typed::type_ref::{
+    application_argument_type_from_expr, is_prelude_never, typed_type_contains_hole,
+};
 use crate::{SymbolId, TypedConstraint, TypedRecordField, TypedType};
 use seseragi_syntax::{
     SurfaceBlockItem, SurfaceExpr, SurfacePattern, SurfaceRecordItem, TypeParameter,
@@ -353,6 +357,7 @@ pub(crate) fn infer(
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
         skips_unknown: false,
+        widens_effects: false,
     };
     let environment = inference_environment(context);
     let value = match operator_reference {
@@ -521,6 +526,7 @@ pub(super) fn infer_call_arguments(
         open_field_receivers: true,
         value_variables: BTreeSet::new(),
         skips_unknown: false,
+        widens_effects: false,
     };
     let mut result = inference.signature(signature, None);
     let mut inferred = Vec::new();
@@ -548,6 +554,92 @@ pub(super) fn infer_call_arguments(
     })
 }
 
+/// For each argument that is an `effects.fail error`, or a call around one, the
+/// type it succeeds with when the rest of the call decides that: `Int` for the
+/// `fail "f"` of `effects.recover (\_ -> succeed 1) (effects.fail "f")`. Such an
+/// argument says nothing about that type itself, and an Effect body would give
+/// it `Never`. `solved` holds the arguments whose whole type is known already.
+pub(super) fn infer_failure_successes(
+    signature: &TopLevelPureFunction,
+    arguments: &[&SurfaceExpr],
+    solved: &[Option<SemanticValueType>],
+    expected: Option<&SemanticValueType>,
+    context: &PureExpressionContext<'_>,
+) -> Vec<Option<TypedType>> {
+    let open = arguments
+        .iter()
+        .enumerate()
+        .map(|(index, argument)| {
+            !matches!(solved.get(index), Some(Some(_))) && ends_in_effect_failure(argument, context)
+        })
+        .collect::<Vec<_>>();
+    let mut successes = vec![None; arguments.len()];
+    let Some(first) = arguments.first().filter(|_| open.contains(&true)) else {
+        return successes;
+    };
+    let environment = inference_environment(context);
+    let mut inference = Inference {
+        prefix: first.span().start,
+        next: 0,
+        substitutions: BTreeMap::new(),
+        obligations: Vec::new(),
+        context,
+        open_field_receivers: true,
+        value_variables: BTreeSet::new(),
+        skips_unknown: false,
+        widens_effects: true,
+    };
+    let callee = inference.signature(signature, None);
+    let expected = expected.map(|expected| inference.holes_as_variables(&expected.type_ref));
+    let Some(parameters) = inference.call(callee, arguments, expected.as_ref(), &environment)
+    else {
+        return successes;
+    };
+    if inference.solve_outputs().is_none() {
+        return successes;
+    }
+    for ((success, parameter), _) in successes
+        .iter_mut()
+        .zip(&parameters)
+        .zip(open)
+        .filter(|(_, open)| *open)
+    {
+        *success = crate::typed::type_ref::effect_from_value_type(&inference.resolve(parameter))
+            .map(|effect| effect.success)
+            .filter(|success| {
+                !mentions_inference_variable(success) && !typed_type_contains_hole(success)
+            });
+    }
+    successes
+}
+
+/// Whether `expression` is `effects.fail error`, or a call with an argument
+/// that is one, as `effects.fail "f" |> effects.mapError show`.
+fn ends_in_effect_failure(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => ends_in_effect_failure(value, context),
+        SurfaceExpr::Application { .. } => {
+            crate::typed::effect_body::is_effect_failure(expression, context.resolution)
+                || super::application::flatten_application(expression)
+                    .1
+                    .into_iter()
+                    .any(|argument| ends_in_effect_failure(argument, context))
+        }
+        _ => false,
+    }
+}
+
+fn holds_lambda(expression: &SurfaceExpr) -> bool {
+    match expression {
+        SurfaceExpr::Lambda { .. } => true,
+        SurfaceExpr::Grouped { value, .. } => holds_lambda(value),
+        SurfaceExpr::Application {
+            function, argument, ..
+        } => holds_lambda(function) || holds_lambda(argument),
+        _ => false,
+    }
+}
+
 /// The type of an expression that nothing around it fixes, when the
 /// expression alone decides all of it. The ordinary checker still validates
 /// the expression against it.
@@ -565,6 +657,7 @@ pub(crate) fn infer_closed_type(
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
         skips_unknown: false,
+        widens_effects: false,
     };
     let inferred = inference.expression(value, &environment)?;
     inference.solve_outputs()?;
@@ -590,6 +683,7 @@ pub(super) fn infer_branch_result(
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
         skips_unknown: false,
+        widens_effects: false,
     };
     let yes = inference.expression(then_branch, &environment)?;
     let no = inference.expression(else_branch, &environment)?;
@@ -617,6 +711,7 @@ pub(super) fn infer_collection_element(
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
         skips_unknown: false,
+        widens_effects: false,
     };
     let element = inference.fresh();
     for expression in elements {
@@ -682,6 +777,7 @@ pub(super) fn infer_binary_operands(
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
         skips_unknown: false,
+        widens_effects: false,
     };
     let left = inference.expression(left, &environment)?;
     let right = inference.expression(right, &environment)?;
@@ -715,6 +811,7 @@ pub(super) fn infer_match_scrutinee(
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
         skips_unknown: false,
+        widens_effects: false,
     };
     let input = inference.expression(scrutinee, &environment)?;
     let result = inference.fresh();
@@ -725,23 +822,10 @@ pub(super) fn infer_match_scrutinee(
         inference.unify(&result, &expected.type_ref)?;
     }
     for arm in arms {
-        let before = inference.clone();
-        let input = context.semantic_value_from_typed_type(&inference.resolve(&input));
-        let pattern = super::pattern::type_pattern(&arm.pattern, &input, context);
-        if pattern.invalid || !pattern.issues.is_empty() {
+        let Some(environment) = inference.arm_environment(arm, &input, &environment) else {
             continue;
-        }
-        let mut environment = environment.clone();
-        for (symbol, value) in pattern.locals {
-            environment.insert(
-                symbol,
-                Scheme {
-                    value: context.evidence_type(&value),
-                    quantified: BTreeSet::new(),
-                    constraints: Vec::new(),
-                },
-            );
-        }
+        };
+        let before = inference.clone();
         let fits = inference
             .expression(&arm.body, &environment)
             .and_then(|body| inference.unify(&result, &body));
@@ -817,6 +901,10 @@ struct Inference<'a, 'b> {
     /// variable, as in the statements of a do block, instead of ending the
     /// inference.
     skips_unknown: bool,
+    /// Whether two Effects may disagree on the services and the failure, as
+    /// the arguments of one call may (spec 5.5, 5.6). The equations then decide
+    /// only what the Effects succeed with.
+    widens_effects: bool,
 }
 impl Inference<'_, '_> {
     fn instance_heads(
@@ -988,6 +1076,12 @@ impl Inference<'_, '_> {
         self.next += 1;
         value
     }
+    fn holes_as_variables(&mut self, value: &TypedType) -> TypedType {
+        match value {
+            TypedType::Hole => self.fresh(),
+            value => map_children(value, |child| self.holes_as_variables(child)),
+        }
+    }
     fn resolve(&self, value: &TypedType) -> TypedType {
         if let Some(variable) = variable(value) {
             if let Some(replacement) = self.substitutions.get(variable) {
@@ -1086,7 +1180,7 @@ impl Inference<'_, '_> {
         if let Some(solved) = self.unify_applied_variable(&right, &left) {
             return solved;
         }
-        if let Some(solved) = self.unify_effects(&left, &right) {
+        if let Some(solved) = self.unify_widening_effects(&left, &right) {
             return solved;
         }
         // A named import and an interface return can spell the same nominal
@@ -1175,6 +1269,172 @@ impl Inference<'_, '_> {
             }
             _ => None,
         }
+    }
+    /// `None` unless both are Effects that may still widen; otherwise whether
+    /// they succeed with the same type. A failure of type `Never` is only the
+    /// least one, so it leaves the other side open.
+    fn unify_widening_effects(
+        &mut self,
+        left: &TypedType,
+        right: &TypedType,
+    ) -> Option<Option<()>> {
+        fn failure_and_success(value: &TypedType) -> Option<(&TypedType, &TypedType)> {
+            match value {
+                TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. }
+                    if is_effect_or_stream(value) =>
+                {
+                    Some((&arguments[1], &arguments[2]))
+                }
+                _ => None,
+            }
+        }
+        let (left_failure, left_success) =
+            failure_and_success(left).filter(|_| self.widens_effects)?;
+        let (right_failure, right_success) = failure_and_success(right)?;
+        if !is_prelude_never(left_failure) && !is_prelude_never(right_failure) {
+            // The checker reports two different failures.
+            self.attempt(|inference| inference.unify(left_failure, right_failure));
+        }
+        Some(self.unify(left_success, right_success))
+    }
+    /// Keeps what `equations` decide only when all of them hold.
+    fn attempt(&mut self, equations: impl FnOnce(&mut Self) -> Option<()>) -> Option<()> {
+        let before = (self.substitutions.clone(), self.obligations.len());
+        let solved = equations(self);
+        if solved.is_none() {
+            self.substitutions = before.0;
+            self.obligations.truncate(before.1);
+        }
+        solved
+    }
+    /// Relates `expression` to the type its surroundings give it. A lambda
+    /// takes its parameter type from there before its body is read.
+    fn expect(
+        &mut self,
+        expression: &SurfaceExpr,
+        expected: &TypedType,
+        environment: &BTreeMap<SymbolId, Scheme>,
+    ) -> Option<()> {
+        match expression {
+            SurfaceExpr::Grouped { value, .. } => self.expect(value, expected, environment),
+            SurfaceExpr::Lambda {
+                parameter, body, ..
+            } => {
+                let (input, output) = (self.fresh(), self.fresh());
+                self.unify(expected, &function(input.clone(), output.clone()))?;
+                if let Some(annotation) = &parameter.type_ref {
+                    let annotation = self.context.semantic_value_from_type_ref(annotation);
+                    self.unify(&input, &self.context.evidence_type(&annotation))?;
+                }
+                let mut environment = environment.clone();
+                if let Some(symbol) = self.context.lambda_parameter_symbol(parameter.name_span) {
+                    environment.insert(
+                        symbol,
+                        Scheme {
+                            value: self.resolve(&input),
+                            quantified: BTreeSet::new(),
+                            constraints: Vec::new(),
+                        },
+                    );
+                } else if parameter.name != "_" {
+                    return None;
+                }
+                self.expect(body, &output, &environment)
+            }
+            SurfaceExpr::Application { .. } => {
+                let (callee, arguments) = super::application::flatten_application(expression);
+                let callee = self.expression(callee, environment)?;
+                self.call(callee, &arguments, Some(expected), environment)
+                    .map(|_| ())
+            }
+            SurfaceExpr::If {
+                then_branch,
+                else_branch,
+                ..
+            } => {
+                self.expect(then_branch, expected, environment)?;
+                self.expect(else_branch, expected, environment)
+            }
+            SurfaceExpr::Match {
+                scrutinee, arms, ..
+            } => {
+                let input = self.expression(scrutinee, environment)?;
+                for arm in arms {
+                    // An arm this solver cannot type adds no equation.
+                    self.attempt(|inference| {
+                        let environment = inference.arm_environment(arm, &input, environment)?;
+                        inference.expect(&arm.body, expected, &environment)
+                    });
+                }
+                Some(())
+            }
+            SurfaceExpr::Block { items, result, .. } => {
+                let environment = self.block_environment(items, environment)?;
+                self.expect(result, expected, &environment)
+            }
+            _ => {
+                let actual = self.expression(expression, environment)?;
+                self.unify(expected, &actual)
+            }
+        }
+    }
+    /// `environment` with the names that the pattern of `arm` binds.
+    fn arm_environment(
+        &self,
+        arm: &seseragi_syntax::SurfaceMatchArm,
+        input: &TypedType,
+        environment: &BTreeMap<SymbolId, Scheme>,
+    ) -> Option<BTreeMap<SymbolId, Scheme>> {
+        let input = self
+            .context
+            .semantic_value_from_typed_type(&self.resolve(input));
+        let pattern = super::pattern::type_pattern(&arm.pattern, &input, self.context);
+        if pattern.invalid || !pattern.issues.is_empty() {
+            return None;
+        }
+        let mut environment = environment.clone();
+        for (symbol, value) in pattern.locals {
+            environment.insert(
+                symbol,
+                Scheme {
+                    value: self.context.evidence_type(&value),
+                    quantified: BTreeSet::new(),
+                    constraints: Vec::new(),
+                },
+            );
+        }
+        Some(environment)
+    }
+    /// The parameter types of a call, related to its result and its arguments.
+    /// The arguments that hold a lambda come last, since the others give the
+    /// lambda its parameter type. An argument this solver cannot type adds no
+    /// equation.
+    fn call(
+        &mut self,
+        callee: TypedType,
+        arguments: &[&SurfaceExpr],
+        expected: Option<&TypedType>,
+        environment: &BTreeMap<SymbolId, Scheme>,
+    ) -> Option<Vec<TypedType>> {
+        let mut parameters = Vec::new();
+        let mut result = callee;
+        for _ in arguments {
+            let (parameter, next) = (self.fresh(), self.fresh());
+            self.unify(&result, &function(parameter.clone(), next.clone()))?;
+            parameters.push(parameter);
+            result = next;
+        }
+        if let Some(expected) = expected {
+            self.unify(&result, expected)?;
+        }
+        let (last, first): (Vec<_>, Vec<_>) = arguments
+            .iter()
+            .zip(&parameters)
+            .partition(|(argument, _)| holds_lambda(argument));
+        for (argument, parameter) in first.into_iter().chain(last) {
+            self.attempt(|inference| inference.expect(argument, parameter, environment));
+        }
+        Some(parameters)
     }
     /// `None` when `applied` is not a variable applied to arguments;
     /// otherwise whether it unifies with `other`.
@@ -1361,6 +1621,68 @@ impl Inference<'_, '_> {
                 )
             },
         )
+    }
+    /// `environment` with the names that the `let`s of a block bind.
+    fn block_environment(
+        &mut self,
+        items: &[SurfaceBlockItem],
+        environment: &BTreeMap<SymbolId, Scheme>,
+    ) -> Option<BTreeMap<SymbolId, Scheme>> {
+        let mut environment = environment.clone();
+        for item in items {
+            let SurfaceBlockItem::Let {
+                pattern: SurfacePattern::Name { name_span, .. },
+                type_ref,
+                value,
+                ..
+            } = item
+            else {
+                return None;
+            };
+            let obligation_start = self.obligations.len();
+            let inferred = self.expression(value, &environment)?;
+            let constraints = self.obligations.split_off(obligation_start);
+            if let Some(annotation) = type_ref {
+                self.unify(
+                    &inferred,
+                    &self
+                        .context
+                        .semantic_value_from_type_ref(annotation)
+                        .type_ref,
+                )?;
+            }
+            let value = self.resolve(&inferred);
+            let mut quantified = self.generalize(&value, &environment);
+            for (constraint, _) in &constraints {
+                for argument in &constraint.arguments {
+                    quantified.extend(self.generalize(argument, &environment));
+                }
+            }
+            // Obligations owned by the surrounding environment cannot
+            // disappear when a local binding is unused. Only constraints
+            // depending on this binding's quantified variables travel
+            // exclusively with its scheme.
+            for (constraint, identity) in &constraints {
+                let depends_on_quantified = constraint.arguments.iter().any(|argument| {
+                    variables(&self.resolve(argument))
+                        .iter()
+                        .any(|variable| quantified.contains(variable))
+                });
+                if !depends_on_quantified {
+                    self.obligations
+                        .push((constraint.clone(), identity.clone()));
+                }
+            }
+            environment.insert(
+                self.context.binding_symbol(*name_span)?,
+                Scheme {
+                    value,
+                    quantified,
+                    constraints,
+                },
+            );
+        }
+        Some(environment)
     }
     fn expression(
         &mut self,
@@ -1597,7 +1919,12 @@ impl Inference<'_, '_> {
                     TypedType::Named { .. } | TypedType::ExternalNamed { .. }
                         if self.open_field_receivers =>
                     {
-                        Some(self.fresh())
+                        // The success of an `effects.fail` may depend on the
+                        // field, as in `\error -> succeed error.code`.
+                        self.widens_effects
+                            .then(|| self.closed_expression(expression, environment))
+                            .flatten()
+                            .or_else(|| Some(self.fresh()))
                     }
                     _ => None,
                 }
@@ -1623,60 +1950,7 @@ impl Inference<'_, '_> {
                 })
             }
             SurfaceExpr::Block { items, result, .. } => {
-                let mut environment = environment.clone();
-                for item in items {
-                    let SurfaceBlockItem::Let {
-                        pattern: SurfacePattern::Name { name_span, .. },
-                        type_ref,
-                        value,
-                        ..
-                    } = item
-                    else {
-                        return None;
-                    };
-                    let obligation_start = self.obligations.len();
-                    let inferred = self.expression(value, &environment)?;
-                    let constraints = self.obligations.split_off(obligation_start);
-                    if let Some(annotation) = type_ref {
-                        self.unify(
-                            &inferred,
-                            &self
-                                .context
-                                .semantic_value_from_type_ref(annotation)
-                                .type_ref,
-                        )?;
-                    }
-                    let value = self.resolve(&inferred);
-                    let mut quantified = self.generalize(&value, &environment);
-                    for (constraint, _) in &constraints {
-                        for argument in &constraint.arguments {
-                            quantified.extend(self.generalize(argument, &environment));
-                        }
-                    }
-                    // Obligations owned by the surrounding environment cannot
-                    // disappear when a local binding is unused. Only constraints
-                    // depending on this binding's quantified variables travel
-                    // exclusively with its scheme.
-                    for (constraint, identity) in &constraints {
-                        let depends_on_quantified = constraint.arguments.iter().any(|argument| {
-                            variables(&self.resolve(argument))
-                                .iter()
-                                .any(|variable| quantified.contains(variable))
-                        });
-                        if !depends_on_quantified {
-                            self.obligations
-                                .push((constraint.clone(), identity.clone()));
-                        }
-                    }
-                    environment.insert(
-                        self.context.binding_symbol(*name_span)?,
-                        Scheme {
-                            value,
-                            quantified,
-                            constraints,
-                        },
-                    );
-                }
+                let environment = self.block_environment(items, environment)?;
                 self.expression(result, &environment)
             }
             SurfaceExpr::Binary {
@@ -1702,35 +1976,40 @@ impl Inference<'_, '_> {
                 self.unify(&operator, &function(left, function(right, result.clone())))?;
                 Some(self.resolve(&result))
             }
-            _ => {
-                // Reuse established typing for closed expressions. Never hide
-                // unresolved local inference variables behind a recovery hole.
-                let locals = environment
-                    .iter()
-                    .map(|(symbol, scheme)| {
-                        (
-                            *symbol,
-                            self.context
-                                .semantic_value_from_typed_type(&self.resolve(&scheme.value)),
-                        )
-                    })
-                    .collect();
-                let analysis = super::type_surface_expression(
-                    expression,
-                    &self.context.with_locals(locals).without_expected(),
-                );
-                let value = application_argument_type_from_expr(&analysis.value);
-                (!typed_type_contains_hole(&value)
-                    && analysis.semantic_type != SemanticTypeKey::Invalid
-                    && analysis.pure_call_issue.is_none())
-                .then(|| {
-                    self.context.evidence_type(&SemanticValueType {
-                        type_ref: value,
-                        key: analysis.semantic_type,
-                    })
-                })
-            }
+            _ => self.closed_expression(expression, environment),
         }
+    }
+    /// Reuse established typing for closed expressions. Never hide unresolved
+    /// local inference variables behind a recovery hole.
+    fn closed_expression(
+        &self,
+        expression: &SurfaceExpr,
+        environment: &BTreeMap<SymbolId, Scheme>,
+    ) -> Option<TypedType> {
+        let locals = environment
+            .iter()
+            .map(|(symbol, scheme)| {
+                (
+                    *symbol,
+                    self.context
+                        .semantic_value_from_typed_type(&self.resolve(&scheme.value)),
+                )
+            })
+            .collect();
+        let analysis = super::type_surface_expression(
+            expression,
+            &self.context.with_locals(locals).without_expected(),
+        );
+        let value = application_argument_type_from_expr(&analysis.value);
+        (!typed_type_contains_hole(&value)
+            && analysis.semantic_type != SemanticTypeKey::Invalid
+            && analysis.pure_call_issue.is_none())
+        .then(|| {
+            self.context.evidence_type(&SemanticValueType {
+                type_ref: value,
+                key: analysis.semantic_type,
+            })
+        })
     }
 }
 fn named(name: &str) -> TypedType {

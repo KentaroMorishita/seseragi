@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.62.234] - 2026-12-15
+
+### Fixed
+
+- `effects.fail` now takes its success type from the other arguments of the call when nothing outside the call fixes it (#1784). `effects.attempt (effects.recover (\_ -> succeed 1) (effects.fail "f"))` used to stop with `SES-T0101` because the success type was already decided to be `Never`.
+  - This also covers `|>`, `effects.mapError` around the failure, a call that holds a callback beside it, and `map`, `flatMap` and `>>=` with an annotated callback parameter.
+  - The callback of `effects.recover` may fail again in some `match` arms, and may read a field of a struct error, as in `\error -> succeed error.code`.
+  - Where the callback parameter is not annotated and nothing else decides its type, as in `map (\n -> n + 1) (effects.fail "f")`, the program is still a type error. Annotate the parameter.
+
 ## [0.62.233] - 2026-12-15
 
 ### Fixed

@@ -64,6 +64,7 @@ pub(crate) fn infer_do_bindings(
         open_field_receivers: false,
         value_variables: BTreeSet::new(),
         skips_unknown: true,
+        widens_effects: true,
     };
     let mut environment = inference_environment(context);
     let (actions, result) = inference.do_block(items, result, &mut environment);
@@ -87,24 +88,6 @@ impl Inference<'_, '_> {
     /// checker's error to report.
     fn relate(&mut self, left: &TypedType, right: &TypedType) {
         let _ = self.unify(left, right);
-    }
-
-    /// The services and the failure of an Effect or Stream widen, so only the
-    /// success types have to agree. Outside of a do block every part does.
-    pub(super) fn unify_effects(
-        &mut self,
-        left: &TypedType,
-        right: &TypedType,
-    ) -> Option<Option<()>> {
-        if !self.skips_unknown {
-            return None;
-        }
-        let (mut left, mut right) = (left.clone(), right.clone());
-        let [left_environment, left_failure, left] = effect_arguments_mut(&mut left)?;
-        let [right_environment, right_failure, right] = effect_arguments_mut(&mut right)?;
-        let _ = self.unify(left_environment, right_environment);
-        let _ = self.unify(left_failure, right_failure);
-        Some(self.unify(left, right))
     }
 
     /// The types of the bound values, by statement, and of the final
