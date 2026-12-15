@@ -39,10 +39,16 @@ impl Backend<'_> {
             .rsplit_once("::")
             .map(|(o, _)| o)
             .ok_or("Rust backend: missing method value declaration owner")?;
-        let substitutions = declaration
+        let instance_arguments = declaration
             .trait_parameters
             .iter()
             .zip(&instance.arguments)
+            .map(|(p, actual)| local::parameter_type(p.arity, actual))
+            .collect::<Vec<_>>();
+        let substitutions = declaration
+            .trait_parameters
+            .iter()
+            .zip(&instance_arguments)
             .map(|(p, actual)| (p.name.clone(), actual.clone()))
             .chain(
                 declaration
@@ -69,7 +75,7 @@ impl Backend<'_> {
         let primary = CoreInstanceConstraint {
             name: instance.trait_name.clone(),
             trait_identity: Some(declaration.trait_identity.clone()),
-            arguments: instance.arguments.clone(),
+            arguments: instance_arguments.clone(),
         };
         let mut constraints = vec![primary.clone()];
         for c in &declaration.constraints {
@@ -279,14 +285,15 @@ impl Backend<'_> {
             .iter()
             .zip(&selected.constraint.arguments)
         {
+            let actual = local::parameter_type(parameter.arity, actual);
             if !names.insert(parameter.name.clone())
-                || self.declared_method_type_kind(actual, scope) != Some(parameter.arity as usize)
+                || self.declared_method_type_kind(&actual, scope) != Some(parameter.arity as usize)
             {
                 return Err("Rust backend: constrained method value trait kind mismatch".into());
             }
             substitutions.insert(
                 parameter.name.clone(),
-                self.local_canonical_type(actual, scope)?,
+                self.local_canonical_type(&actual, scope)?,
             );
         }
         let variables = Self::method_value_binders(
@@ -389,14 +396,16 @@ impl Backend<'_> {
                 let mut substitutions = BTreeMap::new();
                 let mut names = BTreeSet::new();
                 for (p, actual) in instance.type_parameters.iter().zip(type_arguments) {
+                    let actual = local::parameter_type(p.arity, actual);
                     if !names.insert(p.name.clone())
-                        || self.declared_method_type_kind(actual, scope) != Some(p.arity as usize)
+                        || self.declared_method_type_kind(&actual, scope) != Some(p.arity as usize)
                     {
                         return Err(
                             "Rust backend: constrained method value instance kind mismatch".into(),
                         );
                     }
-                    substitutions.insert(p.name.clone(), self.local_canonical_type(actual, scope)?);
+                    substitutions
+                        .insert(p.name.clone(), self.local_canonical_type(&actual, scope)?);
                 }
                 let variables = Self::method_value_binders(
                     method.type_parameters.iter().map(|p| (&p.name, p.arity)),

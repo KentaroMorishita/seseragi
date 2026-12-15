@@ -285,7 +285,9 @@ pub(super) enum Comparison {
 impl Comparison {
     fn matches(self, expected: Option<ContractMethod>, actual: Option<ContractMethod>) -> bool {
         match (self, expected, actual) {
-            (Self::Exact, Some(expected), Some(actual)) => expected == actual,
+            (Self::Exact, Some(expected), Some(actual)) => {
+                without_open_arguments(expected) == without_open_arguments(actual)
+            }
             (Self::AroundHoles, Some(expected), Some(actual)) => {
                 agree_around_holes(&expected.type_ref, &actual.type_ref)
                     && expected.constraints.len() == actual.constraints.len()
@@ -300,6 +302,55 @@ impl Comparison {
             // checking, unless the reported type is what left it unproved.
             (comparison, _, _) => comparison == Self::AroundHoles,
         }
+    }
+}
+
+/// `Either<E, _>` and `Either<E>` are the same constructor, so a signature may
+/// use either one where its contract uses the other.
+fn without_open_arguments(mut method: ContractMethod) -> ContractMethod {
+    drop_open_arguments(&mut method.type_ref);
+    for constraint in &mut method.constraints {
+        constraint
+            .arguments
+            .iter_mut()
+            .for_each(drop_open_arguments);
+    }
+    method.constraints.sort();
+    method
+}
+
+fn drop_open_arguments(type_ref: &mut ContractType) {
+    match type_ref {
+        ContractType::Apply {
+            constructor,
+            arguments,
+        } => {
+            drop_open_arguments(constructor);
+            arguments.iter_mut().for_each(drop_open_arguments);
+            while arguments.last() == Some(&ContractType::Hole) {
+                arguments.pop();
+            }
+            if arguments.is_empty() {
+                *type_ref = (**constructor).clone();
+            }
+        }
+        ContractType::TypeFunction { body, .. } => drop_open_arguments(body),
+        ContractType::Function { parameter, result } => {
+            drop_open_arguments(parameter);
+            drop_open_arguments(result);
+        }
+        ContractType::Record { fields, .. } => fields
+            .iter_mut()
+            .for_each(|(_, _, field)| drop_open_arguments(field)),
+        ContractType::Tuple(elements) | ContractType::RequirementMerge(elements) => {
+            elements.iter_mut().for_each(drop_open_arguments)
+        }
+        ContractType::TypeFunctionParameter { .. }
+        | ContractType::Binder(_)
+        | ContractType::Parameter(_)
+        | ContractType::AliasSlot { .. }
+        | ContractType::Named(_)
+        | ContractType::Hole => {}
     }
 }
 

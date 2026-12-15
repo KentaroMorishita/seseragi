@@ -97,7 +97,13 @@ impl Backend<'_> {
         if !method.constraints.is_empty() {
             return Err("Rust backend: missing bare method constraint stages".into());
         }
-        for (parameter, actual) in instance.type_parameters.iter().zip(type_arguments) {
+        let type_arguments = instance
+            .type_parameters
+            .iter()
+            .zip(type_arguments)
+            .map(|(parameter, actual)| local::parameter_type(parameter.arity, actual))
+            .collect::<Vec<_>>();
+        for (parameter, actual) in instance.type_parameters.iter().zip(&type_arguments) {
             if self.declared_method_type_kind(actual, scope) != Some(parameter.arity as usize) {
                 return Err("Rust backend: selected method instance argument kind mismatch".into());
             }
@@ -105,7 +111,7 @@ impl Backend<'_> {
         let mut substitutions = instance
             .type_parameters
             .iter()
-            .zip(type_arguments)
+            .zip(&type_arguments)
             .map(|(p, ty)| {
                 self.local_canonical_type(ty, scope)
                     .map(|ty| (p.name.clone(), ty))
@@ -250,12 +256,13 @@ impl Backend<'_> {
             if !names.insert(parameter.name.clone()) {
                 return Err("Rust backend: overlapping abstract method declaration binder".into());
             }
-            if self.declared_method_type_kind(actual, scope) != Some(parameter.arity as usize) {
+            let actual = local::parameter_type(parameter.arity, actual);
+            if self.declared_method_type_kind(&actual, scope) != Some(parameter.arity as usize) {
                 return Err("Rust backend: abstract method trait argument kind mismatch".into());
             }
             substitutions.insert(
                 parameter.name.clone(),
-                self.local_canonical_type(actual, scope)?,
+                self.local_canonical_type(&actual, scope)?,
             );
         }
         let mut variables = BTreeMap::new();

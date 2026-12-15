@@ -121,10 +121,15 @@ impl Backend<'_> {
                 != Some(format!("std/prelude::{parent_name}").as_str())
             || instance.arguments.len() != 1
             || parent.arguments.len() != 1
-            || self.declared_method_type_kind(&instance.arguments[0], scope) != Some(1)
-            || self.declared_method_type_kind(&parent.arguments[0], scope) != Some(1)
-            || self.local_canonical_type(&instance.arguments[0], scope)?
-                != self.local_canonical_type(&parent.arguments[0], scope)?
+        {
+            return Err("Rust backend: unproven monad supertrait".into());
+        }
+        let constructor = local::instance_constructor(&instance.arguments[0]);
+        let parent_constructor = local::instance_constructor(&parent.arguments[0]);
+        if self.declared_method_type_kind(&constructor, scope) != Some(1)
+            || self.declared_method_type_kind(&parent_constructor, scope) != Some(1)
+            || self.local_canonical_type(&constructor, scope)?
+                != self.local_canonical_type(&parent_constructor, scope)?
         {
             return Err("Rust backend: unproven monad supertrait".into());
         }
@@ -176,7 +181,7 @@ impl Backend<'_> {
                 result: Box::new(result),
             };
             let apply = |argument: CoreType| -> Result<CoreType> {
-                let mut constructor = instance.arguments[0].clone();
+                let mut constructor = constructor.clone();
                 match &mut constructor {
                     CoreType::Named { arguments, .. }
                     | CoreType::ExternalNamed { arguments, .. } => arguments.push(argument),
