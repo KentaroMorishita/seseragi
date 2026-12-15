@@ -73,8 +73,11 @@
         "typeParameters": [],
         "constraints": [],
         "type": {
-          "kind": "named",
+          "kind": "external-named",
           "name": "Box",
+          "canonical": "artifact/higher-kinded-alias::Box",
+          "providerModule": "artifact/higher-kinded-alias",
+          "providerExport": "Box",
           "arguments": [
             {
               "kind": "named",

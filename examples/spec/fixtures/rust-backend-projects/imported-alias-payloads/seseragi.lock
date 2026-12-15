@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/imported-alias-payloads@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/imported-alias-payloads@0.0.0#workspace:."
+name = "fixture/imported-alias-payloads"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:152ace07bad9a8f481b07c1693ba116d00ebdc8a0ff0a01d3229506bde17790a"
+content_digest = "sha256:2b447bc1a1fccc93fa7883aa9409a5199b30d645ee84d312e150d960777a8f6b"
+dependencies = []

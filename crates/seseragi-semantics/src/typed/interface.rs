@@ -153,7 +153,7 @@ pub(crate) fn typed_interface_from_modules(
 ) -> TypedModuleInterface {
     let types = InterfaceTypes::new(&typed.external_type_bindings)
         .with_local_nominals(typed)
-        .with_public_owners(typed);
+        .with_declared_owners(typed);
     let local_symbol_prefix = format!("{}::", shallow.module);
     let deprecations: std::collections::BTreeMap<_, _> = shallow
         .exports
@@ -228,6 +228,38 @@ pub(crate) fn typed_interface_from_modules(
                     });
                 }
             }
+            // The shallow export has the payload as it is written, so an alias
+            // in it would look like a type of its own to another module.
+            TypedDecl::Adt {
+                symbol,
+                visibility: Visibility::Public,
+                opaque: false,
+                variants,
+                ..
+            } => {
+                for variant in variants {
+                    let Some(payload) = &variant.payload else {
+                        continue;
+                    };
+                    let payload = types.convert(payload);
+                    for export in &mut exports {
+                        if export.constructor_of.as_ref() == Some(symbol)
+                            && export.symbol == variant.symbol
+                        {
+                            if let InterfaceType::Function { parameter, .. } =
+                                &mut export.scheme.type_ref
+                            {
+                                **parameter = payload.clone();
+                            }
+                        } else if export.symbol == *symbol
+                            && export.declaration_kind.as_deref() == Some("newtype")
+                            && export.representation.is_some()
+                        {
+                            export.representation = Some(payload.clone());
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -276,11 +308,11 @@ pub(crate) fn typed_interface_from_modules(
     // A final typed interface replaces shallow instance heads with canonical
     // evidence. Retaining both would expose one source declaration twice.
     let mut instances = Vec::new();
-    let instance_types = types.clone().with_instance_owners(typed);
     instances.extend(
-        typed.instances.iter().map(|instance| {
-            interface_instance_from_typed(instance, &typed.module, &instance_types)
-        }),
+        typed
+            .instances
+            .iter()
+            .map(|instance| interface_instance_from_typed(instance, &typed.module, &types)),
     );
     instances.extend(
         dependency_instances

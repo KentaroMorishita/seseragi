@@ -2654,8 +2654,9 @@
                     "kind": "tuple",
                     "elements": [
                       {
-                        "kind": "named",
+                        "kind": "external-named",
                         "name": "Tree",
+                        "canonical": "fixture/imported-derived-structural::domain::Tree",
                         "arguments": [
                           {
                             "kind": "named",
@@ -2665,8 +2666,9 @@
                         ]
                       },
                       {
-                        "kind": "named",
+                        "kind": "external-named",
                         "name": "Tree",
+                        "canonical": "fixture/imported-derived-structural::domain::Tree",
                         "arguments": [
                           {
                             "kind": "named",
@@ -3005,8 +3007,9 @@
                               "kind": "tuple",
                               "elements": [
                                 {
-                                  "kind": "named",
+                                  "kind": "external-named",
                                   "name": "Tree",
+                                  "canonical": "fixture/imported-derived-structural::domain::Tree",
                                   "arguments": [
                                     {
                                       "kind": "named",
@@ -3016,8 +3019,9 @@
                                   ]
                                 },
                                 {
-                                  "kind": "named",
+                                  "kind": "external-named",
                                   "name": "Tree",
+                                  "canonical": "fixture/imported-derived-structural::domain::Tree",
                                   "arguments": [
                                     {
                                       "kind": "named",
@@ -3456,8 +3460,9 @@
                               "kind": "tuple",
                               "elements": [
                                 {
-                                  "kind": "named",
+                                  "kind": "external-named",
                                   "name": "Tree",
+                                  "canonical": "fixture/imported-derived-structural::domain::Tree",
                                   "arguments": [
                                     {
                                       "kind": "named",
@@ -3467,8 +3472,9 @@
                                   ]
                                 },
                                 {
-                                  "kind": "named",
+                                  "kind": "external-named",
                                   "name": "Tree",
+                                  "canonical": "fixture/imported-derived-structural::domain::Tree",
                                   "arguments": [
                                     {
                                       "kind": "named",
@@ -4085,8 +4091,9 @@
                                   "kind": "tuple",
                                   "elements": [
                                     {
-                                      "kind": "named",
+                                      "kind": "external-named",
                                       "name": "Tree",
+                                      "canonical": "fixture/imported-derived-structural::domain::Tree",
                                       "arguments": [
                                         {
                                           "kind": "named",
@@ -4096,8 +4103,9 @@
                                       ]
                                     },
                                     {
-                                      "kind": "named",
+                                      "kind": "external-named",
                                       "name": "Tree",
+                                      "canonical": "fixture/imported-derived-structural::domain::Tree",
                                       "arguments": [
                                         {
                                           "kind": "named",

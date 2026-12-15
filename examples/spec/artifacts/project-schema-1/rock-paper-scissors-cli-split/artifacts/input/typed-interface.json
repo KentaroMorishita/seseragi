@@ -73,8 +73,11 @@
         "type": {
           "kind": "function",
           "parameter": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "StdinError",
+            "canonical": "std/prelude::StdinError",
+            "providerModule": "std/stdin",
+            "providerExport": "StdinError",
             "arguments": []
           },
           "result": {

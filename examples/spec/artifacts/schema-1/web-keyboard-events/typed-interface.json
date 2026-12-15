@@ -53,8 +53,11 @@
             "providerExport": "Html",
             "arguments": [
               {
-                "kind": "named",
+                "kind": "external-named",
                 "name": "Action",
+                "canonical": "artifact/web-keyboard-events::Action",
+                "providerModule": "artifact/web-keyboard-events",
+                "providerExport": "Action",
                 "arguments": []
               }
             ]

@@ -91,8 +91,11 @@
                 "arguments": []
               },
               {
-                "kind": "named",
+                "kind": "external-named",
                 "name": "Errors",
+                "canonical": "artifact/applicative-validation::Errors",
+                "providerModule": "artifact/applicative-validation",
+                "providerExport": "Errors",
                 "arguments": [
                   {
                     "kind": "named",
@@ -203,8 +206,11 @@
         "type": {
           "kind": "function",
           "parameter": {
-            "kind": "named",
+            "kind": "external-named",
             "name": "Errors",
+            "canonical": "artifact/applicative-validation::Errors",
+            "providerModule": "artifact/applicative-validation",
+            "providerExport": "Errors",
             "arguments": [
               {
                 "kind": "named",
@@ -547,8 +553,11 @@
             "kind": "tuple",
             "elements": [
               {
-                "kind": "named",
+                "kind": "external-named",
                 "name": "String",
+                "canonical": "std/prelude::String",
+                "providerModule": "std/prelude",
+                "providerExport": "String",
                 "arguments": []
               },
               {
