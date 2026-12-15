@@ -1,10 +1,16 @@
 # Change Log
 
-## [0.62.242] - 2026-12-15
+## [0.62.245] - 2026-12-15
 
 ### Fixed
 
 - A type alias in the signature of a `pub fn` in an `impl` block now means its target in every module that calls the method, on TS and native (#1818). With `pub alias Count = Int` and `impl U { pub fn twice self: U -> Count = ... }`, `let t: Int = u.twice` in another module used to stop with `SES-T0101`, and `show (u.twice)` with `no Show<Count> instance`. This also holds when the type is passed on with `pub import`. A `newtype` or `struct` in the signature stays its own type.
+
+## [0.62.242] - 2026-12-15
+
+### Fixed
+
+- On the native target, `children.runStreaming` no longer sometimes ends with `ChildInputFailed` after `SignalChild` or `KillChild` (#1817). The child stops as soon as its exit is seen, and the input stream could still end after that. Closing stdin then failed instead of doing nothing. Closing stdin now succeeds once the child has stopped, as on the TypeScript target. Writing data after the child stopped still fails.
 
 ## [0.62.241] - 2026-12-15
 
