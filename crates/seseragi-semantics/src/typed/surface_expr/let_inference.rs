@@ -622,6 +622,13 @@ fn ends_in_effect_failure(expression: &SurfaceExpr, context: &PureExpressionCont
     }
 }
 
+/// Whether `pattern` binds a name inside it, as `reason` in `Broken reason`,
+/// whose type only the scrutinee's type decides. A bare name such as `x`
+/// takes the scrutinee's type itself.
+fn binds_inside(pattern: &SurfacePattern) -> bool {
+    !matches!(pattern, SurfacePattern::Name { .. }) && !pattern.bindings().is_empty()
+}
+
 fn holds_lambda(expression: &SurfaceExpr) -> bool {
     match expression {
         SurfaceExpr::Lambda { .. } => true,
@@ -2098,19 +2105,22 @@ impl Inference<'_, '_> {
                 self.unify(&operator, &function(left, function(right, result.clone())))?;
                 Some(self.resolve(&result))
             }
-            SurfaceExpr::Match { scrutinee, .. }
-                if self
+            SurfaceExpr::Match {
+                scrutinee, arms, ..
+            } if arms.iter().any(|arm| binds_inside(&arm.pattern))
+                && self
                     .expression(scrutinee, environment)
                     .is_some_and(|scrutinee| variable(&self.resolve(&scrutinee)).is_some()) =>
             {
                 // The scrutinee's type is not known yet, as for the `error` of
                 // `effects.recover (\error -> match error {…}) (load ())`
-                // before `load ()` fixes it. The checker would type the
-                // pattern bindings as unknown and keep a callee's type
-                // parameter, such as the failure `E` of `effects.fail reason`,
-                // as if it were a type. In call arguments the checker types the
-                // match once the other arguments fix the scrutinee. A let
-                // scheme would generalize the guess, so it stops there.
+                // before `load ()` fixes it. The checker would not know the
+                // type of `reason` in `Broken reason`, and would keep a
+                // callee's type parameter, such as the failure `E` of
+                // `effects.fail reason`, as if it were a type. In call
+                // arguments the checker types the match once the other
+                // arguments fix the scrutinee. A let scheme would generalize
+                // the guess, so it stops there.
                 self.open_field_receivers.then(|| self.fresh())
             }
             _ => self.closed_expression(expression, environment),

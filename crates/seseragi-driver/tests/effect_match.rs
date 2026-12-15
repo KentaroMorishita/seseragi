@@ -210,3 +210,21 @@ pub effect fn main = do {{
         "{diagnostics:?}"
     );
 }
+
+#[test]
+fn let_function_matching_its_unannotated_parameter_stays_generic() {
+    let source = r#"
+pub effect fn main = do {
+  let zero = \x -> match x {
+    _ -> 0
+  }
+  println (show (zero "a"))
+  let same = \x -> match x {
+    y -> y
+  }
+  println (show (same 5))
+}
+"#;
+    compile_module(CompileInput::new("let.ssrg", "fixture/let", source))
+        .expect("a match that binds nothing inside a pattern keeps the let generic");
+}
