@@ -179,33 +179,35 @@ impl Backend<'_> {
             .dictionaries
             .get(index)
             .ok_or("Rust backend: dictionary parameter out of scope")?;
+        // Both are written in this scope, so neither has a type variable left
+        // to decide.
+        let (mut declared, mut constraint) = (declared.clone(), selected.constraint.clone());
+        for (declared, selected) in declared.arguments.iter_mut().zip(&mut constraint.arguments) {
+            (*declared, *selected) =
+                super::aligned_constructors(declared, selected, &BTreeMap::new());
+        }
         let declared_arguments = declared
             .arguments
             .iter()
             .map(|ty| self.local_canonical_type(ty, scope))
             .collect::<Result<Vec<_>>>()?;
-        let selected_arguments = selected
-            .constraint
+        let selected_arguments = constraint
             .arguments
             .iter()
             .map(|ty| self.local_canonical_type(ty, scope))
             .collect::<Result<Vec<_>>>()?;
         // A user parent's arguments follow its declaration, so they may differ
         // from the child constraint's; that path compares them itself.
-        let user = self.user_supertrait_constraint(declared, &selected.constraint, scope);
-        let inherited = self.standard_parameter_constraint(declared, &selected.constraint, scope);
-        if !self.valid_constraint_label(declared)
+        let user = self.user_supertrait_constraint(&declared, &constraint, scope);
+        let inherited = self.standard_parameter_constraint(&declared, &constraint, scope);
+        if !self.valid_constraint_label(&declared)
             || (!user && declared_arguments != selected_arguments)
             || (!user
                 && !inherited
-                && (!label_matches(declared, &selected.constraint.name)
-                    || selected
-                        .constraint
-                        .trait_identity
-                        .as_ref()
-                        .is_some_and(|identity| {
-                            declared.trait_identity.as_ref() != Some(identity)
-                        })))
+                && (!label_matches(&declared, &constraint.name)
+                    || constraint.trait_identity.as_ref().is_some_and(|identity| {
+                        declared.trait_identity.as_ref() != Some(identity)
+                    })))
         {
             return Err("Rust backend: dictionary parameter constraint mismatch".into());
         }
@@ -237,7 +239,15 @@ impl Backend<'_> {
                 .iter()
                 .zip(&selected.constraint.arguments)
             {
-                self.match_local_type(template, actual, &callable.variables, &mut bindings, scope)?;
+                let (template, actual) =
+                    super::aligned_constructors(template, actual, &callable.variables);
+                self.match_local_type(
+                    &template,
+                    &actual,
+                    &callable.variables,
+                    &mut bindings,
+                    scope,
+                )?;
             }
             self.validate_parameter_evidence(selected, scope)?;
             match &selected.evidence {
@@ -293,15 +303,19 @@ impl Backend<'_> {
                                 .map(|ty| (p.name.clone(), ty))
                         })
                         .collect::<Result<BTreeMap<_, _>>>()?;
+                    // `Either<E, _>` in an instance head and `Either<E>` in the
+                    // selected constraint name the same constructor.
                     let canonical = |ty| {
                         display::canonical_type(
-                            ty,
+                            &super::instance_constructor(ty),
                             &self.owners[identity],
                             &arguments,
                             self.type_names,
                             true,
                         )
                     };
+                    let selected_type =
+                        |ty| self.local_canonical_type(&super::instance_constructor(ty), scope);
                     let instantiated = instance
                         .arguments
                         .iter()
@@ -311,7 +325,7 @@ impl Backend<'_> {
                         .constraint
                         .arguments
                         .iter()
-                        .map(|ty| self.local_canonical_type(ty, scope))
+                        .map(selected_type)
                         .collect::<Result<Vec<_>>>()?;
                     if instantiated.as_ref() != Some(&actual) {
                         return Err("Rust backend: local callable instance type mismatch".into());
@@ -326,7 +340,7 @@ impl Backend<'_> {
                             .constraint
                             .arguments
                             .iter()
-                            .map(|ty| self.local_canonical_type(ty, scope))
+                            .map(selected_type)
                             .collect::<Result<Vec<_>>>()?;
                         if expected.as_ref() != Some(&actual)
                             || argument

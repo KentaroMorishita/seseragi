@@ -1,0 +1,73 @@
+import {
+  Box,
+  Done,
+  Failed,
+  matching,
+  Lift,
+  Named,
+  Outcome,
+  summary,
+  Tagged as Pair
+} from "./model"
+
+fn positive value: Int -> Outcome<String, Int> =
+  if value > 0 then Done value else Failed `bad ${value}`
+
+fn render value: Outcome<String, Array<Int>> -> String = match value {
+  Failed error -> error
+  Done items -> show items
+}
+
+fn total left: Int -> right: Int -> Outcome<String, Array<Int>> = do {
+  a <- positive left
+  b <- positive right
+  pure [a, b, a + b]
+}
+
+fn doubled items: Array<Int> -> Box<Array<Int>> =
+  traverse (\item -> Box (item * 2)) items
+
+fn product u: Unit -> Named<Int> = (\x y -> x * y) <$> Pair ("a", 6) <*> Pair ("b", 7)
+
+fn lifted u: Unit -> Lift<Either<String, _>, Int> =
+  (\x y -> x + y)
+  <$> Lift (Right 1)
+  <*> pure 2
+
+fn next value: Outcome<String, Int> -> String =
+  match traverse (\item -> Just [item, item + 1]) value {
+    Just outcome -> render outcome
+    Nothing -> "nothing"
+  }
+
+fn renderBox value: Box<Array<Int>> -> String = match value {
+  Box items -> show items
+}
+
+fn renderNamed value: Named<Int> -> String = match value {
+  Pair (tag, item) -> `${tag} ${item}`
+}
+
+fn renderLift value: Lift<Either<String, _>, Int> -> String = match value {
+  Lift inner -> show inner
+}
+
+fn done value: Int -> Outcome<String, Int> = Done value
+
+fn failed error: String -> Outcome<String, Int> = Failed error
+
+pub effect fn main = do {
+  println (render (total 1 2))
+  println (render (total 1 (0 - 2)))
+  println (render (traverse positive [3, 4]))
+  println (next (positive 4))
+  println (next (positive 0))
+  println (renderBox (doubled [1, 2, 3]))
+  println (renderNamed (product ()))
+  println (renderLift (lifted ()))
+  println (summary (done 1))
+  println (summary (failed "no"))
+  println (summary (Box 2))
+  let matches = matching (done 3)
+  println (show (map matches [2, 3]))
+}

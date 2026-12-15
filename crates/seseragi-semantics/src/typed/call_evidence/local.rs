@@ -252,7 +252,7 @@ fn infer_functional_instance_candidate(
     if resolution.symbol(target)?.canonical.as_deref() != Some(trait_identity) {
         return None;
     }
-    let collection_template = normalize_partial_constructor_template(
+    let (collection_template, aligned_collection) = align_partial_constructors(
         &resolution
             .semantic_value_from_type_ref(collection_template)
             .type_ref,
@@ -261,14 +261,14 @@ fn infer_functional_instance_candidate(
     let mut substitutions = BTreeMap::<String, TypedType>::new();
     infer_type_parameters(
         &collection_template,
-        collection,
+        &aligned_collection,
         type_parameters,
         &mut substitutions,
     );
     let expected_collection = substitute_type_parameters(&collection_template, &substitutions);
     if !semantic_values_are_compatible_without_never(
         &super::evidence_value(&expected_collection, resolution),
-        &super::evidence_value(collection, resolution),
+        &super::evidence_value(&aligned_collection, resolution),
     ) {
         return None;
     }
@@ -494,13 +494,13 @@ fn match_instance(
         .iter()
         .map(|argument| resolution.semantic_value_from_type_ref(argument).type_ref)
         .collect::<Vec<_>>();
-    let matching_templates = templates
+    let (matching_templates, matching_arguments): (Vec<_>, Vec<_>) = templates
         .iter()
         .zip(&constraint.arguments)
-        .map(|(template, actual)| normalize_partial_constructor_template(template, actual))
-        .collect::<Vec<_>>();
+        .map(|(template, actual)| align_partial_constructors(template, actual))
+        .unzip();
     let mut substitutions = BTreeMap::<String, TypedType>::new();
-    for (template, actual) in matching_templates.iter().zip(&constraint.arguments) {
+    for (template, actual) in matching_templates.iter().zip(&matching_arguments) {
         infer_type_parameters(template, actual, type_parameters, &mut substitutions);
     }
     let type_arguments = type_parameters
@@ -510,7 +510,7 @@ fn match_instance(
     let matches = matching_templates
         .iter()
         .map(|template| substitute_type_parameters(template, &substitutions))
-        .zip(&constraint.arguments)
+        .zip(&matching_arguments)
         .all(|(expected, actual)| {
             semantic_values_are_compatible_without_never(
                 &super::evidence_value(&expected, resolution),
@@ -579,40 +579,76 @@ fn match_instance(
     })
 }
 
-pub(super) fn normalize_partial_constructor_template(
+/// Writes a partly applied constructor the same way in an instance head and in
+/// the type it is matched with: `Either<E, _>` and `Either<E>` name the same
+/// constructor, also as an argument of another constructor. A hole in the head
+/// always stands for an argument the constructor still takes. One in `actual`
+/// may also be a type that is not known yet, so it goes only where the head has
+/// no argument or has a hole as well.
+pub(super) fn align_partial_constructors(
     template: &TypedType,
     actual: &TypedType,
-) -> TypedType {
-    let (template_name, template_arguments, actual_name, actual_arguments) =
-        match (template, actual) {
-            (
-                TypedType::Named {
-                    name: template_name,
-                    arguments: template_arguments,
-                },
-                TypedType::Named {
-                    name: actual_name,
-                    arguments: actual_arguments,
-                },
-            ) => (
-                template_name,
-                template_arguments,
-                actual_name,
-                actual_arguments,
-            ),
-            _ => return template.clone(),
-        };
-    if template_name != actual_name || template_arguments.len() <= actual_arguments.len() {
-        return template.clone();
+) -> (TypedType, TypedType) {
+    let (mut template, mut actual) = (template.clone(), actual.clone());
+    align_partial_constructors_in(&mut template, &mut actual);
+    (template, actual)
+}
+
+fn align_partial_constructors_in(template: &mut TypedType, actual: &mut TypedType) {
+    if may_be_type_parameter(template, actual) {
+        return;
     }
-    let fixed = &template_arguments[..actual_arguments.len()];
-    let unfilled = &template_arguments[actual_arguments.len()..];
-    if unfilled.iter().all(|argument| *argument == TypedType::Hole) {
-        TypedType::Named {
-            name: template_name.clone(),
-            arguments: fixed.to_vec(),
+    let (Some(template), Some(actual)) = (nominal_arguments(template), nominal_arguments(actual))
+    else {
+        return;
+    };
+    let open = |arguments: &[TypedType], index: usize| {
+        arguments
+            .get(index)
+            .is_none_or(|argument| *argument == TypedType::Hole)
+    };
+    let mut written = template.len().max(actual.len());
+    while written > 0 && open(template, written - 1) && open(actual, written - 1) {
+        written -= 1;
+    }
+    template.truncate(written);
+    actual.truncate(written);
+    for (template, actual) in template.iter_mut().zip(actual) {
+        align_partial_constructors_in(template, actual);
+    }
+}
+
+/// `Either<E, _>` as `Either<E>`, also as an argument of another constructor.
+/// Only for a comparison with the head of an instance without type parameters:
+/// the kind of the trait parameter tells a constructor from a type whose
+/// elements are not known yet, so the two never become the same head.
+pub(super) fn without_open_arguments(ty: &TypedType) -> TypedType {
+    let mut ty = ty.clone();
+    if let Some(arguments) = nominal_arguments(&mut ty) {
+        while arguments.last() == Some(&TypedType::Hole) {
+            arguments.pop();
         }
-    } else {
-        template.clone()
+        for argument in arguments {
+            *argument = without_open_arguments(argument);
+        }
+    }
+    ty
+}
+
+/// A bare name other than the one it meets may be a type parameter of the
+/// instance. That takes the whole type, with the elements not known yet.
+fn may_be_type_parameter(template: &TypedType, actual: &TypedType) -> bool {
+    let TypedType::Named { name, arguments } = template else {
+        return false;
+    };
+    arguments.is_empty() && !matches!(actual, TypedType::Named { name: other, .. } if other == name)
+}
+
+fn nominal_arguments(ty: &mut TypedType) -> Option<&mut Vec<TypedType>> {
+    match ty {
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            Some(arguments)
+        }
+        _ => None,
     }
 }

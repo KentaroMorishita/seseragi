@@ -228,9 +228,19 @@ fn validate_instance(
         .iter()
         .map(|argument| crate::typed::typed_type_from_type_ref(resolved, argument))
         .collect::<Vec<_>>();
+    // Search with aliases expanded, as instance heads are matched, and report
+    // the head as it is written.
+    let expanded_arguments = arguments
+        .iter()
+        .map(|argument| resolution.semantic_value_from_type_ref(argument).type_ref)
+        .collect::<Vec<_>>();
     let scoped = crate::typed::scoped_call_evidence(constraints, resolution);
-    for required in
-        crate::typed::direct_supertrait_constraints(trait_name_span, &typed_arguments, resolution)
+    let supertraits = |arguments: &[crate::TypedType]| {
+        crate::typed::direct_supertrait_constraints(trait_name_span, arguments, resolution)
+    };
+    for (required, written) in supertraits(&expanded_arguments)
+        .into_iter()
+        .zip(supertraits(&typed_arguments))
     {
         let selected = crate::typed::select_function_call_evidence(
             std::slice::from_ref(&required.constraint),
@@ -240,7 +250,7 @@ fn validate_instance(
         );
         if selected.is_err() {
             issues.push(InstanceContractIssue::MissingSupertrait {
-                supertrait: render_constraint(&required.constraint),
+                supertrait: render_constraint(&written.constraint),
                 primary: instance_span,
                 declaration: contract_span,
             });

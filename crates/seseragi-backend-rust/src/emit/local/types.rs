@@ -37,6 +37,77 @@ pub(in crate::emit) fn partly_applied(argument: &CoreType) -> CoreType {
     }
 }
 
+/// The constructor an instance head names: `Either<E, _>` is `Either<E>` and
+/// `Box<_>` is `Box`. The head always stands for a constructor, so unlike
+/// `partly_applied` no hole stays when the arguments are only holes.
+pub(in crate::emit) fn instance_constructor(head: &CoreType) -> CoreType {
+    let mut constructor = head.clone();
+    if let CoreType::Named { arguments, .. } | CoreType::ExternalNamed { arguments, .. } =
+        &mut constructor
+    {
+        while matches!(arguments.last(), Some(CoreType::Hole)) {
+            arguments.pop();
+        }
+    }
+    constructor
+}
+
+/// The type given to a parameter that takes `arity` arguments. A parameter such
+/// as `F<_>` is given a constructor, so its trailing holes are arguments it
+/// still takes. Any other parameter is given a whole type, where a hole is a
+/// type that nothing decided.
+pub(in crate::emit) fn parameter_type(arity: u32, actual: &CoreType) -> CoreType {
+    if arity > 0 {
+        instance_constructor(actual)
+    } else {
+        actual.clone()
+    }
+}
+
+/// Writes a partly applied constructor the same way in a declared constraint
+/// and in the selected one: a trailing argument that each side leaves out or
+/// writes as `_` goes. A hole against a written argument is a type that nothing
+/// decided, as in `Array<_>`, and stays. So does one given to a type variable
+/// that stands for a whole type.
+pub(in crate::emit) fn aligned_constructors(
+    declared: &CoreType,
+    selected: &CoreType,
+    variables: &BTreeMap<String, u32>,
+) -> (CoreType, CoreType) {
+    let (mut declared, mut selected) = (declared.clone(), selected.clone());
+    if matches!(&declared, CoreType::Named { name, .. } if variables.get(name) == Some(&0)) {
+        return (declared, selected);
+    }
+    if let (
+        CoreType::Named {
+            arguments: left, ..
+        }
+        | CoreType::ExternalNamed {
+            arguments: left, ..
+        },
+        CoreType::Named {
+            arguments: right, ..
+        }
+        | CoreType::ExternalNamed {
+            arguments: right, ..
+        },
+    ) = (&mut declared, &mut selected)
+    {
+        let open = |arguments: &[CoreType], index: usize| {
+            arguments
+                .get(index)
+                .is_none_or(|argument| matches!(argument, CoreType::Hole))
+        };
+        let mut written = left.len().max(right.len());
+        while written > 0 && open(left, written - 1) && open(right, written - 1) {
+            written -= 1;
+        }
+        left.truncate(written);
+        right.truncate(written);
+    }
+    (declared, selected)
+}
+
 fn nominal_parts(ty: &CoreType) -> Option<(CoreType, Vec<CoreType>)> {
     match ty {
         CoreType::Named { name, arguments } => Some((
