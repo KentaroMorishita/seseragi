@@ -46,6 +46,11 @@ fn chained<B> u: Unit -> Maybe<B> = {
   c
 }
 
+fn joined<B> u: Unit -> Maybe<B> = do {
+  z <- Just 1
+  Nothing
+}
+
 let top = if 1 == 1 then [Nothing] else []
 
 pub effect fn main = do {
@@ -67,6 +72,8 @@ pub effect fn main = do {
   println (show all)
   let last: Maybe<Bool> = chained ()
   println (show last)
+  let other: Maybe<Int> = joined ()
+  println (show other)
   let row = { cell: Cell { v: Nothing, n: 4 }, n: 1 }
   let inner = row.cell
   println (show (size inner + length inner))

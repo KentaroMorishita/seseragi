@@ -659,8 +659,19 @@ fn lower_structural_expr(
             statements,
             result,
             evidence,
+            type_ref,
             ..
         } => {
+            // TypeScript infers a bind from its first curried argument alone,
+            // so the payload of `do { x <- Just 1; Nothing }` becomes
+            // `unknown`. The source checker has already proved this result.
+            let checked_result = statements
+                .iter()
+                .any(|statement| !matches!(statement, CoreMonadDoStatement::PureLet { .. }))
+                .then(|| {
+                    type_ref_from_core_type(&type_ref, &imported_types.erasing_unbound_names())
+                })
+                .transpose()?;
             let dictionary = Box::new(
                 selected_dictionary_expression(&evidence, imported_values, imported_types)?
                     .ok_or_else(|| {
@@ -752,7 +763,7 @@ fn lower_structural_expr(
                     scoped = scoped.with_polymorphic_bindings([local_name(&name), name]);
                 }
             }
-            TypeScriptExpr::MonadDo {
+            let sequence = TypeScriptExpr::MonadDo {
                 dictionary,
                 statements: lowered,
                 result: Box::new(lower_core_expr_to_typescript(
@@ -760,6 +771,13 @@ fn lower_structural_expr(
                     imported_values,
                     &scoped,
                 )?),
+            };
+            match checked_result {
+                Some(type_ref) => TypeScriptExpr::CheckedResult {
+                    value: Box::new(sequence),
+                    type_ref,
+                },
+                None => sequence,
             }
         }
     })

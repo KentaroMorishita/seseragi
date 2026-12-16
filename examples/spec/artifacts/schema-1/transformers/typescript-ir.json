@@ -2145,121 +2145,140 @@
         ]
       },
       "initializer": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "type-application-call",
-          "callee": "_ssrg_maybeTMonad",
-          "typeArguments": [
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "type-application-call",
+            "callee": "_ssrg_maybeTMonad",
+            "typeArguments": [
+              {
+                "kind": "kind-constructor",
+                "name": "$ssrg$builtin$kind$Maybe",
+                "arguments": [
+                  null
+                ]
+              }
+            ],
+            "arguments": [
+              {
+                "kind": "runtime-reference",
+                "name": "_ssrg_maybe_monad"
+              }
+            ]
+          },
+          "statements": [
             {
-              "kind": "kind-constructor",
-              "name": "$ssrg$builtin$kind$Maybe",
-              "arguments": [
-                null
-              ]
+              "kind": "const",
+              "name": "n",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "identifier",
+                "name": "some"
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1409,
+                "end": 1418
+              }
             }
           ],
-          "arguments": [
-            {
-              "kind": "runtime-reference",
-              "name": "_ssrg_maybe_monad"
-            }
-          ]
-        },
-        "statements": [
-          {
-            "kind": "const",
-            "name": "n",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "identifier",
-              "name": "some"
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1409,
-              "end": 1418
-            }
-          }
-        ],
-        "result": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
-          "arguments": [
-            {
-              "kind": "identifier",
-              "name": "$ssrg$source1421"
-            },
-            {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "checked-result",
-                "value": {
-                  "kind": "dictionary-call",
-                  "dictionary": {
-                    "kind": "type-application-call",
-                    "callee": "_ssrg_maybeTApplicative",
-                    "typeArguments": [
+          "result": {
+            "kind": "runtime-call",
+            "callee": "$ssrg$atSource",
+            "arguments": [
+              {
+                "kind": "identifier",
+                "name": "$ssrg$source1421"
+              },
+              {
+                "kind": "lambda",
+                "parameter": "",
+                "body": {
+                  "kind": "checked-result",
+                  "value": {
+                    "kind": "dictionary-call",
+                    "dictionary": {
+                      "kind": "type-application-call",
+                      "callee": "_ssrg_maybeTApplicative",
+                      "typeArguments": [
+                        {
+                          "kind": "kind-constructor",
+                          "name": "$ssrg$builtin$kind$Maybe",
+                          "arguments": [
+                            null
+                          ]
+                        }
+                      ],
+                      "arguments": [
+                        {
+                          "kind": "runtime-reference",
+                          "name": "_ssrg_maybe_monad"
+                        }
+                      ]
+                    },
+                    "method": "pure",
+                    "arguments": [
+                      {
+                        "kind": "runtime-call",
+                        "callee": "_ssrg_int_add",
+                        "arguments": [
+                          {
+                            "kind": "identifier",
+                            "name": "n"
+                          },
+                          {
+                            "kind": "number",
+                            "value": "10"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source1427"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "type": {
+                    "kind": "reference",
+                    "name": "MaybeT",
+                    "arguments": [
                       {
                         "kind": "kind-constructor",
                         "name": "$ssrg$builtin$kind$Maybe",
                         "arguments": [
                           null
                         ]
-                      }
-                    ],
-                    "arguments": [
+                      },
                       {
-                        "kind": "runtime-reference",
-                        "name": "_ssrg_maybe_monad"
+                        "kind": "number"
                       }
                     ]
-                  },
-                  "method": "pure",
-                  "arguments": [
-                    {
-                      "kind": "runtime-call",
-                      "callee": "_ssrg_int_add",
-                      "arguments": [
-                        {
-                          "kind": "identifier",
-                          "name": "n"
-                        },
-                        {
-                          "kind": "number",
-                          "value": "10"
-                        },
-                        {
-                          "kind": "identifier",
-                          "name": "$ssrg$source1427"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "type": {
-                  "kind": "reference",
-                  "name": "MaybeT",
-                  "arguments": [
-                    {
-                      "kind": "kind-constructor",
-                      "name": "$ssrg$builtin$kind$Maybe",
-                      "arguments": [
-                        null
-                      ]
-                    },
-                    {
-                      "kind": "number"
-                    }
-                  ]
+                  }
                 }
+              },
+              {
+                "kind": "boolean",
+                "value": false
               }
+            ]
+          }
+        },
+        "type": {
+          "kind": "reference",
+          "name": "MaybeT",
+          "arguments": [
+            {
+              "kind": "kind-constructor",
+              "name": "$ssrg$builtin$kind$Maybe",
+              "arguments": [
+                null
+              ]
             },
             {
-              "kind": "boolean",
-              "value": false
+              "kind": "number"
             }
           ]
         }
@@ -3050,11 +3069,98 @@
         ]
       },
       "initializer": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "type-application-call",
-          "callee": "_ssrg_stateTMonad",
-          "typeArguments": [
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "type-application-call",
+            "callee": "_ssrg_stateTMonad",
+            "typeArguments": [
+              {
+                "kind": "number"
+              },
+              {
+                "kind": "kind-constructor",
+                "name": "$ssrg$builtin$kind$Maybe",
+                "arguments": [
+                  null
+                ]
+              }
+            ],
+            "arguments": [
+              {
+                "kind": "runtime-reference",
+                "name": "_ssrg_maybe_monad"
+              }
+            ]
+          },
+          "statements": [
+            {
+              "kind": "effect",
+              "value": {
+                "kind": "identifier",
+                "name": "stateStep"
+              }
+            }
+          ],
+          "result": {
+            "kind": "runtime-call",
+            "callee": "$ssrg$atSource",
+            "arguments": [
+              {
+                "kind": "identifier",
+                "name": "$ssrg$source1720"
+              },
+              {
+                "kind": "lambda",
+                "parameter": "",
+                "body": {
+                  "kind": "checked-result",
+                  "value": {
+                    "kind": "runtime-call",
+                    "callee": "_ssrg_stateTGet",
+                    "arguments": [
+                      {
+                        "kind": "runtime-reference",
+                        "name": "_ssrg_maybe_monad"
+                      },
+                      {
+                        "kind": "undefined"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "kind": "reference",
+                    "name": "StateT",
+                    "arguments": [
+                      {
+                        "kind": "number"
+                      },
+                      {
+                        "kind": "kind-constructor",
+                        "name": "$ssrg$builtin$kind$Maybe",
+                        "arguments": [
+                          null
+                        ]
+                      },
+                      {
+                        "kind": "number"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "kind": "boolean",
+                "value": false
+              }
+            ]
+          }
+        },
+        "type": {
+          "kind": "reference",
+          "name": "StateT",
+          "arguments": [
             {
               "kind": "number"
             },
@@ -3064,74 +3170,9 @@
               "arguments": [
                 null
               ]
-            }
-          ],
-          "arguments": [
-            {
-              "kind": "runtime-reference",
-              "name": "_ssrg_maybe_monad"
-            }
-          ]
-        },
-        "statements": [
-          {
-            "kind": "effect",
-            "value": {
-              "kind": "identifier",
-              "name": "stateStep"
-            }
-          }
-        ],
-        "result": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
-          "arguments": [
-            {
-              "kind": "identifier",
-              "name": "$ssrg$source1720"
             },
             {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "checked-result",
-                "value": {
-                  "kind": "runtime-call",
-                  "callee": "_ssrg_stateTGet",
-                  "arguments": [
-                    {
-                      "kind": "runtime-reference",
-                      "name": "_ssrg_maybe_monad"
-                    },
-                    {
-                      "kind": "undefined"
-                    }
-                  ]
-                },
-                "type": {
-                  "kind": "reference",
-                  "name": "StateT",
-                  "arguments": [
-                    {
-                      "kind": "number"
-                    },
-                    {
-                      "kind": "kind-constructor",
-                      "name": "$ssrg$builtin$kind$Maybe",
-                      "arguments": [
-                        null
-                      ]
-                    },
-                    {
-                      "kind": "number"
-                    }
-                  ]
-                }
-              }
-            },
-            {
-              "kind": "boolean",
-              "value": false
+              "kind": "number"
             }
           ]
         }
@@ -3340,68 +3381,104 @@
         ]
       },
       "initializer": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "type-application-call",
-          "callee": "_ssrg_writerTMonad",
-          "typeArguments": [
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "type-application-call",
+            "callee": "_ssrg_writerTMonad",
+            "typeArguments": [
+              {
+                "kind": "string"
+              },
+              {
+                "kind": "kind-constructor",
+                "name": "$ssrg$builtin$kind$Maybe",
+                "arguments": [
+                  null
+                ]
+              }
+            ],
+            "arguments": [
+              {
+                "kind": "runtime-reference",
+                "name": "_ssrg_maybe_monad"
+              },
+              {
+                "kind": "runtime-reference",
+                "name": "_ssrg_string_monoid"
+              }
+            ]
+          },
+          "statements": [
             {
-              "kind": "string"
+              "kind": "effect",
+              "value": {
+                "kind": "identifier",
+                "name": "first"
+              }
             },
             {
-              "kind": "kind-constructor",
-              "name": "$ssrg$builtin$kind$Maybe",
-              "arguments": [
-                null
-              ]
+              "kind": "effect",
+              "value": {
+                "kind": "identifier",
+                "name": "second"
+              }
             }
           ],
-          "arguments": [
-            {
-              "kind": "runtime-reference",
-              "name": "_ssrg_maybe_monad"
-            },
-            {
-              "kind": "runtime-reference",
-              "name": "_ssrg_string_monoid"
-            }
-          ]
-        },
-        "statements": [
-          {
-            "kind": "effect",
-            "value": {
-              "kind": "identifier",
-              "name": "first"
-            }
-          },
-          {
-            "kind": "effect",
-            "value": {
-              "kind": "identifier",
-              "name": "second"
-            }
-          }
-        ],
-        "result": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
-          "arguments": [
-            {
-              "kind": "identifier",
-              "name": "$ssrg$source1927"
-            },
-            {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "checked-result",
-                "value": {
-                  "kind": "dictionary-call",
-                  "dictionary": {
-                    "kind": "type-application-call",
-                    "callee": "_ssrg_writerTApplicative",
-                    "typeArguments": [
+          "result": {
+            "kind": "runtime-call",
+            "callee": "$ssrg$atSource",
+            "arguments": [
+              {
+                "kind": "identifier",
+                "name": "$ssrg$source1927"
+              },
+              {
+                "kind": "lambda",
+                "parameter": "",
+                "body": {
+                  "kind": "checked-result",
+                  "value": {
+                    "kind": "dictionary-call",
+                    "dictionary": {
+                      "kind": "type-application-call",
+                      "callee": "_ssrg_writerTApplicative",
+                      "typeArguments": [
+                        {
+                          "kind": "string"
+                        },
+                        {
+                          "kind": "kind-constructor",
+                          "name": "$ssrg$builtin$kind$Maybe",
+                          "arguments": [
+                            null
+                          ]
+                        }
+                      ],
+                      "arguments": [
+                        {
+                          "kind": "runtime-reference",
+                          "name": "_ssrg_maybe_monad"
+                        },
+                        {
+                          "kind": "runtime-reference",
+                          "name": "_ssrg_string_monoid"
+                        }
+                      ]
+                    },
+                    "method": "pure",
+                    "arguments": [
+                      {
+                        "kind": "number",
+                        "value": "9"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "kind": "reference",
+                    "name": "WriterT",
+                    "arguments": [
                       {
                         "kind": "string"
                       },
@@ -3411,51 +3488,37 @@
                         "arguments": [
                           null
                         ]
-                      }
-                    ],
-                    "arguments": [
-                      {
-                        "kind": "runtime-reference",
-                        "name": "_ssrg_maybe_monad"
                       },
                       {
-                        "kind": "runtime-reference",
-                        "name": "_ssrg_string_monoid"
+                        "kind": "number"
                       }
                     ]
-                  },
-                  "method": "pure",
-                  "arguments": [
-                    {
-                      "kind": "number",
-                      "value": "9"
-                    }
-                  ]
-                },
-                "type": {
-                  "kind": "reference",
-                  "name": "WriterT",
-                  "arguments": [
-                    {
-                      "kind": "string"
-                    },
-                    {
-                      "kind": "kind-constructor",
-                      "name": "$ssrg$builtin$kind$Maybe",
-                      "arguments": [
-                        null
-                      ]
-                    },
-                    {
-                      "kind": "number"
-                    }
-                  ]
+                  }
                 }
+              },
+              {
+                "kind": "boolean",
+                "value": false
               }
+            ]
+          }
+        },
+        "type": {
+          "kind": "reference",
+          "name": "WriterT",
+          "arguments": [
+            {
+              "kind": "string"
             },
             {
-              "kind": "boolean",
-              "value": false
+              "kind": "kind-constructor",
+              "name": "$ssrg$builtin$kind$Maybe",
+              "arguments": [
+                null
+              ]
+            },
+            {
+              "kind": "number"
             }
           ]
         }
@@ -4165,77 +4228,122 @@
         ]
       },
       "initializer": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "type-application-call",
-          "callee": "_ssrg_writerTMonad",
-          "typeArguments": [
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "type-application-call",
+            "callee": "_ssrg_writerTMonad",
+            "typeArguments": [
+              {
+                "kind": "reference",
+                "name": "Log",
+                "arguments": []
+              },
+              {
+                "kind": "kind-constructor",
+                "name": "$ssrg$builtin$kind$Maybe",
+                "arguments": [
+                  null
+                ]
+              }
+            ],
+            "arguments": [
+              {
+                "kind": "runtime-reference",
+                "name": "_ssrg_maybe_monad"
+              },
+              {
+                "kind": "type-application-call",
+                "callee": "__ssrg$instance$Monoid$1",
+                "typeArguments": [],
+                "arguments": [
+                  {
+                    "kind": "identifier",
+                    "name": "__ssrg$instance$Semigroup$0"
+                  }
+                ]
+              }
+            ]
+          },
+          "statements": [
             {
-              "kind": "reference",
-              "name": "Log",
-              "arguments": []
+              "kind": "effect",
+              "value": {
+                "kind": "identifier",
+                "name": "customFirst"
+              }
             },
             {
-              "kind": "kind-constructor",
-              "name": "$ssrg$builtin$kind$Maybe",
-              "arguments": [
-                null
-              ]
+              "kind": "effect",
+              "value": {
+                "kind": "identifier",
+                "name": "customSecond"
+              }
             }
           ],
-          "arguments": [
-            {
-              "kind": "runtime-reference",
-              "name": "_ssrg_maybe_monad"
-            },
-            {
-              "kind": "type-application-call",
-              "callee": "__ssrg$instance$Monoid$1",
-              "typeArguments": [],
-              "arguments": [
-                {
-                  "kind": "identifier",
-                  "name": "__ssrg$instance$Semigroup$0"
-                }
-              ]
-            }
-          ]
-        },
-        "statements": [
-          {
-            "kind": "effect",
-            "value": {
-              "kind": "identifier",
-              "name": "customFirst"
-            }
-          },
-          {
-            "kind": "effect",
-            "value": {
-              "kind": "identifier",
-              "name": "customSecond"
-            }
-          }
-        ],
-        "result": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
-          "arguments": [
-            {
-              "kind": "identifier",
-              "name": "$ssrg$source2450"
-            },
-            {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "checked-result",
-                "value": {
-                  "kind": "dictionary-call",
-                  "dictionary": {
-                    "kind": "type-application-call",
-                    "callee": "_ssrg_writerTApplicative",
-                    "typeArguments": [
+          "result": {
+            "kind": "runtime-call",
+            "callee": "$ssrg$atSource",
+            "arguments": [
+              {
+                "kind": "identifier",
+                "name": "$ssrg$source2450"
+              },
+              {
+                "kind": "lambda",
+                "parameter": "",
+                "body": {
+                  "kind": "checked-result",
+                  "value": {
+                    "kind": "dictionary-call",
+                    "dictionary": {
+                      "kind": "type-application-call",
+                      "callee": "_ssrg_writerTApplicative",
+                      "typeArguments": [
+                        {
+                          "kind": "reference",
+                          "name": "Log",
+                          "arguments": []
+                        },
+                        {
+                          "kind": "kind-constructor",
+                          "name": "$ssrg$builtin$kind$Maybe",
+                          "arguments": [
+                            null
+                          ]
+                        }
+                      ],
+                      "arguments": [
+                        {
+                          "kind": "runtime-reference",
+                          "name": "_ssrg_maybe_monad"
+                        },
+                        {
+                          "kind": "type-application-call",
+                          "callee": "__ssrg$instance$Monoid$1",
+                          "typeArguments": [],
+                          "arguments": [
+                            {
+                              "kind": "identifier",
+                              "name": "__ssrg$instance$Semigroup$0"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "method": "pure",
+                    "arguments": [
+                      {
+                        "kind": "number",
+                        "value": "1"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "kind": "reference",
+                    "name": "WriterT",
+                    "arguments": [
                       {
                         "kind": "reference",
                         "name": "Log",
@@ -4247,60 +4355,39 @@
                         "arguments": [
                           null
                         ]
-                      }
-                    ],
-                    "arguments": [
-                      {
-                        "kind": "runtime-reference",
-                        "name": "_ssrg_maybe_monad"
                       },
                       {
-                        "kind": "type-application-call",
-                        "callee": "__ssrg$instance$Monoid$1",
-                        "typeArguments": [],
-                        "arguments": [
-                          {
-                            "kind": "identifier",
-                            "name": "__ssrg$instance$Semigroup$0"
-                          }
-                        ]
+                        "kind": "number"
                       }
                     ]
-                  },
-                  "method": "pure",
-                  "arguments": [
-                    {
-                      "kind": "number",
-                      "value": "1"
-                    }
-                  ]
-                },
-                "type": {
-                  "kind": "reference",
-                  "name": "WriterT",
-                  "arguments": [
-                    {
-                      "kind": "reference",
-                      "name": "Log",
-                      "arguments": []
-                    },
-                    {
-                      "kind": "kind-constructor",
-                      "name": "$ssrg$builtin$kind$Maybe",
-                      "arguments": [
-                        null
-                      ]
-                    },
-                    {
-                      "kind": "number"
-                    }
-                  ]
+                  }
                 }
+              },
+              {
+                "kind": "boolean",
+                "value": false
               }
+            ]
+          }
+        },
+        "type": {
+          "kind": "reference",
+          "name": "WriterT",
+          "arguments": [
+            {
+              "kind": "reference",
+              "name": "Log",
+              "arguments": []
             },
             {
-              "kind": "boolean",
-              "value": false
+              "kind": "kind-constructor",
+              "name": "$ssrg$builtin$kind$Maybe",
+              "arguments": [
+                null
+              ]
+            },
+            {
+              "kind": "number"
             }
           ]
         }

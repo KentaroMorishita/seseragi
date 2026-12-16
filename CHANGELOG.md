@@ -15,6 +15,7 @@
   - Arrays, Lists and comprehensions, such as `let c = [Nothing]`.
   - `if`, `match`, blocks and `do` blocks of monads such as `Maybe`.
 - A field read such as `c.v` and an overriding spread such as `Cell { ...c, v: Just 1 }` now fix the open part of the struct they read from.
+- The TypeScript generated for a monad `do` block that ends in a value such as `Nothing`, as in `do { x <- Just 1; Nothing }`, now passes a strict type check.
 - The editor no longer shows internal names such as `Let35T0` for the type of a `let` value.
 
 ## [0.62.259] - 2026-12-16

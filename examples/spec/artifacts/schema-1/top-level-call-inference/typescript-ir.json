@@ -1024,99 +1024,108 @@
         }
       ],
       "body": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "runtime-reference",
-          "name": "_ssrg_maybe_monad"
-        },
-        "statements": [
-          {
-            "kind": "const",
-            "name": "a",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "identifier",
-              "name": "left"
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 277,
-              "end": 286
-            }
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "runtime-reference",
+            "name": "_ssrg_maybe_monad"
           },
-          {
-            "kind": "const",
-            "name": "b",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "identifier",
-              "name": "right"
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 291,
-              "end": 301
-            }
-          }
-        ],
-        "result": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
-          "arguments": [
+          "statements": [
             {
-              "kind": "identifier",
-              "name": "$ssrg$source306"
-            },
-            {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "checked-result",
-                "value": {
-                  "kind": "dictionary-call",
-                  "dictionary": {
-                    "kind": "runtime-reference",
-                    "name": "_ssrg_maybe_applicative"
-                  },
-                  "method": "pure",
-                  "arguments": [
-                    {
-                      "kind": "runtime-call",
-                      "callee": "_ssrg_int_add",
-                      "arguments": [
-                        {
-                          "kind": "identifier",
-                          "name": "a"
-                        },
-                        {
-                          "kind": "identifier",
-                          "name": "b"
-                        },
-                        {
-                          "kind": "identifier",
-                          "name": "$ssrg$source312"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                "type": {
-                  "kind": "maybe",
-                  "element": {
-                    "kind": "number"
-                  }
-                }
+              "kind": "const",
+              "name": "a",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "identifier",
+                "name": "left"
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 277,
+                "end": 286
               }
             },
             {
-              "kind": "boolean",
-              "value": false
+              "kind": "const",
+              "name": "b",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "identifier",
+                "name": "right"
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 291,
+                "end": 301
+              }
             }
-          ]
+          ],
+          "result": {
+            "kind": "runtime-call",
+            "callee": "$ssrg$atSource",
+            "arguments": [
+              {
+                "kind": "identifier",
+                "name": "$ssrg$source306"
+              },
+              {
+                "kind": "lambda",
+                "parameter": "",
+                "body": {
+                  "kind": "checked-result",
+                  "value": {
+                    "kind": "dictionary-call",
+                    "dictionary": {
+                      "kind": "runtime-reference",
+                      "name": "_ssrg_maybe_applicative"
+                    },
+                    "method": "pure",
+                    "arguments": [
+                      {
+                        "kind": "runtime-call",
+                        "callee": "_ssrg_int_add",
+                        "arguments": [
+                          {
+                            "kind": "identifier",
+                            "name": "a"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "b"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source312"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "type": {
+                    "kind": "maybe",
+                    "element": {
+                      "kind": "number"
+                    }
+                  }
+                }
+              },
+              {
+                "kind": "boolean",
+                "value": false
+              }
+            ]
+          }
+        },
+        "type": {
+          "kind": "maybe",
+          "element": {
+            "kind": "number"
+          }
         }
       },
       "origin": {

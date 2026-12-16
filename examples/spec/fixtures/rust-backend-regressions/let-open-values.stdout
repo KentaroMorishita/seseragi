@@ -7,4 +7,5 @@ Cell { v: Just s, n: 3 }
 Nothing
 [Nothing, Nothing]
 Nothing
+Nothing
 8
