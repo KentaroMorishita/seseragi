@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.63.0] - 2026-12-16
+
+### Changed
+
+- **Breaking:** a type alias written with `_` where a value type belongs is now `SES-T0601` (#1852). For `alias Text<A> = Either<String, A>` and `alias Constant<A> = Int`, both `value: Text<_>` and `value: Constant<_>` used to compile. The `_` in `Text<_>` matched any type, so a wrong value was not reported. The same type written without an alias, `Either<String, _>`, was already an error, and the language specification (2.10) already ruled out both.
+  - To update a program, write a concrete type instead of `_`, such as `Text<Int>`, or add a type parameter to the function, such as `fn f<A> value: Text<A> -> Int`.
+  - `_` still works where a type constructor is expected, such as `Lift<Text<_>, Int>` or `instance Functor<Text<_>>`.
+
+### Fixed
+
+- An alias whose own definition has a wrong number of type arguments, such as `alias Names = Array`, is now reported only at that definition. Passing a value to a parameter of type `Names` used to add a second error, `SES-T0101`.
+
 ## [0.62.263] - 2026-12-16
 
 ### Fixed
