@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.62.263] - 2026-12-16
+
+### Fixed
+
+- `seseragi format` no longer joins a line that starts a statement, a match arm, a declaration, or a member to the line before it (#1844, #1848). This also applies to formatting in the editor and the Playground. These used to be joined, which could leave a source that does not compile:
+  - A statement written deeper than the `}` line before it.
+  - A member of a `foreign` body with a `//` comment inside its head, such as `namespace // counters` before the name.
+  - A `deprecated "..."` line in a `trait`, or a `namespace` line in a `foreign` body, written deeper than the member before it.
+- `seseragi format` no longer puts an empty line between `deprecated "..."` and its member in an `impl` or an `instance` (#1843).
+- `seseragi format` keeps `<` and `>` as type arguments when a `//` comment follows the `<`.
+
 ## [0.62.262] - 2026-12-16
 
 ### Fixed
