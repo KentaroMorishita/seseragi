@@ -332,6 +332,19 @@ impl Backend<'_> {
         self.ground_unconstrained_in(ty, scope, true)
     }
 
+    /// The canonical form of a type that a dictionary is selected for, such as
+    /// the base Monad of a transformer. It grounds what nothing fixes and
+    /// reads a written `_` in the same way as the type arguments of a value,
+    /// so that `Either<_>` in the constraint and in the value are equal.
+    pub(in crate::emit) fn canonical_dictionary_argument(
+        &self,
+        ty: &CoreType,
+        scope: &Scope,
+    ) -> Result<CoreType> {
+        let ty = partly_applied(&self.ground_unconstrained_in_argument(ty, scope));
+        self.local_canonical_type(&ty, scope)
+    }
+
     fn ground_unconstrained_in(&self, ty: &CoreType, scope: &Scope, argument: bool) -> CoreType {
         let unit = || CoreType::Named {
             name: "std/prelude::Unit".into(),
