@@ -1,0 +1,46 @@
+// Nothing fixes the failure type of `Right 1`, and no failure value exists. The
+// Functor, Applicative and Monad operations still run on both targets and
+// give the success. A written failure type keeps its own values.
+import { Invalid, Valid, Validation } from "std/validation"
+
+fn twice<F<_>> value: F<Int> -> F<Int> where Monad<F> = value >>= (\n -> pure (n * 2))
+
+fn inGeneric<E> label: E -> Int = match map (\n -> n + 1) (Right 1) {
+  Right n -> n
+  Left _ -> 0
+}
+
+fn typed value: Either<String, Int> -> Either<String, Int> = map (\n -> n + 1) value
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ match map (\n -> n + 1) (Right 1) { Right n -> show n; Left _ -> "left" }
+  println $ match (\x y -> x + y) <$> Right 1 <*> Right 2 {
+    Right n -> show n
+    Left _ -> "left"
+  }
+  println $ match Right 1 >>= (\n -> Right (n + 1)) {
+    Right n -> show n
+    Left _ -> "left"
+  }
+  println $ match traverse (\n -> Right (n + 1)) [1, 2] {
+    Right values -> show values
+    Left _ -> "left"
+  }
+  println $ match do { a <- Right 1; b <- Right 2; pure (a + b) } {
+    Right n -> show n
+    Left _ -> "left"
+  }
+  let saved = do {
+    (a, b) <- Right (1, 2)
+    pure (a + b)
+  }
+  println $ match map (\n -> n * 2) saved { Right n -> show n; Left _ -> "left" }
+  println $ match twice (Right 4) { Right n -> show n; Left _ -> "left" }
+  println $ show (inGeneric "label")
+  println $ match (\x y -> x + y) <$> Valid 1 <*> Valid 2 {
+    Valid n -> show n
+    Invalid _ -> "left"
+  }
+  println $ show (typed (Left "failure"))
+  println $ show (typed (Right 1))
+}

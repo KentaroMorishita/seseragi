@@ -6,6 +6,13 @@
 
 - A call of a trait method with type parameters of its own now passes the strict TypeScript check when the method's first argument does not decide them (#1845). For example, `same 0 3 3` for `fn same<A> tag: T -> left: A -> right: A -> String where Eq<A>` used to fail with `TS2345`, because TypeScript fixed `A` to `unknown` at the first argument and then rejected the `Eq` dictionary. The generated call now uses the instantiation the checker proved, so `two 0 Nothing (Just 3)` also keeps `A` as `Maybe<Int>` instead of narrowing it to `Nothing`. Native results were already correct.
 
+## [0.62.261] - 2026-12-16
+
+### Fixed
+
+- On the native target, `map`, `<$>`, `<*>`, `>>=`, `traverse` and `do` now work on an `Either` whose failure type nothing decides, such as `map (\n -> n + 1) (Right 1)` (#1841). They used to stop the build with `SES-RUST-0001`. `Valid 1`, whose error type nothing decides, builds there too.
+- The TypeScript generated from the same expressions now passes the strict check. It used to name a type that nothing declares (`Cannot find name 'E'`). The program already ran correctly.
+
 ## [0.62.260] - 2026-12-16
 
 ### Fixed

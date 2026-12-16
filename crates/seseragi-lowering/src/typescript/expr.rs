@@ -1101,13 +1101,19 @@ fn lower_call(
     else {
         return Err(unexpected_shape("call lowering requires a call expression"));
     };
+    // A trait method leaves names unfixed the same way: the failure of
+    // `Either` in `map f (Right 1)` keeps the name of its declaration.
+    let generic = callee_signature
+        .as_ref()
+        .is_some_and(|signature| !signature.type_parameters.is_empty())
+        || trait_dispatch.is_some()
+        || !evidence.is_empty();
     let call_types;
-    let imported_types = match &callee_signature {
-        Some(signature) if !signature.type_parameters.is_empty() => {
-            call_types = imported_types.erasing_unbound_names();
-            &call_types
-        }
-        _ => imported_types,
+    let imported_types = if generic {
+        call_types = imported_types.erasing_unbound_names();
+        &call_types
+    } else {
+        imported_types
     };
     // A zero-argument partial retains the unary runtime function.
     if arguments.is_empty() && evidence.is_empty() && core_function_arity(&type_ref) == 1 {
