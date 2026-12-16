@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.66.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a record alias written alone in `with` is now `SES-E0001` at its name (#1865). For `alias AppEnv = { console: Console }`, `with AppEnv` used to require a field `appEnv` that the source never names, so a function that uses `Console` failed with an unclear error, and one that uses no service compiled. Only a standard service can leave out its field name, as the language specification (5.4) already says.
+  - To update a program, write the services, such as `with Console` or `with { console: Console }`. To keep the field, name it, as in `with appEnv: AppEnv`.
+  - `Effect<AppEnv, E, A>` with the same alias is unchanged.
+
+### Fixed
+
+- A name in `with` that needs a field name is now the only error for that mistake (#1865). The function body and its callers used to add `Effect body requires an environment not provided by with`.
+- The language specification (0.3 and 6.11) shows `main` with `with Console`, which compiles, instead of `with AppEnv`, which does not (#1864).
+
 ## [0.63.4] - 2026-12-17
 
 ### Fixed
