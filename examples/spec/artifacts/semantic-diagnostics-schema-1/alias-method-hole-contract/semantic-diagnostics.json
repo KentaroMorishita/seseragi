@@ -5,34 +5,20 @@
   "diagnostics": [
     {
       "id": "d1",
-      "code": "SES-T0101",
+      "code": "SES-T0601",
       "severity": "Error",
-      "messageKey": "trait.instance-method-signature-mismatch",
-      "message": "Trait instance method signature mismatch",
+      "messageKey": "type.arity-mismatch",
+      "message": "Type was used with the wrong number of type arguments",
       "primary": {
-        "start": 92,
-        "end": 132
+        "start": 106,
+        "end": 111
       },
-      "related": [
-        {
-          "message": "instance method tag must match this trait contract",
-          "primary": {
-            "start": 42,
-            "end": 69
-          }
-        }
-      ],
-      "labels": [
-        {
-          "message": "instance method tag must match this trait contract",
-          "primary": {
-            "start": 42,
-            "end": 69
-          }
-        }
-      ],
+      "related": [],
+      "labels": [],
       "notes": [],
-      "helps": [],
+      "helps": [
+        "Give every type argument the declaration requires, and write a concrete type instead of `_`; only a type constructor parameter accepts a partly applied type."
+      ],
       "fixes": [],
       "expectedType": null,
       "actualType": null
