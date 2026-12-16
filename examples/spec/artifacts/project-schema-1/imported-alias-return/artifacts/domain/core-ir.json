@@ -147,12 +147,12 @@
         ],
         "calleeSignature": {
           "typeParameters": [
-            "A"
+            "Open1A"
           ],
           "parameters": [
             {
               "kind": "named",
-              "name": "A",
+              "name": "Open1A",
               "arguments": []
             }
           ],
@@ -162,7 +162,7 @@
             "arguments": [
               {
                 "kind": "named",
-                "name": "A",
+                "name": "Open1A",
                 "arguments": []
               }
             ]

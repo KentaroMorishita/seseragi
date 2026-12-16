@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{TypedExpr, TypedRecordField, TypedRecordValueItem, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem};
 
+use super::open_branch::open_names;
 use super::{type_name, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::pure_issues::RecordIssue;
 use crate::typed::semantic_types::{is_standard_never_value, SemanticTypeKey, SemanticValueType};
@@ -227,7 +228,15 @@ pub(super) fn type_member(
             || context.without_expected(),
             |expected| context.with_expected(Some(expected)),
         );
-    let receiver_analysis = type_surface_expression(receiver, &receiver_context);
+    let mut receiver_analysis = type_surface_expression(receiver, &receiver_context);
+    if let Some(retyped) = struct_receiver_expectation(&receiver_analysis, field, context)
+        .map(|expected| type_surface_expression(receiver, &context.with_expected(Some(expected))))
+        .filter(|retyped| {
+            !retyped.has_issues() && retyped.semantic_type != SemanticTypeKey::Invalid
+        })
+    {
+        receiver_analysis = retyped;
+    }
     let receiver_type = inferred_type_from_expr(&receiver_analysis.value);
     let (semantic_value, optional, issue) = match &receiver_analysis.semantic_type {
         SemanticTypeKey::Struct { owner, arguments } => {
@@ -555,6 +564,48 @@ fn generalized_record_expectation(
         }
     }
     Some(value)
+}
+
+/// The type a struct with an open part must take where its `field` has an
+/// expected type: `Cell { v: Nothing }.v` as a `Maybe<Int>` reads a
+/// `Cell<Int>`.
+fn struct_receiver_expectation(
+    receiver: &SurfaceExpressionAnalysis,
+    field: &str,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let expected = context.expected()?;
+    let SemanticTypeKey::Struct { owner, arguments } = &receiver.semantic_type else {
+        return None;
+    };
+    let read = context
+        .semantic_types()
+        .instantiate_struct_fields(*owner, arguments)?
+        .into_iter()
+        .find(|item| item.name == field)?
+        .type_ref;
+    let parameters = open_names(&read, context)
+        .into_iter()
+        .map(seseragi_syntax::TypeParameter::value)
+        .collect::<Vec<_>>();
+    if parameters.is_empty() {
+        return None;
+    }
+    let mut substitutions = BTreeMap::new();
+    crate::typed::functions::infer_type_parameters(
+        &read.type_ref,
+        &expected.type_ref,
+        &parameters,
+        &mut substitutions,
+    );
+    (!substitutions.is_empty()).then(|| {
+        context.semantic_value_from_typed_type(
+            &crate::typed::functions::substitute_type_parameters(
+                &inferred_type_from_expr(&receiver.value),
+                &substitutions,
+            ),
+        )
+    })
 }
 
 /// The expected field types a spread supplies: the expected fields no later

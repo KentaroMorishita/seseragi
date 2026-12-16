@@ -4,7 +4,7 @@ use seseragi_syntax::{SurfaceDecl, TypeRef};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod aliases;
-mod constructors;
+pub(super) mod constructors;
 mod imports;
 mod prelude;
 mod substitution;
@@ -1536,6 +1536,7 @@ impl SemanticTypeCatalog {
             .flatten()
             .copied()
             .collect();
+        catalog.separate_parameter_names(resolved);
         catalog
     }
 

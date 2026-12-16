@@ -1,5 +1,5 @@
-use crate::{SymbolId, TypedType};
-use std::collections::BTreeMap;
+use crate::{ResolvedModule, SymbolId, SymbolKind, TypedType};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::substitution::substitute_type_parameters;
 use super::{
@@ -7,7 +7,98 @@ use super::{
     SemanticValueType, SemanticVariant,
 };
 
+/// The name that the open type parameter `name` takes where a function or an
+/// instance declares a type parameter of the same name.
+fn open_parameter_name(name: &str, number: usize) -> String {
+    format!("Open{number}{name}")
+}
+
+/// The declared name behind one that `open_parameter_name` made up.
+pub(crate) fn declared_parameter_name(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("Open")?;
+    let declared = rest.trim_start_matches(|digit: char| digit.is_ascii_digit());
+    (declared.len() < rest.len() && !declared.is_empty()).then_some(declared)
+}
+
 impl SemanticTypeCatalog {
+    /// Gives the type parameters of `adts` and `structs` other names than the
+    /// type parameters in scope of the module's functions and instances.
+    ///
+    /// The type of a value such as `Nothing` keeps the parameters that nothing
+    /// has fixed yet. Such a type is also read by its names, so the `A` of
+    /// `Maybe<A>` would mean the `A` of the function around the value.
+    pub(super) fn separate_parameter_names(&mut self, resolved: &ResolvedModule) {
+        let scoped: BTreeSet<_> = resolved
+            .symbols
+            .iter()
+            .filter(|symbol| {
+                symbol.kind == SymbolKind::TypeParameter
+                    && symbol.canonical.is_none()
+                    && !self.declared_parameters.contains(&symbol.id)
+            })
+            .map(|symbol| symbol.spelling.as_str())
+            .collect();
+        if scoped.is_empty() {
+            return;
+        }
+        // An imported type has no symbols for its own type parameters.
+        let used: BTreeSet<_> = resolved
+            .symbols
+            .iter()
+            .map(|symbol| &symbol.spelling)
+            .chain(self.adts.values().flat_map(|adt| &adt.type_parameter_names))
+            .chain(
+                self.structs
+                    .values()
+                    .flat_map(|structure| &structure.type_parameter_names),
+            )
+            .cloned()
+            .collect();
+        let rename = |parameters: &[SymbolId], names: &mut Vec<String>| {
+            let mut renamed = BTreeMap::new();
+            for (parameter, name) in parameters.iter().zip(names) {
+                if !scoped.contains(name.as_str()) {
+                    continue;
+                }
+                let separate = (1..)
+                    .map(|number| open_parameter_name(name, number))
+                    .find(|name| !used.contains(name))
+                    .expect("an unused name");
+                *name = separate.clone();
+                renamed.insert(
+                    *parameter,
+                    SemanticValueType {
+                        type_ref: TypedType::Named {
+                            name: separate,
+                            arguments: Vec::new(),
+                        },
+                        key: SemanticTypeKey::TypeParameter(*parameter),
+                    },
+                );
+            }
+            renamed
+        };
+        for adt in self.adts.values_mut() {
+            let renamed = rename(&adt.type_parameters, &mut adt.type_parameter_names);
+            for payload in adt
+                .variants
+                .iter_mut()
+                .filter_map(|variant| variant.payload.as_mut())
+            {
+                *payload = substitute_type_parameters(payload, &renamed);
+            }
+        }
+        for structure in self.structs.values_mut() {
+            let renamed = rename(
+                &structure.type_parameters,
+                &mut structure.type_parameter_names,
+            );
+            for field in &mut structure.fields {
+                field.type_ref = substitute_type_parameters(&field.type_ref, &renamed);
+            }
+        }
+    }
+
     pub(crate) fn constructor(
         &self,
         constructor: SymbolId,

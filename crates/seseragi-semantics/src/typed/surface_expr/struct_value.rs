@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{SymbolId, TypedExpr, TypedRecordValueItem, TypedType};
-use seseragi_syntax::{ByteSpan, SurfaceRecordItem, TypeRef};
+use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem, TypeRef};
 
 use super::open_branch::{
     fixed_by, has_open_position, is_open, is_open_field_value, is_open_position,
@@ -195,6 +195,7 @@ pub(super) fn type_struct(
             let mut actuals = Vec::new();
             let mut open_values = Vec::new();
             let mut spread_type = None;
+            let mut open_spread = Vec::new();
             for (item, analysis) in &analyzed_items {
                 let actual = SemanticValueType {
                     type_ref: inferred_type_from_expr(&analysis.value),
@@ -219,7 +220,19 @@ pub(super) fn type_struct(
                             } if *actual_owner == owner
                         ) =>
                     {
-                        spread_type.get_or_insert(actual);
+                        // A spread with an open part is one more open value:
+                        // `v: Just 1` fixes what `...Cell { v: Nothing }`
+                        // leaves open.
+                        match actual.key {
+                            SemanticTypeKey::Struct { arguments, .. }
+                                if is_open(analysis, context) =>
+                            {
+                                open_spread = arguments;
+                            }
+                            _ => {
+                                spread_type.get_or_insert(actual);
+                            }
+                        }
                     }
                     SurfaceRecordItem::Spread { .. } => {}
                 }
@@ -252,11 +265,12 @@ pub(super) fn type_struct(
             // `y: Nothing` gives `Maybe<A>` where `x: Left 1` gives only the
             // open `B` of `x: Either<A, B>`. The open values are typed again
             // below with what the arguments decide.
-            let inferred = if open_values.contains(&true) {
+            let inferred = if open_values.contains(&true) || !open_spread.is_empty() {
                 let from_fields = open_values
                     .iter()
                     .enumerate()
                     .map(|(field, open)| (*open, infer(&|index| index == field)))
+                    .chain([(true, open_spread)])
                     .collect::<Vec<_>>();
                 all.into_iter()
                     .enumerate()
@@ -345,13 +359,28 @@ pub(super) fn type_struct(
     // gives, still decide the other fields: `b: Nothing` becomes a
     // `Maybe<Maybe<A>>`. Then only a value without a problem is typed again.
     // A nested struct with a wrong field would otherwise be typed twice at
-    // every level, and the work would double per level.
+    // every level, and the work would double per level. An `[]` holds nothing
+    // to type again, and its only problem is the missing element type.
     if !has_unresolved_arguments {
         let open_arguments = arguments
             .iter()
             .any(|argument| has_open_position(argument, context));
         for (item, analysis) in &mut analyzed_items {
             let SurfaceRecordItem::Field { name, value, .. } = item else {
+                if is_open(analysis, context) && !analysis.has_issues() {
+                    let whole = SemanticValueType {
+                        type_ref: expected_type.clone(),
+                        key: SemanticTypeKey::Struct {
+                            owner,
+                            arguments: arguments.clone(),
+                        },
+                    };
+                    let retyped =
+                        type_surface_expression(item.value(), &context.with_expected(Some(whole)));
+                    if !retyped.has_issues() && retyped.semantic_type != SemanticTypeKey::Invalid {
+                        *analysis = retyped;
+                    }
+                }
                 continue;
             };
             let Some(expected) = fields.get(name) else {
@@ -359,7 +388,7 @@ pub(super) fn type_struct(
             };
             if typed_type_contains_hole(&expected.type_ref)
                 || !is_open(analysis, context)
-                || open_arguments && analysis.has_issues()
+                || open_arguments && analysis.has_issues() && !is_empty_collection(value)
             {
                 continue;
             }
@@ -665,5 +694,16 @@ fn type_ref_mentions_name(type_ref: &TypedType, names: &[String]) -> bool {
             .any(|operand| type_ref_mentions_name(operand, names)),
         TypedType::TypeFunctionParameter { .. } => false,
         TypedType::Hole => true,
+    }
+}
+
+/// Whether an expression is a literal `[]` or `` `[] ``.
+fn is_empty_collection(expression: &SurfaceExpr) -> bool {
+    match expression {
+        SurfaceExpr::Grouped { value, .. } => is_empty_collection(value),
+        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
+            elements.is_empty()
+        }
+        _ => false,
     }
 }

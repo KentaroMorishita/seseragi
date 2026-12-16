@@ -12,7 +12,7 @@ use super::{
 
 mod coverage;
 
-use super::open_branch::{checked_value, retype_against_siblings};
+use super::open_branch::{checked_value, retype_against_siblings, share_open_type};
 use super::pattern::type_pattern;
 use coverage::analyze_coverage;
 
@@ -99,6 +99,12 @@ pub(crate) fn type_match_with(
                 bodies[index] = retyped;
             }
         }
+        share_open_type(&mut bodies, context, |index, expected| {
+            type_body(
+                &arms[index].body,
+                &checked_arms[index].2.with_expected(Some(expected)),
+            )
+        });
     }
 
     for ((arm, (pattern, guard, _)), body) in arms.iter().zip(checked_arms).zip(bodies) {

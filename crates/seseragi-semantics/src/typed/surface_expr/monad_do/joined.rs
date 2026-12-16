@@ -71,6 +71,7 @@ impl Actions<'_> {
                         type_ref.as_ref(),
                         value,
                         &context,
+                        crate::typed::surface_expr::Reader::Let,
                         type_surface_expression,
                     );
                     inferred_callables.extend(binding.inferred_callable);

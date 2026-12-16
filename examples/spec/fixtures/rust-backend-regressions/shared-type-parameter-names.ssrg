@@ -1,0 +1,48 @@
+// The type parameters of a function may have the names that `Maybe`, `Either`,
+// or a type of this module gives its own. Neither the names nor the order of
+// the values changes what a value such as `Nothing` or `Left x` fits.
+struct Both<A> { first: A, second: A }
+struct Sides<A, B> { left: Either<A, B>, right: Either<A, B> }
+type Pair<A, B> = | Pair (Either<A, B>, Either<A, B>)
+
+fn keep<X> first: X -> second: X -> X = second
+fn same<A> first: A -> second: A -> A = first
+
+fn side<L, R> value: Either<L, R> -> String where Show<L>, Show<R> = match value {
+  Left l -> `left ${show l}`
+  Right r -> `right ${show r}`
+}
+
+fn structs<A, B> x: A -> y: B -> Array<String> where Show<A>, Show<B> = {
+  let both = Both { first: Nothing, second: Just x }
+  let sides = Sides { left: Left x, right: Right y }
+  let swapped = Sides { right: Right y, left: Left x }
+  let inner = Both { first: Left x, second: Right y }
+  [show both.second, side sides.left, side swapped.right, side inner.first]
+}
+
+fn variants<B, A> x: B -> y: A -> Array<String> where Show<A>, Show<B> = {
+  let Pair (first, second) = Pair (Left x, Right y)
+  let Pair (third, fourth) = Pair (Right y, Left x)
+  [side first, side second, side third, side fourth]
+}
+
+fn calls<A, B> x: A -> y: B -> Array<String> where Show<A>, Show<B> = [
+  side (keep (Left x) (Right y)),
+  side (same (Left x) (Right y)),
+  side (keep (Right y) (Left x)),
+  side (same (same (Left x) (Left x)) (Right y))
+]
+
+fn nested<A> x: A -> Array<String> where Show<A> = {
+  let values = [Nothing, Just Nothing, Just (Just x)]
+  let empty = Both { first: [], second: [Nothing, Just x] }
+  [show values, show empty.second]
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ show $ structs 1 True
+  println $ show $ variants 1 "b"
+  println $ show $ calls "a" 2
+  println $ show $ nested 3
+}

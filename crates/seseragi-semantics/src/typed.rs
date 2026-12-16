@@ -54,6 +54,7 @@ pub(crate) use pure_issues::{
     ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
 };
 pub(crate) use resolution::{standard_reference_callables, standard_service_name, TypedResolution};
+pub(crate) use semantic_types::constructors::declared_parameter_name;
 pub(crate) use semantic_types::{semantic_values_are_compatible, SemanticTypeKey};
 use surface::typed_decls_from_surface;
 pub(crate) use surface_expr::pattern::type_pattern;

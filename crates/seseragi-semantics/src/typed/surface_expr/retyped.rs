@@ -9,20 +9,35 @@ use std::{
 use super::{PureExpressionContext, SemanticValueType, SurfaceExpressionAnalysis};
 use crate::{typed::functions::TopLevelPureFunction, SymbolId};
 
-/// The comparisons and the `do` blocks inside an expression that is typed
-/// again: an outer comparison with an open operand, or a `do` block that first
-/// looks for the Effect its actions join. The second time the names
+/// The comparisons, the `do` blocks and the open `let` values inside an
+/// expression that is typed again: an outer comparison with an open operand, a
+/// `do` block that first looks for the Effect its actions join, or an outer
+/// `let` value with an open part. The second time the names
 /// it uses have the same types, and so it has the same result. Without this, every level of nesting
 /// would double the work.
 #[derive(Clone, Default)]
 pub(super) struct RetypedExpressions(Rc<RefCell<Vec<RetypedExpression>>>);
 
 struct RetypedExpression {
+    reader: Reader,
     span: ByteSpan,
     locals: BTreeMap<SymbolId, SemanticValueType>,
     callables: BTreeMap<SymbolId, TopLevelPureFunction>,
     mode: Mode,
     analysis: SurfaceExpressionAnalysis,
+}
+
+/// What types an expression. Each one may give it another result.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Reader {
+    Comparison,
+    MonadDo,
+    /// A `let` value in an ordinary expression.
+    Let,
+    /// A `let` value in an Effect body, which reports its problems apart.
+    EffectLet,
+    /// An expression that the solver of `let` values leaves to the checker.
+    Solver,
 }
 
 /// How the context treats a value that is being generalized.
@@ -80,43 +95,62 @@ fn used_only<T: Clone>(
 }
 
 impl RetypedExpressions {
-    fn position(&self, span: ByteSpan, context: &PureExpressionContext<'_>) -> Option<usize> {
+    fn position(
+        &self,
+        reader: Reader,
+        span: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> Option<usize> {
         let known = self.0.borrow();
-        if !known.iter().any(|known| known.span == span) {
+        if !known
+            .iter()
+            .any(|known| known.span == span && known.reader == reader)
+        {
             return None;
         }
         let (locals, callables) = used_names(span, context);
         known.iter().position(|known| {
             known.span == span
+                && known.reader == reader
                 && known.locals == locals
                 && known.callables == callables
                 && known.mode == mode(context)
         })
     }
 
-    pub(super) fn holds(&self, span: ByteSpan, context: &PureExpressionContext<'_>) -> bool {
-        self.position(span, context).is_some()
+    pub(super) fn holds(
+        &self,
+        reader: Reader,
+        span: ByteSpan,
+        context: &PureExpressionContext<'_>,
+    ) -> bool {
+        self.position(reader, span, context).is_some()
     }
 
     #[inline(never)]
     pub(super) fn analysis(
         &self,
+        reader: Reader,
         span: ByteSpan,
         context: &PureExpressionContext<'_>,
     ) -> SurfaceExpressionAnalysis {
-        let index = self.position(span, context).expect("a held expression");
+        let index = self
+            .position(reader, span, context)
+            .expect("a held expression");
         self.0.borrow()[index].analysis.clone()
     }
 
     #[inline(never)]
     pub(super) fn record(
         &self,
+        reader: Reader,
         span: ByteSpan,
         context: &PureExpressionContext<'_>,
         analysis: &SurfaceExpressionAnalysis,
     ) {
         let (locals, callables) = used_names(span, context);
         self.0.borrow_mut().push(RetypedExpression {
+            reader,
             span,
             locals,
             callables,

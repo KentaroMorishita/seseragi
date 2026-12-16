@@ -2,11 +2,12 @@ use crate::{TypedConstraint, TypedRecordField, TypedType};
 use seseragi_syntax::TypeParameter;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::widening::widen_arguments;
+use super::widening::{tuple_elements, widen_arguments};
 use super::{application_result_type_from, TopLevelPureFunction};
 use crate::typed::semantic_types::{
-    instantiate_callable_indexed_with_display_types, intrinsic_primitive_identity,
-    substitute_remaining_scheme_parameters, SemanticTypeKey, SemanticValueType,
+    applied_argument, instantiate_callable_indexed_with_display_types,
+    intrinsic_primitive_identity, substitute_remaining_scheme_parameters, SemanticTypeKey,
+    SemanticValueType,
 };
 use crate::typed::type_ref::typed_type_contains_hole;
 
@@ -24,6 +25,11 @@ pub(crate) struct InstantiatedApplication {
     pub(crate) instantiated_type_arguments: BTreeMap<String, TypedType>,
 }
 
+/// Fills the parts of the first type that nothing has fixed yet from the
+/// second one.
+pub(crate) type FillOpen<'a> =
+    &'a dyn Fn(&SemanticValueType, &SemanticValueType) -> SemanticValueType;
+
 pub(crate) fn instantiated_application(
     signature: &TopLevelPureFunction,
     expected_application: Option<&SemanticValueType>,
@@ -31,6 +37,7 @@ pub(crate) fn instantiated_application(
     arguments: &[SemanticValueType],
     evidence_type: &impl Fn(&SemanticValueType) -> TypedType,
     prelude_never: &TypedType,
+    fill_open: FillOpen<'_>,
 ) -> InstantiatedApplication {
     let indexed_arguments = arguments.iter().cloned().enumerate().collect::<Vec<_>>();
     instantiated_application_indexed(
@@ -40,6 +47,7 @@ pub(crate) fn instantiated_application(
         &indexed_arguments,
         evidence_type,
         prelude_never,
+        fill_open,
     )
 }
 
@@ -52,6 +60,7 @@ pub(crate) fn instantiated_application_indexed(
     // The Prelude Never in the calling module's encoding (see
     // `resolution::prelude_never_type`); a defaulted failure takes it.
     prelude_never: &TypedType,
+    fill_open: FillOpen<'_>,
 ) -> InstantiatedApplication {
     // A generic result may become callable only after its source arguments
     // have been inferred. The context describes the result of the *whole*
@@ -76,13 +85,18 @@ pub(crate) fn instantiated_application_indexed(
         .keys()
         .cloned()
         .partition(|name| typed_type_contains_hole(&substitutions[name]));
-    let widening = widen_arguments(
+    let mut widening = widen_arguments(
         &signature.parameters,
         &signature.type_parameters,
         arguments,
         &fixed,
         &undecided,
     );
+    for (name, filled) in fill_open_arguments(signature, arguments, fill_open) {
+        if !substitutions.contains_key(&name) && !widening.exact.contains_key(&name) {
+            widening.joined.entry(name).or_insert(filled);
+        }
+    }
     for (index, argument) in arguments {
         if let Some(parameter) = signature.parameters.get(*index) {
             infer_type_parameters(
@@ -569,6 +583,81 @@ pub(crate) fn instantiated_application_result_type(
     )
 }
 
+/// The type of each type parameter whose first value leaves a part open that
+/// another value fixes: `Either<Int, String>` for `A` in `same (Left 1) (Right
+/// "a")` with `same<A> x: A -> y: A -> A`.
+fn fill_open_arguments(
+    signature: &TopLevelPureFunction,
+    arguments: &[(usize, SemanticValueType)],
+    fill_open: FillOpen<'_>,
+) -> BTreeMap<String, SemanticValueType> {
+    let mut values = BTreeMap::new();
+    for (index, argument) in arguments {
+        if let Some(parameter) = signature.parameters.get(*index) {
+            collect_parameter_values(parameter, argument, &signature.type_parameters, &mut values);
+        }
+    }
+    values
+        .into_iter()
+        .filter_map(|(name, values)| {
+            let (first, others) = values.split_first()?;
+            let filled = others
+                .iter()
+                .fold(first.clone(), |filled, other| fill_open(&filled, other));
+            (filled != *first && !typed_type_contains_hole(&filled.type_ref))
+                .then_some((name, filled))
+        })
+        .collect()
+}
+
+/// Collects the parts of `actual` that stand where `template` has a type
+/// parameter, in the order in which they are written.
+fn collect_parameter_values(
+    template: &TypedType,
+    actual: &SemanticValueType,
+    type_parameters: &[TypeParameter],
+    values: &mut BTreeMap<String, Vec<SemanticValueType>>,
+) {
+    match template {
+        TypedType::Named { name, arguments }
+            if arguments.is_empty()
+                && type_parameters
+                    .iter()
+                    .any(|parameter| parameter.arity == 0 && parameter.name == *name) =>
+        {
+            values.entry(name.clone()).or_default().push(actual.clone());
+        }
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            let actual_arguments = match &actual.type_ref {
+                TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+                    arguments.len()
+                }
+                _ => return,
+            };
+            if actual_arguments != arguments.len() {
+                return;
+            }
+            for (index, argument) in arguments.iter().enumerate() {
+                collect_parameter_values(
+                    argument,
+                    &applied_argument(actual, index),
+                    type_parameters,
+                    values,
+                );
+            }
+        }
+        TypedType::Tuple { elements } => {
+            let actual = tuple_elements(actual);
+            if actual.len() == elements.len() {
+                for (element, actual) in elements.iter().zip(&actual) {
+                    collect_parameter_values(element, actual, type_parameters, values);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn infer_type_parameters(
     parameter: &TypedType,
     argument: &TypedType,
@@ -1025,8 +1114,15 @@ mod tests {
             }],
             constraint_identities: vec![Some("std/prelude::Show".into())],
         };
-        let empty =
-            instantiated_application(&signature, None, 0, &[], &evidence_type, &named_never());
+        let empty = instantiated_application(
+            &signature,
+            None,
+            0,
+            &[],
+            &evidence_type,
+            &named_never(),
+            &|value, _| value.clone(),
+        );
         assert!(empty.resolved_type_parameters.is_empty());
         let unchanged = SemanticValueType {
             type_ref: signature.result.clone(),
@@ -1047,6 +1143,7 @@ mod tests {
             &[],
             &evidence_type,
             &named_never(),
+            &|value, _| value.clone(),
         );
         assert!(empty.resolved_type_parameters.is_empty());
         for owner in [SymbolId(1), SymbolId(2)] {
@@ -1067,6 +1164,7 @@ mod tests {
                 &[actual.clone()],
                 &evidence_type,
                 &named_never(),
+                &|value, _| value.clone(),
             );
             if owner == SymbolId(1) {
                 assert_eq!(
@@ -1354,6 +1452,7 @@ mod tests {
             &[increment],
             &evidence_type,
             &named_never(),
+            &|value, _| value.clone(),
         );
 
         assert_eq!(application.parameters[1].type_ref, maybe_int.clone());
