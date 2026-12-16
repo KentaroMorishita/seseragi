@@ -162,6 +162,39 @@ fn an_open_value_takes_the_field_type_that_the_other_fields_decide() {
 }
 
 #[test]
+fn open_values_fix_what_they_can_and_the_other_fields_the_rest() {
+    let source = "struct Half<A, B> { x: Either<A, B>, y: B }\nstruct Two<A, B> { x: Either<A, B>, y: B, z: A }\nstruct Both<A> { a: A, b: Maybe<A> }\nlet half = Half { x: Left 1, y: \"雪🙂\" }\nlet later = Half { x: Left 1, y: Nothing }\nlet first = Half { y: Nothing, x: Left 1 }\nfn same<A, B> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }\nfn swapped<B, A> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }\nlet empty = Both { a: Nothing, b: Nothing }\nlet right = Both { a: Right 2, b: Nothing }\nstruct Same<A> { p: A, q: A }\nlet deeper = Same { p: Nothing, q: Just Nothing }\nlet shallower = Same { q: Just Nothing, p: Nothing }\nlet sides = Half { x: Right (Left 1), y: Right \"x\" }\nlet flipped = Half { y: Right \"x\", x: Right (Left 1) }\n";
+    for profile in [BuildProfile::Development, BuildProfile::Release] {
+        let input = || CompileInput::new("open.ssrg", "proof/struct", source).with_profile(profile);
+        assert!(
+            compile_module(input()).is_ok(),
+            "{:?}",
+            compile_module(input()).err()
+        );
+    }
+}
+
+#[test]
+fn a_nested_struct_with_a_wrong_field_is_checked_once_per_level() {
+    // Typing every level again would double the work per level.
+    let mut value = "Nothing".to_owned();
+    for _ in 0..10 {
+        value = format!("Just (P {{ b: {value}, a: Nothing }})");
+    }
+    let source =
+        format!("struct P<A> {{ a: A, b: Maybe<A> }}\nlet p = P {{ a: Nothing, b: {value} }}\n");
+    let error =
+        compile_module(CompileInput::new("nested.ssrg", "proof/struct", &source)).unwrap_err();
+    assert!(
+        error
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code == "SES-T0101"),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn an_open_value_of_another_type_is_reported_at_the_value() {
     let source = "struct Pair<A> { first: A, second: Maybe<A> }\nlet bad = Pair { first: 1, second: Just \"雪🙂\" }\n";
     let error = compile_module(CompileInput::new("pair.ssrg", "proof/struct", source)).unwrap_err();

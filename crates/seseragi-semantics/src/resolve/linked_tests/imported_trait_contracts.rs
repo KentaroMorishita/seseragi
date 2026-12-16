@@ -429,3 +429,39 @@ fn a_namespace_qualified_instance_checks_the_imported_method_contract() {
         );
     }
 }
+
+#[test]
+fn an_instance_of_an_imported_trait_takes_its_dictionaries_in_the_trait_order() {
+    let domain = "pub trait Describe<F<_>> {
+  fn describe<A> value: F<A> -> String where Show<A>, Eq<A>
+}
+";
+    let source = "import { Describe as Shown } from \"./domain\"
+type Two<A> = | Two (A, A)
+instance Shown<Two> {
+  fn describe<B> value: Two<B> -> String where Eq<B>, Show<B> = \"\"
+}
+";
+    let linked = linked_program(source, [("./domain", "fixture/game::domain", domain)]);
+    let analyzed = analyze_linked_module(
+        seseragi_syntax::parse_diagnostics("main.ssrg", source),
+        linked,
+        source,
+    )
+    .unwrap_or_else(|error| panic!("{error:#?}"));
+
+    let [instance] = analyzed.typed_hir.instances.as_slice() else {
+        panic!("{:#?}", analyzed.typed_hir.instances);
+    };
+    let crate::TypedInstanceImplementation::UserDefined { methods } = &instance.implementation
+    else {
+        panic!("{instance:#?}");
+    };
+    let names = methods[0]
+        .scheme
+        .constraints
+        .iter()
+        .map(|constraint| constraint.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["Show", "Eq"]);
+}

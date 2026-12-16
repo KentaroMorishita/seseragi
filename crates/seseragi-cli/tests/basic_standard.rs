@@ -292,6 +292,16 @@ fn type_parameters_named_like_builtins_stay_apart_from_them_in_strict_ts_and_nat
 }
 
 #[test]
+fn instance_methods_listing_where_in_another_order_get_each_dictionary_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/instance-method-where-order.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/instance-method-where-order.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn builtin_operations_work_beside_type_parameters_named_like_their_types_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-operations.ssrg"),
@@ -307,6 +317,16 @@ fn struct_fields_with_type_parameters_type_open_values_in_strict_ts_and_native()
         &root().join("examples/spec/fixtures/rust-backend-regressions/struct-open-field-types.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend-regressions/struct-open-field-types.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn struct_type_arguments_from_open_values_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/struct-open-field-arguments.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/struct-open-field-arguments.stdout"
         ))],
     );
 }

@@ -1,0 +1,44 @@
+// An instance method may list its `where` constraints in another order than
+// its trait. Each constraint still gets its own dictionary.
+
+trait Describe<F<_>> {
+  fn describe<A> value: F<A> -> String where Show<A>, Eq<A>
+}
+
+instance Describe<Array> {
+  fn describe<A> value: Array<A> -> String where Eq<A>, Show<A> = match value {
+    [left, right] -> if left == right then "same " + show left else "different"
+    _ -> "other"
+  }
+}
+
+trait Pair<T> {
+  fn pair<A, B> tag: T -> left: A -> right: B -> String where Show<A>, Show<B>
+}
+
+instance Pair<String> {
+  fn pair<X, Y> tag: String -> left: X -> right: Y -> String where Show<Y>, Show<X> =
+    tag + " " + show left + " " + show right
+}
+
+trait Rank<T> {
+  fn rank<A> left: A -> right: A -> tag: T -> String where Show<A>, Eq<A>, Ord<A>
+}
+
+instance Rank<Int> {
+  fn rank<A> left: A -> right: A -> tag: Int -> String where Ord<A>, Show<A>, Eq<A> =
+    if left == right then
+      "equal " + show left
+    else if left < right then
+      show left + " before " + show right
+    else
+      show right + " before " + show left
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ describe [1, 1]
+  println $ describe ["a", "b"]
+  println $ pair "pair" 1 "two"
+  println $ rank 3 3 0
+  println $ rank 5 2 0
+}
