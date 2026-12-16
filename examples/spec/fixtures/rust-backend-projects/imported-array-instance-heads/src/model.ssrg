@@ -1,0 +1,49 @@
+// Instances without type parameters whose head is or holds an `Array` or a
+// `List`, used from another module.
+pub trait Kind<A> {
+  fn kind value: A -> String
+}
+
+instance Kind<Array<Int>> {
+  fn kind value: Array<Int> -> String = "Array<Int>"
+}
+
+instance Kind<Array<String>> {
+  fn kind value: Array<String> -> String = "Array<String>"
+}
+
+instance Kind<List<Int>> {
+  fn kind value: List<Int> -> String = "List<Int>"
+}
+
+instance Kind<Maybe<Array<Int>>> {
+  fn kind value: Maybe<Array<Int>> -> String = "Maybe<Array<Int>>"
+}
+
+instance Kind<Array<Array<Int>>> {
+  fn kind value: Array<Array<Int>> -> String = "Array<Array<Int>>"
+}
+
+instance Kind<Int> {
+  fn kind value: Int -> String = "Int"
+}
+
+instance Kind<Maybe<Int>> {
+  fn kind value: Maybe<Int> -> String = "Maybe<Int>"
+}
+
+instance Kind<Either<String, Int>> {
+  fn kind value: Either<String, Int> -> String = "Either<String, Int>"
+}
+
+pub fn describe<A> value: A -> String where Kind<A> = kind value
+
+pub trait Size<A> {
+  fn size value: A -> Int
+}
+
+instance<A> Size<Array<A>> {
+  fn size value: Array<A> -> Int = 1
+}
+
+pub fn measure<A> value: A -> Int where Size<A> = size value

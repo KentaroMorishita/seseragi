@@ -36,18 +36,7 @@
       ],
       "arguments": [
         {
-          "kind": "reference",
-          "name": "Validation",
-          "arguments": [
-            {
-              "kind": "reference",
-              "name": "E",
-              "arguments": []
-            },
-            {
-              "kind": "unknown"
-            }
-          ]
+          "kind": "unknown"
         }
       ],
       "dictionaryExport": "__ssrg$instance$Functor$0"
@@ -60,18 +49,7 @@
       ],
       "arguments": [
         {
-          "kind": "reference",
-          "name": "Validation",
-          "arguments": [
-            {
-              "kind": "reference",
-              "name": "E",
-              "arguments": []
-            },
-            {
-              "kind": "unknown"
-            }
-          ]
+          "kind": "unknown"
         }
       ],
       "dictionaryExport": "__ssrg$instance$Applicative$1"

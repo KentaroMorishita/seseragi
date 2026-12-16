@@ -1,5 +1,5 @@
 use crate::{ResolvedModule, SymbolNamespace, TypedEffect, TypedExpr, TypedType};
-use seseragi_syntax::{InterfaceType, TypeRef};
+use seseragi_syntax::{ByteSpan, InterfaceType, TypeRef};
 
 use super::semantic_types::nominal_type_ref;
 
@@ -69,6 +69,22 @@ pub(crate) fn typed_type_from_interface_type(type_ref: InterfaceType) -> Option<
     }
 }
 
+/// The arguments a type was given. A `_` written at the end, as in
+/// `Either<E, _>`, is an argument the constructor still takes, so the type is
+/// the same as `Either<E>`. Only written types are read this way: a hole in an
+/// inferred type is a type that is not known yet, and a hole that `reported`
+/// accepts stands for a type with an error of its own.
+pub(crate) fn written_arguments(
+    arguments: &[TypeRef],
+    reported: impl Fn(ByteSpan) -> bool,
+) -> &[TypeRef] {
+    let written = arguments
+        .iter()
+        .rposition(|argument| !matches!(argument, TypeRef::Hole { span } if !reported(*span)))
+        .map_or(0, |last| last + 1);
+    &arguments[..written]
+}
+
 /// The type as written, without expanding aliases. A declared or imported type
 /// that reuses a builtin spelling keeps its canonical owner.
 pub(crate) fn typed_type_from_type_ref(resolved: &ResolvedModule, type_ref: &TypeRef) -> TypedType {
@@ -79,7 +95,10 @@ pub(crate) fn typed_type_from_type_ref(resolved: &ResolvedModule, type_ref: &Typ
             arguments,
             span,
         } => {
-            let arguments = arguments.iter().map(typed).collect();
+            let arguments = written_arguments(arguments, |_| false)
+                .iter()
+                .map(typed)
+                .collect();
             let owner = resolved
                 .references
                 .iter()
