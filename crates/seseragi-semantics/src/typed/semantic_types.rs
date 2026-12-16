@@ -1557,7 +1557,7 @@ impl SemanticTypeCatalog {
     ) -> SemanticTypeKey {
         self.key_from_read_type_ref(
             resolved,
-            &self.arity_mismatches.without_reported().holed(type_ref),
+            &crate::diagnostics::TypeArityMismatches::none_reported().holed(type_ref),
         )
     }
 

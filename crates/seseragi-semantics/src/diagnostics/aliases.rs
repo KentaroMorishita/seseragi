@@ -30,10 +30,6 @@ pub(super) fn collect_alias_diagnostics(
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TypeArityMismatches {
     spans: BTreeSet<(usize, usize)>,
-    /// Aliases written with a `_` where a value type belongs. The `_` stands
-    /// for an argument there, as in `Constant<_>` for `alias Constant<A> =
-    /// Int`, and does not make the alias a type constructor.
-    open_aliases: BTreeSet<(usize, usize)>,
     /// The `SES-T0601`, `SES-T0604` and `SES-T0606` diagnostics themselves,
     /// collected once per module for both the diagnostics and the type check.
     diagnostics: Vec<Diagnostic>,
@@ -47,12 +43,10 @@ impl TypeArityMismatches {
             &resolved.declarations,
             &mut diagnostics,
         );
-        let mut open_aliases = BTreeSet::new();
         argument_kinds::collect_type_arity_diagnostics(
             resolved,
             &resolved.declarations,
             &mut diagnostics,
-            &mut open_aliases,
         );
         argument_kinds::collect_value_type_hole_diagnostics(
             &resolved.declarations,
@@ -63,18 +57,14 @@ impl TypeArityMismatches {
                 .iter()
                 .map(|diagnostic| (diagnostic.primary.start, diagnostic.primary.end))
                 .collect(),
-            open_aliases,
             diagnostics,
         }
     }
 
-    /// The same module without its reported types, so that `holed` only drops
-    /// the `_` at the end of type arguments.
-    pub(crate) fn without_reported(&self) -> Self {
-        Self {
-            open_aliases: self.open_aliases.clone(),
-            ..Self::default()
-        }
+    /// No reported types, so that `holed` only drops the `_` at the end of
+    /// type arguments.
+    pub(crate) fn none_reported() -> Self {
+        Self::default()
     }
 
     /// `type_ref` as the type check reads it: without the `_` written at the
@@ -101,12 +91,8 @@ impl TypeArityMismatches {
             .any(|(start, end)| outer.start <= *start && *end <= outer.end)
     }
 
-    /// The arguments of the type at `span` without the `_` written at the
-    /// end. A hole that stands for a reported type stays.
-    fn written_arguments<'t>(&self, arguments: &'t [TypeRef], span: ByteSpan) -> &'t [TypeRef] {
-        if self.open_aliases.contains(&(span.start, span.end)) {
-            return arguments;
-        }
+    /// `arguments` without the `_` written at the end. A hole that stands for a reported type stays.
+    fn written_arguments<'t>(&self, arguments: &'t [TypeRef]) -> &'t [TypeRef] {
         crate::typed::written_arguments(arguments, |span| {
             self.spans.contains(&(span.start, span.end))
         })
@@ -116,10 +102,8 @@ impl TypeArityMismatches {
     fn leaves_arguments_open(&self, type_ref: &TypeRef) -> bool {
         let open = |type_ref: &TypeRef| self.leaves_arguments_open(type_ref);
         match type_ref {
-            TypeRef::Named {
-                arguments, span, ..
-            } => {
-                self.written_arguments(arguments, *span).len() < arguments.len()
+            TypeRef::Named { arguments, .. } => {
+                self.written_arguments(arguments).len() < arguments.len()
                     || arguments.iter().any(open)
             }
             TypeRef::Record { fields, .. } => fields.iter().any(|field| open(&field.type_ref)),
@@ -150,7 +134,7 @@ impl TypeArityMismatches {
             } => TypeRef::Named {
                 name: name.clone(),
                 arguments: self
-                    .written_arguments(arguments, *span)
+                    .written_arguments(arguments)
                     .iter()
                     .map(|argument| self.without_mismatches(argument))
                     .collect(),
