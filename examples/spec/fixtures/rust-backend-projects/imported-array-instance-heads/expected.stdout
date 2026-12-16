@@ -1,0 +1,9 @@
+Array<Int>
+Array<String>
+List<Int>
+Maybe<Array<Int>>
+Array<Array<Int>>
+Int
+Maybe<Int>
+Either<String, Int>
+1

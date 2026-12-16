@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/imported-array-instance-heads@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/imported-array-instance-heads@0.0.0#workspace:."
+name = "fixture/imported-array-instance-heads"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:2eccdbb3fde798ba31646fb4134abe5e7ba88946230e258389b5e5856ce190eb"
+content_digest = "sha256:92b2116f167e816b04df1e02e0fc69317eb9458922280319f870ea4a4af8b768"
+dependencies = []
