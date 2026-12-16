@@ -3,7 +3,7 @@ use crate::{CoreModule, SourceSpan};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::names::safe_identifier;
-use super::names::fresh_name;
+use super::names::{fresh_name, local_opaque_types};
 use super::{push_binding, TypeScriptLoweringError, TypeScriptOutputPlan};
 use crate::{TypeScriptSourceImport, TypeScriptSourceImportBinding};
 
@@ -14,28 +14,7 @@ pub(super) fn lower_external_type_imports(
     imports: &mut Vec<TypeScriptSourceImport>,
     used_types: &mut BTreeSet<String>,
 ) -> Result<BTreeMap<String, String>, TypeScriptLoweringError> {
-    fn opaque_names(
-        members: &[crate::CoreForeignMember],
-        module: &str,
-        out: &mut Vec<(String, String)>,
-    ) {
-        for member in members {
-            match member {
-                crate::CoreForeignMember::OpaqueType { symbol, .. } => out.push((
-                    symbol.clone(),
-                    super::super::names::module_value_name(module, symbol),
-                )),
-                crate::CoreForeignMember::Namespace { members, .. } => {
-                    opaque_names(members, module, out)
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut local_opaque = Vec::new();
-    for foreign in &module.foreign_modules {
-        opaque_names(&foreign.members, &module.module, &mut local_opaque);
-    }
+    let local_opaque = local_opaque_types(module);
     let mut names = BTreeMap::new();
     for canonical in referenced {
         let locals = module

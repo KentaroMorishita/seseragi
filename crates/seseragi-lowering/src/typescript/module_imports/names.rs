@@ -1,6 +1,8 @@
 use crate::{
-    CoreComprehensionClause, CoreExpr, CoreModule, CorePattern, CoreStatement, CoreTemplatePart,
+    CoreComprehensionClause, CoreExpr, CoreForeignMember, CoreModule, CorePattern, CoreStatement,
+    CoreTemplatePart,
 };
+use seseragi_syntax::Visibility;
 use std::collections::BTreeSet;
 
 use super::super::names::{module_value_name, safe_identifier};
@@ -257,12 +259,48 @@ pub(super) fn local_type_names(module: &CoreModule) -> BTreeSet<String> {
         .map(|adt| safe_identifier(&adt.name))
         .chain(
             module
+                .structs
+                .iter()
+                .map(|declaration| safe_identifier(&declaration.name)),
+        )
+        // Only an exported alias is written as a TypeScript type.
+        .chain(
+            module
+                .aliases
+                .iter()
+                .filter(|alias| alias.visibility == Visibility::Public)
+                .map(|alias| safe_identifier(&alias.name)),
+        )
+        .chain(local_opaque_types(module).into_iter().map(|(_, name)| name))
+        .chain(
+            module
                 .functions
                 .iter()
                 .flat_map(|function| function.type_parameters.iter())
                 .map(|parameter| safe_identifier(&parameter.name)),
         )
         .collect()
+}
+
+/// The symbol and the TypeScript name of each opaque type that the module
+/// declares in its foreign blocks.
+pub(super) fn local_opaque_types(module: &CoreModule) -> Vec<(String, String)> {
+    fn collect(members: &[CoreForeignMember], module: &str, types: &mut Vec<(String, String)>) {
+        for member in members {
+            match member {
+                CoreForeignMember::OpaqueType { symbol, .. } => {
+                    types.push((symbol.clone(), module_value_name(module, symbol)));
+                }
+                CoreForeignMember::Namespace { members, .. } => collect(members, module, types),
+                _ => {}
+            }
+        }
+    }
+    let mut types = Vec::new();
+    for foreign in &module.foreign_modules {
+        collect(&foreign.members, &module.module, &mut types);
+    }
+    types
 }
 
 #[cfg(test)]

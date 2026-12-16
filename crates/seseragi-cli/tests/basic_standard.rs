@@ -464,6 +464,16 @@ fn imported_trait_method_calls_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn imported_types_named_like_local_types_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-type-name-collisions"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-type-name-collisions/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn imported_types_of_the_same_name_keep_their_instances_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-projects/same-name-imported-types"),
