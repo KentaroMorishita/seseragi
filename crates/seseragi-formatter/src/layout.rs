@@ -1067,6 +1067,15 @@ fn format_logical_line(
                 }
             }
         } else if token.kind == TokenKind::PunctuationSemicolon {
+            // A later run reads what follows the separator of a block's items
+            // as a logical line of its own.
+            if let Some(next) = next.filter(|_| {
+                delimiters
+                    .enclosing(index)
+                    .is_none_or(|open| is_block_brace(open, tokens, delimiters))
+            }) {
+                writer.splits.starts.push(next);
+            }
             // Match the indent a later run gives the next line as its own
             // logical line: one level per delimiter still open, and at least
             // one past the line where the innermost one starts.
