@@ -15,8 +15,8 @@ fn invoiceTotal -> Either<decimal.DecimalParseError, Decimal> = do {
 pub effect fn main -> Unit with Console fails ConsoleError = match invoiceTotal () {
   Left error -> println $ `decimal error: ${error}`
   Right total ->
-  // Show は、要らない末尾の0を除いた、決まった形で表示します。
-  println $ `total: ${show total}`
+    // Show は、要らない末尾の0を除いた、決まった形で表示します。
+    println $ `total: ${show total}`
 }
 
 // Expected stdout:

@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.62.258] - 2026-12-16
+
+### Fixed
+
+- `seseragi format` now indents the lines that follow a `//` comment in the middle of an expression or a signature (#1832). This also applies to formatting in the editor and the Playground. Sources with no comment inside an expression or a signature are laid out as before.
+  - The next line sits one level past the line where the declaration, member, statement, `match` arm, field or element starts. It used to sit at the same level, so `+ extra` after `let result = width // in pixels` looked like a statement of its own.
+  - When a comment stands between `then` and `else`, `else` starts its own line and each branch sits one level past it. `else` used to move to the end of the branch before it.
+
+## [0.62.257] - 2026-12-16
+
+### Fixed
+
+- An instance method whose `where` lists its constraints in another order than its trait now gets each dictionary it asks for, on TS and native (#1838). With `fn describe<A> ... where Show<A>, Eq<A>` in the trait and `where Eq<A>, Show<A>` in the instance, the check passed, but the TS program stopped with the Defect `__ssrg$evidence$0.eq is not a function`, and the native build stopped with `local callable dictionary trait mismatch`. The method now receives its dictionaries in the trait's order, also when the trait comes from another module. The specification now states that the order may differ.
+
 ## [0.62.256] - 2026-12-16
 
 ### Fixed

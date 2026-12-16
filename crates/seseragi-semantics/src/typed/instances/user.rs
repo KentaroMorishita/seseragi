@@ -3,7 +3,7 @@ use crate::{
     TypedInstanceMethod, TypedScheme,
 };
 use seseragi_syntax::{SurfaceDecl, SurfaceMethod, TypeRef};
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use super::{canonical_instance_head_identity, TypedResolution};
 use crate::typed::functions::typed_parameters_from_surface;
@@ -77,7 +77,10 @@ fn typed_instance(
     ));
     let methods = methods
         .iter()
-        .map(|method| typed_method(method, resolution, &scoped_evidence))
+        .map(|method| {
+            let method = in_trait_order(method, *trait_name_span, arguments, resolution);
+            typed_method(&method, resolution, &scoped_evidence)
+        })
         .collect::<Option<Vec<_>>>()?;
 
     Some(TypedInstance {
@@ -107,6 +110,42 @@ fn typed_instance(
         origin: *span,
         implementation: TypedInstanceImplementation::UserDefined { methods },
     })
+}
+
+/// `method` with its `where` constraints in the order its trait declares
+/// them. A caller passes the method's dictionaries in the trait's order, so
+/// the implementation receives them in that order too, whatever order its
+/// own `where` lists them.
+fn in_trait_order<'a>(
+    method: &'a SurfaceMethod,
+    trait_name_span: seseragi_syntax::ByteSpan,
+    arguments: &[TypeRef],
+    resolution: &TypedResolution<'_>,
+) -> Cow<'a, SurfaceMethod> {
+    if method.constraints.len() < 2 {
+        return Cow::Borrowed(method);
+    }
+    let Some(order) = super::contracts::instance_method_constraint_order(
+        resolution.resolved(),
+        trait_name_span,
+        arguments,
+        method,
+    ) else {
+        return Cow::Borrowed(method);
+    };
+    if order
+        .iter()
+        .enumerate()
+        .all(|(position, index)| position == *index)
+    {
+        return Cow::Borrowed(method);
+    }
+    let mut reordered = method.clone();
+    reordered.constraints = order
+        .into_iter()
+        .map(|index| method.constraints[index].clone())
+        .collect();
+    Cow::Owned(reordered)
 }
 
 fn typed_method(

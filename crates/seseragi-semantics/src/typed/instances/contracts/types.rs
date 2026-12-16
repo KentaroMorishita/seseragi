@@ -306,8 +306,18 @@ impl Comparison {
 }
 
 /// `Either<E, _>` and `Either<E>` are the same constructor, so a signature may
-/// use either one where its contract uses the other.
-fn without_open_arguments(mut method: ContractMethod) -> ContractMethod {
+/// use either one where its contract uses the other. `where` constraints are
+/// compared as a set: an implementation may list them in another order than
+/// its trait.
+fn without_open_arguments(method: ContractMethod) -> ContractMethod {
+    let mut method = open_arguments_dropped(method);
+    method.constraints.sort();
+    method
+}
+
+/// `method` with every trailing `_` argument dropped, its constraints kept in
+/// their written order.
+fn open_arguments_dropped(mut method: ContractMethod) -> ContractMethod {
     drop_open_arguments(&mut method.type_ref);
     for constraint in &mut method.constraints {
         constraint
@@ -315,7 +325,6 @@ fn without_open_arguments(mut method: ContractMethod) -> ContractMethod {
             .iter_mut()
             .for_each(drop_open_arguments);
     }
-    method.constraints.sort();
     method
 }
 
@@ -427,6 +436,49 @@ fn agree_around_holes(expected: &ContractType, actual: &ContractType) -> bool {
     }
 }
 
+/// A trait method and its implementation, both written over the instance's
+/// types and the method's own binders, with aliases expanded.
+/// None when the trait and the instance, or the two methods, have different
+/// numbers of type parameters.
+pub(super) struct MethodContracts(Option<(Option<ContractMethod>, Option<ContractMethod>)>);
+
+impl MethodContracts {
+    pub(super) fn matches(self, comparison: Comparison) -> bool {
+        self.0
+            .is_some_and(|(expected, actual)| comparison.matches(expected, actual))
+    }
+
+    /// For each `where` constraint of the trait method, in its order, the
+    /// position of the same constraint in the implementation's `where`. None
+    /// when they cannot be paired one to one.
+    pub(super) fn constraint_order(self) -> Option<Vec<usize>> {
+        let (Some(expected), Some(actual)) = self.0? else {
+            return None;
+        };
+        let (expected, actual) = (
+            open_arguments_dropped(expected),
+            open_arguments_dropped(actual),
+        );
+        if expected.constraints.len() != actual.constraints.len() {
+            return None;
+        }
+        let mut used = vec![false; actual.constraints.len()];
+        expected
+            .constraints
+            .iter()
+            .map(|expected| {
+                let index = actual
+                    .constraints
+                    .iter()
+                    .enumerate()
+                    .position(|(index, actual)| !used[index] && actual == expected)?;
+                used[index] = true;
+                Some(index)
+            })
+            .collect()
+    }
+}
+
 pub(super) fn method_contract_matches(
     resolved: &ResolvedModule,
     trait_span: seseragi_syntax::ByteSpan,
@@ -436,10 +488,29 @@ pub(super) fn method_contract_matches(
     actual: &SurfaceMethod,
     comparison: Comparison,
 ) -> Option<bool> {
+    method_contracts(
+        resolved,
+        trait_span,
+        trait_parameters,
+        instance_arguments,
+        expected,
+        actual,
+    )
+    .map(|contracts| contracts.matches(comparison))
+}
+
+pub(super) fn method_contracts(
+    resolved: &ResolvedModule,
+    trait_span: seseragi_syntax::ByteSpan,
+    trait_parameters: &[TypeParameter],
+    instance_arguments: &[TypeRef],
+    expected: &SurfaceMethod,
+    actual: &SurfaceMethod,
+) -> Option<MethodContracts> {
     if trait_parameters.len() != instance_arguments.len()
         || expected.type_parameters.len() != actual.type_parameters.len()
     {
-        return Some(false);
+        return Some(MethodContracts(None));
     }
 
     let expected_binders = method_binders(resolved, expected)?;
@@ -465,10 +536,10 @@ pub(super) fn method_contract_matches(
         .collect::<Vec<_>>();
     let expected = contract_method(resolved, expected, &expected_binders, &substitutions)?;
     let actual = contract_method(resolved, actual, &actual_binders, &BTreeMap::new())?;
-    Some(comparison.matches(
+    Some(MethodContracts(Some((
         aliases::normalize(resolved, expected, &expected_arities),
         aliases::normalize(resolved, actual, &actual_arities),
-    ))
+    ))))
 }
 
 pub(super) fn imported_method_contract_matches(
@@ -479,10 +550,21 @@ pub(super) fn imported_method_contract_matches(
     context: ImportedMethodContext<'_>,
     comparison: Comparison,
 ) -> Option<bool> {
+    imported_method_contracts(resolved, instance_arguments, expected, actual, context)
+        .map(|contracts| contracts.matches(comparison))
+}
+
+pub(super) fn imported_method_contracts(
+    resolved: &ResolvedModule,
+    instance_arguments: &[TypeRef],
+    expected: &InterfaceMethod,
+    actual: &SurfaceMethod,
+    context: ImportedMethodContext<'_>,
+) -> Option<MethodContracts> {
     if context.trait_parameters.len() != instance_arguments.len()
         || expected.scheme.type_parameters.len() != actual.type_parameters.len()
     {
-        return Some(false);
+        return Some(MethodContracts(None));
     }
 
     let actual_binders = method_binders(resolved, actual)?;
@@ -517,10 +599,10 @@ pub(super) fn imported_method_contract_matches(
         context.trait_canonical,
     )?;
     let actual = contract_method(resolved, actual, &actual_binders, &BTreeMap::new())?;
-    Some(comparison.matches(
+    Some(MethodContracts(Some((
         aliases::normalize(resolved, expected, &expected_arities),
         aliases::normalize(resolved, actual, &actual_arities),
-    ))
+    ))))
 }
 
 fn contract_method(
@@ -558,12 +640,11 @@ fn contract_method(
     } else {
         type_ref
     };
-    let mut constraints = method
+    let constraints = method
         .constraints
         .iter()
         .map(|constraint| contract_constraint(resolved, constraint, binders, substitutions))
         .collect::<Option<Vec<_>>>()?;
-    constraints.sort();
     Some(ContractMethod {
         type_ref,
         constraints,

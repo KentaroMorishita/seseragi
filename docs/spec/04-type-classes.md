@@ -68,6 +68,7 @@ instance<E> Functor<Either<E, _>> {
 ```
 
 instance の method 型は trait 宣言を型引数で置換した型と一致しなければなりません。
+method の `where` は、trait 宣言と同じ constraint の組であれば、並べる順序が違っても構いません。
 instance 自身も型 parameter と constraint を持てますが、すべての型 parameter は
 instance head に出現しなければなりません。instance は値ではなく、明示的に生成・
 受け渡しできません。

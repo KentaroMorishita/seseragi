@@ -33,7 +33,6 @@ pub(super) fn normalize(
             .map(|argument| normalize_impl(resolved, argument, &mut active, false, binder_arities))
             .collect::<Option<_>>()?;
     }
-    method.constraints.sort();
     Some(method)
 }
 
