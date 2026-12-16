@@ -1274,10 +1274,14 @@ fn lower_call(
             } else {
                 arguments.len()
             };
+            // A type parameter the call leaves unfixed, as `A` in
+            // `two 0 Nothing Nothing`, keeps its declared name in the checked
+            // types. It names nothing at the call, so it is read as `unknown`.
+            let cast_types = imported_types.erasing_unbound_names();
             let checked_parameters = dispatch
                 .checked_parameters
                 .iter()
-                .map(|parameter| type_ref_from_core_type(parameter, imported_types))
+                .map(|parameter| type_ref_from_core_type(parameter, &cast_types))
                 .collect::<Lowered<Vec<_>>>()?;
             let evidence_count = method_evidence.len();
             if supplied < index {
@@ -1291,7 +1295,7 @@ fn lower_call(
                         checked_parameters,
                         index,
                         evidence_count,
-                        stage_result.clone(),
+                        type_ref_from_core_type(&result_type, &cast_types)?,
                     )
                 };
                 let initializer = TypeScriptExpr::DictionaryCall {
@@ -1325,7 +1329,7 @@ fn lower_call(
                     parameters,
                     index,
                     evidence_count,
-                    type_ref_from_core_type(&result_type, imported_types)?,
+                    type_ref_from_core_type(&result_type, &cast_types)?,
                 )
             };
             // Dictionary methods can erase higher-kinded results. Restore
