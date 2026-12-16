@@ -1,0 +1,18 @@
+pub struct Item { name: String, }
+
+pub fn pick -> Item = Item { name: "apple" }
+
+pub fn label item: Item -> String = item.name
+
+pub type Size = | Small | Large
+
+pub fn size -> Size = Large
+
+pub fn sizeName value: Size -> String = match value {
+  Small -> "small"
+  Large -> "large"
+}
+
+pub struct Tags { first: String, }
+
+pub fn tags -> Tags = Tags { first: "fresh" }

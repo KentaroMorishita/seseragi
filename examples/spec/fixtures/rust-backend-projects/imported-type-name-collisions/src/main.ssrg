@@ -1,0 +1,21 @@
+import { label, pick, size, sizeName, tags } from "./shop"
+
+struct Item { count: Int, }
+
+struct Size { width: Int, }
+
+pub alias Tags = Array<String>
+
+pub fn own -> Tags = ["own"]
+
+pub effect fn main = do {
+  let item = pick ()
+  println item.name
+  println (label item)
+  println (show (Item { count: 2 }).count)
+  let large = size ()
+  println (sizeName large)
+  println (show (Size { width: 3 }).width)
+  println (tags ()).first
+  println (show (own ()))
+}

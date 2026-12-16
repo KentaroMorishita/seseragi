@@ -1,6 +1,7 @@
 use crate::{
     CoreComprehensionClause, CoreExpr, CoreModule, CorePattern, CoreStatement, CoreTemplatePart,
 };
+use seseragi_syntax::Visibility;
 use std::collections::BTreeSet;
 
 use super::super::names::{module_value_name, safe_identifier};
@@ -255,6 +256,20 @@ pub(super) fn local_type_names(module: &CoreModule) -> BTreeSet<String> {
         .adts
         .iter()
         .map(|adt| safe_identifier(&adt.name))
+        .chain(
+            module
+                .structs
+                .iter()
+                .map(|declaration| safe_identifier(&declaration.name)),
+        )
+        // Only an exported alias is written as a TypeScript type.
+        .chain(
+            module
+                .aliases
+                .iter()
+                .filter(|alias| alias.visibility == Visibility::Public)
+                .map(|alias| safe_identifier(&alias.name)),
+        )
         .chain(
             module
                 .functions
