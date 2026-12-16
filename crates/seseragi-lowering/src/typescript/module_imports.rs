@@ -25,6 +25,15 @@ pub(super) struct LoweredModuleImports {
     pub(super) instance_names: BTreeMap<(String, String), String>,
 }
 
+/// Whether the symbol names a method that a trait declares, as in
+/// `model::trait(Kind)::kind`.
+fn is_trait_method(symbol: &str) -> bool {
+    symbol
+        .rsplit("::")
+        .nth(1)
+        .is_some_and(|owner| owner.starts_with("trait("))
+}
+
 pub(super) fn lower_module_imports(
     module: &CoreModule,
     plan: &TypeScriptOutputPlan,
@@ -121,6 +130,9 @@ pub(super) fn lower_module_imports(
                         },
                     );
                 }
+                // A trait method is read from the selected instance, so its
+                // module exports no binding for it.
+                "method" if is_trait_method(&import.canonical) => {}
                 "method" if referenced_values.contains(&import.canonical) => {
                     let local = value_names
                         .entry(import.canonical.clone())

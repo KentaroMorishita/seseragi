@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.63.1] - 2026-12-17
+
+### Fixed
+
+- The TypeScript generated for a call such as `Kind.kind value`, where another module declares the trait `Kind`, now passes a strict type check (#1855). It used to import a name that the other module does not export. Running the program was not affected.
+
 ## [0.62.264] - 2026-12-16
 
 ### Fixed

@@ -1,0 +1,31 @@
+pub trait Kind<A> {
+  fn kind value: A -> String
+}
+
+instance Kind<Int> {
+  fn kind value: Int -> String = "int"
+}
+
+pub trait Other<A> {
+  fn kind value: A -> String
+}
+
+instance Other<Int> {
+  fn kind value: Int -> String = "other"
+}
+
+pub trait Join<A> {
+  fn join left: A -> right: A -> A
+}
+
+instance Join<Int> {
+  fn join left: Int -> right: Int -> Int = left + right
+}
+
+pub trait Wrap<F<_>> {
+  fn wrap<A> value: A -> F<A>
+}
+
+instance Wrap<Maybe> {
+  fn wrap<A> value: A -> Maybe<A> = Just value
+}

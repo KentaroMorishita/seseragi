@@ -1,0 +1,24 @@
+import { Kind, Other as Second, Join, Wrap } from "./model"
+
+struct Point { x: Int }
+
+instance Kind<Point> {
+  fn kind value: Point -> String = "point"
+}
+
+fn kind value: Int -> String = "own"
+
+fn describe<T> value: T -> String where Kind<T> = Kind.kind value
+
+pub effect fn main = do {
+  println (Kind.kind 1)
+  println (Kind.kind (Point { x: 1 }))
+  println (Second.kind 1)
+  println (kind 1)
+  println (describe 1)
+  println (show (map Kind.kind [1, 2]))
+  let add = Join.join 1
+  println (show (add 2))
+  let wrapped: Maybe<Int> = Wrap.wrap 3
+  println (show wrapped)
+}
