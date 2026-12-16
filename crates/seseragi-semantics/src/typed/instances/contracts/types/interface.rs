@@ -21,7 +21,7 @@ pub(super) fn contract_method_from_interface(
         .enumerate()
         .map(|(index, parameter)| (parameter.name.clone(), index as u32))
         .collect::<BTreeMap<_, _>>();
-    let mut constraints = method
+    let constraints = method
         .scheme
         .constraints
         .iter()
@@ -37,7 +37,6 @@ pub(super) fn contract_method_from_interface(
             )
         })
         .collect::<Option<Vec<_>>>()?;
-    constraints.sort();
     Some(ContractMethod {
         type_ref: contract_type(&method.scheme.type_ref, &binders, substitutions, bindings)?,
         constraints,
