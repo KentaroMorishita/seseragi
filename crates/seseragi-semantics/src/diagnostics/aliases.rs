@@ -52,9 +52,14 @@ impl TypeArityMismatches {
             &resolved.declarations,
             &mut diagnostics,
         );
+        // `collect_alias_diagnostics` reports these with the other alias errors;
+        // the type check only needs to know where they are.
+        let mut alias_diagnostics = Vec::new();
+        collect_arity_diagnostics(resolved, &mut alias_diagnostics);
         Self {
             spans: diagnostics
                 .iter()
+                .chain(&alias_diagnostics)
                 .map(|diagnostic| (diagnostic.primary.start, diagnostic.primary.end))
                 .collect(),
             diagnostics,

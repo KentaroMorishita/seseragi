@@ -10,7 +10,7 @@
 
 ### Fixed
 
-- An alias whose own definition has a wrong number of type arguments, such as `alias Names = Array`, is now reported only at that definition. Passing a value to a parameter of type `Names` used to add a second error, `SES-T0101`.
+- A type with a wrong number or kind of type arguments is now reported only where it is written, also when it goes through an alias. For `alias Names = Array`, or `alias X = Text` and `value: Text` with the alias above, passing a value to such a parameter used to add a second error, `SES-T0101`.
 
 ## [0.62.263] - 2026-12-16
 

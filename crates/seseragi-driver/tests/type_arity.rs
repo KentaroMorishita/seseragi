@@ -192,6 +192,30 @@ fn a_hole_in_an_alias_argument_is_reported_once_in_a_value_type() {
             "SES-T0601",
             "Text<_, _>",
         ),
+        (
+            "alias Again = Text\n\
+             fn f value: Again -> Int = 1\n\
+             fn use -> Int = f (Right 1)",
+            "SES-T0601",
+            "Text",
+        ),
+        (
+            "alias Again = Text<Constant<_>>\n\
+             fn f value: Again -> Int = 1\n\
+             fn use -> Int = f (Right 1)",
+            "SES-T0604",
+            "Constant<_>",
+        ),
+        (
+            "fn f value: Text -> Int = 1\nfn use -> Int = f (Right 1)",
+            "SES-T0601",
+            "Text",
+        ),
+        (
+            "fn f value: Text<Text<_>> -> Int = 1\nfn use -> Int = f (Right (Right 1))",
+            "SES-T0604",
+            "Text<_>",
+        ),
     ] {
         let source = format!("{DATA}{ALIASES}{declarations}\n{MAIN}");
         let error = compile_module(CompileInput::new(
