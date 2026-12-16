@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.62.261] - 2026-12-16
+
+### Fixed
+
+- On the native target, `map`, `<$>`, `<*>`, `>>=`, `traverse` and `do` now work on an `Either` whose failure type nothing decides, such as `map (\n -> n + 1) (Right 1)` (#1841). They used to stop the build with `SES-RUST-0001`. `Valid 1`, whose error type nothing decides, builds there too.
+- The TypeScript generated from the same expressions now passes the strict check. It used to name a type that nothing declares (`Cannot find name 'E'`). The program already ran correctly.
+
 ## [0.62.260] - 2026-12-16
 
 ### Fixed
