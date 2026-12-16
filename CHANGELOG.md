@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.63.2] - 2026-12-17
+
+### Fixed
+
+- On the native target, `MaybeT`, `ReaderT` and `StateT` now run on an `Either` whose failure type nothing fixes, such as `maybeT.lift (Right 1)`, as they already do on the TypeScript targets (#1856). The build used to stop with `MaybeT base Monad mismatch`. `map`, `>>=` and `do` on such a value work too.
+
 ## [0.63.1] - 2026-12-17
 
 ### Fixed
