@@ -1798,9 +1798,7 @@ pub(crate) fn type_known_application_with_explicit(
                 if saturated
                     && signature.trait_method.is_none()
                     && result_is_open
-                    && selecting_arguments(&constraint)
-                        .iter()
-                        .all(|argument| is_open(argument)) =>
+                    && selecting_arguments(&constraint).iter().all(&is_open) =>
             {
                 issue = Some(PureCallIssue::AmbiguousTypeArguments {
                     call: expression_span,
