@@ -4,8 +4,8 @@
 
 ### Changed
 
-- **Breaking:** a value of the wrong type is now `SES-T0101` where it used to be accepted because its type has the same name as the expected one (#1863). For `pub struct Basket { top: Item }` in `shop`, where `Item` is a `type` of `shop`, a module with its own `struct Item` could write `Basket { top: Item { count: 1 } }`. The program compiled, and `show` printed `undefined` for that field. The same was true of a constructor such as `Wrap`.
-  - To update a program, pass a value of the type that the field or the constructor declares.
+- **Breaking:** the result of a function call is now `SES-T0101` where it used to be accepted because its type has the same name as the expected one (#1863). For `pub type Wrap = | Wrap Item` in `shop`, where `Item` is a `type` of `shop`, a module with its own `struct Item` and `fn make u: Unit -> Item` could write `Wrap (make ())`. The program compiled, and `show` printed `Wrap undefined`. The same was true of a struct field, an array element, and an argument of an imported function. A value written in place, such as `Wrap (Item { count: 1 })`, was already an error.
+  - To update a program, pass a value of the type that the constructor, the field, or the function declares.
 
 ### Fixed
 

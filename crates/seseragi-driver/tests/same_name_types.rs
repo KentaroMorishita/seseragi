@@ -120,18 +120,22 @@ fn types_of_the_same_name_do_not_mix() {
     );
 }
 
+/// The result of a call has only its type to go by. The local struct was taken
+/// for the sum type of the same name that the import mentions.
 #[test]
-fn a_field_and_a_constructor_take_only_the_type_they_declare() {
-    let shop = "pub type Item deriving Show = | Apple | Pear\npub struct Basket { top: Item }\npub type Wrap = | Wrap Item\n";
+fn a_call_result_is_not_taken_for_an_imported_type_of_the_same_name() {
+    let shop = "pub type Item deriving Show = | Apple | Pear\npub struct Basket { top: Item }\npub type Wrap = | Wrap Item\npub fn pick -> Item = Apple\npub fn eat item: Item -> String = show item\n";
     for (import, value) in [
-        ("Basket", "Basket { top: Item { count: 1 } }"),
-        ("Wrap", "Wrap (Item { count: 1 })"),
+        ("Basket", "Basket { top: make () }"),
+        ("Wrap", "Wrap (make ())"),
+        ("pick", "[pick (), make ()]"),
+        ("eat", "eat (make ())"),
     ] {
         assert_rejected(
             shop,
             FARM_ITEM,
             &format!(
-                "import {{ {import} }} from \"./shop\"\nstruct Item {{ count: Int }}\npub fn other -> {import} = {value}\n"
+                "import {{ {import} }} from \"./shop\"\nstruct Item {{ count: Int }}\nfn make u: Unit -> Item = Item {{ count: 1 }}\npub effect fn main = {{\n  let value = {value}\n  succeed ()\n}}\n"
             ),
             "SES-T0101",
         );
