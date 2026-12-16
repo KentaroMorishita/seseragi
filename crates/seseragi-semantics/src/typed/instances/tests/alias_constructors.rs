@@ -1,8 +1,11 @@
 use crate::{semantic_diagnostics, type_module, TypedType};
 
 #[test]
-fn alias_method_holes_keep_value_comparison_separate_from_constructor_proofs() {
+fn alias_method_holes_are_reported_where_they_are_written() {
     for (declarations, signature) in [
+        // The hole is checked before the alias is expanded, so an alias that
+        // drops its argument gives the same error.
+        ("alias Constant<A> = Int", "Constant<_>"),
         ("alias Id<A> = A", "Id<_>"),
         (
             "type Pair<A, B> = | Pair (A, B)\nalias Dup<A> = Pair<A, A>",
@@ -11,22 +14,27 @@ fn alias_method_holes_keep_value_comparison_separate_from_constructor_proofs() {
     ] {
         let source = format!("// 雫🙂\n{declarations}\ntrait Tag<A> {{ fn tag value: Int -> String }}\ninstance Tag<Int> {{ fn tag value: {signature} -> String = \"unused\" }}\n");
         let diagnostics = semantic_diagnostics("artifact/alias-method-hole/main.ssrg", &source);
-        let error = diagnostics
+        let reported = diagnostics
             .diagnostics
             .iter()
-            .find(|d| d.message_key == "trait.instance-method-signature-mismatch")
-            .unwrap_or_else(|| panic!("{source}\n{diagnostics:#?}"));
-        assert!(source[error.primary.start..error.primary.end].starts_with("fn tag"));
+            .map(|d| {
+                (
+                    d.code.as_str(),
+                    d.message_key.as_str(),
+                    &source[d.primary.start..d.primary.end],
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            reported,
+            vec![("SES-T0601", "type.arity-mismatch", signature)],
+            "{source}"
+        );
     }
-    // The argument is supplied: erasure is ordinary value-type substitution,
-    // not evidence that the unapplied alias is the Int constructor.
-    let source = "alias Constant<A> = Int\ntrait Tag<A> { fn tag value: Int -> String }\ninstance Tag<Int> { fn tag value: Constant<_> -> String = \"ok\" }\n";
-    let diagnostics = semantic_diagnostics("artifact/alias-method-hole/main.ssrg", source);
-    assert!(diagnostics.diagnostics.is_empty(), "{diagnostics:#?}");
 }
 
 #[test]
-fn alias_method_holes_are_checked_against_imported_trait_contracts() {
+fn alias_method_holes_are_reported_with_an_imported_trait() {
     let provider = crate::type_module_public_interface(
         "fixture/hole-contract/lib.ssrg",
         "pub trait Tag<A> { fn tag value: Int -> String }\n",
@@ -53,10 +61,9 @@ fn alias_method_holes_are_checked_against_imported_trait_contracts() {
     let error = diagnostics
         .diagnostics
         .iter()
-        .find(|d| d.message_key == "trait.instance-method-signature-mismatch")
+        .find(|d| d.message_key == "type.arity-mismatch")
         .unwrap_or_else(|| panic!("{diagnostics:#?}"));
-    assert!(source[error.primary.start..error.primary.end].starts_with("fn tag"));
-    assert!(error.related.iter().all(|r| r.primary.end <= source.len()));
+    assert_eq!(&source[error.primary.start..error.primary.end], "Id<_>");
 }
 
 #[test]

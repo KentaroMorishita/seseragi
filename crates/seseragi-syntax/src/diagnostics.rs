@@ -379,7 +379,7 @@ impl Diagnostic {
                 "Pass a type or type constructor with the kind required by the declared parameter."
             }
             "type.arity-mismatch" => {
-                "Give every type argument the declaration requires; only a type constructor parameter accepts a partly applied type."
+                "Give every type argument the declaration requires, and write a concrete type instead of `_`; only a type constructor parameter accepts a partly applied type."
             }
             "type.hole-in-value-type" => {
                 "Write the type here. `_` only declares a type constructor parameter, as in `M<_>`, or partly applies one, as in `Either<String, _>`."

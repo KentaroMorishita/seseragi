@@ -77,12 +77,14 @@ fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
 }
 
 #[test]
-fn an_alias_with_a_hole_in_a_value_type_keeps_its_meaning() {
+fn an_alias_with_a_hole_in_a_value_type_is_reported_once() {
     for source in [
         "alias Text<A> = Either<String, A>\nfn f value: Text<_> -> Int = 1\npub fn use u: Unit -> Int = f (Right 1)\n",
         "alias Constant<A> = Int\nfn f value: Constant<_> -> String = \"ok\"\n",
         "alias Constant<A> = Int\nalias Number = Constant<_>\nfn f value: Number -> String = \"ok\"\n",
     ] {
-        assert_eq!(diagnostics(source), [], "{source}");
+        let found = diagnostics(source);
+        assert_eq!(found.len(), 1, "{source}: {found:?}");
+        assert_eq!(found[0].0, "SES-T0601", "{source}: {found:?}");
     }
 }

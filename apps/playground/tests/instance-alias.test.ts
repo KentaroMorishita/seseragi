@@ -249,7 +249,7 @@ test("constructor overlap and unproved HKT heads fail without generated code", a
       "alias-constructor-record-wrong-method",
       "trait.instance-method-signature-mismatch",
     ],
-    ["alias-method-hole-contract", "trait.instance-method-signature-mismatch"],
+    ["alias-method-hole-contract", "type.arity-mismatch"],
   ] as const) {
     const source = await Bun.file(
       new URL(
@@ -273,10 +273,11 @@ test("constructor overlap and unproved HKT heads fail without generated code", a
         bytes.slice(error.primary.start, error.primary.end)
       )
     ).toStartWith(
-      fixture === "alias-method-hole-contract" ||
-        fixture.endsWith("-wrong-method")
-        ? "fn"
-        : "instance"
+      fixture === "alias-method-hole-contract"
+        ? "Id<_>"
+        : fixture.endsWith("-wrong-method")
+          ? "fn"
+          : "instance"
     )
   }
 })

@@ -1,6 +1,9 @@
 //! Spec 2.10: a value type applies every type argument its constructor
 //! declares. Only a position that takes a type constructor may leave some out.
-use seseragi_driver::{compile_module, BuildProfile, CompileInput};
+use seseragi_driver::{
+    compile_module, compile_project, BuildProfile, CompileInput, ProjectModuleInput,
+};
+use seseragi_project::ModuleGraph;
 
 const DATA: &str = "type Tree<A> =\n  | Leaf\n  | Node A\n\
                     struct Pair<A, B> { first: A, second: B }\n\
@@ -113,6 +116,147 @@ fn an_alias_keeps_its_own_arity_diagnostic() {
         .map(|d| d.message_key.as_str())
         .collect::<Vec<_>>();
     assert_eq!(arity, vec!["alias.arity-mismatch"]);
+}
+
+/// Spec 2.10: an alias is checked as it is written, before it is expanded, so
+/// `Constant<_>` is an error although its expansion does not keep the `_`.
+#[test]
+fn a_hole_in_an_alias_argument_is_reported_once_in_a_value_type() {
+    const ALIASES: &str = "alias Text<A> = Either<String, A>\n\
+                           alias Constant<A> = Int\n\
+                           alias Same<A, B> = Pair<A, B>\n";
+    for (declarations, code, written) in [
+        ("fn f value: Text<_> -> Int = 1", "SES-T0601", "Text<_>"),
+        (
+            "fn f value: Text<_> -> Int = 1\n\
+             fn one -> Int = f (Right 1)\n\
+             fn two -> Int = f 2",
+            "SES-T0601",
+            "Text<_>",
+        ),
+        (
+            "fn f value: Constant<_> -> Int = value\nfn use -> Int = f 1",
+            "SES-T0601",
+            "Constant<_>",
+        ),
+        (
+            "fn f value: Same<Int, _> -> Int = 1",
+            "SES-T0601",
+            "Same<Int, _>",
+        ),
+        (
+            "fn f value: Same<_, Int> -> Int = 1",
+            "SES-T0601",
+            "Same<_, Int>",
+        ),
+        ("fn f -> Text<_> = Right 1", "SES-T0601", "Text<_>"),
+        ("let n: Constant<_> = 1", "SES-T0601", "Constant<_>"),
+        (
+            "fn local -> Int = {\n  let n: Constant<_> = 1\n  n\n}",
+            "SES-T0601",
+            "Constant<_>",
+        ),
+        ("let pick = \\x: Text<_> -> 0", "SES-T0601", "Text<_>"),
+        ("fn f xs: Array<Text<_>> -> Int = 0", "SES-T0601", "Text<_>"),
+        ("fn f t: (Int, Text<_>) -> Int = 0", "SES-T0601", "Text<_>"),
+        (
+            "fn f g: (Text<_> -> Int) -> Int = 0",
+            "SES-T0601",
+            "Text<_>",
+        ),
+        ("struct Box { value: Text<_> }", "SES-T0601", "Text<_>"),
+        ("type Shape = | Shape Text<_>", "SES-T0601", "Text<_>"),
+        ("newtype Wrap = Text<_>", "SES-T0601", "Text<_>"),
+        (
+            "alias Again = Text<_>\n\
+             fn f value: Again -> Int = 1\n\
+             fn use -> Int = f (Right 1)",
+            "SES-T0601",
+            "Text<_>",
+        ),
+        (
+            "alias Again = Either<String, _>\n\
+             fn f value: Again -> Int = 1\n\
+             fn use -> Int = f (Right 1)",
+            "SES-T0601",
+            "Either<String, _>",
+        ),
+        ("fn f t: Tree<Text<_>> -> Int = 0", "SES-T0604", "Text<_>"),
+        (
+            "fn f t: Text<Constant<_>> -> Int = 0",
+            "SES-T0604",
+            "Constant<_>",
+        ),
+        (
+            "fn f value: Text<_, _> -> Int = 0",
+            "SES-T0601",
+            "Text<_, _>",
+        ),
+        (
+            "alias Again = Text\n\
+             fn f value: Again -> Int = 1\n\
+             fn use -> Int = f (Right 1)",
+            "SES-T0601",
+            "Text",
+        ),
+        (
+            "alias Again = Text<Constant<_>>\n\
+             fn f value: Again -> Int = 1\n\
+             fn use -> Int = f (Right 1)",
+            "SES-T0604",
+            "Constant<_>",
+        ),
+        (
+            "fn f value: Text -> Int = 1\nfn use -> Int = f (Right 1)",
+            "SES-T0601",
+            "Text",
+        ),
+        (
+            "fn f value: Text<Text<_>> -> Int = 1\nfn use -> Int = f (Right (Right 1))",
+            "SES-T0604",
+            "Text<_>",
+        ),
+    ] {
+        let source = format!("{DATA}{ALIASES}{declarations}\n{MAIN}");
+        let error = compile_module(CompileInput::new(
+            "alias-hole.ssrg",
+            "fixture/type-arity",
+            &source,
+        ))
+        .expect_err("a `_` in an alias argument of a value type must stop the build");
+        let reported = error
+            .diagnostics
+            .iter()
+            .map(|d| (d.code.as_str(), &source[d.primary.start..d.primary.end]))
+            .collect::<Vec<_>>();
+        assert_eq!(reported, vec![(code, written)], "{source}");
+    }
+}
+
+/// A position that takes a type constructor still accepts an alias with `_`.
+#[test]
+fn a_hole_in_an_alias_argument_partly_applies_a_type_constructor() {
+    let source = format!(
+        "{DATA}\
+         type Lift<F<_>, A> = | Lift (F<A>)\n\
+         alias Text<A> = Either<String, A>\n\
+         alias Apply<F<_>, A> = F<A>\n\
+         trait Measure<F<_>> {{\n  fn measure<A> value: F<A> -> Int\n}}\n\
+         instance Measure<Text<_>> {{\n  \
+           fn measure<A> value: Either<String, A> -> Int = 2\n\
+         }}\n\
+         fn lifted value: Lift<Text<_>, Int> -> Int = 1\n\
+         fn applied value: Apply<Text<_>, Int> -> Int = 1\n\
+         let four: Text<Int> = Right 4\n\
+         fn use -> Int = lifted (Lift four) + applied four + measure four\n\
+         {MAIN}"
+    );
+    compile_module(CompileInput::new(
+        "alias-constructor.ssrg",
+        "fixture/type-arity",
+        &source,
+    ))
+    .unwrap_or_else(|error| panic!("{source}\n{error:#?}"));
 }
 
 /// The error at the type with the wrong number of arguments is the only one:
@@ -423,4 +567,56 @@ fn holes_outside_value_types_remain_valid() {
         error.diagnostics.iter().all(|d| d.code != "SES-T0606"),
         "{error:#?}"
     );
+}
+
+/// An imported alias follows the same rule, under its own name or qualified.
+#[test]
+fn a_hole_in_an_imported_alias_is_reported_in_a_value_type() {
+    let provider = "pub alias Text<A> = Either<String, A>\npub alias Constant<A> = Int\n";
+    for (import, written, valid) in [
+        ("import { Text } from \"lib\"", "Text<_>", false),
+        ("import { Constant } from \"lib\"", "Constant<_>", false),
+        ("import * as lib from \"lib\"", "lib.Text<_>", false),
+        ("import { Text } from \"lib\"", "Lift<Text<_>, Int>", true),
+        (
+            "import * as lib from \"lib\"",
+            "Lift<lib.Text<_>, Int>",
+            true,
+        ),
+    ] {
+        let main = format!(
+            "{import}\ntype Lift<F<_>, A> = | Lift (F<A>)\n\
+             fn f value: {written} -> Int = 1\n{MAIN}"
+        );
+        let mut graph = ModuleGraph::new();
+        graph
+            .add_module("fixture/alias-hole::lib".into(), [])
+            .unwrap();
+        graph
+            .add_module(
+                "fixture/alias-hole::main".into(),
+                [("lib".into(), "fixture/alias-hole::lib".into())],
+            )
+            .unwrap();
+        let result = compile_project(
+            graph,
+            [("lib", provider), ("main", main.as_str())].map(|(name, source)| {
+                ProjectModuleInput::new(
+                    format!("{name}.ssrg"),
+                    format!("fixture/alias-hole::{name}"),
+                    source,
+                    format!("dist/{name}.js"),
+                )
+            }),
+        );
+        match result {
+            Ok(_) => assert!(valid, "{main}"),
+            Err(error) => {
+                let error = format!("{error:#?}");
+                assert!(!valid, "{main}\n{error}");
+                assert_eq!(error.matches("SES-T0601").count(), 1, "{main}\n{error}");
+                assert!(error.contains("type.arity-mismatch"), "{main}\n{error}");
+            }
+        }
+    }
 }
