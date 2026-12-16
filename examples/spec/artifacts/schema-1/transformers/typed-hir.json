@@ -6439,9 +6439,6 @@
                     "kind": "named",
                     "name": "Maybe",
                     "arguments": []
-                  },
-                  {
-                    "kind": "hole"
                   }
                 ]
               },
@@ -6481,9 +6478,6 @@
                   "kind": "named",
                   "name": "Maybe",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -6526,9 +6520,6 @@
                   "kind": "named",
                   "name": "Maybe",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -6666,6 +6657,30 @@
                 }
               ]
             }
+          ],
+          "instantiatedTypeArguments": [
+            {
+              "kind": "external-named",
+              "name": "st.StateT",
+              "canonical": "std/transformer/state::StateT",
+              "arguments": [
+                {
+                  "kind": "named",
+                  "name": "Int",
+                  "arguments": []
+                },
+                {
+                  "kind": "named",
+                  "name": "Maybe",
+                  "arguments": []
+                }
+              ]
+            },
+            {
+              "kind": "named",
+              "name": "Int",
+              "arguments": []
+            }
           ]
         },
         "evidence": [
@@ -6749,9 +6764,6 @@
                   "kind": "named",
                   "name": "Maybe",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -6803,9 +6815,6 @@
                     "name": "ConsoleError",
                     "canonical": "std/prelude::ConsoleError",
                     "arguments": []
-                  },
-                  {
-                    "kind": "hole"
                   }
                 ]
               },
@@ -6855,9 +6864,6 @@
                   "name": "ConsoleError",
                   "canonical": "std/prelude::ConsoleError",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -6910,9 +6916,6 @@
                   "name": "ConsoleError",
                   "canonical": "std/prelude::ConsoleError",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -7212,9 +7215,6 @@
                     "name": "ConsoleError",
                     "canonical": "std/prelude::ConsoleError",
                     "arguments": []
-                  },
-                  {
-                    "kind": "hole"
                   }
                 ]
               },
@@ -7264,9 +7264,6 @@
                   "name": "ConsoleError",
                   "canonical": "std/prelude::ConsoleError",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -7319,9 +7316,6 @@
                   "name": "ConsoleError",
                   "canonical": "std/prelude::ConsoleError",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -7470,9 +7464,6 @@
                       "name": "ConsoleError",
                       "canonical": "std/prelude::ConsoleError",
                       "arguments": []
-                    },
-                    {
-                      "kind": "hole"
                     }
                   ]
                 },
@@ -7523,9 +7514,6 @@
                           "name": "ConsoleError",
                           "canonical": "std/prelude::ConsoleError",
                           "arguments": []
-                        },
-                        {
-                          "kind": "hole"
                         }
                       ]
                     }
@@ -7562,9 +7550,6 @@
                       "name": "ConsoleError",
                       "canonical": "std/prelude::ConsoleError",
                       "arguments": []
-                    },
-                    {
-                      "kind": "hole"
                     }
                   ]
                 }
@@ -7598,9 +7583,6 @@
                             "name": "ConsoleError",
                             "canonical": "std/prelude::ConsoleError",
                             "arguments": []
-                          },
-                          {
-                            "kind": "hole"
                           }
                         ]
                       }
@@ -7649,9 +7631,6 @@
                   "name": "ConsoleError",
                   "canonical": "std/prelude::ConsoleError",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             },
@@ -12840,9 +12819,6 @@
                                         "kind": "named",
                                         "name": "Maybe",
                                         "arguments": []
-                                      },
-                                      {
-                                        "kind": "hole"
                                       }
                                     ]
                                   },
@@ -12923,9 +12899,6 @@
                                         "kind": "named",
                                         "name": "Maybe",
                                         "arguments": []
-                                      },
-                                      {
-                                        "kind": "hole"
                                       }
                                     ]
                                   },
@@ -12935,6 +12908,30 @@
                                     "arguments": []
                                   }
                                 ]
+                              }
+                            ],
+                            "instantiatedTypeArguments": [
+                              {
+                                "kind": "external-named",
+                                "name": "st.StateT",
+                                "canonical": "std/transformer/state::StateT",
+                                "arguments": [
+                                  {
+                                    "kind": "named",
+                                    "name": "Int",
+                                    "arguments": []
+                                  },
+                                  {
+                                    "kind": "named",
+                                    "name": "Maybe",
+                                    "arguments": []
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "named",
+                                "name": "Int",
+                                "arguments": []
                               }
                             ]
                           },
@@ -13500,9 +13497,6 @@
                             "name": "ConsoleError",
                             "canonical": "std/prelude::ConsoleError",
                             "arguments": []
-                          },
-                          {
-                            "kind": "hole"
                           }
                         ]
                       },
@@ -13593,9 +13587,6 @@
                             "name": "ConsoleError",
                             "canonical": "std/prelude::ConsoleError",
                             "arguments": []
-                          },
-                          {
-                            "kind": "hole"
                           }
                         ]
                       },
@@ -13605,6 +13596,40 @@
                         "arguments": []
                       }
                     ]
+                  }
+                ],
+                "instantiatedTypeArguments": [
+                  {
+                    "kind": "named",
+                    "name": "Effect",
+                    "arguments": [
+                      {
+                        "kind": "record",
+                        "closed": true,
+                        "fields": [
+                          {
+                            "name": "console",
+                            "type": {
+                              "kind": "external-named",
+                              "name": "Console",
+                              "canonical": "std/prelude::Console",
+                              "arguments": []
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "external-named",
+                        "name": "ConsoleError",
+                        "canonical": "std/prelude::ConsoleError",
+                        "arguments": []
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "named",
+                    "name": "Int",
+                    "arguments": []
                   }
                 ]
               },
@@ -13844,9 +13869,6 @@
                             "name": "ConsoleError",
                             "canonical": "std/prelude::ConsoleError",
                             "arguments": []
-                          },
-                          {
-                            "kind": "hole"
                           }
                         ]
                       },
@@ -13937,9 +13959,6 @@
                             "name": "ConsoleError",
                             "canonical": "std/prelude::ConsoleError",
                             "arguments": []
-                          },
-                          {
-                            "kind": "hole"
                           }
                         ]
                       },
@@ -13949,6 +13968,40 @@
                         "arguments": []
                       }
                     ]
+                  }
+                ],
+                "instantiatedTypeArguments": [
+                  {
+                    "kind": "named",
+                    "name": "Effect",
+                    "arguments": [
+                      {
+                        "kind": "record",
+                        "closed": true,
+                        "fields": [
+                          {
+                            "name": "console",
+                            "type": {
+                              "kind": "external-named",
+                              "name": "Console",
+                              "canonical": "std/prelude::Console",
+                              "arguments": []
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "external-named",
+                        "name": "ConsoleError",
+                        "canonical": "std/prelude::ConsoleError",
+                        "arguments": []
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "named",
+                    "name": "Int",
+                    "arguments": []
                   }
                 ]
               },

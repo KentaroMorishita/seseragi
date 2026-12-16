@@ -419,18 +419,7 @@
       ],
       "arguments": [
         {
-          "kind": "reference",
-          "name": "Validation",
-          "arguments": [
-            {
-              "kind": "reference",
-              "name": "E",
-              "arguments": []
-            },
-            {
-              "kind": "unknown"
-            }
-          ]
+          "kind": "unknown"
         }
       ],
       "origin": {
@@ -676,18 +665,7 @@
       ],
       "arguments": [
         {
-          "kind": "reference",
-          "name": "Validation",
-          "arguments": [
-            {
-              "kind": "reference",
-              "name": "E",
-              "arguments": []
-            },
-            {
-              "kind": "unknown"
-            }
-          ]
+          "kind": "unknown"
         }
       ],
       "constraints": [
@@ -696,18 +674,7 @@
           "traitIdentity": "artifact/applicative-validation::trait(Functor)",
           "arguments": [
             {
-              "kind": "reference",
-              "name": "Validation",
-              "arguments": [
-                {
-                  "kind": "reference",
-                  "name": "E",
-                  "arguments": []
-                },
-                {
-                  "kind": "unknown"
-                }
-              ]
+              "kind": "unknown"
             }
           ]
         }

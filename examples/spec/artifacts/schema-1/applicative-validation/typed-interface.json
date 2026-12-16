@@ -666,9 +666,6 @@
                 "kind": "named",
                 "name": "E",
                 "arguments": []
-              },
-              {
-                "kind": "hole"
               }
             ]
           }
@@ -706,9 +703,6 @@
                 "kind": "named",
                 "name": "E",
                 "arguments": []
-              },
-              {
-                "kind": "hole"
               }
             ]
           }
@@ -730,9 +724,6 @@
                   "kind": "named",
                   "name": "E",
                   "arguments": []
-                },
-                {
-                  "kind": "hole"
                 }
               ]
             }

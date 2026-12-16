@@ -12,7 +12,8 @@ mod substitution;
 pub(super) fn closed_alias_is_intrinsic_unit(resolved: &ResolvedModule, owner: SymbolId) -> bool {
     // Normalize the selected alias owner with its checked target bindings.
     // An unresolved, parameterized or nominal target cannot prove Unit.
-    match aliases::AliasCatalog::new(resolved).expand_closed_owner(resolved, owner) {
+    let reported = crate::diagnostics::TypeArityMismatches::default();
+    match aliases::AliasCatalog::new(resolved, &reported).expand_closed_owner(resolved, owner) {
         Some(TypedType::Named { name, arguments }) => name == "Unit" && arguments.is_empty(),
         Some(TypedType::ExternalNamed {
             canonical,
@@ -1396,7 +1397,7 @@ impl SemanticTypeCatalog {
             .collect::<BTreeSet<_>>();
 
         let mut catalog = Self {
-            aliases: aliases::AliasCatalog::new(resolved),
+            aliases: aliases::AliasCatalog::new(resolved, &arity_mismatches),
             arity_mismatches: std::sync::Arc::new(arity_mismatches),
             primitive_named_parameters: primitive_named_parameters(resolved),
             ..Self::default()
@@ -1543,13 +1544,24 @@ impl SemanticTypeCatalog {
         resolved: &ResolvedModule,
         type_ref: &TypeRef,
     ) -> SemanticTypeKey {
-        self.key_from_type_ref_as_written(resolved, &self.arity_mismatches.holed(type_ref))
+        self.key_from_read_type_ref(resolved, &self.arity_mismatches.holed(type_ref))
     }
 
     /// The key of `type_ref` as written, without turning a type with a wrong
     /// number of type arguments into a hole. An inherent impl target names
     /// its owner this way even when it leaves its type arguments out.
     pub(crate) fn key_from_type_ref_as_written(
+        &self,
+        resolved: &ResolvedModule,
+        type_ref: &TypeRef,
+    ) -> SemanticTypeKey {
+        self.key_from_read_type_ref(
+            resolved,
+            &self.arity_mismatches.without_reported().holed(type_ref),
+        )
+    }
+
+    fn key_from_read_type_ref(
         &self,
         resolved: &ResolvedModule,
         type_ref: &TypeRef,

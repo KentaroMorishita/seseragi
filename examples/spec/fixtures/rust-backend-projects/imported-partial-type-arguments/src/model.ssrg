@@ -1,0 +1,16 @@
+pub newtype Lift<F<_>, A> = F<A>
+
+pub struct Both<F<_>, A> { wrapped: F<A>, plain: A, }
+
+pub alias Lifted = Lift<Either<String, _>, Int>
+
+pub fn start n: Int -> Lift<Either<String, _>, Int> = Lift (Right n)
+
+pub fn read value: Lift<Either<String, _>, Int> -> Int = match value {
+  Lift inner -> match inner {
+    Right n -> n
+    Left _ -> 0
+  }
+}
+
+pub fn both n: Int -> Both<Either<String, _>, Int> = Both { wrapped: Right n, plain: n }

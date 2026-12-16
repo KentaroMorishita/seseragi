@@ -1,0 +1,58 @@
+// `Either<String, _>` and `Either<String>` name the same type constructor.
+
+newtype Lift<F<_>, A> = F<A>
+
+struct Both<F<_>, A> { wrapped: F<A>, plain: A, }
+
+type Outcome<E, A> =
+  | Failed E
+  | Done A
+
+alias Text<A> = Either<String, A>
+alias Lifted = Lift<Either<String, _>, Int>
+
+trait Run<F<_>> {
+  fn run<A> value: F<A> -> fallback: A -> A
+}
+
+instance<E> Run<Outcome<E, _>> {
+  fn run<A> value: Outcome<E, A> -> fallback: A -> A = match value {
+    Done item -> item
+    Failed _ -> fallback
+  }
+}
+
+instance<F<_>> Run<Lift<F, _>> where Run<F> {
+  fn run<A> value: Lift<F, A> -> fallback: A -> A = match value {
+    Lift inner -> run inner fallback
+  }
+}
+
+fn written value: Lift<Either<String, _>, Int> -> Int = match value {
+  Lift inner -> match inner {
+    Right n -> n
+    Left _ -> 0
+  }
+}
+
+fn omitted value: Lift<Either<String>, Int> -> Int = written value
+
+fn same<A> value: A -> A = value
+
+fn done n: Int -> Lift<Outcome<String, _>, Int> = Lift (Done n)
+
+pub effect fn main = do {
+  let value: Lift<Either<String, _>, Int> = Lift (Right 4)
+  let lifted: Lifted = value
+  let text: Lift<Text<_>, Int> = value
+  let both: Both<Either<String, _>, Int> = Both { wrapped: Right 5, plain: 6 }
+  println (show (map written [value, lifted, text, Lift (Left "none")]))
+  println (show (map written (Just value)))
+  println (show (written (Lift (Right 7))))
+  println (show (written (same (Lift (Right 8)))))
+  println (show (omitted value))
+  println (show (map (\item -> item.plain) [both, both]))
+  println (show (run (done 9) 0))
+  let failed: Lift<Outcome<String, _>, Int> = Lift (Failed "none")
+  println (show (run failed 10))
+}
