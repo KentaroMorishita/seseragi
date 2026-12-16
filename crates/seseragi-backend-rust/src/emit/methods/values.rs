@@ -173,6 +173,7 @@ impl Backend<'_> {
                             .collect::<Result<Vec<_>>>()?,
                         constraints,
                     }),
+                    checked_parameters: Vec::new(),
                 }),
                 type_ref,
                 origin: method.origin.clone(),

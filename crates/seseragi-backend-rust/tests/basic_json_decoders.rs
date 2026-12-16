@@ -95,6 +95,7 @@ fn decoder_operations_reject_unproved_source_stages_and_types_at_original_span()
                         trait_identity: "std/prelude::Show".into(),
                         method: "show".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 8 => {

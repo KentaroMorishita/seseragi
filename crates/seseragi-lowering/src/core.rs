@@ -239,6 +239,11 @@ pub struct CoreTraitDispatch {
     pub method: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method_contract: Option<CoreTraitMethodContract>,
+    /// The method's source parameters with the instantiation the checker
+    /// proved, when the method has type parameters of its own. Empty when it
+    /// has none, or when the instantiation is incomplete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checked_parameters: Vec<CoreType>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

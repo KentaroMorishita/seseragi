@@ -239,6 +239,7 @@ fn unicode_rejects_unproven_argument_result_evidence_and_source_stages() {
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 _ => {

@@ -91,6 +91,7 @@ fn basic_big_int_rejects_forged_owner_kind_evidence_and_stages_at_the_original_b
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 _ => {

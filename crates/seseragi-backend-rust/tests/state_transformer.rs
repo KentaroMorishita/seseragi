@@ -100,6 +100,7 @@ fn state_transformer_rejects_forged_call_types_dictionaries_and_stages_at_origin
                         trait_identity: "std/prelude::Monad".into(),
                         method: "flatMap".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     });
                 }
                 10 => {

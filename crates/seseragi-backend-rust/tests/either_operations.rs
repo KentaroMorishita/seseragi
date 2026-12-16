@@ -160,6 +160,7 @@ fn either_operations_refuse_forged_owners_kinds_payloads_dictionaries_and_source
                         trait_identity: "std/prelude::Traversable".into(),
                         method: "traverse".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 n if n < 10 + count => {
