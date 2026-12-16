@@ -322,6 +322,16 @@ fn struct_fields_with_type_parameters_type_open_values_in_strict_ts_and_native()
 }
 
 #[test]
+fn struct_type_arguments_from_open_values_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/struct-open-field-arguments.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/struct-open-field-arguments.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn struct_fields_without_type_parameters_type_open_values_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/struct-closed-field-types.ssrg"),

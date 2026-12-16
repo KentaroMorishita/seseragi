@@ -1,0 +1,32 @@
+// A field value whose own type is still open, such as `Left 1` or `Nothing`,
+// decides what it can of the type arguments, and the other fields decide the
+// rest. The result does not depend on the order of the fields or on the names
+// of the type parameters in scope.
+struct Half<A, B> { x: Either<A, B>, y: B }
+struct Call<A, B> { f: A -> Maybe<B>, b: B }
+struct Two<A, B> { x: Either<A, B>, y: B, z: A }
+struct Both<A> { a: A, b: Maybe<A> }
+
+fn same<A, B> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }
+
+fn swapped<B, A> x: A -> y: B -> Two<A, B> = Two { x: Left x, y, z: x }
+
+fn label<A> value: Maybe<A> -> String = match value {
+  Nothing -> "nothing"
+  Just inner -> "just"
+}
+
+pub effect fn main = do {
+  let half = Half { x: Left 1, y: True }
+  let later = Half { x: Left 2, y: Nothing }
+  let first = Half { y: Nothing, x: Left 3 }
+  let call = Call { f: \n: Int -> Nothing, b: "q" }
+  let right = Both { a: Right 2, b: Nothing }
+  let deep = Both { a: Just Nothing, b: Nothing }
+  let empty = Both { a: Nothing, b: Nothing }
+  println (show (half.x, half.y, label later.y, label first.y))
+  println (show (call.f 4, call.b))
+  println (show ((same 5 "s").y, (swapped 6 False).z))
+  println (show (label right.b, label deep.a, label deep.b))
+  println (show (label empty.a, label empty.b))
+}
