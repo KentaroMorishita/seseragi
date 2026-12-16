@@ -1,0 +1,18 @@
+import { Describe, Label, describeTwice } from "./shapes"
+
+type Tag = | Tag
+
+// `Shown` is not imported here, so the instance writes the type it stands for.
+instance Describe<Tag> {
+  fn describe<A> tag: Tag -> value: Maybe<A> -> String where Show<Maybe<A>> = show value
+
+  fn compare<A> tag: Tag -> left: A -> right: A -> String where Label<Maybe<A>>, Eq<A> =
+    if left == right then Label.label (Just left) else "different"
+}
+
+pub effect fn main = do {
+  println $ describeTwice Tag
+  println $ Describe.describe Tag (Just 2)
+  println $ Describe.compare Tag 3 3
+  println $ Describe.compare Tag 3 4
+}
