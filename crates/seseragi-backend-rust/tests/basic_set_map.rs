@@ -101,6 +101,7 @@ fn set_mapping_rejects_forged_input_output_callback_dictionaries_and_source_stag
                     trait_identity: "std/prelude::Eq".into(),
                     method: "eq".into(),
                     method_contract: None,
+                    checked_parameters: Vec::new(),
                 })
             }
             15 => deferred_evidence_parameters.push(CoreType::Hole),

@@ -102,6 +102,44 @@ pub effect fn main = do {
 }
 
 #[test]
+fn trait_method_calls_erase_an_unfixed_failure_name() {
+    let source = r#"fn inGeneric<T> label: T -> Int = match map (\n -> n + 1) (Right 1) {
+  Right n -> n
+  Left _ -> 0
+}
+
+fn keep<E> value: Either<E, Int> -> Either<E, Int> = map (\n -> n + 1) value
+
+pub effect fn main = do {
+  println $ show (inGeneric "a")
+  println $ match Right 1 >>= (\n -> Right (n + 1)) { Right n -> show n; Left _ -> "left" }
+  println $ match keep (Right 1) { Right n -> show n; Left _ -> "left" }
+}
+"#;
+    let typed = type_module("artifact/unfixed-failure/main.ssrg", source);
+    let core = lower_typed_module(typed).expect("valid test lowering input");
+    let typescript = lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+    let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+
+    // Only `keep` declares an `E`.
+    for line in bundle
+        .typescript
+        .lines()
+        .filter(|line| line.contains("value: E }"))
+    {
+        assert!(line.contains("const keep"), "unbound `E` in:\n{line}");
+    }
+    assert!(
+        bundle
+            .typescript
+            .lines()
+            .any(|line| line.contains("const keep") && line.contains("value: E }")),
+        "expected `keep` to keep its declared `E`:\n{}",
+        bundle.typescript
+    );
+}
+
+#[test]
 fn struct_literal_erases_unbound_type_params_but_keeps_declared_function_params() {
     let source = r#"struct Cell<A> { v: Maybe<A>, n: Int }
 

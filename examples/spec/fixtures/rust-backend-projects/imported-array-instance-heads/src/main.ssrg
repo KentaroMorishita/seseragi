@@ -1,0 +1,16 @@
+import { describe, measure } from "./model"
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  let numbers: List<Int> = 1: 2: `[]
+  let maybe: Maybe<Array<Int>> = Just [1]
+  let either: Either<String, Int> = Right 3
+  println $ describe [1, 2]
+  println $ describe ["a"]
+  println $ describe numbers
+  println $ describe maybe
+  println $ describe [[1]]
+  println $ describe 4
+  println $ describe (Just 5)
+  println $ describe either
+  println (show (measure ["b"]))
+}

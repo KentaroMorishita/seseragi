@@ -63,6 +63,49 @@ fn widened_method_signature(
         })
 }
 
+/// The declared parameters of a user trait method with type parameters of its
+/// own, as this application instantiates them. The TypeScript backend reads the
+/// method with these types, because host inference would fix a method type
+/// parameter at the first argument that mentions it: `Nothing` would then
+/// reject a later `Just 3`. Methods over type constructors keep their erased
+/// path, and an incomplete instantiation records nothing.
+fn checked_method_parameters(
+    signature: &TopLevelPureFunction,
+    application: &InstantiatedApplication,
+    declared_arity: usize,
+    context: &PureExpressionContext<'_>,
+) -> Vec<TypedType> {
+    let trait_parameters = signature
+        .constraints
+        .first()
+        .map_or(0, |constraint| constraint.arguments.len());
+    let own_parameters = signature.type_parameters.len() > trait_parameters;
+    let user_trait = signature
+        .trait_identity
+        .as_deref()
+        .is_some_and(|identity| !identity.starts_with("std/"));
+    if !own_parameters
+        || !user_trait
+        || signature
+            .type_parameters
+            .iter()
+            .any(|parameter| parameter.is_constructor())
+    {
+        return Vec::new();
+    }
+    application
+        .parameters
+        .get(..declared_arity)
+        .map(|parameters| {
+            parameters
+                .iter()
+                .map(|parameter| context.evidence_type(parameter))
+                .collect::<Vec<_>>()
+        })
+        .filter(|parameters| !parameters.iter().any(typed_type_contains_hole))
+        .unwrap_or_default()
+}
+
 // First-class references keep the existing HKT-only projection. Ordinary
 // monomorphic value uses already carry their checked callable type; the new
 // instantiation descriptor belongs to applying a named generic call.
@@ -1965,6 +2008,12 @@ pub(crate) fn type_known_application_with_explicit(
                             constraint_identities: application.constraint_identities.clone(),
                         }
                     }),
+                    checked_parameters: checked_method_parameters(
+                        &signature,
+                        &application,
+                        declared_arity,
+                        context,
+                    ),
                 }),
             type_ref,
             origin: expression_span,

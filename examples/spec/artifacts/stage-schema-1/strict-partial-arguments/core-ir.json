@@ -2317,7 +2317,30 @@
                       ]
                     }
                   ]
-                }
+                },
+                "checkedParameters": [
+                  {
+                    "kind": "named",
+                    "name": "Token",
+                    "arguments": []
+                  },
+                  {
+                    "kind": "named",
+                    "name": "Array",
+                    "arguments": [
+                      {
+                        "kind": "named",
+                        "name": "Bool",
+                        "arguments": []
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "named",
+                    "name": "String",
+                    "arguments": []
+                  }
+                ]
               },
               "type": {
                 "kind": "function",
@@ -2567,7 +2590,25 @@
                       ]
                     }
                   ]
-                }
+                },
+                "checkedParameters": [
+                  {
+                    "kind": "named",
+                    "name": "Token",
+                    "arguments": []
+                  },
+                  {
+                    "kind": "named",
+                    "name": "Box",
+                    "arguments": [
+                      {
+                        "kind": "named",
+                        "name": "Int",
+                        "arguments": []
+                      }
+                    ]
+                  }
+                ]
               },
               "type": {
                 "kind": "function",

@@ -127,6 +127,7 @@ fn codec_calls_reject_forged_owner_kind_dispatch_evidence_and_source_stages_at_o
                         trait_identity: "std/prelude::Show".into(),
                         method: "show".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
             }
@@ -331,6 +332,7 @@ fn public_decode_and_read_error_constructors_check_owner_type_and_source_stages(
                         trait_identity: "std/prelude::Show".into(),
                         method: "show".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
             }

@@ -504,6 +504,10 @@ fn should_join(
                 && delimiters.match_body_open(*open);
     }
 
+    if continuations.starts_item(following) {
+        return false;
+    }
+
     // Inside a group `|` starts the generators of a comprehension, which
     // continue the element. Elsewhere it starts a variant of a type.
     if following_token.raw == "|" {
@@ -576,30 +580,31 @@ fn should_join(
     false
 }
 
+/// Whether the line `indices` starts a member of a body. The words that tell
+/// may be on later lines, as in `namespace // counters` before its name.
 fn starts_bodyless_member(
     indices: &[usize],
     tokens: &[Token],
     member_body: Option<MemberBody>,
 ) -> bool {
-    let raw = |position: usize| {
-        indices
-            .get(position)
-            .and_then(|index| tokens.get(*index))
-            .map(|token| token.raw.as_str())
+    let Some(first) = indices.first().filter(|first| is_code(&tokens[**first])) else {
+        return false;
     };
+    let code: Vec<_> = tokens[*first..]
+        .iter()
+        .filter(|token| is_code(token))
+        .take(3)
+        .collect();
+    let raw = |position: usize| code.get(position).map(|token| token.raw.as_str());
+    let kind = |position: usize| code.get(position).map(|token| token.kind);
 
-    let deprecated_clause = raw(0) == Some("deprecated")
-        && indices
-            .get(1)
-            .is_some_and(|index| tokens[*index].kind == TokenKind::LiteralString);
+    let deprecated_clause =
+        raw(0) == Some("deprecated") && kind(1) == Some(TokenKind::LiteralString);
     match member_body {
         Some(MemberBody::Trait) => raw(0) == Some("fn") || deprecated_clause,
         Some(MemberBody::Foreign) => {
             if deprecated_clause
-                || raw(0) == Some("namespace")
-                    && indices
-                        .get(1)
-                        .is_some_and(|index| tokens[*index].kind == TokenKind::IdentifierLower)
+                || raw(0) == Some("namespace") && kind(1) == Some(TokenKind::IdentifierLower)
                 || raw(0) == Some("opaque") && raw(1) == Some("type")
             {
                 return true;
@@ -614,10 +619,32 @@ fn starts_bodyless_member(
             }
         }
         Some(MemberBody::Implementation) => {
-            matches!(raw(0), Some("fn" | "effect" | "operator" | "pub"))
+            (deprecated_clause || matches!(raw(0), Some("fn" | "effect" | "operator" | "pub")))
+                && !continues_member_head(*first, tokens)
         }
         None => false,
     }
+}
+
+/// Whether the words before `first` already started its member: `pub`, or a
+/// deprecation clause, which has a line of its own.
+fn continues_member_head(first: usize, tokens: &[Token]) -> bool {
+    let before: Vec<_> = tokens[..first]
+        .iter()
+        .rev()
+        .filter(|token| is_code(token))
+        .take(4)
+        .collect();
+    let raw = |position: usize| before.get(position).map(|token| token.raw.as_str());
+    let clause = |position: usize, word: &str| {
+        before
+            .get(position)
+            .is_some_and(|token| token.kind == TokenKind::LiteralString)
+            && raw(position + 1) == Some(word)
+    };
+    raw(0) == Some("pub")
+        || clause(0, "deprecated")
+        || clause(0, "since") && clause(2, "deprecated")
 }
 
 /// The first token of each member of a foreign body, with the body's closing
@@ -1955,7 +1982,10 @@ fn top_level_equals(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>
 }
 
 fn angle_tokens(tokens: &[Token]) -> HashSet<usize> {
-    let significant = significant_indices(tokens, 0, tokens.len());
+    // A comment may follow the `<`, so the tokens around it are code.
+    let significant: Vec<_> = (0..tokens.len())
+        .filter(|index| is_code(&tokens[*index]))
+        .collect();
     let mut stack = Vec::new();
     let mut angles = HashSet::new();
     for (position, index) in significant.iter().copied().enumerate() {

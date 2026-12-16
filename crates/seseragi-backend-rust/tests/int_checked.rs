@@ -112,6 +112,7 @@ fn int_checked_rejects_unproven_owners_kinds_arguments_evidence_and_stages() {
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 10 => {

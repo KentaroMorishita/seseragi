@@ -137,6 +137,7 @@ fn non_empty_list_refuses_forged_owners_kinds_payloads_dictionaries_and_call_sta
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 10 => {

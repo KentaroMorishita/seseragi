@@ -138,6 +138,7 @@ fn either_transformer_apis_refuse_forged_types_dictionaries_and_stages_at_origin
                         trait_identity: "std/prelude::Monad".into(),
                         method: "pure".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 10 => evidence[0].constraint.name = "Functor".into(),

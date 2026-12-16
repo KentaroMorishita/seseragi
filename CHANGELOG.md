@@ -18,6 +18,36 @@
 - The TypeScript generated for a monad `do` block that ends in a value such as `Nothing`, as in `do { x <- Just 1; Nothing }`, now passes a strict type check.
 - The editor no longer shows internal names such as `Let35T0` for the type of a `let` value.
 
+## [0.62.263] - 2026-12-16
+
+### Fixed
+
+- `seseragi format` no longer joins a line that starts a statement, a match arm, a declaration, or a member to the line before it (#1844, #1848). This also applies to formatting in the editor and the Playground. These used to be joined, which could leave a source that does not compile:
+  - A statement written deeper than the `}` line before it.
+  - A member of a `foreign` body with a `//` comment inside its head, such as `namespace // counters` before the name.
+  - A `deprecated "..."` line in a `trait`, or a `namespace` line in a `foreign` body, written deeper than the member before it.
+- `seseragi format` no longer puts an empty line between `deprecated "..."` and its member in an `impl` or an `instance` (#1843).
+- `seseragi format` keeps `<` and `>` as type arguments when a `//` comment follows the `<`.
+
+## [0.62.262] - 2026-12-16
+
+### Fixed
+
+- A call of a trait method with type parameters of its own now passes the strict TypeScript check when the method's first argument does not decide them (#1845). For example, `same 0 3 3` for `fn same<A> tag: T -> left: A -> right: A -> String where Eq<A>` used to fail with `TS2345`, because TypeScript fixed `A` to `unknown` at the first argument and then rejected the `Eq` dictionary. The generated call now uses the instantiation the checker proved, so `two 0 Nothing (Just 3)` also keeps `A` as `Maybe<Int>` instead of narrowing it to `Nothing`. Native results were already correct.
+
+## [0.62.261] - 2026-12-16
+
+### Fixed
+
+- On the native target, `map`, `<$>`, `<*>`, `>>=`, `traverse` and `do` now work on an `Either` whose failure type nothing decides, such as `map (\n -> n + 1) (Right 1)` (#1841). They used to stop the build with `SES-RUST-0001`. `Valid 1`, whose error type nothing decides, builds there too.
+- The TypeScript generated from the same expressions now passes the strict check. It used to name a type that nothing declares (`Cannot find name 'E'`). The program already ran correctly.
+
+## [0.62.260] - 2026-12-16
+
+### Fixed
+
+- An instance without type parameters whose head holds an `Array` or a `List`, such as `instance Kind<Array<Int>>` or `instance Kind<Maybe<List<String>>>`, is now found from another module (#1840). It used to be `SES-T0201` (`no Kind instance matches the inferred call arguments`) on both targets, although the same instance worked in the module that defines it. An instance for another element type, such as `Array<String>` for `Kind<Array<Int>>`, still does not match.
+
 ## [0.62.259] - 2026-12-16
 
 ### Fixed

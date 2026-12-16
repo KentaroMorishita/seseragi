@@ -102,6 +102,7 @@ fn big_arithmetic_api_rejects_unproven_owners_kinds_arguments_evidence_and_stage
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 10 => {
