@@ -68,6 +68,9 @@ CLI、エディター（LSP）、WASM、Playground のどこから呼んでも�
 - 行末のコメントは幅に数えない。コードは、コメントがないときと同じ形に整形する。
 - コメントのある行の後ろには、次の行をつながない。コメントを別の行へ動かすこともしない。
 - 括弧の中にコメントがあるときは、開き括弧とカンマの後の改行を、書かれたとおりに残す。コメントがどの要素の説明かを変えないためである。
+- 式やシグネチャの途中にコメントがあるとき、コメントの後の行は、始まりの行より1段深くする。始まりの行は、宣言、メンバー、ブロックの文、match の分岐、フィールド、並びの要素が始まる行である。コメントだけの行も、その次のコードと同じ深さに置く。
+- `then` と `else` の間にコメントがあるときは、`else` を行頭に置く。`if` か `then` が行頭にあれば、`else` をその行にそろえる。枝の中身は `else` より1段深くする。
+- `with`、`fails`、`where` で始まる行と、`deprecated "..."` の次の行は、コメントの後でも宣言の行にそろえる。
 
 **変えないもの**
 
@@ -97,6 +100,9 @@ CLI、エディター（LSP）、WASM、Playground のどこから呼んでも�
 [`brace_breaks.rs`](../crates/seseragi-formatter/tests/brace_breaks.rs) は、`examples/`、`apps/`、`tests/fixtures/` のソースを幅88と48で2回整形します。
 構文木が変わらないことと、2回目で結果が変わらないことを確かめます。
 Playground の Format ボタンは画面の幅に合わせて幅を狭めるので、48 でも崩れないことが要ります。
+
+[`comment_continuations.rs`](../crates/seseragi-formatter/tests/comment_continuations.rs) は、コメントの後に続く行の字下げを確かめます。
+期待する出力は [`comment-continuations.expected.ssrg`](../crates/seseragi-formatter/tests/fixtures/comment-continuations.expected.ssrg) です。
 
 `tests/fixtures/` には、ほかにも宣言の区切りや入れ子の do など、過去に崩れた書き方を確かめる組があります。
 

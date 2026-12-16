@@ -13,11 +13,11 @@ fn prefix -> Either<bytes.BytesSliceError, bytes.Bytes> = bytes.slice 0 6 encode
 fn output -> String = match prefix () {
   Left error -> `slice error: ${error}`
   Right value ->
-  // decodeUtf8 は、正しくないバイト列を隠さず、Either でその位置を返します。
-  match text.decodeUtf8 value {
-    Left error -> `UTF-8 error: ${error}`
-    Right decoded -> `${decoded} (${bytes.length value} bytes)`
-  }
+    // decodeUtf8 は、正しくないバイト列を隠さず、Either でその位置を返します。
+    match text.decodeUtf8 value {
+      Left error -> `UTF-8 error: ${error}`
+      Right decoded -> `${decoded} (${bytes.length value} bytes)`
+    }
 }
 
 pub effect fn main -> Unit with Console fails ConsoleError = println (output ())

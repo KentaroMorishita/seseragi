@@ -1,0 +1,108 @@
+fn add a: Int -> // first
+  b: Int -> Int = a + b
+
+fn addBefore a: Int // first
+  -> b: Int -> Int = a // left
+  + b
+
+fn same<A> a: A -> b: A -> Bool // constraint
+where Eq<A> = a == b
+
+effect fn say text: String -> Unit // environment
+with Console // failure
+fails ConsoleError = println text
+
+pub deprecated "Use add" // reason
+fn plus a: Int -> Int = add a // base
+  1
+
+struct Sizes {
+  width: // pixels
+    Int,
+  height: Int
+}
+
+trait Join<A> {
+  fn join left: A -> // right
+    right: A -> A
+}
+
+instance Show<Sizes> {
+  fn show value: Sizes -> String = show value.width // width
+    + show value.height
+}
+
+foreign "./host.js" {
+  pure fn size name: String // file
+    -> Int
+  // Another member.
+  task fn load name: String -> // content
+    String fails String
+}
+
+fn area width: Int -> extra: Int -> Int = {
+  let result = width // in pixels
+    + extra
+  let doubled = // twice
+    result * 2
+  doubled // rounded
+    |> half // once
+
+    // and again
+    |> half
+}
+
+fn describe value: Int -> String = match value {
+  0 -> // empty
+    "zero"
+  1 -> "one" // suffix
+    + "!"
+  _ ->
+    // Everything else.
+    if value > 100 // large
+      && value < 1000 then // still short
+      "hundreds"
+    else if value > 10 then // medium
+      show value // digits
+        + "!"
+    else // small
+      "few"
+}
+
+let settings = {
+  margin: 1 // base
+    + 2,
+  sizes: [
+    1 // small
+      + 1,
+    2
+  ],
+  total: sum (1 // left
+    + 2)
+}
+
+let choice = if ready // now
+  then 1 // yes
+  else 2
+
+let nested = if ready then if early then // both
+      1
+    else // late
+      2
+  else // not ready
+    3
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println // label
+    $ show (add 1 2)
+  let sum = 1 // one
+    + 2
+  for item <- [1, 2] {
+    item // each
+      |> show |> println
+  }
+  if sum > 2 then // enough
+    println "many"
+  else // not enough
+    println "few"
+}
