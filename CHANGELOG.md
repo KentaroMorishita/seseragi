@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.65.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a value of the wrong type is now `SES-T0101` where it used to be accepted because its type has the same name as the expected one (#1863). For `pub struct Basket { top: Item }` in `shop`, where `Item` is a `type` of `shop`, a module with its own `struct Item` could write `Basket { top: Item { count: 1 } }`. The program compiled, and `show` printed `undefined` for that field. The same was true of a constructor such as `Wrap`.
+  - To update a program, pass a value of the type that the field or the constructor declares.
+
+### Fixed
+
+- A type that a module imports or declares is no longer mixed up with a type of the same name from another module that only appears in the type of an imported function (#1863).
+  - With `import { Item } from "./shop"` and `import { herd } from "./farm"`, where `herd` returns the `Item` of `farm`, `show` and `==` on a value annotated as `Item` failed with `SES-T0201`.
+  - A local `struct Item` beside an imported function that returns a `type Item` failed with `SES-T0101` on `show` and on field access.
+
 ## [0.63.2] - 2026-12-17
 
 ### Fixed
