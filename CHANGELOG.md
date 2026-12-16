@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- The TypeScript generated for a module that declares a `struct` or a `pub alias` now passes a strict type check when an imported function uses another type of the same name, such as `import { pick } from "./shop"` with `pick: Item` beside a local `struct Item` (#1862). The import used to conflict with the local type. Running the program was not affected.
+- The TypeScript generated for a module that declares a `struct`, a `pub alias`, or an `opaque type` in a `foreign` block now passes a strict type check when an imported function uses another type of the same name, such as `import { pick } from "./shop"` with `pick: Item` beside a local `struct Item` (#1862). The import used to conflict with the local type. Running the program was not affected.
 
 ## [0.63.3] - 2026-12-17
 

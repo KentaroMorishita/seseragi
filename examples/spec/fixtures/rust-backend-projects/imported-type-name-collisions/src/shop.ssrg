@@ -16,3 +16,11 @@ pub fn sizeName value: Size -> String = match value {
 pub struct Tags { first: String, }
 
 pub fn tags -> Tags = Tags { first: "fresh" }
+
+pub struct Link { target: String, }
+
+pub struct Nested { depth: Int, }
+
+pub fn link -> Link = Link { target: "home" }
+
+pub fn nested -> Nested = Nested { depth: 4 }

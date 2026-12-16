@@ -1,10 +1,20 @@
-import { label, pick, size, sizeName, tags } from "./shop"
+import { label, link, nested, pick, size, sizeName, tags } from "./shop"
 
 struct Item { count: Int, }
 
 struct Size { width: Int, }
 
 pub alias Tags = Array<String>
+
+foreign "typescript" from "node:url" {
+  opaque type Link
+
+  pure fn fileLink path: String -> Link = "pathToFileURL"
+
+  namespace inner {
+    opaque type Nested
+  }
+}
 
 pub fn own -> Tags = ["own"]
 
@@ -18,4 +28,8 @@ pub effect fn main = do {
   println (show (Size { width: 3 }).width)
   println (tags ()).first
   println (show (own ()))
+  let home = link ()
+  println home.target
+  let inside = nested ()
+  println (show inside.depth)
 }

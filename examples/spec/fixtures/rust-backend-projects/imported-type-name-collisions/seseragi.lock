@@ -11,6 +11,14 @@ name = "fixture/imported-type-name-collisions"
 version = "0.0.0"
 source_kind = "workspace"
 source = "."
-manifest_digest = "sha256:5f385ad801279680f5d70df4ea7ce1c24f631c508ba1d60f4e7028fdd60b64b3"
-content_digest = "sha256:90e780bb067503a96bfbdd74e459fa3c61a588ad03ffb69565c8b54e4f7dbbc0"
+manifest_digest = "sha256:aeab46323c4606df1f7dad204c80f1f37d43262dc07e45a4fed6c26e6874bf1c"
+content_digest = "sha256:28b80b26c42634f537944deea82b6ac88e81b1b2eab3a8952acdcd30337a9572"
 dependencies = []
+
+[[foreign_modules]]
+package = "fixture/imported-type-name-collisions@0.0.0#workspace:."
+declaration = "src/main.ssrg#164-330"
+specifier = "node:url"
+exact_identity = "node:url"
+declaration_digest = "sha256:d25a5fc9f183609ba8dd8c926a8511e99474eaaea81329a8b96a4e1802f3a3e8"
+content_digest = "sha256:builtin"
