@@ -68,27 +68,75 @@ pub(crate) fn type_pattern_binding(
     annotation: Option<&TypeRef>,
     value: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
-    analyze: impl FnOnce(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
+    reader: super::Reader,
+    mut analyze: impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
 ) -> PatternBindingAnalysis {
     let expected = annotation.map(|type_ref| context.semantic_value_from_type_ref(type_ref));
-    let inferred = annotation
-        .is_none()
-        .then(|| context.infer_let(value))
-        .flatten();
-    let expression_context = context
-        .with_expected(expected.clone())
-        .with_let_expectation(value);
     let mut ungrouped = value;
     while let SurfaceExpr::Grouped { value, .. } = ungrouped {
         ungrouped = value;
     }
-    let expression = if matches!(
-        ungrouped,
-        SurfaceExpr::Name { .. } | SurfaceExpr::Member { .. }
-    ) {
-        super::analyze_resolved_expression(value, &expression_context)
+    // Most blocks, matches and literals fix their type on their own. Typing
+    // them once here keeps nested ones from doubling the work at each level.
+    // One with an open part is typed again with its scheme, so the open values
+    // inside it are kept.
+    let may_be_open = annotation.is_none() && super::let_inference::may_give_open_value(ungrouped);
+    let shared = may_be_open.then(|| context.with_expected(None).with_shared_analyses());
+    let context = shared.as_ref().unwrap_or(context);
+    let mut type_value = |value_context: &PureExpressionContext<'_>| {
+        let known = value_context.retyped.as_ref().filter(|_| may_be_open);
+        if let Some(known) = known.filter(|known| known.holds(reader, value.span(), value_context))
+        {
+            return known.analysis(reader, value.span(), value_context);
+        }
+        if matches!(
+            ungrouped,
+            SurfaceExpr::Name { .. } | SurfaceExpr::Member { .. }
+        ) {
+            super::analyze_resolved_expression(value, value_context)
+        } else {
+            analyze(value, value_context)
+        }
+    };
+    let record = |value_context: &PureExpressionContext<'_>,
+                  analysis: &SurfaceExpressionAnalysis| {
+        if let Some(known) = &value_context.retyped {
+            if !known.holds(reader, value.span(), value_context) {
+                known.record(reader, value.span(), value_context, analysis);
+            }
+        }
+    };
+    let first = may_be_open.then(|| type_value(context));
+    // A value with a problem keeps its first result, so each problem is
+    // reported once.
+    let is_closed = first.as_ref().is_some_and(|first| {
+        first.has_issues()
+            || super::open_branch::open_names(&super::open_branch::checked_value(first), context)
+                .is_empty()
+    });
+    let mut inferred = (annotation.is_none() && !is_closed)
+        .then(|| context.infer_let(value))
+        .flatten();
+    let mut expression_context = if expected.is_some() {
+        context.with_expected(expected.clone())
     } else {
-        analyze(value, &expression_context)
+        context.with_inferred_let(value, inferred.clone())
+    };
+    let expression = match first {
+        Some(first) if inferred.is_none() => first,
+        Some(first) => {
+            record(context, &first);
+            let expression = type_value(&expression_context);
+            if expression.has_issues() || expression.semantic_type == SemanticTypeKey::Invalid {
+                inferred = None;
+                expression_context = context.with_expected(None);
+                first
+            } else {
+                record(&expression_context, &expression);
+                expression
+            }
+        }
+        None => type_value(&expression_context),
     };
     let actual = SemanticValueType {
         type_ref: application_argument_type_from_expr(&expression.value),

@@ -1,6 +1,7 @@
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
+use super::super::open_branch::fixed_by;
 use super::super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use super::call_issue;
 use crate::typed::functions::{instantiated_application, TopLevelPureFunction};
@@ -45,6 +46,7 @@ pub(super) fn select_trait_method_candidate(
                 &semantic_arguments,
                 &|value| context.evidence_type(value),
                 &context.prelude_never(),
+                &|value, other| fixed_by(value, other, context),
             );
             for parameter in &mut application.parameters {
                 *parameter = context.hydrate_semantic_value(parameter.clone());

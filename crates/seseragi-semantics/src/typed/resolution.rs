@@ -1065,17 +1065,22 @@ fn collect_callables(
             .map(|import| (import.symbol, import.export.scheme.type_parameters.clone())),
     );
     for (constructor, signature) in semantic_types.constructor_signatures() {
-        let type_parameters = semantic_types
+        let declared = semantic_types
             .constructor(constructor)
-            .and_then(|(owner, _)| constructor_parameters.get(&owner))
-            .cloned()
-            .unwrap_or_else(|| {
-                signature
-                    .type_parameters
-                    .into_iter()
-                    .map(seseragi_syntax::TypeParameter::value)
-                    .collect()
-            });
+            .and_then(|(owner, _)| constructor_parameters.get(&owner));
+        // The signature can name a parameter apart from its declaration, which
+        // still has the parameter's kind.
+        let type_parameters = signature
+            .type_parameters
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| seseragi_syntax::TypeParameter {
+                name,
+                arity: declared
+                    .and_then(|declared| declared.get(index))
+                    .map_or(0, |parameter| parameter.arity),
+            })
+            .collect();
         callables.insert(
             constructor,
             TopLevelPureFunction {

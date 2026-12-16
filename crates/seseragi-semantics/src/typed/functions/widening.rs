@@ -484,7 +484,7 @@ fn constructor_of(value: &SemanticValueType) -> SemanticValueType {
     constructor
 }
 
-fn tuple_elements(value: &SemanticValueType) -> Vec<SemanticValueType> {
+pub(super) fn tuple_elements(value: &SemanticValueType) -> Vec<SemanticValueType> {
     let TypedType::Tuple { elements } = &value.type_ref else {
         return Vec::new();
     };

@@ -3,10 +3,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::TypeDocument;
 
 pub(super) fn type_label(type_ref: &crate::TypedType) -> String {
+    readable_document(type_ref).render(crate::TypeRenderOptions::default())
+}
+
+/// The type as a reader sees it, without the names the checker made up.
+pub(crate) fn readable_document(type_ref: &crate::TypedType) -> TypeDocument {
     let mut documents = [TypeDocument::from_typed_type(type_ref)];
     readable_let_parameters(&mut documents);
     let [document] = documents;
-    document.render(crate::TypeRenderOptions::default())
+    document
 }
 
 /// Whether `name` is a parameter the checker made up for a `let` whose type
@@ -25,10 +30,10 @@ fn is_let_parameter(name: &str) -> bool {
         && index.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// Writes each made-up `let` parameter of one message with a letter, as a
-/// declared parameter such as the `A` of `Nothing` reads, so the reader
-/// never sees the checker's internal name. A letter another type in the
-/// message already uses is skipped.
+/// Writes each made-up parameter of one message as a declared one reads, so
+/// the reader never sees the checker's internal name. The open `A` of
+/// `Nothing` keeps its name, and a `let` parameter takes a letter. A name
+/// another type in the message already uses is skipped.
 fn readable_let_parameters(documents: &mut [TypeDocument]) {
     let mut names = BTreeSet::new();
     for document in documents.iter() {
@@ -36,11 +41,21 @@ fn readable_let_parameters(documents: &mut [TypeDocument]) {
     }
     let made_up = names
         .iter()
-        .filter(|name| is_let_parameter(name))
+        .filter(|name| {
+            is_let_parameter(name) || crate::typed::declared_parameter_name(name).is_some()
+        })
         .cloned()
         .collect::<Vec<_>>();
     if made_up.is_empty() {
         return;
+    }
+    let mut renames = BTreeMap::new();
+    for name in &made_up {
+        if let Some(declared) = crate::typed::declared_parameter_name(name) {
+            if names.insert(declared.to_owned()) {
+                renames.insert(name.clone(), declared.to_owned());
+            }
+        }
     }
     let mut letters = (b'A'..=b'Z')
         .map(|letter| char::from(letter).to_string())
@@ -48,10 +63,11 @@ fn readable_let_parameters(documents: &mut [TypeDocument]) {
             (b'A'..=b'Z').map(move |letter| format!("{}{round}", char::from(letter)))
         }))
         .filter(|letter| !names.contains(letter));
-    let renames = made_up
-        .into_iter()
-        .map(|name| (name, letters.next().expect("letters never run out")))
-        .collect::<BTreeMap<_, _>>();
+    for name in made_up {
+        renames
+            .entry(name)
+            .or_insert_with(|| letters.next().expect("letters never run out"));
+    }
     for document in documents.iter_mut() {
         rename(document, &renames);
     }

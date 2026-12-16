@@ -23,7 +23,14 @@ pub(super) fn type_block(
     origin: ByteSpan,
     base_context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    type_block_with(items, result, origin, base_context, type_surface_expression)
+    type_block_with(
+        items,
+        result,
+        origin,
+        base_context,
+        super::Reader::Let,
+        type_surface_expression,
+    )
 }
 
 pub(crate) fn type_block_with(
@@ -31,6 +38,7 @@ pub(crate) fn type_block_with(
     result: &SurfaceExpr,
     origin: ByteSpan,
     base_context: &PureExpressionContext<'_>,
+    reader: super::Reader,
     mut type_body: impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
 ) -> SurfaceExpressionAnalysis {
     let mut locals = BTreeMap::<SymbolId, SemanticValueType>::new();
@@ -159,6 +167,7 @@ pub(crate) fn type_block_with(
                     type_ref.as_ref(),
                     value,
                     &context,
+                    reader,
                     &mut type_body,
                 );
                 merged.pure_call_issue = merged.pure_call_issue.take().or(binding.mismatch);

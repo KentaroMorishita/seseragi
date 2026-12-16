@@ -313,7 +313,9 @@ pub(crate) fn infer(
         }
         // A tuple or record of such values, such as `(Nothing, 1)` or
         // `{ first: Nothing }`, follows the same rule; a destructuring `let`
-        // splits its scheme by name. So does a field read of such a record,
+        // splits its scheme by name. So does any expression that gives such a
+        // value, such as `Cell { v: Nothing }` or `if b then Nothing else x`:
+        // spec 2.5 has no value restriction. So does a field read of a record,
         // `row.first`: where a type is expected, the checker instantiates
         // the receiver's scheme from the field's expected type.
         if !field_read
@@ -323,6 +325,7 @@ pub(crate) fn infer(
                     | SurfaceExpr::Tuple { .. }
                     | SurfaceExpr::Record { .. }
             )
+            && !may_give_open_value(ungrouped)
         {
             return None;
         }
@@ -368,7 +371,19 @@ pub(crate) fn infer(
             let result = inference.standard_binary(operator, left.clone(), right.clone())?;
             function(left, function(right, result))
         }
-        None => inference.expression(expression, &environment)?,
+        None => {
+            let unsolved = application.then(|| inference.clone());
+            match (inference.expression(expression, &environment), unsolved) {
+                (Some(value), _) => value,
+                // The solver does not read every expression, such as a block
+                // with a destructuring `let`.
+                (None, Some(unsolved)) => {
+                    inference = unsolved;
+                    inference.closed_expression(expression, &environment)?
+                }
+                (None, None) => return None,
+            }
+        }
     };
     inference.solve_outputs()?;
     let value = inference.resolve(&value);
@@ -2005,9 +2020,11 @@ impl Inference<'_, '_> {
         }
     }
     /// Reuse established typing for closed expressions. Never hide unresolved
-    /// local inference variables behind a recovery hole.
+    /// local inference variables behind a recovery hole. A part that the
+    /// checker leaves open, such as the `A` of `Cell { v: Nothing }`, becomes a
+    /// variable, as it does in `Nothing`.
     fn closed_expression(
-        &self,
+        &mut self,
         expression: &SurfaceExpr,
         environment: &BTreeMap<SymbolId, Scheme>,
     ) -> Option<TypedType> {
@@ -2021,21 +2038,68 @@ impl Inference<'_, '_> {
                 )
             })
             .collect();
-        let analysis = super::type_surface_expression(
-            expression,
-            &self.context.with_locals(locals).without_expected(),
-        );
+        let context = self.context.with_locals(locals).without_expected();
+        let (reader, span) = (super::Reader::Solver, expression.span());
+        let known = context
+            .retyped
+            .as_ref()
+            .filter(|_| may_give_open_value(expression));
+        let analysis = match known {
+            Some(known) if known.holds(reader, span, &context) => {
+                known.analysis(reader, span, &context)
+            }
+            _ => {
+                let analysis = super::type_surface_expression(expression, &context);
+                if let Some(known) = known {
+                    known.record(reader, span, &context, &analysis);
+                }
+                analysis
+            }
+        };
         let value = application_argument_type_from_expr(&analysis.value);
-        (!typed_type_contains_hole(&value)
-            && analysis.semantic_type != SemanticTypeKey::Invalid
-            && analysis.pure_call_issue.is_none())
-        .then(|| {
-            self.context.evidence_type(&SemanticValueType {
-                type_ref: value,
-                key: analysis.semantic_type,
+        if typed_type_contains_hole(&value)
+            || analysis.semantic_type == SemanticTypeKey::Invalid
+            || analysis.pure_call_issue.is_some()
+        {
+            return None;
+        }
+        let value = SemanticValueType {
+            type_ref: value,
+            key: analysis.semantic_type,
+        };
+        // A name that a captured value has in its type is fixed outside.
+        let open = super::open_branch::open_names(&value, self.context)
+            .into_iter()
+            .filter(|name| {
+                !environment.values().any(|scheme| {
+                    !scheme.quantified.contains(name) && mentions_named(&scheme.value, name)
+                })
             })
-        })
+            .map(|name| (name, self.fresh()))
+            .collect::<BTreeMap<_, _>>();
+        self.mark_value_variables(open.values());
+        Some(substitute_type_parameters(
+            &self.context.evidence_type(&value),
+            &open,
+        ))
     }
+}
+/// Whether an expression other than a name, an application, a tuple or a record
+/// may give a value whose type stays open.
+pub(super) fn may_give_open_value(expression: &SurfaceExpr) -> bool {
+    matches!(
+        expression,
+        SurfaceExpr::Struct { .. }
+            | SurfaceExpr::Array { .. }
+            | SurfaceExpr::List { .. }
+            | SurfaceExpr::If { .. }
+            | SurfaceExpr::Match { .. }
+            | SurfaceExpr::Block { .. }
+            | SurfaceExpr::Index { .. }
+            | SurfaceExpr::ArrayComprehension { .. }
+            | SurfaceExpr::ListComprehension { .. }
+            | SurfaceExpr::Do { .. }
+    )
 }
 fn named(name: &str) -> TypedType {
     TypedType::Named {

@@ -2619,424 +2619,433 @@
         }
       ],
       "body": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "runtime-reference",
-          "name": "_ssrg_maybe_monad"
-        },
-        "statements": [
-          {
-            "kind": "const",
-            "name": "__ssrg$pattern$1011",
-            "type": {
-              "kind": "tuple",
-              "elements": [
-                {
-                  "kind": "number"
-                },
-                {
-                  "kind": "number"
-                }
-              ]
-            },
-            "initializer": {
-              "kind": "identifier",
-              "name": "value"
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1011,
-              "end": 1033
-            }
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "runtime-reference",
+            "name": "_ssrg_maybe_monad"
           },
-          {
-            "kind": "pure-let",
-            "name": "left",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1011"
-              },
-              "scrutineeType": {
-                "kind": "tuple",
-                "elements": [
-                  {
-                    "kind": "number"
-                  },
-                  {
-                    "kind": "number"
-                  }
-                ]
-              },
-              "branches": [
-                {
-                  "tests": [],
-                  "bindings": [
-                    {
-                      "name": "left",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "right",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
-                    "kind": "identifier",
-                    "name": "left"
-                  }
-                }
-              ],
-              "type": {
-                "kind": "number"
-              }
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1012,
-              "end": 1016
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "right",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1011"
-              },
-              "scrutineeType": {
-                "kind": "tuple",
-                "elements": [
-                  {
-                    "kind": "number"
-                  },
-                  {
-                    "kind": "number"
-                  }
-                ]
-              },
-              "branches": [
-                {
-                  "tests": [],
-                  "bindings": [
-                    {
-                      "name": "left",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "right",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
-                    "kind": "identifier",
-                    "name": "right"
-                  }
-                }
-              ],
-              "type": {
-                "kind": "number"
-              }
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1018,
-              "end": 1023
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "__ssrg$pattern$1038",
-            "type": {
-              "kind": "tuple",
-              "elements": [
-                {
-                  "kind": "number"
-                },
-                {
-                  "kind": "number"
-                }
-              ]
-            },
-            "initializer": {
-              "kind": "tuple",
-              "elements": [
-                {
-                  "kind": "number",
-                  "value": "1"
-                },
-                {
-                  "kind": "number",
-                  "value": "2"
-                }
-              ]
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1038,
-              "end": 1066
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "offset",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1038"
-              },
-              "scrutineeType": {
-                "kind": "tuple",
-                "elements": [
-                  {
-                    "kind": "number"
-                  },
-                  {
-                    "kind": "number"
-                  }
-                ]
-              },
-              "branches": [
-                {
-                  "tests": [],
-                  "bindings": [
-                    {
-                      "name": "offset",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "scale",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
-                    "kind": "identifier",
-                    "name": "offset"
-                  }
-                }
-              ],
-              "type": {
-                "kind": "number"
-              }
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1043,
-              "end": 1049
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "scale",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1038"
-              },
-              "scrutineeType": {
-                "kind": "tuple",
-                "elements": [
-                  {
-                    "kind": "number"
-                  },
-                  {
-                    "kind": "number"
-                  }
-                ]
-              },
-              "branches": [
-                {
-                  "tests": [],
-                  "bindings": [
-                    {
-                      "name": "offset",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "scale",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
-                    "kind": "identifier",
-                    "name": "scale"
-                  }
-                }
-              ],
-              "type": {
-                "kind": "number"
-              }
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1051,
-              "end": 1056
-            }
-          }
-        ],
-        "result": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
-          "arguments": [
+          "statements": [
             {
-              "kind": "identifier",
-              "name": "$ssrg$source1071"
+              "kind": "const",
+              "name": "__ssrg$pattern$1011",
+              "type": {
+                "kind": "tuple",
+                "elements": [
+                  {
+                    "kind": "number"
+                  },
+                  {
+                    "kind": "number"
+                  }
+                ]
+              },
+              "initializer": {
+                "kind": "identifier",
+                "name": "value"
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1011,
+                "end": 1033
+              }
             },
             {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "checked-result",
-                "value": {
-                  "kind": "dictionary-call",
-                  "dictionary": {
-                    "kind": "runtime-reference",
-                    "name": "_ssrg_maybe_applicative"
-                  },
-                  "method": "pure",
-                  "arguments": [
+              "kind": "pure-let",
+              "name": "left",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1011"
+                },
+                "scrutineeType": {
+                  "kind": "tuple",
+                  "elements": [
                     {
-                      "kind": "runtime-call",
-                      "callee": "_ssrg_int_multiply",
-                      "arguments": [
-                        {
-                          "kind": "runtime-call",
-                          "callee": "_ssrg_int_add",
-                          "arguments": [
-                            {
-                              "kind": "runtime-call",
-                              "callee": "_ssrg_int_add",
-                              "arguments": [
-                                {
-                                  "kind": "identifier",
-                                  "name": "left"
-                                },
-                                {
-                                  "kind": "identifier",
-                                  "name": "right"
-                                },
-                                {
-                                  "kind": "identifier",
-                                  "name": "$ssrg$source1079"
-                                }
-                              ]
-                            },
-                            {
-                              "kind": "identifier",
-                              "name": "offset"
-                            },
-                            {
-                              "kind": "identifier",
-                              "name": "$ssrg$source1079"
-                            }
-                          ]
-                        },
-                        {
-                          "kind": "identifier",
-                          "name": "scale"
-                        },
-                        {
-                          "kind": "identifier",
-                          "name": "$ssrg$source1078"
-                        }
-                      ]
+                      "kind": "number"
+                    },
+                    {
+                      "kind": "number"
                     }
                   ]
                 },
-                "type": {
-                  "kind": "maybe",
-                  "element": {
-                    "kind": "number"
+                "branches": [
+                  {
+                    "tests": [],
+                    "bindings": [
+                      {
+                        "name": "left",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "right",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "left"
+                    }
                   }
+                ],
+                "type": {
+                  "kind": "number"
                 }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1012,
+                "end": 1016
               }
             },
             {
-              "kind": "boolean",
-              "value": false
+              "kind": "pure-let",
+              "name": "right",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1011"
+                },
+                "scrutineeType": {
+                  "kind": "tuple",
+                  "elements": [
+                    {
+                      "kind": "number"
+                    },
+                    {
+                      "kind": "number"
+                    }
+                  ]
+                },
+                "branches": [
+                  {
+                    "tests": [],
+                    "bindings": [
+                      {
+                        "name": "left",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "right",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "right"
+                    }
+                  }
+                ],
+                "type": {
+                  "kind": "number"
+                }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1018,
+                "end": 1023
+              }
+            },
+            {
+              "kind": "pure-let",
+              "name": "__ssrg$pattern$1038",
+              "type": {
+                "kind": "tuple",
+                "elements": [
+                  {
+                    "kind": "number"
+                  },
+                  {
+                    "kind": "number"
+                  }
+                ]
+              },
+              "initializer": {
+                "kind": "tuple",
+                "elements": [
+                  {
+                    "kind": "number",
+                    "value": "1"
+                  },
+                  {
+                    "kind": "number",
+                    "value": "2"
+                  }
+                ]
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1038,
+                "end": 1066
+              }
+            },
+            {
+              "kind": "pure-let",
+              "name": "offset",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1038"
+                },
+                "scrutineeType": {
+                  "kind": "tuple",
+                  "elements": [
+                    {
+                      "kind": "number"
+                    },
+                    {
+                      "kind": "number"
+                    }
+                  ]
+                },
+                "branches": [
+                  {
+                    "tests": [],
+                    "bindings": [
+                      {
+                        "name": "offset",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "scale",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "offset"
+                    }
+                  }
+                ],
+                "type": {
+                  "kind": "number"
+                }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1043,
+                "end": 1049
+              }
+            },
+            {
+              "kind": "pure-let",
+              "name": "scale",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1038"
+                },
+                "scrutineeType": {
+                  "kind": "tuple",
+                  "elements": [
+                    {
+                      "kind": "number"
+                    },
+                    {
+                      "kind": "number"
+                    }
+                  ]
+                },
+                "branches": [
+                  {
+                    "tests": [],
+                    "bindings": [
+                      {
+                        "name": "offset",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "scale",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "scale"
+                    }
+                  }
+                ],
+                "type": {
+                  "kind": "number"
+                }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1051,
+                "end": 1056
+              }
             }
-          ]
+          ],
+          "result": {
+            "kind": "runtime-call",
+            "callee": "$ssrg$atSource",
+            "arguments": [
+              {
+                "kind": "identifier",
+                "name": "$ssrg$source1071"
+              },
+              {
+                "kind": "lambda",
+                "parameter": "",
+                "body": {
+                  "kind": "checked-result",
+                  "value": {
+                    "kind": "dictionary-call",
+                    "dictionary": {
+                      "kind": "runtime-reference",
+                      "name": "_ssrg_maybe_applicative"
+                    },
+                    "method": "pure",
+                    "arguments": [
+                      {
+                        "kind": "runtime-call",
+                        "callee": "_ssrg_int_multiply",
+                        "arguments": [
+                          {
+                            "kind": "runtime-call",
+                            "callee": "_ssrg_int_add",
+                            "arguments": [
+                              {
+                                "kind": "runtime-call",
+                                "callee": "_ssrg_int_add",
+                                "arguments": [
+                                  {
+                                    "kind": "identifier",
+                                    "name": "left"
+                                  },
+                                  {
+                                    "kind": "identifier",
+                                    "name": "right"
+                                  },
+                                  {
+                                    "kind": "identifier",
+                                    "name": "$ssrg$source1079"
+                                  }
+                                ]
+                              },
+                              {
+                                "kind": "identifier",
+                                "name": "offset"
+                              },
+                              {
+                                "kind": "identifier",
+                                "name": "$ssrg$source1079"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "scale"
+                          },
+                          {
+                            "kind": "identifier",
+                            "name": "$ssrg$source1078"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "type": {
+                    "kind": "maybe",
+                    "element": {
+                      "kind": "number"
+                    }
+                  }
+                }
+              },
+              {
+                "kind": "boolean",
+                "value": false
+              }
+            ]
+          }
+        },
+        "type": {
+          "kind": "maybe",
+          "element": {
+            "kind": "number"
+          }
         }
       },
       "origin": {
@@ -3205,211 +3214,492 @@
         }
       ],
       "body": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "runtime-reference",
-          "name": "_ssrg_either_monad"
-        },
-        "statements": [
-          {
-            "kind": "const",
-            "name": "__ssrg$pattern$1434",
-            "type": {
-              "kind": "reference",
-              "name": "Profile",
-              "arguments": []
-            },
-            "initializer": {
-              "kind": "identifier",
-              "name": "value"
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1434,
-              "end": 1476
-            }
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "runtime-reference",
+            "name": "_ssrg_either_monad"
           },
-          {
-            "kind": "pure-let",
-            "name": "profileName",
-            "type": {
-              "kind": "string"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1434"
-              },
-              "scrutineeType": {
+          "statements": [
+            {
+              "kind": "const",
+              "name": "__ssrg$pattern$1434",
+              "type": {
                 "kind": "reference",
                 "name": "Profile",
                 "arguments": []
               },
-              "branches": [
-                {
-                  "tests": [
-                    {
-                      "kind": "tag-equals",
-                      "path": [],
-                      "tag": "Profile"
-                    }
-                  ],
-                  "bindings": [
-                    {
-                      "name": "profileName",
-                      "type": {
-                        "kind": "string"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "profileAge",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
-                    "kind": "identifier",
-                    "name": "profileName"
-                  }
-                }
-              ],
+              "initializer": {
+                "kind": "identifier",
+                "name": "value"
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1434,
+                "end": 1476
+              }
+            },
+            {
+              "kind": "pure-let",
+              "name": "profileName",
               "type": {
                 "kind": "string"
+              },
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1434"
+                },
+                "scrutineeType": {
+                  "kind": "reference",
+                  "name": "Profile",
+                  "arguments": []
+                },
+                "branches": [
+                  {
+                    "tests": [
+                      {
+                        "kind": "tag-equals",
+                        "path": [],
+                        "tag": "Profile"
+                      }
+                    ],
+                    "bindings": [
+                      {
+                        "name": "profileName",
+                        "type": {
+                          "kind": "string"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "profileAge",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "profileName"
+                    }
+                  }
+                ],
+                "type": {
+                  "kind": "string"
+                }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1443,
+                "end": 1454
               }
             },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1443,
-              "end": 1454
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "profileAge",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1434"
+            {
+              "kind": "pure-let",
+              "name": "profileAge",
+              "type": {
+                "kind": "number"
               },
-              "scrutineeType": {
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1434"
+                },
+                "scrutineeType": {
+                  "kind": "reference",
+                  "name": "Profile",
+                  "arguments": []
+                },
+                "branches": [
+                  {
+                    "tests": [
+                      {
+                        "kind": "tag-equals",
+                        "path": [],
+                        "tag": "Profile"
+                      }
+                    ],
+                    "bindings": [
+                      {
+                        "name": "profileName",
+                        "type": {
+                          "kind": "string"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "profileAge",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "profileAge"
+                    }
+                  }
+                ],
+                "type": {
+                  "kind": "number"
+                }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1456,
+                "end": 1466
+              }
+            },
+            {
+              "kind": "pure-let",
+              "name": "__ssrg$pattern$1481",
+              "type": {
                 "kind": "reference",
                 "name": "Profile",
                 "arguments": []
               },
-              "branches": [
-                {
-                  "tests": [
-                    {
-                      "kind": "tag-equals",
-                      "path": [],
-                      "tag": "Profile"
-                    }
-                  ],
-                  "bindings": [
-                    {
-                      "name": "profileName",
-                      "type": {
-                        "kind": "string"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "profileAge",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
+              "initializer": {
+                "kind": "runtime-call",
+                "callee": "$ssrg$atSource",
+                "arguments": [
+                  {
                     "kind": "identifier",
-                    "name": "profileAge"
+                    "name": "$ssrg$source1532"
+                  },
+                  {
+                    "kind": "lambda",
+                    "parameter": "",
+                    "body": {
+                      "kind": "call",
+                      "callee": "Profile",
+                      "arguments": [
+                        {
+                          "kind": "tuple",
+                          "elements": [
+                            {
+                              "kind": "identifier",
+                              "name": "profileName"
+                            },
+                            {
+                              "kind": "identifier",
+                              "name": "profileAge"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "kind": "boolean",
+                    "value": false
                   }
-                }
-              ],
-              "type": {
-                "kind": "number"
+                ]
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1481,
+                "end": 1565
               }
             },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1456,
-              "end": 1466
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "__ssrg$pattern$1481",
-            "type": {
-              "kind": "reference",
-              "name": "Profile",
-              "arguments": []
+            {
+              "kind": "pure-let",
+              "name": "typedName",
+              "type": {
+                "kind": "string"
+              },
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1481"
+                },
+                "scrutineeType": {
+                  "kind": "reference",
+                  "name": "Profile",
+                  "arguments": []
+                },
+                "branches": [
+                  {
+                    "tests": [
+                      {
+                        "kind": "tag-equals",
+                        "path": [],
+                        "tag": "Profile"
+                      }
+                    ],
+                    "bindings": [
+                      {
+                        "name": "typedName",
+                        "type": {
+                          "kind": "string"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "typedAge",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "typedName"
+                    }
+                  }
+                ],
+                "type": {
+                  "kind": "string"
+                }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1494,
+                "end": 1503
+              }
             },
-            "initializer": {
+            {
+              "kind": "pure-let",
+              "name": "typedAge",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "decision",
+                "scrutinee": {
+                  "kind": "identifier",
+                  "name": "__ssrg$pattern$1481"
+                },
+                "scrutineeType": {
+                  "kind": "reference",
+                  "name": "Profile",
+                  "arguments": []
+                },
+                "branches": [
+                  {
+                    "tests": [
+                      {
+                        "kind": "tag-equals",
+                        "path": [],
+                        "tag": "Profile"
+                      }
+                    ],
+                    "bindings": [
+                      {
+                        "name": "typedName",
+                        "type": {
+                          "kind": "string"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "name": "typedAge",
+                        "type": {
+                          "kind": "number"
+                        },
+                        "path": [
+                          {
+                            "kind": "adt-payload"
+                          },
+                          {
+                            "kind": "tuple-element",
+                            "index": 1
+                          }
+                        ]
+                      }
+                    ],
+                    "value": {
+                      "kind": "identifier",
+                      "name": "typedAge"
+                    }
+                  }
+                ],
+                "type": {
+                  "kind": "number"
+                }
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1505,
+                "end": 1513
+              }
+            }
+          ],
+          "result": {
+            "kind": "conditional",
+            "condition": {
+              "kind": "binary",
+              "operator": "<",
+              "left": {
+                "kind": "identifier",
+                "name": "typedAge"
+              },
+              "right": {
+                "kind": "number",
+                "value": "0"
+              }
+            },
+            "thenBranch": {
               "kind": "runtime-call",
               "callee": "$ssrg$atSource",
               "arguments": [
                 {
                   "kind": "identifier",
-                  "name": "$ssrg$source1532"
+                  "name": "$ssrg$source1597"
                 },
                 {
                   "kind": "lambda",
                   "parameter": "",
                   "body": {
-                    "kind": "call",
-                    "callee": "Profile",
+                    "kind": "runtime-call",
+                    "callee": "_ssrg_either_Left",
                     "arguments": [
                       {
-                        "kind": "tuple",
-                        "elements": [
+                        "kind": "string",
+                        "value": "invalid profile age"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "boolean",
+                  "value": false
+                }
+              ]
+            },
+            "elseBranch": {
+              "kind": "runtime-call",
+              "callee": "$ssrg$atSource",
+              "arguments": [
+                {
+                  "kind": "identifier",
+                  "name": "$ssrg$source1639"
+                },
+                {
+                  "kind": "lambda",
+                  "parameter": "",
+                  "body": {
+                    "kind": "type-application-call",
+                    "callee": "_ssrg_either_Right",
+                    "typeArguments": [
+                      {
+                        "kind": "reference",
+                        "name": "Profile",
+                        "arguments": []
+                      }
+                    ],
+                    "arguments": [
+                      {
+                        "kind": "runtime-call",
+                        "callee": "$ssrg$atSource",
+                        "arguments": [
                           {
                             "kind": "identifier",
-                            "name": "profileName"
+                            "name": "$ssrg$source1647"
                           },
                           {
-                            "kind": "identifier",
-                            "name": "profileAge"
+                            "kind": "lambda",
+                            "parameter": "",
+                            "body": {
+                              "kind": "call",
+                              "callee": "Profile",
+                              "arguments": [
+                                {
+                                  "kind": "tuple",
+                                  "elements": [
+                                    {
+                                      "kind": "identifier",
+                                      "name": "typedName"
+                                    },
+                                    {
+                                      "kind": "runtime-call",
+                                      "callee": "_ssrg_int_add",
+                                      "arguments": [
+                                        {
+                                          "kind": "identifier",
+                                          "name": "typedAge"
+                                        },
+                                        {
+                                          "kind": "number",
+                                          "value": "1"
+                                        },
+                                        {
+                                          "kind": "identifier",
+                                          "name": "$ssrg$source1667"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "kind": "boolean",
+                            "value": false
                           }
                         ]
                       }
@@ -3421,285 +3711,18 @@
                   "value": false
                 }
               ]
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1481,
-              "end": 1565
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "typedName",
-            "type": {
-              "kind": "string"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1481"
-              },
-              "scrutineeType": {
-                "kind": "reference",
-                "name": "Profile",
-                "arguments": []
-              },
-              "branches": [
-                {
-                  "tests": [
-                    {
-                      "kind": "tag-equals",
-                      "path": [],
-                      "tag": "Profile"
-                    }
-                  ],
-                  "bindings": [
-                    {
-                      "name": "typedName",
-                      "type": {
-                        "kind": "string"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "typedAge",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
-                    "kind": "identifier",
-                    "name": "typedName"
-                  }
-                }
-              ],
-              "type": {
-                "kind": "string"
-              }
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1494,
-              "end": 1503
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "typedAge",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "decision",
-              "scrutinee": {
-                "kind": "identifier",
-                "name": "__ssrg$pattern$1481"
-              },
-              "scrutineeType": {
-                "kind": "reference",
-                "name": "Profile",
-                "arguments": []
-              },
-              "branches": [
-                {
-                  "tests": [
-                    {
-                      "kind": "tag-equals",
-                      "path": [],
-                      "tag": "Profile"
-                    }
-                  ],
-                  "bindings": [
-                    {
-                      "name": "typedName",
-                      "type": {
-                        "kind": "string"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 0
-                        }
-                      ]
-                    },
-                    {
-                      "name": "typedAge",
-                      "type": {
-                        "kind": "number"
-                      },
-                      "path": [
-                        {
-                          "kind": "adt-payload"
-                        },
-                        {
-                          "kind": "tuple-element",
-                          "index": 1
-                        }
-                      ]
-                    }
-                  ],
-                  "value": {
-                    "kind": "identifier",
-                    "name": "typedAge"
-                  }
-                }
-              ],
-              "type": {
-                "kind": "number"
-              }
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1505,
-              "end": 1513
             }
           }
-        ],
-        "result": {
-          "kind": "conditional",
-          "condition": {
-            "kind": "binary",
-            "operator": "<",
-            "left": {
-              "kind": "identifier",
-              "name": "typedAge"
-            },
-            "right": {
-              "kind": "number",
-              "value": "0"
-            }
+        },
+        "type": {
+          "kind": "either",
+          "error": {
+            "kind": "string"
           },
-          "thenBranch": {
-            "kind": "runtime-call",
-            "callee": "$ssrg$atSource",
-            "arguments": [
-              {
-                "kind": "identifier",
-                "name": "$ssrg$source1597"
-              },
-              {
-                "kind": "lambda",
-                "parameter": "",
-                "body": {
-                  "kind": "runtime-call",
-                  "callee": "_ssrg_either_Left",
-                  "arguments": [
-                    {
-                      "kind": "string",
-                      "value": "invalid profile age"
-                    }
-                  ]
-                }
-              },
-              {
-                "kind": "boolean",
-                "value": false
-              }
-            ]
-          },
-          "elseBranch": {
-            "kind": "runtime-call",
-            "callee": "$ssrg$atSource",
-            "arguments": [
-              {
-                "kind": "identifier",
-                "name": "$ssrg$source1639"
-              },
-              {
-                "kind": "lambda",
-                "parameter": "",
-                "body": {
-                  "kind": "type-application-call",
-                  "callee": "_ssrg_either_Right",
-                  "typeArguments": [
-                    {
-                      "kind": "reference",
-                      "name": "Profile",
-                      "arguments": []
-                    }
-                  ],
-                  "arguments": [
-                    {
-                      "kind": "runtime-call",
-                      "callee": "$ssrg$atSource",
-                      "arguments": [
-                        {
-                          "kind": "identifier",
-                          "name": "$ssrg$source1647"
-                        },
-                        {
-                          "kind": "lambda",
-                          "parameter": "",
-                          "body": {
-                            "kind": "call",
-                            "callee": "Profile",
-                            "arguments": [
-                              {
-                                "kind": "tuple",
-                                "elements": [
-                                  {
-                                    "kind": "identifier",
-                                    "name": "typedName"
-                                  },
-                                  {
-                                    "kind": "runtime-call",
-                                    "callee": "_ssrg_int_add",
-                                    "arguments": [
-                                      {
-                                        "kind": "identifier",
-                                        "name": "typedAge"
-                                      },
-                                      {
-                                        "kind": "number",
-                                        "value": "1"
-                                      },
-                                      {
-                                        "kind": "identifier",
-                                        "name": "$ssrg$source1667"
-                                      }
-                                    ]
-                                  }
-                                ]
-                              }
-                            ]
-                          }
-                        },
-                        {
-                          "kind": "boolean",
-                          "value": false
-                        }
-                      ]
-                    }
-                  ]
-                }
-              },
-              {
-                "kind": "boolean",
-                "value": false
-              }
-            ]
+          "value": {
+            "kind": "reference",
+            "name": "Profile",
+            "arguments": []
           }
         }
       },

@@ -1,3 +1,4 @@
+use crate::diagnostics::type_labels::readable_document;
 use crate::{
     typed::standard_reference_callables, ResolvedModule, ScopeId, SymbolId, SymbolKind,
     SymbolNamespace, TypeCallableDocument, TypeDocument, TypeParameterDocument, TypeRenderLayout,
@@ -583,11 +584,7 @@ pub fn analysis_document_with_source(
             let type_document = symbol_type_documents
                 .get(&symbol.id)
                 .cloned()
-                .or_else(|| {
-                    symbol_types
-                        .get(&symbol.id)
-                        .map(TypeDocument::from_typed_type)
-                })
+                .or_else(|| symbol_types.get(&symbol.id).map(readable_document))
                 .or_else(|| {
                     callable
                         .as_ref()
@@ -2671,10 +2668,8 @@ fn collect_typed_occurrences(
                 types.push(AnalysisTypeOccurrence {
                     range,
                     type_name: render_type(&type_ref),
-                    multiline_type_name: render_document_multiline(&TypeDocument::from_typed_type(
-                        &type_ref,
-                    )),
-                    type_document: TypeDocument::from_typed_type(&type_ref),
+                    multiline_type_name: render_document_multiline(&readable_document(&type_ref)),
+                    type_document: readable_document(&type_ref),
                 });
             }
         }
@@ -2727,10 +2722,8 @@ fn collect_typed_occurrences(
                 types.push(AnalysisTypeOccurrence {
                     range,
                     type_name: render_type(type_ref),
-                    multiline_type_name: render_document_multiline(&TypeDocument::from_typed_type(
-                        type_ref,
-                    )),
-                    type_document: TypeDocument::from_typed_type(type_ref),
+                    multiline_type_name: render_document_multiline(&readable_document(type_ref)),
+                    type_document: readable_document(type_ref),
                 });
             }
         };
@@ -3071,7 +3064,7 @@ fn deduplicate_type_occurrences(types: &mut Vec<AnalysisTypeOccurrence>) {
 }
 
 fn render_type(type_ref: &TypedType) -> String {
-    render_document_compact(&TypeDocument::from_typed_type(type_ref))
+    render_document_compact(&readable_document(type_ref))
 }
 
 fn render_document_compact(document: &TypeDocument) -> String {

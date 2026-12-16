@@ -174,6 +174,57 @@ impl EffectBodyIssues {
     }
 }
 
+/// The problems of expressions that may be typed more than once. Only one check
+/// of each expression reports its problems: the second one, unless it finds more
+/// than the first. `Invalid` then tells the caller that the expression does not
+/// have the type it was checked against.
+struct IssuesByExpression {
+    own_block: Option<ByteSpan>,
+    checks: BTreeMap<(usize, usize), EffectBodyIssues>,
+}
+
+impl IssuesByExpression {
+    fn of_block(own_block: Option<ByteSpan>) -> Self {
+        Self {
+            own_block,
+            checks: BTreeMap::new(),
+        }
+    }
+
+    fn type_expression(
+        &mut self,
+        expression: &SurfaceExpr,
+        context: &PureExpressionContext<'_>,
+        resolution: &TypedResolution<'_>,
+    ) -> SurfaceExpressionAnalysis {
+        let mut found = EffectBodyIssues::of_block(self.own_block);
+        let mut analysis =
+            type_effect_expression_analysis(expression, context, resolution, &mut found);
+        analysis.reported_issues = found.count() > 0;
+        let place = (expression.span().start, expression.span().end);
+        let first = self.checks.get(&place);
+        if first.is_some_and(|first| found.count() > first.count()) {
+            analysis.semantic_type = SemanticTypeKey::Invalid;
+        }
+        if analysis.semantic_type != SemanticTypeKey::Invalid || first.is_none() {
+            // A kept result does not name the actions inside it again.
+            if let Some(first) = self.checks.remove(&place) {
+                for (origin, action) in first.action_types.0 {
+                    found.action_types.0.entry(origin).or_insert(action);
+                }
+            }
+            self.checks.insert(place, found);
+        }
+        analysis
+    }
+
+    fn report(self, issues: &mut EffectBodyIssues) {
+        for found in self.checks.into_values() {
+            issues.extend(found);
+        }
+    }
+}
+
 /// Types the body of an `effect fn`. `declared` is the Effect its contract
 /// spells out, or `None` when the contract is inferred from the body.
 pub(crate) fn analyze_effect_body(
@@ -403,28 +454,10 @@ fn type_effect_expression_inner(
     }
 
     // A branch that leaves its type open is typed again at the type of another
-    // branch. Only one check of each branch reports its problems: the second
-    // one, unless it finds more than the first. `Invalid` then tells the caller
-    // that the branch does not have that type.
-    let own_block = issues.own_block;
-    let mut branch_issues = BTreeMap::<_, EffectBodyIssues>::new();
+    // branch, and so is a `let` value at its type scheme.
+    let mut branch_issues = IssuesByExpression::of_block(issues.own_block);
     let mut type_branch = |body: &SurfaceExpr, branch_context: &PureExpressionContext<'_>| {
-        let mut own_issues = EffectBodyIssues::of_block(own_block);
-        let mut analysis =
-            type_effect_expression_analysis(body, branch_context, resolution, &mut own_issues);
-        let branch = (body.span().start, body.span().end);
-        if branch_issues
-            .get(&branch)
-            .is_some_and(|first| own_issues.count() > first.count())
-        {
-            analysis.semantic_type = SemanticTypeKey::Invalid;
-        }
-        if analysis.semantic_type != SemanticTypeKey::Invalid
-            || !branch_issues.contains_key(&branch)
-        {
-            branch_issues.insert(branch, own_issues);
-        }
-        analysis
+        branch_issues.type_expression(body, branch_context, resolution)
     };
     let branch_analysis = match expression {
         SurfaceExpr::Match {
@@ -460,15 +493,12 @@ fn type_effect_expression_inner(
             result,
             *span,
             context,
-            |body, body_context| {
-                type_effect_expression_analysis(body, body_context, resolution, issues)
-            },
+            super::surface_expr::Reader::EffectLet,
+            &mut type_branch,
         )),
         _ => None,
     };
-    for own_issues in branch_issues.into_values() {
-        issues.extend(own_issues);
-    }
+    branch_issues.report(issues);
     if let Some(analysis) = branch_analysis {
         return finish_effect_expression_analysis(analysis, issues);
     }
@@ -915,15 +945,18 @@ fn type_do_block(
                 value,
                 span,
             } => {
+                let mut value_issues = IssuesByExpression::of_block(issues.own_block);
                 let binding = super::surface_expr::pattern::type_pattern_binding(
                     pattern,
                     type_ref.as_ref(),
                     value,
                     &context,
+                    super::surface_expr::Reader::EffectLet,
                     |value, value_context| {
-                        type_effect_expression_analysis(value, value_context, resolution, issues)
+                        value_issues.type_expression(value, value_context, resolution)
                     },
                 );
+                value_issues.report(issues);
                 if let Some(issue) = binding.mismatch {
                     issues.calls.push(issue);
                 }

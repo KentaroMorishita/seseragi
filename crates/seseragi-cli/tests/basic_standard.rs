@@ -382,6 +382,28 @@ fn imported_partial_type_arguments_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn values_with_type_parameters_named_like_those_in_scope_run_in_strict_ts_and_native() {
+    compare(
+        &root().join(
+            "examples/spec/fixtures/rust-backend-regressions/shared-type-parameter-names.ssrg",
+        ),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/shared-type-parameter-names.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn let_values_with_an_open_part_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/let-open-values.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/let-open-values.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn declarations_with_type_parameters_named_like_builtins_run_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-declarations.ssrg"),

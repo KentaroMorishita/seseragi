@@ -35,6 +35,7 @@ pub(super) mod pattern;
 mod record;
 mod recursion;
 mod retyped;
+pub(crate) use retyped::Reader;
 mod signal;
 mod struct_value;
 mod tuple;
@@ -793,7 +794,16 @@ impl<'a> PureExpressionContext<'a> {
         if self.expected.is_some() {
             return self.with_expected(self.expected.clone());
         }
-        let Some(inferred) = self.infer_let(value) else {
+        self.with_inferred_let(value, self.infer_let(value))
+    }
+
+    /// The context for the value of a `let` whose scheme is `inferred`.
+    pub(crate) fn with_inferred_let(
+        &self,
+        value: &SurfaceExpr,
+        inferred: Option<let_inference::InferredLambda>,
+    ) -> Self {
+        let Some(inferred) = inferred else {
             return self.with_expected(None);
         };
         let mut context = self.with_expected(Some(inferred.semantic_value(&inferred.value, self)));
@@ -873,6 +883,8 @@ pub(crate) struct SurfaceExpressionAnalysis {
     /// a `pure_call_issue`; `analyze_resolved_expression` reports it when the
     /// whole expression has none.
     unfixed_show_issue: Option<PureCallIssue>,
+    /// Whether an Effect body already collected problems of this expression.
+    pub(super) reported_issues: bool,
     // Computed callees must retain their argument error through enclosing
     // calls without changing the existing priority of ordinary call issues.
     pub(super) prioritize_computed_argument_issue: bool,
@@ -891,6 +903,7 @@ impl SurfaceExpressionAnalysis {
             range_issue: None,
             pure_call_issue: None,
             unfixed_show_issue: None,
+            reported_issues: false,
             prioritize_computed_argument_issue: false,
             monad_do_issue: None,
             match_issues: Vec::new(),
@@ -910,6 +923,7 @@ impl SurfaceExpressionAnalysis {
             range_issue: None,
             pure_call_issue: None,
             unfixed_show_issue: None,
+            reported_issues: false,
             prioritize_computed_argument_issue: false,
             monad_do_issue: None,
             match_issues: Vec::new(),
@@ -924,6 +938,7 @@ impl SurfaceExpressionAnalysis {
             || self.range_issue.is_some()
             || self.pure_call_issue.is_some()
             || self.unfixed_show_issue.is_some()
+            || self.reported_issues
             || self.monad_do_issue.is_some()
             || !self.match_issues.is_empty()
     }

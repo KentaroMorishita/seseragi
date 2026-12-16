@@ -1207,136 +1207,145 @@
         }
       ],
       "body": {
-        "kind": "monad-do",
-        "dictionary": {
-          "kind": "type-application-call",
-          "callee": "__ssrg$instance$Monad$2",
-          "typeArguments": [],
-          "arguments": [
-            {
-              "kind": "type-application-call",
-              "callee": "__ssrg$instance$Applicative$1",
-              "typeArguments": [],
-              "arguments": [
-                {
-                  "kind": "identifier",
-                  "name": "__ssrg$instance$Functor$0"
-                }
-              ]
-            }
-          ]
-        },
-        "statements": [
-          {
-            "kind": "const",
-            "name": "first",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "identifier",
-              "name": "left"
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1410,
-              "end": 1423
-            }
-          },
-          {
-            "kind": "const",
-            "name": "second",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "identifier",
-              "name": "right"
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1428,
-              "end": 1443
-            }
-          },
-          {
-            "kind": "pure-let",
-            "name": "total",
-            "type": {
-              "kind": "number"
-            },
-            "initializer": {
-              "kind": "runtime-call",
-              "callee": "_ssrg_int_add",
-              "arguments": [
-                {
-                  "kind": "identifier",
-                  "name": "first"
-                },
-                {
-                  "kind": "identifier",
-                  "name": "second"
-                },
-                {
-                  "kind": "identifier",
-                  "name": "$ssrg$source1460"
-                }
-              ]
-            },
-            "origin": {
-              "source": "main.ssrg",
-              "start": 1448,
-              "end": 1474
-            }
-          }
-        ],
-        "result": {
-          "kind": "runtime-call",
-          "callee": "$ssrg$atSource",
-          "arguments": [
-            {
-              "kind": "identifier",
-              "name": "$ssrg$source1479"
-            },
-            {
-              "kind": "lambda",
-              "parameter": "",
-              "body": {
-                "kind": "checked-result",
-                "value": {
-                  "kind": "dictionary-call",
-                  "dictionary": {
-                    "kind": "type-application-call",
-                    "callee": "__ssrg$instance$Applicative$1",
-                    "typeArguments": [],
-                    "arguments": [
-                      {
-                        "kind": "identifier",
-                        "name": "__ssrg$instance$Functor$0"
-                      }
-                    ]
-                  },
-                  "method": "pure",
-                  "arguments": [
-                    {
-                      "kind": "identifier",
-                      "name": "total"
-                    }
-                  ]
-                },
-                "type": {
-                  "kind": "maybe",
-                  "element": {
-                    "kind": "number"
+        "kind": "checked-result",
+        "value": {
+          "kind": "monad-do",
+          "dictionary": {
+            "kind": "type-application-call",
+            "callee": "__ssrg$instance$Monad$2",
+            "typeArguments": [],
+            "arguments": [
+              {
+                "kind": "type-application-call",
+                "callee": "__ssrg$instance$Applicative$1",
+                "typeArguments": [],
+                "arguments": [
+                  {
+                    "kind": "identifier",
+                    "name": "__ssrg$instance$Functor$0"
                   }
-                }
+                ]
+              }
+            ]
+          },
+          "statements": [
+            {
+              "kind": "const",
+              "name": "first",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "identifier",
+                "name": "left"
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1410,
+                "end": 1423
               }
             },
             {
-              "kind": "boolean",
-              "value": false
+              "kind": "const",
+              "name": "second",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "identifier",
+                "name": "right"
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1428,
+                "end": 1443
+              }
+            },
+            {
+              "kind": "pure-let",
+              "name": "total",
+              "type": {
+                "kind": "number"
+              },
+              "initializer": {
+                "kind": "runtime-call",
+                "callee": "_ssrg_int_add",
+                "arguments": [
+                  {
+                    "kind": "identifier",
+                    "name": "first"
+                  },
+                  {
+                    "kind": "identifier",
+                    "name": "second"
+                  },
+                  {
+                    "kind": "identifier",
+                    "name": "$ssrg$source1460"
+                  }
+                ]
+              },
+              "origin": {
+                "source": "main.ssrg",
+                "start": 1448,
+                "end": 1474
+              }
             }
-          ]
+          ],
+          "result": {
+            "kind": "runtime-call",
+            "callee": "$ssrg$atSource",
+            "arguments": [
+              {
+                "kind": "identifier",
+                "name": "$ssrg$source1479"
+              },
+              {
+                "kind": "lambda",
+                "parameter": "",
+                "body": {
+                  "kind": "checked-result",
+                  "value": {
+                    "kind": "dictionary-call",
+                    "dictionary": {
+                      "kind": "type-application-call",
+                      "callee": "__ssrg$instance$Applicative$1",
+                      "typeArguments": [],
+                      "arguments": [
+                        {
+                          "kind": "identifier",
+                          "name": "__ssrg$instance$Functor$0"
+                        }
+                      ]
+                    },
+                    "method": "pure",
+                    "arguments": [
+                      {
+                        "kind": "identifier",
+                        "name": "total"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "kind": "maybe",
+                    "element": {
+                      "kind": "number"
+                    }
+                  }
+                }
+              },
+              {
+                "kind": "boolean",
+                "value": false
+              }
+            ]
+          }
+        },
+        "type": {
+          "kind": "maybe",
+          "element": {
+            "kind": "number"
+          }
         }
       },
       "origin": {
