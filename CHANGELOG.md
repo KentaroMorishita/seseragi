@@ -6,6 +6,12 @@
 
 - On the native target, `MaybeT`, `ReaderT` and `StateT` now run on an `Either` whose failure type nothing fixes, such as `maybeT.lift (Right 1)`, as they already do on the TypeScript targets (#1856). The build used to stop with `MaybeT base Monad mismatch`. `map`, `>>=` and `do` on such a value work too.
 
+## [0.63.1] - 2026-12-17
+
+### Fixed
+
+- The TypeScript generated for a call such as `Kind.kind value`, where another module declares the trait `Kind`, now passes a strict type check (#1855). It used to import a name that the other module does not export. Running the program was not affected.
+
 ## [0.63.0] - 2026-12-16
 
 ### Changed
