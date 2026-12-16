@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/imported-trait-method-calls@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/imported-trait-method-calls@0.0.0#workspace:."
+name = "fixture/imported-trait-method-calls"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:74df8e121217c813a7383101278e45d2b8bc3e8b3574cb4b8639be4315f17386"
+content_digest = "sha256:3a739e4c190dcd1105be5756501b5fb423264d88bdd3891a61da7f3f9c2aa5e0"
+dependencies = []

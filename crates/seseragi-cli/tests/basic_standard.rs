@@ -444,6 +444,16 @@ fn imported_instances_with_array_and_list_heads_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn imported_trait_method_calls_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-trait-method-calls"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-trait-method-calls/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn imported_generic_alias_calls_keep_strict_ts_and_native_results() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-projects/generic-alias-calls"),
