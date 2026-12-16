@@ -33,6 +33,9 @@ pub(super) struct Continuations {
     item_starts: Vec<Option<usize>>,
     /// `else` tokens with a comment between them and their `then`.
     separated_else: HashSet<usize>,
+    /// The first tokens of declarations, members, match arms, and the items
+    /// of blocks, and those of the deprecation clauses before them.
+    starts: HashSet<usize>,
 }
 
 impl Continuations {
@@ -46,7 +49,8 @@ impl Continuations {
         member_starts: &[(usize, usize)],
     ) -> Self {
         let mut items = Vec::new();
-        collect_items(&cst.root, None, tokens, delimiters, &mut items);
+        let mut starts: HashSet<_> = member_starts.iter().map(|(start, _)| *start).collect();
+        collect_items(&cst.root, None, tokens, delimiters, &mut items, &mut starts);
         collect_elements(tokens, angles, delimiters, &mut items);
         for (position, (start, body_end)) in member_starts.iter().copied().enumerate() {
             let end = member_starts
@@ -73,12 +77,19 @@ impl Continuations {
         Self {
             item_starts,
             separated_else,
+            starts,
         }
     }
 
     /// Whether `index` continues an item after one of the item's comments.
     pub fn continues_item(&self, index: usize) -> bool {
         self.item_starts[index].is_some()
+    }
+
+    /// Whether `index` starts an item, so that it never continues the line
+    /// before it, however the source indents the two.
+    pub fn starts_item(&self, index: usize) -> bool {
+        self.starts.contains(&index)
     }
 
     /// Whether `index` is an `else` that a comment keeps off the line of its
@@ -234,13 +245,15 @@ fn item(start: usize, end: usize, tokens: &[Token]) -> Option<(usize, usize)> {
     code.get(skipped).map(|first| (*first, last))
 }
 
-/// Collects declarations, members, match arms, and the items of blocks.
+/// Collects declarations, members, match arms, and the items of blocks, with
+/// the first token of each.
 fn collect_items(
     node: &CstNode,
     parent: Option<&CstNode>,
     tokens: &[Token],
     delimiters: &Delimiters,
     items: &mut Vec<(usize, usize)>,
+    starts: &mut HashSet<usize>,
 ) {
     let first_code =
         |node: &CstNode| (node.start_token..node.end_token).find(|index| is_code(&tokens[*index]));
@@ -262,10 +275,13 @@ fn collect_items(
         _ => false,
     };
     if is_item {
-        items.extend(item(node.start_token, node.end_token, tokens));
+        let item = item(node.start_token, node.end_token, tokens);
+        starts.extend(first_code(node));
+        starts.extend(item.map(|(start, _)| start));
+        items.extend(item);
     }
     for child in &node.children {
-        collect_items(child, Some(node), tokens, delimiters, items);
+        collect_items(child, Some(node), tokens, delimiters, items, starts);
     }
 }
 
