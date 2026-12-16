@@ -53,10 +53,14 @@ pub(super) fn collect_nominal_argument_kind_diagnostics(
 /// Only a position that takes a type constructor (an `F<_>` argument, a
 /// constraint argument) may leave arguments out. Aliases keep
 /// their own `alias.arity-mismatch` check.
+///
+/// An alias is not an error here, but `open_aliases` gets each one that is
+/// written with a `_` where a value type belongs, such as `Constant<_>`.
 pub(super) fn collect_type_arity_diagnostics(
     resolved: &ResolvedModule,
     declarations: &[SurfaceDecl],
     diagnostics: &mut Vec<Diagnostic>,
+    open_aliases: &mut BTreeSet<(usize, usize)>,
 ) {
     let mut binders = BinderKinds {
         resolved,
@@ -88,14 +92,23 @@ pub(super) fn collect_type_arity_diagnostics(
         if kind_checked.contains(&key) {
             return;
         }
+        let holed = arguments
+            .iter()
+            .any(|argument| matches!(argument, TypeRef::Hole { .. }));
+        let alias = type_target(resolved, *span)
+            .and_then(|target| super::alias_parameters(resolved, target));
+        if alias.is_some() {
+            // `alias.arity-mismatch` reports a wrong number of arguments.
+            if holed && !constructor.contains(&key) {
+                open_aliases.insert(key);
+            }
+            return;
+        }
         let Some(declared) = declared_arity(resolved, &binders.arities, name, *span) else {
             return;
         };
         let over_applied = arguments.len() > declared;
-        let partial = arguments.len() < declared
-            || arguments
-                .iter()
-                .any(|argument| matches!(argument, TypeRef::Hole { .. }));
+        let partial = arguments.len() < declared || holed;
         if over_applied || (partial && !constructor.contains(&key)) {
             diagnostics.push(error("SES-T0601", "type.arity-mismatch", *span));
         }
@@ -243,9 +256,6 @@ fn declared_arity(
     span: ByteSpan,
 ) -> Option<usize> {
     let target = type_target(resolved, span)?;
-    if super::alias_parameters(resolved, target).is_some() {
-        return None;
-    }
     let symbol = resolved.symbols.iter().find(|symbol| symbol.id == target)?;
     if symbol.kind == SymbolKind::TypeParameter {
         return binders.get(&target).map(|arity| *arity as usize);
