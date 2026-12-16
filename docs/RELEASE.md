@@ -312,6 +312,9 @@ AlmaLinux 9のlinux/amd64 container digestを `scripts/linux-native-contract.jso
 Amazon Linux 2023 / RHEL 9のglibc 2.34、Ubuntu 22.04、Debian 12以降を意図したcompatibility windowです。
 個別distribution固有の設定や外部providerの依存まで保証するものではありません。
 
+イメージは `imageRepositories` の順に取得します。どの配布元からも、digest が同じイメージだけを使います。
+Docker Hub の取得制限などで全部から取れないときは、1分おきに3回まで試してから失敗します。
+
 Ubuntu 22.04 runner固定だけではglibc 2.35になり、Amazon Linux 2023へ届きません。
 controlled containerを採用し、musl版は現時点では追加しません。`linux-x64` のGNU loader、archive名、
 checksum形式は保持します。muslを追加する場合は独立targetとしてruntime / packaging / smokeを設計します。
