@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.261] - 2026-12-16
+
+### Fixed
+
+- A trait method whose type parameter first appears after its first argument, such as `fn same<A> tag: Int -> left: A -> right: A -> String where Eq<A>` in `trait Rank<T>`, now passes the strict TypeScript check (#1845). The generated instance method declared every type parameter before its first argument, so TypeScript fixed `A` to `unknown` and rejected the `Eq` and `Ord` dictionaries with `TS2345`. Each type parameter is now declared at the argument where it first appears. Native results were already correct.
+
 ## [0.62.260] - 2026-12-16
 
 ### Fixed
