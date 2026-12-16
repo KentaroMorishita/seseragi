@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.63.3] - 2026-12-17
+
+### Fixed
+
+- Formatting a one-line `do { first; second }` inside a `$` or parentheses now settles in one pass when the line passes the width only because of its indent (#1849). The first run used to break after the `=` and the `$` as well, and a second run moved the lines back, so `seseragi format --check` failed right after `seseragi format`. The CLI, the editor and the Playground share the formatter, so all three are fixed.
+
 ## [0.63.1] - 2026-12-17
 
 ### Fixed

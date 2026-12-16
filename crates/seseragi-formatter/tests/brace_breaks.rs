@@ -97,6 +97,61 @@ fn a_long_inline_block_breaks_at_its_braces() {
 }
 
 #[test]
+fn an_inline_do_past_the_width_by_its_indent_settles_in_one_pass() {
+    let source = "fn pick a: Int -> Int = {
+  let r = boxed $ do { first; second xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx }
+  r
+}
+";
+    assert_eq!(
+        format(source, 88),
+        "fn pick a: Int -> Int = {
+  let r = boxed $ do { first;
+    second xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx }
+  r
+}
+"
+    );
+}
+
+#[test]
+fn an_inline_block_settles_at_every_width_around_its_length() {
+    let expressions = [
+        "do { first; second value }",
+        "boxed $ do { first; second value }",
+        "boxed (do { first; second value; third })",
+        "boxed $ do { first; inner $ do { second value; third } }",
+        "boxed { let b = 1; second value }",
+        "boxed $ match a { 0 -> first; _ -> second value }",
+        "boxed { head: 1, tail: do { first; second value } }",
+    ];
+    let contexts = [
+        ("let r = ", "\n"),
+        ("fn pick a: Int -> Int = {\n  let r = ", "\n  r\n}\n"),
+        (
+            "fn pick a: Int -> Int = {\n  let q = {\n    let r = ",
+            "\n    r\n  }\n  q\n}\n",
+        ),
+        (
+            "fn pick a: Int -> Int = match a {\n  0 -> ",
+            "\n  _ -> 1\n}\n",
+        ),
+    ];
+    for expression in expressions {
+        for (before, after) in contexts {
+            let source = format!("{before}{expression}{after}");
+            assert!(tree(&source).is_some(), "invalid source:\n{source}");
+            let longest = source.lines().map(str::len).max().unwrap_or_default();
+            for width in 20..=longest + 2 {
+                if let Some(problem) = problem(&source, width) {
+                    panic!("{problem}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_long_single_field_record_breaks_at_its_braces() {
     assert_stable(
         "fn keep<A, B> first: A -> second: B -> A = first
