@@ -252,12 +252,12 @@
         ],
         "calleeSignature": {
           "typeParameters": [
-            "A"
+            "Open1A"
           ],
           "parameters": [
             {
               "kind": "named",
-              "name": "A",
+              "name": "Open1A",
               "arguments": []
             }
           ],
@@ -267,7 +267,7 @@
             "arguments": [
               {
                 "kind": "named",
-                "name": "A",
+                "name": "Open1A",
                 "arguments": []
               }
             ]
@@ -329,13 +329,13 @@
         ],
         "calleeSignature": {
           "typeParameters": [
-            "E",
-            "A"
+            "Open1E",
+            "Open1A"
           ],
           "parameters": [
             {
               "kind": "named",
-              "name": "A",
+              "name": "Open1A",
               "arguments": []
             }
           ],
@@ -345,12 +345,12 @@
             "arguments": [
               {
                 "kind": "named",
-                "name": "E",
+                "name": "Open1E",
                 "arguments": []
               },
               {
                 "kind": "named",
-                "name": "A",
+                "name": "Open1A",
                 "arguments": []
               }
             ]
@@ -422,12 +422,12 @@
         ],
         "calleeSignature": {
           "typeParameters": [
-            "A"
+            "Open1A"
           ],
           "parameters": [
             {
               "kind": "named",
-              "name": "A",
+              "name": "Open1A",
               "arguments": []
             }
           ],
@@ -437,7 +437,7 @@
             "arguments": [
               {
                 "kind": "named",
-                "name": "A",
+                "name": "Open1A",
                 "arguments": []
               }
             ]

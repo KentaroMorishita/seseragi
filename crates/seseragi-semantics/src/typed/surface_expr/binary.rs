@@ -1,6 +1,7 @@
 use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{standard_operator, ByteSpan, StandardOperatorKind, SurfaceExpr};
 
+use super::retyped::Reader;
 use super::{
     named_type, primitive_type_is, type_surface_expression, PureExpressionContext,
     SurfaceExpressionAnalysis,
@@ -24,8 +25,8 @@ pub(super) fn type_binary(
         return super::fallback::type_fallback(left, right, span, context);
     }
     if let Some(known) = &context.retyped {
-        if known.holds(span, context) {
-            return known.analysis(span, context);
+        if known.holds(Reader::Comparison, span, context) {
+            return known.analysis(Reader::Comparison, span, context);
         }
     }
     let operand_context = operand_context(operator, context);
@@ -202,7 +203,7 @@ pub(super) fn type_binary(
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
     if retyped {
         if let Some(known) = &operand_context.retyped {
-            known.record(span, context, &result);
+            known.record(Reader::Comparison, span, context, &result);
         }
     }
     result

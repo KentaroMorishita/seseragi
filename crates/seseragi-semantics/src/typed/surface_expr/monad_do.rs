@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use super::do_binding::DoBindings;
 use super::pattern::type_pattern;
+use super::retyped::Reader;
 use super::{
     type_surface_expression, PureExpressionContext, SemanticTypeKey, SurfaceExpressionAnalysis,
 };
@@ -24,15 +25,15 @@ pub(super) fn type_monad_do(
         return type_monad_do_with(items, result, origin, base_context, None);
     }
     if let Some(known) = &base_context.retyped {
-        if known.holds(origin, base_context) {
-            return known.analysis(origin, base_context);
+        if known.holds(Reader::MonadDo, origin, base_context) {
+            return known.analysis(Reader::MonadDo, origin, base_context);
         }
     }
     let mut context = base_context.without_expected();
     context.retyped.get_or_insert_default();
     let analysis = type_monad_do_with(items, result, origin, &context, None);
     if let Some(known) = &base_context.retyped {
-        known.record(origin, base_context, &analysis);
+        known.record(Reader::MonadDo, origin, base_context, &analysis);
     }
     analysis
 }
@@ -71,6 +72,7 @@ pub(crate) fn first_action_is_in(
             &base_context
                 .with_locals(locals.clone())
                 .with_inferred_callables(inferred_callables.clone()),
+            Reader::Let,
             type_surface_expression,
         );
         inferred_callables.extend(
@@ -272,6 +274,7 @@ fn type_monad_do_with(
                     type_ref.as_ref(),
                     value,
                     &context,
+                    Reader::Let,
                     type_surface_expression,
                 );
                 merged.pure_call_issue = merged.pure_call_issue.take().or(binding.mismatch);

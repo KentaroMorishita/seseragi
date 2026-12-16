@@ -1,0 +1,4 @@
+[Just 1, left 1, right True, left 1]
+[left 1, right b, right b, left 1]
+[right 2, left a, left a, left a]
+[[Nothing, Just Nothing, Just (Just 3)], [Nothing, Just 3]]

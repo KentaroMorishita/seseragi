@@ -1,0 +1,73 @@
+struct Cell<A> deriving Show, Eq { v: Maybe<A>, n: Int }
+
+fn size cell: Cell<Int> -> Int = cell.n
+fn length cell: Cell<String> -> Int = cell.n
+fn ints values: Array<Maybe<Int>> -> Int = 1
+fn strings values: Array<Maybe<String>> -> Int = 2
+fn same<Z> x: Z -> y: Z -> Z = x
+
+fn cell<A> u: Unit -> Cell<A> = {
+  let c = Cell { v: Nothing, n: 3 }
+  c
+}
+
+fn field<B> u: Unit -> Maybe<B> = {
+  let c = Cell { v: Nothing, n: 3 }
+  let v = c.v
+  v
+}
+
+fn filled<B> x: B -> Cell<B> = {
+  let c = Cell { v: Nothing, n: 3 }
+  let d = Cell { ...c, v: Just x }
+  d
+}
+
+fn chosen<B> first: Bool -> x: B -> Maybe<B> = {
+  let c = [Nothing]
+  let d = match c {
+    [q] -> q
+    _ -> Nothing
+  }
+  let e = if first then d else Nothing
+  same e (Just x)
+}
+
+fn listed<B> u: Unit -> Array<Maybe<B>> = {
+  let c = [Nothing | z <- [1, 2]]
+  c
+}
+
+fn chained<B> u: Unit -> Maybe<B> = {
+  let c = do {
+    z <- Just 1
+    Nothing
+  }
+  c
+}
+
+let top = if 1 == 1 then [Nothing] else []
+
+pub effect fn main = do {
+  let c = Cell { v: Nothing, n: 3 }
+  println (show (size c + length c))
+  let d = match 1 {
+    1 -> [Nothing]
+    _ -> []
+  }
+  println (show (ints d + strings d + ints top))
+  println (show (c == Cell { v: Just 1, n: 3 }))
+  let empty: Cell<Int> = cell ()
+  println (show empty)
+  let none: Maybe<Int> = field ()
+  println (show none)
+  println (show (filled "s"))
+  println (show (chosen True 1))
+  let all: Array<Maybe<String>> = listed ()
+  println (show all)
+  let last: Maybe<Bool> = chained ()
+  println (show last)
+  let row = { cell: Cell { v: Nothing, n: 4 }, n: 1 }
+  let inner = row.cell
+  println (show (size inner + length inner))
+}

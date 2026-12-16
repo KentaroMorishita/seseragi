@@ -3,6 +3,7 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
 
+use super::open_branch::{fixed_by, is_open, open_positions_as_holes};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::functions::{
     infer_type_parameters, instantiated_application, instantiated_application_indexed,
@@ -143,6 +144,7 @@ pub(super) fn type_callable_value(
         &[],
         &|value| context.evidence_type(value),
         &context.prelude_never(),
+        &|value, other| fixed_by(value, other, context),
     );
     refine_collection_parameters(&mut application, signature, context);
     for parameter in &mut application.parameters {
@@ -1195,6 +1197,7 @@ pub(crate) fn type_known_application_with_explicit(
                 &arguments,
                 &|value| context.evidence_type(value),
                 &context.prelude_never(),
+                &|value, other| fixed_by(value, other, context),
             );
             signature
                 .type_parameters
@@ -1254,6 +1257,7 @@ pub(crate) fn type_known_application_with_explicit(
             &indexed_arguments,
             &|value| context.evidence_type(value),
             &context.prelude_never(),
+            &|value, other| fixed_by(value, other, context),
         );
         refine_collection_parameters(&mut partial_application, &signature, context);
         for parameter in &mut partial_application.parameters {
@@ -1276,8 +1280,15 @@ pub(crate) fn type_known_application_with_explicit(
                     &signature.type_parameters,
                     &partial_application.resolved_type_parameters,
                 );
-                expected
-            });
+                // What an earlier argument leaves open, this one may fix. A
+                // function still needs a type for its parameters.
+                if requires_callable_context(argument, context) {
+                    expected
+                } else {
+                    open_positions_as_holes(&expected, context)
+                }
+            })
+            .filter(|expected| expected.type_ref != TypedType::Hole);
         let inferred = inferred_arguments
             .as_ref()
             .and_then(|arguments| arguments.get(index))
@@ -1399,6 +1410,7 @@ pub(crate) fn type_known_application_with_explicit(
         &indexed_arguments,
         &|value| context.evidence_type(value),
         &context.prelude_never(),
+        &|value, other| fixed_by(value, other, context),
     );
     refine_collection_parameters(&mut application, &signature, context);
     for parameter in &mut application.parameters {
@@ -1428,18 +1440,30 @@ pub(crate) fn type_known_application_with_explicit(
         ) else {
             break;
         };
+        // A call such as `keep (Left 1) (Left 2)` keeps a part of its type open
+        // in the same way. One with a problem of its own is not typed again, so
+        // that the work does not double at every level of nesting.
+        let retypes = |index: usize| {
+            retypes_against_expected(argument_nodes[index], context)
+                || analyses[index]
+                    .as_ref()
+                    .is_some_and(|analysis| !analysis.has_issues() && is_open(analysis, context))
+        };
         let retype_mismatched = application
             .parameters
             .get(index)
             .cloned()
             .filter(|expected| {
-                retypes_against_expected(argument_nodes[index], context)
+                retypes(index)
                     && !is_unresolved_parameter_expectation(
                         &expected.type_ref,
                         &signature.type_parameters,
                         &application.resolved_type_parameters,
                     )
-                    && !contains_type_parameter(&expected.type_ref, &signature.type_parameters)
+                    && !contains_type_parameter(
+                        &expected.type_ref,
+                        &open_parameters(&signature, &application),
+                    )
             })
             .map(|expected| (index, expected));
         // The constructor may instead be an earlier argument whose open type
@@ -1449,7 +1473,7 @@ pub(crate) fn type_known_application_with_explicit(
         let Some((index, expected)) = retype_mismatched.or_else(|| {
             (0..argument_nodes.len())
                 .filter(|other| *other != index)
-                .filter(|other| retypes_against_expected(argument_nodes[*other], context))
+                .filter(|other| retypes(*other))
                 .find_map(|other| {
                     let others = semantic_arguments
                         .iter()
@@ -1466,6 +1490,7 @@ pub(crate) fn type_known_application_with_explicit(
                         &others,
                         &|value| context.evidence_type(value),
                         &context.prelude_never(),
+                        &|value, other| fixed_by(value, other, context),
                     );
                     refine_collection_parameters(&mut without, &signature, context);
                     let expected = context.hydrate_callable_parameter(
@@ -1476,7 +1501,10 @@ pub(crate) fn type_known_application_with_explicit(
                         &expected.type_ref,
                         &signature.type_parameters,
                         &without.resolved_type_parameters,
-                    ) && !contains_type_parameter(&expected.type_ref, &signature.type_parameters))
+                    ) && !contains_type_parameter(
+                        &expected.type_ref,
+                        &open_parameters(&signature, &without),
+                    ))
                     .then_some((other, expected))
                 })
         }) else {
@@ -1509,6 +1537,7 @@ pub(crate) fn type_known_application_with_explicit(
             &indexed_arguments,
             &|value| context.evidence_type(value),
             &context.prelude_never(),
+            &|value, other| fixed_by(value, other, context),
         );
         refine_collection_parameters(&mut application, &signature, context);
         for parameter in &mut application.parameters {
@@ -1571,6 +1600,7 @@ pub(crate) fn type_known_application_with_explicit(
             &other_arguments,
             &|value| context.evidence_type(value),
             &context.prelude_never(),
+            &|value, other| fixed_by(value, other, context),
         );
         for (argument, parameter) in argument_nodes.iter().zip(&callback_application.parameters) {
             let mut value = *argument;
@@ -2285,6 +2315,25 @@ fn instantiate_explicit_signature(
         .key;
     signature.type_parameters.clear();
     (signature, None)
+}
+
+/// The type parameters of `signature` that the call has not fixed. A fixed
+/// one no longer occurs in the call's types, where its name can only mean a
+/// type parameter around the call.
+fn open_parameters(
+    signature: &TopLevelPureFunction,
+    application: &InstantiatedApplication,
+) -> Vec<seseragi_syntax::TypeParameter> {
+    signature
+        .type_parameters
+        .iter()
+        .filter(|parameter| {
+            !application
+                .resolved_type_parameters
+                .contains(&parameter.name)
+        })
+        .cloned()
+        .collect()
 }
 
 // Like lambdas, operator sections need operand types from the other arguments

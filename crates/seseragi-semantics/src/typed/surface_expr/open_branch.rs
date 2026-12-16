@@ -82,11 +82,67 @@ pub(super) fn fixed_types<'a>(
             types.push(sibling.clone());
         }
     }
+    // Siblings with an open part of their own still say the rest: `Just Nothing`
+    // makes `Nothing` a `Maybe<Maybe<A>>`.
+    types.push(
+        siblings
+            .iter()
+            .fold(own.clone(), |own, sibling| fixed_by(&own, sibling, context)),
+    );
+    // Its own type says nothing new of a branch without a problem.
+    types.retain(|value| is_untyped(analysis) || *value != own);
     types.retain(|value| !typed_type_contains_hole(&value.type_ref));
     // No branch may fix a parameter, such as the `B` of `Left 1`. The type that
     // leaves the fewest open still lets the branches agree.
     types.sort_by_key(|value| has_open_position(value, context));
     distinct(types)
+}
+
+/// Gives branches that differ only in what they leave open one type:
+/// `q` of `[q]`, matched against `let c = [Nothing]`, and `Nothing`. `retype`
+/// types one branch again with an expected type.
+pub(super) fn share_open_type(
+    branches: &mut [SurfaceExpressionAnalysis],
+    context: &PureExpressionContext<'_>,
+    mut retype: impl FnMut(usize, SemanticValueType) -> SurfaceExpressionAnalysis,
+) {
+    let values = branches.iter().map(checked_value).collect::<Vec<_>>();
+    let mut bases = distinct(
+        values
+            .iter()
+            .filter(|value| !is_standard_never_value(value))
+            .cloned(),
+    );
+    if bases.len() < 2
+        || branches.iter().any(SurfaceExpressionAnalysis::has_issues)
+        || distinct(
+            bases
+                .iter()
+                .map(|value| open_positions_as_holes(value, context)),
+        )
+        .len()
+            > 1
+    {
+        return;
+    }
+    bases.truncate(MOST_STARTING_TYPES);
+    for base in bases {
+        let shared = values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                if *value == base || is_standard_never_value(value) {
+                    return Some(branches[index].clone());
+                }
+                let retyped = retype(index, base.clone());
+                (!retyped.has_issues() && checked_value(&retyped) == base).then_some(retyped)
+            })
+            .collect::<Option<Vec<_>>>();
+        if let Some(shared) = shared {
+            branches.clone_from_slice(&shared);
+            return;
+        }
+    }
 }
 
 /// The values without repeated ones, in the order in which they first appear.
@@ -236,6 +292,23 @@ pub(super) fn fixed_by(
     }
     fill_children(value, other, &|value, other| {
         fixed_by(value, other, context)
+    })
+    .unwrap_or_else(|| value.clone())
+}
+
+/// `value` with a hole for each open position.
+pub(super) fn open_positions_as_holes(
+    value: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> SemanticValueType {
+    if is_open_position(value, context) {
+        return SemanticValueType {
+            type_ref: TypedType::Hole,
+            key: SemanticTypeKey::Invalid,
+        };
+    }
+    fill_children(value, value, &|value, _| {
+        open_positions_as_holes(value, context)
     })
     .unwrap_or_else(|| value.clone())
 }
@@ -413,6 +486,23 @@ pub(super) fn has_open_position(
     has_position(value, &|value| {
         value.key == SemanticTypeKey::Invalid || is_open_position(value, context)
     })
+}
+
+/// The names of the open positions in the type.
+pub(super) fn open_names(
+    value: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> std::collections::BTreeSet<String> {
+    let names = std::cell::RefCell::new(std::collections::BTreeSet::new());
+    has_position(value, &|value| {
+        if let (true, TypedType::Named { name, .. }) =
+            (is_open_position(value, context), &value.type_ref)
+        {
+            names.borrow_mut().insert(name.clone());
+        }
+        false
+    });
+    names.into_inner()
 }
 
 /// Whether `found` holds for the type or for one of its parts.

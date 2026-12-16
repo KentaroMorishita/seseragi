@@ -122,33 +122,63 @@ pub effect fn main = do {
     let core = lower_typed_module(typed).expect("valid test lowering input");
     let typescript = lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
     let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
-
-    assert!(
+    let line = |name: &str| {
         bundle
             .typescript
-            .contains("const c: Cell<unknown> = (({ \"v\": _ssrg_maybe_Nothing, \"n\": 1 } as const) as unknown as Cell<unknown>)"),
-        "expected erased struct type for `Cell {{ v: Nothing, n: 1 }}`:\n{}",
-        bundle.typescript
+            .lines()
+            .find(|line| line.starts_with(&format!("export const {name} ")))
+            .unwrap_or_else(|| panic!("missing `{name}`:\n{}", bundle.typescript))
+    };
+
+    // A `let` whose type is still open is generic, so its own type parameter is
+    // declared where the literal names it.
+    for literal in ["\"n\": 1 }", "\"n\": 2 }"] {
+        let before = line("main")
+            .split(literal)
+            .next()
+            .expect("the literal is emitted in `main`");
+        let declared = before
+            .rsplit("= (<Let")
+            .next()
+            .and_then(|rest| rest.split(",>").next())
+            .expect("the `let` declares its type parameter");
+        let literal_type = line("main")
+            .split(literal)
+            .nth(1)
+            .and_then(|rest| rest.split("as unknown as ").nth(1))
+            .expect("the literal is cast to its struct type");
+        assert!(
+            literal_type.contains(&format!("Let{declared}>"))
+                || literal_type.contains(&format!("Let{declared} }}>")),
+            "`Let{declared}` should be the type argument of the literal:\n{literal_type}"
+        );
+    }
+    // Reading a field leaves nothing that decides the type argument.
+    for erased in [
+        "(c) as unknown)) as Cell<unknown>",
+        "(d) as unknown)) as Cell<{ readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: unknown }>",
+    ] {
+        assert!(
+            line("main").contains(erased),
+            "expected the erased struct type `{erased}`:\n{}",
+            line("main")
+        );
+    }
+    assert!(
+        line("wrap").contains("as unknown as Cell<A>)"),
+        "{}",
+        line("wrap")
     );
     assert!(
-        bundle.typescript.contains(
-            "as unknown as Cell<{ readonly tag: \"Nothing\" } | { readonly tag: \"Just\"; readonly value: unknown }>)"
-        ),
-        "expected erased nested struct type for `v: Just Nothing`:\n{}",
-        bundle.typescript
+        line("empty_cell").contains("(c) as unknown)) as Cell<A>"),
+        "{}",
+        line("empty_cell")
     );
-    let declared = bundle
-        .typescript
-        .lines()
-        .filter(|line| {
-            line.starts_with("export const wrap") || line.starts_with("export const empty_cell")
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(declared.len(), 2, "{}", bundle.typescript);
-    for line in declared {
+    for name in ["wrap", "empty_cell"] {
         assert!(
-            line.contains("as unknown as Cell<A>)") && !line.contains("Cell<unknown>"),
-            "declared generic type parameter `A` should stay `A`:\n{line}"
+            !line(name).contains("Cell<unknown>"),
+            "declared generic type parameter `A` should stay `A`:\n{}",
+            line(name)
         );
     }
 }

@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.62.264] - 2026-12-16
+
+### Fixed
+
+- A value whose type is not fixed yet, such as `Nothing` or `Left x`, now fits the same places whatever the function around it calls its type parameters (#1853). Inside `fn f<A, B>` the open `A` of `Maybe<A>` was taken for the `A` of `f`, so these were rejected or accepted depending on those names:
+  - `Both { first: Nothing, second: Just Nothing }` and `Sides { left: Left x, right: Right y }`.
+  - `Pair (Left x, Right y)` for a constructor whose payload uses a type parameter twice.
+  - `same (Left x) (Right y)` for a generic function.
+- The arguments of a generic function or a constructor now fix each other's open parts in any order, as the fields of a struct already did. `same (Right y) (Left x)` used to be rejected under any names.
+- `[Nothing, Just Nothing]` is now accepted outside functions with a type parameter `A` too.
+- A `let` without a type annotation now generalizes every value with a type that is not fixed yet, as spec 2.5 says (#1853). Only function applications, tuples and records did so before. A `let` with one of these values could not be returned, passed on or compared unless the surrounding type parameter happened to be named `A`:
+  - Struct values, such as `let c = Cell { v: Nothing, n: 3 }`, and struct values with a spread.
+  - Arrays, Lists and comprehensions, such as `let c = [Nothing]`.
+  - `if`, `match`, blocks and `do` blocks of monads such as `Maybe`.
+- A field read such as `c.v` and an overriding spread such as `Cell { ...c, v: Just 1 }` now fix the open part of the struct they read from.
+- The editor no longer shows internal names such as `Let35T0` for the type of a `let` value.
+
 ## [0.62.259] - 2026-12-16
 
 ### Fixed
