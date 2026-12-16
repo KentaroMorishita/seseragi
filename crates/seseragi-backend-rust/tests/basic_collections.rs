@@ -140,6 +140,7 @@ fn set_refuses_forged_owner_kind_element_evidence_and_source_stages() {
                     trait_identity: "std/prelude::Eq".into(),
                     method: "eq".into(),
                     method_contract: None,
+                    checked_parameters: Vec::new(),
                 })
             }
             10 => deferred_evidence_parameters.push(CoreType::Hole),
@@ -253,6 +254,7 @@ fn map_contains_and_entries_refuse_forged_pairs_owner_evidence_and_source_stages
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 _ => deferred_evidence_parameters.push(CoreType::Hole),

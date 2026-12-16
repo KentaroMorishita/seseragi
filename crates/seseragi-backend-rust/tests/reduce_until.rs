@@ -138,6 +138,7 @@ fn reduce_until_rejects_forged_payload_accumulator_callback_source_dictionary_an
                         trait_identity: "std/prelude::Iterable".into(),
                         method: "iterate".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 n if n < 10 + argument_count => {

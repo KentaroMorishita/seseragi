@@ -156,6 +156,7 @@ impl Backend<'_> {
                 trait_identity: format!("std/prelude::{trait_name}"),
                 method: method_name.into(),
                 method_contract: None,
+                checked_parameters: Vec::new(),
             },
             std::slice::from_ref(selected),
             &method_type,

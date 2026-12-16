@@ -95,6 +95,7 @@ fn iterator_rejects_forged_owner_element_kind_evidence_and_staging_at_the_origin
                         trait_identity: "std/prelude::Eq".into(),
                         method: "equals".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 index => {

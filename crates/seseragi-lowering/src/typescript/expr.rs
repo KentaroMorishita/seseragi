@@ -1280,7 +1280,30 @@ fn lower_call(
             } else {
                 arguments.len()
             };
+            // A type parameter the call leaves unfixed, as `A` in
+            // `two 0 Nothing Nothing`, keeps its declared name in the checked
+            // types. It names nothing at the call, so it is read as `unknown`.
+            let cast_types = imported_types.erasing_unbound_names();
+            let checked_parameters = dispatch
+                .checked_parameters
+                .iter()
+                .map(|parameter| type_ref_from_core_type(parameter, &cast_types))
+                .collect::<Lowered<Vec<_>>>()?;
+            let evidence_count = method_evidence.len();
             if supplied < index {
+                let stage_result = type_ref_from_core_type(&result_type, imported_types)?;
+                let selected = if checked_parameters.is_empty() {
+                    selected
+                } else {
+                    checked_method_dictionary(
+                        selected,
+                        &dispatch.method,
+                        checked_parameters,
+                        index,
+                        evidence_count,
+                        type_ref_from_core_type(&result_type, &cast_types)?,
+                    )
+                };
                 let initializer = TypeScriptExpr::DictionaryCall {
                     dictionary: Box::new(selected),
                     method: dispatch.method,
@@ -1290,11 +1313,31 @@ fn lower_call(
                     initializer,
                     deferred,
                     method_evidence,
-                    type_ref_from_core_type(&result_type, imported_types)?,
+                    stage_result,
                     origin,
                 ));
             }
             arguments.splice(index..index, method_evidence);
+            let selected = if checked_parameters.is_empty() {
+                selected
+            } else {
+                // Arguments past the declared parameters apply the method's
+                // returned function; their checked types are their own.
+                let declared = checked_parameters.len();
+                let parameters = checked_parameters
+                    .into_iter()
+                    .take(supplied)
+                    .chain(checked_argument_types.iter().skip(declared).cloned())
+                    .collect();
+                checked_method_dictionary(
+                    selected,
+                    &dispatch.method,
+                    parameters,
+                    index,
+                    evidence_count,
+                    type_ref_from_core_type(&result_type, &cast_types)?,
+                )
+            };
             // Dictionary methods can erase higher-kinded results. Restore
             // the instantiated result already proved by source evidence,
             // just as for ordinary constrained calls below.
@@ -1885,6 +1928,49 @@ fn lower_call(
             }
         },
     )
+}
+
+/// The dictionary of a trait method call whose method has type parameters of
+/// its own, read as one whose method has the instantiation the source checker
+/// proved. TypeScript would otherwise infer those parameters from the first
+/// argument that mentions them, too narrowly for a later argument, as `Nothing`
+/// is for `Just 3`. Dictionary arguments stay `unknown`, as they do for
+/// ordinary constrained calls.
+fn checked_method_dictionary(
+    dictionary: TypeScriptExpr,
+    method: &str,
+    mut parameters: Vec<super::TypeScriptType>,
+    evidence_index: usize,
+    evidence_count: usize,
+    result: super::TypeScriptType,
+) -> TypeScriptExpr {
+    let index = evidence_index.min(parameters.len());
+    parameters.splice(
+        index..index,
+        std::iter::repeat_n(super::TypeScriptType::Unknown, evidence_count),
+    );
+    let method_type = parameters
+        .into_iter()
+        .rev()
+        .fold(result, |result, parameter| {
+            super::TypeScriptType::Function {
+                parameter: Box::new(parameter),
+                result: Box::new(result),
+            }
+        });
+    TypeScriptExpr::CheckedResult {
+        value: Box::new(TypeScriptExpr::CheckedResult {
+            value: Box::new(dictionary),
+            type_ref: super::TypeScriptType::Unknown,
+        }),
+        type_ref: super::TypeScriptType::Record {
+            fields: vec![super::TypeScriptRecordTypeField {
+                name: method.to_owned(),
+                optional: false,
+                type_ref: method_type,
+            }],
+        },
+    }
 }
 
 fn lower_abi_trait_method_call(

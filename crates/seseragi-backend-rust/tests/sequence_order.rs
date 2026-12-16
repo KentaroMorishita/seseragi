@@ -105,6 +105,7 @@ fn sequence_order_rejects_forged_types_dictionary_owner_key_children_and_source_
                             trait_identity: "std/prelude::Ord".into(),
                             method: "compare".into(),
                             method_contract: None,
+                            checked_parameters: Vec::new(),
                         })
                     }
                     10 => {

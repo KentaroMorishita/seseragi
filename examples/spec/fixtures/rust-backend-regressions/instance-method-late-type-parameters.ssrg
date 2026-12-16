@@ -1,0 +1,54 @@
+// Calls of instance methods with type parameters of their own. Strict
+// TypeScript must use the instantiation the source checker proved: a type
+// parameter first seen after the first argument, or a value such as `Nothing`
+// whose own type is narrower than a later `Just 3`, must not fix it. A type
+// parameter that no argument fixes, as in `two 0 Nothing Nothing`, stays open.
+
+trait Rank<T> {
+  fn two<A> tag: T -> left: A -> right: A -> String
+  fn same<A> tag: T -> left: A -> right: A -> String where Eq<A>
+  fn shown<A> tag: T -> left: A -> right: A -> String where Show<A>
+  fn order<A, B> tag: T -> left: A -> right: A -> extra: B -> String
+  where Ord<A>, Show<B>
+  fn first<A> left: A -> right: A -> tag: T -> String
+  fn nested<A> tag: T -> left: Maybe<A> -> right: A -> String
+}
+
+instance Rank<Int> {
+  fn two<A> tag: Int -> left: A -> right: A -> String = "two"
+
+  fn same<A> tag: Int -> left: A -> right: A -> String where Eq<A> =
+    if left == right then "same" else "different"
+
+  fn shown<A> tag: Int -> left: A -> right: A -> String where Show<A> =
+    `${show left} ${show right}`
+
+  fn order<A, B> tag: Int -> left: A -> right: A -> extra: B -> String
+  where Ord<A>, Show<B> =
+    if left < right then "before " + show extra else "not before " + show extra
+
+  fn first<A> left: A -> right: A -> tag: Int -> String = "first"
+
+  fn nested<A> tag: Int -> left: Maybe<A> -> right: A -> String = "nested"
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ two 0 Nothing (Just 3)
+  println $ two 0 (Just 3) Nothing
+  println $ two 0 (Left 1) (Right "x")
+  println $ two 0 { v: Nothing } { v: Just 3 }
+  println $ same 0 3 3
+  println $ same 0 "a" "b"
+  println $ same 0 Nothing (Just 3)
+  println $ shown 0 Nothing (Just 3)
+  println $ order 0 3 5 "x"
+  println $ order 0 "b" "a" True
+  println $ first Nothing (Just 3) 0
+  println $ two 0 Nothing Nothing
+  println $ two 0 (Left 1) (Left 2)
+  println $ nested 0 (Just Nothing) Nothing
+  let fromZero: Char -> Char -> String = same 0
+  println $ fromZero 'c' 'c'
+  let maybeZero: Maybe<Int> -> Maybe<Int> -> String = same 0
+  println $ maybeZero Nothing (Just 1)
+}

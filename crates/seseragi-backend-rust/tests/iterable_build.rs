@@ -116,6 +116,7 @@ fn iterable_build_rejects_forged_collections_elements_provider_children_key_dict
                         trait_identity: "std/prelude::Iterable".into(),
                         method: "iterate".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 10 => {

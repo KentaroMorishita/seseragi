@@ -1749,8 +1749,58 @@
                           "value": {
                             "kind": "dictionary-call",
                             "dictionary": {
-                              "kind": "identifier",
-                              "name": "__ssrg$instance$Render$1"
+                              "kind": "checked-result",
+                              "value": {
+                                "kind": "checked-result",
+                                "value": {
+                                  "kind": "identifier",
+                                  "name": "__ssrg$instance$Render$1"
+                                },
+                                "type": {
+                                  "kind": "unknown"
+                                }
+                              },
+                              "type": {
+                                "kind": "record",
+                                "fields": [
+                                  {
+                                    "name": "render",
+                                    "optional": false,
+                                    "type": {
+                                      "kind": "function",
+                                      "parameter": {
+                                        "kind": "reference",
+                                        "name": "Token",
+                                        "arguments": []
+                                      },
+                                      "result": {
+                                        "kind": "function",
+                                        "parameter": {
+                                          "kind": "array",
+                                          "element": {
+                                            "kind": "boolean"
+                                          }
+                                        },
+                                        "result": {
+                                          "kind": "function",
+                                          "parameter": {
+                                            "kind": "string"
+                                          },
+                                          "result": {
+                                            "kind": "function",
+                                            "parameter": {
+                                              "kind": "unknown"
+                                            },
+                                            "result": {
+                                              "kind": "string"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
                             },
                             "method": "render",
                             "arguments": [
@@ -1860,8 +1910,61 @@
                     "value": {
                       "kind": "dictionary-call",
                       "dictionary": {
-                        "kind": "identifier",
-                        "name": "__ssrg$instance$Render$1"
+                        "kind": "checked-result",
+                        "value": {
+                          "kind": "checked-result",
+                          "value": {
+                            "kind": "identifier",
+                            "name": "__ssrg$instance$Render$1"
+                          },
+                          "type": {
+                            "kind": "unknown"
+                          }
+                        },
+                        "type": {
+                          "kind": "record",
+                          "fields": [
+                            {
+                              "name": "returned",
+                              "optional": false,
+                              "type": {
+                                "kind": "function",
+                                "parameter": {
+                                  "kind": "reference",
+                                  "name": "Token",
+                                  "arguments": []
+                                },
+                                "result": {
+                                  "kind": "function",
+                                  "parameter": {
+                                    "kind": "reference",
+                                    "name": "Box",
+                                    "arguments": [
+                                      {
+                                        "kind": "number"
+                                      }
+                                    ]
+                                  },
+                                  "result": {
+                                    "kind": "function",
+                                    "parameter": {
+                                      "kind": "unknown"
+                                    },
+                                    "result": {
+                                      "kind": "function",
+                                      "parameter": {
+                                        "kind": "string"
+                                      },
+                                      "result": {
+                                        "kind": "string"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
                       },
                       "method": "returned",
                       "arguments": [
