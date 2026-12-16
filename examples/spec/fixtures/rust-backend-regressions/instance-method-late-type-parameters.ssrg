@@ -1,0 +1,26 @@
+// An instance method whose type parameters first appear after its first
+// parameter. Strict TypeScript infers each one where its arguments arrive.
+
+trait Rank<T> {
+  fn same<A> tag: T -> left: A -> right: A -> String where Eq<A>
+  fn order<A, B> tag: T -> left: A -> right: A -> extra: B -> String
+  where Ord<A>, Show<B>
+}
+
+instance Rank<Int> {
+  fn same<A> tag: Int -> left: A -> right: A -> String where Eq<A> =
+    if left == right then "same" else "different"
+
+  fn order<A, B> tag: Int -> left: A -> right: A -> extra: B -> String
+  where Ord<A>, Show<B> =
+    if left < right then "before " + show extra else "not before " + show extra
+}
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println $ same 0 3 3
+  println $ same 0 "a" "b"
+  println $ order 0 3 5 "x"
+  println $ order 0 "b" "a" True
+  let fromZero: Char -> Char -> String = same 0
+  println $ fromZero 'c' 'c'
+}

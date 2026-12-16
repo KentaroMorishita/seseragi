@@ -302,6 +302,16 @@ fn instance_methods_listing_where_in_another_order_get_each_dictionary_in_strict
 }
 
 #[test]
+fn instance_methods_infer_type_parameters_after_their_first_argument_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/instance-method-late-type-parameters.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/instance-method-late-type-parameters.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn builtin_operations_work_beside_type_parameters_named_like_their_types_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-operations.ssrg"),

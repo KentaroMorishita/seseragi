@@ -603,3 +603,37 @@ fn emits_monad_dictionaries_with_transitive_supertrait_evidence() {
         bundle.typescript
     );
 }
+
+#[test]
+fn declares_each_instance_method_type_parameter_where_its_arguments_arrive() {
+    let source = "\
+pub trait Rank<T> {
+  fn order<A, B> tag: T -> left: A -> extra: B -> String where Eq<A>
+  fn first<A> left: A -> tag: T -> String where Eq<A>
+}
+instance Rank<Int> {
+  fn order<A, B> tag: Int -> left: A -> extra: B -> String where Eq<A> = \"\"
+  fn first<A> left: A -> tag: Int -> String where Eq<A> = \"\"
+}
+";
+    let typed = type_module("artifact/late-type-parameters/main.ssrg", source);
+    let core = lower_typed_module(typed).expect("valid test lowering input");
+    let typescript = lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+    let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+
+    assert!(
+        bundle.typescript.contains(
+            "\"order\": (tag: number) => <A,>(left: A) => <B,>(extra: B) => (__ssrg$evidence$0:"
+        ),
+        "{}",
+        bundle.typescript
+    );
+    // A type parameter that the first argument names stays on that stage.
+    assert!(
+        bundle
+            .typescript
+            .contains("\"first\": <A,>(left: A) => (tag: number) => (__ssrg$evidence$0:"),
+        "{}",
+        bundle.typescript
+    );
+}

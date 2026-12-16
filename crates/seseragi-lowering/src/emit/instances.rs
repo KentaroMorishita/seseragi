@@ -509,14 +509,11 @@ fn render_user_defined_instance(
             let ordinary = format!(
                 "{:?}: {}",
                 method.name,
-                super::render_function_body(
+                super::render_staged_method_body(
                     &method.type_parameters,
                     &parameters,
                     &method.body,
                     method.is_async,
-                    false,
-                    None,
-                    false,
                 )
             );
             let mut entries = vec![ordinary];
