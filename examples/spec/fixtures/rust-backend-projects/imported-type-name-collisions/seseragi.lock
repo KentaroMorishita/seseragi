@@ -1,0 +1,24 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/imported-type-name-collisions@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/imported-type-name-collisions@0.0.0#workspace:."
+name = "fixture/imported-type-name-collisions"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:aeab46323c4606df1f7dad204c80f1f37d43262dc07e45a4fed6c26e6874bf1c"
+content_digest = "sha256:28b80b26c42634f537944deea82b6ac88e81b1b2eab3a8952acdcd30337a9572"
+dependencies = []
+
+[[foreign_modules]]
+package = "fixture/imported-type-name-collisions@0.0.0#workspace:."
+declaration = "src/main.ssrg#164-330"
+specifier = "node:url"
+exact_identity = "node:url"
+declaration_digest = "sha256:d25a5fc9f183609ba8dd8c926a8511e99474eaaea81329a8b96a4e1802f3a3e8"
+content_digest = "sha256:builtin"

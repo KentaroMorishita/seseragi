@@ -105,7 +105,7 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
             let compiled =
                 seseragi_driver::compile_local_project_with_profile(&loaded, Some(profile))
                     .unwrap();
-            assert_eq!(compiled.compiled.modules.len(), 2);
+            assert!(compiled.compiled.modules.len() >= 2);
             let mut files = Vec::new();
             for module in compiled.compiled.modules.values() {
                 let relative = Path::new(&module.generated.metadata.outputs.typescript);
@@ -469,6 +469,27 @@ fn same_name_types_of_two_modules_run_in_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend-projects/same-name-types"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend-projects/same-name-types/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn imported_trait_method_constraints_run_in_strict_ts_and_native() {
+    compare(
+        &root()
+            .join("examples/spec/fixtures/rust-backend-projects/imported-trait-method-constraints"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-trait-method-constraints/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn imported_types_named_like_local_types_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-type-name-collisions"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-type-name-collisions/expected.stdout"
         ))],
     );
 }
