@@ -12,6 +12,12 @@
 - A type alias in the `where` clause of a public trait's method now means its target in other modules (#1850). With `pub alias Shown<A> = Maybe<A>` and `where Show<Shown<A>>` in the trait, `where Show<Maybe<A>>` in the instance was rejected with `SES-T0101` unless the module also imported `Shown`.
 - On the native target, calling a method of an imported trait by its trait name, such as `Describe.describe value`, now works when the method has a `where` clause with a standard trait such as `Show`. The build used to stop with `SES-RUST-0001`.
 
+## [0.63.4] - 2026-12-17
+
+### Fixed
+
+- The TypeScript generated for a module that declares a `struct`, a `pub alias`, or an `opaque type` in a `foreign` block now passes a strict type check when an imported function uses another type of the same name, such as `import { pick } from "./shop"` with `pick: Item` beside a local `struct Item` (#1862). The import used to conflict with the local type. Running the program was not affected.
+
 ## [0.63.3] - 2026-12-17
 
 ### Fixed
