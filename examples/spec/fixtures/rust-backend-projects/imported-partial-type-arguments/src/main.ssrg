@@ -1,0 +1,13 @@
+import { Both, Lift, Lifted, both, read, start } from "./model"
+
+fn plain value: Both<Either<String, _>, Int> -> Int = value.plain
+
+fn local value: Lift<Either<String, _>, Int> -> Int = read value
+
+pub effect fn main = do {
+  let value: Lift<Either<String, _>, Int> = start 4
+  let lifted: Lifted = value
+  println (show (map read [value, lifted, start 5]))
+  println (show (local (start 6)))
+  println (show (map plain [both 7, both 8]))
+}

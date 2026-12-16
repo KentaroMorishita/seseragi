@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.62.260] - 2026-12-16
+
+### Fixed
+
+- An instance without type parameters whose head holds an `Array` or a `List`, such as `instance Kind<Array<Int>>` or `instance Kind<Maybe<List<String>>>`, is now found from another module (#1840). It used to be `SES-T0201` (`no Kind instance matches the inferred call arguments`) on both targets, although the same instance worked in the module that defines it. An instance for another element type, such as `Array<String>` for `Kind<Array<Int>>`, still does not match.
+
+## [0.62.259] - 2026-12-16
+
+### Fixed
+
+- A type constructor written with a trailing `_` in a type argument, such as `Lift<Either<String, _>, Int>`, is now the same type as `Lift<Either<String>, Int>` (#1839). A value of such a type used to be accepted only from an annotated `let` passed on as it is. These stopped with a type mismatch that could show the same type twice:
+  - Putting it in an array, or passing it through `map` or a generic function.
+  - Passing `Lift (Right 4)` directly to a function with that parameter type.
+  - Passing it where the type is written without `_`, also across modules.
+  - Using it with an instance such as `instance<F<_>> Run<Lift<F, _>> where Run<F>`, which stopped with `no Run instance matches the inferred call arguments`.
+- Types in errors and in the editor now show such a constructor as `Either<String>` instead of `Either<String, unknown>`.
+
 ## [0.62.258] - 2026-12-16
 
 ### Fixed

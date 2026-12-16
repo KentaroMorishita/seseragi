@@ -384,7 +384,7 @@
         "start": 1940,
         "end": 1946
       },
-      "typeName": "mt.MaybeT<st.StateT<Int, Maybe, unknown>, Int>"
+      "typeName": "mt.MaybeT<st.StateT<Int, Maybe>, Int>"
     },
     {
       "id": 22,
@@ -397,7 +397,7 @@
         "start": 2017,
         "end": 2021
       },
-      "typeName": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "typeName": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "id": 23,
@@ -410,7 +410,7 @@
         "start": 2110,
         "end": 2120
       },
-      "typeName": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "typeName": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "id": 24,
@@ -5684,7 +5684,7 @@
         "start": 1940,
         "end": 1946
       },
-      "type": "mt.MaybeT<st.StateT<Int, Maybe, unknown>, Int>"
+      "type": "mt.MaybeT<st.StateT<Int, Maybe>, Int>"
     },
     {
       "range": {
@@ -5698,7 +5698,7 @@
         "start": 1991,
         "end": 2012
       },
-      "type": "mt.MaybeT<st.StateT<Int, Maybe, unknown>, Int>"
+      "type": "mt.MaybeT<st.StateT<Int, Maybe>, Int>"
     },
     {
       "range": {
@@ -5719,7 +5719,7 @@
         "start": 2017,
         "end": 2021
       },
-      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "range": {
@@ -5761,14 +5761,14 @@
         "start": 2110,
         "end": 2120
       },
-      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "range": {
         "start": 2188,
         "end": 2217
       },
-      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "range": {
@@ -5810,7 +5810,7 @@
         "start": 2213,
         "end": 2217
       },
-      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "range": {
@@ -6713,7 +6713,7 @@
         "start": 3004,
         "end": 3010
       },
-      "type": "mt.MaybeT<st.StateT<Int, Maybe, unknown>, Int>"
+      "type": "mt.MaybeT<st.StateT<Int, Maybe>, Int>"
     },
     {
       "range": {
@@ -6783,7 +6783,7 @@
         "start": 3067,
         "end": 3077
       },
-      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "range": {
@@ -6846,7 +6846,7 @@
         "start": 3111,
         "end": 3121
       },
-      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError, unknown>, Int>"
+      "type": "mt.MaybeT<Effect<{ console: Console }, ConsoleError>, Int>"
     },
     {
       "range": {
