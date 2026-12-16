@@ -629,6 +629,16 @@ fn monad_do_binds_with_unfixed_payloads_match_strict_ts_and_native() {
 }
 
 #[test]
+fn monad_operations_with_an_unfixed_failure_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/monad-unfixed-failure.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/monad-unfixed-failure.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn comparisons_of_unfixed_binds_match_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/unfixed-bind-comparisons.ssrg"),
