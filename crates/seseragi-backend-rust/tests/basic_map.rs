@@ -129,6 +129,7 @@ fn map_rejects_forged_key_owner_dictionary_scope_kind_and_source_stages() {
                     trait_identity: "std/prelude::Eq".into(),
                     method: "eq".into(),
                     method_contract: None,
+                    checked_parameters: Vec::new(),
                 })
             }
             10 => deferred_evidence_parameters.push(CoreType::Hole),

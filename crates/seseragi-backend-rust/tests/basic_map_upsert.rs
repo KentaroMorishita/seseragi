@@ -108,6 +108,7 @@ fn map_update_functions_refuse_forged_shapes_stages_and_wrong_output_key_diction
                         trait_identity: "std/prelude::Hash".into(),
                         method: "hash".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 11 => deferred_evidence_parameters.push(CoreType::Hole),

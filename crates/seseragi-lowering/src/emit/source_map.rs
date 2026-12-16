@@ -342,7 +342,13 @@ fn collect_expr_names(
             arguments,
             ..
         } => {
-            match dictionary.as_ref() {
+            // A call that reads its method with the checked instantiation
+            // wraps the dictionary; the name is still the dictionary's.
+            let mut dictionary = dictionary.as_ref();
+            while let TypeScriptExpr::CheckedResult { value, .. } = dictionary {
+                dictionary = value;
+            }
+            match dictionary {
                 TypeScriptExpr::Identifier { name } => names.push(name.clone()),
                 expression => collect_expr_names(expression, helper_names, names),
             }

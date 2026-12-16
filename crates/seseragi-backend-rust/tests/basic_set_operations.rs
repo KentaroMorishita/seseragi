@@ -124,6 +124,7 @@ fn all_six_set_operations_refuse_forged_contracts_at_the_original_utf8_span() {
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 9 => deferred_evidence_parameters.push(CoreType::Hole),

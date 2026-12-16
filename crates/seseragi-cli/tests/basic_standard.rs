@@ -302,6 +302,16 @@ fn instance_methods_listing_where_in_another_order_get_each_dictionary_in_strict
 }
 
 #[test]
+fn instance_methods_infer_type_parameters_after_their_first_argument_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-regressions/instance-method-late-type-parameters.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-regressions/instance-method-late-type-parameters.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn builtin_operations_work_beside_type_parameters_named_like_their_types_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-regressions/builtin-type-name-operations.ssrg"),
@@ -397,6 +407,16 @@ fn imported_instance_heads_with_holes_run_in_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend-projects/imported-instance-heads"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend-projects/imported-instance-heads/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn imported_instances_with_array_and_list_heads_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-array-instance-heads"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-array-instance-heads/expected.stdout"
         ))],
     );
 }
@@ -644,6 +664,16 @@ fn monad_do_binds_with_unfixed_payloads_match_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend/monad-do-unfixed-binds.ssrg"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend/monad-do-unfixed-binds.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn monad_operations_with_an_unfixed_failure_match_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/monad-unfixed-failure.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/monad-unfixed-failure.stdout"
         ))],
     );
 }

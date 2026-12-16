@@ -525,6 +525,11 @@ fn lower_call(source: &str, expr: TypedExpr) -> Lowered<CoreExpr> {
                         .collect(),
                 }
             }),
+            checked_parameters: dispatch
+                .checked_parameters
+                .into_iter()
+                .map(lower_typed_type)
+                .collect(),
         }),
         type_ref: lower_typed_type(type_ref),
         origin: source_span(source, origin),

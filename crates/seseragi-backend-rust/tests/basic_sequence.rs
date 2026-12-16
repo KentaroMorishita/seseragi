@@ -121,6 +121,7 @@ fn sequence_rejects_unproven_results_arguments_evidence_and_source_stages_at_ori
                             trait_identity: "std/prelude::Eq".into(),
                             method: "equals".into(),
                             method_contract: None,
+                            checked_parameters: Vec::new(),
                         })
                     }
                     9 => {

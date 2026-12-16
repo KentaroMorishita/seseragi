@@ -143,6 +143,7 @@ fn effect_control_rejects_forged_calls_dictionaries_and_source_stages() {
                         trait_identity: "std/prelude::Iterable".into(),
                         method: "iterate".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 n if n < 10 + argument_count => {

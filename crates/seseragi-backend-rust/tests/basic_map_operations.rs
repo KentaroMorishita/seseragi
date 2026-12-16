@@ -100,6 +100,7 @@ fn map_callbacks_reject_forged_keys_values_callbacks_results_evidence_and_stages
                         trait_identity: "std/prelude::Eq".into(),
                         method: "eq".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 8 => deferred_evidence_parameters.push(CoreType::Hole),

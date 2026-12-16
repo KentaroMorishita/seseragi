@@ -165,6 +165,7 @@ fn validation_operations_require_checked_argument_result_owners_kinds_and_source
                         trait_identity: "std/prelude::Applicative".into(),
                         method: "pure".into(),
                         method_contract: None,
+                        checked_parameters: Vec::new(),
                     })
                 }
                 10 => evidence.push(other[0].clone()),

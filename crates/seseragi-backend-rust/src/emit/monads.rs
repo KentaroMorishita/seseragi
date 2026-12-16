@@ -272,7 +272,9 @@ impl Backend<'_> {
         };
         // The constraint names a constructor, which a written `_` may leave
         // partly applied (`Effect<R, E, _>`).
-        let constructor = &local::partly_applied(constructor);
+        // A failure that no value fixes, as in `map f (Right 1)`, is grounded
+        // first: `Either<_>` is one argument short of its payload.
+        let constructor = &local::partly_applied(&self.ground_unconstrained(constructor, scope));
         if selected.constraint.name != method
             || selected.constraint.trait_identity.as_deref()
                 != Some(format!("std/prelude::{method}").as_str())
@@ -411,6 +413,7 @@ impl Backend<'_> {
         let [constructor] = evidence.constraint.arguments.as_slice() else {
             return Err("Rust backend: do dictionary constructor arity".into());
         };
+        let constructor = &self.ground_unconstrained(constructor, scope);
         if self.declared_method_type_kind(constructor, scope) != Some(1) {
             return Err("Rust backend: do dictionary requires a unary constructor".into());
         }
