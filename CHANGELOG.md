@@ -1,12 +1,15 @@
 # Change Log
 
-## [0.63.5] - 2026-12-17
+## [0.64.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a type that is not `pub` keeps its identity in the `where` clause of a public trait's method (#1850). When the trait says `where Show<Hidden>`, an instance in another module could write its own type named `Hidden` there. That is now `SES-T0101`. The program used to compile, and failed at run time when the method used the constraint. The native build stopped with `SES-RUST-0001`.
+  - To update a program, declare the type as `pub`, import it where the instance is written, and use it there. Or move the instance to the module that declares the trait.
 
 ### Fixed
 
-- A type written in the `where` clause of a public trait's method now means the type of the module that declares the trait (#1850). An instance in another module compared it by its spelling:
-  - With `pub alias Shown<A> = Maybe<A>` and `where Show<Shown<A>>` in the trait, `where Show<Maybe<A>>` in the instance was rejected with `SES-T0101` unless the module also imported `Shown`.
-  - With a type that is not `pub`, such as `where Show<Hidden>`, the instance could use its own type named `Hidden`. The program then failed at run time, and the native build stopped with `SES-RUST-0001`. The instance is now rejected with `SES-T0101`.
+- A type alias in the `where` clause of a public trait's method now means its target in other modules (#1850). With `pub alias Shown<A> = Maybe<A>` and `where Show<Shown<A>>` in the trait, `where Show<Maybe<A>>` in the instance was rejected with `SES-T0101` unless the module also imported `Shown`.
 - On the native target, calling a method of an imported trait by its trait name, such as `Describe.describe value`, now works when the method has a `where` clause with a standard trait such as `Show`. The build used to stop with `SES-RUST-0001`.
 
 ## [0.63.3] - 2026-12-17
