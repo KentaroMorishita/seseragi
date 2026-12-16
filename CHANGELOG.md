@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.62.260] - 2026-12-16
+
+### Fixed
+
+- An instance without type parameters whose head holds an `Array` or a `List`, such as `instance Kind<Array<Int>>` or `instance Kind<Maybe<List<String>>>`, is now found from another module (#1840). It used to be `SES-T0201` (`no Kind instance matches the inferred call arguments`) on both targets, although the same instance worked in the module that defines it. An instance for another element type, such as `Array<String>` for `Kind<Array<Int>>`, still does not match.
+
 ## [0.62.259] - 2026-12-16
 
 ### Fixed
