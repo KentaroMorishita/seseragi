@@ -1,0 +1,64 @@
+import * as maybeT from "std/transformer/maybe"
+import * as readerT from "std/transformer/reader"
+import * as stateT from "std/transformer/state"
+import * as writerT from "std/transformer/writer"
+
+fn kept<A> x: A -> Maybe<A> = match maybeT.run (map (\y -> y) (maybeT.lift (Right x))) {
+  Right m -> m
+  Left _ -> Nothing
+}
+
+fn written u: Unit -> String = {
+  let m = writerT.tell "a" >>= \_ -> writerT.lift (Right 1)
+  match writerT.run m {
+    Right (n, log) -> show n + log
+    Left _ -> "left"
+  }
+}
+
+pub effect fn main = do {
+  println $ match maybeT.run (maybeT.lift (Right 1)) {
+    Right (Just n) -> show n
+    Right Nothing -> "none"
+    Left _ -> "left"
+  }
+  println $
+    match maybeT.run (maybeT.lift (Right 1) >>= \x -> maybeT.lift (Right (x + 1))) {
+      Right (Just n) -> show n
+      Right Nothing -> "none"
+      Left _ -> "left"
+    }
+  println $ match readerT.run 1 (readerT.lift (Right 3)) {
+    Right n -> show n
+    Left _ -> "left"
+  }
+  println $ match readerT.run 1 (map (\x -> x + 1) (readerT.lift (Right 3))) {
+    Right n -> show n
+    Left _ -> "left"
+  }
+  println $ match stateT.run 1 (stateT.lift (Right 5)) {
+    Right n -> show n
+    Left _ -> "left"
+  }
+  println $ match stateT.run 1 (stateT.lift (Right 5) >>= \x -> stateT.put (x + 1)) {
+    Right (_, state) -> show state
+    Left _ -> "left"
+  }
+  let summed = do {
+    x <- maybeT.lift (Right 3)
+    y <- maybeT.lift (Right 4)
+    pure (x + y)
+  }
+  println $ match maybeT.run summed {
+    Right (Just n) -> show n
+    Right Nothing -> "none"
+    Left _ -> "left"
+  }
+  println $ match readerT.run 1 (maybeT.run (maybeT.lift (readerT.lift (Right 8)))) {
+    Right (Just n) -> show n
+    Right Nothing -> "none"
+    Left _ -> "left"
+  }
+  println (show (kept "kept"))
+  println (written ())
+}

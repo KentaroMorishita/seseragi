@@ -121,10 +121,11 @@ impl Backend<'_> {
             let [selected_base] = selected.constraint.arguments.as_slice() else {
                 return Err("Rust backend: EitherT Monad dictionary arity mismatch".into());
             };
+            let selected_base = self.canonical_dictionary_argument(selected_base, scope)?;
             if selected.constraint.name != "Monad"
                 || selected.constraint.trait_identity.as_deref() != Some("std/prelude::Monad")
-                || self.declared_method_type_kind(selected_base, scope) != Some(1)
-                || self.local_canonical_type(selected_base, scope)? != *constructor
+                || self.declared_method_type_kind(&selected_base, scope) != Some(1)
+                || selected_base != *constructor
             {
                 return Err("Rust backend: EitherT base Monad mismatch".into());
             }

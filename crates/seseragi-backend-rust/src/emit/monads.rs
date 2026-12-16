@@ -324,7 +324,7 @@ impl Backend<'_> {
             if type_arguments.len() != slots - 1
                 || type_arguments
                     .iter()
-                    .map(|ty| self.local_canonical_type(&local::partly_applied(ty), scope))
+                    .map(|ty| self.canonical_dictionary_argument(ty, scope))
                     .collect::<Result<Vec<_>>>()?
                     != arguments[..slots - 1]
                 || evidence_arguments.len() != if kind == 13 { 2 } else { 1 }
@@ -342,10 +342,8 @@ impl Backend<'_> {
                     || child.constraint.trait_identity.as_deref()
                         != Some(format!("std/prelude::{label}").as_str())
                     || child.constraint.arguments.len() != 1
-                    || self.local_canonical_type(
-                        &local::partly_applied(&child.constraint.arguments[0]),
-                        scope,
-                    )? != *ty
+                    || self.canonical_dictionary_argument(&child.constraint.arguments[0], scope)?
+                        != *ty
                 {
                     return Err("Rust backend: transformer child dictionary mismatch".into());
                 }

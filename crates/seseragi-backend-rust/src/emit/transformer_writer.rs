@@ -117,7 +117,8 @@ impl Backend<'_> {
                     || selected.constraint.trait_identity.as_deref()
                         != Some(format!("std/prelude::{label}").as_str())
                     || selected.constraint.arguments.len() != 1
-                    || self.local_canonical_type(&selected.constraint.arguments[0], scope)?
+                    || self
+                        .canonical_dictionary_argument(&selected.constraint.arguments[0], scope)?
                         != *expected
                 {
                     return Err("Rust backend: WriterT selected dictionary mismatch".into());

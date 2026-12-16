@@ -6,6 +6,18 @@
 
 - The TypeScript generated for a module that declares a `struct` or a `pub alias` now passes a strict type check when an imported function uses another type of the same name, such as `import { pick } from "./shop"` with `pick: Item` beside a local `struct Item` (#1862). The import used to conflict with the local type. Running the program was not affected.
 
+## [0.63.3] - 2026-12-17
+
+### Fixed
+
+- Formatting a one-line `do { first; second }` inside a `$` or parentheses now settles in one pass when the line passes the width only because of its indent (#1849). The first run used to break after the `=` and the `$` as well, and a second run moved the lines back, so `seseragi format --check` failed right after `seseragi format`. The CLI, the editor and the Playground share the formatter, so all three are fixed.
+
+## [0.63.2] - 2026-12-17
+
+### Fixed
+
+- On the native target, `MaybeT`, `ReaderT` and `StateT` now run on an `Either` whose failure type nothing fixes, such as `maybeT.lift (Right 1)`, as they already do on the TypeScript targets (#1856). The build used to stop with `MaybeT base Monad mismatch`. `map`, `>>=` and `do` on such a value work too.
+
 ## [0.63.1] - 2026-12-17
 
 ### Fixed
@@ -205,7 +217,6 @@
 - The callback of `effects.recover` may now `match` on the error and fail again with a value a pattern takes out, without a type annotation on the callback parameter (#1808). `effects.recover (\error -> match error {…}) (load ())` with an arm `Broken reason -> effects.fail reason` used to stop with `SES-T0101` where nothing outside the call fixed the failure type, as inside `effects.attempt` or in a `let` without an annotation.
   - Arms that fail with different types are still a type error.
 
-
 ## [0.62.236] - 2026-12-15
 
 ### Fixed
@@ -216,6 +227,7 @@
   - The expected type of the block decides what a value such as `succeed Nothing` leaves open. `effect fn next -> Maybe<Int> fails String = do { r <- succeed Nothing; succeed r }` used to stop with `SES-E0001`.
   - A call whose type arguments only the expected type of the block would fix, such as `q <- queue.unbounded ()` followed by `succeed q`, is still a type error in both forms (spec 2.12).
   - The specification now describes these rules in 4.13.
+
 ## [0.62.235] - 2026-12-15
 
 ### Fixed
@@ -695,6 +707,7 @@
   - `let w = wrap Nothing`, where `wrap<A>: Maybe<A> -> Maybe<A>`, used to have the type `Maybe<A>` with the `A` of `wrap`, so `orZero w` with `orZero: Maybe<Int> -> Int` failed with `expected Maybe<Int>, received Maybe<A>`. The binding now keeps the type open as `let w = Nothing` does, and each use fixes it, so `w` can also be passed to a `Maybe<String>` parameter.
   - In a module that declares its own type named `A`, `let none = Nothing` followed by `orZero none` used to fail with `expected Maybe<Int>, received Maybe<Int>`, because the open type of `Nothing` was read as that `A`.
   - A call that leaves its own type argument open is still an ambiguous call (`SES-T0101`), as in `let failed = effects.fail "no"`.
+
 ## [0.62.164] - 2026-12-11
 
 ### Fixed
@@ -2074,7 +2087,6 @@
 
 - Concurrent native builds that share a runtime build no longer fail to link with a missing runtime library. Cargo rewrites its copy of the library on every build, so programs now link a copy that is replaced atomically and only when its content changes.
 
-
 ## [0.61.150] - 2026-11-07
 
 ### Added
@@ -3216,11 +3228,13 @@ This release also ships the changes listed under 0.61.142, 0.61.143 and 0.61.144
 ### Changed
 
 - #597 O03 candidate: Ishikoridome dogfoodで露出したWeb scene interaction境界（SVG / pointer lifecycle / DOM measurement）
+
 ## [0.61.9] - 2026-09-10
 
 ### Changed
 
 - #589 O02 hotfix: verify composed source maps in installed product E2E
+
 ## [0.61.8] - 2026-09-08
 
 ### Fixed
@@ -3241,36 +3255,43 @@ This release also ships the changes listed under 0.61.142, 0.61.143 and 0.61.144
 - Complete the O01 language stack: Array indexing with Maybe results, Char literals, right-associative Maybe fallback, List cons, local effect functions, local recursive groups, and opaque structs (#393, #513, #343, #298, #345, #346, #347).
 - Add std/math, custom Web documents and public assets, LSP range formatting, a verified Linux glibc 2.34 baseline, development/release profiles, and the canonical benchmark runner (#406, #529, #337, #530, #342, #321).
 - Resolve terminal validation findings in HKT lexical identity, standard API and Playground runtime contracts, inline lambda formatting, benchmark duration assertions, and dev asset deletion monitoring (#575, #577, #578, #579, #580, #581).
+
 ## [0.61.6] - 2026-09-07
 
 ### Changed
 
 - #507 【#291・標準ライブラリ監査】未実装standard instanceの追跡Issueを必須化
+
 ## [0.61.5] - 2026-09-07
 
 ### Changed
 
 - #506 【#291・標準ライブラリ】5種のMonad transformerと標準instanceを追加
+
 ## [0.61.4] - 2026-09-07
 
 ### Changed
 
 - #505 【#291・標準ライブラリ】Sum / ProductとMonoid instanceを追加
+
 ## [0.61.3] - 2026-09-07
 
 ### Changed
 
 - #502 【#291 ＞ #354・Effect】forEachUntil / LoopControlを標準APIへ接続
+
 ## [0.61.2] - 2026-09-07
 
 ### Changed
 
 - #536 【#291 ＞ #357・Formatter】comment・nested block・else-ifの字下げ崩れを修正
+
 ## [0.61.1] - 2026-09-06
 
 ### Changed
 
 - #528 【#291・Web UI】onChangeでtext / selectがchecked読取エラーになる問題を修正
+
 ## [0.61.0] - 2026-09-05
 
 ### Fixed
