@@ -113,7 +113,8 @@ impl Backend<'_> {
             if selected.constraint.name != "Monad"
                 || selected.constraint.trait_identity.as_deref() != Some("std/prelude::Monad")
                 || selected.constraint.arguments.len() != 1
-                || self.local_canonical_type(&selected.constraint.arguments[0], scope)? != *base
+                || self.canonical_dictionary_argument(&selected.constraint.arguments[0], scope)?
+                    != *base
             {
                 return Err("Rust backend: ReaderT base Monad mismatch".into());
             }
