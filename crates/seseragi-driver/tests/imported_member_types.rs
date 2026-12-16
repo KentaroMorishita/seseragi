@@ -305,3 +305,62 @@ fn private_types_in_public_trait_methods_keep_their_owner() {
         );
     }
 }
+
+/// Public traits whose method constraints name the public alias `Shown` and
+/// the private `Hidden`, directly, through a private alias, or inside another
+/// type.
+const CONSTRAINED_TRAITS: &str = r#"
+pub alias Shown<A> = Maybe<A>
+struct Hidden deriving Show { value: Int }
+alias Alias = Hidden
+pub trait Public<T> { fn public<A> tag: T -> value: Maybe<A> -> String where Show<Shown<A>> }
+pub trait Direct<T> { fn direct tag: T -> String where Show<Hidden> }
+pub trait Aliased<T> { fn aliased tag: T -> String where Show<Alias> }
+pub trait Nested<T> { fn nested tag: T -> String where Show<Maybe<Hidden>> }
+"#;
+
+#[test]
+fn types_in_public_trait_method_constraints_keep_their_owner() {
+    const IMPORT: &str = "import { Public, Direct, Aliased, Nested } from \"model\"\n";
+    const LOCAL: &str =
+        "struct Hidden deriving Show { text: String }\nalias Alias = Hidden\ntype Tag = | Tag\n";
+    const MAIN: &str = "\npub effect fn main = println \"ok\"\n";
+    let public = |constraint: &str| {
+        format!(
+            "instance Public<Tag> {{ fn public<A> tag: Tag -> value: Maybe<A> -> String where {constraint} = show value }}"
+        )
+    };
+    for import in [
+        IMPORT.to_owned(),
+        format!("{IMPORT}import {{ Shown }} from \"model\"\n"),
+    ] {
+        accepts(
+            CONSTRAINED_TRAITS,
+            &format!("{import}{LOCAL}{}{MAIN}", public("Show<Maybe<A>>")),
+        );
+        for constraint in ["Show<Array<A>>", "Show<A>", "Eq<Maybe<A>>"] {
+            rejects(
+                CONSTRAINED_TRAITS,
+                &format!("{import}{LOCAL}{}{MAIN}", public(constraint)),
+            );
+        }
+    }
+    // An alias of the importing module with the same name is another type.
+    rejects(
+        CONSTRAINED_TRAITS,
+        &format!(
+            "{IMPORT}{LOCAL}alias Shown<A> = Array<A>\n{}{MAIN}",
+            public("Show<Shown<A>>")
+        ),
+    );
+    for instance in [
+        "instance Direct<Tag> { fn direct tag: Tag -> String where Show<Hidden> = \"a\" }",
+        "instance Aliased<Tag> { fn aliased tag: Tag -> String where Show<Alias> = \"a\" }",
+        "instance Nested<Tag> { fn nested tag: Tag -> String where Show<Maybe<Hidden>> = \"a\" }",
+    ] {
+        rejects(
+            CONSTRAINED_TRAITS,
+            &format!("{IMPORT}{LOCAL}{instance}\npub effect fn main = println \"x\"\n"),
+        );
+    }
+}

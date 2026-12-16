@@ -351,6 +351,18 @@ pub(crate) fn typed_interface_from_modules(
                     result: Box::new(result),
                 },
             );
+            for (constraint, checked) in method
+                .scheme
+                .constraints
+                .iter_mut()
+                .zip(&declaration.constraints)
+            {
+                constraint.arguments = checked
+                    .arguments
+                    .iter()
+                    .map(|argument| types.convert(argument))
+                    .collect();
+            }
         }
     }
 

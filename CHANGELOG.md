@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.63.4] - 2026-12-17
+
+### Fixed
+
+- A type written in the `where` clause of a public trait's method now means the type of the module that declares the trait (#1850). An instance in another module compared it by its spelling:
+  - With `pub alias Shown<A> = Maybe<A>` and `where Show<Shown<A>>` in the trait, `where Show<Maybe<A>>` in the instance was rejected with `SES-T0101` unless the module also imported `Shown`.
+  - With a type that is not `pub`, such as `where Show<Hidden>`, the instance could use its own type named `Hidden`. The program then failed at run time, and the native build stopped with `SES-RUST-0001`. The instance is now rejected with `SES-T0101`.
+- On the native target, calling a method of an imported trait by its trait name, such as `Describe.describe value`, now works when the method has a `where` clause with a standard trait such as `Show`. The build used to stop with `SES-RUST-0001`.
+
 ## [0.63.1] - 2026-12-17
 
 ### Fixed
