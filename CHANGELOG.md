@@ -13,6 +13,18 @@
   - With `import { Item } from "./shop"` and `import { herd } from "./farm"`, where `herd` returns the `Item` of `farm`, `show` and `==` on a value annotated as `Item` failed with `SES-T0201`.
   - A local `struct Item` beside an imported function that returns a `type Item` failed with `SES-T0101` on `show` and on field access.
 
+## [0.64.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a type that is not `pub` keeps its identity in the `where` clause of a public trait's method (#1850). When the trait says `where Show<Hidden>`, an instance in another module could write its own type named `Hidden` there. That is now `SES-T0101`. The program used to compile, and failed at run time when the method used the constraint. The native build stopped with `SES-RUST-0001`.
+  - To update a program, declare the type as `pub`, import it where the instance is written, and use it there. Or move the instance to the module that declares the trait.
+
+### Fixed
+
+- A type alias in the `where` clause of a public trait's method now means its target in other modules (#1850). With `pub alias Shown<A> = Maybe<A>` and `where Show<Shown<A>>` in the trait, `where Show<Maybe<A>>` in the instance was rejected with `SES-T0101` unless the module also imported `Shown`.
+- On the native target, calling a method of an imported trait by its trait name, such as `Describe.describe value`, now works when the method has a `where` clause with a standard trait such as `Show`. The build used to stop with `SES-RUST-0001`.
+
 ## [0.63.4] - 2026-12-17
 
 ### Fixed

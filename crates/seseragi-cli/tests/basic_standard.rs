@@ -464,6 +464,17 @@ fn imported_trait_method_calls_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn imported_trait_method_constraints_run_in_strict_ts_and_native() {
+    compare(
+        &root()
+            .join("examples/spec/fixtures/rust-backend-projects/imported-trait-method-constraints"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-trait-method-constraints/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn imported_types_named_like_local_types_run_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-projects/imported-type-name-collisions"),

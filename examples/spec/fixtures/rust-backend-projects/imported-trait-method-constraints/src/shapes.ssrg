@@ -1,0 +1,17 @@
+pub alias Shown<A> = Maybe<A>
+
+pub trait Label<A> {
+  fn label value: A -> String
+}
+
+instance Label<Maybe<Int>> {
+  fn label value: Maybe<Int> -> String = show value
+}
+
+pub trait Describe<T> {
+  fn describe<A> tag: T -> value: Maybe<A> -> String where Show<Shown<A>>
+  fn compare<A> tag: T -> left: A -> right: A -> String where Eq<A>, Label<Shown<A>>
+}
+
+pub fn describeTwice<T> tag: T -> String where Describe<T> =
+  describe tag (Just 1) + describe tag (Just "a")
