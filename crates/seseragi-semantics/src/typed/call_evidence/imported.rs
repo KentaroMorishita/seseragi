@@ -509,7 +509,7 @@ fn canonical_semantic_value(
             arguments,
         } => canonical_application(canonical.clone(), arguments, resolution),
         SemanticTypeKey::NamedGeneric { name, arguments } => {
-            canonical_application(name.clone(), arguments, resolution)
+            canonical_application(canonical_constructor(name), arguments, resolution)
         }
         SemanticTypeKey::Tuple(elements) => {
             let TypedType::Tuple { elements: types } = &value.type_ref else {
@@ -655,20 +655,24 @@ fn canonical_other_type(type_ref: &TypedType, resolution: &TypedResolution<'_>) 
     }
 }
 
+/// The name of a type constructor as an instance head records it. A type of
+/// the prelude, such as `Int` or `Array`, is named with its module.
+fn canonical_constructor(constructor: &str) -> String {
+    if crate::prelude::is_standalone_symbol(crate::SymbolNamespace::Type, constructor)
+        || crate::prelude::sum_type_for_symbol(crate::SymbolNamespace::Type, constructor).is_some()
+    {
+        format!("std/prelude::{constructor}")
+    } else {
+        constructor.to_owned()
+    }
+}
+
 fn canonical_named(
     constructor: &str,
     arguments: &[TypedType],
     resolution: &TypedResolution<'_>,
 ) -> Option<String> {
-    let constructor =
-        if crate::prelude::is_standalone_symbol(crate::SymbolNamespace::Type, constructor)
-            || crate::prelude::sum_type_for_symbol(crate::SymbolNamespace::Type, constructor)
-                .is_some()
-        {
-            format!("std/prelude::{constructor}")
-        } else {
-            constructor.to_owned()
-        };
+    let constructor = canonical_constructor(constructor);
     if arguments.is_empty() {
         return Some(constructor);
     }
