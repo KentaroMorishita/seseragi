@@ -3,7 +3,7 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
 
-use super::open_branch::{fixed_by, is_open, open_positions_as_holes};
+use super::open_branch::{fixed_by, has_open_position, is_open, open_positions_as_holes};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::functions::{
     infer_type_parameters, instantiated_application, instantiated_application_indexed,
@@ -3320,13 +3320,13 @@ fn type_unknown_application(
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
     let child_context = context.without_expected();
-    let mut operator_argument = None;
-    let callee_context = child_context.with_expected(operator_application_expectation(
-        callee,
-        arguments,
-        context,
-        &mut operator_argument,
-    ));
+    let mut checked_arguments = Vec::new();
+    let expectation =
+        operator_application_expectation(callee, arguments, context, &mut checked_arguments)
+            .or_else(|| {
+                applied_lambda_expectation(callee, arguments, context, &mut checked_arguments)
+            });
+    let callee_context = child_context.with_expected(expectation);
     let mut callee_analysis = type_surface_expression(callee, &callee_context);
     if matches!(
         application_argument_type_from_expr(&callee_analysis.value),
@@ -3340,14 +3340,14 @@ fn type_unknown_application(
             None,
             context,
             &mut |argument, argument_context| {
-                operator_argument
-                    .take()
+                take_checked_argument(&mut checked_arguments, argument)
                     .unwrap_or_else(|| type_surface_expression(argument, argument_context))
             },
         );
     }
     for argument in arguments {
-        let child = type_surface_expression(argument, &child_context);
+        let child = take_checked_argument(&mut checked_arguments, argument)
+            .unwrap_or_else(|| type_surface_expression(argument, &child_context));
         callee_analysis.merge_issues_from(child);
     }
     callee_analysis.value = TypedExpr::Variable {
@@ -3361,11 +3361,99 @@ fn type_unknown_application(
     callee_analysis
 }
 
+/// Arguments that were checked before their callee. Each is used once, so that
+/// a chain of applications does not check its first argument again at every
+/// step.
+type CheckedArguments = Vec<(ByteSpan, SurfaceExpressionAnalysis)>;
+
+fn take_checked_argument(
+    checked: &mut CheckedArguments,
+    argument: &SurfaceExpr,
+) -> Option<SurfaceExpressionAnalysis> {
+    let index = checked
+        .iter()
+        .position(|(span, _)| *span == argument.span())?;
+    Some(checked.remove(index).1)
+}
+
+/// The type that the arguments give to a lambda applied in place, as in
+/// `5 |> \n -> n + 1`. A parameter with an annotation keeps a hole, and so does
+/// one whose argument leaves a part of its type open, such as `Nothing`.
+fn applied_lambda_expectation(
+    callee: &SurfaceExpr,
+    arguments: &[&SurfaceExpr],
+    context: &PureExpressionContext<'_>,
+    checked: &mut CheckedArguments,
+) -> Option<SemanticValueType> {
+    let hole = || SemanticValueType {
+        type_ref: TypedType::Hole,
+        key: SemanticTypeKey::Invalid,
+    };
+    let mut parameters = Vec::new();
+    let mut body = callee;
+    let mut contextual = false;
+    while parameters.len() < arguments.len() {
+        match body {
+            SurfaceExpr::Grouped { value, .. } => body = value,
+            SurfaceExpr::Lambda {
+                parameter,
+                body: inner,
+                ..
+            } => {
+                contextual |= parameter.type_ref.is_none();
+                parameters.push(parameter.type_ref.is_none());
+                body = inner;
+            }
+            _ => break,
+        }
+    }
+    if !contextual {
+        return None;
+    }
+    let parameters = parameters
+        .into_iter()
+        .zip(arguments)
+        .map(|(unannotated, argument)| {
+            if !unannotated {
+                return hole();
+            }
+            let analysis = type_surface_expression(argument, &context.without_expected());
+            let parameter = SemanticValueType {
+                type_ref: application_argument_type_from_expr(&analysis.value),
+                key: analysis.semantic_type.clone(),
+            };
+            checked.push((argument.span(), analysis));
+            if typed_type_contains_hole(&parameter.type_ref)
+                || has_open_position(&parameter, context)
+            {
+                return hole();
+            }
+            SemanticValueType {
+                type_ref: context.evidence_type(&parameter),
+                key: parameter.key,
+            }
+        })
+        .collect::<Vec<_>>();
+    let result = if parameters.len() == arguments.len() {
+        context.expected().cloned().unwrap_or_else(hole)
+    } else {
+        hole()
+    };
+    Some(
+        parameters
+            .into_iter()
+            .rev()
+            .fold(result, |result, parameter| {
+                SemanticValueType::function(parameter, result)
+            }),
+    )
+}
+
 fn operator_application_expectation(
     callee: &SurfaceExpr,
     arguments: &[&SurfaceExpr],
     context: &PureExpressionContext<'_>,
-    preview: &mut Option<SurfaceExpressionAnalysis>,
+    checked: &mut CheckedArguments,
 ) -> Option<SemanticValueType> {
     let SurfaceExpr::Name { name, .. } = callee else {
         return None;
@@ -3403,7 +3491,7 @@ fn operator_application_expectation(
         };
         // Reuse this checked argument; a nested operator section must not
         // recursively analyze its first argument twice.
-        *preview = Some(first);
+        checked.push((arguments[0].span(), first));
         return Some(SemanticValueType::function(parameter, remaining));
     }
     if arguments.len() != 1

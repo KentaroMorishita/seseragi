@@ -1,0 +1,25 @@
+// The value that a lambda is applied to gives the types of its parameters.
+fn inc n: Int -> Int = n + 1
+
+fn pair<A> value: A -> (A, A) = value |> \v -> (v, v)
+
+pub effect fn main = do {
+  println $ show (5 |> \n -> n + 1)
+  println $ show ((\n -> n * 2) 5)
+  println $ show ((\n -> n * 3) $ 5)
+  println $ show ((\a b -> a * 10 + b) 1 2)
+  println $ show ((\a b: Int -> a - b) 1 2)
+  println (3 |> (\n -> n * 2) |> (\n -> [n, n]) |> (\ns -> show ns))
+  println $ show ({ x: 1, y: 2 } |> \point -> point.x + point.y)
+  println (Just 3 |> \found -> match found {
+      Just n -> show n
+      Nothing -> "none"
+    }
+  )
+  println $ show (pair "a")
+  println $ show (inc |> \f -> f (f 1))
+  let add: Int -> Int = (\a b -> a + b) 1
+  println $ show (add 4)
+  count <- succeed 4
+  count |> \n -> println (show n)
+}
