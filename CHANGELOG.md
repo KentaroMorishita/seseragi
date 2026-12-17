@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.66.3] - 2026-12-17
+
+### Fixed
+
+- A `match` on `eitherT.run` or `writerT.run` no longer reports its patterns when the type arguments of the inner `lift` are not fixed, as in `match eitherT.run (eitherT.lift [1, 2]) { … }` (#1869). The only error is now at the `lift` call. `writerT.lift (Just 1)` used to say that no `Monoid` instance matches, and now says that its type arguments could not be inferred.
+
 ## [0.66.2] - 2026-12-17
 
 ### Fixed
