@@ -1,6 +1,7 @@
 import type { Effect, EffectContext, Unit } from "./effect"
 import type { WebUrl } from "./html"
 import { parseWebUrl } from "./html"
+import { hasUserInfo } from "./http-client"
 import type { ServiceResult } from "./service"
 import { serviceEffect, serviceFailure, serviceSuccess } from "./service"
 import { type MutableSignal, make, type Signal, set } from "./signal"
@@ -357,7 +358,14 @@ function parseAbsoluteOrResolved(
   if (scheme !== "http" && scheme !== "https") {
     return Left(UnsupportedUrlScheme(scheme))
   }
-  if (parsed.username.length > 0 || parsed.password.length > 0) {
+  if (
+    parsed.username.length > 0 ||
+    parsed.password.length > 0 ||
+    hasUserInfo(
+      value,
+      base === undefined ? undefined : base.slice(0, base.indexOf(":"))
+    )
+  ) {
     return Left(UrlContainsUserInfo)
   }
   return Right(freezeUrl(parsed.href))

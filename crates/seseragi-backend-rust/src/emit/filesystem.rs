@@ -377,7 +377,8 @@ impl Backend<'_> {
             || !evidence_arguments.is_empty()
             || selected.constraint.arguments.len() != 1
             || !lists::standard_trait(selected, method, &selected.constraint.arguments[0])
-            || self.local_canonical_type(&selected.constraint.arguments[0], scope)? != ty(name)
+            || (self.local_canonical_type(&selected.constraint.arguments[0], scope)? != ty(name)
+                && !self.standard_member_spelling(&selected.constraint.arguments[0], name, scope))
         {
             return Err("Rust backend: unproven native filesystem display evidence".into());
         }
@@ -386,6 +387,31 @@ impl Backend<'_> {
             quoted(name),
             method == "Debug"
         )))
+    }
+
+    // A field of a standard type keeps the spelling of its declaring module:
+    // `show e.operation` on a `FileSystemError` asks for `Show` of the bare
+    // `FileSystemOperation`. When this module gives the spelling no meaning
+    // of its own, it denotes the standard type the instance was selected for.
+    pub(super) fn standard_member_spelling(
+        &self,
+        argument: &CoreType,
+        name: &str,
+        scope: &Scope,
+    ) -> bool {
+        let CoreType::Named {
+            name: spelling,
+            arguments,
+        } = argument
+        else {
+            return false;
+        };
+        arguments.is_empty()
+            && name.rsplit_once("::").map(|(_, export)| export) == Some(spelling.as_str())
+            && scope.type_parameter_arity(spelling).is_none()
+            && !self
+                .type_names
+                .contains_key(&(self.owner.to_owned(), spelling.clone()))
     }
 
     pub(super) fn filesystem_reference(

@@ -329,7 +329,7 @@ fn native_http_target(url: &str) -> Result<NativeHttpTarget, NativeHttpReply> {
             "invalid HTTP URL".into(),
         ));
     };
-    // An empty fragment can remain in a parsed URL; it is never sent.
+    // `parseUrl` rejects every fragment; a fragment is never sent.
     let rest = rest.split('#').next().unwrap_or("");
     let end = rest.find(['/', '?']).unwrap_or(rest.len());
     let (authority, path) = rest.split_at(end);

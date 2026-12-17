@@ -432,11 +432,41 @@ export function parseUrl(text: string): Either<HttpBuildError, HttpUrl> {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return Left(UnsupportedHttpScheme(parsed.protocol.slice(0, -1)))
   }
-  if (parsed.username !== "" || parsed.password !== "") {
+  if (parsed.username !== "" || parsed.password !== "" || hasUserInfo(text)) {
     return Left(HttpUrlContainsUserInfo)
   }
-  if (parsed.hash !== "") return Left(HttpUrlContainsFragment)
+  // An empty fragment leaves `hash` empty but keeps the `#` in `href`. Any
+  // other `#` in `href` is percent encoded.
+  if (parsed.href.includes("#")) return Left(HttpUrlContainsFragment)
   return Right(urlValue(uppercasePercentEscapes(parsed.toString())))
+}
+
+// The WHATWG URL parser drops an empty user name and password, so a URL such
+// as `http://@host/` or `http://:@host/` parses without credentials. The
+// standard URL types reject any userinfo, empty or not, so this looks for the
+// `@` in the authority of the text itself.
+//
+// `baseScheme` is the scheme of the base URL when the text is resolved
+// against one. A reference without a scheme, or with the base's scheme, has an
+// authority only after two slashes; `https:/@x` against an https base is the
+// path `/@x`. A reference with another special scheme always has one.
+export function hasUserInfo(text: string, baseScheme?: string): boolean {
+  // The parser ignores tabs and newlines, and C0 controls and spaces at
+  // either end.
+  let start = 0
+  let end = text.length
+  while (start < end && text.charCodeAt(start) <= 0x20) start += 1
+  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1
+  const input = text.slice(start, end).replace(/[\t\n\r]/g, "")
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(input)
+  let rest = scheme === null ? input : input.slice(scheme[0].length)
+  const relative =
+    scheme === null || scheme[1]!.toLowerCase() === baseScheme?.toLowerCase()
+  if (relative && !/^[/\\]{2}/.test(rest)) return false
+  rest = rest.replace(/^[/\\]*/, "")
+  const authorityEnd = rest.search(/[/\\?#]/)
+  const authority = authorityEnd < 0 ? rest : rest.slice(0, authorityEnd)
+  return authority.includes("@")
 }
 
 export function renderUrl(value: HttpUrl): string {

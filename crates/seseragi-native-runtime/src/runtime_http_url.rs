@@ -70,17 +70,9 @@ fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
     let rest = rest.trim_start_matches(['/', '\\']);
     let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
     let (authority, rest) = rest.split_at(end);
+    // Any `@` marks userinfo, even with an empty user name and password.
     let (credentials, host_port) = match authority.rfind('@') {
-        Some(at) => {
-            let (user, password) = match authority[..at].find(':') {
-                Some(colon) => (&authority[..colon], &authority[colon + 1..at]),
-                None => (&authority[..at], ""),
-            };
-            (
-                !user.is_empty() || !password.is_empty(),
-                &authority[at + 1..],
-            )
-        }
+        Some(at) => (true, &authority[at + 1..]),
         None => (false, authority),
     };
     let (host, port) = native_url_host_port(host_port)?;
@@ -168,7 +160,7 @@ fn native_url_parse(input: &str) -> Option<NativeHttpUrl> {
     Some(NativeHttpUrl::Http {
         href,
         credentials,
-        fragment: fragment.is_some_and(|fragment| !fragment.is_empty()),
+        fragment: fragment.is_some(),
     })
 }
 
@@ -1068,6 +1060,16 @@ mod http_url_tests {
             fragment,
             ..
         }) = native_url_parse("http://:@a/#")
+        else {
+            panic!()
+        };
+        // An empty user name, password or fragment still counts.
+        assert!(credentials && fragment);
+        let Some(NativeHttpUrl::Http {
+            credentials,
+            fragment,
+            ..
+        }) = native_url_parse("http://a/?q")
         else {
             panic!()
         };

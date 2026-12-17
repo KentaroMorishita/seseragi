@@ -258,7 +258,11 @@ function parseLocalDateFields(
       const code = text.charCodeAt(i)
       if (code < 48 || code > 57) return null
     }
-    return { year: Number(text.slice(start, yearEnd)), month, day }
+    const year = Number(text.slice(start, yearEnd))
+    // A year from 0 to 9999 is written with four digits and no sign. Like a
+    // year outside the range of Int, it fails at offset 0, the sign.
+    if (year >= 0 && year <= 9999) return { year: Number.NaN, month, day }
+    return { year, month, day }
   }
   return null
 }

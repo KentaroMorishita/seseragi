@@ -416,6 +416,10 @@ fn native_time_parse_date_raw(
         }
         year as i64
     };
+    if (0..=9999).contains(&year) {
+        // A year from 0 to 9999 is written with four digits and no sign.
+        return Err(native_time_text_failure_bytes(0));
+    }
     if native_time_valid_date(year, month, day) {
         Ok(NativeTimeDateParts { year, month, day })
     } else {
@@ -892,6 +896,28 @@ mod time_calendar_tests {
             ] {
                 assert_eq!(error_text(&error), "InvalidDateTimeText { offset: 0 }");
             }
+        }
+        // A year from 0 to 9999 has four digits and no sign.
+        for text in [
+            "+002024", "+000001", "-000000", "+000000", "+009999", "-0000000",
+        ] {
+            for error in [
+                native_time_parse_date(&format!("{text}-01-01")),
+                native_time_parse_local(&format!("{text}-01-01T00:00:00")),
+                native_time_parse_offset(&format!("{text}-01-01T00:00:00Z")),
+            ] {
+                assert_eq!(
+                    error_text(&error),
+                    "InvalidDateTimeText { offset: 0 }",
+                    "{text}"
+                );
+            }
+        }
+        for text in ["+010000-01-01", "-000001-12-31"] {
+            assert!(
+                native_time_parse_date(text).tagged("std/prelude::Right"),
+                "{text}"
+            );
         }
         assert_eq!(LIVE.with(Cell::get), 0);
     }

@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.69.0] - 2026-12-18
+
+### Changed
+
+- **Breaking:** `parseUrl` in `std/http` rejects an empty fragment and an empty userinfo (#1902). `http://example.com/#` is now `HttpUrlContainsFragment`, and `http://@example.com/` and `http://:@example.com/` are now `HttpUrlContainsUserInfo`. They used to be `Right`. `parseUrl` and `resolveUrl` in `std/web/navigation` reject the empty userinfo the same way, with `UrlContainsUserInfo`.
+  - To update a program, remove the `#` or `@` from the URL.
+- **Breaking:** The date and time parsers in `std/time` read a year from 0 to 9999 only as four digits (#1902). `+002024-01-01` and `-000000-01-01` are now `InvalidDateTimeText { offset: 0 }`. They used to be `Right`. Years outside that range, such as `+010000` and `-000001`, still take a sign and six or more digits.
+  - To update a program, write the year with four digits and no sign, as `2024-01-01`.
+
+### Fixed
+
+- The native target can show the fields of a `FileSystemError` in a generic function (#1902). `show e.operation` on an error taken from an `Either<FileSystemError, A>` stopped the build with "unproven native filesystem display evidence".
+
 ## [0.68.0] - 2026-12-17
 
 ### Changed

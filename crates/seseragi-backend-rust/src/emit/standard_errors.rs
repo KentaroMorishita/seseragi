@@ -444,9 +444,11 @@ impl Backend<'_> {
             || selected.constraint.trait_identity.as_deref()
                 != Some(format!("std/prelude::{class}").as_str())
             || selected.constraint.arguments.len() != 1
-            || self.declared_method_type_kind(&selected.constraint.arguments[0], scope) != Some(0)
-            || self.local_canonical_type(&selected.constraint.arguments[0], scope)?
-                != self.local_canonical_type(&expected, scope)?
+            || (!self.standard_member_spelling(&selected.constraint.arguments[0], name, scope)
+                && (self.declared_method_type_kind(&selected.constraint.arguments[0], scope)
+                    != Some(0)
+                    || self.local_canonical_type(&selected.constraint.arguments[0], scope)?
+                        != self.local_canonical_type(&expected, scope)?))
         {
             return Err(
                 "Rust backend: standard error dictionary identity, type or children mismatch"
