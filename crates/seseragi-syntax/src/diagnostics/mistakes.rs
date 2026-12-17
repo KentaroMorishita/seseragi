@@ -17,6 +17,7 @@ pub(super) fn explain(
     if !diagnostics.iter().any(is_general) {
         return;
     }
+    let fat_arrow_is_operator = names_fat_arrow(tokens);
     let mut reported = Vec::new();
     for declaration in declarations {
         let inside = |primary: ByteRange| {
@@ -30,7 +31,7 @@ pub(super) fn explain(
         }
         let start = tokens.partition_point(|token| token.start < declaration.start);
         let end = tokens.partition_point(|token| token.end <= declaration.end);
-        let mistakes = Scan::new(&tokens[start..end.max(start)]).mistakes();
+        let mistakes = Scan::new(&tokens[start..end.max(start)], fat_arrow_is_operator).mistakes();
         diagnostics.retain_mut(|diagnostic| {
             if !is_general(diagnostic) || !inside(diagnostic.primary) {
                 return true;
@@ -61,20 +62,31 @@ fn is_general(diagnostic: &Diagnostic) -> bool {
     )
 }
 
+/// Whether the module defines `=>` as an operator or imports it.
+fn names_fat_arrow(tokens: &[&Token]) -> bool {
+    tokens.windows(3).any(|around| {
+        around[1].raw == "=>"
+            && (is_fixity_of(tokens, around[0])
+                || (around[0].kind == TokenKind::PunctuationParenLeft
+                    && around[2].kind == TokenKind::PunctuationParenRight))
+    })
+}
+
 struct Mistake {
     guided: Guided,
     /// The statement or bracketed part that holds the mistake.
     part: ByteRange,
-    /// Where the statements around it start, the innermost first.
-    starts: Vec<usize>,
+    /// The statements around it, each up to the bracket that leads to it.
+    around: Vec<ByteRange>,
 }
 
 impl Mistake {
     fn explains(&self, general: ByteRange) -> bool {
-        let found = self.guided.primary;
-        (general.start <= found.start && found.end <= general.end)
-            || (self.part.start <= general.start && general.start <= self.part.end)
-            || self.starts.contains(&general.start)
+        // A general error can reach over the statements after its own, so only
+        // its start tells which statement it is about.
+        std::iter::once(&self.part)
+            .chain(&self.around)
+            .any(|statement| statement.start <= general.start && general.start <= statement.end)
     }
 }
 
@@ -106,12 +118,12 @@ struct Scan<'a> {
 }
 
 impl<'a> Scan<'a> {
-    fn new(tokens: &'a [&'a Token]) -> Self {
+    fn new(tokens: &'a [&'a Token], fat_arrow_is_operator: bool) -> Self {
         let mut scan = Self {
             tokens,
             levels: Vec::new(),
             mistakes: Vec::new(),
-            fat_arrow_is_operator: false,
+            fat_arrow_is_operator,
         };
         scan.enter(None);
         scan
@@ -128,15 +140,6 @@ impl<'a> Scan<'a> {
     }
 
     fn mistakes(mut self) -> Vec<Mistake> {
-        self.fat_arrow_is_operator = (0..self.tokens.len()).any(|index| {
-            self.tokens[index].raw == "=>"
-                && self.previous(index).is_some_and(|before| {
-                    matches!(
-                        self.tokens[before].kind,
-                        TokenKind::LiteralInteger | TokenKind::PunctuationParenLeft
-                    )
-                })
-        });
         if let Some(bracket) = self.broken_bracket() {
             return vec![bracket];
         }
@@ -180,7 +183,7 @@ impl<'a> Scan<'a> {
                 start: self.tokens[0].start,
                 end: self.tokens[self.tokens.len() - 1].end,
             },
-            starts: Vec::new(),
+            around: Vec::new(),
         }
     }
 
@@ -205,7 +208,9 @@ impl<'a> Scan<'a> {
         }
         match token.kind {
             TokenKind::TriviaNewline => {
-                self.level().statement = index + 1;
+                if !self.goes_on(index) {
+                    self.level().statement = index + 1;
+                }
             }
             TokenKind::PunctuationSemicolon => {
                 self.close_ifs();
@@ -387,6 +392,24 @@ impl<'a> Scan<'a> {
         })
     }
 
+    /// Whether the line after the line end at `index` goes on with the same
+    /// statement.
+    fn goes_on(&self, index: usize) -> bool {
+        let before = self
+            .previous(index)
+            .is_some_and(|before| continues(self.tokens[before]));
+        before
+            || self.next(index).is_some_and(|next| {
+                matches!(
+                    self.tokens[next].kind,
+                    TokenKind::KeywordThen
+                        | TokenKind::KeywordElse
+                        | TokenKind::OperatorPipeline
+                        | TokenKind::PunctuationDot
+                )
+            })
+    }
+
     fn close_ifs(&mut self) {
         for open in std::mem::take(&mut self.level().ifs) {
             if open.has_then {
@@ -422,16 +445,20 @@ impl<'a> Scan<'a> {
         fix: Option<DiagnosticFix>,
     ) {
         let part = self.part(index);
-        let starts = self
-            .levels
-            .iter()
-            .rev()
-            .filter_map(|level| {
-                (level.statement..self.tokens.len())
-                    .find(|index| self.tokens[*index].kind != TokenKind::TriviaNewline)
-            })
-            .map(|index| self.tokens[index].start)
-            .collect();
+        let mut end = index;
+        let mut around = Vec::new();
+        for level in self.levels.iter().rev() {
+            if let Some(first) = (level.statement..=end)
+                .find(|index| self.tokens[*index].kind != TokenKind::TriviaNewline)
+            {
+                around.push(ByteRange {
+                    start: self.tokens[first].start,
+                    end: self.tokens[end].start,
+                });
+            }
+            let Some(open) = level.open else { break };
+            end = open;
+        }
         self.mistakes.push(Mistake {
             guided: Guided {
                 message_key,
@@ -439,7 +466,7 @@ impl<'a> Scan<'a> {
                 fix,
             },
             part,
-            starts,
+            around,
         });
     }
 
@@ -495,6 +522,13 @@ impl<'a> Scan<'a> {
         (index + 1..self.tokens.len())
             .find(|index| self.tokens[*index].kind != TokenKind::TriviaNewline)
     }
+}
+
+/// Whether `precedence` follows `infix`, `infixl`, or `infixr`.
+fn is_fixity_of(tokens: &[&Token], precedence: &Token) -> bool {
+    let at = tokens.partition_point(|token| token.start < precedence.start);
+    at.checked_sub(1)
+        .is_some_and(|before| matches!(tokens[before].raw.as_str(), "infix" | "infixl" | "infixr"))
 }
 
 fn ends_statement(token: &Token) -> bool {

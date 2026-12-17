@@ -178,6 +178,16 @@ fn a_mistake_with_one_replacement_has_a_fix_that_compiles() {
         ("let a = { x = 1 }", "parser.record-equals", "="),
         ("let a = { x: 1 y: 2 }", "record.field-separator", "y"),
         (
+            "let a = { x: twice (\\n -> n + 1) 1 y: 2 }",
+            "record.field-separator",
+            "y",
+        ),
+        (
+            "fn f n: Int -> Row = {\n  let row = { a: n\n    b: n }\n  { a: row.a }\n}",
+            "record.field-separator",
+            "b",
+        ),
+        (
             "let a = Point {\n  x: twice (\\n -> n + 1) 1\n  y: 2\n}",
             "record.field-separator",
             "y",
@@ -254,6 +264,71 @@ fn another_error_of_the_same_declaration_stays_where_it_is() {
         .map(|error| error.message_key.as_str())
         .collect::<Vec<_>>();
     assert_eq!(keys[0], "parser.record-equals", "{errors:#?}");
+}
+
+/// A general error can reach over the statements after it.
+#[test]
+fn an_error_of_an_earlier_statement_is_not_replaced() {
+    for declaration in [
+        "fn f a: Int -> Int = {\n  let b = (1 + )\n  if a = 1 then b else 3\n}",
+        "fn f a: Int -> Int = {\n  let b = (1 + ); if a = 1 then b else 3\n}",
+        "effect fn f = do {\n  let a = (1 + )\n  x = 1\n  println \"x\"\n}",
+    ] {
+        let source = format!("{DECLARATIONS}{declaration}\n");
+        let start = source.find("let ").expect("the first statement");
+        let end = source.find("+ )").expect("the broken expression") + "+ )".len();
+        let errors = errors(&source);
+        assert_eq!(
+            errors[0].message_key, "parser.expected-expression",
+            "{errors:#?}"
+        );
+        assert!(
+            (start..end).contains(&errors[0].primary.start),
+            "{errors:#?}"
+        );
+    }
+}
+
+#[test]
+fn a_fat_arrow_that_the_module_names_is_an_operator() {
+    for source in [
+        "operator infixl 5 => left: Int -> right: Int -> Int = left + right\nfn f a: Int -> Int = a => (1 + )\n",
+        "import { (=>) } from \"./arrow\"\nfn f a: Int -> Int = a => (1 + )\n",
+    ] {
+        let errors = errors(source);
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.message_key != "parser.fat-arrow"),
+            "{errors:#?}"
+        );
+        assert!(!errors.is_empty());
+    }
+    let errors = errors("fn f a: Int -> Int = match a {\n  1 => 2\n  _ => 0\n}\n");
+    assert_eq!(errors.len(), 2, "{errors:#?}");
+    assert!(errors
+        .iter()
+        .all(|error| error.message_key == "parser.fat-arrow"));
+}
+
+#[test]
+fn a_misspelled_name_in_a_list_is_not_a_field() {
+    let declaration = "fn g a: Int -> Int = a\nfn f a: Int -> { xs: List<Int> } = ";
+    for value in ["{ xs: g tyop : `[] }", "{ xs: g tyop : 1 : `[] }"] {
+        let errors = errors(&format!("{declaration}{value}\n"));
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message_key == "name.unresolved"),
+            "{errors:#?}"
+        );
+        assert!(
+            errors
+                .iter()
+                .all(|error| error.message_key != "record.field-separator"),
+            "{errors:#?}"
+        );
+    }
 }
 
 #[test]
