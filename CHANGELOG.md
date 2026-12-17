@@ -1,5 +1,29 @@
 # Change Log
 
+## [0.66.6] - 2026-12-17
+
+### Fixed
+
+- A method of a type now works when the module does not import the module that declares the type, such as `(made ()).kind` with only `import { made } from "./facade"` (#1887). For a struct, the TypeScript targets built a program that failed at run time with `kind is not defined`. For a `type`, a `newtype`, and an `opaque struct`, the type check stopped with `SES-T0101` on every target.
+
+## [0.66.5] - 2026-12-17
+
+### Fixed
+
+- Formatting no longer moves the index of an array or tuple element to its own line, such as `values[9007199254740991]` in `[show values[0], show values[9007199254740991]]` at a line width of 32 (#1884). The index on its own line reads as an argument, so the formatted program failed with `SES-T0101`. The line width can be set only in the Playground; the default of 88 was not affected in the official sources.
+
+## [0.66.4] - 2026-12-17
+
+### Fixed
+
+- Reading a field of an imported struct, or calling its method, now builds for the TypeScript targets when the module does not import the type of the result, such as `(basket ()).top` with only `import { basket } from "./shop"` (#1875). The build used to stop with `MissingExternalTypeBinding`. The native target was not affected.
+
+## [0.66.3] - 2026-12-17
+
+### Fixed
+
+- A `match` on `eitherT.run` or `writerT.run` no longer reports its patterns when the type arguments of the inner `lift` are not fixed, as in `match eitherT.run (eitherT.lift [1, 2]) { … }` (#1869). The only error is now at the `lift` call. `writerT.lift (Just 1)` used to say that no `Monoid` instance matches, and now says that its type arguments could not be inferred.
+
 ## [0.66.2] - 2026-12-17
 
 ### Fixed
