@@ -45,6 +45,8 @@ pub(super) fn format_valid_module(
             &angles,
             &delimiters,
             &statement_blocks,
+            &member_bodies,
+            &continuations,
             line_width,
         )
     };
@@ -230,6 +232,8 @@ fn split_long_line(
     angles: &HashSet<usize>,
     delimiters: &Delimiters,
     statement_blocks: &HashSet<usize>,
+    member_bodies: &[Option<MemberBody>],
+    continuations: &Continuations,
     line_width: usize,
 ) -> Vec<LogicalLine> {
     let LogicalLine::Content(content) = &line else {
@@ -284,7 +288,7 @@ fn split_long_line(
     // only when it separates the items of a split block itself, not the
     // arms of an inline match nested inside one.
     let mut open_delimiters = Vec::new();
-    for index in indices.iter().copied() {
+    for (position, index) in indices.iter().copied().enumerate() {
         let kind = tokens[index].kind;
         if blocks.iter().any(|(_, close)| *close == index) && !part.is_empty() {
             result.push(LogicalLine::Content(std::mem::take(&mut part)));
@@ -293,14 +297,37 @@ fn split_long_line(
         if is_close_delimiter(kind) {
             open_delimiters.pop();
         }
-        if blocks
-            .iter()
-            .any(|(open, close)| *open == index || *close == index)
-            || kind == TokenKind::PunctuationSemicolon
-                && open_delimiters
-                    .last()
-                    .is_some_and(|open| separates_items(*open))
-        {
+        let next = &indices[position + 1..];
+        let closes_block = |index: usize| blocks.iter().any(|(_, close)| *close == index);
+        let splits_here = if kind == TokenKind::PunctuationSemicolon {
+            // After a split block, the next item starts a line too.
+            open_delimiters.last().map_or_else(
+                || position > 0 && closes_block(indices[position - 1]),
+                |open| separates_items(*open),
+            )
+        } else if closes_block(index) {
+            // A `;` ends the item on the line of the closing brace. A later run
+            // joins an `else` or an operator to that line, so keep them there
+            // now. A value there is an argument, and would start an item of its
+            // own on another line.
+            next.first().is_none_or(|following| {
+                tokens[*following].kind != TokenKind::PunctuationSemicolon
+                    && !should_join(
+                        &part,
+                        next,
+                        0,
+                        1,
+                        tokens,
+                        delimiters,
+                        angles,
+                        member_bodies,
+                        continuations,
+                    )
+            })
+        } else {
+            blocks.iter().any(|(open, _)| *open == index)
+        };
+        if splits_here {
             result.push(LogicalLine::Content(std::mem::take(&mut part)));
         }
         if is_open_delimiter(kind) {
@@ -1068,11 +1095,13 @@ fn format_logical_line(
             }
         } else if token.kind == TokenKind::PunctuationSemicolon {
             // A later run reads what follows the separator of a block's items
-            // as a logical line of its own.
+            // as a logical line of its own. So it does with the next arm of a
+            // match whose body opens on an earlier line.
             if let Some(next) = next.filter(|_| {
-                delimiters
-                    .enclosing(index)
-                    .is_none_or(|open| is_block_brace(open, tokens, delimiters))
+                delimiters.enclosing(index).is_none_or(|open| {
+                    is_block_brace(open, tokens, delimiters)
+                        || delimiters.match_body_open(open) && !indices.contains(&open)
+                })
             }) {
                 writer.splits.starts.push(next);
             }

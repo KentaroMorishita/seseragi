@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.66.1] - 2026-12-17
+
+### Fixed
+
+- `seseragi format` no longer breaks a program by moving an argument away from its call (#1872). When an inline block passed the line width and an argument followed it, as in `boxed { … } other`, the argument went to a line of its own. In a `match` arm that was a syntax error.
+- `seseragi format` settles in one run when something follows an inline block that passes the line width (#1872). An `else`, an operator, or a `;` stays on the line of the closing brace, and the next item starts a line of its own.
+- Inline `match` arms that follow a split arm, as in `0 -> do { … }; _ -> …`, take the indent of the first arm in one run (#1872).
+
 ## [0.66.0] - 2026-12-17
 
 ### Changed
