@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.66.2] - 2026-12-17
+
+### Fixed
+
+- On the native target, a module can now import functions that use types of the same name from different modules, such as `import { pick } from "./shop"` and `import { herd } from "./farm"` where each returns its own `Item` (#1861). The build used to stop with `ambiguous canonical type binding` unless the module imported or declared one of the types.
+
 ## [0.66.1] - 2026-12-17
 
 ### Fixed

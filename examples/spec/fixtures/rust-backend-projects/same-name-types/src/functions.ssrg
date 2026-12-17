@@ -1,0 +1,9 @@
+import { herd, herds, legs } from "./farm"
+import { pick, price } from "./shop"
+
+// Neither `Item` has a name here.
+pub fn report -> String = {
+  let item = pick ()
+  let animal = herd ()
+  `${show item} ${show animal} ${show (price item)} ${show (legs animal)} ${show (herds ())} ${show (item == pick ())}`
+}
