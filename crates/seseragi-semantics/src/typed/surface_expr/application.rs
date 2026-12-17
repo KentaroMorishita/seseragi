@@ -3,7 +3,7 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
 
-use super::open_branch::{fixed_by, is_open, open_positions_as_holes};
+use super::open_branch::{fixed_by, has_open_position, is_open, open_positions_as_holes};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::functions::{
     infer_type_parameters, instantiated_application, instantiated_application_indexed,
@@ -3377,8 +3377,8 @@ fn take_checked_argument(
 }
 
 /// The type that the arguments give to a lambda applied in place, as in
-/// `5 |> \n -> n + 1`. A parameter whose argument has no certain type, and a
-/// parameter with an annotation, keep a hole.
+/// `5 |> \n -> n + 1`. A parameter with an annotation keeps a hole, and so does
+/// one whose argument leaves a part of its type open, such as `Nothing`.
 fn applied_lambda_expectation(
     callee: &SurfaceExpr,
     arguments: &[&SurfaceExpr],
@@ -3423,7 +3423,9 @@ fn applied_lambda_expectation(
                 key: analysis.semantic_type.clone(),
             };
             checked.push((argument.span(), analysis));
-            if typed_type_contains_hole(&parameter.type_ref) {
+            if typed_type_contains_hole(&parameter.type_ref)
+                || has_open_position(&parameter, context)
+            {
                 return hole();
             }
             SemanticValueType {

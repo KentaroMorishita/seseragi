@@ -32,6 +32,9 @@ fn an_error_points_at_its_cause() {
         // The value gives no type.
         ("(\\x -> x) []", "SES-T0101", "[]"),
         ("(\\f -> f 1) (\\n -> n + 1)", "SES-T0101", "n"),
+        ("(\\m -> 1) Nothing", "SES-T0101", "m"),
+        ("Nothing |> \\m -> m", "SES-T0101", "m"),
+        ("(\\a m -> a) 1 (Just Nothing)", "SES-T0101", "m"),
         // No value is applied to the second parameter.
         ("(\\a b -> a) 1", "SES-T0101", "(\\a b -> a) 1"),
         // The body does not accept the type of the value.
