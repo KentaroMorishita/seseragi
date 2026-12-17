@@ -9,8 +9,18 @@ if (($# > 1)); then
   exit 2
 fi
 
+# The runner registers a Microsoft repository that the browser does not need.
+# APT fails as a whole when one repository refuses the request, so leave it out.
+for BROWSER_APT_SOURCE in "$BROWSER_APT_ROOT"/sources.list.d/*; do
+  if [[ -f "$BROWSER_APT_SOURCE" ]] &&
+    grep -q 'packages[.]microsoft[.]com' "$BROWSER_APT_SOURCE"; then
+    rm "$BROWSER_APT_SOURCE"
+    echo "Left out of APT: $BROWSER_APT_SOURCE"
+  fi
+done
+
 # Hosted Ubuntu uses this optional priority mirror list. Keep its metadata and
-# other repositories intact, replacing only the Azure HTTP archive that stalled.
+# other entries intact, replacing only the Azure HTTP archive that stalled.
 BROWSER_APT_MIRRORS="$BROWSER_APT_ROOT/apt-mirrors.txt"
 if [[ -f "$BROWSER_APT_MIRRORS" ]]; then
   BROWSER_APT_TEMP="$(mktemp)"
