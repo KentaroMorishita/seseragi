@@ -670,6 +670,15 @@ impl<'a> TypedResolution<'a> {
         type_bindings::collect_external_type_bindings(self.resolved)
     }
 
+    /// The types that the members of imported types mention and `external`
+    /// leaves out.
+    pub(crate) fn member_type_bindings(
+        &self,
+        external: &[ExternalTypeBinding],
+    ) -> Vec<ExternalTypeBinding> {
+        type_bindings::collect_member_type_bindings(self.resolved, external)
+    }
+
     pub(crate) fn module_dependencies(&self) -> Vec<TypedModuleDependency> {
         module_dependencies::collect_module_dependencies(self.resolved)
     }

@@ -464,6 +464,16 @@ fn imported_trait_method_calls_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn types_of_imported_members_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-member-types"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-member-types/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn same_name_types_of_two_modules_run_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend-projects/same-name-types"),

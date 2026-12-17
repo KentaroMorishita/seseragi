@@ -39,6 +39,8 @@ pub struct CoreModule {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub external_type_bindings: Vec<ExternalTypeBinding>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub member_type_bindings: Vec<ExternalTypeBinding>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub module_dependencies: Vec<CoreModuleDependency>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub adts: Vec<CoreAdt>,
@@ -1050,6 +1052,7 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
         module: module.module,
         foreign_modules,
         external_type_bindings: module.external_type_bindings,
+        member_type_bindings: module.member_type_bindings,
         module_dependencies,
         adts,
         aliases,

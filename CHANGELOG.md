@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.66.4] - 2026-12-17
+
+### Fixed
+
+- Reading a field of an imported struct, or calling its method, now builds for the TypeScript targets when the module does not import the type of the result, such as `(basket ()).top` with only `import { basket } from "./shop"` (#1875). The build used to stop with `MissingExternalTypeBinding`. The native target was not affected.
+
 ## [0.66.3] - 2026-12-17
 
 ### Fixed

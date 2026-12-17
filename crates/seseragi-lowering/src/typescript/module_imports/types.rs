@@ -77,6 +77,7 @@ pub(super) fn lower_external_type_imports(
         let candidates = module
             .external_type_bindings
             .iter()
+            .chain(&module.member_type_bindings)
             .filter(|binding| binding.canonical == *canonical)
             .collect::<Vec<_>>();
         if candidates.is_empty() {

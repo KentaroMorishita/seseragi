@@ -1,0 +1,13 @@
+import { basket } from "./shop"
+
+// These are not the types of the fields.
+struct Item { count: Int }
+type Seed deriving Show = | Pit
+
+pub fn report -> String = {
+  let item = Item { count: 2 }
+  let b = basket ()
+  let top = b.top
+  let seed = b.seed
+  `${show item.count} ${show Pit} ${show top} ${show seed}`
+}

@@ -222,6 +222,7 @@ pub(super) fn lower_module_imports(
     let generic_types = module
         .external_type_bindings
         .iter()
+        .chain(&module.member_type_bindings)
         .filter(|binding| binding.arity.is_some_and(|arity| arity > 0))
         .map(|binding| binding.canonical.as_str())
         .collect::<BTreeSet<_>>();
