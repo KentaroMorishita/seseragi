@@ -12,6 +12,41 @@
 - The `offset` of `InvalidDateTimeText` is the first byte that is wrong (#1900). It was often the end of the text: `2024-01-01t00:00:00z` gave 20 and now gives 10. This is for `parseLocalDate`, `parseLocalTime`, `parseLocalDateTime`, and `parseOffsetDateTime` in `std/time`.
 - A date whose year does not fit in an `Int` is `InvalidDateTimeText { offset: 0 }` (#1900). The `year` of `InvalidDate` held a value outside `Int`, and arithmetic on it stopped the program with an internal error.
 
+## [0.67.1] - 2026-12-17
+
+### Fixed
+
+- A common mistake is now one error at the token that is wrong, with the way to write it (#1897). Before, most of these were "Expected an expression here" for the whole expression:
+  - `if a = 1 then …`, an `if` without `then` or `else`, and `=>` in place of `->`
+  - `case` before a pattern, `,` between the arms of a `match`, and `match value with { … }`
+  - `let x <- …`, `x = …` without `let`, and `for x in xs`
+  - `{ x = 1 }`, a missing `,` between fields, and a bracket without its partner
+- A name that exists but is used in the wrong form is no longer "not defined" (#1897). `Rect { width: 1 }` for a constructor says to write `Rect ({ ... })`, `Point 1` for a struct says to write `Point { ... }`, and `Int "3"` says that `Int` is a type.
+
+## [0.67.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a declaration that does not parse is now `SES-P0001` where it is written (#1876). It used to disappear, and the program ran without it. The new errors are:
+  - an `import` or a `foreign` that is not complete, such as `foreign "typescript" "node:url" { … }` without `from`, or `import "./shop" { a }`
+  - a `foreign` of a language other than `"typescript"`
+  - code that is not a member in the body of a `foreign`, `trait`, `impl`, or `instance`, including code after a member
+  - an `effect fn` in an `impl`. The method did not exist for its callers
+  - a `trait` or an `instance` without a body, and a lone `let` or `effect`
+  - a `let` without a value and an `effect fn` without a body (#1889). A `let x` failed at run time with `_ is not defined`
+  - To update a program, complete the declaration or remove it. Write an `effect fn` in an `impl` as a `fn` that returns the effect, such as `fn run self: T -> Effect<{ console: Console }, ConsoleError, Unit> = …`. Add `{ }` to a declaration without members.
+
+### Fixed
+
+- A declaration that is not complete is reported once, at the mistake, with the way to write it (#1889). `struct X { a Int }` points at `a`, a missing `,` at the next field, a broken type such as `Array<Int` at the type, and `fn f x: Int -> Int` says that the body is missing. `type X` no longer adds an error at the declaration after it.
+- In a `foreign` body, a member on the same line after a `namespace`, as in `namespace a { … } namespace b { … }`, is no longer dropped (#1876).
+
+## [0.66.8] - 2026-12-17
+
+### Fixed
+
+- A lambda applied in place takes the types of its parameters from its arguments, so `5 |> \n -> n + 1`, `(\n -> n + 1) 5`, and `(\a b -> a + b) 1 2` need no annotation (#1896). Each used to stop with `Lambda parameter type unresolved`.
+
 ## [0.66.7] - 2026-12-17
 
 ### Fixed

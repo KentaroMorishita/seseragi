@@ -220,7 +220,7 @@ pub(super) fn resolve_expression(
             items,
             ..
         } => {
-            resolver.reference(scope, SymbolNamespace::Type, name, *name_span, true);
+            resolver.struct_reference(scope, name, *name_span);
             for argument in type_arguments.iter().flatten() {
                 resolve_type_ref(resolver, scope, argument);
             }

@@ -9,6 +9,7 @@ use crate::{CstArtifact, CstError, CstMissing, CstNode, Token, TokenKind};
 use serde::Serialize;
 
 mod guidance;
+mod mistakes;
 mod surface_errors;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -118,6 +119,12 @@ impl Diagnostic {
             "internal.compiler-error" => "Internal compiler error".to_owned(),
             "target.unsupported-feature" => "The target cannot compile this code".to_owned(),
             "name.unresolved" => "Name could not be resolved".to_owned(),
+            "name.constructor-as-struct" => "A constructor takes one value, not fields".to_owned(),
+            "name.struct-as-function" => "A struct is built from its fields".to_owned(),
+            "name.type-as-value" => "A type cannot be used as a value".to_owned(),
+            "struct.construction-on-non-struct" => {
+                "Only a struct is built as `Name { ... }`".to_owned()
+            }
             "todo.placeholder" => "A `todo` placeholder is left in this module".to_owned(),
             "operator.concatenation-unknown" => "`++` is not an operator".to_owned(),
             "operator.comparison-chain" => "Comparison operators cannot be chained".to_owned(),
@@ -204,6 +211,22 @@ impl Diagnostic {
             }
             "parser.expected-pattern" => "Expected a pattern here".to_owned(),
             "parser.match-guard-if" => "A match guard is written with `when`".to_owned(),
+            "parser.match-case" => "A match arm starts with its pattern".to_owned(),
+            "parser.match-with" => "`match` takes no `with`".to_owned(),
+            "parser.match-arm-separator" => "Match arms are not separated with `,`".to_owned(),
+            "parser.bind-with-let" => "`let` and `<-` cannot be combined".to_owned(),
+            "parser.binding-without-let" => "A new name needs `let`".to_owned(),
+            "parser.for-in" => "`for` takes its values with `<-`".to_owned(),
+            "parser.fat-arrow" => "`=>` is not used here".to_owned(),
+            "parser.condition-equals" => "`=` does not compare values".to_owned(),
+            "parser.record-equals" => "A field is written with `:`".to_owned(),
+            "record.field-separator" => "Fields are separated with `,`".to_owned(),
+            "parser.if-without-then" => "This `if` needs `then`".to_owned(),
+            "parser.if-without-else" => "This `if` needs `else`".to_owned(),
+            "parser.bracket-not-closed" => "This bracket is not closed".to_owned(),
+            "parser.bracket-without-opening" => {
+                "This bracket has no matching opening bracket".to_owned()
+            }
             "parser.match-or-pattern" => "A match arm takes one pattern".to_owned(),
             "parser.variant-payloads" => "A variant takes one payload type".to_owned(),
             "parser.block-sequence" => "A `{ }` block ends with one expression".to_owned(),
@@ -231,6 +254,35 @@ impl Diagnostic {
             "parser.public-let-annotation-required" => {
                 "Public let declarations require a type annotation".to_owned()
             }
+            "parser.invalid-import-declaration" => {
+                "This is not a complete import declaration".to_owned()
+            }
+            "parser.invalid-foreign-declaration" => {
+                "This is not a complete foreign declaration".to_owned()
+            }
+            "parser.unknown-foreign-language" => {
+                "A foreign declaration binds a \"typescript\" module".to_owned()
+            }
+            "parser.invalid-foreign-member" => {
+                "This is not a complete member of a foreign declaration".to_owned()
+            }
+            "parser.effect-fn-member" => "A member function is written with `fn`".to_owned(),
+            "parser.unexpected-member" => "This is not a member of the body around it".to_owned(),
+            "parser.declaration-body-required" => "This declaration needs a body".to_owned(),
+            "parser.incomplete-declaration" => "This declaration is not complete".to_owned(),
+            "parser.invalid-declaration-header" => {
+                "The first line of this declaration is not complete".to_owned()
+            }
+            "parser.invalid-type-declaration" => "This is not a valid type declaration".to_owned(),
+            "parser.type-target-required" => "This declaration needs a type after `=`".to_owned(),
+            "parser.type-variants-required" => "This type needs its variants".to_owned(),
+            "parser.struct-fields-required" => "This struct needs its fields in braces".to_owned(),
+            "parser.invalid-struct-field" => {
+                "A struct field is written as a name and a type".to_owned()
+            }
+            "parser.invalid-type" => "This is not a valid type".to_owned(),
+            "parser.struct-field-separator" => "Struct fields are separated with `,`".to_owned(),
+            "parser.function-body-required" => "This function needs a body".to_owned(),
             "parser.error" => "Could not parse this syntax".to_owned(),
             "parser.resource-limit" => {
                 "Syntax exceeded the parser's nesting or work limit".to_owned()
@@ -453,6 +505,26 @@ impl Diagnostic {
             "parser.resource-limit" => "Reduce nesting or split the expression into smaller bindings.",
             "parser.expected-pattern" => "Complete the pattern at the highlighted location.",
             "parser.match-guard-if" => "Write the arm as `pattern when condition -> ...`.",
+            "parser.match-case" => "Write the arm as `pattern -> ...`.",
+            "parser.match-with" => "Write it as `match value { pattern -> ... }`.",
+            "parser.match-arm-separator" => "Put each arm on its own line, or write `;` between them.",
+            "parser.bind-with-let" => {
+                "Write `name <- effect` to run an effect, or `let name = value` for a value."
+            }
+            "parser.binding-without-let" => "Write it as `let name = value`.",
+            "parser.for-in" => "Write it as `for item <- items { ... }`.",
+            "parser.fat-arrow" => "Write `->` after a pattern and after the parameters of a lambda.",
+            "parser.condition-equals" => "Write `==` to compare two values.",
+            "record.field-separator" => "Add `,` before this field.",
+            "parser.record-equals" => "Write each field as `name: value`.",
+            "parser.if-without-then" => "Write it as `if condition then value else other`.",
+            "parser.if-without-else" => {
+                "Every `if` gives a value. Add `else`; in a `do` block, `else pure ()` does nothing."
+            }
+            "parser.bracket-not-closed" => "Add the bracket that closes it.",
+            "parser.bracket-without-opening" => {
+                "Remove it, or add the bracket that is missing before it."
+            }
             "expression.type-annotation" => {
                 "Write the type on a `let`, as in `let value: Maybe<Int> = Nothing`; `:` in an expression adds an element to a List."
             }
@@ -507,6 +579,45 @@ impl Diagnostic {
             }
             "parser.public-let-annotation-required" => {
                 "Add : Type before =, or make the let declaration private."
+            }
+            "parser.invalid-import-declaration" => {
+                "Write `import { name } from \"./module\"` or `import * as module from \"./module\"`."
+            }
+            "parser.invalid-foreign-declaration" => {
+                "Write `foreign \"typescript\" from \"./host.ts\" { ... }`."
+            }
+            "parser.unknown-foreign-language" => "Write `foreign \"typescript\" from ...`.",
+            "parser.invalid-foreign-member" => {
+                "Write `opaque type Name`, `pure value name: Type`, or `pure fn name x: Type -> Type`. `task` starts an effectful function, and `= \"name\"` gives the host name."
+            }
+            "parser.effect-fn-member" => {
+                "Write `fn` and the effect as the result type, as in `fn run self: T -> Effect<{ console: Console }, ConsoleError, Unit> = ...`."
+            }
+            "parser.unexpected-member" => {
+                "Write a declaration that the body takes, or remove this code."
+            }
+            "parser.declaration-body-required" => "Add a body in braces; it can be empty: `{ }`.",
+            "parser.invalid-declaration-header" => {
+                "Write it as in `trait Name<A> { ... }`, `impl Type { ... }`, or `instance Trait<Type> { ... }`."
+            }
+            "parser.invalid-type-declaration" => {
+                "Write it as in `type Name = | First | Second Int` or `struct Name { field: Int }`."
+            }
+            "parser.type-target-required" => {
+                "Write it as in `alias Name = Int` or `newtype Name = Int`."
+            }
+            "parser.type-variants-required" => "Write it as in `type Name = | First | Second Int`.",
+            "parser.struct-fields-required" => "Write it as in `struct Name { field: Int }`.",
+            "parser.invalid-struct-field" => "Write it as in `field: Int`.",
+            "parser.invalid-type" => {
+                "Write one type here. Check its brackets and the `,` between type arguments, as in `Map<String, Int>`."
+            }
+            "parser.struct-field-separator" => {
+                "Put `,` before this field, as in `{ first: Int, second: Int }`."
+            }
+            "parser.function-body-required" => "Add `= expression` after the result type.",
+            "parser.incomplete-declaration" => {
+                "Complete the declaration, as in `let name = value` or `effect fn name -> Type = body`."
             }
             "literal.invalid-escape" => {
                 "Use a supported escape such as \\n, \\r, \\t, \\\\, a delimiter escape, or \\u{...}."
@@ -721,6 +832,12 @@ fn parse_diagnostics_from_tokens(
         return resource_diagnostics(source_name, span);
     }
     let mut artifact = diagnostics_from_cst(&cst, &source_tokens);
+    let root_ranges = cst
+        .root
+        .children
+        .iter()
+        .filter_map(|top| byte_range_for_node(top, &source_tokens))
+        .collect::<Vec<_>>();
     append_diagnostics(&mut artifact, bracket_template_diagnostics(&source_tokens));
     let surface_declaration_diagnostics = missing_surface_declaration_diagnostics(
         &cst.root,
@@ -744,6 +861,20 @@ fn parse_diagnostics_from_tokens(
                 .any(|existing| existing.primary == diagnostic.primary)
         })
         .collect::<Vec<_>>();
+    // The syntax tree only knows that something is missing. Where a declaration
+    // check tells what, its error stands alone.
+    artifact.diagnostics.retain(|diagnostic| {
+        diagnostic.message_key != "parser.expected-expression"
+            || !root_ranges.iter().any(|range| {
+                let inside =
+                    |primary: ByteRange| range.start <= primary.start && primary.start <= range.end;
+                inside(diagnostic.primary)
+                    && declaration_diagnostics.iter().any(|declaration| {
+                        explains_declaration(&declaration.message_key)
+                            && inside(declaration.primary)
+                    })
+            })
+    });
     let mut surface_error_context = artifact.diagnostics.clone();
     surface_error_context.extend(template_diagnostics.iter().cloned());
     surface_error_context.extend(declaration_diagnostics.iter().cloned());
@@ -770,6 +901,7 @@ fn parse_diagnostics_from_tokens(
         &mut artifact.diagnostics,
         &source_tokens,
         &surface.declarations,
+        &root_ranges,
     );
     order_by_source_position(&mut artifact.diagnostics);
     artifact
@@ -1043,6 +1175,16 @@ fn missing_surface_declaration_diagnostics(
             })
         })
         .collect()
+}
+
+/// Whether the error is about the form of a whole declaration.
+fn explains_declaration(message_key: &str) -> bool {
+    matches!(
+        message_key,
+        "parser.invalid-declaration-modifiers"
+            | "parser.invalid-declaration-name"
+            | "parser.type-variants-required"
+    )
 }
 
 fn byte_range_for_node(node: &CstNode, tokens: &[Token]) -> Option<ByteRange> {

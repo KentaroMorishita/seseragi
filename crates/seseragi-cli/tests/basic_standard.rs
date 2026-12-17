@@ -555,6 +555,16 @@ fn imported_trait_methods_keep_private_types_in_strict_ts_and_native() {
 }
 
 #[test]
+fn lambdas_applied_in_place_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/basic-applied-lambdas.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/basic-applied-lambdas.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn basic_long_effect_sequence_keeps_every_statement_in_both_profiles() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/basic-long-effect-sequence.ssrg"),

@@ -55,6 +55,11 @@ pub(super) fn register_linked_imports(
                     {
                         resolver.register_nullary_constructor(symbol);
                     }
+                    if namespace == SymbolNamespace::Type
+                        && export.declaration_kind.as_deref() == Some("struct")
+                    {
+                        resolver.register_struct(symbol);
+                    }
                     resolved.push(ResolvedImport {
                         reexported_as: None,
                         symbol,

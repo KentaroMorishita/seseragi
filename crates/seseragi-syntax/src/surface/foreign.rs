@@ -118,6 +118,7 @@ impl SurfaceParser<'_> {
                 return None;
             }
             let close = self.find_matching_brace(open, end)?;
+            self.ends_foreign_member(close + 1, end)?;
             return Some(SurfaceForeignMember::Namespace {
                 name,
                 name_span: self.byte_span(name_index)?,
@@ -133,7 +134,9 @@ impl SurfaceParser<'_> {
             }
             let name_index = self.next_significant_token(type_keyword + 1, end)?;
             let name = self.identifier_name_at(name_index)?;
-            let (type_parameters, _) = self.parse_optional_type_parameters(name_index + 1, end);
+            let (type_parameters, after_parameters) =
+                self.parse_optional_type_parameters(name_index + 1, end);
+            self.ends_foreign_member(after_parameters, end)?;
             return Some(SurfaceForeignMember::OpaqueType {
                 type_parameters,
                 name,
@@ -174,12 +177,7 @@ impl SurfaceParser<'_> {
                 .find_significant_token(colon + 1, end, |kind| kind == TokenKind::OperatorEquals);
             let type_end = equals.unwrap_or(end);
             let type_ref = self.parse_type_name(colon + 1, type_end)?;
-            let host_name = equals
-                .and_then(|equals| self.next_significant_token(equals + 1, end))
-                .filter(|index| self.kind_at(*index) == Some(TokenKind::LiteralString))
-                .and_then(|index| self.raw_at(index))
-                .map(super::unquote)
-                .unwrap_or_else(|| name.clone());
+            let host_name = self.foreign_host_name(equals, end, &name)?;
             return Some(SurfaceForeignMember::Value {
                 name,
                 name_span: self.byte_span(name_index)?,
@@ -201,12 +199,7 @@ impl SurfaceParser<'_> {
         let signature_end = equals.unwrap_or(end);
         let (parameters, return_type) =
             self.parse_curried_signature(after_parameters, signature_end)?;
-        let host_name = equals
-            .and_then(|equals| self.next_significant_token(equals + 1, end))
-            .filter(|index| self.kind_at(*index) == Some(TokenKind::LiteralString))
-            .and_then(|index| self.raw_at(index))
-            .map(super::unquote)
-            .unwrap_or_else(|| name.clone());
+        let host_name = self.foreign_host_name(equals, end, &name)?;
         Some(SurfaceForeignMember::Function {
             type_parameters,
             mode,
@@ -218,6 +211,26 @@ impl SurfaceParser<'_> {
             return_type,
             span: self.declaration_span(start, end)?,
         })
+    }
+
+    /// The host name after `=`, or the member's own name without one. `None`
+    /// when what follows `=` is not exactly one string.
+    fn foreign_host_name(&self, equals: Option<usize>, end: usize, name: &str) -> Option<String> {
+        let Some(equals) = equals else {
+            return Some(name.to_owned());
+        };
+        let host = self.next_significant_token(equals + 1, end)?;
+        if self.kind_at(host) != Some(TokenKind::LiteralString) {
+            return None;
+        }
+        self.ends_foreign_member(host + 1, end)?;
+        self.raw_at(host).map(super::unquote)
+    }
+
+    fn ends_foreign_member(&self, after: usize, end: usize) -> Option<()> {
+        self.next_significant_token(after, end)
+            .is_none()
+            .then_some(())
     }
 }
 
