@@ -1,0 +1,15 @@
+pub type Item deriving Show, Eq =
+  | Apple
+  | Pear
+
+pub fn pick -> Item = Apple
+
+pub type Crate<A> deriving Show =
+  | Full A
+  | Empty
+
+pub fn pack -> Crate<Int> = Full 3
+
+pub type Label = | Small | Large
+
+pub fn size -> Label = Small

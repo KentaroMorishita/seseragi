@@ -1,0 +1,11 @@
+pub type Item deriving Show, Eq =
+  | Cow
+  | Pig
+
+pub fn herd -> Item = Cow
+
+pub type Crate<A> deriving Show =
+  | Pen A
+  | Open
+
+pub fn pen -> Crate<Int> = Pen 4

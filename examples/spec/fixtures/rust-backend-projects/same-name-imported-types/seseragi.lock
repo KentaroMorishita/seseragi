@@ -1,0 +1,16 @@
+schema = 1
+language = "0.1.0"
+standard_library = "0.1.0"
+unicode = "17.0.0"
+timezone_database = "2025b"
+root = "fixture/same-name-imported-types@0.0.0#workspace:."
+
+[[packages]]
+id = "fixture/same-name-imported-types@0.0.0#workspace:."
+name = "fixture/same-name-imported-types"
+version = "0.0.0"
+source_kind = "workspace"
+source = "."
+manifest_digest = "sha256:dddbe22a94d1e4f6588a9ba8da67f837b5b5854534fa642de2ddcca0ae7a31b1"
+content_digest = "sha256:f5c90fb1451aa67b4c611d44876b6b91db138bc103872ccb45a3c0c9518ec37d"
+dependencies = []

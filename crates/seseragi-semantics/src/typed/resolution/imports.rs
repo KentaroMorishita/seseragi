@@ -221,6 +221,18 @@ pub(super) fn collect_imported_trait_methods(
                 })
                 .collect(),
         };
+        // A dispatch records the trait of each method constraint, so name the
+        // Prelude traits too, as a trait declared in this module does.
+        for (constraint, identity) in callable
+            .constraints
+            .iter()
+            .zip(&mut callable.constraint_identities)
+        {
+            if identity.is_none() {
+                *identity = crate::prelude::trait_by_name(&constraint.name)
+                    .map(|prelude| prelude.canonical.to_owned());
+            }
+        }
         callable.constraints.insert(0, self_constraint);
         callable
             .constraint_identities
