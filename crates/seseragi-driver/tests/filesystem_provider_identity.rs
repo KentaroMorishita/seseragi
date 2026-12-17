@@ -81,11 +81,24 @@ fn local_and_scoped_same_named_types_cannot_satisfy_the_provider_requirement() {
         } else {
             ""
         };
-        let source = format!(
-            "import * as fs from \"std/fs\"\nimport * as paths from \"std/path\"\n{declaration}pub effect fn wrong{binder} -> String with FileSystem fails fs.FileTextError = fs.readTextUtf8 (paths.current ())\n"
-        );
-        let requirement = source.find("with FileSystem").unwrap() + "with ".len();
-        for profile in [BuildProfile::Development, BuildProfile::Release] {
+        // Without a field name the local type is the error. With one, it is
+        // still not the standard provider that the body requires.
+        for (written, message_key, profile) in [
+            ("FileSystem", "effect.requirement-without-field-name"),
+            (
+                "fileSystem: FileSystem",
+                "effect.explicit-environment-mismatch",
+            ),
+        ]
+        .into_iter()
+        .flat_map(|(written, message_key)| {
+            [BuildProfile::Development, BuildProfile::Release]
+                .map(|profile| (written, message_key, profile))
+        }) {
+            let source = format!(
+                "import * as fs from \"std/fs\"\nimport * as paths from \"std/path\"\n{declaration}pub effect fn wrong{binder} -> String with {written} fails fs.FileTextError = fs.readTextUtf8 (paths.current ())\n"
+            );
+            let requirement = source.find(&format!("with {written}")).unwrap() + "with ".len();
             let error = compile_module(
                 CompileInput::new("filesystem.ssrg", "fixture/filesystem", &source)
                     .with_profile(profile),
@@ -95,14 +108,13 @@ fn local_and_scoped_same_named_types_cannot_satisfy_the_provider_requirement() {
                 .diagnostics
                 .iter()
                 .find(|diagnostic| {
-                    diagnostic.code == "SES-E0001"
-                        && diagnostic.message_key == "effect.explicit-environment-mismatch"
+                    diagnostic.code == "SES-E0001" && diagnostic.message_key == message_key
                 })
                 .unwrap_or_else(|| panic!("{source}\n{error:#?}"));
             assert_eq!(diagnostic.primary.start, requirement);
             assert_eq!(
                 &source[diagnostic.primary.start..diagnostic.primary.end],
-                "FileSystem"
+                written
             );
         }
     }
@@ -142,18 +154,28 @@ fn filesystem_and_clock_requirements_keep_distinct_canonical_provider_owners() {
         }
     }
     let wrong_owner = source.replace("import {Clock} from \"std/clock\"", "struct Clock {}");
-    let error = compile_module(CompileInput::new(
-        "providers.ssrg",
-        "fixture/providers",
-        &wrong_owner,
-    ))
-    .expect_err("a same-named local Clock cannot satisfy the imported provider");
-    assert!(
-        error
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == "SES-E0001"
-                && diagnostic.message_key == "effect.explicit-environment-mismatch"),
-        "{error:#?}"
-    );
+    for (wrong_owner, message_key) in [
+        (
+            wrong_owner
+                .replace("with Clock", "with clock: Clock")
+                .replace("with FileSystem, Clock", "with FileSystem, clock: Clock"),
+            "effect.explicit-environment-mismatch",
+        ),
+        (wrong_owner, "effect.requirement-without-field-name"),
+    ] {
+        let error = compile_module(CompileInput::new(
+            "providers.ssrg",
+            "fixture/providers",
+            &wrong_owner,
+        ))
+        .expect_err("a same-named local Clock cannot satisfy the imported provider");
+        assert!(
+            error
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "SES-E0001"
+                    && diagnostic.message_key == message_key),
+            "{wrong_owner}\n{error:#?}"
+        );
+    }
 }

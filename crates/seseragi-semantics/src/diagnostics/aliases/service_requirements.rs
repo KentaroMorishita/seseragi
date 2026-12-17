@@ -1,5 +1,5 @@
 use super::{error, type_target, walk_module_types, TypeAnnotationVisitor};
-use crate::typed::{standard_service_name, SemanticTypeKey, TypedResolution};
+use crate::typed::TypedResolution;
 use crate::ResolvedModule;
 use seseragi_project::standard_services;
 use seseragi_syntax::{ByteRange, Diagnostic, RelatedDiagnostic, SurfaceRequirement};
@@ -18,24 +18,12 @@ pub(super) fn collect(
         let SurfaceRequirement::Shorthand { name, span, .. } = &requirement else {
             continue;
         };
-        // A name without a target is an implicit standard service, or is
-        // reported as unresolved.
+        if !resolution.requirement_lacks_field_name(&requirement) {
+            continue;
+        }
         let Some(target) = type_target(resolved, *span) else {
             continue;
         };
-        let key = resolution
-            .semantic_value_from_type_ref(&requirement.type_ref())
-            .key;
-        let names_an_environment = matches!(
-            key,
-            SemanticTypeKey::Record(_) | SemanticTypeKey::RequirementMerge(_)
-        );
-        if names_an_environment
-            || matches!(key, SemanticTypeKey::Invalid)
-            || standard_service_name(&key).is_some()
-        {
-            continue;
-        }
         let canonical = resolved
             .symbols
             .get(target.0 as usize)

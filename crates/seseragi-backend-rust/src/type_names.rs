@@ -1,6 +1,9 @@
 use crate::{project::at, RustBackendError};
 use seseragi_lowering::{CoreModule, SourceSpan};
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::OnceLock,
+};
 
 type Names = BTreeMap<(String, String), String>;
 
@@ -124,6 +127,7 @@ fn collect(modules: &[&CoreModule], closed_graph: bool) -> Result<Names, RustBac
             }
         }
         let mut arities = BTreeMap::new();
+        let mut provided = BTreeMap::new();
         for binding in &module.external_type_bindings {
             let Some((owner, export)) = binding.canonical.rsplit_once("::") else {
                 return Err(error(
@@ -211,17 +215,20 @@ fn collect(modules: &[&CoreModule], closed_graph: bool) -> Result<Names, RustBac
             if lexical.contains_key(&binding.spelling) {
                 continue;
             }
-            let key = (module.module.clone(), binding.spelling.clone());
-            if names
-                .insert(key, binding.canonical.clone())
-                .is_some_and(|old| old != binding.canonical)
-            {
-                return Err(error(
-                    module,
-                    &binding.spelling,
-                    "Rust backend: ambiguous canonical type binding",
-                ));
-            }
+            provided
+                .entry(&binding.spelling)
+                .or_insert_with(BTreeSet::new)
+                .insert(&binding.canonical);
+        }
+        for (spelling, canonicals) in provided {
+            let canonical = match canonicals.into_iter().collect::<Vec<_>>()[..] {
+                [canonical] => canonical.clone(),
+                // The types that imported values mention share a spelling this
+                // module gives no meaning to. Each use names its own type, so
+                // the spelling alone denotes a type no module declares.
+                _ => format!("{}::{spelling}", module.module),
+            };
+            names.insert((module.module.clone(), spelling.clone()), canonical);
         }
         for (spelling, canonical) in lexical {
             names.insert((module.module.clone(), spelling), canonical);
