@@ -183,3 +183,21 @@ fn standard_error_instances_reject_forged_evidence_and_method_types() {
         }
     }
 }
+
+// A field of a standard type keeps the spelling of its declaring module. This
+// module mentions no value whose type names `FileSystemOperation` or
+// `FileSystemErrorKind`, yet native still shows those fields.
+#[test]
+fn native_shows_fields_of_a_standard_error_inside_a_generic_value() {
+    let source = "import * as fs from \"std/fs\"
+fn why<A> r: Either<fs.FileSystemError, A> -> String where Show<A> = match r {
+  Left e -> show e.operation + show e.kind + show e
+  Right v -> show v
+}
+pub fn probe -> String = why (Right 1)
+";
+    let core = compile_core_module(CompileInput::new("errors.ssrg", "native/errors", source))
+        .unwrap_or_else(|error| panic!("{error:?}"))
+        .core_ir;
+    emit_rust_module(&core, "probe").unwrap_or_else(|error| panic!("{error:?}"));
+}

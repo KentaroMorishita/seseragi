@@ -432,11 +432,43 @@ export function parseUrl(text: string): Either<HttpBuildError, HttpUrl> {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return Left(UnsupportedHttpScheme(parsed.protocol.slice(0, -1)))
   }
-  if (parsed.username !== "" || parsed.password !== "") {
+  if (
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    hasUserInfo(text, false)
+  ) {
     return Left(HttpUrlContainsUserInfo)
   }
-  if (parsed.hash !== "") return Left(HttpUrlContainsFragment)
+  // An empty fragment leaves `hash` empty but keeps the `#` in `href`. Any
+  // other `#` in `href` is percent encoded.
+  if (parsed.href.includes("#")) return Left(HttpUrlContainsFragment)
   return Right(urlValue(uppercasePercentEscapes(parsed.toString())))
+}
+
+// The WHATWG URL parser drops an empty user name and password, so a URL such
+// as `http://@host/` or `http://:@host/` parses without credentials. The
+// standard URL types reject any userinfo, empty or not, so this looks for the
+// `@` in the authority of the text itself.
+//
+// `relative` is true when the text is resolved against a base URL. Then a
+// scheme followed by no slash, like `http:a@b`, is a relative path and has no
+// authority.
+export function hasUserInfo(text: string, relative: boolean): boolean {
+  // The parser ignores tabs and newlines, and C0 controls and spaces at
+  // either end.
+  let start = 0
+  let end = text.length
+  while (start < end && text.charCodeAt(start) <= 0x20) start += 1
+  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1
+  const input = text.slice(start, end).replace(/[\t\n\r]/g, "")
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(input)
+  let rest = scheme === null ? input : input.slice(scheme[0].length)
+  const slashes = /^[/\\]*/.exec(rest)?.[0].length ?? 0
+  if (scheme === null ? slashes < 2 : relative && slashes === 0) return false
+  rest = rest.slice(slashes)
+  const authorityEnd = rest.search(/[/\\?#]/)
+  const authority = authorityEnd < 0 ? rest : rest.slice(0, authorityEnd)
+  return authority.includes("@")
 }
 
 export function renderUrl(value: HttpUrl): string {

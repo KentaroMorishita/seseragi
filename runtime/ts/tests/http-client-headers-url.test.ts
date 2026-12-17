@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import * as http from "../src/http-client"
+import * as navigation from "../src/navigation"
 
 describe("HTTP client URL parsing and header operations", () => {
   test("parseUrl validates ASCII, percent escapes, scheme, userinfo, and fragment", () => {
@@ -41,6 +42,46 @@ describe("HTTP client URL parsing and header operations", () => {
       tag: "Left",
       value: http.HttpUrlContainsFragment,
     })
+    // An empty fragment, user name or password still counts.
+    for (const text of ["https://example.com/#", "https://example.com/?#"]) {
+      expect(http.parseUrl(text)).toEqual({
+        tag: "Left",
+        value: http.HttpUrlContainsFragment,
+      })
+    }
+    for (const text of [
+      "https://@example.com/",
+      "https://:@example.com/",
+      "https:@example.com/",
+      "https:\\\\@example.com/",
+    ]) {
+      expect(http.parseUrl(text)).toEqual({
+        tag: "Left",
+        value: http.HttpUrlContainsUserInfo,
+      })
+    }
+    expect(http.parseUrl("https://example.com/a@b?c=@#".slice(0, -1))).toEqual({
+      tag: "Right",
+      value: "https://example.com/a@b?c=@",
+    })
+  })
+
+  test("navigation parseUrl and resolveUrl reject an empty userinfo", () => {
+    for (const text of ["https://@example.com/", "https://:@example.com/"]) {
+      expect(navigation.parseUrl(text)).toEqual({
+        tag: "Left",
+        value: navigation.UrlContainsUserInfo,
+      })
+    }
+    const base = navigation.parseUrl("https://example.com/a/b")
+    if (base.tag !== "Right") throw new Error("base URL")
+    expect(navigation.resolveUrl("//@other.com/", base.value)).toEqual({
+      tag: "Left",
+      value: navigation.UrlContainsUserInfo,
+    })
+    // Without slashes, a reference with the base's scheme is a relative path.
+    const relative = navigation.resolveUrl("https:c@d", base.value)
+    expect(relative.tag).toBe("Right")
   })
 
   test("customMethod accepts uppercase HTTP tokens and rejects lowercase or invalid tokens", () => {

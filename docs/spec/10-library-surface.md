@@ -1605,7 +1605,7 @@ date/time parserはASCIIのextended ISO 8601 subsetだけを受理します。Lo
 LocalTimeは `HH:mm:ss` と省略可能な1〜9桁の小数second、LocalDateTimeはdateとtimeを `T` で連結した
 形式です。OffsetDateTimeは末尾に `Z` または `+HH:mm` / `-HH:mm` を要求します。空白、locale依存表記、
 timezone abbreviationを受理しません。InvalidDateTimeTextのoffsetは最初の不正UTF-8 byteで、textが途中で
-終わる場合はtextの長さです。yearがIntの範囲外ならoffsetは0です。formatは同じsyntaxのcanonical
+終わる場合はtextの長さです。yearがIntの範囲外のときと、0から9999のyearを符号と6桁以上で書いたときは、offsetは0です。formatは同じsyntaxのcanonical
 表記を返し、小数secondの末尾0を除き、zero offsetは `Z` にします。UtcOffsetは絶対値18時間以下で、
 18時間の場合minuteとsecondが0の値だけを許可します。
 
@@ -2886,7 +2886,7 @@ HttpUrlはabsoluteなASCII URLだけを表し、schemeは `http` または `http
 bracket付きIPv6です。Unicode hostは暗黙IDNA変換せず、呼び出し側が明示的にASCII formへ変換します。parseUrlは
 schemeとdomainをlowercase、default portを除去、pathのdot segmentを解決し、percent escapeを大文字へ正規化
 します。reserved characterをpercent decodeせず、query parameterの順序と重複を保ちます。userinfoとfragmentは
-request targetに含めずbuild errorです。
+request targetに含めずbuild errorです。`@` や `#` の後が空でも、userinfoやfragmentがあるとみなします。
 
 Headersはimmutableなordered multi-mapです。nameはRFC tokenのASCII、valueはCR、LF、NULを含まないbyte列へ
 変換可能なStringです。比較はASCII case-insensitiveで、headerEntriesはnameをlowercaseにして追加順を保ちます。
@@ -3381,7 +3381,7 @@ effect fn locationSignal -> Signal<Location>
   fails NavigationError
 ```
 
-`Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。WHATWG URLと同じ基準でscheme / host / default port、
+`Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。authorityに `@` があれば、その前が空でもuserinfoとみなして`UrlContainsUserInfo`にします。WHATWG URLと同じ基準でscheme / host / default port、
 dot segment、percent encodingを正規化します。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
 `pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、
