@@ -1,0 +1,10 @@
+pub type Item deriving Show, Eq = | Cow | Pig
+
+pub fn herd -> Item = Cow
+
+pub fn legs item: Item -> Int = match item {
+  Cow -> 4
+  Pig -> 4
+}
+
+pub fn herds -> Array<Item> = [Cow, Pig]

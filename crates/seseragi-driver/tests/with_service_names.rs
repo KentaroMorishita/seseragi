@@ -159,3 +159,37 @@ fn a_type_that_is_not_a_standard_service_needs_a_field_name() {
         "struct Database {{ size: Int }}\npub effect fn six -> Int with primary: Database, replica: Database = succeed 6\n{MAIN}"
     ));
 }
+
+/// A record alias names an environment, not a service, so it has no field name
+/// either. The missing field name is the only error: the body and a caller do
+/// not add one about a field that the source never names.
+#[test]
+fn a_record_alias_needs_a_field_name() {
+    let label = "`AppEnv` has no field name of its own; write one, as in `appEnv: AppEnv`";
+    for declaration in [
+        "alias AppEnv = { console: Console }\n",
+        "alias AppEnv = {}\n",
+        "struct AppEnv { console: Console }\n",
+    ] {
+        for body in [
+            format!("effect fn six -> Int with AppEnv = succeed 6\n{MAIN}"),
+            "pub effect fn main -> Unit with AppEnv fails ConsoleError = println \"a\"\n".to_owned(),
+            "effect fn say -> Unit with AppEnv fails ConsoleError = println \"a\"\npub effect fn main -> Unit with Console fails ConsoleError = say ()\n".to_owned(),
+            "effect fn say -> Unit with AppEnv fails ConsoleError = println \"a\"\npub effect fn main = say ()\n".to_owned(),
+        ] {
+            let diagnostic = refused(&format!("{declaration}{body}"), "AppEnv");
+            assert_eq!(
+                diagnostic.message_key,
+                "effect.requirement-without-field-name"
+            );
+            assert_eq!(diagnostic.related[0].message, label);
+        }
+    }
+}
+
+#[test]
+fn a_record_alias_still_names_the_environment_of_an_effect() {
+    compiles(&format!(
+        "alias AppEnv = {{ console: Console }}\nalias App<A> = Effect<AppEnv, ConsoleError, A>\nfn say -> App<Unit> = println \"a\"\neffect fn five -> Int with appEnv: AppEnv = succeed 5\neffect fn six -> Int with {{ console: Console }} = succeed 6\n{MAIN}"
+    ));
+}

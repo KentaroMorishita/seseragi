@@ -152,13 +152,20 @@ fn explicit_console_requirements_and_inferred_cleanup_keep_the_same_owner() {
             seseragi_lowering::CoreType::ExternalNamed { canonical, arguments, .. }
             if canonical == "std/prelude::Console" && arguments.is_empty()));
     }
-    for source in [
-        "struct Console {value: Int}\npub effect fn main -> Unit\nwith Console\nfails ConsoleError = println \"bad owner\"\n",
-        "pub effect fn main<Console> value: Console -> Unit\nwith Console\nfails ConsoleError = println \"bad binder\"\n",
+    // Without a field name the local type is the error. With one, it is still
+    // not the Prelude Console that the body requires.
+    for (requirement, message_key) in [
+        ("Console", "effect.requirement-without-field-name"),
+        ("console: Console", "effect.explicit-environment-mismatch"),
     ] {
-        let error = compile_module(CompileInput::new("shadow.ssrg", "fixture/console", source))
-            .expect_err("a local owner cannot satisfy the Prelude Console requirement");
-        assert!(error.diagnostics.iter().any(|diagnostic|
-            diagnostic.code == "SES-E0001" && diagnostic.message_key == "effect.explicit-environment-mismatch"), "{error:#?}");
+        for source in [
+            format!("struct Console {{value: Int}}\npub effect fn main -> Unit\nwith {requirement}\nfails ConsoleError = println \"bad owner\"\n"),
+            format!("pub effect fn main<Console> value: Console -> Unit\nwith {requirement}\nfails ConsoleError = println \"bad binder\"\n"),
+        ] {
+            let error = compile_module(CompileInput::new("shadow.ssrg", "fixture/console", &source))
+                .expect_err("a local owner cannot satisfy the Prelude Console requirement");
+            assert!(error.diagnostics.iter().any(|diagnostic|
+                diagnostic.code == "SES-E0001" && diagnostic.message_key == message_key), "{source}\n{error:#?}");
+        }
     }
 }

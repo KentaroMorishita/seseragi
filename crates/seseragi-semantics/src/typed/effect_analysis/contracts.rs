@@ -44,6 +44,14 @@ pub(super) fn explicit_environment_mismatch(
     actions: &ActionTypes,
     resolution: &TypedResolution<'_>,
 ) -> Option<EffectFunctionIssue> {
+    // The requirement without a field name is the error to fix. What it provides
+    // is not known until it has one.
+    if requirements
+        .iter()
+        .any(|requirement| resolution.requirement_lacks_field_name(requirement))
+    {
+        return None;
+    }
     let declared = explicit_environment(requirements, resolution);
     let mut operations = Vec::new();
     collect_explicit_environments(body, &mut operations);

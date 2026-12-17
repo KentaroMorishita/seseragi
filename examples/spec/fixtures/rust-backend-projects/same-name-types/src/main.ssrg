@@ -1,0 +1,13 @@
+import * as functions from "./functions"
+import * as local from "./local"
+import * as named from "./named"
+import * as namespaces from "./namespaces"
+import * as renamed from "./renamed"
+
+pub effect fn main = do {
+  println $ functions.report ()
+  println $ namespaces.report ()
+  println $ named.report ()
+  println $ renamed.report ()
+  println $ local.report ()
+}

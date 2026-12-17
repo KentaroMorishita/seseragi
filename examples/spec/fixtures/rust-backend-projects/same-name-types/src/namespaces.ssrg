@@ -1,0 +1,4 @@
+import * as farm from "./farm"
+import * as shop from "./shop"
+
+pub fn report -> String = `${show (shop.pick ())} ${show (farm.herd ())}`

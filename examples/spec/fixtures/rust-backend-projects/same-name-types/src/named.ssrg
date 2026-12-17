@@ -1,0 +1,6 @@
+import { herd } from "./farm"
+import { Item, pick, price } from "./shop"
+
+fn cost item: Item -> Int = price item
+
+pub fn report -> String = `${show (pick ())} ${show (herd ())} ${show (cost (pick ()))}`
