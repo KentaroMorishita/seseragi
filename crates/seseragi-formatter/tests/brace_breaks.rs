@@ -321,6 +321,21 @@ fn probe values: Array<Int>
 }
 
 #[test]
+fn official_indexes_keep_their_tree_at_narrow_widths() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for name in ["array-index.ssrg", "array-index-defect.ssrg"] {
+        let path = root.join("examples/spec/fixtures/rust-backend").join(name);
+        let source = fs::read_to_string(&path).expect("readable source");
+        let before = tree(&source);
+        assert!(before.is_some(), "{name} has syntax errors");
+        for width in 20..48 {
+            let text = format(&source, width);
+            assert_eq!(tree(&text), before, "{name} at width {width}:\n{text}");
+        }
+    }
+}
+
+#[test]
 fn a_long_single_field_record_breaks_at_its_braces() {
     assert_stable(
         "fn keep<A, B> first: A -> second: B -> A = first
