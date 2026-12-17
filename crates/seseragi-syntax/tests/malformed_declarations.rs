@@ -63,8 +63,45 @@ fn an_incomplete_declaration_is_an_error_at_the_declaration() {
         ),
         (
             "parser.incomplete-declaration",
-            &["let", "effect", "effect hello"],
+            &[
+                "let",
+                "let x",
+                "let x: Int",
+                "pub let x",
+                "pub let x: Int",
+                "let (a, b)",
+                "effect",
+                "effect hello",
+            ],
         ),
+        (
+            "parser.function-body-required",
+            &[
+                "fn f x: Int -> Int",
+                "effect fn f",
+                "effect fn f x: Int -> Int",
+                "effect fn f -> Unit with Console fails ConsoleError",
+            ],
+        ),
+        (
+            "parser.type-variants-required",
+            &["type X", "type X Int", "opaque type X"],
+        ),
+        (
+            "parser.type-target-required",
+            &[
+                "alias X",
+                "alias X Int",
+                "alias X =",
+                "newtype X",
+                "newtype X =",
+            ],
+        ),
+        (
+            "parser.struct-fields-required",
+            &["struct X", "struct X Int"],
+        ),
+        ("parser.invalid-declaration-header", &["impl X", "instance"]),
     ] {
         for declaration in declarations {
             assert_error(declaration, message_key, declaration);
@@ -105,6 +142,7 @@ fn code_that_is_not_a_member_is_an_error_where_it_is_written() {
         "{\n  pure fn make x: Int -> Int = \"make\"\n  hello world\n}",
         "{\n  namespace inner {\n    hello world\n  }\n}",
         "{\n  namespace inner {\n    opaque type Item\n  }\n  hello world\n}",
+        "{ namespace inner { opaque type Item } hello world }",
     ] {
         assert_error(
             &format!("{foreign} {body}"),
@@ -191,4 +229,42 @@ fn members_on_the_line_of_a_namespace_are_all_kept() {
     let module = seseragi_syntax::parse_surface_ast("main.ssrg", source);
     assert_eq!(module.foreign_modules[0].members.len(), 3, "{module:#?}");
     assert_eq!(errors(source), []);
+}
+
+#[test]
+fn a_struct_field_mistake_is_an_error_at_the_field() {
+    for (fields, message_key, text) in [
+        ("{ a Int }", "parser.invalid-struct-field", "a"),
+        ("{ a: Int, b }", "parser.invalid-struct-field", "b"),
+        ("{ a: }", "parser.invalid-struct-field", "a"),
+        ("{ a: Int b: Int }", "parser.struct-field-separator", "b"),
+        (
+            "{\n  a: Int\n  b: Int\n}",
+            "parser.struct-field-separator",
+            "b",
+        ),
+    ] {
+        assert_error(&format!("struct X {fields}"), message_key, text);
+    }
+}
+
+/// The syntax tree reports a missing part of the same declaration, and used to
+/// place it at the next one.
+#[test]
+fn one_mistake_in_a_declaration_is_one_error() {
+    for (declaration, message_key, text) in [
+        ("type = | A", "parser.invalid-declaration-name", "type"),
+        ("alias = Int", "parser.invalid-declaration-name", "alias"),
+        ("struct { a: Int }", "parser.invalid-declaration-name", "{"),
+        ("opaque", "parser.invalid-declaration-modifiers", "opaque"),
+        ("pub", "parser.invalid-declaration-modifiers", "pub"),
+        (
+            "deprecated hello",
+            "parser.invalid-declaration-modifiers",
+            "hello",
+        ),
+        ("type X =", "parser.expected-expression", ""),
+    ] {
+        assert_error(declaration, message_key, text);
+    }
 }

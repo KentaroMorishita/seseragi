@@ -247,6 +247,18 @@ impl Diagnostic {
             "parser.unexpected-member" => "This is not a member of the body around it".to_owned(),
             "parser.declaration-body-required" => "This declaration needs a body".to_owned(),
             "parser.incomplete-declaration" => "This declaration is not complete".to_owned(),
+            "parser.invalid-declaration-header" => {
+                "The first line of this declaration is not complete".to_owned()
+            }
+            "parser.invalid-type-declaration" => "This is not a valid type declaration".to_owned(),
+            "parser.type-target-required" => "This declaration needs a type after `=`".to_owned(),
+            "parser.type-variants-required" => "This type needs its variants".to_owned(),
+            "parser.struct-fields-required" => "This struct needs its fields in braces".to_owned(),
+            "parser.invalid-struct-field" => {
+                "A struct field is written as a name and a type".to_owned()
+            }
+            "parser.struct-field-separator" => "Struct fields are separated with `,`".to_owned(),
+            "parser.function-body-required" => "This function needs a body".to_owned(),
             "parser.error" => "Could not parse this syntax".to_owned(),
             "parser.resource-limit" => {
                 "Syntax exceeded the parser's nesting or work limit".to_owned()
@@ -541,6 +553,22 @@ impl Diagnostic {
                 "Write a declaration that the body takes, or remove this code."
             }
             "parser.declaration-body-required" => "Add a body in braces; it can be empty: `{ }`.",
+            "parser.invalid-declaration-header" => {
+                "Write it as in `trait Name<A> { ... }`, `impl Type { ... }`, or `instance Trait<Type> { ... }`."
+            }
+            "parser.invalid-type-declaration" => {
+                "Write it as in `type Name = | First | Second Int` or `struct Name { field: Int }`."
+            }
+            "parser.type-target-required" => {
+                "Write it as in `alias Name = Int` or `newtype Name = Int`."
+            }
+            "parser.type-variants-required" => "Write it as in `type Name = | First | Second Int`.",
+            "parser.struct-fields-required" => "Write it as in `struct Name { field: Int }`.",
+            "parser.invalid-struct-field" => "Write it as in `field: Int`.",
+            "parser.struct-field-separator" => {
+                "Put `,` before this field, as in `{ first: Int, second: Int }`."
+            }
+            "parser.function-body-required" => "Add `= expression` after the result type.",
             "parser.incomplete-declaration" => {
                 "Complete the declaration, as in `let name = value` or `effect fn name -> Type = body`."
             }
@@ -757,6 +785,12 @@ fn parse_diagnostics_from_tokens(
         return resource_diagnostics(source_name, span);
     }
     let mut artifact = diagnostics_from_cst(&cst, &source_tokens);
+    let root_ranges = cst
+        .root
+        .children
+        .iter()
+        .filter_map(|top| byte_range_for_node(top, &source_tokens))
+        .collect::<Vec<_>>();
     append_diagnostics(&mut artifact, bracket_template_diagnostics(&source_tokens));
     let surface_declaration_diagnostics = missing_surface_declaration_diagnostics(
         &cst.root,
@@ -780,6 +814,20 @@ fn parse_diagnostics_from_tokens(
                 .any(|existing| existing.primary == diagnostic.primary)
         })
         .collect::<Vec<_>>();
+    // The syntax tree only knows that something is missing. Where a declaration
+    // check tells what, its error stands alone.
+    artifact.diagnostics.retain(|diagnostic| {
+        diagnostic.message_key != "parser.expected-expression"
+            || !root_ranges.iter().any(|range| {
+                let inside =
+                    |primary: ByteRange| range.start <= primary.start && primary.start <= range.end;
+                inside(diagnostic.primary)
+                    && declaration_diagnostics.iter().any(|declaration| {
+                        explains_declaration(&declaration.message_key)
+                            && inside(declaration.primary)
+                    })
+            })
+    });
     let mut surface_error_context = artifact.diagnostics.clone();
     surface_error_context.extend(template_diagnostics.iter().cloned());
     surface_error_context.extend(declaration_diagnostics.iter().cloned());
@@ -1079,6 +1127,16 @@ fn missing_surface_declaration_diagnostics(
             })
         })
         .collect()
+}
+
+/// Whether the error is about the form of a whole declaration.
+fn explains_declaration(message_key: &str) -> bool {
+    matches!(
+        message_key,
+        "parser.invalid-declaration-modifiers"
+            | "parser.invalid-declaration-name"
+            | "parser.type-variants-required"
+    )
 }
 
 fn byte_range_for_node(node: &CstNode, tokens: &[Token]) -> Option<ByteRange> {

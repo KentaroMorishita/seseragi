@@ -96,7 +96,11 @@ impl SurfaceParser<'_> {
             }) = declaration
             {
                 validate_pattern(pattern, diagnostics);
-                if *visibility == Visibility::Public && type_ref.is_none() {
+                if equals.is_none() {
+                    if let Some(span) = self.declaration_span(start, end) {
+                        diagnostics.push(error("parser.incomplete-declaration", span));
+                    }
+                } else if *visibility == Visibility::Public && type_ref.is_none() {
                     diagnostics.push(error(
                         "parser.public-let-annotation-required",
                         pattern.span(),
@@ -151,8 +155,15 @@ impl SurfaceParser<'_> {
                     } else if self.kind_at(keyword) == Some(TokenKind::KeywordFn)
                         && !matches!(declaration, Some(SurfaceDecl::Fn { .. }))
                     {
+                        let message_key = if equals.is_none()
+                            && self.parse_trait_method(keyword, end).is_some()
+                        {
+                            "parser.function-body-required"
+                        } else {
+                            "parser.function-annotations-required"
+                        };
                         diagnostics.push(error(
-                            "parser.function-annotations-required",
+                            message_key,
                             self.declaration_span(keyword, header_end)
                                 .expect("function header"),
                         ));
@@ -168,7 +179,7 @@ impl SurfaceParser<'_> {
                         && !matches!(declaration, Some(SurfaceDecl::Trait { .. }))
                     {
                         diagnostics.push(error(
-                            "parser.invalid-type-declaration",
+                            "parser.invalid-declaration-header",
                             self.declaration_span(keyword, header_end)
                                 .expect("trait header"),
                         ));
@@ -191,7 +202,7 @@ impl SurfaceParser<'_> {
                 && declaration.is_none()
             {
                 diagnostics.push(error(
-                    "parser.invalid-type-declaration",
+                    "parser.invalid-declaration-header",
                     self.declaration_span(keyword, header_end)
                         .expect("impl or instance header"),
                 ));
@@ -211,9 +222,16 @@ impl SurfaceParser<'_> {
                     self.unexpected_statement(start, end, diagnostics);
                 }
             }
-            if declaration.is_none() && diagnostics.len() == reported {
+            let message_key = match declaration {
+                None => Some("parser.incomplete-declaration"),
+                Some(
+                    SurfaceDecl::Fn { body: None, .. } | SurfaceDecl::EffectFn { body: None, .. },
+                ) if equals.is_none() => Some("parser.function-body-required"),
+                _ => None,
+            };
+            if let Some(message_key) = message_key.filter(|_| diagnostics.len() == reported) {
                 if let Some(span) = self.declaration_span(start, end) {
-                    diagnostics.push(error("parser.incomplete-declaration", span));
+                    diagnostics.push(error(message_key, span));
                 }
             }
         } else if let Some(import) = module
@@ -297,7 +315,6 @@ impl SurfaceParser<'_> {
                 _ => self.tokens[keyword].end,
             };
             let body_start = self.tokens.partition_point(|token| token.end <= head_end);
-            let before = diagnostics.len();
             if let Some(open) = self.find_significant_token(body_start, end, |kind| {
                 kind == TokenKind::PunctuationBraceLeft
             }) {
@@ -414,22 +431,25 @@ impl SurfaceParser<'_> {
             }
             if self.raw_at(keyword) == Some("struct")
                 && declaration.is_none()
-                && diagnostics.len() == before
+                && diagnostics.len() == reported
             {
-                if let Some(span) = self.declaration_span(start, end) {
-                    diagnostics.push(error("parser.invalid-type-declaration", span));
-                }
+                diagnostics.extend(self.struct_error(start, keyword, end));
             }
         } else if matches!(self.raw_at(keyword), Some("alias" | "newtype")) {
-            let before = diagnostics.len();
             if let Some(equals) = equals {
                 if let Some((_, after_type)) = self.parse_type_ref(equals + 1, end) {
                     self.unexpected_statements(after_type, end, diagnostics);
                 }
             }
-            if declaration.is_none() && diagnostics.len() == before {
+            if declaration.is_none() && diagnostics.len() == reported {
                 if let Some(span) = self.declaration_span(start, end) {
-                    diagnostics.push(error("parser.invalid-type-declaration", span));
+                    diagnostics.push(error("parser.type-target-required", span));
+                }
+            }
+        } else if self.raw_at(keyword) == Some("type") && equals.is_none() {
+            if diagnostics.len() == reported {
+                if let Some(span) = self.declaration_span(start, end) {
+                    diagnostics.push(error("parser.type-variants-required", span));
                 }
             }
         } else if self.raw_at(keyword) == Some("type") {
@@ -462,6 +482,39 @@ impl SurfaceParser<'_> {
                 }
             }
         }
+    }
+
+    /// Why a `struct` with a valid name does not parse.
+    fn struct_error(&self, start: usize, keyword: usize, end: usize) -> Option<Diagnostic> {
+        let body = self
+            .find_significant_token(keyword, end, |kind| kind == TokenKind::PunctuationBraceLeft)
+            .and_then(|open| Some((open + 1, self.find_matching_brace(open, end)?)));
+        let Some((mut cursor, close)) = body else {
+            let span = self.declaration_span(start, end)?;
+            return Some(error("parser.struct-fields-required", span));
+        };
+        while let Some(name) = self.next_significant_token(cursor, close) {
+            let field = self
+                .next_significant_token(name + 1, close)
+                .filter(|colon| {
+                    self.identifier_name_at(name).is_some()
+                        && self.kind_at(*colon) == Some(TokenKind::PunctuationColon)
+                })
+                .and_then(|colon| self.parse_type_ref(colon + 1, close));
+            let Some((_, after_type)) = field else {
+                return Some(error("parser.invalid-struct-field", self.byte_span(name)?));
+            };
+            let Some(separator) = self.next_significant_token(after_type, close) else {
+                break;
+            };
+            if self.kind_at(separator) != Some(TokenKind::PunctuationComma) {
+                let span = self.byte_span(separator)?;
+                return Some(error("parser.struct-field-separator", span));
+            }
+            cursor = separator + 1;
+        }
+        let span = self.declaration_span(start, end)?;
+        Some(error("parser.invalid-type-declaration", span))
     }
 
     /// Why an `operator` in an `impl` does not parse. The impl target gives
@@ -696,18 +749,22 @@ impl SurfaceParser<'_> {
         self.unexpected_statements(close + 1, end, diagnostics);
     }
 
-    /// Where the code after a complete member starts, when the lines up to it
-    /// form a member on their own.
+    /// Where the code after a complete member starts, when what comes before a
+    /// line end, a `;`, or the end of a namespace body forms a member.
     fn code_after_foreign_member(&self, start: usize, end: usize) -> Option<usize> {
         (start..end)
             .filter(|index| {
                 matches!(
                     self.kind_at(*index),
-                    Some(TokenKind::TriviaNewline | TokenKind::PunctuationSemicolon)
+                    Some(
+                        TokenKind::TriviaNewline
+                            | TokenKind::PunctuationSemicolon
+                            | TokenKind::PunctuationBraceRight
+                    )
                 )
             })
-            .find(|index| self.parse_foreign_member(start, *index).is_some())
             .map(|index| index + 1)
+            .find(|after| self.parse_foreign_member(start, *after).is_some())
     }
 
     /// Code in a body that no member claims, so that it would otherwise
