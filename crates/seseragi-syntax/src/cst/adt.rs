@@ -48,11 +48,12 @@ fn parse_variant(parser: &mut CstParser<'_>, pipe: usize, end: usize) -> CstNode
 }
 
 fn reject_missing(parser: &mut CstParser<'_>, at_token: usize, expected: &str) {
+    // `at_token` can be the next declaration. The missing part belongs after
+    // the last token of this one.
     let at_byte = parser
-        .tokens
-        .get(at_token)
-        .map(|token| token.start)
-        .unwrap_or_else(|| parser.tokens.last().map(|token| token.end).unwrap_or(0));
+        .previous_significant_token(at_token)
+        .and_then(|previous| parser.tokens.get(previous))
+        .map_or(0, |token| token.end);
     parser.missing.push(CstMissing {
         expected: expected.to_owned(),
         at_token,

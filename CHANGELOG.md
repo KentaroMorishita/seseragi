@@ -1,5 +1,23 @@
 # Change Log
 
+## [0.67.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a declaration that does not parse is now `SES-P0001` where it is written (#1876). It used to disappear, and the program ran without it. The new errors are:
+  - an `import` or a `foreign` that is not complete, such as `foreign "typescript" "node:url" { … }` without `from`, or `import "./shop" { a }`
+  - a `foreign` of a language other than `"typescript"`
+  - code that is not a member in the body of a `foreign`, `trait`, `impl`, or `instance`, including code after a member
+  - an `effect fn` in an `impl`. The method did not exist for its callers
+  - a `trait` or an `instance` without a body, and a lone `let` or `effect`
+  - a `let` without a value and an `effect fn` without a body (#1889). A `let x` failed at run time with `_ is not defined`
+  - To update a program, complete the declaration or remove it. Write an `effect fn` in an `impl` as a `fn` that returns the effect, such as `fn run self: T -> Effect<{ console: Console }, ConsoleError, Unit> = …`. Add `{ }` to a declaration without members.
+
+### Fixed
+
+- A declaration that is not complete is reported once, at the mistake, with the way to write it (#1889). `struct X { a Int }` points at `a`, a missing `,` at the next field, a broken type such as `Array<Int` at the type, and `fn f x: Int -> Int` says that the body is missing. `type X` no longer adds an error at the declaration after it.
+- In a `foreign` body, a member on the same line after a `namespace`, as in `namespace a { … } namespace b { … }`, is no longer dropped (#1876).
+
 ## [0.66.8] - 2026-12-17
 
 ### Fixed

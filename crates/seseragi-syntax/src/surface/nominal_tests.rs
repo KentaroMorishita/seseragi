@@ -389,7 +389,7 @@ fn record_types_and_declaration_modifiers_reject_extra_tokens_and_invalid_target
 #[test]
 fn valid_record_types_and_declaration_modifiers_still_parse() {
     let source = "\
-pub import \"./dep.ssrg\" { dep }\n\
+pub import { dep } from \"./dep.ssrg\"\n\
 pub foreign \"typescript\" from \"./host.mjs\" {\n\
   pure fn host_id x: Int -> Int\n\
 }\n\
