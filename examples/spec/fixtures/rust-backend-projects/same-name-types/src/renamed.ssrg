@@ -1,0 +1,6 @@
+import { Item as FarmItem, Cow, legs } from "./farm"
+import { Item as ShopItem, Apple, price } from "./shop"
+
+fn total item: ShopItem -> animal: FarmItem -> Int = price item + legs animal
+
+pub fn report -> String = `${show Apple} ${show Cow} ${show (total Apple Cow)}`

@@ -551,6 +551,52 @@ fn a_use_of_an_ambiguous_call_does_not_repeat_its_error() {
     );
 }
 
+/// `run` gives back the base type that its argument leaves open. The patterns of
+/// a `match` on it have no type to disagree with.
+#[test]
+fn a_match_on_an_unresolved_transformer_reports_only_the_call() {
+    const EITHER: &str = "import * as eitherT from \"std/transformer/either\"\n";
+    const WRITER: &str = "import * as writerT from \"std/transformer/writer\"\n";
+    for (import, function, cause) in [
+        (
+            EITHER,
+            "fn f u: Unit -> Int = match eitherT.run (eitherT.lift [1, 2]) {\n  [Right a, Right b] -> a + b\n  _ -> 0\n}",
+            "eitherT.lift [1, 2]",
+        ),
+        (
+            WRITER,
+            "fn f u: Unit -> Int = match writerT.run (writerT.lift (Just 1)) {\n  Just (n, w) -> n\n  Nothing -> 0\n}",
+            "writerT.lift (Just 1)",
+        ),
+        (
+            EITHER,
+            "fn f u: Unit -> Int = {\n  let m = eitherT.lift [1, 2]\n  match eitherT.run m {\n    [Right a, Right b] -> a + b\n    _ -> 0\n  }\n}",
+            "eitherT.lift [1, 2]",
+        ),
+        (
+            EITHER,
+            "let m = eitherT.lift [1, 2]\n\nfn f u: Unit -> Int = match eitherT.run m {\n  [Right a, Right b] -> a + b\n  _ -> 0\n}",
+            "eitherT.lift [1, 2]",
+        ),
+    ] {
+        assert_errors(
+            &format!("{import}\n{function}"),
+            MAIN,
+            &[("SES-T0101", cause)],
+        );
+    }
+}
+
+/// The type that an annotation fixes still checks the patterns.
+#[test]
+fn a_match_on_a_resolved_transformer_checks_its_patterns() {
+    assert_errors(
+        "import * as eitherT from \"std/transformer/either\"\n\nfn f u: Unit -> Int = {\n  let r: Maybe<Either<String, Int>> = eitherT.run (eitherT.lift (Just 1))\n  match r {\n    [a] -> 1\n    _ -> 0\n  }\n}",
+        MAIN,
+        &[("SES-T0101", "[a]")],
+    );
+}
+
 /// An `effect fn` without a contract takes its type from its body, so a
 /// failed body leaves the Effect that its callers get open.
 #[test]

@@ -24,10 +24,12 @@ pub(super) fn export_scheme_type_bindings(
     provider: &ModuleInterface,
     export: &InterfaceExport,
 ) -> Option<Vec<ExternalTypeBinding>> {
-    let is_alias = export.declaration_kind.as_deref() == Some("alias");
+    // The fields of a struct and the target of an alias are types that another
+    // module can reach without naming them.
+    let is_represented = matches!(export.declaration_kind.as_deref(), Some("alias" | "struct"));
     if !has_callable_scheme(export)
         && export.declaration_kind.as_deref() != Some("trait")
-        && !is_alias
+        && !is_represented
     {
         return None;
     }
@@ -39,7 +41,7 @@ pub(super) fn export_scheme_type_bindings(
         .map(|parameter| parameter.name.clone())
         .collect::<BTreeSet<_>>();
     let mut bindings = Vec::new();
-    if is_alias {
+    if is_represented {
         collect_bindings(
             export.representation.as_ref()?,
             &type_parameters,

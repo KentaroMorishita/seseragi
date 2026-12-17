@@ -597,7 +597,11 @@ impl TypeScriptTypeContext {
                     .map(|structure| structure.name.clone()),
             );
         }
-        for binding in &module.external_type_bindings {
+        for binding in module
+            .external_type_bindings
+            .iter()
+            .chain(&module.member_type_bindings)
+        {
             if let Some(arity) = binding.arity {
                 self.arities.insert(binding.canonical.clone(), arity);
             }

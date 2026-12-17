@@ -145,7 +145,7 @@ pub fn link_module_with_type_providers(
         .extend(reexported_namespaces);
     unlinked.interface.operators.extend(reexported_operators);
     unlinked.interface.dependencies = interface_dependencies;
-    type_providers::retain_struct_definitions(&mut dependencies, targets, type_providers);
+    type_providers::retain_type_definitions(&mut dependencies, targets, type_providers);
     Ok(LinkedModule {
         header: unlinked.header,
         interface: unlinked.interface,

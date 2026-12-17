@@ -40,6 +40,7 @@ jobs:
         working-directory: apps/playground
         run: |
           bun install --frozen-lockfile
+          sudo bash ../../scripts/local-web-product-e2e-apt.sh
           bunx playwright install --with-deps chromium
       - name: Run repository-wide source checks
         run: ./scripts/check-scoped.sh release-gate-after-wasm

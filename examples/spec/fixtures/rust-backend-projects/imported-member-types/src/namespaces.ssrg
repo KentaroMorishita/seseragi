@@ -1,0 +1,3 @@
+import * as shop from "./shop"
+
+pub fn report -> String = `${show (shop.basket ()).top} ${show (shop.basket ()).seed}`

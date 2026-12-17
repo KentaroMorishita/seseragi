@@ -1,5 +1,5 @@
 use super::{LinkedDependency, ModuleLinkTarget};
-use seseragi_syntax::{ByteSpan, InterfaceType, ModuleInterface, Visibility};
+use seseragi_syntax::{ByteSpan, InterfaceExport, InterfaceType, ModuleInterface, Visibility};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
@@ -9,7 +9,10 @@ struct TypeProvider {
     canonical: String,
 }
 
-pub(super) fn retain_struct_definitions(
+/// Keeps the definition of each type that a value from a dependency can have,
+/// so that its fields and methods work although the source names neither the
+/// type nor its module.
+pub(super) fn retain_type_definitions(
     dependencies: &mut Vec<LinkedDependency>,
     targets: &BTreeMap<String, ModuleLinkTarget>,
     providers: &[ModuleInterface],
@@ -22,9 +25,7 @@ pub(super) fn retain_struct_definitions(
                 retained.insert(export.symbol.clone());
             }
             collect_providers(&export.scheme.type_ref, &mut pending);
-            if let Some(representation) = &export.representation {
-                collect_providers(representation, &mut pending);
-            }
+            collect_member_providers(export, &mut pending);
         }
     }
     let mut visited = BTreeSet::new();
@@ -49,15 +50,20 @@ pub(super) fn retain_struct_definitions(
                 && export.name == provider.export
                 && export.symbol == provider.canonical
                 && export.visibility == Visibility::Public
-                && export.declaration_kind.as_deref() == Some("struct")
-                && matches!(export.representation, Some(InterfaceType::Record { .. }))
+                && has_reachable_members(export)
         }) else {
             continue;
         };
-        collect_providers(export.representation.as_ref().unwrap(), &mut pending);
-        let export = export.clone();
-        retained.insert(export.symbol.clone());
-        interface.exports = vec![export];
+        collect_member_providers(export, &mut pending);
+        let symbol = export.symbol.clone();
+        retained.insert(symbol.clone());
+        interface.exports.retain(|export| {
+            export.namespace == "type" && export.symbol == symbol
+                || export.constructor_of.as_ref() == Some(&symbol)
+        });
+        for constructor in &interface.exports {
+            collect_providers(&constructor.scheme.type_ref, &mut pending);
+        }
         interface.instances.clear();
         interface.operators.clear();
         interface.namespace_deprecations.clear();
@@ -69,6 +75,24 @@ pub(super) fn retain_struct_definitions(
             header: None,
             imports: Vec::new(),
         });
+    }
+}
+
+/// Whether a value of the type has a field or a method.
+fn has_reachable_members(export: &InterfaceExport) -> bool {
+    match export.declaration_kind.as_deref() {
+        Some("struct") => matches!(export.representation, Some(InterfaceType::Record { .. })),
+        Some("type" | "opaque-type" | "newtype" | "opaque-struct") => !export.methods.is_empty(),
+        _ => false,
+    }
+}
+
+fn collect_member_providers(export: &InterfaceExport, providers: &mut Vec<TypeProvider>) {
+    if let Some(representation) = &export.representation {
+        collect_providers(representation, providers);
+    }
+    for method in &export.methods {
+        collect_providers(&method.scheme.type_ref, providers);
     }
 }
 

@@ -1,4 +1,4 @@
-use crate::{ResolvedModule, TypedModuleDependency, TypedModuleImport};
+use crate::{ResolvedImport, ResolvedModule, TypedModuleDependency, TypedModuleImport};
 
 pub(super) fn collect_module_dependencies(resolved: &ResolvedModule) -> Vec<TypedModuleDependency> {
     resolved
@@ -16,18 +16,42 @@ pub(super) fn collect_module_dependencies(resolved: &ResolvedModule) -> Vec<Type
                         && import.specifier == dependency.specifier
                         && import.module == dependency.module
                 })
-                .map(|import| TypedModuleImport {
-                    reexported_as: import.reexported_as.clone(),
-                    namespace: import.export.namespace.clone(),
-                    imported: import.export.name.clone(),
-                    local: import.local_name.clone(),
-                    canonical: import.export.symbol.clone(),
-                    foreign_scalar_result: foreign_scalar_result(&import.export),
-                    origin: import.origin,
-                })
+                .map(module_import)
                 .collect(),
         })
         .collect()
+}
+
+/// The methods of a type whose module is not a dependency of the source, such
+/// as a struct that an imported function returns. A standard method belongs to
+/// the runtime and needs no source.
+pub(super) fn collect_member_methods(resolved: &ResolvedModule) -> Vec<TypedModuleImport> {
+    resolved
+        .imports
+        .iter()
+        .filter(|import| {
+            import.export.namespace == "method"
+                && import.export.declaration_kind.as_deref() == Some("inherent-method")
+                && !import.module.starts_with("std/")
+                && !resolved
+                    .dependencies
+                    .iter()
+                    .any(|dependency| dependency.module == import.module)
+        })
+        .map(module_import)
+        .collect()
+}
+
+fn module_import(import: &ResolvedImport) -> TypedModuleImport {
+    TypedModuleImport {
+        reexported_as: import.reexported_as.clone(),
+        namespace: import.export.namespace.clone(),
+        imported: import.export.name.clone(),
+        local: import.local_name.clone(),
+        canonical: import.export.symbol.clone(),
+        foreign_scalar_result: foreign_scalar_result(&import.export),
+        origin: import.origin,
+    }
 }
 
 fn foreign_scalar_result(
