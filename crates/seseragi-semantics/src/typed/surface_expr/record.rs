@@ -365,17 +365,25 @@ pub(super) fn type_member(
                 false,
                 None,
             ),
-            actual => (
-                SemanticValueType {
-                    type_ref: TypedType::Hole,
-                    key: SemanticTypeKey::Invalid,
-                },
-                false,
-                Some(RecordIssue::AccessOnNonRecord {
-                    receiver: receiver.span(),
-                    actual: actual.clone(),
-                }),
-            ),
+            actual => {
+                // An imported `opaque type` has methods but no field.
+                if let Some(method) = super::application::type_inherent_method_member(
+                    receiver, field, field_span, span, context,
+                ) {
+                    return method;
+                }
+                (
+                    SemanticValueType {
+                        type_ref: TypedType::Hole,
+                        key: SemanticTypeKey::Invalid,
+                    },
+                    false,
+                    Some(RecordIssue::AccessOnNonRecord {
+                        receiver: receiver.span(),
+                        actual: actual.clone(),
+                    }),
+                )
+            }
         },
     };
     let type_ref = semantic_value.type_ref.clone();

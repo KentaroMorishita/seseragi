@@ -82,7 +82,7 @@ pub(super) fn retain_type_definitions(
 fn has_reachable_members(export: &InterfaceExport) -> bool {
     match export.declaration_kind.as_deref() {
         Some("struct") => matches!(export.representation, Some(InterfaceType::Record { .. })),
-        Some("type" | "newtype" | "opaque-struct") => !export.methods.is_empty(),
+        Some("type" | "opaque-type" | "newtype" | "opaque-struct") => !export.methods.is_empty(),
         _ => false,
     }
 }
