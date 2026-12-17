@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.66.6] - 2026-12-17
+
+### Fixed
+
+- A method of a type now works when the module does not import the module that declares the type, such as `(made ()).kind` with only `import { made } from "./facade"` (#1887). For a struct, the TypeScript targets built a program that failed at run time with `kind is not defined`. For a `type`, a `newtype`, and an `opaque struct`, the type check stopped with `SES-T0101` on every target.
+
 ## [0.66.5] - 2026-12-17
 
 ### Fixed
