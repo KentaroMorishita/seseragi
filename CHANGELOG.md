@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.66.5] - 2026-12-17
+
+### Fixed
+
+- Formatting no longer moves the index of an array or tuple element to its own line, such as `values[9007199254740991]` in `[show values[0], show values[9007199254740991]]` at a line width of 32 (#1884). The index on its own line reads as an argument, so the formatted program failed with `SES-T0101`. The line width can be set only in the Playground; the default of 88 was not affected in the official sources.
+
 ## [0.66.4] - 2026-12-17
 
 ### Fixed
