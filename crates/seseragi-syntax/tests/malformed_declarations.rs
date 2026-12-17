@@ -243,9 +243,49 @@ fn a_struct_field_mistake_is_an_error_at_the_field() {
             "parser.struct-field-separator",
             "b",
         ),
+        ("{ a: Array<Int }", "parser.invalid-type", "Array<Int"),
+        (
+            "{ a: Map<String Int> }",
+            "parser.invalid-type",
+            "Map<String Int>",
+        ),
+        (
+            "{ a: Map<String Int>, b: Int }",
+            "parser.invalid-type",
+            "Map<String Int>",
+        ),
+        (
+            "{ a: Int, b: Array<Int, c: Int }",
+            "parser.invalid-type",
+            "Array<Int",
+        ),
+        ("{ a: Int = 1 }", "parser.invalid-type", "Int = 1"),
+        (
+            "{ a: Array<Int> b: Int }",
+            "parser.struct-field-separator",
+            "b",
+        ),
     ] {
         assert_error(&format!("struct X {fields}"), message_key, text);
     }
+}
+
+#[test]
+fn a_broken_type_after_the_equals_sign_is_an_error_at_the_type() {
+    for (declaration, text) in [
+        ("alias X = Array<Int", "Array<Int"),
+        ("alias X = { a Int }", "{ a Int }"),
+        ("alias X = Int ->", "Int ->"),
+        ("newtype X = Map<String Int>", "Map<String Int>"),
+        ("newtype X = Int Int", "Int Int"),
+    ] {
+        assert_error(declaration, "parser.invalid-type", text);
+    }
+    assert_error(
+        "alias X = Int\nhello world",
+        "parser.module-expression-statement",
+        "hello world",
+    );
 }
 
 /// The syntax tree reports a missing part of the same declaration, and used to

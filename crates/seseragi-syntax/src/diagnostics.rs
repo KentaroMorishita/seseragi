@@ -257,6 +257,7 @@ impl Diagnostic {
             "parser.invalid-struct-field" => {
                 "A struct field is written as a name and a type".to_owned()
             }
+            "parser.invalid-type" => "This is not a valid type".to_owned(),
             "parser.struct-field-separator" => "Struct fields are separated with `,`".to_owned(),
             "parser.function-body-required" => "This function needs a body".to_owned(),
             "parser.error" => "Could not parse this syntax".to_owned(),
@@ -565,6 +566,9 @@ impl Diagnostic {
             "parser.type-variants-required" => "Write it as in `type Name = | First | Second Int`.",
             "parser.struct-fields-required" => "Write it as in `struct Name { field: Int }`.",
             "parser.invalid-struct-field" => "Write it as in `field: Int`.",
+            "parser.invalid-type" => {
+                "Write one type here. Check its brackets and the `,` between type arguments, as in `Map<String, Int>`."
+            }
             "parser.struct-field-separator" => {
                 "Put `,` before this field, as in `{ first: Int, second: Int }`."
             }

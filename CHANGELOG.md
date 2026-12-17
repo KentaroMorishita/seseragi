@@ -15,7 +15,7 @@
 
 ### Fixed
 
-- A declaration that is not complete is reported once, at the mistake, with the way to write it (#1889). `struct X { a Int }` points at `a`, a missing `,` at the next field, and `fn f x: Int -> Int` says that the body is missing. `type X` no longer adds an error at the declaration after it.
+- A declaration that is not complete is reported once, at the mistake, with the way to write it (#1889). `struct X { a Int }` points at `a`, a missing `,` at the next field, a broken type such as `Array<Int` at the type, and `fn f x: Int -> Int` says that the body is missing. `type X` no longer adds an error at the declaration after it.
 - In a `foreign` body, a member on the same line after a `namespace`, as in `namespace a { … } namespace b { … }`, is no longer dropped (#1876).
 
 ## [0.65.0] - 2026-12-17

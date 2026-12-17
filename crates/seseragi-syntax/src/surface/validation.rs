@@ -438,12 +438,40 @@ impl SurfaceParser<'_> {
         } else if matches!(self.raw_at(keyword), Some("alias" | "newtype")) {
             if let Some(equals) = equals {
                 if let Some((_, after_type)) = self.parse_type_ref(equals + 1, end) {
-                    self.unexpected_statements(after_type, end, diagnostics);
+                    let mut rest = after_type;
+                    // Code on the line of the type is part of a broken type. On
+                    // a line of its own it is a statement.
+                    let continues_type =
+                        self.next_significant_token(after_type, end)
+                            .is_some_and(|next| {
+                                self.kind_at(next) != Some(TokenKind::PunctuationSemicolon)
+                                    && !self.is_declaration_boundary(next)
+                            });
+                    if continues_type {
+                        rest = split_segments(self.tokens, after_type, end)
+                            .first()
+                            .map_or(end, |(_, segment_end)| *segment_end);
+                        let target = self.next_significant_token(equals + 1, end);
+                        if let Some(span) =
+                            target.and_then(|target| self.declaration_span(target, rest))
+                        {
+                            diagnostics.push(error("parser.invalid-type", span));
+                        }
+                    }
+                    self.unexpected_statements(rest, end, diagnostics);
                 }
             }
             if declaration.is_none() && diagnostics.len() == reported {
-                if let Some(span) = self.declaration_span(start, end) {
-                    diagnostics.push(error("parser.type-target-required", span));
+                let target = equals.and_then(|equals| self.next_significant_token(equals + 1, end));
+                let (message_key, span) = match target {
+                    Some(target) => ("parser.invalid-type", self.declaration_span(target, end)),
+                    None => (
+                        "parser.type-target-required",
+                        self.declaration_span(start, end),
+                    ),
+                };
+                if let Some(span) = span {
+                    diagnostics.push(error(message_key, span));
                 }
             }
         } else if self.raw_at(keyword) == Some("type") && equals.is_none() {
@@ -496,10 +524,7 @@ impl SurfaceParser<'_> {
         while let Some(name) = self.next_significant_token(cursor, close) {
             let field = self
                 .next_significant_token(name + 1, close)
-                .filter(|colon| {
-                    self.identifier_name_at(name).is_some()
-                        && self.kind_at(*colon) == Some(TokenKind::PunctuationColon)
-                })
+                .filter(|_| self.starts_struct_field(name, close))
                 .and_then(|colon| self.parse_type_ref(colon + 1, close));
             let Some((_, after_type)) = field else {
                 return Some(error("parser.invalid-struct-field", self.byte_span(name)?));
@@ -508,13 +533,37 @@ impl SurfaceParser<'_> {
                 break;
             };
             if self.kind_at(separator) != Some(TokenKind::PunctuationComma) {
-                let span = self.byte_span(separator)?;
-                return Some(error("parser.struct-field-separator", span));
+                if self.starts_struct_field(separator, close) {
+                    let span = self.byte_span(separator)?;
+                    return Some(error("parser.struct-field-separator", span));
+                }
+                // The type goes on in a way that no type does. It ends where
+                // the next field starts.
+                let type_end = (separator..close)
+                    .find(|comma| {
+                        self.kind_at(*comma) == Some(TokenKind::PunctuationComma)
+                            && self
+                                .next_significant_token(comma + 1, close)
+                                .is_some_and(|next| self.starts_struct_field(next, close))
+                    })
+                    .unwrap_or(close);
+                let colon = self.next_significant_token(name + 1, close)?;
+                let type_start = self.next_significant_token(colon + 1, close)?;
+                let span = self.declaration_span(type_start, type_end)?;
+                return Some(error("parser.invalid-type", span));
             }
             cursor = separator + 1;
         }
         let span = self.declaration_span(start, end)?;
         Some(error("parser.invalid-type-declaration", span))
+    }
+
+    /// Whether `name` starts a field, as in `name: Type`.
+    fn starts_struct_field(&self, name: usize, end: usize) -> bool {
+        self.identifier_name_at(name).is_some()
+            && self
+                .next_significant_token(name + 1, end)
+                .is_some_and(|colon| self.kind_at(colon) == Some(TokenKind::PunctuationColon))
     }
 
     /// Why an `operator` in an `impl` does not parse. The impl target gives
