@@ -8,6 +8,32 @@
 - `seseragi format` settles in one run when something follows an inline block that passes the line width (#1872). An `else`, an operator, or a `;` stays on the line of the closing brace, and the next item starts a line of its own.
 - Inline `match` arms that follow a split arm, as in `0 -> do { … }; _ -> …`, take the indent of the first arm in one run (#1872).
 
+## [0.66.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a record alias written alone in `with` is now `SES-E0001` at its name (#1865). For `alias AppEnv = { console: Console }`, `with AppEnv` used to require a field `appEnv` that the source never names, so a function that uses `Console` failed with an unclear error, and one that uses no service compiled. Only a standard service can leave out its field name, as the language specification (5.4) already says.
+  - To update a program, write the services, such as `with Console` or `with { console: Console }`. To keep the field, name it, as in `with appEnv: AppEnv`.
+  - `Effect<AppEnv, E, A>` with the same alias is unchanged.
+
+### Fixed
+
+- A name in `with` that needs a field name is now the only error for that mistake (#1865). The function body and its callers used to add `Effect body requires an environment not provided by with`.
+- The language specification (0.3 and 6.11) shows `main` with `with Console`, which compiles, instead of `with AppEnv`, which does not (#1864).
+
+## [0.65.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** the result of a function call is now `SES-T0101` where it used to be accepted because its type has the same name as the expected one (#1863). For `pub type Wrap = | Wrap Item` in `shop`, where `Item` is a `type` of `shop`, a module with its own `struct Item` and `fn make u: Unit -> Item` could write `Wrap (make ())`. The program compiled, and `show` printed `Wrap undefined`. The same was true of a struct field, an array element, and an argument of an imported function. A value written in place, such as `Wrap (Item { count: 1 })`, was already an error.
+  - To update a program, pass a value of the type that the constructor, the field, or the function declares.
+
+### Fixed
+
+- A type that a module imports or declares is no longer mixed up with a type of the same name from another module that only appears in the type of an imported function (#1863).
+  - With `import { Item } from "./shop"` and `import { herd } from "./farm"`, where `herd` returns the `Item` of `farm`, `show` and `==` on a value annotated as `Item` failed with `SES-T0201`.
+  - A local `struct Item` beside an imported function that returns a `type Item` failed with `SES-T0101` on `show` and on field access.
+
 ## [0.64.0] - 2026-12-17
 
 ### Changed
