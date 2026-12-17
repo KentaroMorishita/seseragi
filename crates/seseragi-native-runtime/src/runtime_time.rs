@@ -898,17 +898,26 @@ mod time_calendar_tests {
             }
         }
         // A year from 0 to 9999 has four digits and no sign.
-        for text in ["+002024", "+000001", "-000000", "+000000", "+009999", "-0000000"] {
+        for text in [
+            "+002024", "+000001", "-000000", "+000000", "+009999", "-0000000",
+        ] {
             for error in [
                 native_time_parse_date(&format!("{text}-01-01")),
                 native_time_parse_local(&format!("{text}-01-01T00:00:00")),
                 native_time_parse_offset(&format!("{text}-01-01T00:00:00Z")),
             ] {
-                assert_eq!(error_text(&error), "InvalidDateTimeText { offset: 0 }", "{text}");
+                assert_eq!(
+                    error_text(&error),
+                    "InvalidDateTimeText { offset: 0 }",
+                    "{text}"
+                );
             }
         }
         for text in ["+010000-01-01", "-000001-12-31"] {
-            assert!(native_time_parse_date(text).tagged("std/prelude::Right"), "{text}");
+            assert!(
+                native_time_parse_date(text).tagged("std/prelude::Right"),
+                "{text}"
+            );
         }
         assert_eq!(LIVE.with(Cell::get), 0);
     }

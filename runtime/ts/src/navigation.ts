@@ -361,7 +361,10 @@ function parseAbsoluteOrResolved(
   if (
     parsed.username.length > 0 ||
     parsed.password.length > 0 ||
-    hasUserInfo(value, base !== undefined)
+    hasUserInfo(
+      value,
+      base === undefined ? undefined : base.slice(0, base.indexOf(":"))
+    )
   ) {
     return Left(UrlContainsUserInfo)
   }

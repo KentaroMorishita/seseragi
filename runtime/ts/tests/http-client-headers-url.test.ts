@@ -79,9 +79,26 @@ describe("HTTP client URL parsing and header operations", () => {
       tag: "Left",
       value: navigation.UrlContainsUserInfo,
     })
-    // Without slashes, a reference with the base's scheme is a relative path.
-    const relative = navigation.resolveUrl("https:c@d", base.value)
-    expect(relative.tag).toBe("Right")
+    // Another scheme always has an authority.
+    expect(navigation.resolveUrl("http:@other.com/", base.value)).toEqual({
+      tag: "Left",
+      value: navigation.UrlContainsUserInfo,
+    })
+    expect(navigation.resolveUrl("https:\\\\@other.com/", base.value)).toEqual({
+      tag: "Left",
+      value: navigation.UrlContainsUserInfo,
+    })
+    // With the base's scheme or none, fewer than two slashes start a path.
+    for (const [reference, href] of [
+      ["https:c@d", "https://example.com/a/c@d"],
+      ["https:/@x", "https://example.com/@x"],
+      ["/@x", "https://example.com/@x"],
+      ["@x", "https://example.com/a/@x"],
+    ]) {
+      const resolved = navigation.resolveUrl(reference!, base.value)
+      if (resolved.tag !== "Right") throw new Error(reference)
+      expect(navigation.renderUrl(resolved.value)).toBe(href!)
+    }
   })
 
   test("customMethod accepts uppercase HTTP tokens and rejects lowercase or invalid tokens", () => {

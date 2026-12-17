@@ -432,11 +432,7 @@ export function parseUrl(text: string): Either<HttpBuildError, HttpUrl> {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return Left(UnsupportedHttpScheme(parsed.protocol.slice(0, -1)))
   }
-  if (
-    parsed.username !== "" ||
-    parsed.password !== "" ||
-    hasUserInfo(text, false)
-  ) {
+  if (parsed.username !== "" || parsed.password !== "" || hasUserInfo(text)) {
     return Left(HttpUrlContainsUserInfo)
   }
   // An empty fragment leaves `hash` empty but keeps the `#` in `href`. Any
@@ -450,10 +446,11 @@ export function parseUrl(text: string): Either<HttpBuildError, HttpUrl> {
 // standard URL types reject any userinfo, empty or not, so this looks for the
 // `@` in the authority of the text itself.
 //
-// `relative` is true when the text is resolved against a base URL. Then a
-// scheme followed by no slash, like `http:a@b`, is a relative path and has no
-// authority.
-export function hasUserInfo(text: string, relative: boolean): boolean {
+// `baseScheme` is the scheme of the base URL when the text is resolved
+// against one. A reference without a scheme, or with the base's scheme, has an
+// authority only after two slashes; `https:/@x` against an https base is the
+// path `/@x`. A reference with another special scheme always has one.
+export function hasUserInfo(text: string, baseScheme?: string): boolean {
   // The parser ignores tabs and newlines, and C0 controls and spaces at
   // either end.
   let start = 0
@@ -461,11 +458,12 @@ export function hasUserInfo(text: string, relative: boolean): boolean {
   while (start < end && text.charCodeAt(start) <= 0x20) start += 1
   while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1
   const input = text.slice(start, end).replace(/[\t\n\r]/g, "")
-  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(input)
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(input)
   let rest = scheme === null ? input : input.slice(scheme[0].length)
-  const slashes = /^[/\\]*/.exec(rest)?.[0].length ?? 0
-  if (scheme === null ? slashes < 2 : relative && slashes === 0) return false
-  rest = rest.slice(slashes)
+  const relative =
+    scheme === null || scheme[1]!.toLowerCase() === baseScheme?.toLowerCase()
+  if (relative && !/^[/\\]{2}/.test(rest)) return false
+  rest = rest.replace(/^[/\\]*/, "")
   const authorityEnd = rest.search(/[/\\?#]/)
   const authority = authorityEnd < 0 ? rest : rest.slice(0, authorityEnd)
   return authority.includes("@")
