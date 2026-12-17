@@ -74,20 +74,24 @@ Seseragiの簡潔さは、記号を減らすことではなく、データの形
 
 ```seseragi
 pub effect fn main -> Unit
-with AppEnv
-fails AppError =
-  program
+with Console
+fails ConsoleError =
+  println "hello"
 ```
 
-これは `main: Unit -> Effect<AppEnv, AppError, Unit>` を宣言する糖衣です。`AppEnv` は2.6で定める
-closedなstructural service recordです。つまり必要なservice field集合はentry pointの型検査時に
-完全に確定します。hostが追加fieldを持つenvironmentを渡すことはwidth subtypingにより許されます。
-`main` の実行方法、environment provider、終了コードへの写像はhost target規約に従いますが、
+これは `main: Unit -> Effect<{ console: Console }, ConsoleError, Unit>` を宣言する糖衣です。
+`with` には、`main` が使うserviceを書きます。標準serviceは `with Console` のように名前だけで
+書けます。それ以外は `with users: UserRepository` のようにfield名を付けて書きます。
+書き方の詳細は5.4で定めます。
+
+`main` のenvironmentは、2.6で定めるclosedなstructural recordです。つまり必要なservice field集合は
+entry pointの型検査時に完全に確定します。hostが追加fieldを持つenvironmentを渡すことはwidth subtypingに
+より許されます。`main` の実行方法、environment provider、終了コードへの写像はhost target規約に従いますが、
 Effect自体の意味は言語仕様に従います。
 
-`AppError` が `Never` でない場合、entry pointには `Show<AppError>` instanceが必要です。hostは
-未処理のtyped failureをこのinstanceでstderrへ表示します。success、typed failure、defect、
-cancellationの終了statusとprocess signalの扱いは6.11および10.14に従います。
+`main` のfailure型が `Never` でない場合、entry pointにはそのfailure型の `Show` instanceが必要です。
+上の例では `Show<ConsoleError>` です。hostは未処理のtyped failureをこのinstanceでstderrへ表示します。
+success、typed failure、defect、cancellationの終了statusとprocess signalの扱いは6.11および10.14に従います。
 
 ## 0.4 この仕様に存在しないもの
 
