@@ -364,3 +364,49 @@ fn types_in_public_trait_method_constraints_keep_their_owner() {
         );
     }
 }
+
+/// The types that a field or a method mentions need no name in the module that
+/// reads them, in another package as well.
+#[test]
+fn types_of_imported_fields_and_methods_need_no_import() {
+    const SHOP: &str = r#"
+pub type Item deriving Show, Eq = | Apple | Pear
+pub struct Crate deriving Show { item: Item }
+pub struct Basket { top: Item, crate: Crate, many: Array<Item> }
+pub struct Box<A> { value: A, label: Item }
+impl Basket {
+  pub fn first self: Basket -> Item = self.top
+}
+pub fn basket -> Basket =
+  Basket { top: Apple, crate: Crate { item: Pear }, many: [Apple] }
+pub fn box -> Box<Int> = Box { value: 1, label: Pear }
+"#;
+    for expression in [
+        "(basket ()).top",
+        "(basket ()).crate",
+        "(basket ()).crate.item",
+        "(basket ()).many",
+        "(basket ()).first",
+        "(box ()).label",
+    ] {
+        accepts(
+            SHOP,
+            &format!(
+                "import {{ basket, box }} from \"model\"\n\npub effect fn main = println (show ({expression}))\n"
+            ),
+        );
+    }
+    accepts(
+        SHOP,
+        "import * as shop from \"model\"\n\npub effect fn main = println (show (shop.basket ()).top)\n",
+    );
+    // A field keeps its own type beside a local type of the same name.
+    accepts(
+        SHOP,
+        "import { basket } from \"model\"\n\nstruct Item { count: Int }\n\npub effect fn main = {\n  let item = Item { count: 1 }\n  println `${show item.count} ${show (basket ()).top}`\n}\n",
+    );
+    rejects(
+        SHOP,
+        "import { basket } from \"model\"\n\ntype Item = | Apple\n\nlet top: Item = (basket ()).top\n\npub effect fn main = println \"x\"\n",
+    );
+}

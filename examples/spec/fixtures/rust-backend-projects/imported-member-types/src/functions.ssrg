@@ -1,0 +1,10 @@
+import { basket, box } from "./shop"
+
+// No type that a field or a method mentions has a name here.
+pub fn report -> String = {
+  let b = basket ()
+  let top = b.top
+  let tree = b.tree
+  let label = (box ()).label
+  `${show (basket ()).top} ${show top} ${show b.many} ${show b.spare} ${show b.crate.item} ${show b.seed} ${show b.pair} ${show tree} ${show (b.first)} ${show label} ${show (top == b.crate.item)}`
+}

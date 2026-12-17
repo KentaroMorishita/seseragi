@@ -1749,6 +1749,25 @@ pub(crate) fn type_known_application_with_explicit(
             )
         })
     };
+    // Whether the outermost type is a type parameter that nothing fixed.
+    let is_open = |type_ref: &TypedType| {
+        mask_unresolved_type_parameters(
+            type_ref,
+            &signature.type_parameters,
+            &application.resolved_type_parameters,
+        ) == TypedType::Hole
+    };
+    let result_is_open = type_contains_unresolved(
+        &application.result.type_ref,
+        &|name| {
+            signature
+                .type_parameters
+                .iter()
+                .any(|parameter| parameter.name == name)
+                && !application.resolved_type_parameters.contains(name)
+        },
+        false, // A hole in a partial type constructor is not a free type argument.
+    );
     let requires_evidence = saturated
         || signature.trait_identity.is_some()
         || concrete_partial_constraints
@@ -1771,6 +1790,21 @@ pub(crate) fn type_known_application_with_explicit(
             // An argument that failed to type-check cannot select an
             // instance. Its own error is the one to fix, so keep it instead.
             Err(_) if invalid_argument => Vec::new(),
+            // `writerT.lift (Just 1)` needs `Monoid<W>` for a `W` that nothing
+            // fixes. No instance can be missing for a type that is not known.
+            // A constraint with a known part, such as the `Int` that is no
+            // child of `html.div`, keeps its own error.
+            Err(constraint)
+                if saturated
+                    && signature.trait_method.is_none()
+                    && result_is_open
+                    && selecting_arguments(&constraint).iter().all(&is_open) =>
+            {
+                issue = Some(PureCallIssue::AmbiguousTypeArguments {
+                    call: expression_span,
+                });
+                Vec::new()
+            }
             Err(constraint) => {
                 issue = Some(PureCallIssue::MissingInstance {
                     callee: callee_span,
@@ -1847,28 +1881,27 @@ pub(crate) fn type_known_application_with_explicit(
             .target(callee_span)
             .and_then(|target| context.resolution.symbol(target))
             .is_some_and(|symbol| symbol.kind == crate::SymbolKind::Constructor)
-        && type_contains_unresolved(
-            &application.result.type_ref,
-            &|name| {
-                signature
-                    .type_parameters
-                    .iter()
-                    .any(|parameter| parameter.name == name)
-                    && !application.resolved_type_parameters.contains(name)
-            },
-            false, // A hole in a partial type constructor is not a free type argument.
-        )
+        && result_is_open
     {
         issue = Some(PureCallIssue::AmbiguousTypeArguments {
             call: expression_span,
         });
     }
-    let type_ref = if issue.is_none() {
+    // `eitherT.run m` for a failed `m` results in `M<Either<E, A>>` with `M`
+    // open. The error of `m` is the one to fix, so the result is a failed value
+    // as well, not a type for a pattern or an operator to disagree with.
+    let failed_argument = issue.is_none()
+        && arguments.len() >= application.parameters.len()
+        && semantic_arguments.iter().any(|argument| {
+            argument.key == SemanticTypeKey::Invalid && typed_type_contains_hole(&argument.type_ref)
+        })
+        && is_open(&application.result.type_ref);
+    let type_ref = if issue.is_none() && !failed_argument {
         instantiated_application_result_type(&application, arguments.len())
     } else {
         TypedType::Hole
     };
-    let semantic_type = if issue.is_some() {
+    let semantic_type = if issue.is_some() || failed_argument {
         SemanticTypeKey::Invalid
     } else if arguments.len() >= application.parameters.len() {
         application.result.key.clone()

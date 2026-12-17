@@ -23,6 +23,11 @@ pub struct TypedModule {
     /// occurrence-level replacement for resolved type symbols.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub external_type_bindings: Vec<ExternalTypeBinding>,
+    /// The types that only a field or a method of an imported type mentions.
+    /// This module can read such a value without a name for its type, so they
+    /// are kept apart from the names above, which a spelling can refer to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub member_type_bindings: Vec<ExternalTypeBinding>,
     /// Source-module dependency edges whose identities were fixed by project
     /// linking. Edges remain present even when they contain no runtime value
     /// binding, while individual imports retain canonical symbol identity.

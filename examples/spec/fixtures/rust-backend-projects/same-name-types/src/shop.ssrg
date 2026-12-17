@@ -1,0 +1,8 @@
+pub type Item deriving Show, Eq = | Apple | Pear
+
+pub fn pick -> Item = Apple
+
+pub fn price item: Item -> Int = match item {
+  Apple -> 3
+  Pear -> 4
+}

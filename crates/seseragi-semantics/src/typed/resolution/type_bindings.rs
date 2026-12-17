@@ -1,6 +1,7 @@
 use crate::prelude::is_external_nominal_type;
 use crate::{
-    ExternalTypeBinding, ExternalTypeProvider, ResolvedModule, SymbolKind, SymbolNamespace,
+    ExternalTypeBinding, ExternalTypeProvider, ResolvedImport, ResolvedModule, SymbolKind,
+    SymbolNamespace,
 };
 
 pub(super) fn collect_external_type_bindings(
@@ -95,7 +96,11 @@ pub(super) fn collect_external_type_bindings(
             bindings.push(binding);
         }
     }
-    for import in resolved.imports.iter().filter(|import| import.in_scope) {
+    for import in resolved
+        .imports
+        .iter()
+        .filter(|import| import.in_scope && !is_struct(import))
+    {
         let Some(scheme_bindings) = &import.scheme_type_bindings else {
             continue;
         };
@@ -131,6 +136,36 @@ pub(super) fn collect_external_type_bindings(
         }
     }
     bindings
+}
+
+/// The types of the fields and methods of the imported types, whether this
+/// module names those types or only receives their values.
+/// A standard type is left out: each target knows where it comes from.
+pub(super) fn collect_member_type_bindings(
+    resolved: &ResolvedModule,
+    external: &[ExternalTypeBinding],
+) -> Vec<ExternalTypeBinding> {
+    let mut bindings = Vec::<ExternalTypeBinding>::new();
+    for binding in resolved
+        .imports
+        .iter()
+        .filter(|import| is_struct(import) || import.member_owner.is_some())
+        .flat_map(|import| import.scheme_type_bindings.iter().flatten())
+        .filter(|binding| !binding.canonical.starts_with("std/"))
+    {
+        if external
+            .iter()
+            .chain(&bindings)
+            .all(|known| known.canonical != binding.canonical)
+        {
+            bindings.push(binding.clone());
+        }
+    }
+    bindings
+}
+
+fn is_struct(import: &ResolvedImport) -> bool {
+    import.export.namespace == "type" && import.export.declaration_kind.as_deref() == Some("struct")
 }
 
 #[cfg(test)]
