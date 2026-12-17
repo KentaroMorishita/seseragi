@@ -316,7 +316,8 @@ guard は `Bool` です。guard 付き arm は網羅性に寄与しません。a
 \x y -> x + y
 ```
 
-parameter型は文脈から推論できる場合に省略できます。複数parameterは最後の `->` の前へ
+parameter型は文脈から推論できる場合に省略できます。`5 |> \n -> n + 1` のように、lambdaを
+値へ直接適用するときは、値の型が文脈になります。複数parameterは最後の `->` の前へ
 並べ、curried lambdaの入れ子へdesugarします。
 
 ```text
