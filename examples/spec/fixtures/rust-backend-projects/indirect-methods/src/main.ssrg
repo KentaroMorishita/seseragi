@@ -1,3 +1,4 @@
+import * as opaques from "./opaques"
 import * as reexported from "./reexported"
 import * as returned from "./returned"
 
@@ -5,4 +6,5 @@ pub effect fn main = do {
   println $ returned.report ()
   println $ returned.chained ()
   println $ reexported.report ()
+  println $ opaques.report ()
 }

@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.66.7] - 2026-12-17
+
+### Fixed
+
+- A method of an `opaque type` from another module now works, such as `(token ()).read` (#1890). The type check used to stop with `SES-T0101`, although the language lets other modules use an opaque type through its public methods. An `opaque struct` and an `opaque newtype` were not affected.
+
 ## [0.66.6] - 2026-12-17
 
 ### Fixed
