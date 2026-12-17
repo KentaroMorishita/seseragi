@@ -41,6 +41,8 @@ pub struct CoreModule {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub member_type_bindings: Vec<ExternalTypeBinding>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub member_methods: Vec<CoreModuleImport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub module_dependencies: Vec<CoreModuleDependency>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub adts: Vec<CoreAdt>,
@@ -731,6 +733,15 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
             origin: source_span(&module.source, foreign.origin),
         })
         .collect();
+    let module_import = |import: seseragi_semantics::TypedModuleImport| CoreModuleImport {
+        reexported_as: import.reexported_as,
+        namespace: import.namespace,
+        imported: import.imported,
+        local: import.local,
+        canonical: import.canonical,
+        foreign_scalar_result: import.foreign_scalar_result,
+        origin: source_span(&module.source, import.origin),
+    };
     let module_dependencies = module
         .module_dependencies
         .into_iter()
@@ -738,20 +749,13 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
             specifier: dependency.specifier,
             module: dependency.module,
             origin: source_span(&module.source, dependency.origin),
-            imports: dependency
-                .imports
-                .into_iter()
-                .map(|import| CoreModuleImport {
-                    reexported_as: import.reexported_as,
-                    namespace: import.namespace,
-                    imported: import.imported,
-                    local: import.local,
-                    canonical: import.canonical,
-                    foreign_scalar_result: import.foreign_scalar_result,
-                    origin: source_span(&module.source, import.origin),
-                })
-                .collect(),
+            imports: dependency.imports.into_iter().map(module_import).collect(),
         })
+        .collect();
+    let member_methods = module
+        .member_methods
+        .into_iter()
+        .map(module_import)
         .collect();
     let instances = lower_instances(&module.source, module.instances)?;
     let trait_methods = module
@@ -1053,6 +1057,7 @@ pub fn lower_typed_module(module: TypedModule) -> Result<CoreModule, crate::Lowe
         foreign_modules,
         external_type_bindings: module.external_type_bindings,
         member_type_bindings: module.member_type_bindings,
+        member_methods,
         module_dependencies,
         adts,
         aliases,

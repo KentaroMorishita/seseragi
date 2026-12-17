@@ -1,0 +1,47 @@
+import { Gear, gear } from "./parts"
+
+pub struct Holder { count: Int }
+
+impl Holder {
+  pub fn size self: Holder -> Int = self.count
+
+  pub fn grow self: Holder -> by: Int -> Holder = Holder { count: self.count + by }
+
+  pub fn part self: Holder -> Gear = gear (self.count * 10)
+
+  operator + self -> other: Holder -> Holder = Holder {
+    count: self.count + other.count
+  }
+}
+
+pub type Shape = | Circle Int | Dot
+
+impl Shape {
+  pub fn size self: Shape -> Int = match self {
+    Circle radius -> radius
+    Dot -> 0
+  }
+}
+
+pub newtype Meters = Int
+
+impl Meters {
+  pub fn raw self: Meters -> Int = match self { Meters n -> n }
+}
+
+pub opaque struct Secret { value: Int }
+
+impl Secret {
+  pub fn reveal self: Secret -> Int = self.value
+}
+
+pub struct Crate { holder: Holder, shape: Shape }
+
+pub fn holder count: Int -> Holder = Holder { count }
+pub fn shape radius: Int -> Shape = Circle radius
+pub fn meters n: Int -> Meters = Meters n
+pub fn secret value: Int -> Secret = Secret { value }
+pub fn crate count: Int -> Crate = Crate {
+  holder: holder count,
+  shape: shape (count + 1)
+}

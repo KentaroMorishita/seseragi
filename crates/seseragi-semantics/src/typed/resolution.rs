@@ -1,6 +1,6 @@
 use crate::{
     ExternalTypeBinding, ResolvedModule, ResolvedSymbol, SymbolId, SymbolKind, SymbolNamespace,
-    TypedModuleDependency, TypedParameter, TypedType,
+    TypedModuleDependency, TypedModuleImport, TypedParameter, TypedType,
 };
 use seseragi_syntax::{
     ByteSpan, SurfaceBlockItem, SurfaceComprehensionClause, SurfaceDecl, SurfaceDoItem,
@@ -681,6 +681,11 @@ impl<'a> TypedResolution<'a> {
 
     pub(crate) fn module_dependencies(&self) -> Vec<TypedModuleDependency> {
         module_dependencies::collect_module_dependencies(self.resolved)
+    }
+
+    /// The methods that no entry of `module_dependencies` provides.
+    pub(crate) fn member_methods(&self) -> Vec<TypedModuleImport> {
+        module_dependencies::collect_member_methods(self.resolved)
     }
 
     pub(crate) fn nominal_type_ref(

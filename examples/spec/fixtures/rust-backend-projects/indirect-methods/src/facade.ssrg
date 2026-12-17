@@ -1,0 +1,18 @@
+import {
+  Crate,
+  Holder,
+  Meters,
+  Secret,
+  Shape,
+  crate,
+  holder,
+  meters,
+  secret,
+  shape
+} from "./model"
+
+pub fn madeHolder -> Holder = holder 1
+pub fn madeShape -> Shape = shape 2
+pub fn madeMeters -> Meters = meters 3
+pub fn madeSecret -> Secret = secret 4
+pub fn madeCrate -> Crate = crate 5

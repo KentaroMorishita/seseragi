@@ -1,0 +1,7 @@
+import { Holder, holder, secret, shape } from "./exports"
+import * as facade from "./facade"
+
+fn twice value: Holder -> Int = value.size * 2
+
+pub fn report -> String =
+  `${show (holder 7).size} ${show (twice (holder 8))} ${show (shape 9).size} ${show (secret 10).reveal} ${show (facade.madeHolder ()).size}`

@@ -34,6 +34,13 @@ fn is_trait_method(symbol: &str) -> bool {
         .is_some_and(|owner| owner.starts_with("trait("))
 }
 
+/// The module that declares an inherent method, as in `model` for
+/// `model::Holder::kind`.
+fn method_module(symbol: &str) -> Option<&str> {
+    let (owner, _) = symbol.rsplit_once("::")?;
+    owner.rsplit_once("::").map(|(module, _)| module)
+}
+
 pub(super) fn lower_module_imports(
     module: &CoreModule,
     plan: &TypeScriptOutputPlan,
@@ -46,6 +53,7 @@ pub(super) fn lower_module_imports(
     let mut value_names = BTreeMap::new();
     let mut bound_values = BTreeSet::new();
     let mut imports: Vec<TypeScriptSourceImport> = Vec::new();
+    let mut indirect_methods = Vec::new();
 
     for dependency in &module.module_dependencies {
         if is_runtime_provided_module(&dependency.module) {
@@ -133,6 +141,10 @@ pub(super) fn lower_module_imports(
                 // A trait method is read from the selected instance, so its
                 // module exports no binding for it.
                 "method" if is_trait_method(&import.canonical) => {}
+                // A facade that publishes a type has no binding for its methods.
+                "method" if method_module(&import.canonical) != Some(&dependency.module) => {
+                    indirect_methods.push(import);
+                }
                 "method" if referenced_values.contains(&import.canonical) => {
                     let local = value_names
                         .entry(import.canonical.clone())
@@ -198,6 +210,52 @@ pub(super) fn lower_module_imports(
                 _ => {}
             }
         }
+    }
+
+    for method in indirect_methods.into_iter().chain(&module.member_methods) {
+        if !referenced_values.contains(&method.canonical) {
+            continue;
+        }
+        let Some(provider) = method_module(&method.canonical) else {
+            continue;
+        };
+        let index = match imports.iter().position(|group| group.module == provider) {
+            Some(index) => index,
+            None => {
+                let specifier = plan.specifier_for(provider).ok_or_else(|| {
+                    TypeScriptLoweringError::MissingOutputSpecifier {
+                        module: provider.to_owned(),
+                        source_specifier: provider.to_owned(),
+                    }
+                })?;
+                imports.push(TypeScriptSourceImport {
+                    reexports: Vec::new(),
+                    module: provider.to_owned(),
+                    specifier: specifier.to_owned(),
+                    runtime_edge: false,
+                    bindings: Vec::new(),
+                    origin: method.origin.clone(),
+                });
+                imports.len() - 1
+            }
+        };
+        let local = value_names
+            .entry(method.canonical.clone())
+            .or_insert_with(|| fresh_name(&safe_identifier(&method.local), &used_values))
+            .clone();
+        used_values.insert(local.clone());
+        push_value_binding(
+            &mut imports[index],
+            &mut bound_values,
+            TypeScriptSourceImportBinding {
+                imported: module_value_name(provider, &method.canonical),
+                local,
+                source_local: method.local.clone(),
+                canonical: method.canonical.clone(),
+                type_only: false,
+                origin: method.origin.clone(),
+            },
+        );
     }
 
     let instance_names = lower_imported_instance_imports(

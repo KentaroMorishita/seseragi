@@ -32,6 +32,7 @@ fn lowers_from_either_to_a_cold_runtime_helper_call() {
         module: "artifact/from-either".to_owned(),
         external_type_bindings: Vec::new(),
         member_type_bindings: Vec::new(),
+        member_methods: Vec::new(),
         module_dependencies: Vec::new(),
         adts: Vec::new(),
         aliases: Vec::new(),
