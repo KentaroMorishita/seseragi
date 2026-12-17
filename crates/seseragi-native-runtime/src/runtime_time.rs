@@ -169,11 +169,11 @@ fn native_time_error(tag: &'static str, fields: impl IntoIterator<Item = (&'stat
     ))
 }
 
-fn native_time_invalid_date(year: V, month: i64, day: i64) -> V {
+fn native_time_invalid_date(year: i64, month: i64, day: i64) -> V {
     native_time_error(
         "std/time::InvalidDate",
         [
-            ("year", year),
+            ("year", V::Int(year)),
             ("month", V::Int(month)),
             ("day", V::Int(day)),
         ],
@@ -208,7 +208,7 @@ fn native_time_date(year: i64, month: i64, day: i64) -> V {
             vec![V::Int(year), V::Int(month), V::Int(day)],
         ))
     } else {
-        native_time_invalid_date(V::Int(year), month, day)
+        native_time_invalid_date(year, month, day)
     }
 }
 
@@ -292,41 +292,80 @@ fn native_time_text_failure_bytes(offset: usize) -> V {
     )
 }
 
-fn native_time_text_failure(text: &str, utf16_offset: usize) -> V {
-    let (mut units, mut bytes) = (0, 0);
-    for character in text.chars() {
-        if units >= utf16_offset {
-            break;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NativeTimeShape {
+    Date,
+    Time,
+    DateTime,
+    OffsetDateTime,
+}
+
+/// Reads `text` again to find the first place where `shape` cannot go on.
+/// Everything before it is ASCII, so it is also the start of a character.
+fn native_time_text_failure(text: &str, shape: NativeTimeShape) -> V {
+    let mut index = 0;
+    native_time_take_shape(text.as_bytes(), &mut index, shape);
+    native_time_text_failure_bytes(index)
+}
+
+/// Moves `index` past the part of `shape` that is there.
+fn native_time_take_shape(bytes: &[u8], index: &mut usize, shape: NativeTimeShape) -> Option<()> {
+    use NativeTimeShape::{Date, DateTime, OffsetDateTime, Time};
+    if shape != Time {
+        if native_time_take_sign(bytes, index) {
+            (native_time_take_digits(bytes, index, usize::MAX) >= 6).then_some(())?;
+        } else {
+            native_time_take(bytes, index, b"0000")?;
         }
-        if units + character.len_utf16() > utf16_offset {
-            // TextEncoder replaces an isolated UTF-16 surrogate with U+FFFD.
-            bytes += 3;
-            break;
-        }
-        units += character.len_utf16();
-        bytes += character.len_utf8();
+        native_time_take(bytes, index, b"-00-00")?;
     }
-    native_time_text_failure_bytes(bytes)
-}
-
-fn native_time_shape_failure(text: &str, positions: &[usize], separator: u16) -> V {
-    for &index in positions {
-        if text.encode_utf16().nth(index) != Some(separator) {
-            return native_time_text_failure(text, index);
+    if matches!(shape, DateTime | OffsetDateTime) {
+        native_time_take(bytes, index, b"T")?;
+    }
+    if shape != Date {
+        native_time_take(bytes, index, b"00:00:00")?;
+        if native_time_take(bytes, index, b".").is_some() {
+            (native_time_take_digits(bytes, index, 9) > 0).then_some(())?;
         }
     }
-    native_time_text_failure_bytes(text.len())
+    if shape == OffsetDateTime
+        && native_time_take(bytes, index, b"Z").is_none()
+        && native_time_take_sign(bytes, index)
+    {
+        native_time_take(bytes, index, b"00:00")?;
+    }
+    Some(())
 }
 
-fn native_time_date_shape_failure(text: &str) -> V {
-    // Date shape errors inspect existing positions, even for signed years.
-    let offset = text.encode_utf16().enumerate().find_map(|(index, unit)| {
-        ((index == 4 || index == 7) && unit != u16::from(b'-')).then_some(index)
-    });
-    native_time_text_failure(text, offset.unwrap_or_else(|| text.encode_utf16().count()))
+/// Moves `index` past `pattern`, where `0` is any digit.
+fn native_time_take(bytes: &[u8], index: &mut usize, pattern: &[u8]) -> Option<()> {
+    for &expected in pattern {
+        let found = *bytes.get(*index)?;
+        let matches = if expected == b'0' {
+            found.is_ascii_digit()
+        } else {
+            found == expected
+        };
+        matches.then_some(())?;
+        *index += 1;
+    }
+    Some(())
 }
 
-fn native_time_parse_date_raw(text: &str) -> Result<NativeTimeDateParts, V> {
+fn native_time_take_digits(bytes: &[u8], index: &mut usize, most: usize) -> usize {
+    let start = *index;
+    while *index - start < most && native_time_take(bytes, index, b"0").is_some() {}
+    *index - start
+}
+
+fn native_time_take_sign(bytes: &[u8], index: &mut usize) -> bool {
+    native_time_take(bytes, index, b"+").is_some() || native_time_take(bytes, index, b"-").is_some()
+}
+
+fn native_time_parse_date_raw(
+    text: &str,
+    failure: impl Fn() -> V,
+) -> Result<NativeTimeDateParts, V> {
     let bytes = text.as_bytes();
     if bytes.len() == 10 && bytes[4] == b'-' && bytes[7] == b'-' {
         if let (Some(year), Some(month), Some(day)) = (
@@ -337,27 +376,27 @@ fn native_time_parse_date_raw(text: &str) -> Result<NativeTimeDateParts, V> {
             return if native_time_valid_date(year, month, day) {
                 Ok(NativeTimeDateParts { year, month, day })
             } else {
-                Err(native_time_invalid_date(V::Int(year), month, day))
+                Err(native_time_invalid_date(year, month, day))
             };
         }
     }
     let signed = matches!(bytes.first(), Some(b'+' | b'-'));
     if !signed || bytes.len() < 13 {
-        return Err(native_time_date_shape_failure(text));
+        return Err(failure());
     }
     let year_end = bytes.len() - 6;
     let digits = year_end - 1;
     if digits < 6 || bytes[year_end] != b'-' || bytes[year_end + 3] != b'-' {
-        return Err(native_time_date_shape_failure(text));
+        return Err(failure());
     }
     let (Some(month), Some(day)) = (
         native_time_two_digits(bytes, year_end + 1),
         native_time_two_digits(bytes, year_end + 4),
     ) else {
-        return Err(native_time_date_shape_failure(text));
+        return Err(failure());
     };
     if !bytes[1..year_end].iter().all(u8::is_ascii_digit) {
-        return Err(native_time_date_shape_failure(text));
+        return Err(failure());
     }
     let year = if digits <= 15 {
         let mut mag = 0_i64;
@@ -372,19 +411,22 @@ fn native_time_parse_date_raw(text: &str) -> Result<NativeTimeDateParts, V> {
     } else {
         let year = text[..year_end].parse::<f64>().expect("ASCII year");
         if !year.is_finite() || year.abs() > NATIVE_TIME_MAX_YEAR as f64 {
-            return Err(native_time_invalid_date(V::Float(year), month, day));
+            // `InvalidDate` cannot hold a year outside the range of Int.
+            return Err(native_time_text_failure_bytes(0));
         }
         year as i64
     };
     if native_time_valid_date(year, month, day) {
         Ok(NativeTimeDateParts { year, month, day })
     } else {
-        Err(native_time_invalid_date(V::Int(year), month, day))
+        Err(native_time_invalid_date(year, month, day))
     }
 }
 
 fn native_time_parse_date(text: &str) -> V {
-    match native_time_parse_date_raw(text) {
+    match native_time_parse_date_raw(text, || {
+        native_time_text_failure(text, NativeTimeShape::Date)
+    }) {
         Ok(parts) => native_right(native_time_value(
             "std/time::LocalDate",
             vec![V::Int(parts.year), V::Int(parts.month), V::Int(parts.day)],
@@ -393,17 +435,20 @@ fn native_time_parse_date(text: &str) -> V {
     }
 }
 
-fn native_time_parse_clock_raw(text: &str) -> Result<NativeTimeClockParts, V> {
+fn native_time_parse_clock_raw(
+    text: &str,
+    failure: impl Fn() -> V,
+) -> Result<NativeTimeClockParts, V> {
     let bytes = text.as_bytes();
     if bytes.len() < 8 || bytes[2] != b':' || bytes[5] != b':' {
-        return Err(native_time_shape_failure(text, &[2, 5], u16::from(b':')));
+        return Err(failure());
     }
     let (Some(hour), Some(minute), Some(second)) = (
         native_time_two_digits(bytes, 0),
         native_time_two_digits(bytes, 3),
         native_time_two_digits(bytes, 6),
     ) else {
-        return Err(native_time_shape_failure(text, &[2, 5], u16::from(b':')));
+        return Err(failure());
     };
     let nanosecond = if bytes.len() == 8 {
         0
@@ -411,13 +456,13 @@ fn native_time_parse_clock_raw(text: &str) -> Result<NativeTimeClockParts, V> {
         let mut frac = 0_i64;
         for &byte in &bytes[9..] {
             let Some(digit) = native_time_digit(byte) else {
-                return Err(native_time_shape_failure(text, &[2, 5], u16::from(b':')));
+                return Err(failure());
             };
             frac = frac * 10 + digit;
         }
         frac * NATIVE_TIME_FRACTION_SCALES[18 - bytes.len()]
     } else {
-        return Err(native_time_shape_failure(text, &[2, 5], u16::from(b':')));
+        return Err(failure());
     };
     if (0..24).contains(&hour)
         && (0..60).contains(&minute)
@@ -444,7 +489,9 @@ fn native_time_parse_clock_raw(text: &str) -> Result<NativeTimeClockParts, V> {
 }
 
 fn native_time_parse_clock(text: &str) -> V {
-    match native_time_parse_clock_raw(text) {
+    match native_time_parse_clock_raw(text, || {
+        native_time_text_failure(text, NativeTimeShape::Time)
+    }) {
         Ok(parts) => native_right(native_time_value(
             "std/time::LocalTime",
             vec![
@@ -460,35 +507,24 @@ fn native_time_parse_clock(text: &str) -> V {
 
 fn native_time_parse_local_raw(
     text: &str,
+    failure: impl Fn() -> V,
 ) -> Result<(NativeTimeDateParts, NativeTimeClockParts), V> {
     let bytes = text.as_bytes();
     let Some(separator) = bytes.iter().position(|&byte| byte == b'T') else {
-        return Err(native_time_text_failure_bytes(bytes.len()));
+        return Err(failure());
     };
     if separator == 0 || bytes[separator + 1..].contains(&b'T') {
-        return Err(native_time_text_failure_bytes(separator));
+        return Err(failure());
     }
-    let date = native_time_parse_date_raw(&text[..separator])?;
-    let time = match native_time_parse_clock_raw(&text[separator + 1..]) {
-        Ok(parts) => parts,
-        Err(time_error) => {
-            let error = time_error.payload();
-            if error.tagged("std/time::InvalidDateTimeText") {
-                let V::Int(offset) = error.payload().field("offset") else {
-                    unreachable!()
-                };
-                return Err(native_time_text_failure_bytes(
-                    separator + 1 + offset as usize,
-                ));
-            }
-            return Err(time_error);
-        }
-    };
+    let date = native_time_parse_date_raw(&text[..separator], &failure)?;
+    let time = native_time_parse_clock_raw(&text[separator + 1..], &failure)?;
     Ok((date, time))
 }
 
 fn native_time_parse_local(text: &str) -> V {
-    match native_time_parse_local_raw(text) {
+    match native_time_parse_local_raw(text, || {
+        native_time_text_failure(text, NativeTimeShape::DateTime)
+    }) {
         Ok((date, time)) => native_right(native_time_value(
             "std/time::LocalDateTime",
             vec![
@@ -513,19 +549,20 @@ fn native_time_parse_local(text: &str) -> V {
 
 fn native_time_parse_offset(text: &str) -> V {
     let bytes = text.as_bytes();
+    let failure = || native_time_text_failure(text, NativeTimeShape::OffsetDateTime);
     let (start, seconds, invalid_minute) = if bytes.last() == Some(&b'Z') {
         (bytes.len() - 1, 0, false)
     } else if bytes.len() >= 6 {
         let start = bytes.len() - 6;
         let suffix = &bytes[start..];
         if !matches!(suffix[0], b'+' | b'-') || suffix[3] != b':' {
-            return native_time_text_failure_bytes(bytes.len());
+            return failure();
         }
         let (Some(hour), Some(minute)) = (
             native_time_two_digits(suffix, 1),
             native_time_two_digits(suffix, 4),
         ) else {
-            return native_time_text_failure_bytes(bytes.len());
+            return failure();
         };
         (
             start,
@@ -533,9 +570,9 @@ fn native_time_parse_offset(text: &str) -> V {
             minute > 59,
         )
     } else {
-        return native_time_text_failure_bytes(bytes.len());
+        return failure();
     };
-    let (date, time) = match native_time_parse_local_raw(&text[..start]) {
+    let (date, time) = match native_time_parse_local_raw(&text[..start], failure) {
         Ok(parts) => parts,
         Err(error) => return error,
     };
@@ -730,15 +767,6 @@ fn native_time_format_offset(value: &V) -> String {
     String::from_utf8(buf).expect("ASCII OffsetDateTime")
 }
 
-fn native_time_error_year(value: &V) -> String {
-    // Invalid parsed years retain Number's rounding, exponent and Infinity.
-    if let V::Float(year) = value {
-        native_number_text(*year)
-    } else {
-        value.render()
-    }
-}
-
 pub fn native_time_operation(name: &str, arguments: Vec<V>) -> V {
     match (name, arguments.as_slice()) {
         ("std/time::localDate", [V::Int(year), V::Int(month), V::Int(day)]) => {
@@ -774,33 +802,6 @@ mod time_calendar_tests {
     fn error_text(result: &V) -> String {
         assert!(result.tagged("std/prelude::Left"));
         native_standard_error_text("std/time::DateTimeError", &result.payload(), false, None)
-    }
-
-    #[test]
-    fn invalid_parsed_year_fields_keep_int_show_and_debug_number_spelling() {
-        for (text, expected) in [
-            ("+9007199254740993-01-01".to_owned(), "9007199254740992"),
-            ("+9999999999999999999999999-01-01".to_owned(), "1e+25"),
-            ("-9999999999999999999999999-01-01".to_owned(), "-1e+25"),
-            (format!("+{}-01-01", "9".repeat(400)), "Infinity"),
-        ] {
-            let year = native_time_parse_date(&text)
-                .payload()
-                .payload()
-                .field("year");
-            for (dictionary, method) in [
-                ("Show<std/prelude::Int>", "show"),
-                ("Debug<std/prelude::Int>", "debug"),
-            ] {
-                let show = native_primitive_display_dictionary(dictionary);
-                assert_eq!(show.field(method).apply(year.clone()).render(), expected);
-            }
-        }
-        assert_eq!(
-            native_float_format(9_007_199_254_740_992.0),
-            "9007199254740992.0"
-        );
-        assert_eq!(LIVE.with(Cell::get), 0);
     }
 
     #[test]
@@ -849,22 +850,24 @@ mod time_calendar_tests {
     }
 
     #[test]
-    fn parsers_preserve_utf8_offsets_validation_order_and_number_error_spelling() {
+    fn parsers_point_at_the_first_wrong_byte_and_keep_the_validation_order() {
         for (parse, text, offset) in [
             (native_time_parse_date as fn(&str) -> V, "", 0),
             (native_time_parse_date, "2024/01/01", 4),
             (native_time_parse_date, "2024-01/01", 7),
-            (native_time_parse_date, "202🙂-01-01", 6),
-            (native_time_parse_date, "あ2024-01-01", 6),
-            (native_time_parse_clock, "01:0🙂:00", 7),
-            (native_time_parse_clock, "🙂:00:00", 10),
-            (native_time_parse_clock, "01:02:03.1234567890", 19),
-            (native_time_parse_local, "2024-01-01T🙂", 15),
-            (native_time_parse_local, "2024-01-01T01:0🙂:00", 18),
-            (native_time_parse_local, "🙂TT", 4),
+            (native_time_parse_date, "202🙂-01-01", 3),
+            (native_time_parse_date, "あ2024-01-01", 0),
+            (native_time_parse_clock, "01:0🙂:00", 4),
+            (native_time_parse_clock, "🙂:00:00", 0),
+            (native_time_parse_clock, "01:02:03.1234567890", 18),
+            (native_time_parse_local, "2024-01-01T🙂", 11),
+            (native_time_parse_local, "2024-01-01T01:0🙂:00", 15),
+            (native_time_parse_local, "🙂TT", 0),
             (native_time_parse_offset, "2024-01-01T00:00:00+00:60", 23),
-            (native_time_parse_offset, "2024-01-01T🙂+00:60", 15),
-            (native_time_parse_offset, "🙂", 4),
+            (native_time_parse_offset, "2024-01-01T🙂+00:60", 11),
+            (native_time_parse_offset, "🙂", 0),
+            (native_time_parse_offset, "2024-01-01t00:00:00z", 10),
+            (native_time_parse_offset, "2024-01-01T00:00:00+0900", 22),
         ] {
             assert_eq!(
                 error_text(&parse(text)),
@@ -876,21 +879,20 @@ mod time_calendar_tests {
             error_text(&native_time_parse_offset("2023-02-29T24:00:00+00:60")),
             "InvalidDate { year: 2023, month: 2, day: 29 }"
         );
-        for (text, year) in [
-            ("+9007199254740992-01-01", "9007199254740992"),
-            ("+9007199254740993-01-01", "9007199254740992"),
-            ("-9999999999999999999999999-01-01", "-1e+25"),
+        // `InvalidDate` holds an Int, so a year outside its range is a text error.
+        for text in [
+            "+9007199254740992-01-01".to_owned(),
+            "-9007199254740993-01-01".to_owned(),
+            format!("+{}-01-01", "9".repeat(400)),
         ] {
-            assert_eq!(
-                error_text(&native_time_parse_date(text)),
-                format!("InvalidDate {{ year: {year}, month: 1, day: 1 }}")
-            );
+            for error in [
+                native_time_parse_date(&text),
+                native_time_parse_local(&format!("{text}T00:00:00")),
+                native_time_parse_offset(&format!("{text}T00:00:00Z")),
+            ] {
+                assert_eq!(error_text(&error), "InvalidDateTimeText { offset: 0 }");
+            }
         }
-        let huge = format!("+{}-01-01", "9".repeat(400));
-        assert_eq!(
-            error_text(&native_time_parse_date(&huge)),
-            "InvalidDate { year: Infinity, month: 1, day: 1 }"
-        );
         assert_eq!(LIVE.with(Cell::get), 0);
     }
 

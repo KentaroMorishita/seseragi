@@ -1,19 +1,19 @@
+import type { Unit } from "./effect"
 import { assertInt } from "./int"
 import type { RoundingMode } from "./number"
 import { canonicalFloat } from "./show"
 import {
+  type Either,
   Equal,
   Greater,
   Just,
   Left,
   Less,
-  Nothing,
-  Right,
-  type Either,
   type Maybe,
+  Nothing,
   type Ordering,
+  Right,
 } from "./sum"
-import type { Unit } from "./effect"
 
 export const floatZero = /* @__PURE__ */ Object.freeze({
   zero: (_unit: Unit): number => 0,
@@ -154,19 +154,28 @@ export function clampNumber(
   }
   if (
     lower > upper ||
-    (lower === 0 && upper === 0 && !Object.is(lower, -0) && Object.is(upper, -0))
+    (lower === 0 &&
+      upper === 0 &&
+      !Object.is(lower, -0) &&
+      Object.is(upper, -0))
   ) {
     return Nothing
   }
   if (
     value < lower ||
-    (value === 0 && lower === 0 && Object.is(value, -0) && !Object.is(lower, -0))
+    (value === 0 &&
+      lower === 0 &&
+      Object.is(value, -0) &&
+      !Object.is(lower, -0))
   ) {
     return Just(lower)
   }
   if (
     value > upper ||
-    (value === 0 && upper === 0 && !Object.is(value, -0) && Object.is(upper, -0))
+    (value === 0 &&
+      upper === 0 &&
+      !Object.is(value, -0) &&
+      Object.is(upper, -0))
   ) {
     return Just(upper)
   }
@@ -273,20 +282,17 @@ function floatSyntaxErrorOffset(text: string): number | undefined {
 
   // Every character validated before a syntax error is ASCII, so UTF-8 byte
   // offset equals the UTF-16 code-unit index.
-  if (code === 46) {
+  if (!isAsciiDigit(text, index)) return index
+  index += 1
+  // A Float literal has no leading zero, so a digit after one is an error.
+  if (code !== 48) {
+    while (index < length && isAsciiDigit(text, index)) index += 1
+  }
+  if (index < length && text.charCodeAt(index) === 46) {
     index += 1
     if (!isAsciiDigit(text, index)) return index
     index += 1
     while (index < length && isAsciiDigit(text, index)) index += 1
-  } else if (code >= 48 && code <= 57) {
-    index += 1
-    while (index < length && isAsciiDigit(text, index)) index += 1
-    if (index < length && text.charCodeAt(index) === 46) {
-      index += 1
-      while (index < length && isAsciiDigit(text, index)) index += 1
-    }
-  } else {
-    return index
   }
 
   if (index < length) {

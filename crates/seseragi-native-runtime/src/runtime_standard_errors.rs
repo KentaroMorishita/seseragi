@@ -253,11 +253,10 @@ fn native_standard_error_text(
             _ => panic!("Rust ABI: ChildProcessError variant"),
         },
         "std/time::DateTimeError" => match tag {
-            "InvalidDate" => format!(
-                "{tag} {{ year: {}, month: {}, day: {} }}",
-                native_time_error_year(&payload.field("year")),
-                payload.field("month").render(),
-                payload.field("day").render(),
+            "InvalidDate" => native_error_record(
+                tag,
+                &payload,
+                &[("year", false), ("month", false), ("day", false)],
             ),
             "InvalidTime" => native_error_record(
                 tag,

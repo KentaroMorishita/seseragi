@@ -28,14 +28,6 @@ fn makeDate -> (Int -> Int -> Int -> Either<time.DateTimeError, time.LocalDate>)
 fn makeTime -> (Int -> Int -> Int -> Int -> Either<time.DateTimeError, time.LocalTime>) = time.localTime
 fn makeLocal -> (time.LocalDate -> time.LocalTime -> time.LocalDateTime) = time.localDateTime
 
-fn invalidYear text: String -> String = match time.parseLocalDate text {
-  Right _ -> "accepted"
-  Left error -> match error {
-    time.InvalidDate fields -> show fields.year
-    _ -> show error
-  }
-}
-
 pub effect fn main = do {
   println (date (time.localDate 2024 2 29))
   println (date (time.localDate 1900 2 29))
@@ -81,6 +73,9 @@ pub effect fn main = do {
   println (date (time.parseLocalDate "2024-01-01\n"))
   println (date (time.parseLocalDate "あ2024-01-01"))
   println (date (time.parseLocalDate "202🙂-01-01"))
+  println (date (time.parseLocalDate "2024-2-1"))
+  println (date (time.parseLocalDate "+999999x-01-01"))
+  println (date (time.parseLocalDate "2024-13-x1"))
   println (clock (time.parseLocalTime "00:00:00"))
   println (clock (time.parseLocalTime "23:59:59.123456789"))
   println (clock (time.parseLocalTime "01:02:03.120000000"))
@@ -97,6 +92,7 @@ pub effect fn main = do {
   println (clock (time.parseLocalTime "01:02:03\n"))
   println (clock (time.parseLocalTime "🙂:00:00"))
   println (clock (time.parseLocalTime "01:0🙂:00"))
+  println (clock (time.parseLocalTime "01:02:03,5"))
   println (local (time.parseLocalDateTime "2024-02-29T23:59:59.000000001"))
   println (local (time.parseLocalDateTime "+010000-01-01T00:00:00"))
   println (local (time.parseLocalDateTime "2023-02-29T00:00:00"))
@@ -107,6 +103,8 @@ pub effect fn main = do {
   println (local (time.parseLocalDateTime "2024-01-01T🙂"))
   println (local (time.parseLocalDateTime "2024-01-01T01:0🙂:00"))
   println (local (time.parseLocalDateTime "2024-01-01T"))
+  println (local (time.parseLocalDateTime "2024-01-01 00:00:00"))
+  println (local (time.parseLocalDateTime "+9007199254740993-01-01T00:00:00"))
   println (offset (time.parseOffsetDateTime "1970-01-01T00:00:00Z"))
   println (offset (time.parseOffsetDateTime "1969-12-31T23:59:59.999999999Z"))
   println (offset (time.parseOffsetDateTime "2024-02-29T12:34:56.123400000+09:30"))
@@ -119,6 +117,11 @@ pub effect fn main = do {
   println (offset (time.parseOffsetDateTime "2024-01-01T00:00:00+19:00"))
   println (offset (time.parseOffsetDateTime "2024-01-01T00:00:00+01:02:03"))
   println (offset (time.parseOffsetDateTime "2024-01-01T00:00:00"))
+  println (offset (time.parseOffsetDateTime "2024-01-01t00:00:00z"))
+  println (offset (time.parseOffsetDateTime "2024-01-01 00:00:00Z"))
+  println (offset (time.parseOffsetDateTime "2024-01-01T00:00:00+0900"))
+  println (offset (time.parseOffsetDateTime "2024-01-01T00:00+09:00"))
+  println (offset (time.parseOffsetDateTime "+9007199254740993-01-01T00:00:00Z"))
   println (offset (time.parseOffsetDateTime "2024-01-01T00:00:00z"))
   println (offset (time.parseOffsetDateTime "2024-01-01T00:00:00Z\n"))
   println (offset (time.parseOffsetDateTime "2023-02-29T24:00:00+00:60"))
@@ -183,7 +186,4 @@ pub effect fn main = do {
       }
     }
   }
-  println (invalidYear "+9007199254740993-01-01")
-  println (invalidYear "+9999999999999999999999999-01-01")
-  println (invalidYear "-9999999999999999999999999-01-01")
 }

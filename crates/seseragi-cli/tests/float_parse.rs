@@ -314,14 +314,14 @@ fn check_file_entry(source: PathBuf, project: bool) {
             ),
             (
                 "signed",
-                Some(b"+2.5\r\n-.5\n".as_slice()),
+                Some(b"+2.5\r\n-0.5\n".as_slice()),
                 Some(b"2.0\n".as_slice()),
                 0,
                 "",
             ),
             (
                 "exponents",
-                Some(b"1e2\n.25\n".as_slice()),
+                Some(b"1e2\n0.25\n".as_slice()),
                 Some(b"100.25\n".as_slice()),
                 0,
                 "",
@@ -350,9 +350,9 @@ fn check_file_entry(source: PathBuf, project: bool) {
             (
                 "leading-zero",
                 Some(b"01\n".as_slice()),
-                Some(b"1.0\n".as_slice()),
-                0,
-                "",
+                None,
+                1,
+                "NumberFailure InvalidFloat offset=1",
             ),
             (
                 "nan",

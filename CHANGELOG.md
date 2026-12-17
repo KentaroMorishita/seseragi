@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.68.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** `parse` in `std/float` reads only the spellings of a number literal (#1900). `.5`, `1.`, and `01.5` are now `InvalidFloat`. They used to be `Right`.
+  - To update a program, write `0.5`, `1.0`, and `1.5`. Where the text comes from outside, handle the `Left`.
+
+### Fixed
+
+- The `offset` of `InvalidDateTimeText` is the first byte that is wrong (#1900). It was often the end of the text: `2024-01-01t00:00:00z` gave 20 and now gives 10. This is for `parseLocalDate`, `parseLocalTime`, `parseLocalDateTime`, and `parseOffsetDateTime` in `std/time`.
+- A date whose year does not fit in an `Int` is `InvalidDateTimeText { offset: 0 }` (#1900). The `year` of `InvalidDate` held a value outside `Int`, and arithmetic on it stopped the program with an internal error.
+
 ## [0.67.1] - 2026-12-17
 
 ### Fixed
