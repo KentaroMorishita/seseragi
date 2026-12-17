@@ -1,0 +1,7 @@
+import { Basket, basket } from "./shop"
+
+fn top b: Basket -> String = match b {
+  Basket { top, crate } -> `${show top} ${show crate}`
+}
+
+pub fn report -> String = top (basket ())

@@ -1,0 +1,5 @@
+import { pick } from "./shop"
+
+type Item deriving Show = | Own
+
+pub fn report -> String = `${show (pick ())} ${show Own}`

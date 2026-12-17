@@ -89,6 +89,8 @@ fn emit_tool(
         .into(),
         foreign_modules: vec![],
         external_type_bindings: vec![],
+        member_type_bindings: vec![],
+        member_methods: vec![],
         module_dependencies: modules
             .iter()
             .map(|module| seseragi_lowering::CoreModuleDependency {

@@ -1,0 +1,7 @@
+import { madeToken } from "./facade"
+import { Token, token } from "./model"
+
+fn both value: Token<String> -> String = `${show value.read} ${value.orElse "none"}`
+
+pub fn report -> String =
+  `${both (token "direct")} ${both (madeToken ()).keep} ${show (madeToken ()).keep.read}`

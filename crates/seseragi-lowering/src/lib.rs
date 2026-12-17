@@ -320,6 +320,8 @@ mod tests {
             module: "fixture/game::main".to_owned(),
             foreign_modules: Vec::new(),
             external_type_bindings: Vec::new(),
+            member_type_bindings: Vec::new(),
+            member_methods: Vec::new(),
             module_dependencies: vec![TypedModuleDependency {
                 specifier: "./domain".to_owned(),
                 module: "fixture/game::domain".to_owned(),
@@ -1349,6 +1351,8 @@ pub fn outer n: Int -> Int = {
             stage: "core-ir".to_owned(),
             module: "artifact/calls".to_owned(),
             external_type_bindings: Vec::new(),
+            member_type_bindings: Vec::new(),
+            member_methods: Vec::new(),
             module_dependencies: Vec::new(),
             adts: Vec::new(),
             aliases: Vec::new(),

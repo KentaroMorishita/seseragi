@@ -1493,6 +1493,7 @@ fn is_application_boundary(
         && brace_has_direct_field(current, tokens);
     !empty_unit
         && !record_constructor
+        && !starts_index(left, right)
         && ends_application_atom(left.kind)
         && starts_application_atom(right)
 }
@@ -1531,6 +1532,14 @@ fn application_atom_width(
         }
     }
     display_width(tokens[index].raw.trim_end())
+}
+
+/// Whether `right` is the bracket of an index such as `values[0]`. With a space
+/// or a line break before it, the bracket would be an argument instead.
+fn starts_index(left: &Token, right: &Token) -> bool {
+    right.kind == TokenKind::PunctuationSquareLeft
+        && left.end == right.start
+        && ends_application_atom(left.kind)
 }
 
 fn ends_application_atom(kind: TokenKind) -> bool {
@@ -1845,23 +1854,7 @@ fn render_flat(indices: &[usize], tokens: &[Token], angles: &HashSet<usize>) -> 
 fn needs_space(previous: usize, current: usize, tokens: &[Token], angles: &HashSet<usize>) -> bool {
     let left = &tokens[previous];
     let right = &tokens[current];
-    if right.kind == TokenKind::PunctuationSquareLeft
-        && left.end == right.start
-        && matches!(
-            left.kind,
-            TokenKind::IdentifierLower
-                | TokenKind::IdentifierUpper
-                | TokenKind::LiteralBoolean
-                | TokenKind::LiteralFloat
-                | TokenKind::LiteralInteger
-                | TokenKind::LiteralChar
-                | TokenKind::LiteralString
-                | TokenKind::LiteralTemplate
-                | TokenKind::PunctuationParenRight
-                | TokenKind::PunctuationSquareRight
-                | TokenKind::PunctuationBraceRight
-        )
-    {
+    if starts_index(left, right) {
         return false;
     }
     if is_operator(left.kind) && is_operator(right.kind) && left.end == right.start {

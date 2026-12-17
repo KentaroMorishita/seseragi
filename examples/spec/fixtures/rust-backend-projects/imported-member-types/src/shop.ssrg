@@ -1,0 +1,33 @@
+import { Branch, Leaf, Seed, Tree, seed } from "./seed"
+
+pub type Item deriving Show, Eq = | Apple | Pear
+
+pub struct Crate deriving Show { item: Item }
+
+pub struct Basket {
+  top: Item,
+  many: Array<Item>,
+  spare: Maybe<Crate>,
+  crate: Crate,
+  seed: Seed,
+  pair: (Item, Seed),
+  tree: Tree<Item>,
+}
+
+impl Basket {
+  pub fn first self: Basket -> Item = self.top
+}
+
+pub struct Box<A> { value: A, label: Item }
+
+pub fn basket -> Basket = Basket {
+  top: Apple,
+  many: [Apple, Pear],
+  spare: Just (Crate { item: Pear }),
+  crate: Crate { item: Pear },
+  seed: seed (),
+  pair: (Pear, seed ()),
+  tree: Branch (Leaf Apple, Leaf Pear)
+}
+
+pub fn box -> Box<Int> = Box { value: 1, label: Pear }

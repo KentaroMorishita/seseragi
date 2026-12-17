@@ -84,6 +84,8 @@ mod tests {
             module: name.into(),
             foreign_modules: vec![],
             external_type_bindings: vec![],
+            member_type_bindings: vec![],
+            member_methods: vec![],
             module_dependencies: dependencies
                 .iter()
                 .map(|dependency| CoreModuleDependency {

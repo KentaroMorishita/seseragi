@@ -1,0 +1,11 @@
+import * as functions from "./functions"
+import * as local from "./local"
+import * as namespaces from "./namespaces"
+import * as structs from "./structs"
+
+pub effect fn main = do {
+  println $ functions.report ()
+  println $ structs.report ()
+  println $ namespaces.report ()
+  println $ local.report ()
+}

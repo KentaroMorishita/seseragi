@@ -12,6 +12,9 @@ use super::imported_types::ImportedTypeContext;
 #[derive(Default)]
 pub(super) struct InherentMethodCatalog {
     methods: BTreeMap<(SymbolId, String), Vec<TopLevelPureFunction>>,
+    /// The imported `opaque type`s that have methods, by canonical name. Their
+    /// values carry the name because this module knows no constructor of them.
+    opaque_owners: BTreeMap<String, SymbolId>,
 }
 
 impl InherentMethodCatalog {
@@ -105,6 +108,15 @@ impl InherentMethodCatalog {
             let Some(callable) = super::imports::imported_callable(&imported_types, import) else {
                 continue;
             };
+            if let Some(opaque) = resolved.imports.iter().find(|candidate| {
+                candidate.symbol == owner
+                    && candidate.export.namespace == "type"
+                    && candidate.export.declaration_kind.as_deref() == Some("opaque-type")
+            }) {
+                catalog
+                    .opaque_owners
+                    .insert(opaque.export.symbol.clone(), owner);
+            }
             catalog
                 .methods
                 .entry((owner, import.export.name.clone()))
@@ -119,7 +131,12 @@ impl InherentMethodCatalog {
         receiver: &SemanticTypeKey,
         name: &str,
     ) -> Option<&TopLevelPureFunction> {
-        let owner = local_owner(receiver)?;
+        let owner = match receiver {
+            SemanticTypeKey::ExternalNominal { canonical, .. } => {
+                *self.opaque_owners.get(canonical)?
+            }
+            _ => local_owner(receiver)?,
+        };
         self.unique_by_owner(owner, name)
     }
 
