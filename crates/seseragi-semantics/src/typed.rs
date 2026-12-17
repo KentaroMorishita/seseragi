@@ -144,6 +144,7 @@ pub fn type_module_interface(interface: ModuleInterface) -> TypedModule {
         module: interface.module,
         foreign_modules: Vec::new(),
         external_type_bindings: Vec::new(),
+        member_type_bindings: Vec::new(),
         module_dependencies: Vec::new(),
         instances: Vec::new(),
         trait_methods: Vec::new(),
@@ -180,6 +181,7 @@ fn typed_module_with_bindings(
         .flat_map(|declaration| typed_decls_from_surface(declaration, &resolution))
         .collect();
     let external_type_bindings = resolution.external_type_bindings();
+    let member_type_bindings = resolution.member_type_bindings(&external_type_bindings);
     let module_dependencies = resolution.module_dependencies();
     let instances = instances::analyze_instances(&resolved, &resolution).instances;
     let trait_methods = resolution.trait_method_declarations();
@@ -194,6 +196,7 @@ fn typed_module_with_bindings(
         module: resolved.module,
         foreign_modules,
         external_type_bindings,
+        member_type_bindings,
         module_dependencies,
         instances,
         trait_methods,

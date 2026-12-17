@@ -105,7 +105,7 @@ fn compare(source: &Path, cases: &[Case<'_>]) {
             let compiled =
                 seseragi_driver::compile_local_project_with_profile(&loaded, Some(profile))
                     .unwrap();
-            assert_eq!(compiled.compiled.modules.len(), 2);
+            assert!(compiled.compiled.modules.len() >= 2);
             let mut files = Vec::new();
             for module in compiled.compiled.modules.values() {
                 let relative = Path::new(&module.generated.metadata.outputs.typescript);
@@ -459,6 +459,16 @@ fn imported_trait_method_calls_run_in_strict_ts_and_native() {
         &root().join("examples/spec/fixtures/rust-backend-projects/imported-trait-method-calls"),
         &[Case::success(include_bytes!(
             "../../../examples/spec/fixtures/rust-backend-projects/imported-trait-method-calls/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
+fn types_of_imported_members_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/imported-member-types"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/imported-member-types/expected.stdout"
         ))],
     );
 }

@@ -1,0 +1,5 @@
+pub type Seed deriving Show, Eq = | Seed Int
+
+pub type Tree<A> deriving Show = | Leaf A | Branch (Tree<A>, Tree<A>)
+
+pub fn seed -> Seed = Seed 3
