@@ -1000,7 +1000,8 @@ fn power exponent: Float -> base: Float -> Float
 fn roundIntegral rounding: RoundingMode -> value: Float -> Float
 ```
 
-`parse` は数値literalと同じdecimal grammarから `_` を除いたsyntax、およびcase-sensitiveな `NaN`、
+`parse` は省略可能な符号と、1章の数値literalと同じdecimal grammarから `_` を除いたsyntax、および
+case-sensitiveな `NaN`、
 `Infinity`、`-Infinity` だけを受理します。前後の空白は受理しません。有限な綴りがinfinityへoverflow
 する場合はFloatParseOverflow、invalid syntaxは最初の不正UTF-8 byte offsetです。zeroへのunderflowは
 符号を保ちます。
@@ -1603,7 +1604,8 @@ date/time parserはASCIIのextended ISO 8601 subsetだけを受理します。Lo
 `-` で区切ります。year 0から9999は4桁、それ以外は符号と6桁以上のexpanded yearです。
 LocalTimeは `HH:mm:ss` と省略可能な1〜9桁の小数second、LocalDateTimeはdateとtimeを `T` で連結した
 形式です。OffsetDateTimeは末尾に `Z` または `+HH:mm` / `-HH:mm` を要求します。空白、locale依存表記、
-timezone abbreviationを受理せず、error offsetはUTF-8 byte offsetです。formatは同じsyntaxのcanonical
+timezone abbreviationを受理しません。InvalidDateTimeTextのoffsetは最初の不正UTF-8 byteで、textが途中で
+終わる場合はtextの長さです。yearがIntの範囲外ならoffsetは0です。formatは同じsyntaxのcanonical
 表記を返し、小数secondの末尾0を除き、zero offsetは `Z` にします。UtcOffsetは絶対値18時間以下で、
 18時間の場合minuteとsecondが0の値だけを許可します。
 

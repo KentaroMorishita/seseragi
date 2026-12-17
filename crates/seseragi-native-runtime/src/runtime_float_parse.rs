@@ -16,6 +16,15 @@ fn native_float_invalid(offset: usize) -> V {
 fn native_float_syntax_error(bytes: &[u8]) -> Option<usize> {
     let digit = |index: usize| bytes.get(index).is_some_and(u8::is_ascii_digit);
     let mut index = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    if !digit(index) {
+        return Some(index);
+    }
+    // A Float literal has no leading zero, so a digit after one is an error.
+    let leading_zero = bytes[index] == b'0';
+    index += 1;
+    while !leading_zero && digit(index) {
+        index += 1;
+    }
     if bytes.get(index) == Some(&b'.') {
         index += 1;
         if !digit(index) {
@@ -24,18 +33,6 @@ fn native_float_syntax_error(bytes: &[u8]) -> Option<usize> {
         while digit(index) {
             index += 1;
         }
-    } else if digit(index) {
-        while digit(index) {
-            index += 1;
-        }
-        if bytes.get(index) == Some(&b'.') {
-            index += 1;
-            while digit(index) {
-                index += 1;
-            }
-        }
-    } else {
-        return Some(index);
     }
     if matches!(bytes.get(index), Some(b'e' | b'E')) {
         index += 1;
@@ -111,12 +108,13 @@ mod float_parse_tests {
             ("0", 0.0_f64),
             ("-0", -0.0),
             ("+0", 0.0),
-            ("01", 1.0),
+            ("0.5", 0.5),
+            ("10", 10.0),
             ("2.5", 2.5),
-            ("+.5", 0.5),
-            ("1.", 1.0),
-            ("1.e2", 100.0),
-            (".1e-2", 0.001),
+            ("+1.5", 1.5),
+            ("1.0e2", 100.0),
+            ("0e5", 0.0),
+            ("0.1E-2", 0.001),
             ("5e-324", f64::from_bits(1)),
             ("-1e-999", -0.0),
             ("1.7976931348623157e308", f64::MAX),
@@ -143,7 +141,13 @@ mod float_parse_tests {
         for (text, name, offset) in [
             ("", "EmptyFloat", None),
             ("+", "InvalidFloat", Some(1)),
-            (".", "InvalidFloat", Some(1)),
+            (".", "InvalidFloat", Some(0)),
+            (".5", "InvalidFloat", Some(0)),
+            ("+.5", "InvalidFloat", Some(1)),
+            ("1.", "InvalidFloat", Some(2)),
+            ("1.e2", "InvalidFloat", Some(2)),
+            ("00", "InvalidFloat", Some(1)),
+            ("-01.5", "InvalidFloat", Some(2)),
             ("1e+", "InvalidFloat", Some(3)),
             ("2.5🙂", "InvalidFloat", Some(3)),
             ("🙂", "InvalidFloat", Some(0)),

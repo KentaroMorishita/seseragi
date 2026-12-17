@@ -296,13 +296,14 @@ function parseLocalTimeFields(
 
 export function parseLocalDate(text: string): Either<DateTimeError, LocalDate> {
   const fields = parseLocalDateFields(text, 0, text.length)
-  if (fields === null) return textFailure(text, localDateShapeOffset(text))
+  if (fields === null) return textFailure(text, "date")
+  if (!Number.isSafeInteger(fields.year)) return textFailureAt(0)
   return localDate(fields.year, fields.month, fields.day)
 }
 
 export function parseLocalTime(text: string): Either<DateTimeError, LocalTime> {
   const fields = parseLocalTimeFields(text, 0, text.length)
-  if (fields === null) return textFailure(text, localTimeShapeOffset(text))
+  if (fields === null) return textFailure(text, "time")
   return localTime(fields.hour, fields.minute, fields.second, fields.nanosecond)
 }
 
@@ -311,20 +312,16 @@ export function parseLocalDateTime(
 ): Either<DateTimeError, LocalDateTime> {
   const separator = text.indexOf("T")
   if (separator <= 0 || separator !== text.lastIndexOf("T")) {
-    return textFailure(text, separator < 0 ? text.length : separator)
+    return textFailure(text, "dateTime")
   }
   const dFields = parseLocalDateFields(text, 0, separator)
-  if (dFields === null) {
-    return textFailure(text, localDateShapeOffset(text.slice(0, separator)))
-  }
+  if (dFields === null) return textFailure(text, "dateTime")
+  if (!Number.isSafeInteger(dFields.year)) return textFailureAt(0)
   if (!validDate(dFields.year, dFields.month, dFields.day)) {
     return Left(InvalidDate(dFields))
   }
   const tFields = parseLocalTimeFields(text, separator + 1, text.length)
-  if (tFields === null) {
-    const offset = localTimeShapeOffset(text.slice(separator + 1))
-    return textFailure(text, separator + 1 + offset)
-  }
+  if (tFields === null) return textFailure(text, "dateTime")
   if (
     tFields.hour > 23 ||
     tFields.minute > 59 ||
@@ -359,7 +356,7 @@ export function parseOffsetDateTime(
       }
     }
   }
-  if (localEnd < 0) return textFailure(text, len)
+  if (localEnd < 0) return textFailure(text, "offsetDateTime")
 
   const separator = text.indexOf("T")
   if (
@@ -367,25 +364,16 @@ export function parseOffsetDateTime(
     separator >= localEnd ||
     text.indexOf("T", separator + 1) !== -1
   ) {
-    const localText = text.slice(0, localEnd)
-    return textFailure(
-      localText,
-      separator < 0 || separator >= localEnd ? localText.length : separator
-    )
+    return textFailure(text, "offsetDateTime")
   }
   const dFields = parseLocalDateFields(text, 0, separator)
-  if (dFields === null) {
-    const dateText = text.slice(0, separator)
-    return textFailure(dateText, localDateShapeOffset(dateText))
-  }
+  if (dFields === null) return textFailure(text, "offsetDateTime")
+  if (!Number.isSafeInteger(dFields.year)) return textFailureAt(0)
   if (!validDate(dFields.year, dFields.month, dFields.day)) {
     return Left(InvalidDate(dFields))
   }
   const tFields = parseLocalTimeFields(text, separator + 1, localEnd)
-  if (tFields === null) {
-    const offset = localTimeShapeOffset(text.slice(separator + 1, localEnd))
-    return textFailure(text, separator + 1 + offset)
-  }
+  if (tFields === null) return textFailure(text, "offsetDateTime")
   if (
     tFields.hour > 23 ||
     tFields.minute > 59 ||
@@ -396,7 +384,7 @@ export function parseOffsetDateTime(
   }
   if (localEnd < len - 1) {
     const minute = parseTwoDigits(text, localEnd + 4)
-    if (minute > 59) return textFailure(text, localEnd + 4)
+    if (minute > 59) return textFailureAt(localEnd + 4)
   }
   if (Math.abs(offsetSecs) > 18 * 60 * 60) {
     return Left(InvalidUtcOffsetSeconds(offsetSecs))
@@ -905,27 +893,63 @@ function two(value: number): string {
   return TWO_DIGITS[value] ?? String(value).padStart(2, "0")
 }
 
+type TextShape = "date" | "time" | "dateTime" | "offsetDateTime"
+
+/** Reads `text` again to find the first place where `shape` cannot go on. */
 function textFailure<Success>(
   text: string,
+  shape: TextShape
+): Either<DateTimeError, Success> {
+  return textFailureAt(invalidTextIndex(text, shape))
+}
+
+// Everything before the error is ASCII, so an index is also a UTF-8 offset.
+function textFailureAt<Success>(
   offset: number
 ): Either<DateTimeError, Success> {
-  const prefix = text.slice(0, Math.max(0, Math.min(offset, text.length)))
-  return Left(
-    InvalidDateTimeText({ offset: new TextEncoder().encode(prefix).length })
-  )
+  return Left(InvalidDateTimeText({ offset }))
 }
 
-function localDateShapeOffset(text: string): number {
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index] as string
-    if ((index === 4 || index === 7) && character !== "-") return index
+function invalidTextIndex(text: string, shape: TextShape): number {
+  let index = 0
+  // Moves past `pattern`, where `0` is any digit, and tells whether all of it
+  // is there.
+  const take = (pattern: string): boolean => {
+    for (const expected of pattern) {
+      const matches =
+        expected === "0" ? digitAt(text, index) : text[index] === expected
+      if (!matches) return false
+      index += 1
+    }
+    return true
   }
-  return text.length
+  const takeDigits = (most: number): number => {
+    const start = index
+    while (index - start < most && digitAt(text, index)) index += 1
+    return index - start
+  }
+  const takeSign = (): boolean => take("+") || take("-")
+
+  if (shape !== "time") {
+    if (takeSign()) {
+      if (takeDigits(text.length) < 6) return index
+    } else if (!take("0000")) {
+      return index
+    }
+    if (!take("-00-00")) return index
+  }
+  if ((shape === "dateTime" || shape === "offsetDateTime") && !take("T")) {
+    return index
+  }
+  if (shape !== "date") {
+    if (!take("00:00:00")) return index
+    if (take(".") && takeDigits(9) === 0) return index
+  }
+  if (shape === "offsetDateTime" && !take("Z") && takeSign()) take("00:00")
+  return index
 }
 
-function localTimeShapeOffset(text: string): number {
-  for (const index of [2, 5]) {
-    if (text[index] !== ":") return Math.min(index, text.length)
-  }
-  return text.length
+function digitAt(text: string, index: number): boolean {
+  const code = text.charCodeAt(index)
+  return code >= 48 && code <= 57
 }

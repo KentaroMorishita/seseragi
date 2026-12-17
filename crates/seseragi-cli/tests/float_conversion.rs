@@ -301,7 +301,7 @@ fn check_file_entry(source: PathBuf, project: bool) {
             ),
             (
                 "signed-crlf",
-                Some(b"+2.5\r\n-.5\n".as_slice()),
+                Some(b"+2.5\r\n-0.5\n".as_slice()),
                 Some(b"2\n0\n".as_slice()),
                 0,
                 "",

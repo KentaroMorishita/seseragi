@@ -138,7 +138,15 @@ describe("Int, BigInt, and Float numeric edge cases", () => {
     })
     expect(Float.parse(".e5")).toEqual({
       tag: "Left",
-      value: Float.InvalidFloat({ offset: 1 }),
+      value: Float.InvalidFloat({ offset: 0 }),
+    })
+    expect(Float.parse("1.")).toEqual({
+      tag: "Left",
+      value: Float.InvalidFloat({ offset: 2 }),
+    })
+    expect(Float.parse("-01.5")).toEqual({
+      tag: "Left",
+      value: Float.InvalidFloat({ offset: 2 }),
     })
 
     expect(Float.clampNumber(0, -0, 0)).toEqual({ tag: "Nothing" })
