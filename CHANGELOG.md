@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.66.8] - 2026-12-17
+
+### Fixed
+
+- A lambda applied in place takes the types of its parameters from its arguments, so `5 |> \n -> n + 1`, `(\n -> n + 1) 5`, and `(\a b -> a + b) 1 2` need no annotation (#1896). Each used to stop with `Lambda parameter type unresolved`.
+
 ## [0.66.7] - 2026-12-17
 
 ### Fixed
