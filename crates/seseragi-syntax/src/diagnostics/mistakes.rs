@@ -62,11 +62,12 @@ fn is_general(diagnostic: &Diagnostic) -> bool {
     )
 }
 
-/// Whether the module defines `=>` as an operator or imports it.
+/// Whether the module defines `=>` as an operator, imports it, or names it.
 fn names_fat_arrow(tokens: &[&Token]) -> bool {
     tokens.windows(3).any(|around| {
         around[1].raw == "=>"
-            && (is_fixity_of(tokens, around[0])
+            && (around[0].raw == "operator"
+                || is_fixity_of(tokens, around[0])
                 || (around[0].kind == TokenKind::PunctuationParenLeft
                     && around[2].kind == TokenKind::PunctuationParenRight))
     })

@@ -293,7 +293,8 @@ fn an_error_of_an_earlier_statement_is_not_replaced() {
 fn a_fat_arrow_that_the_module_names_is_an_operator() {
     for source in [
         "operator infixl 5 => left: Int -> right: Int -> Int = left + right\nfn f a: Int -> Int = a => (1 + )\n",
-        "import { (=>) } from \"./arrow\"\nfn f a: Int -> Int = a => (1 + )\n",
+        "type T = | T Int\nimpl T {\n  operator => self -> right: T -> T = right\n}\nfn f a: T -> T = a => (1 + )\n",
+        "import { operator => } from \"./arrow\"\nfn f a: Int -> Int = a => (1 + )\n",
     ] {
         let errors = errors(source);
         assert!(
