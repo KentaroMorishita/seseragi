@@ -32,7 +32,7 @@ fn tree(source: &str) -> Option<String> {
 fn write_tree(node: &CstNode, tokens: &[Token], shape: &mut String) {
     let complete = node.kind.starts_with("complete-");
     if complete {
-        let text: Vec<_> = tokens[node.start_token..node.end_token]
+        let text: Vec<&Token> = tokens[node.start_token..node.end_token]
             .iter()
             .filter(|token| {
                 !matches!(
@@ -43,9 +43,18 @@ fn write_tree(node: &CstNode, tokens: &[Token], shape: &mut String) {
                         | TokenKind::Eof
                 )
             })
-            .map(|token| token.raw.as_str())
             .collect();
-        shape.push_str(&format!("({} {}", node.kind, text.join(" ")));
+        shape.push_str(&format!("({}", node.kind));
+        for (position, token) in text.iter().enumerate() {
+            // `values[0]` is an index and `values [0]` a call, so the space
+            // before this bracket is a part of the meaning.
+            let is_index = token.kind == TokenKind::PunctuationSquareLeft
+                && position > 0
+                && text[position - 1].end == token.start
+                && ends_value(text[position - 1].kind);
+            shape.push_str(if is_index { "" } else { " " });
+            shape.push_str(&token.raw);
+        }
     }
     for child in &node.children {
         write_tree(child, tokens, shape);
@@ -53,6 +62,19 @@ fn write_tree(node: &CstNode, tokens: &[Token], shape: &mut String) {
     if complete {
         shape.push(')');
     }
+}
+
+fn ends_value(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::IdentifierLower
+            | TokenKind::IdentifierUpper
+            | TokenKind::LiteralString
+            | TokenKind::LiteralTemplate
+            | TokenKind::PunctuationBraceRight
+            | TokenKind::PunctuationParenRight
+            | TokenKind::PunctuationSquareRight
+    )
 }
 
 /// Why formatting `source` at `width` is not stable, if it is not.
@@ -261,6 +283,54 @@ fn what_follows_an_inline_block_settles_at_every_width() {
                     }
                 }
             }
+        }
+    }
+}
+
+/// A line break before the bracket of an index would make it an argument.
+#[test]
+fn an_index_stays_on_the_line_of_its_value() {
+    assert_eq!(
+        format(
+            "fn probe values: Array<Int> -> Array<String> = [show values[0], show values[9007199254740991]]\n",
+            32
+        ),
+        "\
+fn probe values: Array<Int>
+  -> Array<String> =
+  [
+    show values[0],
+    show values[9007199254740991]
+  ]
+"
+    );
+    for expression in [
+        "[show values[0], show values[9007199254740991]]",
+        "(show values[9007199254740991], 1)",
+        "[combine values[firstPosition] values[secondPosition], combine (make ())[0] other[1][2]]",
+        "[combine [firstPosition, secondPosition] [thirdPosition], combine values [fourthPosition]]",
+        "wrap (combine values[firstPosition] values[secondPosition]) [other[thirdPosition]]",
+    ] {
+        let source = format!("fn probe values: Array<Int> -> Out = {expression}\n");
+        for width in 20..=100 {
+            if let Some(problem) = problem(&source, width) {
+                panic!("{problem}");
+            }
+        }
+    }
+}
+
+#[test]
+fn official_indexes_keep_their_tree_at_narrow_widths() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for name in ["array-index.ssrg", "array-index-defect.ssrg"] {
+        let path = root.join("examples/spec/fixtures/rust-backend").join(name);
+        let source = fs::read_to_string(&path).expect("readable source");
+        let before = tree(&source);
+        assert!(before.is_some(), "{name} has syntax errors");
+        for width in 20..48 {
+            let text = format(&source, width);
+            assert_eq!(tree(&text), before, "{name} at width {width}:\n{text}");
         }
     }
 }
