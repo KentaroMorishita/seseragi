@@ -661,6 +661,11 @@ impl<'a> TypedResolution<'a> {
         self.resolved
     }
 
+    /// Whether `with` names a type that needs a field name and has none.
+    pub(crate) fn requirement_lacks_field_name(&self, requirement: &SurfaceRequirement) -> bool {
+        lacks_field_name(requirement, self.resolved, &self.semantic_types)
+    }
+
     pub(crate) fn external_type_bindings(&self) -> Vec<ExternalTypeBinding> {
         type_bindings::collect_external_type_bindings(self.resolved)
     }
@@ -1653,8 +1658,11 @@ fn explicit_effect_value_type(
     resolved: &ResolvedModule,
     semantic_types: &SemanticTypeCatalog,
 ) -> TypedType {
+    // A requirement without a field name is reported where it is written. A
+    // caller is not asked for a field that the source never names.
     let fields = requirements
         .iter()
+        .filter(|requirement| !lacks_field_name(requirement, resolved, semantic_types))
         .map(|requirement| explicit_requirement_field(requirement, resolved, semantic_types))
         .collect();
     TypedType::Named {
@@ -1766,6 +1774,29 @@ pub(crate) fn standard_service_name(key: &SemanticTypeKey) -> Option<&'static st
     seseragi_project::standard_services()
         .find(|(owner, service)| *service == name && (*owner == module || module == "std/prelude"))
         .map(|(_, service)| service)
+}
+
+/// Whether `with` names a type that has no field name of its own. Only a
+/// standard service has one (spec 5.4). A name without a binding is an implicit
+/// standard service, or is reported as unresolved.
+fn lacks_field_name(
+    requirement: &SurfaceRequirement,
+    resolved: &ResolvedModule,
+    semantic_types: &SemanticTypeCatalog,
+) -> bool {
+    let SurfaceRequirement::Shorthand { span, .. } = requirement else {
+        return false;
+    };
+    let is_bound = resolved.references.iter().any(|reference| {
+        reference.namespace == SymbolNamespace::Type
+            && reference.origin == *span
+            && reference.target.is_some()
+    });
+    if !is_bound {
+        return false;
+    }
+    let key = semantic_types.key_from_type_ref(resolved, &requirement.type_ref());
+    !matches!(key, SemanticTypeKey::Invalid) && standard_service_name(&key).is_none()
 }
 
 fn unqualified(name: &str) -> &str {
