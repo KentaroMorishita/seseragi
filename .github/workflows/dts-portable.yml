@@ -179,6 +179,9 @@ jobs:
           bun install --frozen-lockfile
           bun test tests/binding-wasm.test.ts tests/workspace-*.test.ts
           bunx tsc --noEmit
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo bash ../../scripts/local-web-product-e2e-apt.sh
+          fi
           bunx playwright install --with-deps chromium
           bunx playwright test e2e/workspace-bindings.spec.ts
       - name: Record host conversion results
