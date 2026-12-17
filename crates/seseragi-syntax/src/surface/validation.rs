@@ -66,6 +66,7 @@ impl SurfaceParser<'_> {
         ) || self.raw_at(keyword) == Some("operator");
         let equals = self.find_top_level_token(keyword, end, TokenKind::OperatorEquals);
         let header_end = equals.unwrap_or(end);
+        let reported = diagnostics.len();
 
         if let Some(SurfaceDecl::Fn { parameters, .. } | SurfaceDecl::EffectFn { parameters, .. }) =
             declaration
@@ -210,6 +211,11 @@ impl SurfaceParser<'_> {
                     self.unexpected_statement(start, end, diagnostics);
                 }
             }
+            if declaration.is_none() && diagnostics.len() == reported {
+                if let Some(span) = self.declaration_span(start, end) {
+                    diagnostics.push(error("parser.incomplete-declaration", span));
+                }
+            }
         } else if let Some(import) = module
             .imports
             .iter()
@@ -232,10 +238,26 @@ impl SurfaceParser<'_> {
                     self.validate_foreign_members(open + 1, close, diagnostics);
                 }
             }
+            if foreign.language != "typescript" {
+                if let Some(language) = self
+                    .next_significant_token(keyword + 1, end)
+                    .and_then(|language| self.byte_span(language))
+                {
+                    diagnostics.push(error("parser.unknown-foreign-language", language));
+                }
+            }
             let tail = self
                 .tokens
                 .partition_point(|token| token.end <= foreign.span.end);
             self.unexpected_statements(tail, end, diagnostics);
+        } else if let Some(message_key) = match self.raw_at(keyword) {
+            Some("import") => Some("parser.invalid-import-declaration"),
+            Some("foreign") => Some("parser.invalid-foreign-declaration"),
+            _ => None,
+        } {
+            if let Some(span) = self.declaration_span(start, end) {
+                diagnostics.push(error(message_key, span));
+            }
         } else if matches!(
             self.raw_at(keyword),
             Some("struct" | "trait" | "impl" | "instance")
@@ -280,6 +302,13 @@ impl SurfaceParser<'_> {
                 kind == TokenKind::PunctuationBraceLeft
             }) {
                 if let Some(close) = self.find_matching_brace(open, end) {
+                    if self.raw_at(keyword) != Some("struct") {
+                        let first = self
+                            .method_ranges(open, close + 1)
+                            .first()
+                            .map_or(close, |(first, _)| *first);
+                        self.unexpected_members(open + 1, first, diagnostics);
+                    }
                     if matches!(self.raw_at(keyword), Some("trait" | "instance")) {
                         let methods = if self.raw_at(keyword) == Some("trait") {
                             self.trait_method_ranges(open, close + 1)
@@ -316,6 +345,9 @@ impl SurfaceParser<'_> {
                                 TokenKind::OperatorEquals,
                             );
                             let header_end = equals.unwrap_or(method_end);
+                            if self.raw_at(keyword) == Some("instance") {
+                                self.unexpected_after_body(method, method_end, diagnostics);
+                            }
                             if self.parse_trait_method(method, header_end).is_none() {
                                 diagnostics.push(error(
                                     "parser.function-annotations-required",
@@ -332,6 +364,7 @@ impl SurfaceParser<'_> {
                         }
                     } else if self.raw_at(keyword) == Some("impl") {
                         for (member, member_end) in self.method_ranges(open, close + 1) {
+                            self.unexpected_after_body(member, member_end, diagnostics);
                             match crate::declaration::declaration_prefix_in(
                                 self.tokens,
                                 member,
@@ -373,6 +406,10 @@ impl SurfaceParser<'_> {
                         }
                     }
                     self.unexpected_statements(close + 1, end, diagnostics);
+                }
+            } else if declaration.is_some() && self.raw_at(keyword) != Some("struct") {
+                if let Some(span) = self.declaration_span(start, end) {
+                    diagnostics.push(error("parser.declaration-body-required", span));
                 }
             }
             if self.raw_at(keyword) == Some("struct")
@@ -468,6 +505,7 @@ impl SurfaceParser<'_> {
             end,
             crate::declaration::DeclarationContext::Foreign,
         );
+        self.unexpected_members(start, starts.first().copied().unwrap_or(end), diagnostics);
         for (position, member_start) in starts.iter().copied().enumerate() {
             let member_end = starts.get(position + 1).copied().unwrap_or(end);
             let prefix = match crate::declaration::declaration_prefix_in(
@@ -489,12 +527,15 @@ impl SurfaceParser<'_> {
                         "parser.invalid-declaration-modifiers",
                         deprecation.origin,
                     ));
+                } else if let Some(rest) = self.code_after_foreign_member(member_start, member_end)
+                {
+                    self.unexpected_members(rest, member_end, diagnostics);
                 } else {
                     let span = self
                         .declaration_span(member_start, member_end)
                         .or_else(|| self.byte_span(member_start))
                         .expect("foreign member");
-                    diagnostics.push(error("parser.invalid-type-declaration", span));
+                    diagnostics.push(error("parser.invalid-foreign-member", span));
                 }
             }
             if matches!(member, Some(crate::SurfaceForeignMember::Namespace { .. })) {
@@ -653,6 +694,53 @@ impl SurfaceParser<'_> {
             }
         }
         self.unexpected_statements(close + 1, end, diagnostics);
+    }
+
+    /// Where the code after a complete member starts, when the lines up to it
+    /// form a member on their own.
+    fn code_after_foreign_member(&self, start: usize, end: usize) -> Option<usize> {
+        (start..end)
+            .filter(|index| {
+                matches!(
+                    self.kind_at(*index),
+                    Some(TokenKind::TriviaNewline | TokenKind::PunctuationSemicolon)
+                )
+            })
+            .find(|index| self.parse_foreign_member(start, *index).is_some())
+            .map(|index| index + 1)
+    }
+
+    /// Code in a body that no member claims, so that it would otherwise
+    /// disappear.
+    fn unexpected_members(&self, start: usize, end: usize, diagnostics: &mut Vec<Diagnostic>) {
+        for (start, end) in split_segments(self.tokens, start, end) {
+            let Some(first) = self.next_significant_token(start, end) else {
+                continue;
+            };
+            let is_effect_fn = self.kind_at(first) == Some(TokenKind::KeywordEffect)
+                && self
+                    .next_significant_token(first + 1, end)
+                    .is_some_and(|next| self.kind_at(next) == Some(TokenKind::KeywordFn));
+            let message_key = if is_effect_fn {
+                "parser.effect-fn-member"
+            } else {
+                "parser.unexpected-member"
+            };
+            if let Some(span) = self.declaration_span(first, end) {
+                diagnostics.push(error(message_key, span));
+            }
+        }
+    }
+
+    /// Code after the body of a method, as a declaration at the top level
+    /// reports it.
+    fn unexpected_after_body(&self, start: usize, end: usize, diagnostics: &mut Vec<Diagnostic>) {
+        let Some(equals) = self.find_top_level_token(start, end, TokenKind::OperatorEquals) else {
+            return;
+        };
+        if let Some((rest, _)) = split_segments(self.tokens, equals + 1, end).get(1) {
+            self.unexpected_members(*rest, end, diagnostics);
+        }
     }
 
     fn unexpected_statements(&self, start: usize, end: usize, diagnostics: &mut Vec<Diagnostic>) {

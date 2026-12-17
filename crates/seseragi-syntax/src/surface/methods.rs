@@ -143,6 +143,9 @@ impl SurfaceParser<'_> {
         let mut starts = Vec::new();
         let mut depth = 0usize;
         let mut prefix_end = None;
+        // The body of a namespace ends it, so the next member can follow on the
+        // same line.
+        let mut after_namespace = false;
         for index in start..end {
             match self.kind_at(index) {
                 Some(TokenKind::PunctuationBraceLeft) => depth += 1,
@@ -169,12 +172,17 @@ impl SurfaceParser<'_> {
                             .previous_significant_token(index)
                             .is_some_and(|previous| {
                                 self.kind_at(previous) == Some(TokenKind::PunctuationBraceLeft)
+                                    || after_namespace
+                                        && self.kind_at(previous)
+                                            == Some(TokenKind::PunctuationBraceRight)
                             });
                     if candidate && boundary {
                         starts.push(index);
                         prefix_end = declaration_prefix_in(self.tokens, index, end, context)
                             .ok()
                             .map(|prefix| prefix.keyword);
+                        after_namespace = prefix_end
+                            .is_some_and(|keyword| self.raw_at(keyword) == Some("namespace"));
                     }
                 }
                 _ => {}

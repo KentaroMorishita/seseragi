@@ -231,6 +231,22 @@ impl Diagnostic {
             "parser.public-let-annotation-required" => {
                 "Public let declarations require a type annotation".to_owned()
             }
+            "parser.invalid-import-declaration" => {
+                "This is not a complete import declaration".to_owned()
+            }
+            "parser.invalid-foreign-declaration" => {
+                "This is not a complete foreign declaration".to_owned()
+            }
+            "parser.unknown-foreign-language" => {
+                "A foreign declaration binds a \"typescript\" module".to_owned()
+            }
+            "parser.invalid-foreign-member" => {
+                "This is not a complete member of a foreign declaration".to_owned()
+            }
+            "parser.effect-fn-member" => "A member function is written with `fn`".to_owned(),
+            "parser.unexpected-member" => "This is not a member of the body around it".to_owned(),
+            "parser.declaration-body-required" => "This declaration needs a body".to_owned(),
+            "parser.incomplete-declaration" => "This declaration is not complete".to_owned(),
             "parser.error" => "Could not parse this syntax".to_owned(),
             "parser.resource-limit" => {
                 "Syntax exceeded the parser's nesting or work limit".to_owned()
@@ -507,6 +523,26 @@ impl Diagnostic {
             }
             "parser.public-let-annotation-required" => {
                 "Add : Type before =, or make the let declaration private."
+            }
+            "parser.invalid-import-declaration" => {
+                "Write `import { name } from \"./module\"` or `import * as module from \"./module\"`."
+            }
+            "parser.invalid-foreign-declaration" => {
+                "Write `foreign \"typescript\" from \"./host.ts\" { ... }`."
+            }
+            "parser.unknown-foreign-language" => "Write `foreign \"typescript\" from ...`.",
+            "parser.invalid-foreign-member" => {
+                "Write `opaque type Name`, `pure value name: Type`, or `pure fn name x: Type -> Type`. `task` starts an effectful function, and `= \"name\"` gives the host name."
+            }
+            "parser.effect-fn-member" => {
+                "Write `fn` and the effect as the result type, as in `fn run self: T -> Effect<{ console: Console }, ConsoleError, Unit> = ...`."
+            }
+            "parser.unexpected-member" => {
+                "Write a declaration that the body takes, or remove this code."
+            }
+            "parser.declaration-body-required" => "Add a body in braces; it can be empty: `{ }`.",
+            "parser.incomplete-declaration" => {
+                "Complete the declaration, as in `let name = value` or `effect fn name -> Type = body`."
             }
             "literal.invalid-escape" => {
                 "Use a supported escape such as \\n, \\r, \\t, \\\\, a delimiter escape, or \\u{...}."
