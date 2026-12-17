@@ -1,0 +1,25 @@
+import { Crate, Item, pack, pick, size } from "./shop"
+import { herd, pen } from "./farm"
+
+struct Label deriving Show { count: Int, }
+
+fn make count: Int -> Label = Label { count: count }
+
+fn name item: Item -> String = show item
+
+fn same left: Item -> right: Item -> Bool = left == right
+
+fn contents crate: Crate<Int> -> String = show crate
+
+pub effect fn main = do {
+  let item: Item = pick ()
+  let small = size ()
+  println (name item)
+  println (show [item])
+  println (show (same item (pick ())))
+  println (show (herd ()))
+  println (contents (pack ()))
+  println (show (pen ()))
+  println (show (Label { count: 1 }))
+  println (show (make 2).count)
+}

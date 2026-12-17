@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.65.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** the result of a function call is now `SES-T0101` where it used to be accepted because its type has the same name as the expected one (#1863). For `pub type Wrap = | Wrap Item` in `shop`, where `Item` is a `type` of `shop`, a module with its own `struct Item` and `fn make u: Unit -> Item` could write `Wrap (make ())`. The program compiled, and `show` printed `Wrap undefined`. The same was true of a struct field, an array element, and an argument of an imported function. A value written in place, such as `Wrap (Item { count: 1 })`, was already an error.
+  - To update a program, pass a value of the type that the constructor, the field, or the function declares.
+
+### Fixed
+
+- A type that a module imports or declares is no longer mixed up with a type of the same name from another module that only appears in the type of an imported function (#1863).
+  - With `import { Item } from "./shop"` and `import { herd } from "./farm"`, where `herd` returns the `Item` of `farm`, `show` and `==` on a value annotated as `Item` failed with `SES-T0201`.
+  - A local `struct Item` beside an imported function that returns a `type Item` failed with `SES-T0101` on `show` and on field access.
+
 ## [0.64.0] - 2026-12-17
 
 ### Changed

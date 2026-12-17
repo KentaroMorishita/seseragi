@@ -138,6 +138,56 @@ fn bare_name_means(resolved: &ResolvedModule, name: &str, symbol: &crate::Resolv
             .is_some_and(|canonical| is_shadowing_builtin(name, canonical))
 }
 
+/// The type that a typed `name` without a canonical owner means, among the types
+/// that `is_registered` accepts.
+///
+/// A type that the module declares or imports under this name comes first. The
+/// other types are there only because the type of an imported value mentions
+/// them, so the module cannot write them as `name`. They have an owner only when
+/// the module has no type of this name.
+fn bare_name_owner(
+    resolved: &ResolvedModule,
+    name: &str,
+    is_registered: impl Fn(SymbolId) -> bool,
+) -> Option<SymbolId> {
+    let unique = |symbols: Vec<&crate::ResolvedSymbol>| match symbols.as_slice() {
+        [symbol] if is_registered(symbol.id) => Some(symbol.id),
+        _ => None,
+    };
+    let named = resolved
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.kind == SymbolKind::Type && bare_name_means(resolved, name, symbol))
+        .collect::<Vec<_>>();
+    let written = named
+        .iter()
+        .copied()
+        .filter(|symbol| is_written_as(resolved, name, symbol))
+        .collect::<Vec<_>>();
+    if !written.is_empty() {
+        return unique(written);
+    }
+    unique(
+        named
+            .into_iter()
+            .filter(|symbol| is_registered(symbol.id))
+            .collect(),
+    )
+}
+
+/// Whether the source of the module can write `symbol` as `name`.
+fn is_written_as(resolved: &ResolvedModule, name: &str, symbol: &crate::ResolvedSymbol) -> bool {
+    let mut imports = resolved
+        .imports
+        .iter()
+        .filter(|import| import.symbol == symbol.id)
+        .peekable();
+    if imports.peek().is_none() {
+        return symbol.spelling == name;
+    }
+    imports.any(|import| import.in_scope && import.local_name == name)
+}
+
 /// A type parameter for each builtin primitive type whose name one of the module
 /// reuses.
 pub(super) fn primitive_named_parameters(resolved: &ResolvedModule) -> BTreeMap<String, SymbolId> {
@@ -1614,18 +1664,9 @@ impl SemanticTypeCatalog {
             },
             TypedType::TypeFunctionParameter { .. } => SemanticTypeKey::Other,
             TypedType::Named { name, arguments } => {
-                let matches_local_name =
-                    |symbol: &crate::ResolvedSymbol| bare_name_means(resolved, name, symbol);
-                let mut owners = resolved
-                    .symbols
-                    .iter()
-                    .filter(|symbol| {
-                        symbol.kind == SymbolKind::Type
-                            && matches_local_name(symbol)
-                            && self.adts.contains_key(&symbol.id)
-                    })
-                    .map(|symbol| symbol.id);
-                let owner = owners.next().filter(|_| owners.next().is_none());
+                let owner = bare_name_owner(resolved, name, |owner| {
+                    self.adts.contains_key(&owner) || self.structs.contains_key(&owner)
+                });
                 let arguments = arguments
                     .iter()
                     .map(|argument| SemanticValueType {
@@ -1634,23 +1675,11 @@ impl SemanticTypeCatalog {
                     })
                     .collect::<Vec<_>>();
                 match owner {
-                    Some(owner) => SemanticTypeKey::Adt { owner, arguments },
-                    None => {
-                        let mut owners = resolved
-                            .symbols
-                            .iter()
-                            .filter(|symbol| {
-                                symbol.kind == SymbolKind::Type
-                                    && matches_local_name(symbol)
-                                    && self.structs.contains_key(&symbol.id)
-                            })
-                            .map(|symbol| symbol.id);
-                        let owner = owners.next().filter(|_| owners.next().is_none());
-                        match owner {
-                            Some(owner) => SemanticTypeKey::Struct { owner, arguments },
-                            None => named_generic_key(name, arguments),
-                        }
+                    Some(owner) if self.adts.contains_key(&owner) => {
+                        SemanticTypeKey::Adt { owner, arguments }
                     }
+                    Some(owner) => SemanticTypeKey::Struct { owner, arguments },
+                    None => named_generic_key(name, arguments),
                 }
             }
             TypedType::ExternalNamed {
@@ -2111,15 +2140,9 @@ fn semantic_key_from_expanded_type(
             // Expanded alias arguments no longer carry a TypeRef span. Use
             // the checked import's local name and symbol, just as typed values
             // do, so a qualified opaque element keeps its nominal owner.
-            let mut candidates = resolved.symbols.iter().filter(|symbol| {
-                symbol.kind == SymbolKind::Type
-                    && bare_name_means(resolved, name, symbol)
-                    && (owners.contains(&symbol.id) || struct_owners.contains(&symbol.id))
+            let owner = bare_name_owner(resolved, name, |owner| {
+                owners.contains(&owner) || struct_owners.contains(&owner)
             });
-            let owner = candidates
-                .next()
-                .filter(|_| candidates.next().is_none())
-                .map(|symbol| symbol.id);
             let arguments = arguments
                 .iter()
                 .map(|argument| SemanticValueType {
@@ -2129,10 +2152,8 @@ fn semantic_key_from_expanded_type(
                 .collect::<Vec<_>>();
             match owner {
                 Some(owner) if owners.contains(&owner) => SemanticTypeKey::Adt { owner, arguments },
-                Some(owner) if struct_owners.contains(&owner) => {
-                    SemanticTypeKey::Struct { owner, arguments }
-                }
-                _ => named_generic_key(name, arguments),
+                Some(owner) => SemanticTypeKey::Struct { owner, arguments },
+                None => named_generic_key(name, arguments),
             }
         }
         TypedType::ExternalNamed {
