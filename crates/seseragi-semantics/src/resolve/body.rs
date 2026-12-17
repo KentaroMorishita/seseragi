@@ -247,6 +247,8 @@ pub(super) struct Resolver {
     trait_methods: BTreeMap<(ScopeId, String), Vec<SymbolId>>,
     trait_methods_by_trait: BTreeMap<(SymbolId, String), SymbolId>,
     nullary_constructors: std::collections::BTreeSet<SymbolId>,
+    /// The types that `Name { field: value }` builds.
+    structs: std::collections::BTreeSet<SymbolId>,
     dependency_symbols: BTreeMap<(SymbolNamespace, String), SymbolId>,
     prelude_names: BTreeMap<(SymbolNamespace, String), SymbolId>,
     /// Hidden imports behind Prelude constructors that a standard module
@@ -279,6 +281,7 @@ impl Resolver {
             trait_methods: BTreeMap::new(),
             trait_methods_by_trait: BTreeMap::new(),
             nullary_constructors: std::collections::BTreeSet::new(),
+            structs: std::collections::BTreeSet::new(),
             dependency_symbols: BTreeMap::new(),
             prelude_names: BTreeMap::new(),
             prelude_imports: Vec::new(),
@@ -432,6 +435,61 @@ impl Resolver {
 
     pub(super) fn register_nullary_constructor(&mut self, id: SymbolId) {
         self.nullary_constructors.insert(id);
+    }
+
+    pub(super) fn register_struct(&mut self, id: SymbolId) {
+        self.structs.insert(id);
+    }
+
+    /// The name in front of the braces of `Name { field: value }`. A
+    /// constructor there is a name that exists, used in the wrong form.
+    pub(super) fn struct_reference(&mut self, scope: ScopeId, spelling: &str, origin: ByteSpan) {
+        let before = self.issues.len();
+        if self
+            .reference(scope, SymbolNamespace::Type, spelling, origin, true)
+            .is_some()
+            || self.issues.len() == before
+        {
+            return;
+        }
+        // An import whose module is not linked yet can be anything.
+        let Some(constructor) = self
+            .find(scope, SymbolNamespace::Value, spelling, origin)
+            .filter(|id| {
+                self.symbols
+                    .iter()
+                    .any(|symbol| symbol.id == *id && symbol.kind == SymbolKind::Constructor)
+            })
+        else {
+            return;
+        };
+        let hint = if self.nullary_constructors.contains(&constructor) {
+            format!("`{spelling}` is a constructor without a value; write `{spelling}` alone")
+        } else {
+            format!("`{spelling}` is a constructor; write `{spelling} ({{ ... }})`")
+        };
+        let issue = self.issues.last_mut().expect("an issue was just added");
+        issue.code = "SES-N0001".to_owned();
+        issue.message_key = "name.constructor-as-struct".to_owned();
+        issue.hint = Some(hint);
+        issue.suggestion = None;
+    }
+
+    /// What a name means in a namespace, without recording a reference.
+    fn find(
+        &mut self,
+        scope: ScopeId,
+        namespace: SymbolNamespace,
+        spelling: &str,
+        origin: ByteSpan,
+    ) -> Option<SymbolId> {
+        self.lookup(scope, namespace, spelling)
+            .or_else(|| {
+                self.resolve_namespace_member(scope, namespace, spelling, origin)
+                    .ok()
+                    .flatten()
+            })
+            .or_else(|| self.ensure_prelude(namespace, spelling))
     }
 
     pub(super) fn register_imported_trait_method(
@@ -650,6 +708,23 @@ impl Resolver {
                             )
                         })
                 });
+            let type_as_value =
+                (hint.is_none() && namespace == SymbolNamespace::Value && code == "SES-N0001")
+                    .then(|| self.find(scope, SymbolNamespace::Type, spelling, origin))
+                    .flatten();
+            let (message_key, hint) = match type_as_value {
+                Some(symbol) if self.structs.contains(&symbol) => (
+                    "name.struct-as-function",
+                    Some(format!(
+                        "`{spelling}` is a struct; write `{spelling} {{ ... }}` with its fields"
+                    )),
+                ),
+                Some(_) => (
+                    "name.type-as-value",
+                    Some(format!("`{spelling}` is a type, not a value")),
+                ),
+                None => (message_key, hint),
+            };
             let suggestion = (hint.is_none() && code == "SES-N0001")
                 .then(|| self.closest_visible_name(scope, namespace, spelling))
                 .flatten();

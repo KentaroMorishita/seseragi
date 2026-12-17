@@ -5,9 +5,10 @@ use super::{ByteRange, Diagnostic, DiagnosticEdit, DiagnosticFix};
 use crate::{SurfaceDecl, Token, TokenKind};
 
 pub(super) fn guide(
-    diagnostics: &mut [Diagnostic],
+    diagnostics: &mut Vec<Diagnostic>,
     tokens: &[Token],
     declarations: &[SurfaceDecl],
+    declaration_ranges: &[ByteRange],
 ) {
     let tokens = tokens
         .iter()
@@ -18,13 +19,12 @@ pub(super) fn guide(
             )
         })
         .collect::<Vec<_>>();
-    for diagnostic in diagnostics {
+    for diagnostic in diagnostics.iter_mut() {
         let guided = match diagnostic.message_key.as_str() {
             "parser.expected-pattern" => match_arm_pattern(&tokens, diagnostic.primary),
             "parser.invalid-type-declaration" => variant_payloads(&tokens, diagnostic.primary),
-            "parser.expected-expression" => {
-                block_sequence(&tokens, diagnostic.primary, declarations)
-            }
+            "parser.expected-expression" => match_arm_separator(&tokens, diagnostic.primary)
+                .or_else(|| block_sequence(&tokens, diagnostic.primary, declarations)),
             _ => None,
         };
         if let Some(guided) = guided {
@@ -33,22 +33,23 @@ pub(super) fn guide(
             diagnostic.fixes = guided.fix.into_iter().collect();
         }
     }
+    super::mistakes::explain(diagnostics, &tokens, declaration_ranges);
 }
 
-struct Guided {
-    message_key: &'static str,
-    primary: ByteRange,
-    fix: Option<DiagnosticFix>,
+pub(super) struct Guided {
+    pub(super) message_key: &'static str,
+    pub(super) primary: ByteRange,
+    pub(super) fix: Option<DiagnosticFix>,
 }
 
-fn range(token: &Token) -> ByteRange {
+pub(super) fn range(token: &Token) -> ByteRange {
     ByteRange {
         start: token.start,
         end: token.end,
     }
 }
 
-fn opens(token: &Token) -> bool {
+pub(super) fn opens(token: &Token) -> bool {
     matches!(
         token.kind,
         TokenKind::PunctuationParenLeft
@@ -58,7 +59,7 @@ fn opens(token: &Token) -> bool {
     )
 }
 
-fn closes(token: &Token) -> bool {
+pub(super) fn closes(token: &Token) -> bool {
     matches!(
         token.kind,
         TokenKind::PunctuationParenRight
@@ -90,6 +91,30 @@ fn within<'a>(tokens: &'a [&'a Token], primary: ByteRange) -> Vec<(usize, &'a To
 /// `x if x < 0 -> ...` guards with `when`; `1 | 2 -> ...` is two arms.
 fn match_arm_pattern(tokens: &[&Token], primary: ByteRange) -> Option<Guided> {
     let pattern = within(tokens, primary);
+    if let [(_, first), (_, second), ..] = pattern.as_slice() {
+        let removed = |message_key, title: &str| {
+            Some(Guided {
+                message_key,
+                primary: range(first),
+                fix: Some(DiagnosticFix {
+                    title: title.to_owned(),
+                    edits: vec![DiagnosticEdit {
+                        range: ByteRange {
+                            start: first.start,
+                            end: second.start,
+                        },
+                        replacement: String::new(),
+                    }],
+                }),
+            })
+        };
+        if first.kind == TokenKind::IdentifierLower && first.raw == "case" {
+            return removed("parser.match-case", "Remove `case`");
+        }
+        if first.kind == TokenKind::KeywordLet {
+            return removed("parser.bind-with-let", "Remove `let`");
+        }
+    }
     if let Some((_, keyword)) = pattern
         .iter()
         .skip(1)
@@ -116,6 +141,49 @@ fn match_arm_pattern(tokens: &[&Token], primary: ByteRange) -> Option<Guided> {
             primary: range(bar),
             fix: None,
         })
+}
+
+/// `Just x -> x, Nothing -> 0` separates arms the way another language does.
+fn match_arm_separator(tokens: &[&Token], primary: ByteRange) -> Option<Guided> {
+    let body = tokens.partition_point(|token| token.end <= primary.start);
+    if tokens[..body].last()?.kind != TokenKind::OperatorArrow {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut comma = None;
+    for token in &tokens[body..] {
+        if closes(token) {
+            if depth == 0 {
+                return None;
+            }
+            depth -= 1;
+        } else if opens(token) {
+            depth += 1;
+        } else if depth == 0 {
+            match token.kind {
+                TokenKind::PunctuationComma if comma.is_none() => comma = Some(*token),
+                TokenKind::OperatorArrow => break,
+                // `,` also ends a field whose value is a lambda.
+                TokenKind::PunctuationColon
+                | TokenKind::OperatorLambda
+                | TokenKind::PunctuationSemicolon => return None,
+                TokenKind::TriviaNewline if comma.is_none() => return None,
+                _ => {}
+            }
+        }
+    }
+    let comma = comma?;
+    Some(Guided {
+        message_key: "parser.match-arm-separator",
+        primary: range(comma),
+        fix: Some(DiagnosticFix {
+            title: "Replace `,` with `;`".to_owned(),
+            edits: vec![DiagnosticEdit {
+                range: range(comma),
+                replacement: ";".to_owned(),
+            }],
+        }),
+    })
 }
 
 /// `| Rect Float Float` gives a variant two payload types; it takes one.

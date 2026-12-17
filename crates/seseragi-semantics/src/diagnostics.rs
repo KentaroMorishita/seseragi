@@ -9,6 +9,7 @@ mod conditional;
 mod derived;
 mod effect;
 mod expression_annotation;
+mod field_separator;
 mod function_body;
 mod impl_blocks;
 #[cfg(test)]
@@ -121,6 +122,7 @@ pub(crate) fn semantic_diagnostics_from_resolved(
     scope
         .undetermined
         .remove_derived(resolved, &mut diagnostics);
+    field_separator::guide_field_separators(&mut diagnostics, source);
 
     seseragi_syntax::order_by_source_position(&mut diagnostics);
     artifact.diagnostics = diagnostics;

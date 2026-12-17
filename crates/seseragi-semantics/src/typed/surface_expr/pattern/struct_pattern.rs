@@ -1,11 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
-use crate::{TypedPattern, TypedRecordPatternField};
+use crate::{SymbolId, TypedPattern, TypedRecordPatternField};
 use seseragi_syntax::{ByteSpan, SurfaceRecordPatternField};
 
 use super::{invalid, type_pattern, CoveragePattern, PatternAnalysis};
 use crate::typed::surface_expr::PureExpressionContext;
+
+/// Why `Name { field }` does not match a value that is not a struct.
+fn not_a_struct(name: &str, owner: SymbolId, context: &PureExpressionContext<'_>) -> String {
+    let types = context.semantic_types();
+    if types.struct_type(owner).is_some() {
+        return format!("struct pattern `{name}` does not match the scrutinee type");
+    }
+    match types.adt(owner) {
+        Some(adt) if adt.variants.iter().any(|variant| variant.spelling == name) => {
+            format!("`{name}` is a constructor; write `{name} ({{ ... }})`")
+        }
+        Some(_) => format!("`{name}` is a type; write one of its constructors"),
+        None => format!("`{name}` is not a struct; write `{{ ... }}` without the name"),
+    }
+}
 
 pub(super) fn type_struct_pattern(
     name: &str,
@@ -16,7 +31,11 @@ pub(super) fn type_struct_pattern(
     context: &PureExpressionContext<'_>,
 ) -> PatternAnalysis {
     let Some(owner) = context.type_target(name_span) else {
-        return invalid(span, format!("struct pattern `{name}` is unresolved"));
+        // Name resolution reports the name.
+        return PatternAnalysis {
+            issues: Vec::new(),
+            ..invalid(span, "")
+        };
     };
     if context
         .semantic_types()
@@ -33,7 +52,7 @@ pub(super) fn type_struct_pattern(
         arguments,
     } = &expected.key
     else {
-        return invalid(span, format!("struct pattern `{name}` requires `{name}`"));
+        return invalid(span, not_a_struct(name, owner, context));
     };
     if owner != *expected_owner {
         return invalid(
