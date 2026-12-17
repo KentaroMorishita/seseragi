@@ -152,6 +152,120 @@ fn an_inline_block_settles_at_every_width_around_its_length() {
 }
 
 #[test]
+fn what_follows_a_split_block_stays_on_its_closing_line() {
+    for (source, expected) in [
+        (
+            "fn pick a: Int -> Int = {
+  if a == 0 then { let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb b } else cccccccccccccccccc
+}
+",
+            "fn pick a: Int -> Int = {
+  if a == 0 then {
+    let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa;
+    bbbbbbbbbbbbbbbbbbbbbbbbb b
+  } else cccccccccccccccccc
+}
+",
+        ),
+        // On a line of its own the argument would start another item.
+        (
+            "fn pick a: Int -> Int = match a {
+  0 -> boxed { let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb b } cccccccccccccccccc
+  _ -> 1
+}
+",
+            "fn pick a: Int -> Int = match a {
+  0 -> boxed {
+    let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa;
+    bbbbbbbbbbbbbbbbbbbbbbbbb b
+  } cccccccccccccccccc
+  _ -> 1
+}
+",
+        ),
+        (
+            "fn pick a: Int -> Int = {
+  let c = { let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb b }; cccccccccccccccccc c
+}
+",
+            "fn pick a: Int -> Int = {
+  let c = {
+    let b = aaaaaaaaaaaaaaaaaaaaaaaaaaa;
+    bbbbbbbbbbbbbbbbbbbbbbbbb b
+  };
+  cccccccccccccccccc c
+}
+",
+        ),
+    ] {
+        assert_eq!(format(source, 88), expected);
+        assert_stable(source);
+    }
+}
+
+#[test]
+fn inline_match_arms_after_a_split_arm_keep_the_indent_of_the_first() {
+    let source = "fn pick a: Int -> Int = match a {
+  0 -> do { firstStep aaaaaaaaaaaaaaaaaa; secondStep bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |> effects.mapError showTheFailure }; _ -> do { third; fourth }
+}
+";
+    assert_eq!(
+        format(source, 88),
+        "fn pick a: Int -> Int = match a {
+  0 -> do { firstStep aaaaaaaaaaaaaaaaaa;
+    secondStep bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      |> effects.mapError showTheFailure };
+  _ -> do { third;
+    fourth }
+}
+"
+    );
+    assert_stable(source);
+}
+
+#[test]
+fn what_follows_an_inline_block_settles_at_every_width() {
+    let blocks = [
+        "{ let b = 1; second value }",
+        "do { first; second value }",
+        "match b { 0 -> first; _ -> second value }",
+        "{ let b = { let c = 2; c }; b }",
+    ];
+    let shapes = [
+        "if a == 0 then @ else other value",
+        "if a == 0 then @ else if a == 1 then @ else other",
+        "@ |> other value",
+        "@ + other value",
+        "boxed @ other",
+        "{ let c = @; other c }",
+        "match a { 0 -> @; 1 -> one; _ -> @ }",
+    ];
+    let contexts = [
+        ("let r = ", "\n"),
+        ("fn pick a: Int -> Int = {\n  let r = ", "; r\n}\n"),
+        (
+            "fn pick a: Int -> Int = match a {\n  0 -> ",
+            "; 1 -> do { third; fourth }; _ -> { let z = 1; z }\n}\n",
+        ),
+        ("let r = do {\n  x <- ", "; other x\n}\n"),
+    ];
+    for shape in shapes {
+        for block in blocks {
+            for (before, after) in contexts {
+                let source = format!("{before}{}{after}", shape.replace('@', block));
+                assert!(tree(&source).is_some(), "invalid source:\n{source}");
+                let longest = source.lines().map(str::len).max().unwrap_or_default();
+                for width in (20..=longest + 2).step_by(3) {
+                    if let Some(problem) = problem(&source, width) {
+                        panic!("{problem}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_long_single_field_record_breaks_at_its_braces() {
     assert_stable(
         "fn keep<A, B> first: A -> second: B -> A = first

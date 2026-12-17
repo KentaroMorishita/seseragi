@@ -18,6 +18,27 @@
 - A declaration that is not complete is reported once, at the mistake, with the way to write it (#1889). `struct X { a Int }` points at `a`, a missing `,` at the next field, a broken type such as `Array<Int` at the type, and `fn f x: Int -> Int` says that the body is missing. `type X` no longer adds an error at the declaration after it.
 - In a `foreign` body, a member on the same line after a `namespace`, as in `namespace a { … } namespace b { … }`, is no longer dropped (#1876).
 
+## [0.66.1] - 2026-12-17
+
+### Fixed
+
+- `seseragi format` no longer breaks a program by moving an argument away from its call (#1872). When an inline block passed the line width and an argument followed it, as in `boxed { … } other`, the argument went to a line of its own. In a `match` arm that was a syntax error.
+- `seseragi format` settles in one run when something follows an inline block that passes the line width (#1872). An `else`, an operator, or a `;` stays on the line of the closing brace, and the next item starts a line of its own.
+- Inline `match` arms that follow a split arm, as in `0 -> do { … }; _ -> …`, take the indent of the first arm in one run (#1872).
+
+## [0.66.0] - 2026-12-17
+
+### Changed
+
+- **Breaking:** a record alias written alone in `with` is now `SES-E0001` at its name (#1865). For `alias AppEnv = { console: Console }`, `with AppEnv` used to require a field `appEnv` that the source never names, so a function that uses `Console` failed with an unclear error, and one that uses no service compiled. Only a standard service can leave out its field name, as the language specification (5.4) already says.
+  - To update a program, write the services, such as `with Console` or `with { console: Console }`. To keep the field, name it, as in `with appEnv: AppEnv`.
+  - `Effect<AppEnv, E, A>` with the same alias is unchanged.
+
+### Fixed
+
+- A name in `with` that needs a field name is now the only error for that mistake (#1865). The function body and its callers used to add `Effect body requires an environment not provided by with`.
+- The language specification (0.3 and 6.11) shows `main` with `with Console`, which compiles, instead of `with AppEnv`, which does not (#1864).
+
 ## [0.65.0] - 2026-12-17
 
 ### Changed

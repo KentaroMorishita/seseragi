@@ -223,13 +223,15 @@ foreign moduleのruntime codeはparser、type checker、formatter、language ser
 
 ```seseragi
 pub effect fn main -> Unit
-with AppEnv
-fails AppError = ...
+with Console
+fails ConsoleError =
+  println "hello"
 ```
 
-これは匿名Unit parameterを持つ `Unit -> Effect<AppEnv, AppError, Unit>` 型の関数です。
+これは匿名Unit parameterを持つ `Unit -> Effect<{ console: Console }, ConsoleError, Unit>` 型の関数です。
+`with` には、5.4に従って標準serviceの名前か、field名を付けたserviceを書きます。
 manifestのhost targetはentry pointへ `()` を渡し、返されたEffectへenvironmentを供給して
-実行します。`AppEnv` はclosedなstructural recordでなければなりません。hostが提供しない
+実行します。environmentの型はclosedなstructural recordでなければなりません。hostが提供しない
 application固有serviceは、mainが返すEffectを構成する時点で `provide` しなければなりません。
 closedの判定は2.6に従い、generic main、free type variable、field集合が未確定なrequirementを
 entry pointにできません。host environmentの追加fieldは許されます。
