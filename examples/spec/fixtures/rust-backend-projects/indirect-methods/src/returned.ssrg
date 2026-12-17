@@ -1,0 +1,14 @@
+import { madeCrate, madeHolder, madeMeters, madeSecret, madeShape } from "./facade"
+
+// Not the methods of the same name.
+fn size n: Int -> Int = n * 100
+
+pub fn report -> String = {
+  let box = madeCrate ()
+  `${show (madeHolder ()).size} ${show (madeShape ()).size} ${show (madeMeters ()).raw} ${show (madeSecret ()).reveal} ${show (size 1)} ${show box.holder.size} ${show box.shape.size}`
+}
+
+pub fn chained -> String = {
+  let grown = (madeHolder ()).grow 6
+  `${show grown.size} ${show grown.part.size} ${show (grown + grown).size}`
+}

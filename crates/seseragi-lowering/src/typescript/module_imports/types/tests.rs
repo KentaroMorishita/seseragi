@@ -45,6 +45,7 @@ fn module(bindings: Vec<ExternalTypeBinding>, parameters: Vec<CoreType>) -> Core
         module: "fixture/main".to_owned(),
         external_type_bindings: bindings,
         member_type_bindings: Vec::new(),
+        member_methods: Vec::new(),
         module_dependencies: Vec::new(),
         adts: Vec::new(),
         aliases: Vec::new(),

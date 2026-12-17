@@ -474,6 +474,16 @@ fn types_of_imported_members_run_in_strict_ts_and_native() {
 }
 
 #[test]
+fn methods_of_types_from_indirect_modules_run_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend-projects/indirect-methods"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend-projects/indirect-methods/expected.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn imported_trait_method_constraints_run_in_strict_ts_and_native() {
     compare(
         &root()

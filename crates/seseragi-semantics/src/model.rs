@@ -28,6 +28,10 @@ pub struct TypedModule {
     /// are kept apart from the names above, which a spelling can refer to.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub member_type_bindings: Vec<ExternalTypeBinding>,
+    /// The methods of the types that this module receives from its imports
+    /// without importing the module that declares them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub member_methods: Vec<TypedModuleImport>,
     /// Source-module dependency edges whose identities were fixed by project
     /// linking. Edges remain present even when they contain no runtime value
     /// binding, while individual imports retain canonical symbol identity.

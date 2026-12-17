@@ -1,0 +1,7 @@
+pub struct Gear { teeth: Int }
+
+impl Gear {
+  pub fn size self: Gear -> Int = self.teeth
+}
+
+pub fn gear teeth: Int -> Gear = Gear { teeth }
