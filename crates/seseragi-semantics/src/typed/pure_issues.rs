@@ -147,6 +147,8 @@ pub(crate) enum RecordIssue {
     ConstructionOnNonStruct {
         structure: ByteSpan,
         name: String,
+        /// How to build a value of the type.
+        hint: String,
     },
     DuplicateField {
         field: ByteSpan,

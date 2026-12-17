@@ -71,11 +71,19 @@ pub(super) fn register_module_declarations(resolver: &mut Resolver, declarations
             }
             SurfaceDecl::Alias {
                 name, name_span, ..
-            }
-            | SurfaceDecl::Struct {
-                name, name_span, ..
             } => {
                 resolver.register_module(SymbolNamespace::Type, SymbolKind::Type, name, *name_span);
+            }
+            SurfaceDecl::Struct {
+                name, name_span, ..
+            } => {
+                let id = resolver.register_module(
+                    SymbolNamespace::Type,
+                    SymbolKind::Type,
+                    name,
+                    *name_span,
+                );
+                resolver.register_struct(id);
             }
             SurfaceDecl::Trait {
                 name,

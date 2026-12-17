@@ -87,7 +87,7 @@ pub(super) fn resolve_pattern_references(
             fields,
             ..
         } => {
-            resolver.reference(scope, SymbolNamespace::Type, name, *name_span, true);
+            resolver.struct_reference(scope, name, *name_span);
             for field in fields {
                 resolve_pattern_references(resolver, scope, &field.pattern);
             }
@@ -177,7 +177,7 @@ fn resolve_pattern_with(
             fields,
             ..
         } => {
-            resolver.reference(scope, SymbolNamespace::Type, name, *name_span, true);
+            resolver.struct_reference(scope, name, *name_span);
             for field in fields {
                 resolve_pattern_with(resolver, scope, &field.pattern, binding_kind);
             }

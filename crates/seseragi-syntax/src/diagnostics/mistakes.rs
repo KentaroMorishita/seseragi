@@ -1,0 +1,527 @@
+//! Mistakes inside a declaration that a general parse error only points near.
+//! The parser gives up on a whole expression, so `if a = 1 then 2 else 3` is
+//! "Expected an expression here" for all of it. The tokens of these mistakes
+//! have no valid reading wherever they stand. A general error becomes one of
+//! them only when both belong to the same statement, so an error about
+//! something else stays.
+use super::guidance::{closes, opens, range, Guided};
+use super::{ByteRange, Diagnostic, DiagnosticEdit, DiagnosticFix};
+use crate::{Token, TokenKind};
+
+/// Replaces the general errors that a mistake explains.
+pub(super) fn explain(
+    diagnostics: &mut Vec<Diagnostic>,
+    tokens: &[&Token],
+    declarations: &[ByteRange],
+) {
+    if !diagnostics.iter().any(is_general) {
+        return;
+    }
+    let mut reported = Vec::new();
+    for declaration in declarations {
+        let inside = |primary: ByteRange| {
+            declaration.start <= primary.start && primary.start <= declaration.end
+        };
+        if !diagnostics
+            .iter()
+            .any(|diagnostic| is_general(diagnostic) && inside(diagnostic.primary))
+        {
+            continue;
+        }
+        let start = tokens.partition_point(|token| token.start < declaration.start);
+        let end = tokens.partition_point(|token| token.end <= declaration.end);
+        let mistakes = Scan::new(&tokens[start..end.max(start)]).mistakes();
+        diagnostics.retain_mut(|diagnostic| {
+            if !is_general(diagnostic) || !inside(diagnostic.primary) {
+                return true;
+            }
+            let Some(mistake) = mistakes
+                .iter()
+                .find(|mistake| mistake.explains(diagnostic.primary))
+            else {
+                return true;
+            };
+            let primary = mistake.guided.primary;
+            if reported.contains(&primary) {
+                return false;
+            }
+            reported.push(primary);
+            diagnostic.message_key = mistake.guided.message_key.to_owned();
+            diagnostic.primary = primary;
+            diagnostic.fixes = mistake.guided.fix.iter().cloned().collect();
+            true
+        });
+    }
+}
+
+fn is_general(diagnostic: &Diagnostic) -> bool {
+    matches!(
+        diagnostic.message_key.as_str(),
+        "parser.expected-expression" | "parser.expected-pattern"
+    )
+}
+
+struct Mistake {
+    guided: Guided,
+    /// The statement or bracketed part that holds the mistake.
+    part: ByteRange,
+    /// Where the statements around it start, the innermost first.
+    starts: Vec<usize>,
+}
+
+impl Mistake {
+    fn explains(&self, general: ByteRange) -> bool {
+        let found = self.guided.primary;
+        (general.start <= found.start && found.end <= general.end)
+            || (self.part.start <= general.start && general.start <= self.part.end)
+            || self.starts.contains(&general.start)
+    }
+}
+
+/// An `if` that still waits for the rest of its form.
+struct OpenIf {
+    keyword: usize,
+    has_then: bool,
+    /// The last `{` at the level of the `if`, after its condition.
+    brace: Option<usize>,
+}
+
+/// The tokens between two brackets, or of the whole declaration.
+struct Level {
+    open: Option<usize>,
+    statement: usize,
+    ifs: Vec<OpenIf>,
+    /// A `for` whose `<-` has not come yet.
+    open_for: bool,
+    /// A `match` whose `{` has not come yet.
+    open_match: bool,
+}
+
+struct Scan<'a> {
+    tokens: &'a [&'a Token],
+    levels: Vec<Level>,
+    mistakes: Vec<Mistake>,
+    /// `=>` is an operator that this module defines or imports.
+    fat_arrow_is_operator: bool,
+}
+
+impl<'a> Scan<'a> {
+    fn new(tokens: &'a [&'a Token]) -> Self {
+        let mut scan = Self {
+            tokens,
+            levels: Vec::new(),
+            mistakes: Vec::new(),
+            fat_arrow_is_operator: false,
+        };
+        scan.enter(None);
+        scan
+    }
+
+    fn enter(&mut self, open: Option<usize>) {
+        self.levels.push(Level {
+            open,
+            statement: open.map_or(0, |open| open + 1),
+            ifs: Vec::new(),
+            open_for: false,
+            open_match: false,
+        });
+    }
+
+    fn mistakes(mut self) -> Vec<Mistake> {
+        self.fat_arrow_is_operator = (0..self.tokens.len()).any(|index| {
+            self.tokens[index].raw == "=>"
+                && self.previous(index).is_some_and(|before| {
+                    matches!(
+                        self.tokens[before].kind,
+                        TokenKind::LiteralInteger | TokenKind::PunctuationParenLeft
+                    )
+                })
+        });
+        if let Some(bracket) = self.broken_bracket() {
+            return vec![bracket];
+        }
+        for index in 0..self.tokens.len() {
+            self.visit(index);
+        }
+        self.close_ifs();
+        self.mistakes
+            .sort_by_key(|mistake| mistake.guided.primary.start);
+        self.mistakes
+    }
+
+    /// A bracket without its partner leaves nothing else to trust.
+    fn broken_bracket(&self) -> Option<Mistake> {
+        let mut open = Vec::new();
+        for (index, token) in self.tokens.iter().enumerate() {
+            if opens(token) {
+                open.push(index);
+            } else if closes(token) {
+                let matches = open
+                    .last()
+                    .is_some_and(|open| closing(self.tokens[*open]) == token.raw);
+                if !matches {
+                    return Some(self.whole("parser.bracket-without-opening", index));
+                }
+                open.pop();
+            }
+        }
+        open.pop()
+            .map(|open| self.whole("parser.bracket-not-closed", open))
+    }
+
+    fn whole(&self, message_key: &'static str, index: usize) -> Mistake {
+        Mistake {
+            guided: Guided {
+                message_key,
+                primary: range(self.tokens[index]),
+                fix: None,
+            },
+            part: ByteRange {
+                start: self.tokens[0].start,
+                end: self.tokens[self.tokens.len() - 1].end,
+            },
+            starts: Vec::new(),
+        }
+    }
+
+    fn visit(&mut self, index: usize) {
+        let token = self.tokens[index];
+        if opens(token) {
+            let level = self.level();
+            if token.kind == TokenKind::PunctuationBraceLeft {
+                level.open_match = false;
+                level.open_for = false;
+                if let Some(open_if) = level.ifs.last_mut().filter(|open| !open.has_then) {
+                    open_if.brace = Some(index);
+                }
+            }
+            self.enter(Some(index));
+            return;
+        }
+        if closes(token) {
+            self.close_ifs();
+            self.levels.pop();
+            return;
+        }
+        match token.kind {
+            TokenKind::TriviaNewline => {
+                self.level().statement = index + 1;
+            }
+            TokenKind::PunctuationSemicolon => {
+                self.close_ifs();
+                self.level().statement = index + 1;
+            }
+            TokenKind::KeywordIf => self.level().ifs.push(OpenIf {
+                keyword: index,
+                has_then: false,
+                brace: None,
+            }),
+            TokenKind::KeywordThen => {
+                if let Some(open) = self.level().ifs.last_mut() {
+                    open.has_then = true;
+                }
+            }
+            TokenKind::KeywordElse => {
+                if let Some(open) = self.level().ifs.pop() {
+                    if !open.has_then {
+                        self.missing_then(&open);
+                    }
+                }
+            }
+            TokenKind::KeywordFor => self.level().open_for = true,
+            TokenKind::OperatorBind => self.level().open_for = false,
+            TokenKind::KeywordMatch => self.level().open_match = true,
+            TokenKind::KeywordWith => {
+                let before_body = self
+                    .next(index)
+                    .is_some_and(|next| self.tokens[next].kind == TokenKind::PunctuationBraceLeft);
+                if before_body && self.level().open_match {
+                    self.add("parser.match-with", index, Some(("Remove `with`", "")));
+                }
+            }
+            TokenKind::IdentifierLower if token.raw == "in" && self.level().open_for => {
+                self.level().open_for = false;
+                self.add(
+                    "parser.for-in",
+                    index,
+                    Some(("Replace `in` with `<-`", "<-")),
+                );
+            }
+            TokenKind::OperatorEquals => self.equals(index),
+            _ if token.raw == "=>" && !self.fat_arrow_is_operator => {
+                self.add(
+                    "parser.fat-arrow",
+                    index,
+                    Some(("Replace `=>` with `->`", "->")),
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// `=` defines a name. It compares nothing, and gives no field its value.
+    fn equals(&mut self, index: usize) {
+        if self
+            .level()
+            .ifs
+            .last()
+            .is_some_and(|open| !open.has_then && open.brace.is_none())
+        {
+            self.add(
+                "parser.condition-equals",
+                index,
+                Some(("Replace `=` with `==`", "==")),
+            );
+            return;
+        }
+        let Some(open) = self.level().open else {
+            return;
+        };
+        if self.tokens[open].kind != TokenKind::PunctuationBraceLeft {
+            return;
+        }
+        let Some(name) = self
+            .previous(index)
+            .filter(|name| self.tokens[*name].kind == TokenKind::IdentifierLower)
+        else {
+            return;
+        };
+        let Some(before) = self.previous(name) else {
+            return;
+        };
+        let starts_item = before == open || self.tokens[before].kind == TokenKind::PunctuationComma;
+        let new_line = self.tokens[before + 1..name]
+            .iter()
+            .any(|token| token.kind == TokenKind::TriviaNewline);
+        let starts_statement = before == open
+            || self.tokens[before].kind == TokenKind::PunctuationSemicolon
+            || (new_line && !continues(self.tokens[before]));
+        if starts_item && self.in_record(open, index) {
+            self.add(
+                "parser.record-equals",
+                index,
+                Some(("Replace `=` with `:`", ":")),
+            );
+        } else if starts_statement {
+            let name = self.tokens[name];
+            self.add_at(
+                "parser.binding-without-let",
+                index,
+                range(name),
+                Some(DiagnosticFix {
+                    title: "Add `let`".to_owned(),
+                    edits: vec![DiagnosticEdit {
+                        range: ByteRange {
+                            start: name.start,
+                            end: name.start,
+                        },
+                        replacement: "let ".to_owned(),
+                    }],
+                }),
+            );
+        }
+    }
+
+    /// Whether the braces at `open` hold fields and not statements: they
+    /// follow the name of a struct, or the item at `index` ends with them or
+    /// with a `,`.
+    fn in_record(&self, open: usize, index: usize) -> bool {
+        match self.previous(open).map(|before| self.tokens[before].kind) {
+            Some(TokenKind::KeywordDo) => return false,
+            Some(TokenKind::IdentifierUpper) => return true,
+            _ => {}
+        }
+        let mut depth = 0usize;
+        for (offset, token) in self.tokens[index + 1..].iter().enumerate() {
+            if closes(token) {
+                if depth == 0 {
+                    return true;
+                }
+                depth -= 1;
+            } else if opens(token) {
+                depth += 1;
+            } else if depth == 0 {
+                match token.kind {
+                    TokenKind::PunctuationComma => return true,
+                    TokenKind::PunctuationSemicolon => return false,
+                    TokenKind::TriviaNewline if self.starts_line(index + 1 + offset) => {
+                        return false;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether the line after the line end at `index` starts something new,
+    /// and does not go on with the expression or close the bracket.
+    fn starts_line(&self, index: usize) -> bool {
+        let is_operand = |index: usize| {
+            matches!(
+                self.tokens[index].kind,
+                TokenKind::IdentifierLower
+                    | TokenKind::IdentifierUpper
+                    | TokenKind::LiteralBoolean
+                    | TokenKind::LiteralFloat
+                    | TokenKind::LiteralInteger
+                    | TokenKind::LiteralChar
+                    | TokenKind::LiteralString
+                    | TokenKind::LiteralTemplate
+            )
+        };
+        let ends = self
+            .previous(index)
+            .is_some_and(|before| is_operand(before) || closes(self.tokens[before]));
+        let next = self.next(index);
+        ends && next.is_some_and(|next| {
+            is_operand(next)
+                || opens(self.tokens[next])
+                || matches!(
+                    self.tokens[next].kind,
+                    TokenKind::KeywordIf
+                        | TokenKind::KeywordMatch
+                        | TokenKind::KeywordLet
+                        | TokenKind::KeywordDo
+                )
+        })
+    }
+
+    fn close_ifs(&mut self) {
+        for open in std::mem::take(&mut self.level().ifs) {
+            if open.has_then {
+                self.add("parser.if-without-else", open.keyword, None);
+            } else {
+                self.missing_then(&open);
+            }
+        }
+    }
+
+    fn missing_then(&mut self, open: &OpenIf) {
+        let index = open.brace.unwrap_or(open.keyword);
+        self.add("parser.if-without-then", index, None);
+    }
+
+    fn add(&mut self, message_key: &'static str, index: usize, replacement: Option<(&str, &str)>) {
+        let primary = range(self.tokens[index]);
+        let fix = replacement.map(|(title, text)| DiagnosticFix {
+            title: title.to_owned(),
+            edits: vec![DiagnosticEdit {
+                range: primary,
+                replacement: text.to_owned(),
+            }],
+        });
+        self.add_at(message_key, index, primary, fix);
+    }
+
+    fn add_at(
+        &mut self,
+        message_key: &'static str,
+        index: usize,
+        primary: ByteRange,
+        fix: Option<DiagnosticFix>,
+    ) {
+        let part = self.part(index);
+        let starts = self
+            .levels
+            .iter()
+            .rev()
+            .filter_map(|level| {
+                (level.statement..self.tokens.len())
+                    .find(|index| self.tokens[*index].kind != TokenKind::TriviaNewline)
+            })
+            .map(|index| self.tokens[index].start)
+            .collect();
+        self.mistakes.push(Mistake {
+            guided: Guided {
+                message_key,
+                primary,
+                fix,
+            },
+            part,
+            starts,
+        });
+    }
+
+    /// The statement around `index`, up to the line end or the bracket that
+    /// ends it.
+    fn part(&self, index: usize) -> ByteRange {
+        let mut depth = 0usize;
+        let mut start = self.tokens[index].start;
+        for token in self.tokens[..index].iter().rev() {
+            if closes(token) {
+                depth += 1;
+            } else if opens(token) {
+                if depth == 0 {
+                    break;
+                }
+                depth -= 1;
+            } else if depth == 0 && ends_statement(token) {
+                break;
+            }
+            start = token.start;
+        }
+        let mut depth = 0usize;
+        let mut end = self.tokens[index].end;
+        for token in &self.tokens[index..] {
+            if opens(token) {
+                depth += 1;
+            } else if closes(token) {
+                if depth == 0 {
+                    end = token.start;
+                    break;
+                }
+                depth -= 1;
+            } else if depth == 0 && ends_statement(token) {
+                end = token.start;
+                break;
+            }
+            end = token.end;
+        }
+        ByteRange { start, end }
+    }
+
+    fn level(&mut self) -> &mut Level {
+        self.levels.last_mut().expect("the declaration is a level")
+    }
+
+    fn previous(&self, index: usize) -> Option<usize> {
+        (0..index)
+            .rev()
+            .find(|index| self.tokens[*index].kind != TokenKind::TriviaNewline)
+    }
+
+    fn next(&self, index: usize) -> Option<usize> {
+        (index + 1..self.tokens.len())
+            .find(|index| self.tokens[*index].kind != TokenKind::TriviaNewline)
+    }
+}
+
+fn ends_statement(token: &Token) -> bool {
+    matches!(
+        token.kind,
+        TokenKind::TriviaNewline | TokenKind::PunctuationSemicolon
+    )
+}
+
+/// Whether a line that ends with this token goes on with the next one.
+fn continues(token: &Token) -> bool {
+    matches!(
+        token.kind,
+        TokenKind::KeywordLet
+            | TokenKind::PunctuationComma
+            | TokenKind::PunctuationColon
+            | TokenKind::PunctuationDot
+            | TokenKind::OperatorArrow
+            | TokenKind::OperatorEquals
+            | TokenKind::OperatorLambda
+    )
+}
+
+fn closing(open: &Token) -> &'static str {
+    match open.kind {
+        TokenKind::PunctuationParenLeft => ")",
+        TokenKind::PunctuationBraceLeft => "}",
+        _ => "]",
+    }
+}

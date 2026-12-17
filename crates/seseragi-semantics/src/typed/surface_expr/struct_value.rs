@@ -40,7 +40,21 @@ pub(super) fn type_struct(
             {
                 (owner, Some(arguments))
             }
-            _ => {
+            key => {
+                let hint = match key {
+                    SemanticTypeKey::Record(_) => "write `{ ... }` without the name".to_owned(),
+                    SemanticTypeKey::Adt { owner, .. } => {
+                        let variants = context
+                            .semantic_types()
+                            .adt(owner)
+                            .map_or(&[][..], |adt| &adt.variants);
+                        match variants {
+                            [only] => format!("write `{} ({{ ... }})`", only.spelling),
+                            _ => "write one of its constructors".to_owned(),
+                        }
+                    }
+                    _ => "it has no fields to write".to_owned(),
+                };
                 return invalid_struct_with_issue(
                     name,
                     items,
@@ -49,8 +63,9 @@ pub(super) fn type_struct(
                     RecordIssue::ConstructionOnNonStruct {
                         structure: name_span,
                         name: name.to_owned(),
+                        hint,
                     },
-                )
+                );
             }
         }
     };

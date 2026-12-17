@@ -27,10 +27,14 @@ pub(super) fn record_diagnostic(
     scope: &TypeScope,
 ) -> Diagnostic {
     let (message_key, primary, message, suggestion, type_difference) = match issue {
-        RecordIssue::ConstructionOnNonStruct { structure, name } => (
+        RecordIssue::ConstructionOnNonStruct {
+            structure,
+            name,
+            hint,
+        } => (
             "struct.construction-on-non-struct",
             *structure,
-            format!("type `{name}` does not support struct construction"),
+            format!("`{name}` is not a struct; {hint}"),
             None,
             None,
         ),

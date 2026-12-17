@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.67.1] - 2026-12-17
+
+### Fixed
+
+- A common mistake is now one error at the token that is wrong, with the way to write it (#1897). Before, most of these were "Expected an expression here" for the whole expression:
+  - `if a = 1 then …`, an `if` without `then` or `else`, and `=>` in place of `->`
+  - `case` before a pattern, `,` between the arms of a `match`, and `match value with { … }`
+  - `let x <- …`, `x = …` without `let`, and `for x in xs`
+  - `{ x = 1 }`, a missing `,` between fields, and a bracket without its partner
+- A name that exists but is used in the wrong form is no longer "not defined" (#1897). `Rect { width: 1 }` for a constructor says to write `Rect ({ ... })`, `Point 1` for a struct says to write `Point { ... }`, and `Int "3"` says that `Int` is a type.
+
 ## [0.67.0] - 2026-12-17
 
 ### Changed
