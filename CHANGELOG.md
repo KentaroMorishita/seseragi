@@ -29,6 +29,12 @@
 - A declaration that is not complete is reported once, at the mistake, with the way to write it (#1889). `struct X { a Int }` points at `a`, a missing `,` at the next field, a broken type such as `Array<Int` at the type, and `fn f x: Int -> Int` says that the body is missing. `type X` no longer adds an error at the declaration after it.
 - In a `foreign` body, a member on the same line after a `namespace`, as in `namespace a { … } namespace b { … }`, is no longer dropped (#1876).
 
+## [0.66.8] - 2026-12-17
+
+### Fixed
+
+- A lambda applied in place takes the types of its parameters from its arguments, so `5 |> \n -> n + 1`, `(\n -> n + 1) 5`, and `(\a b -> a + b) 1 2` need no annotation (#1896). Each used to stop with `Lambda parameter type unresolved`.
+
 ## [0.66.7] - 2026-12-17
 
 ### Fixed
