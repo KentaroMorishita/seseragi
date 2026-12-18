@@ -283,6 +283,7 @@ impl Diagnostic {
             "parser.invalid-type" => "This is not a valid type".to_owned(),
             "parser.struct-field-separator" => "Struct fields are separated with `,`".to_owned(),
             "parser.function-body-required" => "This function needs a body".to_owned(),
+            "parser.body-equals-required" => "The body needs `=` before it".to_owned(),
             "parser.error" => "Could not parse this syntax".to_owned(),
             "parser.resource-limit" => {
                 "Syntax exceeded the parser's nesting or work limit".to_owned()
@@ -616,6 +617,7 @@ impl Diagnostic {
                 "Put `,` before this field, as in `{ first: Int, second: Int }`."
             }
             "parser.function-body-required" => "Add `= expression` after the result type.",
+            "parser.body-equals-required" => "Write `=` before the block, as in `= { ... }`.",
             "parser.incomplete-declaration" => {
                 "Complete the declaration, as in `let name = value` or `effect fn name -> Type = body`."
             }

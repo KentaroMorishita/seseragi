@@ -109,6 +109,96 @@ fn an_incomplete_declaration_is_an_error_at_the_declaration() {
     }
 }
 
+/// A block body is written after `=`. Without it, the error points at the
+/// block and tells how to write it.
+#[test]
+fn a_block_body_without_equals_is_an_error_at_the_block() {
+    for (declaration, body) in [
+        ("fn twice x: Int -> Int { x + x }", "{ x + x }"),
+        ("pub fn twice x: Int -> Int { x + x }", "{ x + x }"),
+        ("fn twice<A> x: A -> A where Show<A> { x }", "{ x }"),
+        ("fn point x: Int -> { x: Int } { { x: x } }", "{ { x: x } }"),
+        (
+            "fn wrap x: Int -> Option<{ x: Int }> {\n  Some { x: x }\n}",
+            "{\n  Some { x: x }\n}",
+        ),
+        (
+            "effect fn say text: String { println text }",
+            "{ println text }",
+        ),
+        ("effect fn main { println \"hi\" }", "{ println \"hi\" }"),
+        (
+            "effect fn say text: String -> Unit with Console fails ConsoleError { println text }",
+            "{ println text }",
+        ),
+        (
+            "effect fn say -> Unit with { console: Console } { println \"hi\" }",
+            "{ println \"hi\" }",
+        ),
+        (
+            "operator infixr 4 <+> left: String -> right: String -> String { left }",
+            "{ left }",
+        ),
+        (
+            "rec {\n  fn even n: Int -> Bool { n == 0 }\n}",
+            "{ n == 0 }",
+        ),
+        (
+            "struct P { x: Int }\nimpl P {\n  fn get self: P -> Int { self.x }\n}",
+            "{ self.x }",
+        ),
+        (
+            "struct P { x: Int }\nimpl P {\n  pub fn get self: P -> Int { self.x }\n}",
+            "{ self.x }",
+        ),
+        (
+            "struct P { x: Int }\nimpl P {\n  operator + self -> other: P -> P { self }\n}",
+            "{ self }",
+        ),
+        (
+            "struct P { x: Int }\ninstance Show<P> {\n  fn show self: P -> String { \"P\" }\n}",
+            "{ \"P\" }",
+        ),
+    ] {
+        let source = format!("{declaration}{MAIN}");
+        let diagnostics = parse_diagnostics("main.ssrg", &source).diagnostics;
+        let keys = diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message_key.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(keys, ["parser.body-equals-required"], "{declaration}");
+        let primary = &diagnostics[0].primary;
+        assert_eq!(&source[primary.start..primary.end], "{", "{declaration}");
+        assert!(
+            source[primary.start..].starts_with(body),
+            "{declaration}: points at {}",
+            &source[primary.start..]
+        );
+    }
+}
+
+/// A record type is not a body, even where a body could start.
+#[test]
+fn a_record_type_is_not_taken_for_a_block_body() {
+    for declaration in [
+        "fn point x: Int -> { x: Int }",
+        "effect fn say -> Unit with { console: Console }",
+        "effect fn say -> Unit with Console, { clock: Clock }",
+        "effect fn say -> Unit fails { reason: String }",
+        "fn wrap x: Int -> Option<{ x: Int }>",
+        "fn first pair: { x: Int } -> Int",
+        "struct P { x: Int }\nimpl P {\n  fn get self: P -> { x: Int }\n}",
+    ] {
+        let errors = errors(declaration);
+        assert!(
+            errors
+                .iter()
+                .all(|(message_key, _)| message_key != "parser.body-equals-required"),
+            "{declaration}: {errors:?}"
+        );
+    }
+}
+
 #[test]
 fn a_foreign_declaration_names_a_known_language() {
     assert_error(

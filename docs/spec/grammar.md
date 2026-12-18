@@ -34,7 +34,7 @@ fn-decl         = "fn", lower-name, [ type-params ], [ fn-params ],
                   "->", type, [ constraints ], fn-body ;
 fn-params       = parameter, { "->", parameter } ;
 parameter       = lower-name, ":", type-atom ;
-fn-body         = "=", expr, terminator | block ;
+fn-body         = "=", expr, terminator ;
 effect-fn-decl  = "effect", "fn", lower-name, [ type-params ],
                   [ fn-params ], effect-fn-contract, fn-body ;
 effect-fn-contract = [ "->", type,
