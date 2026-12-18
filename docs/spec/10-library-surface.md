@@ -1468,7 +1468,8 @@ literalで出し、`/` やnon-ASCIIを任意にescapeしません。
 
 Bool、String、Int、Decimal、Unit、Json、Maybe、Either、Array、List、tuple、Map、Set、structural recordにstandard
 JsonEncode / JsonDecode instanceを提供します。UnitとNothingはJsonNull、Justは内容、Eitherは
-`{"tag":"Left","value":...}` / `{"tag":"Right","value":...}` です。FloatはNaN / infinityとdecimal
+`{"tag":"Left","value":...}` / `{"tag":"Right","value":...}` です。Eitherのdecodeは、
+derived ADTと同じく `tag` と `value` 以外のfieldを `UnknownJsonField` で拒否します。FloatはNaN / infinityとdecimal
 round-trip policyが一意でないためstandard instanceを持たず、Decimalまたは明示converterを使います。
 IntはJsonNumberへ整数値としてencodeし、decodeはexact Decimalが整数かつsafe integer範囲内であることを検査します。
 JavaScript JSON value adapterでも通常の`number`を使い、finite / integral / safe integerを検査して`-0`を`0`へ

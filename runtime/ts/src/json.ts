@@ -915,18 +915,26 @@ export const eitherJsonDecode = <E, A>(
     decodeJson: (value) => {
       const tag = decodeTag(value)
       if (tag.tag === "Left") return tag
+      if (tag.value !== "Left" && tag.value !== "Right") {
+        return prependPath(
+          JsonField("tag"),
+          decodeError(UnknownJsonTag(tag.value))
+        )
+      }
+      // Like a derived ADT, the object has no field but `tag` and `value`.
+      if (value.tag === "JsonObject") {
+        const unknown = maps
+          .entries(value.value)
+          .find(([name]) => name !== "tag" && name !== "value")
+        if (unknown !== undefined)
+          return decodeError(UnknownJsonField(unknown[0]))
+      }
       if (tag.value === "Left") {
         const decoded = decodeLeft(value)
         return decoded.tag === "Left" ? decoded : Right(Left(decoded.value))
       }
-      if (tag.value === "Right") {
-        const decoded = decodeRight(value)
-        return decoded.tag === "Left" ? decoded : Right(Right(decoded.value))
-      }
-      return prependPath(
-        JsonField("tag"),
-        decodeError(UnknownJsonTag(tag.value))
-      )
+      const decoded = decodeRight(value)
+      return decoded.tag === "Left" ? decoded : Right(Right(decoded.value))
     },
   })
 }
