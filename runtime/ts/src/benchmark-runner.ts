@@ -292,8 +292,8 @@ export async function runBenchmarks(
     const output = { stdout: "", stderr: "" }
     const { random, console, logger } = testEnvironment(
       config.seed,
-      caseSeed(entry.name),
-      output
+      output,
+      caseSeed(entry.name)
     )
     const environment = Object.freeze({ random, console, logger })
     const result: BenchmarkCaseResult = {

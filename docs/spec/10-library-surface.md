@@ -3546,7 +3546,10 @@ Effect requirement wideningでこのenvironmentへ揃えます。FileSystem、HT
 testを構築する前にtest doubleを`provide`し、exported Testへ未解決requirementを残しません。
 
 runnerはcaseごとに独立したTestEnvironmentを作ります。Clockはmonotonic zeroとUnix epochから始まるvirtual
-clock、Randomはrunner seedから同じ初期状態、ConsoleとLoggerはcase専用captureです。case間でservice instance、
+clockです。Randomの初期状態はテスト実行時のシードだけで決まります。
+同じシードなら全ケースが同じ初期状態から始まり、シードを変えると初期状態も変わります。
+各ケースのRandomは独立しており、ほかのケースで乱数をいくつ使っても影響を受けません。
+ConsoleとLoggerはcase専用captureです。case間でservice instance、
 Fiber、resource scope、captured outputを共有しません。property testは失敗時にseedと最小化後のinputをreportし、
 同じtool version・seed・propertyから同じ生成列を再現しなければなりません。
 

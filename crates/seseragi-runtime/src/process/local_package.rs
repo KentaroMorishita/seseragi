@@ -246,7 +246,7 @@ fn test_entry_source(
     let exact = serde_json::to_string(&options.exact)
         .map_err(|error| RunError::Host(format!("failed to encode exact test name: {error}")))?;
     source.push_str(&format!(
-        "const exitCode = await runTestModules([{module_source}], {{ filter: {filter} ?? undefined, exact: {exact} ?? undefined, jobs: {}, timeoutMs: {}, cleanupGraceMs: {}, seed: {} }});\nprocess.exitCode = exitCode;\n",
+        "const exitCode = await runTestModules([{module_source}], {{ filter: {filter} ?? undefined, exact: {exact} ?? undefined, jobs: {}, timeoutMs: {}, cleanupGraceMs: {}, seed: '{}' }});\nprocess.exitCode = exitCode;\n",
         options.jobs,
         options.timeout_ms,
         options.cleanup_grace_ms,
