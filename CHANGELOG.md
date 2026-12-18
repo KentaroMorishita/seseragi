@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.70.0] - 2026-12-18
+
+### Changed
+
+- **Breaking:** The standard `JsonDecode` instance for `Either` in `std/json` rejects fields other than `tag` and `value` with `UnknownJsonField` (#1904), as a derived ADT does. `{"tag":"Right","value":1,"x":0}` used to decode to `Right 1`. The decoder checks the tag first, then unknown fields, then `value`.
+  - To update a program, remove the extra fields from the JSON, or decode it with a hand-written `Decoder` that reads only `tag` and `value`.
+
 ## [0.69.0] - 2026-12-18
 
 ### Changed
