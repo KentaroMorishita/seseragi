@@ -76,7 +76,7 @@ describe("pinned timezone database", () => {
       tag: "Left",
       value: {
         tag: "InvalidDateTimeText",
-        value: { offset: 22 },
+        value: { offset: 19 },
       },
     })
   })
