@@ -208,6 +208,18 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
                     )
                 }
             };
+            // Like a derived ADT, the object has no field but `tag` and `value`.
+            let mut id = map.first;
+            while let Some(current) = id {
+                let entry = native_map_entry(map, current);
+                let V::Text(name) = &entry.key else {
+                    unreachable!()
+                };
+                if name.get() != "tag" && name.get() != "value" {
+                    return native_json_decode_error("std/json::UnknownJsonField", name.get());
+                }
+                id = entry.next;
+            }
             let Some(selected) = native_json_field_value_in_map(map, "value").cloned() else {
                 return native_json_decode_error("std/json::MissingJsonField", "value");
             };
@@ -657,7 +669,23 @@ mod json_container_codec_tests {
         assert!(events().is_empty());
         let value = decode(
             codec("Either", false, vec![observed_decode(), observed_decode()]),
-            r#"{"tag":"Left","value":7,"ignored":0}"#,
+            r#"{"tag":"Left","value":7,"extra":0}"#,
+        );
+        error(&value, "std/json::UnknownJsonField", "extra", &[]);
+        assert!(events().is_empty());
+        let value = decode(
+            codec("Either", false, vec![observed_decode(), observed_decode()]),
+            r#"{"extra":0,"tag":"Other"}"#,
+        );
+        error(
+            &value,
+            "std/json::UnknownJsonTag",
+            "Other",
+            &[("std/json::JsonField", "tag")],
+        );
+        let value = decode(
+            codec("Either", false, vec![observed_decode(), observed_decode()]),
+            r#"{"value":7,"tag":"Left"}"#,
         );
         assert!(value.tagged("std/prelude::Right"));
         assert_eq!(events(), ["d7"]);
