@@ -376,6 +376,27 @@ fn check_file_entry(source: PathBuf, project: bool) {
                 "",
             ),
             (
+                "nan-suffix",
+                Some(b"NaN!\n".as_slice()),
+                None,
+                1,
+                "NumberFailure InvalidFloat offset=3",
+            ),
+            (
+                "truncated-infinity",
+                Some(b"1\nInf\n".as_slice()),
+                None,
+                1,
+                "NumberFailure InvalidFloat offset=3",
+            ),
+            (
+                "negative-infinity-suffix",
+                Some("-Infinity🙂\n".as_bytes()),
+                None,
+                1,
+                "NumberFailure InvalidFloat offset=9",
+            ),
+            (
                 "sum-overflow",
                 Some(b"1.7976931348623157e308\n1.7976931348623157e308\n".as_slice()),
                 Some(b"Infinity\n".as_slice()),

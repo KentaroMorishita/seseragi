@@ -14,6 +14,12 @@
 - The example in section 4.9 of the specification derives `Debug` for `UserId`, so `User`'s `deriving Debug` compiles (#1917).
 - Section 3.2 says that a name of an outer scope can be shadowed and that binding the same name twice in one block or module is `SES-N0002`, as section 3.2.1 and the diagnostic registry already said (#1917).
 
+## [0.73.1] - 2026-12-19
+
+### Fixed
+
+- `std/float.parse` now reports the first incorrect UTF-8 byte when reading `NaN`, `Infinity`, or `-Infinity` (#1918). For example, `NaN!` points to the `!` at offset 3 and `-Infi` points to the end of the input at offset 5.
+
 ## [0.73.0] - 2026-12-19
 
 ### Changed

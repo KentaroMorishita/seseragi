@@ -127,6 +127,37 @@ describe("Int, BigInt, and Float numeric edge cases", () => {
     })
   })
 
+  test("Float parse locates the first wrong byte of a special value", () => {
+    for (const [spelling, value] of [
+      ["NaN", Number.NaN],
+      ["Infinity", Number.POSITIVE_INFINITY],
+      ["-Infinity", Number.NEGATIVE_INFINITY],
+    ] as const) {
+      expect(Float.parse(spelling)).toEqual({ tag: "Right", value })
+      for (let i = 1; i <= spelling.length; i += 1) {
+        const prefix = spelling.slice(0, i)
+        const failure = {
+          tag: "Left",
+          value: Float.InvalidFloat({ offset: i }),
+        }
+        if (i < spelling.length) expect(Float.parse(prefix)).toEqual(failure)
+        expect(Float.parse(`${prefix}🙂`)).toEqual(failure)
+      }
+    }
+    for (const [text, offset] of [
+      ["nan", 0],
+      ["NAN", 1],
+      ["InfinitY", 7],
+      ["+Infinity", 1],
+      ["-NaN", 1],
+    ] as const) {
+      expect(Float.parse(text)).toEqual({
+        tag: "Left",
+        value: Float.InvalidFloat({ offset }),
+      })
+    }
+  })
+
   test("Float parse error offsets and clampNumber signed-zero semantics", () => {
     expect(Float.parse("12.34あ")).toEqual({
       tag: "Left",
