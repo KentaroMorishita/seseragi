@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.76.0] - 2026-12-20
+
+### Changed
+
+- Web applications now reject explicit process shutdown settings. If `run.target` is `"web"`, remove `signal_mode` and `shutdown_grace_ms` from `[run]` in `seseragi.toml` (#1945).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

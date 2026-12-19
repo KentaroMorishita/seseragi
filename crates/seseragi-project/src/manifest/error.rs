@@ -59,6 +59,7 @@ pub enum ManifestError {
     InvalidTestSetting(String),
     InvalidBenchmarkSetting(String),
     InvalidProgramWasm(String),
+    WebSignalSetting(&'static str),
     ShutdownGraceWithForwardSignal,
 }
 
@@ -210,6 +211,9 @@ impl fmt::Display for ManifestError {
             }
             Self::InvalidTestSetting(message) | Self::InvalidBenchmarkSetting(message) => {
                 formatter.write_str(message)
+            }
+            Self::WebSignalSetting(key) => {
+                write!(formatter, "run.{key} is not supported by the web target")
             }
             Self::ShutdownGraceWithForwardSignal => formatter
                 .write_str("run.shutdown_grace_ms is only valid when signal_mode is `cancel`"),
