@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.73.0] - 2026-12-19
+
+### Changed
+
+- **Breaking:** `empty` in `std/stream` takes `()`, as section 10.12 of the specification and the other `empty` functions of the standard library do (#1915). `stream.empty ()` used to stop with "Function was called with the wrong number of arguments", and `stream.empty` without `()` was the empty stream. The stream still fits any requirement and failure type around it.
+  - To update a program, write `stream.empty ()` where it wrote `stream.empty`.
+
 ## [0.72.1] - 2026-12-19
 
 ### Fixed
