@@ -477,7 +477,10 @@ effect fn randomFailure -> Unit with Random fails b.BenchmarkFailure = do {
   algorithm <- random.algorithmId ()
   first <- random.nextInt ()
   second <- random.nextInt ()
-  b.fail (algorithm + ":" + show first + ":" + show second)
+  _ <- random.chance 0.0 |> e.mapError (\_ -> b.ExplicitBenchmarkFailure "zero")
+  _ <- random.chance 1.0 |> e.mapError (\_ -> b.ExplicitBenchmarkFailure "one")
+  after <- random.nextInt ()
+  b.fail (algorithm + ":" + show first + ":" + show second + ":" + show after)
 }
 effect fn leak -> Unit = do { e.acquireRelease (e.succeed ()) release; e.succeed () }
 effect fn timeoutLeak -> Unit = do { e.acquireRelease (e.succeed ()) release; wait () }
@@ -541,7 +544,7 @@ pub let benchmarks:b.Benchmark = b.suite "failures" [
         if seed == "0" {
             assert_eq!(
                 cases[4]["failure"]["detail"],
-                r#"{"tag":"ExplicitBenchmarkFailure","value":"seseragi-test-xorshift64:-268139602:82026793"}"#
+                r#"{"tag":"ExplicitBenchmarkFailure","value":"seseragi-test-xorshift64:-268139602:82026793:-203146438"}"#
             );
         }
         for case in cases {

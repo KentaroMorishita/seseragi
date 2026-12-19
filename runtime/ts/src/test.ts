@@ -424,11 +424,11 @@ async function runCase(
 export function testEnvironment(
   seed: number | string,
   output: { stdout: string; stderr: string },
-  benchmarkNameHash: number | string = 0
+  benchmarkNameHash?: string
 ): TestEnvironment {
   let instant = 0n
   let state =
-    (BigInt(seed) ^ (BigInt(benchmarkNameHash) + 0x9e3779b97f4a7c15n)) &
+    (BigInt(seed) ^ (BigInt(benchmarkNameHash ?? 0) + 0x9e3779b97f4a7c15n)) &
     0xffff_ffff_ffff_ffffn
   const next = (): bigint => {
     state ^= state << 13n
@@ -470,6 +470,13 @@ export function testEnvironment(
     async chance(probability) {
       if (probability < 0 || probability > 1 || !Number.isFinite(probability)) {
         return serviceFailure(InvalidProbability(probability))
+      }
+      // Benchmarks historically consume a draw even at the endpoints.
+      if (
+        benchmarkNameHash === undefined &&
+        (probability === 0 || probability === 1)
+      ) {
+        return serviceSuccess(probability === 1)
       }
       return serviceSuccess(
         Number(next() >> 11n) / 9_007_199_254_740_992 < probability

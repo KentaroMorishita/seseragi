@@ -166,6 +166,7 @@ struct NativeTestEnvironment {
     root: usize,
     instant: u128,
     random: u64,
+    benchmark: bool,
     stdout: String,
     stderr: String,
     cleanup: Option<(std::time::Instant, &'static str)>,
@@ -230,6 +231,10 @@ fn native_test_random(
                     "std/random::InvalidProbability",
                     V::Float(*probability),
                 )));
+            }
+            // Benchmarks historically consume a draw even at the endpoints.
+            if !random.benchmark && (*probability == 0.0 || *probability == 1.0) {
+                return Ok(V::Bool(*probability == 1.0));
             }
             Ok(V::Bool(random.unit_float() < *probability))
         }
