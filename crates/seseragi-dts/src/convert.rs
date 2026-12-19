@@ -574,6 +574,34 @@ fn check_configured_local(
     false
 }
 
+/// Records `local` for `key` in one scope. A configured name never replaces
+/// or shares another declaration's name: a collision with or between
+/// configured names is an Error (8.17, 8.18).
+fn claim_local(
+    context: &mut RenderContext<'_>,
+    used: &mut BTreeMap<String, String>,
+    key: &str,
+    local: &str,
+    symbol: &SemanticSymbol,
+) -> bool {
+    let Some(other) = used.get(local).cloned() else {
+        used.insert(local.to_owned(), key.to_owned());
+        return true;
+    };
+    if configured_local(context, key).is_none() && configured_local(context, &other).is_none() {
+        return true;
+    }
+    context.diagnostics.push(diagnostic(
+        "SES-F0104",
+        DiagnosticSeverity::Error,
+        format!("local name `{local}` of `{key}` collides with `{other}`"),
+        context.file,
+        symbol_span(symbol, "public-name"),
+        Some(key.to_owned()),
+    ));
+    false
+}
+
 fn binding_type_name(context: &RenderContext<'_>, target: &str) -> String {
     let symbol = &context.graph.symbols[target];
     let mut parts = Vec::new();
@@ -742,6 +770,9 @@ fn render_scope(
     let mut types = Vec::new();
     let mut functions = Vec::new();
     let mut namespaces = Vec::new();
+    // Local names already used in this scope, per Seseragi namespace (8.17).
+    let mut type_names = BTreeMap::new();
+    let mut namespace_names = BTreeMap::new();
     for symbol in declarations {
         let public_path = symbol_path(namespace, &symbol.public_name);
         let original_path = symbol_path(namespace, &symbol.declaration_name);
@@ -769,7 +800,9 @@ fn render_scope(
                         &public_path,
                     )
                 });
-                if !check_configured_local(context, &public_path, &local, NameKind::Type, &symbol) {
+                if !check_configured_local(context, &public_path, &local, NameKind::Type, &symbol)
+                    || !claim_local(context, &mut type_names, &public_path, &local, &symbol)
+                {
                     continue;
                 }
                 let parameters = match &context.graph.types[&symbol.type_ref] {
@@ -845,6 +878,7 @@ fn render_scope(
                     )
                 });
                 if !check_configured_local(context, &public_path, &local, NameKind::Value, &symbol)
+                    || !claim_local(context, &mut namespace_names, &public_path, &local, &symbol)
                 {
                     continue;
                 }
