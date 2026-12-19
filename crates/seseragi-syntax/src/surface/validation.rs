@@ -87,6 +87,15 @@ impl SurfaceParser<'_> {
             }
         }
 
+        if callable && self.kind_at(keyword) != Some(TokenKind::KeywordLet) {
+            if let Some(open) = self.block_body_without_equals(start, end, |parser, start, end| {
+                parser.parse_top_level_declaration(start, end).is_some()
+            }) {
+                diagnostics.push(self.body_equals_error(open));
+                return;
+            }
+        }
+
         if self.kind_at(keyword) == Some(TokenKind::KeywordLet) {
             if let Some(SurfaceDecl::Let {
                 visibility,
@@ -363,6 +372,31 @@ impl SurfaceParser<'_> {
                             );
                             let header_end = equals.unwrap_or(method_end);
                             if self.raw_at(keyword) == Some("instance") {
+                                if let Some(open) = self.block_body_without_equals(
+                                    method,
+                                    method_end,
+                                    |parser, start, end| {
+                                        crate::declaration::declaration_prefix_in(
+                                            parser.tokens,
+                                            start,
+                                            end,
+                                            crate::declaration::DeclarationContext::Member,
+                                        )
+                                        .ok()
+                                        .and_then(|prefix| {
+                                            parser.parse_fn_decl(
+                                                Visibility::Private,
+                                                start,
+                                                prefix.keyword,
+                                                end,
+                                            )
+                                        })
+                                        .is_some()
+                                    },
+                                ) {
+                                    diagnostics.push(self.body_equals_error(open));
+                                    continue;
+                                }
                                 self.unexpected_after_body(method, method_end, diagnostics);
                             }
                             if self.parse_trait_method(method, header_end).is_none() {
@@ -381,6 +415,14 @@ impl SurfaceParser<'_> {
                         }
                     } else if self.raw_at(keyword) == Some("impl") {
                         for (member, member_end) in self.method_ranges(open, close + 1) {
+                            if let Some(open) = self.block_body_without_equals(
+                                member,
+                                member_end,
+                                |parser, start, end| parser.parse_impl_member(start, end).is_some(),
+                            ) {
+                                diagnostics.push(self.body_equals_error(open));
+                                continue;
+                            }
                             self.unexpected_after_body(member, member_end, diagnostics);
                             match crate::declaration::declaration_prefix_in(
                                 self.tokens,
@@ -751,6 +793,88 @@ impl SurfaceParser<'_> {
                 cursor = index + 1;
             }
         }
+    }
+
+    /// The `{` of a block body written without the `=` before it, as in
+    /// `fn twice x: Int -> Int { x + x }`. The block must be the last thing in
+    /// the declaration, and the declaration must parse once `=` is put before
+    /// it. A record type, as in `-> { x: Int }`, comes where a type is still
+    /// to come, so it is never taken for a body.
+    fn block_body_without_equals(
+        &self,
+        start: usize,
+        end: usize,
+        parses: impl Fn(&SurfaceParser<'_>, usize, usize) -> bool,
+    ) -> Option<usize> {
+        if self
+            .find_top_level_token(start, end, TokenKind::OperatorEquals)
+            .is_some()
+        {
+            return None;
+        }
+        let end = self.trim_trailing_semicolons(start, end);
+        let close = self
+            .previous_significant_token(end)
+            .filter(|close| *close >= start)?;
+        // The last block outside any bracket, which must close the declaration.
+        let mut open = None;
+        let mut cursor = start;
+        while let Some(candidate) =
+            self.find_top_level_token(cursor, close + 1, TokenKind::PunctuationBraceLeft)
+        {
+            open = Some(candidate);
+            cursor = self.find_matching_brace(candidate, end)? + 1;
+        }
+        let open = open.filter(|open| self.find_matching_brace(*open, end) == Some(close))?;
+        // After these a type is still to come, so the block is a record type,
+        // as in `with { console: Console }`.
+        let expects_type = self.previous_significant_token(open).is_some_and(|before| {
+            matches!(
+                self.kind_at(before),
+                Some(
+                    TokenKind::OperatorArrow
+                        | TokenKind::PunctuationColon
+                        | TokenKind::PunctuationComma
+                        | TokenKind::KeywordWith
+                        | TokenKind::KeywordFails
+                )
+            ) || matches!(self.raw_at(before), Some("where" | "<"))
+        });
+        if expects_type {
+            return None;
+        }
+        // Copy only the declaration, so that the time grows with its length
+        // and not with the file.
+        let at = self.tokens[open].start;
+        let mut tokens = Vec::with_capacity(end - start + 2);
+        tokens.extend_from_slice(&self.tokens[start..open]);
+        tokens.push(Token {
+            kind: TokenKind::OperatorEquals,
+            start: at,
+            end: at,
+            raw: "=".to_owned(),
+        });
+        tokens.extend_from_slice(&self.tokens[open..end]);
+        let length = tokens.len();
+        let eof_at = self.tokens[end - 1].end;
+        tokens.push(Token {
+            kind: TokenKind::Eof,
+            start: eof_at,
+            end: eof_at,
+            raw: String::new(),
+        });
+        let parser = SurfaceParser {
+            tokens: &tokens,
+            non_eof_token_count: length,
+        };
+        parses(&parser, 0, length).then_some(open)
+    }
+
+    fn body_equals_error(&self, open: usize) -> Diagnostic {
+        error(
+            "parser.body-equals-required",
+            self.byte_span(open).expect("block body"),
+        )
     }
 
     fn validate_rec_group(

@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.71.1] - 2026-12-19
+
+### Fixed
+
+- A function body written as a block without `=`, as in `fn twice x: Int -> Int { x + x }`, is reported at the block as "The body needs `=` before it", with the help "Write `=` before the block, as in `= { ... }`" (#1892). It used to say "Ordinary functions require parameter and result type annotations", although the annotations were there. The same applies to `effect fn`, methods in `impl` and `instance`, operators, and functions in `rec`. A record type such as `-> { x: Int }` is not taken for a body.
+- The grammar in the specification no longer lists a block without `=` as a function body (#1892). The parser never accepted that form. A body is always written after `=`, as in `= { ... }`.
+
 ## [0.71.0] - 2026-12-19
 
 ### Changed
