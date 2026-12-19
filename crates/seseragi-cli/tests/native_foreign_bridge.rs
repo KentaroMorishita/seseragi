@@ -188,6 +188,8 @@ fn a_specifier_without_a_bridge_is_refused_at_the_used_declaration() {
     assert!(stderr.contains("main.ssrg"), "{stderr}");
 }
 
+// A tuple crosses the TypeScript boundary (spec 7.7) but not a native bridge
+// (7.16). A type that crosses neither is refused earlier, with `SES-F0001`.
 #[test]
 fn a_type_that_does_not_cross_a_bridge_is_refused_at_its_declaration() {
     let scratch = tempfile::tempdir().unwrap();
@@ -195,7 +197,7 @@ fn a_type_that_does_not_cross_a_bridge_is_refused_at_its_declaration() {
     edit(
         &package.join("src/main.ssrg"),
         "pure fn greeting -> String",
-        "pure fn greeting -> Maybe<String>",
+        "pure fn greeting -> (String, Int)",
     );
     edit(
         &package.join("src/main.ssrg"),
