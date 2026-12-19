@@ -1,0 +1,5 @@
+foreign "typescript" from "./text.js" {
+  pure fn join separator: String -> ...parts: String -> String
+}
+
+pub effect fn main = println (join ", " "a")

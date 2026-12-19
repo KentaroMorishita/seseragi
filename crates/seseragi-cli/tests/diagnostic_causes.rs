@@ -110,6 +110,11 @@ fn an_unresolved_type_name_is_reported_alone_with_how_to_reach_it() {
 }
 
 #[test]
+fn a_rest_parameter_that_is_not_an_array_is_refused_at_its_type() {
+    reports_only_the_expected_diagnostics("foreign-rest-parameter-type");
+}
+
+#[test]
 fn an_unresolved_name_offers_a_close_name_only_when_one_exists() {
     reports_only_the_expected_diagnostics("unresolved-name-suggestion");
     reports_only_the_expected_diagnostics("unresolved-name-without-suggestion");

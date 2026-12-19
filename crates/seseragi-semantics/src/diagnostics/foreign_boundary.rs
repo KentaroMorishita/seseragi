@@ -75,10 +75,16 @@ fn check_members(
                 type_parameters,
                 name,
                 parameters,
+                rest_parameter,
                 return_type,
                 span,
                 ..
             } => {
+                if *rest_parameter {
+                    if let Some(rest) = parameters.last() {
+                        check_rest_type(&rest.type_ref, name, *span, resolution, diagnostics);
+                    }
+                }
                 let parameters_in_scope = type_parameters
                     .iter()
                     .map(|parameter| parameter.name.clone())
@@ -148,6 +154,52 @@ fn check_type(
         related: vec![RelatedDiagnostic {
             source: None,
             message: format!("{blocked} cannot cross the TypeScript boundary of {member}"),
+            primary: ByteRange {
+                start: declaration.start,
+                end: declaration.end,
+            },
+        }],
+        fixes: Vec::new(),
+    });
+}
+
+/// A rest parameter's elements are spread into the host call, so its type
+/// is `Array<A>` (spec 7.8).
+fn check_rest_type(
+    type_ref: &TypeRef,
+    member: &str,
+    declaration: ByteSpan,
+    resolution: &TypedResolution<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let typed = resolution.semantic_value_from_type_ref(type_ref).type_ref;
+    let is_array = match &typed {
+        TypedType::Named { name, arguments } => name == "Array" && arguments.len() == 1,
+        TypedType::ExternalNamed {
+            canonical,
+            arguments,
+            ..
+        } => canonical == "std/prelude::Array" && arguments.len() == 1,
+        TypedType::Hole => true,
+        _ => false,
+    };
+    if is_array {
+        return;
+    }
+    let span = type_ref_span(type_ref);
+    diagnostics.push(Diagnostic {
+        type_difference: None,
+        id: String::new(),
+        code: "SES-F0001".to_owned(),
+        severity: DiagnosticSeverity::Error,
+        message_key: "foreign.rest-parameter-not-array".to_owned(),
+        primary: ByteRange {
+            start: span.start,
+            end: span.end,
+        },
+        related: vec![RelatedDiagnostic {
+            source: None,
+            message: format!("the rest parameter of {member} must be an Array"),
             primary: ByteRange {
                 start: declaration.start,
                 end: declaration.end,

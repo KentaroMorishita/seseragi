@@ -98,6 +98,69 @@ describe("foreign TypeScript boundary", () => {
     ).toBe(40)
   })
 
+  test("spreads a rest argument after the other arguments", async () => {
+    const host = {
+      join: (separator: string, ...parts: string[]) => parts.join(separator),
+      count: (...values: number[]) => values.length,
+    }
+    expect(
+      invokeForeignPure(
+        host,
+        "join",
+        "function",
+        ["-", ["a", "b", "c"]],
+        ["string", { array: "string" }],
+        "string",
+        true
+      )
+    ).toBe("a-b-c")
+    expect(
+      invokeForeignPure(
+        host,
+        "count",
+        "function",
+        [[]],
+        [{ array: "int" }],
+        "int",
+        true
+      )
+    ).toBe(0)
+    class Bag {
+      readonly items: number[] = []
+      push(...items: number[]): number {
+        this.items.push(...items)
+        return this.items.length
+      }
+    }
+    const bag = new Bag()
+    expect(
+      invokeForeignPure(
+        {},
+        "push",
+        "method",
+        [bag, [1, 2]],
+        ["opaque", { array: "int" }],
+        "int",
+        true
+      )
+    ).toBe(2)
+    const module = createForeignTaskModule(async () => host)
+    expect(
+      await run(
+        invokeForeignTask(
+          module,
+          "join",
+          "function",
+          [", ", ["x", "y"]],
+          ["string", { array: "string" }],
+          "string",
+          true
+        ),
+        {}
+      )
+    ).toEqual({ kind: "success", value: "x, y" })
+  })
+
   test("memoizes task module success and failure and preserves phases", async () => {
     let loads = 0
     const module = createForeignTaskModule(async () => {

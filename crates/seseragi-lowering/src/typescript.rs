@@ -173,6 +173,9 @@ pub struct TypeScriptForeignMember {
     pub host_name: String,
     pub parameters: Vec<TypeScriptParameter>,
     pub parameter_codecs: Vec<String>,
+    /// The last parameter's elements are spread into the host call.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rest_parameter: bool,
     pub return_type: TypeScriptType,
     pub return_codec: String,
     pub origin: SourceSpan,
@@ -1277,6 +1280,7 @@ fn lower_foreign_members(
                 name,
                 host_name,
                 parameters,
+                rest_parameter,
                 return_type,
                 origin,
                 ..
@@ -1313,6 +1317,7 @@ fn lower_foreign_members(
                                 )
                             })
                             .collect(),
+                        rest_parameter: *rest_parameter,
                         return_type: types::type_ref_from_core_type(return_type, &scoped_types)?,
                         return_codec: foreign_codec_with_parameters(
                             return_type,

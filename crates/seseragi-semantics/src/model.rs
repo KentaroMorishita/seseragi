@@ -103,6 +103,8 @@ pub enum TypedForeignMember {
         name: String,
         host_name: String,
         parameters: Vec<TypedParameter>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        rest_parameter: bool,
         return_type: TypedType,
         origin: ByteSpan,
     },

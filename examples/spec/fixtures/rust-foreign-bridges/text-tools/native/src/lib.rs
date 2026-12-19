@@ -54,6 +54,23 @@ pub fn host() -> Provider {
             },
             _ => wrong(&input),
         })
+        // A rest parameter arrives as one array after the other arguments.
+        .one_shot("join", |input, _| match &input {
+            Value::Array(arguments) => match arguments.as_slice() {
+                [Value::String(separator), Value::Array(parts)] => {
+                    let mut words = Vec::new();
+                    for part in parts {
+                        match part {
+                            Value::String(word) => words.push(word.as_str()),
+                            _ => return wrong(&input),
+                        }
+                    }
+                    done(Value::String(words.join(separator)))
+                }
+                _ => wrong(&input),
+            },
+            _ => wrong(&input),
+        })
         .one_shot("greeting", |_, _| done(Value::String("hello from the host".into())))
         .one_shot("lookup", |input, _| match &input {
             Value::Array(arguments) => match arguments.as_slice() {

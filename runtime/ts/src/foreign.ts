@@ -161,10 +161,11 @@ export function invokeForeignPure<Result>(
   callKind: ForeignCallKind,
   arguments_: ReadonlyArray<unknown>,
   parameterCodecs: ReadonlyArray<ForeignCodec>,
-  returnCodec: ForeignCodec
+  returnCodec: ForeignCodec,
+  restParameter = false
 ): Result {
   const label = pathLabel(member)
-  const encoded = encodeArguments(arguments_, parameterCodecs)
+  const encoded = encodeArguments(arguments_, parameterCodecs, restParameter)
   let result: unknown
   try {
     const invocation = prepareInvocation(namespace, member, callKind, encoded)
@@ -196,7 +197,8 @@ export function invokeForeignTask<Success>(
   callKind: ForeignCallKind,
   arguments_: ReadonlyArray<unknown>,
   parameterCodecs: ReadonlyArray<ForeignCodec>,
-  returnCodec: ForeignCodec
+  returnCodec: ForeignCodec,
+  restParameter = false
 ): Effect<unknown, JsError, Success> {
   const label = pathLabel(member)
   const observedStack = new Error(`foreign task ${label} observed`).stack
@@ -214,7 +216,7 @@ export function invokeForeignTask<Success>(
 
     let encoded: ReadonlyArray<unknown>
     try {
-      encoded = encodeArguments(arguments_, parameterCodecs)
+      encoded = encodeArguments(arguments_, parameterCodecs, restParameter)
     } catch (cause) {
       return fail(jsError("SynchronousThrow", cause, observedStack))(
         environment,
@@ -582,16 +584,25 @@ function runInvocation(invocation: ForeignInvocation): unknown {
   )
 }
 
+// With a rest parameter, the last argument is an array whose elements go to
+// the host call after the other arguments (spec 7.8).
 function encodeArguments(
   values: ReadonlyArray<unknown>,
-  codecs: ReadonlyArray<ForeignCodec>
+  codecs: ReadonlyArray<ForeignCodec>,
+  restParameter: boolean
 ): ReadonlyArray<unknown> {
   if (values.length !== codecs.length) {
     throw new TypeError("foreign binding arity mismatch")
   }
-  return values.map((value, index) =>
+  const encoded = values.map((value, index) =>
     encodeValue(value, codecs[index] ?? "unsupported", `argument ${index + 1}`)
   )
+  if (!restParameter) return encoded
+  const rest = encoded.at(-1)
+  if (!Array.isArray(rest)) {
+    throw new TypeError("foreign rest argument is not an array")
+  }
+  return [...encoded.slice(0, -1), ...rest]
 }
 
 function encodeValue(

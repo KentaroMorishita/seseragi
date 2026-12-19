@@ -89,6 +89,8 @@ pub enum CoreForeignMember {
         name: String,
         host_name: String,
         parameters: Vec<CoreParameter>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        rest_parameter: bool,
         return_type: CoreType,
         origin: SourceSpan,
     },
@@ -1103,6 +1105,7 @@ fn lower_foreign_member(source: &str, member: TypedForeignMember) -> CoreForeign
             name,
             host_name,
             parameters,
+            rest_parameter,
             return_type,
             origin,
         } => CoreForeignMember::Function {
@@ -1113,6 +1116,7 @@ fn lower_foreign_member(source: &str, member: TypedForeignMember) -> CoreForeign
             name,
             host_name,
             parameters: parameters.iter().map(lower_parameter).collect(),
+            rest_parameter,
             return_type: types::lower_typed_type(return_type),
             origin: source_span(source, origin),
         },

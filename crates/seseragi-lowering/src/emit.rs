@@ -509,16 +509,19 @@ fn foreign_function_body(
         .map(|(_, codec)| codec.as_str())
         .collect::<Vec<_>>()
         .join(", ");
+    // A rest parameter's elements go to the host call after the other
+    // arguments (spec 7.8).
+    let spread = if member.rest_parameter { ", true" } else { "" };
     let invocation = match member.mode {
         seseragi_syntax::ForeignCallMode::Pure => format!(
-            "_ssrg_foreign_invokePure<{}>(_ssrg_foreign_module_{module_index}, {}, {:?}, [{arguments}], [{codecs}], {})",
+            "_ssrg_foreign_invokePure<{}>(_ssrg_foreign_module_{module_index}, {}, {:?}, [{arguments}], [{codecs}], {}{spread})",
             render_typescript_type(&member.return_type),
             foreign_path(host_path),
             foreign_call_kind(member.call_kind),
             member.return_codec,
         ),
         seseragi_syntax::ForeignCallMode::Task => format!(
-            "_ssrg_foreign_invokeTask<{}>({loader}, {}, {:?}, [{arguments}], [{codecs}], {})",
+            "_ssrg_foreign_invokeTask<{}>({loader}, {}, {:?}, [{arguments}], [{codecs}], {}{spread})",
             render_typescript_type(&member.return_type),
             foreign_path(host_path),
             foreign_call_kind(member.call_kind),

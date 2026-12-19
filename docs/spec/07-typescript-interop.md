@@ -277,7 +277,13 @@ rest parameterは次の形で末尾に一つだけ宣言できます。
 pure fn join separator: String -> ...parts: Array<String> -> String
 ```
 
-adapterは `parts` をhost callの末尾へspreadします。
+adapterは `parts` をhost callの末尾へspreadします。`join ", " ["a", "b"]` はhost上で
+`join(", ", "a", "b")` を一度呼び、`join ", " []` は `join(", ")` を呼びます。
+
+- Seseragiから見た型は通常の引数と同じく `String -> Array<String> -> String` です。
+- rest parameterの型は `Array<A>` です。それ以外の型は `SES-F0001` です。
+- rest parameterだけを持つ関数も宣言できます（`pure fn max ...values: Array<Float> -> Float`）。
+- methodでは受け手の後に書きます。propertyには書けません。
 
 ## 7.9 overload
 
@@ -499,6 +505,7 @@ specifier ごとのクレートの公開関数を宣言します。
 
 - 引数は、宣言の順に一つの `Value::Array` にまとめて、一度だけ渡します（7.4）。引数のない関数には空の
   array を渡します。method と property では、受け手が最初の引数です。
+- rest parameter（7.8）は展開しません。最後の要素に、一つの `Value::Array` として入ります。
 - `pure` の関数は、呼んだ場所で結果を待ちます。成功以外の結果、または宣言の型に合わない成功値は binding defect
   です。
 - `task` の関数は、Effect を run したときに呼びます。成功値は宣言の型で検査します。型付きの失敗は

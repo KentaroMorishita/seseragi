@@ -135,6 +135,7 @@ impl Diagnostic {
             "foreign.boundary-type-unsupported" => {
                 "This type cannot cross the foreign boundary".to_owned()
             }
+            "foreign.rest-parameter-not-array" => "A rest parameter takes an `Array`".to_owned(),
             "trait.instance-derived-and-explicit" => {
                 "This instance is both derived and written out".to_owned()
             }
@@ -544,6 +545,9 @@ impl Diagnostic {
             }
             "trait.instance-derived-and-explicit" => {
                 "Remove the trait from `deriving`, or remove the `instance`."
+            }
+            "foreign.rest-parameter-not-array" => {
+                "Write the rest parameter's type as `Array<A>`, as in `...parts: Array<String>`; its elements are passed to the host function one by one."
             }
             "foreign.boundary-type-unsupported" => {
                 "Use a type that crosses the boundary, such as a primitive, `Array`, a record, `Js.Unknown` or an opaque type of the foreign block, and convert in Seseragi code."
