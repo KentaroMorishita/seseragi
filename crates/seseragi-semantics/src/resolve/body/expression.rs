@@ -95,7 +95,9 @@ pub(super) fn resolve_expression(
                 span: receiver_span,
             } = receiver.as_ref()
             {
-                if let Some(trait_id) = resolver.resolve_direct_trait(scope, name) {
+                if resolver.resolve_js_member(scope, name, field, *span) {
+                    // `Js.nullableToMaybe` names a Prelude function (spec 7.8).
+                } else if let Some(trait_id) = resolver.resolve_direct_trait(scope, name) {
                     resolver.resolve_qualified_trait_method(
                         trait_id,
                         name,

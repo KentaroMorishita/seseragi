@@ -2352,6 +2352,9 @@ fn standard_description(identity: &str) -> Option<&'static str> {
             "Composes two functions: `compose f g x` is `f (g x)`."
         }
         "std/prelude::flip" => "Calls a two-argument function with its arguments swapped.",
+        "std/prelude::Js.nullableToMaybe" => {
+            "Turns a nullable TypeScript value into Maybe: null and undefined become Nothing."
+        }
         "std/prelude::todo" => {
             "Placeholder for an unfinished expression; a module that uses it does not build."
         }

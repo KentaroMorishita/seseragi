@@ -515,6 +515,80 @@ pub effect fn main = do {
 }
 
 #[test]
+fn foreign_callbacks_ignore_extra_host_arguments_and_nullable_results_become_maybe() {
+    let package = LockedProject::copy(
+        &repository_root().join("examples/spec/fixtures/projects/foreign-pure-load"),
+    );
+    fs::write(
+        package.join("host/interop.mjs"),
+        r#"
+const table = { value: "found", null: null };
+export const lookup = (key) => table[key];
+export const mapValues = (callback, values) => values.map(callback);
+export const callWithNothing = (callback) => callback();
+"#,
+    )
+    .unwrap();
+    let run = |main: &str| {
+        fs::write(package.join("src/main.ssrg"), main).unwrap();
+        let updated = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["lock", "update"])
+            .arg(&package)
+            .output()
+            .unwrap();
+        assert!(
+            updated.status.success(),
+            "{}",
+            String::from_utf8_lossy(&updated.stderr)
+        );
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .arg(&package)
+            .output()
+            .unwrap()
+    };
+    let output = run(r#"
+foreign "typescript" from "../host/interop.mjs" {
+  pure fn lookup key: String -> Js.Nullable<String>
+  pure fn mapValues callback: (String -> String) -> values: Array<String> -> Array<String>
+}
+pub effect fn main = do {
+  println $ show (mapValues (\s -> s + "!") ["a", "b"])
+  println $ show (Js.nullableToMaybe (lookup "value"))
+  println $ show (Js.nullableToMaybe (lookup "null"))
+  println $ show (Js.nullableToMaybe (lookup "missing"))
+}
+"#);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "[a!, b!]\nJust found\nNothing\nNothing\n"
+    );
+
+    // Fewer arguments than the callback declares is still a defect, and the
+    // diagnostic says why.
+    let output = run(r#"
+foreign "typescript" from "../host/interop.mjs" {
+  pure fn callWithNothing callback: (String -> String) -> String
+}
+pub effect fn main = println (callWithNothing (\s -> s))
+"#);
+    assert_eq!(output.status.code(), Some(70));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(
+            "foreign pure binding callWithNothing threw: \
+             argument 1 was called with 0 argument(s), expected 1"
+        ),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn runs_array_index() {
     let package =
         LockedProject::copy(&repository_root().join("examples/spec/fixtures/projects/array-index"));

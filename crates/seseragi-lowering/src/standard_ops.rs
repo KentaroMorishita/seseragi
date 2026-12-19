@@ -11,6 +11,9 @@ pub(crate) fn runtime_standard_operation(
     if name == "std/prelude:::" {
         return Some(&LIST_CONS);
     }
+    if name == "std/prelude::Js.nullableToMaybe" {
+        return Some(&JS_NULLABLE_TO_MAYBE);
+    }
     runtime_standard_collection_operation(name)
         .or_else(|| runtime_sum_operation(name))
         .or_else(|| {
@@ -26,6 +29,9 @@ pub(crate) fn runtime_standard_operation_for_feature(
 ) -> Option<RuntimeCollectionOperation> {
     if feature == LIST_CONS.runtime_feature {
         return Some(LIST_CONS);
+    }
+    if feature == JS_NULLABLE_TO_MAYBE.runtime_feature {
+        return Some(JS_NULLABLE_TO_MAYBE);
     }
     runtime_collection_operation_for_feature(feature)
         .or_else(|| runtime_sum_operation_for_feature(feature))
@@ -44,6 +50,16 @@ const LIST_CONS: RuntimeCollectionOperation = RuntimeCollectionOperation {
     module: "@seseragi/runtime/list",
     export_name: "Cons",
     source_arity: 2,
+};
+
+// `Js.nullableToMaybe` (spec 7.8): null and undefined become Nothing.
+const JS_NULLABLE_TO_MAYBE: RuntimeCollectionOperation = RuntimeCollectionOperation {
+    result_erased: false,
+    runtime_feature: "core.js.nullable-to-maybe",
+    local_name: "_ssrg_js_nullableToMaybe",
+    module: "@seseragi/runtime/foreign",
+    export_name: "nullableToMaybe",
+    source_arity: 1,
 };
 
 const TRANSFORMER_OPERATIONS: &[(&str, RuntimeCollectionOperation)] = &[
