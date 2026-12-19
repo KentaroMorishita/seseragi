@@ -1,0 +1,356 @@
+//! Conversion rules of spec chapter 8 that the converter once ignored or
+//! applied differently.
+
+use seseragi_dts::{
+    convert_entry, ConversionDiagnostic, ConversionInput, ConversionResult, DiagnosticSeverity,
+    HostMetadata,
+};
+
+const TASK: &str =
+    "schema = 1\n[entries.api]\ndeclaration = 'api.d.ts'\nspecifier = './api.js'\noutput = 'api'\n";
+
+fn convert(source: &str, settings: &str, previous: Option<&str>) -> ConversionResult {
+    convert_entry(&ConversionInput {
+        settings,
+        entry: "api",
+        declaration: source,
+        host: HostMetadata {
+            manifest: "{}",
+            resolved_package: None,
+        },
+        previous_metadata: previous,
+    })
+    .unwrap()
+}
+
+fn source_of(result: &ConversionResult) -> &str {
+    &result
+        .generated
+        .as_ref()
+        .unwrap_or_else(|| panic!("{:?}", result.diagnostics))
+        .source
+}
+
+fn report_of(result: &ConversionResult) -> serde_json::Value {
+    serde_json::from_str(&result.generated.as_ref().unwrap().report).unwrap()
+}
+
+fn errors(result: &ConversionResult) -> Vec<&ConversionDiagnostic> {
+    result
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
+        .collect()
+}
+
+#[test]
+fn void_is_unit_only_as_a_function_or_callback_result() {
+    let result = convert(
+        "export declare function c(x: void, y: void | null): void;\n\
+         export declare function p(f: () => void): Promise<void>;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(
+        source.contains("task fn c x: Js.Undefined -> y: Js.NullOr<Js.Undefined> -> Unit"),
+        "{source}"
+    );
+    assert!(
+        source.contains("task fn p f: Js.Callback<Unit, Unit> -> Unit"),
+        "{source}"
+    );
+}
+
+#[test]
+fn a_readonly_tuple_becomes_a_seseragi_tuple() {
+    let result = convert(
+        "export declare function t(pair: readonly [string, number]): void;\n",
+        TASK,
+        None,
+    );
+    assert!(
+        source_of(&result).contains("task fn t pair: (String, Float) -> Unit"),
+        "{}",
+        source_of(&result)
+    );
+}
+
+#[test]
+fn a_pure_load_module_still_needs_a_pure_mode_per_function() {
+    let settings =
+        format!("{TASK}evaluation = 'pure'\n[entries.api.symbols.\"approved\"]\nmode = 'pure'\n");
+    let result = convert(
+        "export declare function plain(): string;\nexport declare function approved(): string;\n",
+        &settings,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("task fn plain -> String"), "{source}");
+    assert!(source.contains("pure fn approved -> String"), "{source}");
+}
+
+#[test]
+fn exports_without_a_generated_binding_are_reported() {
+    let result = convert(
+        "export declare const v: string;\n\
+         export declare let w: number;\n\
+         export declare class Counter {\n\
+           constructor(start: number);\n\
+           private secret: string;\n\
+           protected hidden(): void;\n\
+           increment(by: number): number;\n\
+           static create(): Counter;\n\
+         }\n\
+         export declare enum Color { Red, Green = 3 }\n\
+         export declare namespace util { const k: string; function trim(s: string): string; }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("opaque type Counter"), "{source}");
+    assert!(source.contains("opaque type Color"), "{source}");
+    assert!(
+        source.contains("task fn trim s: String -> String"),
+        "{source}"
+    );
+    let report = report_of(&result);
+    let unsupported = report["unsupported"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|value| value.as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        unsupported,
+        [
+            "./api.js::Color.Green::value",
+            "./api.js::Color.Red::value",
+            "./api.js::Counter.constructor::value",
+            "./api.js::Counter.create::value",
+            "./api.js::Counter.increment::value",
+            "./api.js::util.k::value",
+            "./api.js::v::value",
+            "./api.js::w::value",
+        ]
+    );
+    let warnings = report["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), unsupported.len());
+    assert!(warnings
+        .iter()
+        .all(|warning| warning["code"] == "SES-F0104"));
+    assert!(errors(&result).is_empty());
+}
+
+#[test]
+fn values_exported_through_an_export_list_are_reported_under_their_public_name() {
+    let result = convert(
+        "declare const v: string;\ndeclare const hidden: string;\ndeclare function f(): void;\n\
+         export { v as visible, f };\n",
+        TASK,
+        None,
+    );
+    assert_eq!(
+        report_of(&result)["unsupported"],
+        serde_json::json!(["./api.js::visible::value"])
+    );
+}
+
+#[test]
+fn include_limits_the_reported_exports() {
+    let settings = format!("{TASK}include = ['f']\n");
+    let result = convert(
+        "export declare const v: string;\nexport declare function f(): void;\n",
+        &settings,
+        None,
+    );
+    assert_eq!(report_of(&result)["unsupported"], serde_json::json!([]));
+}
+
+#[test]
+fn settings_that_do_not_fit_the_declaration_are_errors() {
+    let declaration = "export declare function f(a: number, g: (x: number) => void): number;\n\
+                       export declare function p(a: string): number;\n\
+                       export declare function p(a: Uint8Array): number;\n\
+                       export interface C { readonly a: string }\n";
+    let selected = "[entries.api.symbols.\"p\".overloads.\"pText\"]\nsignature = 0\n";
+    let callback = "lifetime = 'during-call'\ninvocation = 'sync'\nconcurrency = 'serialized'\n";
+    for (setting, expected) in [
+        (
+            "[entries.api.symbols.\"f\".parameters.\"b\"]\ntype = 'Int'\n".to_owned(),
+            "`f` has no parameter `b` for its `parameters` setting",
+        ),
+        (
+            format!("[entries.api.symbols.\"f\".callbacks.\"b\"]\n{callback}"),
+            "`f` has no parameter `b` for its `callbacks` setting",
+        ),
+        (
+            format!("[entries.api.symbols.\"f\".callbacks.\"a\"]\n{callback}"),
+            "parameter `a` of `f` is not a function",
+        ),
+        (
+            "[entries.api.symbols.\"f\".overloads.\"x\"]\nsignature = 0\n".to_owned(),
+            "`f` is not overloaded",
+        ),
+        (
+            "[entries.api.symbols.\"p\".overloads.\"pAgain\"]\nsignature = 0\n".to_owned(),
+            "overload selections `pAgain` and `pText` both use signature 0",
+        ),
+        (
+            "[entries.api.symbols.\"p\"]\nlocal = 'q'\n".to_owned(),
+            "`local` does not apply to overloaded `p`",
+        ),
+        (
+            "[entries.api.symbols.\"C\"]\nresult = { type = 'Int' }\n".to_owned(),
+            "`result` setting does not apply to `C`, which is a type",
+        ),
+        (
+            "[entries.api.symbols.\"f\".union]\ndiscriminator = 'type'\n".to_owned(),
+            "`union` setting does not apply to `f`, which is a function",
+        ),
+    ] {
+        let settings = format!("{TASK}{selected}{setting}");
+        let result = convert(declaration, &settings, None);
+        assert!(result.generated.is_none(), "{setting}");
+        assert!(
+            errors(&result)
+                .iter()
+                .any(|error| error.code == "SES-F0102" && error.message.contains(expected)),
+            "{setting}: {:?}",
+            result.diagnostics
+        );
+    }
+    let fitting =
+        format!("{TASK}{selected}[entries.api.symbols.\"f\".callbacks.\"g\"]\n{callback}");
+    assert!(errors(&convert(declaration, &fitting, None)).is_empty());
+}
+
+#[test]
+fn js_unknown_is_an_approved_fallback_with_a_warning() {
+    let settings =
+        format!("{TASK}[entries.api.symbols.\"v\".parameters.\"x\"]\ntype = 'Js.Unknown'\n");
+    let result = convert(
+        "export declare function v(x: string | number): void;\n",
+        &settings,
+        None,
+    );
+    assert!(source_of(&result).contains("task fn v x: Js.Unknown -> Unit"));
+    let warnings = report_of(&result)["warnings"].clone();
+    assert_eq!(warnings[0]["code"], "SES-F0101");
+    assert_eq!(warnings[0]["symbol"], "v");
+}
+
+#[test]
+fn unsupported_types_name_the_fallback_for_their_symbol() {
+    let result = convert(
+        "export declare function d(x: any): void;\nexport declare function u(x: string | number): void;\n",
+        TASK,
+        None,
+    );
+    let messages = errors(&result)
+        .iter()
+        .map(|error| (error.symbol.clone().unwrap(), error.message.clone()))
+        .collect::<Vec<_>>();
+    assert!(messages
+        .iter()
+        .any(|(symbol, message)| symbol == "d"
+            && message.contains("set `unsafe_any = true` for `d`")));
+    assert!(messages
+        .iter()
+        .any(|(symbol, message)| symbol == "u"
+            && message.contains("approve `type = \"Js.Unknown\"`")));
+}
+
+#[test]
+fn configured_local_names_rename_types_and_namespaces() {
+    let settings = format!(
+        "{TASK}[entries.api.symbols.\"C\"]\nlocal = 'Renamed'\n[entries.api.symbols.\"util\"]\nlocal = 'tools'\n"
+    );
+    let result = convert(
+        "export interface C { readonly a: string }\n\
+         export declare function use(c: C): void;\n\
+         export declare namespace util { interface D {} function trim(d: D): string; }\n",
+        &settings,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("opaque type Renamed\n"), "{source}");
+    assert!(
+        source.contains("task fn use c: Renamed -> Unit"),
+        "{source}"
+    );
+    assert!(source.contains("namespace tools = \"util\" {"), "{source}");
+    assert!(
+        source.contains("task fn trim d: tools.D -> String"),
+        "{source}"
+    );
+    let invalid = format!("{TASK}[entries.api.symbols.\"C\"]\nlocal = 'lower'\n");
+    let result = convert(
+        "export interface C { readonly a: string }\n",
+        &invalid,
+        None,
+    );
+    assert!(errors(&result).iter().any(|error| error
+        .message
+        .contains("`lower` is not a valid type identifier")));
+}
+
+#[test]
+fn regeneration_warns_about_changed_and_removed_bindings() {
+    let first = convert(
+        "export declare function keep(): string;\n\
+         export declare function change(id: bigint): string;\n\
+         export declare function drop(): void;\n",
+        TASK,
+        None,
+    );
+    let previous = first.generated.unwrap().metadata;
+    let second = convert(
+        "export declare function keep(): string;\nexport declare function change(id: string): string;\n",
+        TASK,
+        Some(&previous),
+    );
+    let warnings = second
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "SES-F0103")
+        .map(|diagnostic| diagnostic.symbol.clone().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(warnings, ["change", "drop"]);
+    let report = report_of(&second);
+    assert_eq!(
+        report["changed"],
+        serde_json::json!(["./api.js::change::value"])
+    );
+    assert_eq!(
+        report["removed"],
+        serde_json::json!(["./api.js::drop::value"])
+    );
+    assert_eq!(report["warnings"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn configured_local_names_must_not_collide() {
+    let declaration = "export declare class C { private constructor(); }\n\
+                       export declare class D { private constructor(); }\n\
+                       export declare namespace m { function f(): void; }\n\
+                       export declare namespace n { function g(): void; }\n\
+                       export declare function tools(): void;\n";
+    for setting in [
+        "[entries.api.symbols.\"C\"]\nlocal = 'Same'\n[entries.api.symbols.\"D\"]\nlocal = 'Same'\n",
+        "[entries.api.symbols.\"C\"]\nlocal = 'D'\n",
+        "[entries.api.symbols.\"m\"]\nlocal = 'n'\n",
+        "[entries.api.symbols.\"m\"]\nlocal = 'tools'\n",
+        "[entries.api.symbols.\"tools\"]\nlocal = 'n'\n",
+    ] {
+        let result = convert(declaration, &format!("{TASK}{setting}"), None);
+        assert!(result.generated.is_none(), "{setting}");
+        assert!(
+            errors(&result)
+                .iter()
+                .any(|error| error.code == "SES-F0104" && error.message.contains("collides with")),
+            "{setting}: {:?}",
+            result.diagnostics
+        );
+    }
+}

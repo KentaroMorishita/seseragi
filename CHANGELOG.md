@@ -1,5 +1,25 @@
 # Change Log
 
+## [0.75.0] - 2026-12-20
+
+This is a minor release because `seseragi dts convert` now writes different bindings for some existing settings, and some settings it used to ignore are now errors (#1927).
+
+### Changed
+
+- `evaluation = "pure"` no longer turns every converted function into `pure fn`. It only states that loading the module is pure, which section 8.15 of the specification requires before any function may be `pure fn`. Each pure function is now approved on its own, as section 8.7 says.
+  - Migration: for each function that should stay `pure fn`, add `mode = "pure"` under `[entries.<entry>.symbols."<name>"]` in the binding settings, then run `seseragi dts convert` again. Without it, the function is generated as `task fn`.
+- A `void` parameter now becomes `Js.Undefined`, as section 8.4 says. Only a function or callback result written `void` stays `Unit`. `f(x: void): void` used to become `task fn f x: Unit -> Unit`.
+- Settings that do not fit the declaration are now errors with `SES-F0102` instead of being ignored (sections 8.15 and 8.16): a `parameters` or `callbacks` entry for a parameter the function does not have, `callbacks` on a parameter that is not a function, `overloads` on a function that is not overloaded, two `overloads` entries that pick the same signature, `local` on an overloaded function, function settings (`mode`, `parameters`, `result`, `callbacks`, `overloads`, `unsafe_any`) on a type or namespace, and `union` on a function or namespace.
+- `seseragi dts convert` prints each diagnostic at `file:line:column`, followed by its symbol and, for a type it cannot convert, the type as written. It used to print byte offsets where the line and column would be.
+
+### Added
+
+- `readonly [A, B]` is converted to the tuple `(A, B)`, as section 8.6 says. It used to stop with `SES-F0101`.
+- `type = "Js.Unknown"` under `parameters` or `result` approves the `Js.Unknown` fallback that sections 8.11 and 8.12 describe, with a warning. The error for a type that cannot be converted now names this setting, or `unsafe_any = true` for `any`.
+- `local` now renames a type or a namespace, as section 8.17 says. It used to be ignored. A configured name that collides with another name in the same scope is refused with `SES-F0104`.
+- Exported values (`export declare const`, `let`, `var`), class constructors, methods and properties, and enum members get no generated binding. They are now listed as `SES-F0104` warnings and in the `unsupported` list of the conversion report, as sections 8.1, 8.10 and 8.15 require. They used to be left out silently, and `unsupported` was always empty. A value exported through a list, as in `declare const v: string; export { v as w };`, is reported as `w`; it used to stop the conversion with `SES-F0100`.
+- When `seseragi dts convert` runs again, it warns with `SES-F0103` about each binding whose generated signature changed or that was removed since the previous run (section 8.14).
+
 ## [0.74.3] - 2026-12-19
 
 ### Added
