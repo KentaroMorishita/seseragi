@@ -95,28 +95,32 @@ impl DocumentState {
             .ok()
     }
 
-    /// Like [`Self::byte_position`], but a position past the end of its line
-    /// or of the document is clamped instead of rejected. Clients send range
-    /// bounds such as "line 40" for a whole-document request (LSP 3.17 lets
-    /// a range end past the content).
-    pub(crate) fn clamped_byte_position(
+    pub(crate) fn inlay_hint_bounds(
         &self,
-        position: Position,
+        range: crate::model::Range,
         encoding: PositionEncoding,
-    ) -> usize {
-        if let Some(offset) = self.byte_position(position, encoding) {
-            return offset;
-        }
+    ) -> Option<(usize, usize)> {
         let index = LineIndex::new(&self.source);
-        let line = usize::try_from(position.line).unwrap_or(usize::MAX);
-        match index.line_starts().get(line.saturating_add(1)) {
-            // Past the end of a line: stop before that line's terminator.
-            Some(&next) => {
-                let line_text = &self.source[index.line_starts()[line]..next];
-                next - (line_text.len() - line_text.trim_end_matches(['\n', '\r']).len())
-            }
-            None => self.source.len(),
-        }
+        let offset = |position: Position| {
+            index
+                .try_offset_encoded(
+                    EncodedPosition {
+                        line: position.line,
+                        character: position.character,
+                    },
+                    encoding,
+                )
+                .ok()
+        };
+        let start = offset(range.start)?;
+        // Some clients request the whole document with an end line beyond EOF.
+        // Never extend a partial range or a column inside a Unicode scalar.
+        let end = if start == 0 && range.end.line >= index.line_count() {
+            self.source.len()
+        } else {
+            offset(range.end)?
+        };
+        Some((start, end))
     }
 
     pub(crate) fn query_position(

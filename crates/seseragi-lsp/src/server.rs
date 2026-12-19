@@ -260,8 +260,7 @@ impl State {
                     .and_then(|params| {
                         let document = self.documents.get(&params.text_document.uri)?;
                         let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
-                        let start = document.clamped_byte_position(params.range.start, encoding);
-                        let end = document.clamped_byte_position(params.range.end, encoding);
+                        let (start, end) = document.inlay_hint_bounds(params.range, encoding)?;
                         Some(features::inlay_hints(
                             document, start, end, settings, encoding,
                         ))

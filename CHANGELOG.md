@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-20
+
+### Fixed
+
+- The language server now returns no inlay hints when a range splits a Unicode character or exceeds a line. Whole-document requests can still end beyond the document (#1934).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
