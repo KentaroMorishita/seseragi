@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.74.0] - 2026-12-19
+
+### Changed
+
+- **Breaking:** a `foreign "typescript"` member whose parameter, result or value type cannot cross the host boundary is refused with `SES-F0001` when the program is compiled (#1917). Section 7.7 of the specification says that a struct or an ADT does not cross implicitly. Such a member used to compile and stopped with "uses an unsupported foreign boundary type" when it was called. The types that cross are primitives, `Js.*`, `Array`, tuples, records, functions, `Bytes`, `BigInt`, `Decimal`, the opaque types of the foreign block and type parameters.
+  - To update a program, give the member a type that crosses, such as `Js.Unknown` or an opaque type, and convert the value in Seseragi code.
+- A trait instance written with `impl`, as in `impl Show<User>`, is reported as `SES-T0502` with a fix that writes `instance`, as sections 3.12 and 12.13 say (#1917). It used to be `SES-T0503`.
+- An instance that is both derived and written as an `instance` is reported as `SES-T0401`, as sections 4.9 and 12.13 say (#1917). It used to be `SES-T0202`, the code for an ambiguous instance.
+
+### Fixed
+
+- The example in section 4.9 of the specification derives `Debug` for `UserId`, so `User`'s `deriving Debug` compiles (#1917).
+- Section 3.2 says that a name of an outer scope can be shadowed and that binding the same name twice in one block or module is `SES-N0002`, as section 3.2.1 and the diagnostic registry already said (#1917).
+
 ## [0.73.1] - 2026-12-19
 
 ### Fixed

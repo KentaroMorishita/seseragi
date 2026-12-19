@@ -270,7 +270,13 @@ fn public_signal_input_rejects_alias_escape_write_and_captured_reads() {
     let fake = "struct MutableSignal { value: Int }\nfn read source: MutableSignal -> Int = source.value\npub fn snapshot source: MutableSignal -> Int = read source\n";
     assert!(readonly_signal_facts(fake).is_empty());
     let host = "import * as signals from \"std/signal\"\nforeign \"typescript\" from \"./host.mjs\" {\n pure fn inspect source: signals.MutableSignal<Int> -> Int\n}\npub fn handToHost source: signals.MutableSignal<Int> -> Task<Int> = {\n let _host = inspect source\n signals.read source\n}\n";
-    assert!(readonly_signal_facts(host).is_empty());
+    // A signal has no foreign codec, so it cannot be handed to a host at all.
+    let analyzed = analyze_module(CompileInput::new("lint.ssrg", "lint/rules", host));
+    assert!(analyzed
+        .diagnostics
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code == "SES-F0001"));
 }
 
 #[test]

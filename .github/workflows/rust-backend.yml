@@ -62,6 +62,8 @@ on:
       - "crates/seseragi-cli/tests/dev.rs"
       - "crates/seseragi-cli/tests/filesystem.rs"
       - "crates/seseragi-cli/tests/fibers.rs"
+      - "crates/seseragi-cli/tests/diagnostic_causes.rs"
+      - "examples/spec/fixtures/diagnostics/**"
       - "crates/seseragi-cli/tests/async_filesystem.rs"
       - "crates/seseragi-cli/tests/program_wasm.rs"
       - "crates/seseragi-cli/tests/program_wasm_host_effect.rs"
@@ -153,6 +155,8 @@ on:
       - "crates/seseragi-cli/tests/dev.rs"
       - "crates/seseragi-cli/tests/filesystem.rs"
       - "crates/seseragi-cli/tests/fibers.rs"
+      - "crates/seseragi-cli/tests/diagnostic_causes.rs"
+      - "examples/spec/fixtures/diagnostics/**"
       - "crates/seseragi-cli/tests/async_filesystem.rs"
       - "crates/seseragi-cli/tests/program_wasm.rs"
       - "crates/seseragi-cli/tests/program_wasm_host_effect.rs"
@@ -300,6 +304,7 @@ jobs:
           --test relative_package_paths
           --test with_service_names
           --test fibers
+          --test diagnostic_causes
           --test async_filesystem
           --test inherited_equality
           --test string_equality

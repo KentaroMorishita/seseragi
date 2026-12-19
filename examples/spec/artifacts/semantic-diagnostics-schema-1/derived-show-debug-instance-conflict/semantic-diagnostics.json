@@ -5,17 +5,17 @@
   "diagnostics": [
     {
       "id": "d1",
-      "code": "SES-T0202",
+      "code": "SES-T0401",
       "severity": "Error",
-      "messageKey": "trait.instance-duplicate",
-      "message": "Trait instance duplicate",
+      "messageKey": "trait.instance-derived-and-explicit",
+      "message": "This instance is both derived and written out",
       "primary": {
         "start": 39,
         "end": 111
       },
       "related": [
         {
-          "message": "Show instance std/prelude::Show<main::Badge> was first defined here",
+          "message": "Show is also derived here",
           "primary": {
             "start": 0,
             "end": 37
@@ -24,7 +24,7 @@
       ],
       "labels": [
         {
-          "message": "Show instance std/prelude::Show<main::Badge> was first defined here",
+          "message": "Show is also derived here",
           "primary": {
             "start": 0,
             "end": 37
@@ -32,7 +32,9 @@
         }
       ],
       "notes": [],
-      "helps": [],
+      "helps": [
+        "Remove the trait from `deriving`, or remove the `instance`."
+      ],
       "fixes": [],
       "expectedType": null,
       "actualType": null

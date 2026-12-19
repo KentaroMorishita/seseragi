@@ -190,6 +190,29 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             }],
             fixes: Vec::new(),
         },
+        DerivedInstanceIssue::DerivedAndExplicitInstance {
+            trait_name,
+            primary,
+            first,
+            first_derived,
+        } => Diagnostic {
+            type_difference: None,
+            id: String::new(),
+            code: "SES-T0401".to_owned(),
+            severity: DiagnosticSeverity::Error,
+            message_key: "trait.instance-derived-and-explicit".to_owned(),
+            primary: byte_range(*primary),
+            related: vec![RelatedDiagnostic {
+                source: None,
+                message: if *first_derived {
+                    format!("{trait_name} is also derived here")
+                } else {
+                    format!("{trait_name} is also written as an instance here")
+                },
+                primary: byte_range(*first),
+            }],
+            fixes: Vec::new(),
+        },
         DerivedInstanceIssue::OverlappingLocalInstance { trait_name, identity, primary, first } => Diagnostic {
             type_difference: None, id: String::new(), code: "SES-T0202".to_owned(),
             severity: DiagnosticSeverity::Error, message_key: "trait.instance-duplicate".to_owned(),

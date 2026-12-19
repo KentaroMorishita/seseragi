@@ -20,8 +20,9 @@ let result = {
 ブロックは1個以上のlocal declarationと省略可能な最後の式、または最後の式一つを持ちます。local
 declarationは`let`、`fn`、`effect fn`、`rec` groupです。最後の式の値を返し、declarationだけの
 ブロックは`Unit`を返します。完全に空の`{}`はempty record literalなので、何もしないUnit blockは
-`{ () }`と書きます。`let`のscopeは、その直後からblockまたはmoduleの末尾までです。shadowingは
-許可します。
+`{ () }`と書きます。`let`のscopeは、その直後からblockまたはmoduleの末尾までです。外側のscopeにある
+名前は、内側のblock、lambda、match armなどでshadowできます。同じblockやmoduleで同じ名前を二度bindすると
+`SES-N0002`です。
 
 local functionは宣言位置でclosureをbindingし、自身のbodyと後続block itemをscopeにします。bodyは
 parameter、宣言より前のlexical binding、自身の名前をcaptureでき、後続bindingをcaptureできません。

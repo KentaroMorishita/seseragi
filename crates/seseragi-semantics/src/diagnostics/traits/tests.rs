@@ -75,7 +75,7 @@ fn accepts_generic_derived_show_with_generated_constraints() {
 }
 
 #[test]
-fn reports_explicit_and_derived_display_instance_as_duplicate() {
+fn reports_explicit_and_derived_display_instance_as_t0401() {
     let artifact = semantic_diagnostics(
         "artifact/duplicate-derived-show/main.ssrg",
         "\
@@ -85,9 +85,9 @@ instance Show<Badge> { fn show value: Badge -> String = \"active\" }
     );
 
     assert!(artifact.diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == "SES-T0202"
-            && diagnostic.message_key == "trait.instance-duplicate"
-            && diagnostic.related[0].message.contains("Show instance")
+        diagnostic.code == "SES-T0401"
+            && diagnostic.message_key == "trait.instance-derived-and-explicit"
+            && diagnostic.related[0].message == "Show is also derived here"
     }));
 }
 
@@ -108,7 +108,7 @@ fn reports_missing_json_codec_for_unsupported_payload() {
 }
 
 #[test]
-fn reports_explicit_and_derived_json_instance_as_duplicate() {
+fn reports_explicit_and_derived_json_instance_as_t0401() {
     let artifact = semantic_diagnostics(
         "artifact/duplicate-derived-json/main.ssrg",
         "\
@@ -118,11 +118,9 @@ instance JsonEncode<Badge> {}
     );
 
     assert!(artifact.diagnostics.iter().any(|diagnostic| {
-        diagnostic.code == "SES-T0202"
-            && diagnostic.message_key == "trait.instance-duplicate"
-            && diagnostic.related[0]
-                .message
-                .contains("JsonEncode instance")
+        diagnostic.code == "SES-T0401"
+            && diagnostic.message_key == "trait.instance-derived-and-explicit"
+            && diagnostic.related[0].message == "JsonEncode is also derived here"
     }));
 }
 
@@ -624,7 +622,7 @@ fn structural_deriving_requires_payload_evidence_and_nominal_eq() {
         artifact
             .diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.code == "SES-T0202"),
+            .any(|diagnostic| diagnostic.code == "SES-T0401"),
         "{artifact:#?}"
     );
 }

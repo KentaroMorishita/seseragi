@@ -216,7 +216,7 @@ type Color deriving Eq, Ord, Show =
   | Green
   | Blue
 
-newtype UserId deriving Eq, Ord, Hash, Show = Int
+newtype UserId deriving Eq, Ord, Hash, Show, Debug = Int
 ```
 
 `deriving` は型parameterの後、宣言本体の前に置きます。導出できるtraitは `Eq`、`Ord`、
