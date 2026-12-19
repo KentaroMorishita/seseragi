@@ -398,3 +398,20 @@ fn one_mistake_in_a_declaration_is_one_error() {
         assert_error(declaration, message_key, text);
     }
 }
+
+/// Each block body without `=` is checked within its own declaration, so a
+/// file with many of them parses in time that grows with its length.
+#[test]
+fn many_block_bodies_without_equals_parse_in_linear_time() {
+    let source = (0..4000)
+        .map(|index| format!("fn f{index} x: Int -> Int {{ x + x }}\n"))
+        .collect::<String>();
+    let started = std::time::Instant::now();
+    let diagnostics = parse_diagnostics("main.ssrg", &source).diagnostics;
+    let elapsed = started.elapsed();
+    assert_eq!(diagnostics.len(), 4000);
+    assert!(diagnostics
+        .iter()
+        .all(|diagnostic| diagnostic.message_key == "parser.body-equals-required"));
+    assert!(elapsed.as_secs() < 10, "took {elapsed:?}");
+}

@@ -843,22 +843,31 @@ impl SurfaceParser<'_> {
         if expects_type {
             return None;
         }
-        let mut tokens = self.tokens.to_vec();
-        let at = tokens[open].start;
-        tokens.insert(
-            open,
-            Token {
-                kind: TokenKind::OperatorEquals,
-                start: at,
-                end: at,
-                raw: "=".to_owned(),
-            },
-        );
+        // Copy only the declaration, so that the time grows with its length
+        // and not with the file.
+        let at = self.tokens[open].start;
+        let mut tokens = Vec::with_capacity(end - start + 2);
+        tokens.extend_from_slice(&self.tokens[start..open]);
+        tokens.push(Token {
+            kind: TokenKind::OperatorEquals,
+            start: at,
+            end: at,
+            raw: "=".to_owned(),
+        });
+        tokens.extend_from_slice(&self.tokens[open..end]);
+        let length = tokens.len();
+        let eof_at = self.tokens[end - 1].end;
+        tokens.push(Token {
+            kind: TokenKind::Eof,
+            start: eof_at,
+            end: eof_at,
+            raw: String::new(),
+        });
         let parser = SurfaceParser {
             tokens: &tokens,
-            non_eof_token_count: self.non_eof_token_count + 1,
+            non_eof_token_count: length,
         };
-        parses(&parser, start, end + 1).then_some(open)
+        parses(&parser, 0, length).then_some(open)
     }
 
     fn body_equals_error(&self, open: usize) -> Diagnostic {
