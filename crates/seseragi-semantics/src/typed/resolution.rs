@@ -1221,6 +1221,12 @@ fn collect_callables(
             Some("std/prelude::next") => {
                 callables.insert(symbol.id, standard_next_callable(resolved, semantic_types));
             }
+            Some("std/prelude::Js.nullableToMaybe") => {
+                callables.insert(
+                    symbol.id,
+                    standard_nullable_to_maybe_callable(resolved, semantic_types),
+                );
+            }
             _ => {}
         }
     }
@@ -2417,6 +2423,34 @@ fn standard_next_reference_callable() -> TopLevelPureFunction {
                 elements: vec![element, iterator],
             }],
         ),
+    }
+}
+
+/// `Js.nullableToMaybe : forall A. Js.Nullable<A> -> Maybe<A>` (spec 7.8).
+fn standard_nullable_to_maybe_callable(
+    resolved: &ResolvedModule,
+    semantic_types: &SemanticTypeCatalog,
+) -> TopLevelPureFunction {
+    let element = scheme_value("A");
+    let nullable = named_type_with("Js.Nullable", vec![element.type_ref.clone()]);
+    let result = named_type_with("Maybe", vec![element.type_ref.clone()]);
+    let semantic_result = prelude_adt_semantic(resolved, semantic_types, &result, element.clone());
+    TopLevelPureFunction {
+        symbol: "std/prelude::Js.nullableToMaybe".to_owned(),
+        trait_identity: None,
+        trait_method: None,
+        type_parameters: vec![seseragi_syntax::TypeParameter::value("A")],
+        constraints: Vec::new(),
+        constraint_identities: Vec::new(),
+        parameters: vec![nullable],
+        // The same key the boundary type gets when a foreign declaration
+        // spells it, so a foreign result passes without conversion.
+        semantic_parameters: vec![SemanticTypeKey::NamedGeneric {
+            name: "Js.Nullable".to_owned(),
+            arguments: vec![element],
+        }],
+        semantic_result: semantic_result.key,
+        result,
     }
 }
 

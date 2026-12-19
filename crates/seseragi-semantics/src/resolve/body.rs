@@ -607,6 +607,38 @@ impl Resolver {
         self.ensure_prelude(SymbolNamespace::Trait, name)
     }
 
+    /// Resolves `Js.<name>` to the Prelude function of the TypeScript boundary
+    /// types (spec 7.8) when nothing in scope is named `Js`. Returns false
+    /// when the receiver is not that unbound `Js`.
+    pub(super) fn resolve_js_member(
+        &mut self,
+        scope: ScopeId,
+        receiver: &str,
+        field: &str,
+        span: ByteSpan,
+    ) -> bool {
+        if receiver != "Js"
+            || self.is_module_binding(scope, receiver)
+            || [
+                SymbolNamespace::Value,
+                SymbolNamespace::Type,
+                SymbolNamespace::Trait,
+            ]
+            .into_iter()
+            .any(|namespace| self.lookup(scope, namespace, receiver).is_some())
+        {
+            return false;
+        }
+        self.reference(
+            scope,
+            SymbolNamespace::Value,
+            &format!("{receiver}.{field}"),
+            span,
+            true,
+        );
+        true
+    }
+
     pub(super) fn resolve_direct_type(
         &mut self,
         scope: ScopeId,

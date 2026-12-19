@@ -671,6 +671,7 @@
     {"id":"core.maybe.or-else","kind":"runtime-helper","typescript":"function","boundary":"Maybe<A> -> Maybe<A> -> Maybe<A>; strict fallback argument","import":{"module":"@seseragi/runtime/sum","export":"orElse"}},
     {"id":"core.maybe.sequence","kind":"runtime-helper","typescript":"function","boundary":"Traversable<F> evidence -> F<Maybe<A>> -> Maybe<F<A>>","import":{"module":"@seseragi/runtime/sum","export":"maybeSequence"}},
     {"id":"core.maybe.traverse","kind":"runtime-helper","typescript":"function","boundary":"Traversable<F> evidence -> (A -> Maybe<B>) -> F<A> -> Maybe<F<B>>","import":{"module":"@seseragi/runtime/sum","export":"maybeTraverse"}},
+    {"id":"core.js.nullable-to-maybe","kind":"runtime-helper","typescript":"function","boundary":"Js.Nullable<A> -> Maybe<A>; null and undefined become Nothing","import":{"module":"@seseragi/runtime/foreign","export":"nullableToMaybe"}},
     {"id":"core.either.map-left","kind":"runtime-helper","typescript":"function","boundary":"(E -> F) -> Either<E,A> -> Either<F,A>","import":{"module":"@seseragi/runtime/sum","export":"mapLeft"}},
     {"id":"core.either.map-right","kind":"runtime-helper","typescript":"function","boundary":"(A -> B) -> Either<E,A> -> Either<E,B>; standard Functor map","import":{"module":"@seseragi/runtime/sum","export":"mapRight"}},
     {"id":"core.either.bimap","kind":"runtime-helper","typescript":"function","boundary":"left -> right -> Either; only the selected callback runs","import":{"module":"@seseragi/runtime/sum","export":"bimap"}},

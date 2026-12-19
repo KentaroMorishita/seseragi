@@ -3685,6 +3685,10 @@ pub(crate) const PURE_FUNCTION_NAMES: &[&str] = &[
     "todo", "identity", "const", "compose", "flip",
 ];
 
+/// The Prelude functions of the TypeScript boundary types (spec 7.8). They are
+/// written with the `Js.` prefix, like the boundary types themselves.
+pub(crate) const JS_FUNCTION_NAMES: &[&str] = &["Js.nullableToMaybe"];
+
 pub(crate) fn sum_type_for_symbol(
     namespace: SymbolNamespace,
     spelling: &str,
@@ -3744,6 +3748,7 @@ pub(crate) fn is_standalone_symbol(namespace: SymbolNamespace, spelling: &str) -
         SymbolNamespace::Value => {
             crate::effect_ops::known_effect_operation_by_surface(spelling).is_some()
                 || PURE_FUNCTION_NAMES.contains(&spelling)
+                || JS_FUNCTION_NAMES.contains(&spelling)
         }
         SymbolNamespace::Operator => {
             spelling == ":"

@@ -10,6 +10,7 @@ import {
   createForeignTaskModule,
   invokeForeignPure,
   invokeForeignTask,
+  nullableToMaybe,
   renderCancellationDiagnostic,
   renderJsErrorDiagnostic,
   renderRuntimeDefectDiagnostic,
@@ -66,6 +67,65 @@ describe("foreign TypeScript boundary", () => {
       "string"
     )
     expect(result).toBe("a:b")
+  })
+
+  test("turns null and undefined into Nothing and other values into Just", () => {
+    expect(nullableToMaybe(null)).toEqual({ tag: "Nothing" })
+    expect(nullableToMaybe(undefined)).toEqual({ tag: "Nothing" })
+    expect(nullableToMaybe("value")).toEqual({ tag: "Just", value: "value" })
+    expect(nullableToMaybe(0)).toEqual({ tag: "Just", value: 0 })
+  })
+
+  test("drops callback arguments beyond the declared ones", () => {
+    const codecs = [
+      { callback: { parameters: ["string"], result: "string" } },
+      { array: "string" },
+    ] as const
+    const result = invokeForeignPure(
+      {
+        mapValues: (
+          callback: (value: string) => string,
+          values: ReadonlyArray<string>
+        ) => values.map(callback),
+      },
+      "mapValues",
+      "function",
+      [(value: string) => `${value}!`, ["a", "b"]],
+      codecs,
+      { array: "string" }
+    )
+    expect(result).toEqual(["a!", "b!"])
+  })
+
+  test("reports a callback called with too few arguments as the cause", () => {
+    let error: unknown
+    try {
+      invokeForeignPure(
+        {
+          call: (callback: (left: string, right?: string) => string) =>
+            callback("a"),
+        },
+        "call",
+        "function",
+        [(left: string) => (right: string) => `${left}:${right}`],
+        [
+          {
+            callback: {
+              parameters: ["string", "string"],
+              result: "string",
+            },
+          },
+        ],
+        "string"
+      )
+    } catch (caught) {
+      error = caught
+    }
+    expect(error).toBeInstanceOf(TypeError)
+    expect((error as Error).message).toBe(
+      "foreign pure binding call threw: argument 1 was called with 1 argument(s), expected 2"
+    )
+    expect((error as Error).cause).toBeInstanceOf(TypeError)
   })
 
   test("constructs opaque handles and invokes methods and properties", () => {

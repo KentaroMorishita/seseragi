@@ -12,6 +12,7 @@ import {
   mapError,
 } from "./effect"
 import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
+import { Just, type Maybe, Nothing } from "./sum"
 
 export type RuntimeDiagnosticFrame = Readonly<{
   readonly language: "typescript" | "seseragi" | "interop"
@@ -48,6 +49,11 @@ export type JsError = Readonly<{
 export type JsUnknown = unknown
 export type JsNullOr<Value> = Value | null
 export type JsNullable<Value> = Value | null | undefined
+
+/** `Js.nullableToMaybe` (spec 7.8): null and undefined become Nothing. */
+export function nullableToMaybe<Value>(value: JsNullable<Value>): Maybe<Value> {
+  return value === null || value === undefined ? Nothing : Just(value)
+}
 export type JsUndefinedOr<Value> = Value | undefined
 export type JsPromise<Value> = PromiseLike<Value>
 export type JsObject = object
@@ -171,7 +177,10 @@ export function invokeForeignPure<Result>(
     const invocation = prepareInvocation(namespace, member, callKind, encoded)
     result = runInvocation(invocation)
   } catch (cause) {
-    throw new TypeError(`foreign pure binding ${label} threw`, { cause })
+    throw new TypeError(
+      `foreign pure binding ${label} threw: ${runtimeDefectMessage(cause)}`,
+      { cause }
+    )
   }
   if (isPromiseLike(result)) {
     throw new TypeError(`foreign pure binding ${label} returned PromiseLike`)
@@ -777,7 +786,19 @@ function convertValue(
     if (typeof value !== "function") invalid(path, "function")
     if (direction === "encode") {
       return (...arguments_: ReadonlyArray<unknown>) => {
-        const decoded = encodeArguments(arguments_, codec.callback.parameters)
+        // JavaScript hosts often pass more arguments than the callback takes,
+        // as `Array.prototype.map` does. Drop the extra ones; fewer is still
+        // a defect.
+        const expected = codec.callback.parameters.length
+        if (arguments_.length < expected) {
+          throw new TypeError(
+            `${path} was called with ${arguments_.length} argument(s), expected ${expected}`
+          )
+        }
+        const decoded = encodeArguments(
+          arguments_.slice(0, expected),
+          codec.callback.parameters
+        )
         let result: unknown = value
         for (const argument of decoded) {
           if (typeof result !== "function") invalid(path, "curried function")

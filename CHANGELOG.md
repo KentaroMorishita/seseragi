@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.74.3] - 2026-12-19
+
+### Added
+
+- `Js.nullableToMaybe : Js.Nullable<A> -> Maybe<A>`, which section 7.8 of the specification names, is now available on the TypeScript target (#1922). `null` and `undefined` become `Nothing`, and any other value becomes `Just`. The name used to be refused with `SES-N0001`. A declaration of your own named `Js` still takes precedence. The native target refuses it, as it refuses the other `Js.*` boundary types (section 7.16).
+
+### Fixed
+
+- A synchronous callback passed to a `foreign` function no longer fails when the host calls it with more arguments than it declares, as `values.map(callback)` does (#1922). The extra arguments are dropped; fewer arguments are still a runtime defect. Section 7.11 now states this.
+- When a `pure` foreign function throws, the defect message now ends with the reason, such as `foreign pure binding call threw: argument 1 was called with 0 argument(s), expected 1`. It used to say only `foreign pure binding call threw`.
+
 ## [0.74.2] - 2026-12-19
 
 ### Fixed
