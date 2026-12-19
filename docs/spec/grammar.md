@@ -149,7 +149,7 @@ pipeline-expr   = fallback-expr,
 fallback-expr   = operator-expr, [ "??", fallback-expr ] ;
 operator-expr   = unary-expr, { infix-operator, unary-expr } ;
 infix-operator  = arithmetic-operator | comparison-operator | ":"
-                | "&&" | "||" | custom-operator ;
+                | range-operator | "&&" | "||" | custom-operator ;
 unary-expr      = ( "!" | "-" | "*" ), unary-expr | application ;
 
 pattern         = "_" | literal | lower-name | struct-pattern
@@ -196,6 +196,7 @@ lower-name      = LOWER_IDENTIFIER ;
 upper-name      = UPPER_IDENTIFIER ;
 arithmetic-operator = "+" | "-" | "*" | "/" | "%" | "**" ;
 comparison-operator = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+range-operator  = ".." | "..=" ;
 standard-operator = "+" | "-" | "*" | "/" | "%" | "**" | "==" ;
 custom-operator = OPERATOR_TOKEN ;
 

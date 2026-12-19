@@ -15,7 +15,7 @@ import * as sqlite from "sqlite"
 pub effect fn main -> Unit
 with sqlite: sqlite.Sqlite
 fails sqlite.Error =
-  -- ...
+  // ...
 ```
 
 version付きnominal identity `seseragi/sqlite@VERSION::lib::Sqlite`はProvider解決時だけ

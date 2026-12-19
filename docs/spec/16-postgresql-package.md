@@ -15,7 +15,7 @@ import * as postgres from "postgres"
 pub effect fn main -> Unit
 with postgres: postgres.Postgres
 fails postgres.Error =
-  -- ...
+  // ...
 ```
 
 version付きnominal identity `seseragi/postgres@VERSION::lib::Postgres`はProvider解決時だけ
