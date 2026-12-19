@@ -17,7 +17,7 @@ This is a minor release because `seseragi dts convert` now writes different bind
 - `readonly [A, B]` is converted to the tuple `(A, B)`, as section 8.6 says. It used to stop with `SES-F0101`.
 - `type = "Js.Unknown"` under `parameters` or `result` approves the `Js.Unknown` fallback that sections 8.11 and 8.12 describe, with a warning. The error for a type that cannot be converted now names this setting, or `unsafe_any = true` for `any`.
 - `local` now renames a type or a namespace, as section 8.17 says. It used to be ignored.
-- Exported values (`export declare const`, `let`, `var`), class constructors, methods and properties, and enum members get no generated binding. They are now listed as `SES-F0104` warnings and in the `unsupported` list of the conversion report, as sections 8.1, 8.10 and 8.15 require. They used to be left out silently, and `unsupported` was always empty.
+- Exported values (`export declare const`, `let`, `var`), class constructors, methods and properties, and enum members get no generated binding. They are now listed as `SES-F0104` warnings and in the `unsupported` list of the conversion report, as sections 8.1, 8.10 and 8.15 require. They used to be left out silently, and `unsupported` was always empty. A value exported through a list, as in `declare const v: string; export { v as w };`, is reported as `w`; it used to stop the conversion with `SES-F0100`.
 - When `seseragi dts convert` runs again, it warns with `SES-F0103` about each binding whose generated signature changed or that was removed since the previous run (section 8.14).
 
 ## [0.74.3] - 2026-12-19
