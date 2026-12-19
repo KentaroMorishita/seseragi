@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.76.0] - 2026-12-20
+
+### Changed
+
+- Each tool in `seseragi.toml` now requires a table. Move settings such as `formatter = true` under `[tool]` to `enabled = true` under `[tool.formatter]` if the formatter supports that option (#1943).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
