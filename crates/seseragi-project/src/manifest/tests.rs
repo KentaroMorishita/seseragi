@@ -422,3 +422,21 @@ fn benchmark_settings_have_validated_defaults_and_safe_integers() {
     ))
     .is_ok());
 }
+
+#[test]
+fn rejects_reserved_provider_package_and_malformed_target_ids() {
+    for provider in ["std/http#default", "self/app#clock", "gen/api#mock"] {
+        let source = format!(
+            "[package]\nname = \"acme/app\"\nversion = \"0.1.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\
+             [providers]\n\"acme/service::Service\" = \"{provider}\"\n"
+        );
+        assert!(parse_manifest(&source).is_err(), "{provider}");
+    }
+    for target in ["node-", "node--1", "process-"] {
+        let source = format!(
+            "[package]\nname = \"acme/app\"\nversion = \"0.1.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\
+             [run]\nentry = \"main\"\ntarget = \"{target}\"\n"
+        );
+        assert!(parse_manifest(&source).is_err(), "{target}");
+    }
+}
