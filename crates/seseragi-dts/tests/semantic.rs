@@ -86,7 +86,7 @@ fn closed_conditional_domains_normalize_and_open_or_unsafe_domains_explain_polic
         SemanticType::Unresolved { .. }
     ));
     assert!(
-        matches!(&graph.types[&graph.symbols["ReadonlyTuple"].type_ref], SemanticType::Unresolved { reason } if reason.contains("readonly qualifier"))
+        matches!(&graph.types[&graph.symbols["ReadonlyTuple"].type_ref], SemanticType::Tuple { elements } if elements.len() == 2)
     );
     assert!(graph.normalizations.iter().any(|step| step.classification
         == SemanticClassification::Normalized
@@ -540,7 +540,7 @@ fn generic_constraints_defaults_and_lexical_scopes_survive_json_and_projection()
             .unwrap()
             .source
             .unwrap(),
-        "pub foreign \"typescript\" from \"./api.js\" {\n  pure fn identity<A> value: A -> A\n}\n"
+        "pub foreign \"typescript\" from \"./api.js\" {\n  task fn identity<A> value: A -> A\n}\n"
     );
     let changed = SETTINGS.replace("evaluation = 'pure'", "evaluation = 'task'");
     assert!(project_graph(&restored, &changed, "api")
@@ -702,7 +702,7 @@ fn common_graph_can_be_constructed_and_projected_without_a_typescript_source() {
     assert!(projection.diagnostics.is_empty());
     assert_eq!(
         projection.source.unwrap(),
-        "pub foreign \"typescript\" from \"./api.js\" {\n  pure fn read -> String\n}\n"
+        "pub foreign \"typescript\" from \"./api.js\" {\n  task fn read -> String\n}\n"
     );
 }
 

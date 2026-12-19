@@ -13,12 +13,13 @@
       },
       {
         "classification": "opaque-preserved",
-        "count": 7,
+        "count": 8,
         "symbols": [
           "Mutable",
           "NullOrUndefined",
           "PrimitiveDomains",
           "Readonly",
+          "ReadonlyTuple",
           "RoundedNegative",
           "RoundedPositive",
           "Tuple"
@@ -45,10 +46,8 @@
       },
       {
         "classification": "uninterpreted",
-        "count": 1,
-        "symbols": [
-          "ReadonlyTuple"
-        ]
+        "count": 0,
+        "symbols": []
       }
     ],
     "declarations": {
@@ -66,11 +65,11 @@
         "Tuple"
       ]
     },
-    "graphDigest": "a7b1eae777043f5d0af9502d47706f2f710ddc5d040e80ce3b9726c04f247c13",
+    "graphDigest": "3a43b20c3c9463a581ef00abb04cf68f02dc66ac4858307c2b90ca110dae812c",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "9422c0391c1ed097939f15107bd74f2b389f642603c81830410406cf6c503ff5",
@@ -169,14 +168,14 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 0.1 as binary64 bits 3fb999999999999a; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 25
+            "typeRef": 27
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 3fb999999999999a; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 25
+            "typeRef": 27
           },
           {
             "classification": "opaque-preserved",
@@ -186,15 +185,15 @@
             },
             "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
             "rule": "opaque-foreign-type",
-            "typeRef": 25
+            "typeRef": 27
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "f879301a7a40350d97d8e408c40b05674609565dd97b72298caa4bb6bb48c18c",
-        "typeRef": 25,
+        "semanticDigest": "333b6f6c4ff3c2f8c40676f5c4380fa4ddc3df54fb92a3c88a796784f7e2756c",
+        "typeRef": 27,
         "types": [
-          25
+          27
         ]
       },
       "Mutable": {
@@ -385,14 +384,14 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 100000000000000000000 as binary64 bits 4415af1d78b58c40; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 26
+            "typeRef": 28
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 4415af1d78b58c40; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 26
+            "typeRef": 28
           },
           {
             "classification": "opaque-preserved",
@@ -402,15 +401,15 @@
             },
             "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
             "rule": "opaque-foreign-type",
-            "typeRef": 26
+            "typeRef": 28
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "9e3c5546b56754d216e9da4fc9f2bccaac14384556019b75b5558d770beb596b",
-        "typeRef": 26,
+        "semanticDigest": "b4c246aeff665aef3417d38de77ba6f2cc590bedc796766b0f3f71f54bb20600",
+        "typeRef": 28,
         "types": [
-          26
+          28
         ]
       },
       "PrimitiveDomains": {
@@ -642,7 +641,7 @@
         ]
       },
       "ReadonlyTuple": {
-        "classification": "uninterpreted",
+        "classification": "opaque-preserved",
         "origins": [
           {
             "end": 350,
@@ -661,24 +660,43 @@
             "rule": "type-interpretation",
             "source": "domains.d.ts",
             "start": 324
+          },
+          {
+            "end": 340,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 334
+          },
+          {
+            "end": 348,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 342
           }
         ],
         "projectionClassification": "opaque-preserved",
         "publicName": "ReadonlyTuple",
         "reasons": [
           {
-            "classification": "uninterpreted",
+            "classification": "direct",
             "policy": null,
-            "reason": "type meaning is unresolved; no permissive fallback was applied",
-            "rule": "declaration-interpretation",
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
             "typeRef": 22
           },
           {
-            "classification": "uninterpreted",
+            "classification": "direct",
             "policy": null,
-            "reason": "type expression requires semantic interpretation: readonly qualifier on a non-array type requires an identity-preserving interpretation",
-            "rule": "representation-safety",
-            "typeRef": 22
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 23
+          },
+          {
+            "classification": "direct",
+            "policy": null,
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 24
           },
           {
             "classification": "opaque-preserved",
@@ -688,15 +706,17 @@
             },
             "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
             "rule": "opaque-foreign-type",
-            "typeRef": 22
+            "typeRef": 24
           }
         ],
         "runtimeAbiUnresolved": false,
-        "semanticClassification": "uninterpreted",
-        "semanticDigest": "90890fa049dde5e8362af404839f7c13fa87364265888b81b83bce67ada400aa",
-        "typeRef": 22,
+        "semanticClassification": "direct",
+        "semanticDigest": "abd30cdce6d6897a1c0e11ff9cdbcca3647ce50df3699b5519b959800f121027",
+        "typeRef": 24,
         "types": [
-          22
+          22,
+          23,
+          24
         ]
       },
       "RoundedNegative": {
@@ -729,7 +749,7 @@
             "policy": null,
             "reason": "TypeScript interprets source literal -9007199254740993 as binary64 bits c340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 24
+            "typeRef": 26
           },
           {
             "classification": "opaque-preserved",
@@ -739,15 +759,15 @@
             },
             "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
             "rule": "opaque-foreign-type",
-            "typeRef": 24
+            "typeRef": 26
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "a1360987fdaa32daa562955e2b483facff5596b89a3a89f50aa7a1a854e05a2b",
-        "typeRef": 24,
+        "semanticDigest": "d522eff37f5f0d4e5a591c911ab3dbfacbe17145464e3a64ef973a56e9eb2e8f",
+        "typeRef": 26,
         "types": [
-          24
+          26
         ]
       },
       "RoundedPositive": {
@@ -780,7 +800,7 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 9007199254740993 as binary64 bits 4340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 23
+            "typeRef": 25
           },
           {
             "classification": "opaque-preserved",
@@ -790,15 +810,15 @@
             },
             "reason": "emitted raw opaque identity; interpreted structure is not a generated canonical structural adapter",
             "rule": "opaque-foreign-type",
-            "typeRef": 23
+            "typeRef": 25
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "c4ef7e7f156398554a8da7e118d15dfc7353e04bc49dcc64a0f0be3dc3d1f9bc",
-        "typeRef": 23,
+        "semanticDigest": "94bbd5fd715cffadf95ef1358d3a84e00b7d24d01fb39807568351ba4f3b67a7",
+        "typeRef": 25,
         "types": [
-          23
+          25
         ]
       },
       "Tuple": {
@@ -1200,7 +1220,47 @@
         ]
       },
       "22": {
-        "classification": "uninterpreted",
+        "classification": "direct",
+        "origins": [
+          {
+            "end": 340,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 334
+          }
+        ],
+        "reasons": [
+          {
+            "classification": "direct",
+            "policy": null,
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 22
+          }
+        ]
+      },
+      "23": {
+        "classification": "direct",
+        "origins": [
+          {
+            "end": 348,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 342
+          }
+        ],
+        "reasons": [
+          {
+            "classification": "direct",
+            "policy": null,
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 23
+          }
+        ]
+      },
+      "24": {
+        "classification": "direct",
         "origins": [
           {
             "end": 350,
@@ -1217,22 +1277,15 @@
         ],
         "reasons": [
           {
-            "classification": "uninterpreted",
+            "classification": "direct",
             "policy": null,
-            "reason": "type meaning is unresolved; no permissive fallback was applied",
-            "rule": "declaration-interpretation",
-            "typeRef": 22
-          },
-          {
-            "classification": "uninterpreted",
-            "policy": null,
-            "reason": "type expression requires semantic interpretation: readonly qualifier on a non-array type requires an identity-preserving interpretation",
-            "rule": "representation-safety",
-            "typeRef": 22
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 24
           }
         ]
       },
-      "23": {
+      "25": {
         "classification": "normalized",
         "origins": [
           {
@@ -1254,11 +1307,11 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 9007199254740993 as binary64 bits 4340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 23
+            "typeRef": 25
           }
         ]
       },
-      "24": {
+      "26": {
         "classification": "normalized",
         "origins": [
           {
@@ -1280,11 +1333,11 @@
             "policy": null,
             "reason": "TypeScript interprets source literal -9007199254740993 as binary64 bits c340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 24
+            "typeRef": 26
           }
         ]
       },
-      "25": {
+      "27": {
         "classification": "policy-required",
         "origins": [
           {
@@ -1306,18 +1359,18 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 0.1 as binary64 bits 3fb999999999999a; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 25
+            "typeRef": 27
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 3fb999999999999a; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 25
+            "typeRef": 27
           }
         ]
       },
-      "26": {
+      "28": {
         "classification": "policy-required",
         "origins": [
           {
@@ -1339,14 +1392,14 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 100000000000000000000 as binary64 bits 4415af1d78b58c40; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 26
+            "typeRef": 28
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 4415af1d78b58c40; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 26
+            "typeRef": 28
           }
         ]
       },
@@ -1502,11 +1555,12 @@
     "counts": [
       {
         "classification": "direct",
-        "count": 4,
+        "count": 5,
         "symbols": [
           "Mutable",
           "PrimitiveDomains",
           "Readonly",
+          "ReadonlyTuple",
           "Tuple"
         ]
       },
@@ -1545,10 +1599,8 @@
       },
       {
         "classification": "uninterpreted",
-        "count": 1,
-        "symbols": [
-          "ReadonlyTuple"
-        ]
+        "count": 0,
+        "symbols": []
       }
     ],
     "declarations": {
@@ -1566,11 +1618,11 @@
         "Tuple"
       ]
     },
-    "graphDigest": "a7b1eae777043f5d0af9502d47706f2f710ddc5d040e80ce3b9726c04f247c13",
+    "graphDigest": "3a43b20c3c9463a581ef00abb04cf68f02dc66ac4858307c2b90ca110dae812c",
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "9422c0391c1ed097939f15107bd74f2b389f642603c81830410406cf6c503ff5",
@@ -1659,22 +1711,22 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 0.1 as binary64 bits 3fb999999999999a; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 25
+            "typeRef": 27
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 3fb999999999999a; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 25
+            "typeRef": 27
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "f879301a7a40350d97d8e408c40b05674609565dd97b72298caa4bb6bb48c18c",
-        "typeRef": 25,
+        "semanticDigest": "333b6f6c4ff3c2f8c40676f5c4380fa4ddc3df54fb92a3c88a796784f7e2756c",
+        "typeRef": 27,
         "types": [
-          25
+          27
         ]
       },
       "Mutable": {
@@ -1845,22 +1897,22 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 100000000000000000000 as binary64 bits 4415af1d78b58c40; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 26
+            "typeRef": 28
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 4415af1d78b58c40; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 26
+            "typeRef": 28
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "policy-required",
-        "semanticDigest": "9e3c5546b56754d216e9da4fc9f2bccaac14384556019b75b5558d770beb596b",
-        "typeRef": 26,
+        "semanticDigest": "b4c246aeff665aef3417d38de77ba6f2cc590bedc796766b0f3f71f54bb20600",
+        "typeRef": 28,
         "types": [
-          26
+          28
         ]
       },
       "PrimitiveDomains": {
@@ -2072,7 +2124,7 @@
         ]
       },
       "ReadonlyTuple": {
-        "classification": "uninterpreted",
+        "classification": "direct",
         "origins": [
           {
             "end": 350,
@@ -2091,32 +2143,53 @@
             "rule": "type-interpretation",
             "source": "domains.d.ts",
             "start": 324
+          },
+          {
+            "end": 340,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 334
+          },
+          {
+            "end": 348,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 342
           }
         ],
         "projectionClassification": null,
         "publicName": "ReadonlyTuple",
         "reasons": [
           {
-            "classification": "uninterpreted",
+            "classification": "direct",
             "policy": null,
-            "reason": "type meaning is unresolved; no permissive fallback was applied",
-            "rule": "declaration-interpretation",
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
             "typeRef": 22
           },
           {
-            "classification": "uninterpreted",
+            "classification": "direct",
             "policy": null,
-            "reason": "type expression requires semantic interpretation: readonly qualifier on a non-array type requires an identity-preserving interpretation",
-            "rule": "representation-safety",
-            "typeRef": 22
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 23
+          },
+          {
+            "classification": "direct",
+            "policy": null,
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 24
           }
         ],
         "runtimeAbiUnresolved": false,
-        "semanticClassification": "uninterpreted",
-        "semanticDigest": "90890fa049dde5e8362af404839f7c13fa87364265888b81b83bce67ada400aa",
-        "typeRef": 22,
+        "semanticClassification": "direct",
+        "semanticDigest": "abd30cdce6d6897a1c0e11ff9cdbcca3647ce50df3699b5519b959800f121027",
+        "typeRef": 24,
         "types": [
-          22
+          22,
+          23,
+          24
         ]
       },
       "RoundedNegative": {
@@ -2149,15 +2222,15 @@
             "policy": null,
             "reason": "TypeScript interprets source literal -9007199254740993 as binary64 bits c340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 24
+            "typeRef": 26
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "a1360987fdaa32daa562955e2b483facff5596b89a3a89f50aa7a1a854e05a2b",
-        "typeRef": 24,
+        "semanticDigest": "d522eff37f5f0d4e5a591c911ab3dbfacbe17145464e3a64ef973a56e9eb2e8f",
+        "typeRef": 26,
         "types": [
-          24
+          26
         ]
       },
       "RoundedPositive": {
@@ -2190,15 +2263,15 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 9007199254740993 as binary64 bits 4340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 23
+            "typeRef": 25
           }
         ],
         "runtimeAbiUnresolved": false,
         "semanticClassification": "normalized",
-        "semanticDigest": "c4ef7e7f156398554a8da7e118d15dfc7353e04bc49dcc64a0f0be3dc3d1f9bc",
-        "typeRef": 23,
+        "semanticDigest": "94bbd5fd715cffadf95ef1358d3a84e00b7d24d01fb39807568351ba4f3b67a7",
+        "typeRef": 25,
         "types": [
-          23
+          25
         ]
       },
       "Tuple": {
@@ -2590,7 +2663,47 @@
         ]
       },
       "22": {
-        "classification": "uninterpreted",
+        "classification": "direct",
+        "origins": [
+          {
+            "end": 340,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 334
+          }
+        ],
+        "reasons": [
+          {
+            "classification": "direct",
+            "policy": null,
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 22
+          }
+        ]
+      },
+      "23": {
+        "classification": "direct",
+        "origins": [
+          {
+            "end": 348,
+            "rule": "type-interpretation",
+            "source": "domains.d.ts",
+            "start": 342
+          }
+        ],
+        "reasons": [
+          {
+            "classification": "direct",
+            "policy": null,
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 23
+          }
+        ]
+      },
+      "24": {
+        "classification": "direct",
         "origins": [
           {
             "end": 350,
@@ -2607,22 +2720,15 @@
         ],
         "reasons": [
           {
-            "classification": "uninterpreted",
+            "classification": "direct",
             "policy": null,
-            "reason": "type meaning is unresolved; no permissive fallback was applied",
-            "rule": "declaration-interpretation",
-            "typeRef": 22
-          },
-          {
-            "classification": "uninterpreted",
-            "policy": null,
-            "reason": "type expression requires semantic interpretation: readonly qualifier on a non-array type requires an identity-preserving interpretation",
-            "rule": "representation-safety",
-            "typeRef": 22
+            "reason": "meaning is represented directly by the validated shared semantic node",
+            "rule": "semantic-relationship",
+            "typeRef": 24
           }
         ]
       },
-      "23": {
+      "25": {
         "classification": "normalized",
         "origins": [
           {
@@ -2644,11 +2750,11 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 9007199254740993 as binary64 bits 4340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 23
+            "typeRef": 25
           }
         ]
       },
-      "24": {
+      "26": {
         "classification": "normalized",
         "origins": [
           {
@@ -2670,11 +2776,11 @@
             "policy": null,
             "reason": "TypeScript interprets source literal -9007199254740993 as binary64 bits c340000000000000; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 24
+            "typeRef": 26
           }
         ]
       },
-      "25": {
+      "27": {
         "classification": "policy-required",
         "origins": [
           {
@@ -2696,18 +2802,18 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 0.1 as binary64 bits 3fb999999999999a; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 25
+            "typeRef": 27
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 3fb999999999999a; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 25
+            "typeRef": 27
           }
         ]
       },
-      "26": {
+      "28": {
         "classification": "policy-required",
         "origins": [
           {
@@ -2729,14 +2835,14 @@
             "policy": null,
             "reason": "TypeScript interprets source literal 100000000000000000000 as binary64 bits 4415af1d78b58c40; source spelling and byte origin are retained",
             "rule": "typescript-binary64-literal",
-            "typeRef": 26
+            "typeRef": 28
           },
           {
             "classification": "policy-required",
             "policy": null,
             "reason": "TypeScript numeric literal has binary64 bits 4415af1d78b58c40; its exact numeric domain requires an explicit projection policy",
             "rule": "representation-safety",
-            "typeRef": 26
+            "typeRef": 28
           }
         ]
       },
@@ -2896,7 +3002,7 @@
     "identity": {
       "frontend": {
         "name": "seseragi-dts",
-        "version": "0.61.26"
+        "version": "semantic-corpus-release-neutral"
       },
       "runtimeContractDigest": null,
       "settingsDigest": "9422c0391c1ed097939f15107bd74f2b389f642603c81830410406cf6c503ff5",
@@ -2915,17 +3021,9 @@
         "rule": "declaration-interpretation"
       },
       {
-        "classification": "uninterpreted",
-        "inputs": [],
-        "output": 22,
-        "policy": null,
-        "reason": "type meaning is unresolved; no permissive fallback was applied",
-        "rule": "declaration-interpretation"
-      },
-      {
         "classification": "normalized",
         "inputs": [],
-        "output": 23,
+        "output": 25,
         "policy": null,
         "reason": "TypeScript interprets source literal 9007199254740993 as binary64 bits 4340000000000000; source spelling and byte origin are retained",
         "rule": "typescript-binary64-literal"
@@ -2933,7 +3031,7 @@
       {
         "classification": "normalized",
         "inputs": [],
-        "output": 24,
+        "output": 26,
         "policy": null,
         "reason": "TypeScript interprets source literal -9007199254740993 as binary64 bits c340000000000000; source spelling and byte origin are retained",
         "rule": "typescript-binary64-literal"
@@ -2941,7 +3039,7 @@
       {
         "classification": "policy-required",
         "inputs": [],
-        "output": 25,
+        "output": 27,
         "policy": null,
         "reason": "TypeScript interprets source literal 0.1 as binary64 bits 3fb999999999999a; source spelling and byte origin are retained",
         "rule": "typescript-binary64-literal"
@@ -2949,7 +3047,7 @@
       {
         "classification": "policy-required",
         "inputs": [],
-        "output": 26,
+        "output": 28,
         "policy": null,
         "reason": "TypeScript interprets source literal 100000000000000000000 as binary64 bits 4415af1d78b58c40; source spelling and byte origin are retained",
         "rule": "typescript-binary64-literal"
@@ -2957,7 +3055,7 @@
       {
         "classification": "normalized",
         "inputs": [
-          27
+          29
         ],
         "output": 13,
         "policy": null,
@@ -3014,7 +3112,7 @@
         ],
         "publicName": "Fraction",
         "runtime": null,
-        "typeRef": 25
+        "typeRef": 27
       },
       "Mutable": {
         "declarationName": "Mutable",
@@ -3077,7 +3175,7 @@
         ],
         "publicName": "OutsideInt64",
         "runtime": null,
-        "typeRef": 26
+        "typeRef": 28
       },
       "PrimitiveDomains": {
         "declarationName": "PrimitiveDomains",
@@ -3140,7 +3238,7 @@
         ],
         "publicName": "ReadonlyTuple",
         "runtime": null,
-        "typeRef": 22
+        "typeRef": 24
       },
       "RoundedNegative": {
         "declarationName": "RoundedNegative",
@@ -3161,7 +3259,7 @@
         ],
         "publicName": "RoundedNegative",
         "runtime": null,
-        "typeRef": 24
+        "typeRef": 26
       },
       "RoundedPositive": {
         "declarationName": "RoundedPositive",
@@ -3182,7 +3280,7 @@
         ],
         "publicName": "RoundedPositive",
         "runtime": null,
-        "typeRef": 23
+        "typeRef": 25
       },
       "Tuple": {
         "declarationName": "Tuple",
@@ -3359,6 +3457,22 @@
       ],
       "22": [
         {
+          "end": 340,
+          "rule": "type-interpretation",
+          "source": "domains.d.ts",
+          "start": 334
+        }
+      ],
+      "23": [
+        {
+          "end": 348,
+          "rule": "type-interpretation",
+          "source": "domains.d.ts",
+          "start": 342
+        }
+      ],
+      "24": [
+        {
           "end": 349,
           "rule": "type-interpretation",
           "source": "domains.d.ts",
@@ -3371,7 +3485,7 @@
           "start": 303
         }
       ],
-      "23": [
+      "25": [
         {
           "end": 397,
           "rule": "typescript-binary64-literal",
@@ -3385,7 +3499,7 @@
           "start": 358
         }
       ],
-      "24": [
+      "26": [
         {
           "end": 446,
           "rule": "typescript-binary64-literal",
@@ -3399,7 +3513,7 @@
           "start": 406
         }
       ],
-      "25": [
+      "27": [
         {
           "end": 474,
           "rule": "typescript-binary64-literal",
@@ -3413,7 +3527,7 @@
           "start": 455
         }
       ],
-      "26": [
+      "28": [
         {
           "end": 524,
           "rule": "typescript-binary64-literal",
@@ -3427,7 +3541,7 @@
           "start": 483
         }
       ],
-      "27": [
+      "29": [
         {
           "end": 151,
           "rule": "type-interpretation",
@@ -3578,32 +3692,43 @@
         "kind": "tuple"
       },
       "22": {
-        "kind": "unresolved",
-        "reason": "type expression requires semantic interpretation: readonly qualifier on a non-array type requires an identity-preserving interpretation"
+        "domain": "string",
+        "kind": "primitive"
       },
       "23": {
+        "domain": "float64",
+        "kind": "primitive"
+      },
+      "24": {
+        "elements": [
+          22,
+          23
+        ],
+        "kind": "tuple"
+      },
+      "25": {
         "kind": "literal",
         "value": {
           "kind": "integer",
           "value": "9007199254740992"
         }
       },
-      "24": {
+      "26": {
         "kind": "literal",
         "value": {
           "kind": "integer",
           "value": "-9007199254740992"
         }
       },
-      "25": {
+      "27": {
         "kind": "unresolved",
         "reason": "TypeScript numeric literal has binary64 bits 3fb999999999999a; its exact numeric domain requires an explicit projection policy"
       },
-      "26": {
+      "28": {
         "kind": "unresolved",
         "reason": "TypeScript numeric literal has binary64 bits 4415af1d78b58c40; its exact numeric domain requires an explicit projection policy"
       },
-      "27": {
+      "29": {
         "kind": "union",
         "members": [
           11,

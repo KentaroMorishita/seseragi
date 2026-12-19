@@ -53,7 +53,7 @@ fn direct_jsdoc_retains_text_and_exact_origins_through_the_common_graph_and_bind
     assert!(
         generated
             .source
-            .contains("deprecated \"Use \\\"current\\\".\\nKeep the value.\" pure fn old"),
+            .contains("deprecated \"Use \\\"current\\\".\\nKeep the value.\" task fn old"),
         "{}",
         generated.source
     );
@@ -102,11 +102,11 @@ fn overload_selection_never_inherits_another_signatures_notice() {
     assert!(
         binding
             .source
-            .contains("deprecated \"Use currentPick.\" pure fn oldPick"),
+            .contains("deprecated \"Use currentPick.\" task fn oldPick"),
         "{}",
         binding.source
     );
-    assert!(binding.source.contains("pure fn currentPick"));
+    assert!(binding.source.contains("task fn currentPick"));
     let metadata: serde_json::Value = serde_json::from_str(&binding.metadata).unwrap();
     let old = metadata["symbols"]
         .as_array()
@@ -147,7 +147,7 @@ fn aliases_keep_original_declaration_notice_and_ignore_export_list_comment() {
         .generated
         .unwrap()
         .source
-        .contains("deprecated \"Use current.\" pure fn renamed"));
+        .contains("deprecated \"Use current.\" task fn renamed"));
 }
 
 #[test]

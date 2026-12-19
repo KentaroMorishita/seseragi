@@ -404,8 +404,16 @@ fn reports_precise_conversion_errors_without_replacing_any_entry_artifact() {
     assert!(human.contains("policy-required"), "{human}");
     assert!(human.contains("projection-not-published"), "{human}");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("host/index.d.ts:38:41: error[SES-F0101]"));
+    assert!(
+        stderr.contains("host/index.d.ts:1:39: error[SES-F0101]"),
+        "{stderr}"
+    );
     assert!(stderr.contains("`any` requires an explicit unsafe fallback"));
+    assert!(stderr.contains("set `unsafe_any = true` for `unsafe`"));
+    assert!(
+        stderr.contains("\n  symbol: unsafe\n  type: any\n"),
+        "{stderr}"
+    );
     for suffix in ["ssrg", "binding.json", "report.json"] {
         assert_eq!(
             fs::read(generated.join(format!("unsafe-api.{suffix}"))).unwrap(),

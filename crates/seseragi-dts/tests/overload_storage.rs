@@ -149,9 +149,9 @@ fn free_overload_storage_is_linear_and_preserves_alias_order_origins_and_policy(
         let projected = project_graph(&selected, &settings, "api").unwrap();
         assert!(projected.diagnostics.is_empty());
         let output = projected.source.unwrap();
-        assert!(output.contains("pure fn first value0: String -> String = \"renamed\""));
+        assert!(output.contains("task fn first value0: String -> String = \"renamed\""));
         assert!(output.contains(&format!(
-            "pure fn last value{}: Bool -> Bool = \"renamed\"",
+            "task fn last value{}: Bool -> Bool = \"renamed\"",
             count - 1
         )));
         assert_eq!(

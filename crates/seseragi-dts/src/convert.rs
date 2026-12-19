@@ -2,6 +2,7 @@ use crate::config::{
     BindingsConfig, CallbackInvocation, CallbackLifetime, EntryConfig, Evaluation, SymbolConfig,
 };
 use crate::semantic::{interpret_with_digest, SemanticError};
+use crate::unbound::UnboundKind;
 use serde::{Deserialize, Serialize};
 use seseragi_interop::{
     PrimitiveDomain, ProducerIdentity, ProjectionEvidence, SemanticClassification,
@@ -195,7 +196,8 @@ fn convert_entry_with_host(
         }
         Err(error) => return Err(ConvertError::new(error.to_string())),
     };
-    let rendered = render_entry(id, entry, &graph, &entry.declaration);
+    let mut rendered = render_entry(id, entry, &graph, &entry.declaration);
+    let unsupported = report_unbound_exports(declaration, entry, &mut rendered.diagnostics);
     let compatibility = projection_report(&graph, entry, &rendered, settings_digest)?;
     if rendered
         .diagnostics
@@ -228,11 +230,14 @@ fn convert_entry_with_host(
         settings_digest: settings_digest.to_owned(),
         symbols: rendered.symbols,
     };
+    let mut diagnostics = rendered.diagnostics;
+    diagnostics.extend(breaking_changes(previous.as_ref(), &metadata));
     let report = build_report(
         id,
         previous.as_ref(),
         &metadata,
-        &rendered.diagnostics,
+        &diagnostics,
+        unsupported,
         &compatibility,
     );
     Ok(ConversionResult {
@@ -244,7 +249,7 @@ fn convert_entry_with_host(
             report: json_text(&report)?,
             adapters: None,
         }),
-        diagnostics: rendered.diagnostics,
+        diagnostics,
         semantic: Some(graph),
         compatibility: Some(compatibility),
     })
@@ -531,12 +536,54 @@ fn projection_subset(graph: &SemanticGraph, entry: &EntryConfig) -> Option<BTree
     Some(selected)
 }
 
+/// The `local` name the binding settings give a type or namespace (8.17).
+fn configured_local(context: &RenderContext<'_>, key: &str) -> Option<String> {
+    context
+        .entry
+        .symbols
+        .get(key)
+        .and_then(|config| config.local.clone())
+}
+
+/// A configured local name never falls back to a generated one; an invalid
+/// name is an Error (8.17).
+fn check_configured_local(
+    context: &mut RenderContext<'_>,
+    key: &str,
+    local: &str,
+    kind: NameKind,
+    symbol: &SemanticSymbol,
+) -> bool {
+    if configured_local(context, key).is_none()
+        || (valid_identifier(local, kind) && !reserved(local))
+    {
+        return true;
+    }
+    let what = match kind {
+        NameKind::Type => "type",
+        NameKind::Value => "namespace",
+    };
+    context.diagnostics.push(diagnostic(
+        "SES-F0104",
+        DiagnosticSeverity::Error,
+        format!("configured local name `{local}` is not a valid {what} identifier"),
+        context.file,
+        symbol_span(symbol, "public-name"),
+        Some(key.to_owned()),
+    ));
+    false
+}
+
 fn binding_type_name(context: &RenderContext<'_>, target: &str) -> String {
     let symbol = &context.graph.symbols[target];
     let mut parts = Vec::new();
     let segments = target.split('.').collect::<Vec<_>>();
     for count in 1..segments.len() {
         let prefix = segments[..count].join(".");
+        if let Some(local) = configured_local(context, &prefix) {
+            parts.push(local);
+            continue;
+        }
         if let Some(owner) = context.graph.symbols.get(&prefix) {
             let parent = &segments[..count - 1];
             parts.push(generated_name(
@@ -559,13 +606,15 @@ fn binding_type_name(context: &RenderContext<'_>, target: &str) -> String {
         .chain(std::iter::once(symbol.declaration_name.as_str()))
         .collect::<Vec<_>>()
         .join(".");
-    parts.push(generated_name(
-        &symbol.public_name,
-        NameKind::Type,
-        &context.entry.specifier,
-        &original,
-        target,
-    ));
+    parts.push(configured_local(context, target).unwrap_or_else(|| {
+        generated_name(
+            &symbol.public_name,
+            NameKind::Type,
+            &context.entry.specifier,
+            &original,
+            target,
+        )
+    }));
     parts.join(".")
 }
 
@@ -711,13 +760,18 @@ fn render_scope(
         }
         match symbol.kind {
             SymbolKind::Type => {
-                let local = generated_name(
-                    &symbol.public_name,
-                    NameKind::Type,
-                    &context.entry.specifier,
-                    &original_path,
-                    &public_path,
-                );
+                let local = configured_local(context, &public_path).unwrap_or_else(|| {
+                    generated_name(
+                        &symbol.public_name,
+                        NameKind::Type,
+                        &context.entry.specifier,
+                        &original_path,
+                        &public_path,
+                    )
+                });
+                if !check_configured_local(context, &public_path, &local, NameKind::Type, &symbol) {
+                    continue;
+                }
                 let parameters = match &context.graph.types[&symbol.type_ref] {
                     SemanticType::Generic { parameters, .. } => parameters
                         .iter()
@@ -781,13 +835,19 @@ fn render_scope(
                     continue;
                 };
                 let members = members.clone();
-                let local = generated_name(
-                    &symbol.public_name,
-                    NameKind::Value,
-                    &context.entry.specifier,
-                    &original_path,
-                    &public_path,
-                );
+                let local = configured_local(context, &public_path).unwrap_or_else(|| {
+                    generated_name(
+                        &symbol.public_name,
+                        NameKind::Value,
+                        &context.entry.specifier,
+                        &original_path,
+                        &public_path,
+                    )
+                });
+                if !check_configured_local(context, &public_path, &local, NameKind::Value, &symbol)
+                {
+                    continue;
+                }
                 let host = if local == symbol.public_name {
                     String::new()
                 } else {
@@ -849,6 +909,26 @@ fn render_overloads(
         .entry
         .symbols
         .get(&symbol_path(namespace, public_name));
+    if let Some(config) = config {
+        let signatures = if overloads.len() > 1 {
+            config
+                .overloads
+                .values()
+                .filter_map(|selection| overloads.get(selection.signature))
+                .collect::<Vec<_>>()
+        } else {
+            overloads.iter().collect()
+        };
+        if !validate_function_settings(
+            &symbol_path(namespace, public_name),
+            config,
+            overloads.len() > 1,
+            &signatures,
+            context,
+        ) {
+            return Vec::new();
+        }
+    }
     if overloads.len() > 1 {
         let Some(config) = config else {
             context.diagnostics.push(diagnostic(
@@ -957,7 +1037,9 @@ fn render_function(
         ));
         return None;
     }
-    let mode = config.mode.unwrap_or(context.entry.evaluation);
+    // A pure-load module (`evaluation = "pure"`) is only the precondition for
+    // a pure function; each symbol still needs its own `mode = "pure"` (8.7).
+    let mode = config.mode.unwrap_or(Evaluation::Task);
     if mode == Evaluation::Pure && context.entry.evaluation != Evaluation::Pure {
         context.diagnostics.push(diagnostic(
             "SES-F0104",
@@ -1055,6 +1137,7 @@ fn render_function(
                 &override_type.type_name,
                 type_span(context.graph, parameter.type_ref),
                 context,
+                &public_path,
             )?
         } else {
             render_type(
@@ -1089,9 +1172,10 @@ fn render_function(
             &override_type.type_name,
             type_span(context.graph, result_ref),
             context,
+            &public_path,
         )?
     } else {
-        render_type(result_ref, &type_map, config, None, context, &public_path)?
+        render_result(result_ref, &type_map, config, None, context, &public_path)?
     };
     let mode = if returns_promise {
         Evaluation::Task
@@ -1254,6 +1338,33 @@ fn explicit_specialization(
     true
 }
 
+/// Renders a function or callback result, where `void` means `Unit` (8.4).
+fn render_result(
+    id: TypeId,
+    type_parameters: &BTreeMap<String, String>,
+    symbol: &SymbolConfig,
+    callback_parameter: Option<&str>,
+    context: &mut RenderContext<'_>,
+    symbol_path: &str,
+) -> Option<String> {
+    if matches!(
+        context.graph.types[&id],
+        SemanticType::Primitive {
+            domain: PrimitiveDomain::Unit
+        }
+    ) {
+        return Some("Unit".to_owned());
+    }
+    render_type(
+        id,
+        type_parameters,
+        symbol,
+        callback_parameter,
+        context,
+        symbol_path,
+    )
+}
+
 fn render_type_node(
     id: TypeId,
     type_parameters: &BTreeMap<String, String>,
@@ -1267,7 +1378,9 @@ fn render_type_node(
     let node = context.graph.types[&id].clone();
     match node {
         SemanticType::Primitive { domain } => match domain {
-            PrimitiveDomain::Unit => Some("Unit".to_owned()),
+            // `void` outside a function result is the host `undefined`
+            // value (8.4); `render_result` keeps a result `void` as `Unit`.
+            PrimitiveDomain::Unit => Some("Js.Undefined".to_owned()),
             PrimitiveDomain::Never => Some("Never".to_owned()),
             PrimitiveDomain::Boolean => Some("Bool".to_owned()),
             PrimitiveDomain::String => Some("String".to_owned()),
@@ -1496,7 +1609,8 @@ fn render_type_node(
                 })
                 .collect::<Option<Vec<_>>>()?;
             let result = promise_inner(context.graph, result).unwrap_or(result);
-            let result = render_type(result, type_parameters, symbol, None, context, symbol_path)?;
+            let result =
+                render_result(result, type_parameters, symbol, None, context, symbol_path)?;
             if callback.is_some() {
                 let mut signature = result;
                 for argument in args.into_iter().rev() {
@@ -1535,10 +1649,18 @@ fn unsupported_type(
     context: &mut RenderContext<'_>,
     symbol: &str,
 ) -> Option<String> {
+    // 8.12: name the fallback the user can approve for this symbol.
+    let fallback = if message.starts_with("`any`") {
+        format!("set `unsafe_any = true` for `{symbol}` to map it to Js.Unknown")
+    } else {
+        format!(
+            "approve `type = \"Js.Unknown\"` for this parameter or result of `{symbol}`, or bind it with a hand-written adapter"
+        )
+    };
     context.diagnostics.push(diagnostic(
         "SES-F0101",
         DiagnosticSeverity::Error,
-        message,
+        format!("{message}; {fallback}"),
         context.file,
         type_span(context.graph, id),
         Some(symbol.to_owned()),
@@ -1546,9 +1668,27 @@ fn unsupported_type(
     None
 }
 
-fn validate_override(value: &str, span: Span, context: &mut RenderContext<'_>) -> Option<String> {
+fn validate_override(
+    value: &str,
+    span: Span,
+    context: &mut RenderContext<'_>,
+    symbol_path: &str,
+) -> Option<String> {
     if value == "Bytes" {
         context.uses_bytes = true;
+    }
+    if value == "Js.Unknown" {
+        // The explicit fallback of 8.11 and 8.12: approved per symbol and
+        // always reported, like `unsafe_any`.
+        context.diagnostics.push(diagnostic(
+            "SES-F0101",
+            DiagnosticSeverity::Warning,
+            "explicit Js.Unknown fallback replaces the declared type; decode the value before use",
+            context.file,
+            span,
+            Some(symbol_path.to_owned()),
+        ));
+        return Some(value.to_owned());
     }
     if matches!(
         value,
@@ -1593,8 +1733,8 @@ fn validate_symbol_settings(graph: &SemanticGraph, context: &mut RenderContext<'
             }
         }
     }
-    for key in context.entry.symbols.keys() {
-        if !graph.symbols.contains_key(key) {
+    for (key, config) in &context.entry.symbols {
+        let Some(symbol) = graph.symbols.get(key) else {
             context.diagnostics.push(diagnostic(
                 "SES-F0104",
                 DiagnosticSeverity::Error,
@@ -1603,8 +1743,134 @@ fn validate_symbol_settings(graph: &SemanticGraph, context: &mut RenderContext<'
                 Span { start: 0, end: 0 },
                 Some(key.clone()),
             ));
+            continue;
+        };
+        // Settings that do not fit the symbol's shape are Errors (8.15),
+        // never silently ignored.
+        let mut misplaced = Vec::new();
+        if symbol.kind != SymbolKind::Callable {
+            for (present, name) in [
+                (config.mode.is_some(), "mode"),
+                (!config.overloads.is_empty(), "overloads"),
+                (!config.callbacks.is_empty(), "callbacks"),
+                (!config.parameters.is_empty(), "parameters"),
+                (config.result.is_some(), "result"),
+                (config.unsafe_any, "unsafe_any"),
+            ] {
+                if present {
+                    misplaced.push(name);
+                }
+            }
+        }
+        if symbol.kind != SymbolKind::Type && config.union.is_some() {
+            misplaced.push("union");
+        }
+        let what = match symbol.kind {
+            SymbolKind::Type => "a type",
+            SymbolKind::Callable => "a function",
+            SymbolKind::Namespace => "a namespace",
+        };
+        for name in misplaced {
+            context.diagnostics.push(diagnostic(
+                "SES-F0102",
+                DiagnosticSeverity::Error,
+                format!("`{name}` setting does not apply to `{key}`, which is {what}"),
+                context.file,
+                symbol_span(symbol, "public-name"),
+                Some(key.clone()),
+            ));
         }
     }
+}
+
+/// Checks that parameter, callback and overload settings name what the
+/// selected signatures declare (8.15, 8.16).
+fn validate_function_settings(
+    public_path: &str,
+    config: &SymbolConfig,
+    overloaded: bool,
+    signatures: &[&Function],
+    context: &mut RenderContext<'_>,
+) -> bool {
+    let span = signatures
+        .first()
+        .map_or(Span { start: 0, end: 0 }, |function| function.name_span);
+    let mut problems = Vec::new();
+    if overloaded && config.local.is_some() {
+        problems.push(format!(
+            "`local` does not apply to overloaded `{public_path}`; name each selected signature under `overloads`"
+        ));
+    }
+    if !overloaded && !config.overloads.is_empty() {
+        problems.push(format!(
+            "`{public_path}` is not overloaded; remove its `overloads` settings"
+        ));
+    }
+    let mut selected = BTreeMap::new();
+    for (local, selection) in &config.overloads {
+        if let Some(previous) = selected.insert(selection.signature, local) {
+            problems.push(format!(
+                "overload selections `{previous}` and `{local}` both use signature {}",
+                selection.signature
+            ));
+        }
+    }
+    // An overloaded export without selections is reported by
+    // `render_overloads`; its parameters cannot be checked yet.
+    let parameter_names = if signatures.is_empty() {
+        Vec::new()
+    } else {
+        config.parameters.keys().collect()
+    };
+    for name in parameter_names {
+        if !signatures
+            .iter()
+            .any(|function| function.parameters.iter().any(|p| &p.name == name))
+        {
+            problems.push(format!(
+                "`{public_path}` has no parameter `{name}` for its `parameters` setting"
+            ));
+        }
+    }
+    let callback_names = if signatures.is_empty() {
+        Vec::new()
+    } else {
+        config.callbacks.keys().collect()
+    };
+    for name in callback_names {
+        let mut found = false;
+        let mut callable = false;
+        for function in signatures {
+            for parameter in function.parameters.iter().filter(|p| &p.name == name) {
+                found = true;
+                callable |= matches!(
+                    context.graph.types[&parameter.type_ref],
+                    SemanticType::Callable { .. }
+                );
+            }
+        }
+        if !found {
+            problems.push(format!(
+                "`{public_path}` has no parameter `{name}` for its `callbacks` setting"
+            ));
+        } else if !callable {
+            problems.push(format!(
+                "parameter `{name}` of `{public_path}` is not a function, so it cannot take a `callbacks` setting"
+            ));
+        }
+    }
+    let ok = problems.is_empty();
+    for message in problems {
+        context.diagnostics.push(diagnostic(
+            "SES-F0102",
+            DiagnosticSeverity::Error,
+            message,
+            context.file,
+            span,
+            Some(public_path.to_owned()),
+        ));
+    }
+    ok
 }
 fn is_promise(graph: &SemanticGraph, id: TypeId) -> bool {
     matches!(graph.types[&id], SemanticType::Async { .. })
@@ -2019,11 +2285,115 @@ struct ConversionReport {
     compatibility: SemanticCompatibilityReport,
 }
 
+/// Reports exported values, class members and enum members that get no
+/// generated binding (8.1, 8.10, 8.15). They are Warnings: the opaque types and
+/// functions of the same entry are still generated. Returns the identities
+/// for the report's `unsupported` list.
+fn report_unbound_exports(
+    declaration: &str,
+    entry: &EntryConfig,
+    diagnostics: &mut Vec<ConversionDiagnostic>,
+) -> Vec<String> {
+    let mut unsupported = Vec::new();
+    for item in crate::unbound::unbound_exports(declaration) {
+        if let Some(include) = &entry.include {
+            if !include
+                .iter()
+                .any(|key| item.owner == *key || item.owner.starts_with(&format!("{key}.")))
+            {
+                continue;
+            }
+        }
+        let message = match item.kind {
+            UnboundKind::Value => format!(
+                "exported value `{}` is not generated; reading it needs a hand-written adapter",
+                item.path
+            ),
+            UnboundKind::ClassMember => format!(
+                "class member `{}` is not generated; call it through a hand-written adapter",
+                item.path
+            ),
+            UnboundKind::EnumMember => format!(
+                "enum member `{}` is not generated; read it through a hand-written adapter",
+                item.path
+            ),
+        };
+        diagnostics.push(diagnostic(
+            "SES-F0104",
+            DiagnosticSeverity::Warning,
+            message,
+            &entry.declaration,
+            Span {
+                start: item.span.start,
+                end: item.span.end,
+            },
+            Some(item.path.clone()),
+        ));
+        unsupported.push(symbol_identity(&entry.specifier, &item.path, "value"));
+    }
+    unsupported.sort();
+    unsupported.dedup();
+    unsupported
+}
+
+/// Warns about each symbol whose generated signature changed or that was
+/// removed since the previous generation (8.14).
+fn breaking_changes(
+    previous: Option<&BindingMetadata>,
+    current: &BindingMetadata,
+) -> Vec<ConversionDiagnostic> {
+    let Some(previous) = previous else {
+        return Vec::new();
+    };
+    let after = current
+        .symbols
+        .iter()
+        .map(|symbol| (symbol.identity.as_str(), symbol))
+        .collect::<BTreeMap<_, _>>();
+    let mut seen = BTreeSet::new();
+    let mut output = Vec::new();
+    for old in &previous.symbols {
+        if !seen.insert(old.identity.as_str()) {
+            continue;
+        }
+        match after.get(old.identity.as_str()) {
+            None => output.push(diagnostic(
+                "SES-F0103",
+                DiagnosticSeverity::Warning,
+                format!(
+                    "`{}` was removed since the previous generation; code that uses `{}` no longer compiles",
+                    old.public_path, old.local_name
+                ),
+                &current.declaration,
+                Span { start: 0, end: 0 },
+                Some(old.public_path.clone()),
+            )),
+            Some(new) if new.signature != old.signature => output.push(diagnostic(
+                "SES-F0103",
+                DiagnosticSeverity::Warning,
+                format!(
+                    "the binding of `{}` changed since the previous generation: `{}` is now `{}`",
+                    new.public_path, old.signature, new.signature
+                ),
+                &current.declaration,
+                Span {
+                    start: new.source.start,
+                    end: new.source.end,
+                },
+                Some(new.public_path.clone()),
+            )),
+            Some(_) => {}
+        }
+    }
+    output
+}
+
 fn build_report(
     entry: &str,
     previous: Option<&BindingMetadata>,
     current: &BindingMetadata,
     diagnostics: &[ConversionDiagnostic],
+    unsupported: Vec<String>,
     compatibility: &SemanticCompatibilityReport,
 ) -> ConversionReport {
     let before = previous
@@ -2072,7 +2442,7 @@ fn build_report(
         added,
         changed,
         removed,
-        unsupported: Vec::new(),
+        unsupported,
         compatibility: compatibility.clone(),
         warnings: diagnostics
             .iter()

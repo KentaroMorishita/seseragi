@@ -583,6 +583,8 @@ fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
             let parsed = parse_type(child, source)?;
             match parsed.kind {
                 TypeKind::MutableArray(element) => TypeKind::ReadonlyArray(element),
+                // A readonly tuple is an immutable snapshot `(A, B)` (8.6).
+                TypeKind::Tuple(elements) => TypeKind::Tuple(elements),
                 _ => TypeKind::Unsupported("readonly qualifier on a non-array type requires an identity-preserving interpretation".to_owned()),
             }
         }
