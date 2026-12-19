@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.1] - 2026-12-20
+
+### Fixed
+
+- On the TypeScript target, array concatenation, flat maps, and nested comprehensions no longer pull the sorting module into release bundles. Large inner arrays still flatten in source order without hitting the JavaScript argument limit (#1929).
+
 ## [0.75.0] - 2026-12-20
 
 This is a minor release because `seseragi dts convert` now writes different bindings for some existing settings, and some settings it used to ignore are now errors (#1927).

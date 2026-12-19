@@ -1,11 +1,6 @@
 import type { RuntimeDictionary } from "./collection"
 import type { Ordering } from "./sum"
 
-/** Append to a private buffer without passing one argument per element. */
-export function pushAll<A>(result: A[], values: readonly A[]): void {
-  for (const value of values) result.push(value)
-}
-
 export type Ord<A> = Readonly<{
   compare: (left: A) => (right: A) => Ordering
 }>

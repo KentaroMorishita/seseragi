@@ -251,6 +251,46 @@ fn bundled_process_retains_failure_dictionary_and_excludes_unrelated_runtime() {
 }
 
 #[test]
+fn release_keeps_sequence_for_sorting_but_not_for_flattening() {
+    let temp = tempfile::tempdir().unwrap();
+    for (expression, expected, needs_sequence) in [
+        ("arrays.concat [[3], [1, 2]]", "[3, 1, 2]\n", false),
+        (
+            "arrays.sort (arrays.concat [[3], [1, 2]])",
+            "[1, 2, 3]\n",
+            true,
+        ),
+    ] {
+        let source = format!(
+            "import * as arrays from \"std/array\"\npub effect fn main = println $ show ({expression})\n"
+        );
+        fs::write(temp.path().join("main.ssrg"), source).unwrap();
+        command(
+            &[
+                "build",
+                "main.ssrg",
+                "--profile",
+                "release",
+                "--out-dir",
+                "release",
+            ],
+            temp.path(),
+        );
+        let output = temp.path().join("release");
+        let inventory = manifest(&output);
+        let runtime = inventory["runtimeRetention"].as_array().unwrap();
+        assert_eq!(
+            runtime
+                .iter()
+                .any(|item| item["module"] == "@seseragi/runtime/sequence"),
+            needs_sequence,
+            "{expression}"
+        );
+        assert_eq!(execute(&output).stdout, expected.as_bytes());
+    }
+}
+
+#[test]
 fn release_minifies_and_composes_optional_source_maps() {
     let temp = temporary("source-maps");
     let package = temp.join("package");
