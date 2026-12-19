@@ -589,7 +589,7 @@ function runInvocation(invocation: ForeignInvocation): unknown {
 function encodeArguments(
   values: ReadonlyArray<unknown>,
   codecs: ReadonlyArray<ForeignCodec>,
-  restParameter: boolean
+  restParameter = false
 ): ReadonlyArray<unknown> {
   if (values.length !== codecs.length) {
     throw new TypeError("foreign binding arity mismatch")
