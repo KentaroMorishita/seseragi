@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.74.2] - 2026-12-19
+## [0.74.3] - 2026-12-19
 
 ### Added
 
@@ -10,6 +10,12 @@
 
 - A synchronous callback passed to a `foreign` function no longer fails when the host calls it with more arguments than it declares, as `values.map(callback)` does (#1922). The extra arguments are dropped; fewer arguments are still a runtime defect. Section 7.11 now states this.
 - When a `pure` foreign function throws, the defect message now ends with the reason, such as `foreign pure binding call threw: argument 1 was called with 0 argument(s), expected 1`. It used to say only `foreign pure binding call threw`.
+
+## [0.74.2] - 2026-12-19
+
+### Fixed
+
+- On the TypeScript target, `std/array.concat`, `std/array.flatMap`, Array's `>>=`, and nested comprehensions can now flatten large arrays without hitting the JavaScript argument limit (#1923). A single large inner array used to stop the program with `Maximum call stack size exceeded`.
 
 ## [0.74.1] - 2026-12-19
 

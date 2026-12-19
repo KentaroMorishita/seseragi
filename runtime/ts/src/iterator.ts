@@ -1,3 +1,4 @@
+import { pushAll } from "./sequence"
 import { Just, type Maybe, Nothing } from "./sum"
 
 export {
@@ -58,7 +59,7 @@ export function collectFlatMap<A, B>(
   transform: (value: A) => ReadonlyArray<B>
 ): ReadonlyArray<B> {
   return collect(iterator, predicate, (result, value) => {
-    result.push(...transform(value))
+    pushAll(result, transform(value))
   })
 }
 
