@@ -538,6 +538,12 @@ pub let benchmarks:b.Benchmark = b.suite "failures" [
             "{\"tag\":\"ExplicitBenchmarkFailure\",\"value\":\"雪\\n\\\"\"}"
         );
         assert_eq!(cases[3]["failure"]["detail"], "finalizer");
+        if seed == "0" {
+            assert_eq!(
+                cases[4]["failure"]["detail"],
+                r#"{"tag":"ExplicitBenchmarkFailure","value":"seseragi-test-xorshift64:-268139602:82026793"}"#
+            );
+        }
         for case in cases {
             assert!(
                 case.get("samples").is_none()

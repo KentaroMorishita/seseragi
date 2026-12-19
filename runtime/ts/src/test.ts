@@ -206,11 +206,10 @@ export type TestRunOptions = Readonly<{
   readonly jobs: number
   readonly timeoutMs: number
   readonly cleanupGraceMs: number
-  readonly seed: number
+  readonly seed: number | string
 }>
 
 type FlatCase = Readonly<{
-  readonly index: number
   readonly name: string
   readonly body: Effect<TestEnvironment, TestFailure, Unit>
   readonly skipReason?: string
@@ -340,7 +339,6 @@ function flatten(
     return
   }
   cases.push({
-    index: cases.length,
     name: [...parents, tree.name].join("::"),
     body: tree.body,
     ...inherited,
@@ -368,7 +366,7 @@ async function runCase(
   }
   const output = { stdout: "", stderr: "" }
   const execution = createEffectExecution()
-  const environment = testEnvironment(options.seed, entry.index, output)
+  const environment = testEnvironment(options.seed, output)
   const timeoutMs = entry.timeoutMs ?? options.timeoutMs
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeoutSignal = new Promise<"timeout">((resolve) => {
@@ -425,12 +423,12 @@ async function runCase(
 
 export function testEnvironment(
   seed: number | string,
-  index: number | string,
-  output: { stdout: string; stderr: string }
+  output: { stdout: string; stderr: string },
+  benchmarkNameHash: number | string = 0
 ): TestEnvironment {
   let instant = 0n
   let state =
-    (BigInt(seed) ^ (BigInt(index) + 0x9e3779b97f4a7c15n)) &
+    (BigInt(seed) ^ (BigInt(benchmarkNameHash) + 0x9e3779b97f4a7c15n)) &
     0xffff_ffff_ffff_ffffn
   const next = (): bigint => {
     state ^= state << 13n
