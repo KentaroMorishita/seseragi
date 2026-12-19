@@ -1,8 +1,8 @@
 use super::*;
 fn arity(name: &str) -> Option<usize> {
     Some(match name {
-        "std/stream::empty" => 0,
-        "std/stream::singleton"
+        "std/stream::empty"
+        | "std/stream::singleton"
         | "std/stream::fromIterable"
         | "std/stream::bufferCapacity"
         | "std/stream::fromArray"
@@ -144,7 +144,7 @@ impl Backend<'_> {
                     ],
                 ),
             ),
-            "std/stream::empty" => (vec![], stream(a.clone())),
+            "std/stream::empty" => (vec![named("Unit", vec![])], stream(a.clone())),
             "std/stream::fromIterable" => {
                 let (collection, element) = iterable.clone().unwrap();
                 (vec![collection], stream(element))

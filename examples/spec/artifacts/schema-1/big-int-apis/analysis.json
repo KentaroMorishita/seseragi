@@ -20559,7 +20559,7 @@
       "module": "std/stream",
       "category": "Prelude",
       "kind": "function",
-      "signature": "Stream<R, E, A>",
+      "signature": "empty<R, E, A> arg1: Unit -> Stream<R, E, A>",
       "description": "Compiler-owned standard library symbol.",
       "typeParameters": [
         "R",

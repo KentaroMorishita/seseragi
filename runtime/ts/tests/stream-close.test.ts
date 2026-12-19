@@ -35,7 +35,7 @@ function slowlyClosed(log: string[], failure?: Error) {
 
 function nestedZip(source: streams.Stream<unknown, never, number>) {
   return streams.runCollect(
-    streams.zip(streams.empty, streams.zip(streams.empty, source))
+    streams.zip(streams.empty(), streams.zip(streams.empty(), source))
   )
 }
 
@@ -115,7 +115,7 @@ const failing = streams.fromPull<unknown, never, number>(() => ({
 test("zip cancels a pending pull before closing that source", async () => {
   const log: string[] = []
   const result = await run(
-    streams.runCollect(streams.zip(waitingSource(log), streams.empty)),
+    streams.runCollect(streams.zip(waitingSource(log), streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -134,7 +134,7 @@ test("an inner zip stops its pending pull when the outer zip stops", async () =>
   const log: string[] = []
   const inner = streams.zip(waitingSource(log), streams.fromArray([1, 2]))
   const result = await run(
-    streams.runCollect(streams.zip(inner, streams.empty)),
+    streams.runCollect(streams.zip(inner, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -162,7 +162,7 @@ test("an inner pull stays stopped while the outer pull is released", async () =>
     }
   )
   const result = await run(
-    streams.runCollect(streams.zip(outer, streams.empty)),
+    streams.runCollect(streams.zip(outer, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -180,7 +180,7 @@ test("zip keeps the close failure of a source it cancels", async () => {
     closeFailure: new Error("close failed"),
   })
   await expect(
-    run(streams.runCollect(streams.zip(source, streams.empty)), {})
+    run(streams.runCollect(streams.zip(source, streams.empty())), {})
   ).rejects.toThrow("close failed")
   expect(log).toEqual(nativeOrder)
 })
@@ -194,7 +194,7 @@ test("a buffer cancelled by its parent closes its source once", async () => {
     waitingSource(log, { closeFailure: new Error("close failed") })
   )
   await expect(
-    run(streams.runCollect(streams.zip(source, streams.empty)), {})
+    run(streams.runCollect(streams.zip(source, streams.empty())), {})
   ).rejects.toThrow("close failed")
   expect(log).toEqual(nativeOrder)
 })
@@ -204,11 +204,13 @@ test("a stream opened during a pull keeps what its close uses", async () => {
     (source: streams.Stream<unknown, never, number>) =>
       streams.flatMap(() => source, streams.singleton(0)),
     (source: streams.Stream<unknown, never, number>) =>
-      streams.concat(source, streams.empty),
+      streams.concat(source, streams.empty()),
   ]) {
     const log: string[] = []
     const result = await run(
-      streams.runCollect(streams.zip(wrap(waitingSource(log)), streams.empty)),
+      streams.runCollect(
+        streams.zip(wrap(waitingSource(log)), streams.empty())
+      ),
       {}
     )
     expect(result.kind).toBe("success")
@@ -229,7 +231,7 @@ test("an inner stream closes before the resource it was opened with", async () =
   )
   const source = streams.flatMap(() => waitingSource(log), parent)
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -249,7 +251,7 @@ test("a cancelled pull may register a cleanup while acquiring", async () => {
     close: () => undefined,
   }))
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -273,7 +275,7 @@ test("an inner stream still opening is cancelled with the pull", async () => {
   )
   const source = streams.flatMap(() => inner, streams.singleton(0))
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -331,7 +333,7 @@ test("a pull acquiring until its source closes does not block zip", async () => 
     }
   })
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -417,7 +419,7 @@ test("an inner buffer closes before the resource it was opened with", async () =
     parent
   )
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -443,7 +445,7 @@ test("a cleanup started by the interrupt runs before the pull is released", asyn
     close: () => undefined,
   }))
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -469,7 +471,7 @@ test("a pull's resources wait for cleanups its cleanups add", async () => {
     close: () => undefined,
   }))
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -503,7 +505,7 @@ test("a cleanup kept by one stream's open is not kept in another run", async () 
     close: () => undefined,
   }))
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -580,7 +582,7 @@ test("an inner stream keeps what it borrows from the outer pull", async () => {
     streams.runCollect(
       streams.zip(
         streams.flatMap(() => inner, outer),
-        streams.empty
+        streams.empty()
       )
     ),
     {}
@@ -618,7 +620,7 @@ test("an inner stream keeps what it borrows past a finished scope", async () => 
     streams.runCollect(
       streams.zip(
         streams.flatMap(() => inner, outer),
-        streams.empty
+        streams.empty()
       )
     ),
     {}
@@ -699,7 +701,7 @@ test("a stopped source's close may run an Effect in its own context", async () =
     })
   )
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -724,7 +726,7 @@ test("a close that a stopped pull's cleanup runs first keeps its failure", async
     }
   })
   await expect(
-    run(streams.runCollect(streams.zip(source, streams.empty)), {})
+    run(streams.runCollect(streams.zip(source, streams.empty())), {})
   ).rejects.toThrow("close failed")
 })
 
@@ -732,7 +734,7 @@ test("a parent cancellation reaches a stopped branch closing its source", async 
   const log: string[] = []
   const root = createEffectExecution()
   const running = run(
-    streams.runCollect(streams.zip(closedOnCancel(log), streams.empty)),
+    streams.runCollect(streams.zip(closedOnCancel(log), streams.empty())),
     {},
     root.context
   ).catch(() => undefined)
@@ -759,7 +761,7 @@ test("a close that comes while an inner stream closes waits for it", async () =>
     }
   })
   // `concat` shares one close between the callers; `slow` comes second.
-  const inner = streams.concat(slow, streams.empty)
+  const inner = streams.concat(slow, streams.empty())
   const execution = createEffectExecution()
   const cursor = await streams
     .flatMap(() => inner, streams.singleton(0))
@@ -797,7 +799,7 @@ test("a slow release of the stopped pull finishes before the close", async () =>
     },
   }))
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")
@@ -823,7 +825,7 @@ test("a pull acquiring in a scope of its own does not block zip", async () => {
     }
   })
   const result = await run(
-    streams.runCollect(streams.zip(source, streams.empty)),
+    streams.runCollect(streams.zip(source, streams.empty())),
     {}
   )
   expect(result.kind).toBe("success")

@@ -99960,25 +99960,33 @@
               ],
               "constraints": [],
               "type": {
-                "kind": "named",
-                "name": "Stream",
-                "arguments": [
-                  {
-                    "kind": "named",
-                    "name": "R",
-                    "arguments": []
-                  },
-                  {
-                    "kind": "named",
-                    "name": "E",
-                    "arguments": []
-                  },
-                  {
-                    "kind": "named",
-                    "name": "A",
-                    "arguments": []
-                  }
-                ]
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "Unit",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "named",
+                  "name": "Stream",
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
+                    },
+                    {
+                      "kind": "named",
+                      "name": "E",
+                      "arguments": []
+                    },
+                    {
+                      "kind": "named",
+                      "name": "A",
+                      "arguments": []
+                    }
+                  ]
+                }
               }
             }
           },

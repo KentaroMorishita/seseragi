@@ -56,7 +56,7 @@ pub(super) fn stream_interface() -> ModuleInterface {
                 "empty",
                 ["R", "E", "A"],
                 Vec::new(),
-                Vec::new(),
+                vec![named("Unit")],
                 source(named("A")),
             ),
             function_export(

@@ -94,9 +94,12 @@ export function fromPull<Environment, Failure, Value>(
   })
 }
 
-export const empty: Stream<unknown, never, never> = /* @__PURE__ */ makeStream(
+const emptyStream: Stream<unknown, never, never> = /* @__PURE__ */ makeStream(
   () => cursor(async () => done())
 )
+
+export const empty = (_unit?: Unit): Stream<unknown, never, never> =>
+  emptyStream
 
 export function singleton<Value>(value: Value): Stream<unknown, never, Value> {
   return makeStream(() => {
