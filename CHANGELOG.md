@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.72.1] - 2026-12-19
+
+### Fixed
+
+- The grammar in the specification lists the range operators `..` and `..=` among the infix operators (#1913). Section 1.7 places them between levels 4 and 3: they bind more loosely than `+`, `-`, and `:`, and more tightly than the comparison operators, and they are left-associative. The compiler already read them this way.
+- Examples in the specification parse as written (#1913). The PostgreSQL and SQLite examples write their comment with `//`, and the web UI example names the file type as `file.File` after `import * as file from "std/web/file"`.
+
 ## [0.72.0] - 2026-12-19
 
 ### Changed
