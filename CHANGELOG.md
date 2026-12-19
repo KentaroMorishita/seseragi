@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-20
+
+### Fixed
+
+- `seseragi dts convert` now preserves all type parameters of unconstrained functions with TypeScript defaults and records this choice in the generated metadata (#1927).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

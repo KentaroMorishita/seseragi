@@ -601,7 +601,7 @@
               "name": "seseragi-binding-settings",
               "version": "sha256:48d5a3c9135caee33a2127802c42d91fc98f075f9c3ead3d5156a8cf1fb41cbf"
             },
-            "reason": "generic constraints and defaults require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
+            "reason": "generic constraints require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
             "rule": "SES-F0102",
             "typeRef": 4
           },
@@ -4156,7 +4156,7 @@
         "code": "SES-F0102",
         "end": 126,
         "file": "callables.d.ts",
-        "message": "generic constraints and defaults require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
+        "message": "generic constraints require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
         "severity": "Error",
         "start": 65,
         "symbol": "constrained"

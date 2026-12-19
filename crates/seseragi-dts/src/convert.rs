@@ -838,6 +838,7 @@ fn render_scope(
                         start: span.start,
                         end: span.end,
                     },
+                    default_type_arguments: default_argument_policy(context.graph, symbol.type_ref),
                     rule: "opaque-foreign-type".to_owned(),
                     deprecations: symbol.deprecations.clone(),
                 });
@@ -957,6 +958,7 @@ fn render_scope(
                         start: span.start,
                         end: span.end,
                     },
+                    default_type_arguments: None,
                     rule: "merged-namespace".to_owned(),
                     deprecations: symbol.deprecations.clone(),
                 });
@@ -1091,9 +1093,9 @@ fn render_function(
         return None;
     }
     let specialized = explicit_specialization(function, config, context.graph);
-    if !specialized && function.generic_binder.is_some_and(|binder| matches!(&context.graph.types[&binder], SemanticType::Generic { parameters, .. } if parameters.iter().any(|parameter| parameter.constraint.is_some() || parameter.default.is_some()))) {
+    if !specialized && function.generic_binder.is_some_and(|binder| matches!(&context.graph.types[&binder], SemanticType::Generic { parameters, .. } if parameters.iter().any(|parameter| parameter.constraint.is_some()))) {
         context.diagnostics.push(diagnostic("SES-F0102", DiagnosticSeverity::Error,
-            "generic constraints and defaults require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
+            "generic constraints require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
             context.file, function.span, Some(public_path)));
         return None;
     }
@@ -1300,6 +1302,10 @@ fn render_function(
             start: function.span.start,
             end: function.span.end,
         },
+        default_type_arguments: function
+            .generic_binder
+            .filter(|_| !specialized)
+            .and_then(|id| default_argument_policy(context.graph, id)),
         rule: if returns_promise {
             "promise-task-function".to_owned()
         } else {
@@ -1977,6 +1983,16 @@ fn wrap_signature(pad: &str, signature: &str) -> String {
     )
 }
 
+fn default_argument_policy(graph: &SemanticGraph, id: TypeId) -> Option<String> {
+    let SemanticType::Generic { parameters, .. } = &graph.types[&id] else {
+        return None;
+    };
+    parameters
+        .iter()
+        .any(|parameter| parameter.default.is_some())
+        .then(|| "all-parameters".to_owned())
+}
+
 fn render_type_parameter_names(parameters: &[String]) -> String {
     let names = canonical_type_parameters(parameters);
     if names.is_empty() {
@@ -2340,6 +2356,8 @@ struct GeneratedSymbol {
     signature: String,
     source: SourceSpan,
     rule: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default_type_arguments: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     deprecations: Vec<seseragi_interop::SemanticDeprecation>,
 }
