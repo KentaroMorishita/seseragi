@@ -334,11 +334,14 @@ fn configured_local_names_must_not_collide() {
     let declaration = "export declare class C { private constructor(); }\n\
                        export declare class D { private constructor(); }\n\
                        export declare namespace m { function f(): void; }\n\
-                       export declare namespace n { function g(): void; }\n";
+                       export declare namespace n { function g(): void; }\n\
+                       export declare function tools(): void;\n";
     for setting in [
         "[entries.api.symbols.\"C\"]\nlocal = 'Same'\n[entries.api.symbols.\"D\"]\nlocal = 'Same'\n",
         "[entries.api.symbols.\"C\"]\nlocal = 'D'\n",
         "[entries.api.symbols.\"m\"]\nlocal = 'n'\n",
+        "[entries.api.symbols.\"m\"]\nlocal = 'tools'\n",
+        "[entries.api.symbols.\"tools\"]\nlocal = 'n'\n",
     ] {
         let result = convert(declaration, &format!("{TASK}{setting}"), None);
         assert!(result.generated.is_none(), "{setting}");

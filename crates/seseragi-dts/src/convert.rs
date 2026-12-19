@@ -579,16 +579,17 @@ fn check_configured_local(
 /// configured names is an Error (8.17, 8.18).
 fn claim_local(
     context: &mut RenderContext<'_>,
-    used: &mut BTreeMap<String, String>,
+    used: &mut BTreeMap<String, (String, bool)>,
     key: &str,
     local: &str,
-    symbol: &SemanticSymbol,
+    configured: bool,
+    span: Span,
 ) -> bool {
-    let Some(other) = used.get(local).cloned() else {
-        used.insert(local.to_owned(), key.to_owned());
+    let Some((other, other_configured)) = used.get(local).cloned() else {
+        used.insert(local.to_owned(), (key.to_owned(), configured));
         return true;
     };
-    if configured_local(context, key).is_none() && configured_local(context, &other).is_none() {
+    if !configured && !other_configured {
         return true;
     }
     context.diagnostics.push(diagnostic(
@@ -596,7 +597,7 @@ fn claim_local(
         DiagnosticSeverity::Error,
         format!("local name `{local}` of `{key}` collides with `{other}`"),
         context.file,
-        symbol_span(symbol, "public-name"),
+        span,
         Some(key.to_owned()),
     ));
     false
@@ -772,7 +773,7 @@ fn render_scope(
     let mut namespaces = Vec::new();
     // Local names already used in this scope, per Seseragi namespace (8.17).
     let mut type_names = BTreeMap::new();
-    let mut namespace_names = BTreeMap::new();
+    let mut value_names = BTreeMap::new();
     for symbol in declarations {
         let public_path = symbol_path(namespace, &symbol.public_name);
         let original_path = symbol_path(namespace, &symbol.declaration_name);
@@ -801,7 +802,14 @@ fn render_scope(
                     )
                 });
                 if !check_configured_local(context, &public_path, &local, NameKind::Type, &symbol)
-                    || !claim_local(context, &mut type_names, &public_path, &local, &symbol)
+                    || !claim_local(
+                        context,
+                        &mut type_names,
+                        &public_path,
+                        &local,
+                        configured_local(context, &public_path).is_some(),
+                        symbol_span(&symbol, "public-name"),
+                    )
                 {
                     continue;
                 }
@@ -854,6 +862,7 @@ fn render_scope(
                     ));
                     continue;
                 };
+                let first = context.symbols.len();
                 functions.extend(render_overloads(
                     &symbol.public_name,
                     &overloads,
@@ -861,6 +870,36 @@ fn render_scope(
                     namespace,
                     indent,
                 ));
+                // Functions and namespace aliases share the value namespace,
+                // and the host object, of this scope.
+                let configured = context
+                    .entry
+                    .symbols
+                    .get(&public_path)
+                    .is_some_and(|config| config.local.is_some() || !config.overloads.is_empty());
+                let generated = context.symbols[first..]
+                    .iter()
+                    .filter(|generated| generated.kind == "function")
+                    .map(|generated| {
+                        (
+                            generated.local_name.clone(),
+                            Span {
+                                start: generated.source.start,
+                                end: generated.source.end,
+                            },
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                for (local, span) in generated {
+                    claim_local(
+                        context,
+                        &mut value_names,
+                        &public_path,
+                        &local,
+                        configured,
+                        span,
+                    );
+                }
             }
             SymbolKind::Namespace => {
                 let SemanticType::Namespace { members } = &context.graph.types[&symbol.type_ref]
@@ -878,7 +917,14 @@ fn render_scope(
                     )
                 });
                 if !check_configured_local(context, &public_path, &local, NameKind::Value, &symbol)
-                    || !claim_local(context, &mut namespace_names, &public_path, &local, &symbol)
+                    || !claim_local(
+                        context,
+                        &mut value_names,
+                        &public_path,
+                        &local,
+                        configured_local(context, &public_path).is_some(),
+                        symbol_span(&symbol, "public-name"),
+                    )
                 {
                     continue;
                 }
