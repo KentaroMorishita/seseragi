@@ -136,6 +136,51 @@ fn std_test_apis_saved_generic_and_selected_dictionaries_match_strict_ts_bun_nod
 }
 
 #[test]
+fn test_random_restarts_from_the_full_seed_regardless_of_case_order() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    let path = package.join("tests/basic.ssrg");
+    let source = fs::read_to_string(&path).unwrap();
+    let (helpers, _) = source.split_once("pub let tests:").unwrap();
+    for names in [&["a"][..], &["b", "a"], &["a", "b"]] {
+        let cases = names
+            .iter()
+            .map(|name| format!(r#"t.test "{name}" (environment ())"#))
+            .collect::<Vec<_>>()
+            .join(", ");
+        fs::write(
+            &path,
+            format!("{helpers}pub let tests:t.Test = t.suite \"suite\" [{cases}]\n"),
+        )
+        .unwrap();
+        let output = compare(&package, directory, &["--jobs", "1"], 0);
+        let expected = names
+            .iter()
+            .map(|name| {
+                format!("basic::suite::{name} stdout:\nseseragi-test-xorshift64\n-1633548537,-93560119\n")
+            })
+            .collect::<String>();
+        assert_eq!(output.stderr, expected.as_bytes());
+    }
+    for (seed, draws) in [
+        ("9223372036854775806", "1961980460,227646408"),
+        ("9223372036854775807", "879972973,26251145"),
+    ] {
+        let output = compare(
+            &package,
+            directory,
+            &["--exact", "basic::suite::a", "--seed", seed],
+            0,
+        );
+        assert_eq!(
+            output.stderr,
+            format!("basic::suite::a stdout:\nseseragi-test-xorshift64\n{draws}\n").as_bytes()
+        );
+    }
+}
+
+#[test]
 fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_order() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();
@@ -161,7 +206,7 @@ fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_
         "basic::suite::timeout: timed out after 2 ms\n",
         "basic::suite::output stdout:\nout雪\nbasic::suite::output stderr:\nerr🙂\n",
         "{\"level\":\"info\",\"message\":\"message\",\"fields\":[]}\n",
-        "basic::suite::environment stdout:\nseseragi-test-xorshift64\n1195535348,-1368485341\n"
+        "basic::suite::environment stdout:\nseseragi-test-xorshift64\n-1633548537,-93560119\n"
     ).as_bytes());
     let replay = compare(&package, directory, &["--jobs", "1"], 1);
     assert_eq!(replay.stdout, output.stdout);
@@ -178,7 +223,7 @@ fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_
     );
     assert_eq!(
         selected.stderr,
-        b"basic::suite::environment stdout:\nseseragi-test-xorshift64\n1195535348,-1368485341\n"
+        b"basic::suite::environment stdout:\nseseragi-test-xorshift64\n-1633548537,-93560119\n"
     );
     let skipped = compare(&package, directory, &["--filter", "skipped"], 0);
     assert_eq!(skipped.stdout, b"SKIP basic::suite::skipped::one -- outer\nSKIP basic::suite::skipped::two -- inner\n0 passed; 0 failed; 2 skipped\n");

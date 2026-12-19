@@ -171,10 +171,9 @@ struct NativeTestEnvironment {
     cleanup: Option<(std::time::Instant, &'static str)>,
 }
 impl NativeTestEnvironment {
-    fn new(seed: i64, index: usize) -> Self {
-        // CLI seeds pass through JavaScript numbers in the TS runner.
+    fn new(seed: i64) -> Self {
         Self {
-            random: (seed as f64 as i128 as u64) ^ (index as u64).wrapping_add(0x9e3779b97f4a7c15),
+            random: seed as u64 ^ 0x9e3779b97f4a7c15,
             ..Self::default()
         }
     }
@@ -192,7 +191,6 @@ impl NativeTestEnvironment {
 }
 
 struct NativeTestCase {
-    index: usize,
     name: String,
     body: V,
     skip: Option<String>,
@@ -313,7 +311,6 @@ fn native_test_discover(modules: Vec<(String, V)>) -> Result<Vec<NativeTestCase>
                         }
                     } else {
                         cases.push(NativeTestCase {
-                            index: cases.len(),
                             name,
                             body: second.clone(),
                             skip,
@@ -442,10 +439,7 @@ fn native_test_run(modules: Vec<(String, V)>, options: &NativeTestOptions) -> i3
             if case.skip.is_some() {
                 continue;
             }
-            let environment = Rc::new(RefCell::new(NativeTestEnvironment::new(
-                options.seed,
-                case.index,
-            )));
+            let environment = Rc::new(RefCell::new(NativeTestEnvironment::new(options.seed)));
             let context = NativeContext {
                 test: Some(environment.clone()),
                 environment: native_service_environment(&["clock", "console", "logger", "random"]),
