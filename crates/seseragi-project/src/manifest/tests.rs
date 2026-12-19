@@ -422,3 +422,32 @@ fn benchmark_settings_have_validated_defaults_and_safe_integers() {
     ))
     .is_ok());
 }
+
+#[test]
+fn package_paths_reject_windows_drive_prefixes_on_every_host() {
+    let header = "[package]\nname='acme/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n";
+    for path in ["C:/dir", "d:dir", "E:"] {
+        for field in ["source", "tests", "benchmarks", "generated"] {
+            let source = format!("{header}[layout]\n{field}='{path}'");
+            assert!(matches!(
+                parse_manifest(&source),
+                Err(ManifestError::InvalidLayoutPath { .. })
+            ));
+        }
+        let source = format!("{header}[dependencies]\nlib={{package='acme/lib', path='{path}'}}");
+        assert!(matches!(
+            parse_manifest(&source),
+            Err(ManifestError::InvalidDependencyPath { .. })
+        ));
+        let source = format!("{header}[run]\nentry='{path}'");
+        assert!(matches!(
+            parse_manifest(&source),
+            Err(ManifestError::InvalidRunEntry(..))
+        ));
+    }
+    let valid = format!(
+        "{header}[dependencies]\nlib={{package='acme/lib', path='../lib'}}\n\
+         [layout]\nsource='code/src'\n[run]\nentry='app/main'"
+    );
+    parse_manifest(&valid).unwrap();
+}
