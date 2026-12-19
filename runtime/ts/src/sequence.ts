@@ -1,6 +1,11 @@
 import type { RuntimeDictionary } from "./collection"
 import type { Ordering } from "./sum"
 
+/** Append to a private buffer without passing one argument per element. */
+export function pushAll<A>(result: A[], values: readonly A[]): void {
+  for (const value of values) result.push(value)
+}
+
 export type Ord<A> = Readonly<{
   compare: (left: A) => (right: A) => Ordering
 }>
@@ -12,9 +17,7 @@ type FastOrd<A> = Ord<A> & {
 function resolveLessOrEqual<A>(
   dictionary: Ord<A> | RuntimeDictionary
 ): (left: A, right: A) => boolean {
-  const fast = (dictionary as FastOrd<A>)[
-    Symbol.for("seseragi.runtime.ord.le")
-  ]
+  const fast = (dictionary as FastOrd<A>)[Symbol.for("seseragi.runtime.ord.le")]
   if (typeof fast === "function") return fast
   const cmp = (dictionary as Ord<A>).compare
   return (left, right) => cmp(left)(right).tag !== "Greater"
