@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.74.2] - 2026-12-19
+
+### Fixed
+
+- On the TypeScript target, `std/array.concat`, `std/array.flatMap`, Array's `>>=`, and nested comprehensions can now flatten large arrays without hitting the JavaScript argument limit (#1923). A single large inner array used to stop the program with `Maximum call stack size exceeded`.
+
 ## [0.74.1] - 2026-12-19
 
 ### Added

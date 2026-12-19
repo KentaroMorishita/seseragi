@@ -10,7 +10,7 @@ import type { Hash } from "./hash"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import { fromArray, type List } from "./list"
 import * as maps from "./map"
-import { stableSort, stableSortBy } from "./sequence"
+import { pushAll, stableSort, stableSortBy } from "./sequence"
 import {
   arrayIterableMarker,
   type Either,
@@ -250,7 +250,7 @@ export function flatMap<A, B>(
   values: ReadonlyArray<A>
 ): ReadonlyArray<B> {
   const result: B[] = []
-  for (const value of values) result.push(...f(value))
+  for (const value of values) pushAll(result, f(value))
   return result
 }
 
@@ -293,7 +293,7 @@ export function concat<A>(
   values: ReadonlyArray<ReadonlyArray<A>>
 ): ReadonlyArray<A> {
   const result: A[] = []
-  for (const value of values) result.push(...value)
+  for (const value of values) pushAll(result, value)
   return result
 }
 
@@ -351,7 +351,7 @@ export function collectFlatMap<A, B>(
   const result: B[] = []
   for (const value of values) {
     if (predicate(value)) {
-      result.push(...transform(value))
+      pushAll(result, transform(value))
     }
   }
   return result
@@ -384,13 +384,8 @@ export const arrayMonad = /* @__PURE__ */ Object.freeze({
   ...arrayApplicative,
   flatMap:
     <Value, Result>(f: (value: Value) => ReadonlyArray<Result>) =>
-    (values: ReadonlyArray<Value>): ReadonlyArray<Result> => {
-      const result: Result[] = []
-      for (const value of values) {
-        result.push(...f(value))
-      }
-      return result
-    },
+    (values: ReadonlyArray<Value>): ReadonlyArray<Result> =>
+      flatMap(f, values),
 })
 
 export const arrayTraversable = /* @__PURE__ */ Object.freeze({
