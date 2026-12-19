@@ -346,7 +346,7 @@ fn class_constructors_methods_statics_and_contextual_this_remain_distinct() {
             .unwrap()
             .source
             .unwrap(),
-        "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Store\n}\n"
+        "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Store\n\n  task constructor fn newStore name: String -> Store = \"Store\"\n  task property fn name self: Store -> String\n}\n"
     );
 }
 
