@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.73.1] - 2026-12-19
+
+### Fixed
+
+- `std/float.parse` now reports the first incorrect UTF-8 byte when reading `NaN`, `Infinity`, or `-Infinity` (#1918). For example, `NaN!` points to the `!` at offset 3 and `-Infi` points to the end of the input at offset 5.
+
 ## [0.73.0] - 2026-12-19
 
 ### Changed
