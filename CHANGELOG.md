@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.76.0] - 2026-12-20
+
+### Fixed
+
+- Language and dependency ranges now ignore SemVer build metadata when ordering versions (#1938). This minor release can reject previously accepted manifests. For example, to include `0.1.0`, replace `<0.1.0+ci` with `<=0.1.0`. Exact version pins still distinguish builds.
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
