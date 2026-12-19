@@ -10,7 +10,7 @@ import type { Hash } from "./hash"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import { fromArray, type List } from "./list"
 import * as maps from "./map"
-import { pushAll, stableSort, stableSortBy } from "./sequence"
+import { stableSort, stableSortBy } from "./sequence"
 import {
   arrayIterableMarker,
   type Either,
@@ -250,7 +250,9 @@ export function flatMap<A, B>(
   values: ReadonlyArray<A>
 ): ReadonlyArray<B> {
   const result: B[] = []
-  for (const value of values) pushAll(result, f(value))
+  for (const value of values) {
+    for (const item of f(value)) result.push(item)
+  }
   return result
 }
 
@@ -292,9 +294,7 @@ export function append<A>(
 export function concat<A>(
   values: ReadonlyArray<ReadonlyArray<A>>
 ): ReadonlyArray<A> {
-  const result: A[] = []
-  for (const value of values) pushAll(result, value)
-  return result
+  return flatMap((chunk) => chunk, values)
 }
 
 export function reverse<A>(values: ReadonlyArray<A>): ReadonlyArray<A> {
@@ -351,7 +351,7 @@ export function collectFlatMap<A, B>(
   const result: B[] = []
   for (const value of values) {
     if (predicate(value)) {
-      pushAll(result, transform(value))
+      for (const item of transform(value)) result.push(item)
     }
   }
   return result

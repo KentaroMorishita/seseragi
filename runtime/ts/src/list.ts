@@ -9,7 +9,7 @@ import { type Eq, nonEmptyListEq } from "./equality"
 import type { Hash } from "./hash"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import * as maps from "./map"
-import { type Ord, pushAll, stableSort, stableSortBy } from "./sequence"
+import { type Ord, stableSort, stableSortBy } from "./sequence"
 import {
   type Either,
   Equal,
@@ -599,7 +599,7 @@ export function collectFlatMap<A, B>(
   let cursor = values
   while (cursor.tag === "Cons") {
     if (predicate(cursor.head)) {
-      pushAll(result, transform(cursor.head))
+      for (const item of transform(cursor.head)) result.push(item)
     }
     cursor = cursor.tail
   }
