@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
 use seseragi_syntax::{
-    ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic, SurfaceDecl,
-    SurfaceImplMember, TypeRef,
+    ByteRange, ByteSpan, Diagnostic, DiagnosticEdit, DiagnosticFix, DiagnosticSeverity,
+    RelatedDiagnostic, SurfaceDecl, SurfaceImplMember, TypeRef,
 };
 
-use crate::{ResolvedModule, SymbolId};
+use crate::{ResolvedModule, SymbolId, SymbolNamespace};
 
 use super::TypedResolution;
 
@@ -51,6 +51,10 @@ pub(super) fn collect_impl_diagnostics(
             continue;
         }
         let Some(owner) = resolution.local_nominal_owner(target) else {
+            if names_trait(resolved, target) {
+                diagnostics.push(trait_instance_with_impl(*span, target));
+                continue;
+            }
             diagnostics.push(Diagnostic {
                 type_difference: None,
                 id: String::new(),
@@ -216,6 +220,51 @@ fn type_ref_mentions(type_ref: &TypeRef, name: &str) -> bool {
             .iter()
             .any(|operand| type_ref_mentions(operand, name)),
         TypeRef::Hole { .. } => false,
+    }
+}
+
+/// `impl Show<User>` names a trait where an inherent `impl` needs a type.
+fn names_trait(resolved: &ResolvedModule, target: &TypeRef) -> bool {
+    let TypeRef::Named { name, .. } = target else {
+        return false;
+    };
+    resolved
+        .symbols
+        .iter()
+        .any(|symbol| symbol.namespace == SymbolNamespace::Trait && symbol.spelling == *name)
+        || crate::prelude::is_standalone_symbol(SymbolNamespace::Trait, name)
+}
+
+/// A trait instance is declared with `instance` (spec 3.12, `SES-T0502`).
+/// The related note covers the trait name, so it is not reported again as an
+/// unresolved type.
+fn trait_instance_with_impl(declaration: ByteSpan, target: &TypeRef) -> Diagnostic {
+    let TypeRef::Named { name, .. } = target else {
+        unreachable!("names_trait accepts only a named target")
+    };
+    let keyword = ByteRange {
+        start: declaration.start,
+        end: declaration.start + "impl".len(),
+    };
+    Diagnostic {
+        type_difference: None,
+        id: String::new(),
+        code: "SES-T0502".to_owned(),
+        severity: DiagnosticSeverity::Error,
+        message_key: "impl.trait-instance".to_owned(),
+        primary: keyword.clone(),
+        related: vec![RelatedDiagnostic {
+            source: None,
+            message: format!("{name} is a trait"),
+            primary: byte_range(type_ref_span(target)),
+        }],
+        fixes: vec![DiagnosticFix {
+            title: "Replace with `instance`".to_owned(),
+            edits: vec![DiagnosticEdit {
+                range: keyword,
+                replacement: "instance".to_owned(),
+            }],
+        }],
     }
 }
 

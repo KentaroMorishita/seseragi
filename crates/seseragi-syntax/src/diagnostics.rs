@@ -131,6 +131,13 @@ impl Diagnostic {
             "impl.unused-type-parameter" => {
                 "An impl type parameter must appear in the impl target".to_owned()
             }
+            "impl.trait-instance" => "A trait instance is declared with `instance`".to_owned(),
+            "foreign.boundary-type-unsupported" => {
+                "This type cannot cross the foreign boundary".to_owned()
+            }
+            "trait.instance-derived-and-explicit" => {
+                "This instance is both derived and written out".to_owned()
+            }
             "newtype.cycle" => "A newtype cannot contain itself".to_owned(),
             "effect.compact-failure-conflict" => {
                 "This effect function can fail with more than one error type".to_owned()
@@ -534,6 +541,15 @@ impl Diagnostic {
             }
             "impl.unused-type-parameter" => {
                 "Remove the parameter, or move it to the method that uses it, as in `fn map<B> self: Box<A> -> ...`."
+            }
+            "trait.instance-derived-and-explicit" => {
+                "Remove the trait from `deriving`, or remove the `instance`."
+            }
+            "foreign.boundary-type-unsupported" => {
+                "Use a type that crosses the boundary, such as a primitive, `Array`, a record, `Js.Unknown` or an opaque type of the foreign block, and convert in Seseragi code."
+            }
+            "impl.trait-instance" => {
+                "Write `instance` in place of `impl`, as in `instance Show<User> { ... }`; `impl` adds methods to a type of this module."
             }
             "newtype.cycle" => {
                 "Wrap the recursive part in a struct or an ADT variant, which may refer to the type."

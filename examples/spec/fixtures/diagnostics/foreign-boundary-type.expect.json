@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "kind": "diagnostic",
+  "spec": [
+    "7.7",
+    "12.13"
+  ],
+  "diagnostics": [
+    {
+      "code": "SES-F0001",
+      "severity": "Error",
+      "primary": {
+        "start": 110,
+        "end": 115,
+        "text": "Shape"
+      },
+      "labels": [
+        "Shape cannot cross the TypeScript boundary of area"
+      ]
+    }
+  ]
+}

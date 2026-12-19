@@ -1,12 +1,31 @@
 {
   "schema": 1,
   "kind": "diagnostic",
-  "spec": ["3.12", "4.3", "12.13"],
+  "spec": [
+    "3.12",
+    "4.3",
+    "12.13"
+  ],
   "diagnostics": [
     {
       "code": "SES-T0502",
       "severity": "Error",
-      "primary": { "start": 48, "end": 52, "text": "impl" }
+      "primary": {
+        "start": 48,
+        "end": 52,
+        "text": "impl"
+      },
+      "labels": [
+        "Marker is a trait"
+      ],
+      "fixes": [
+        {
+          "title": "Replace with `instance`",
+          "start": 48,
+          "end": 52,
+          "replacement": "instance"
+        }
+      ]
     }
   ]
 }

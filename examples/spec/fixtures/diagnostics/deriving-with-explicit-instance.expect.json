@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "kind": "diagnostic",
+  "spec": [
+    "4.9",
+    "12.13"
+  ],
+  "diagnostics": [
+    {
+      "code": "SES-T0401",
+      "severity": "Error",
+      "primary": {
+        "start": 50,
+        "end": 117,
+        "text": "instance Show<Color> {\n  fn show value: Color -> String = \"color\"\n}"
+      },
+      "labels": [
+        "Show is also derived here"
+      ],
+      "helps": [
+        "Remove the trait from `deriving`, or remove the `instance`."
+      ]
+    }
+  ]
+}

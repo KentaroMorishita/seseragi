@@ -10,6 +10,7 @@ mod derived;
 mod effect;
 mod expression_annotation;
 mod field_separator;
+mod foreign_boundary;
 mod function_body;
 mod impl_blocks;
 #[cfg(test)]
@@ -65,6 +66,7 @@ pub(crate) fn semantic_diagnostics_from_resolved(
     }
     traits::collect_trait_diagnostics(resolved, &resolution, &mut diagnostics);
     impl_blocks::collect_impl_diagnostics(resolved, &resolution, &mut diagnostics);
+    foreign_boundary::collect_foreign_boundary_diagnostics(resolved, &resolution, &mut diagnostics);
     aliases::collect_alias_diagnostics(resolved, &resolution, &mut diagnostics);
     todo::collect_todo_diagnostics(resolved, &mut diagnostics);
     top_level_initialization::collect_top_level_initialization_diagnostics(

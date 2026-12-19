@@ -5,17 +5,17 @@
   "diagnostics": [
     {
       "id": "d1",
-      "code": "SES-T0202",
+      "code": "SES-T0401",
       "severity": "Error",
-      "messageKey": "trait.instance-duplicate",
-      "message": "Trait instance duplicate",
+      "messageKey": "trait.instance-derived-and-explicit",
+      "message": "This instance is both derived and written out",
       "primary": {
         "start": 44,
         "end": 73
       },
       "related": [
         {
-          "message": "JsonEncode instance std/prelude::JsonEncode<main::Badge> was first defined here",
+          "message": "JsonEncode is also derived here",
           "primary": {
             "start": 0,
             "end": 42
@@ -24,7 +24,7 @@
       ],
       "labels": [
         {
-          "message": "JsonEncode instance std/prelude::JsonEncode<main::Badge> was first defined here",
+          "message": "JsonEncode is also derived here",
           "primary": {
             "start": 0,
             "end": 42
@@ -32,7 +32,9 @@
         }
       ],
       "notes": [],
-      "helps": [],
+      "helps": [
+        "Remove the trait from `deriving`, or remove the `instance`."
+      ],
       "fixes": [],
       "expectedType": null,
       "actualType": null

@@ -19,6 +19,16 @@ pub(super) fn collect_resolution_diagnostics(
         {
             continue;
         }
+        // `impl Show<User>` already says that `Show` is a trait.
+        if diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "SES-T0502"
+                && diagnostic
+                    .related
+                    .iter()
+                    .any(|related| related.primary == primary)
+        }) {
+            continue;
+        }
         diagnostics.push(Diagnostic {
             type_difference: None,
             id: String::new(),

@@ -140,3 +140,23 @@ fn a_spelling_from_another_language_is_pointed_to_its_seseragi_form() {
     // it is an ordinary type mismatch, not an annotation.
     reports_only_the_expected_diagnostics("cons-onto-same-named-constructor");
 }
+
+/// Every sidecar in the fixture directory is checked, so a fixture cannot drift
+/// from the compiler unnoticed.
+#[test]
+fn every_diagnostic_fixture_reports_its_sidecar() {
+    let fixtures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/spec/fixtures/diagnostics");
+    let mut names = std::fs::read_dir(&fixtures)
+        .unwrap()
+        .filter_map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            name.strip_suffix(".expect.json").map(str::to_owned)
+        })
+        .collect::<Vec<_>>();
+    names.sort();
+    assert!(names.len() >= 26, "{names:?}");
+    for name in names {
+        reports_only_the_expected_diagnostics(&name);
+    }
+}

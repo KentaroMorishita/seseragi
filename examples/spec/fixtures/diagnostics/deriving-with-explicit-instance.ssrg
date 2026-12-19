@@ -1,0 +1,7 @@
+type Color deriving Eq, Show =
+  | Red
+  | Green
+
+instance Show<Color> {
+  fn show value: Color -> String = "color"
+}

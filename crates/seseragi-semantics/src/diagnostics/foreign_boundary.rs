@@ -1,0 +1,249 @@
+//! A `foreign "typescript"` member whose type cannot cross the host boundary
+//! is a compile error (spec 7.7, `SES-F0001`), not a defect when it is called.
+//!
+//! The types that cross are those the TypeScript lowering has a codec for
+//! (`foreign_codec_with_parameters` in `seseragi-lowering`): primitives, the
+//! `Js.*` boundary types, `Array`, tuples, records, functions, `Bytes`,
+//! `BigInt`, `Decimal`, the opaque types of the module's foreign blocks and
+//! the member's type parameters. A type imported from another user module is
+//! not reported, because it may be an opaque type of that module's foreign
+//! block.
+
+use std::collections::BTreeSet;
+
+use seseragi_syntax::{
+    ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic, SurfaceForeignMember,
+    TypeRef,
+};
+
+use crate::{ResolvedModule, TypedType};
+
+use super::TypedResolution;
+
+pub(super) fn collect_foreign_boundary_diagnostics(
+    resolved: &ResolvedModule,
+    resolution: &TypedResolution<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut opaque = BTreeSet::new();
+    for module in &resolved.foreign_modules {
+        collect_opaque_names(&module.members, resolution, &mut opaque);
+    }
+    for module in &resolved.foreign_modules {
+        if module.language != "typescript" {
+            continue;
+        }
+        check_members(&module.members, resolution, &opaque, diagnostics);
+    }
+}
+
+fn collect_opaque_names(
+    members: &[SurfaceForeignMember],
+    resolution: &TypedResolution<'_>,
+    names: &mut BTreeSet<String>,
+) {
+    for member in members {
+        match member {
+            SurfaceForeignMember::OpaqueType {
+                name, name_span, ..
+            } => {
+                names.insert(name.clone());
+                if let Some(canonical) = resolution
+                    .declaration_symbol(*name_span, crate::SymbolKind::Type)
+                    .and_then(|symbol| symbol.canonical.clone())
+                {
+                    names.insert(canonical);
+                }
+            }
+            SurfaceForeignMember::Namespace { members, .. } => {
+                collect_opaque_names(members, resolution, names)
+            }
+            SurfaceForeignMember::Function { .. } | SurfaceForeignMember::Value { .. } => {}
+        }
+    }
+}
+
+fn check_members(
+    members: &[SurfaceForeignMember],
+    resolution: &TypedResolution<'_>,
+    opaque: &BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for member in members {
+        match member {
+            SurfaceForeignMember::Function {
+                type_parameters,
+                name,
+                parameters,
+                return_type,
+                span,
+                ..
+            } => {
+                let parameters_in_scope = type_parameters
+                    .iter()
+                    .map(|parameter| parameter.name.clone())
+                    .collect::<BTreeSet<_>>();
+                let types = parameters
+                    .iter()
+                    .map(|parameter| &parameter.type_ref)
+                    .chain(std::iter::once(return_type));
+                for type_ref in types {
+                    check_type(
+                        type_ref,
+                        name,
+                        *span,
+                        resolution,
+                        opaque,
+                        &parameters_in_scope,
+                        diagnostics,
+                    );
+                }
+            }
+            SurfaceForeignMember::Value {
+                name,
+                type_ref,
+                span,
+                ..
+            } => check_type(
+                type_ref,
+                name,
+                *span,
+                resolution,
+                opaque,
+                &BTreeSet::new(),
+                diagnostics,
+            ),
+            SurfaceForeignMember::Namespace { members, .. } => {
+                check_members(members, resolution, opaque, diagnostics)
+            }
+            SurfaceForeignMember::OpaqueType { .. } => {}
+        }
+    }
+}
+
+fn check_type(
+    type_ref: &TypeRef,
+    member: &str,
+    declaration: ByteSpan,
+    resolution: &TypedResolution<'_>,
+    opaque: &BTreeSet<String>,
+    type_parameters: &BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let typed = resolution.semantic_value_from_type_ref(type_ref).type_ref;
+    let Some(blocked) = blocked_type(&typed, opaque, type_parameters) else {
+        return;
+    };
+    let span = type_ref_span(type_ref);
+    diagnostics.push(Diagnostic {
+        type_difference: None,
+        id: String::new(),
+        code: "SES-F0001".to_owned(),
+        severity: DiagnosticSeverity::Error,
+        message_key: "foreign.boundary-type-unsupported".to_owned(),
+        primary: ByteRange {
+            start: span.start,
+            end: span.end,
+        },
+        related: vec![RelatedDiagnostic {
+            source: None,
+            message: format!("{blocked} cannot cross the TypeScript boundary of {member}"),
+            primary: ByteRange {
+                start: declaration.start,
+                end: declaration.end,
+            },
+        }],
+        fixes: Vec::new(),
+    });
+}
+
+/// The first type inside `value` that has no foreign codec, named as written.
+fn blocked_type(
+    value: &TypedType,
+    opaque: &BTreeSet<String>,
+    type_parameters: &BTreeSet<String>,
+) -> Option<String> {
+    let inner = |value: &TypedType| blocked_type(value, opaque, type_parameters);
+    match value {
+        TypedType::Named { name, arguments } => {
+            if opaque.contains(name) {
+                return arguments.iter().find_map(inner);
+            }
+            match (name.as_str(), arguments.len()) {
+                (name, 0) if type_parameters.contains(name) => None,
+                (
+                    "Unit" | "Bool" | "Char" | "String" | "Int" | "Float" | "BigInt" | "Never"
+                    | "Js.Unknown" | "Js.Object" | "Js.Number" | "Js.String" | "Js.Null"
+                    | "Js.Undefined",
+                    0,
+                ) => None,
+                ("Array", 1)
+                | ("Js.NullOr" | "Js.Nullable" | "Js.UndefinedOr" | "Js.Promise", 1)
+                | ("Js.MutableArray", 1) => inner(&arguments[0]),
+                ("Js.Callback", 2) => None,
+                _ => Some(name.clone()),
+            }
+        }
+        TypedType::ExternalNamed {
+            name,
+            canonical,
+            arguments,
+        } => {
+            if opaque.contains(canonical) {
+                return arguments.iter().find_map(inner);
+            }
+            match canonical.as_str() {
+                "std/bytes::Bytes"
+                | "std/big-int::BigInt"
+                | "std/decimal::Decimal"
+                | "std/prelude::Unit"
+                | "std/prelude::Bool"
+                | "std/prelude::Char"
+                | "std/prelude::String"
+                | "std/prelude::Int"
+                | "std/prelude::Float"
+                | "std/prelude::Never"
+                | "std/prelude::Js.Unknown"
+                | "std/prelude::Js.Object"
+                | "std/prelude::Js.Number"
+                | "std/prelude::Js.String"
+                | "std/prelude::Js.Null"
+                | "std/prelude::Js.Undefined"
+                    if arguments.is_empty() =>
+                {
+                    None
+                }
+                "std/prelude::Array"
+                | "std/prelude::Js.NullOr"
+                | "std/prelude::Js.Nullable"
+                | "std/prelude::Js.UndefinedOr"
+                | "std/prelude::Js.Promise"
+                | "std/prelude::Js.MutableArray"
+                    if arguments.len() == 1 =>
+                {
+                    inner(&arguments[0])
+                }
+                "std/prelude::Js.Callback" if arguments.len() == 2 => None,
+                canonical if canonical.starts_with("std/") => Some(name.clone()),
+                // Another user module's type may be an opaque type of its
+                // foreign block, which crosses as a host object.
+                _ => None,
+            }
+        }
+        TypedType::Function { parameter, result } => inner(parameter).or_else(|| inner(result)),
+        TypedType::Tuple { elements } => elements.iter().find_map(inner),
+        TypedType::Record { fields, .. } => fields.iter().find_map(|field| inner(&field.type_ref)),
+        _ => None,
+    }
+}
+
+fn type_ref_span(type_ref: &TypeRef) -> ByteSpan {
+    match type_ref {
+        TypeRef::Named { span, .. }
+        | TypeRef::Hole { span }
+        | TypeRef::Record { span, .. }
+        | TypeRef::Tuple { span, .. }
+        | TypeRef::Function { span, .. }
+        | TypeRef::RequirementMerge { span, .. } => *span,
+    }
+}

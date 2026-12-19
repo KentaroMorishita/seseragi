@@ -58,6 +58,14 @@ pub(crate) enum DerivedInstanceIssue {
         primary: ByteSpan,
         first: ByteSpan,
     },
+    /// The same instance is both derived and written as an `instance`
+    /// (spec 4.9, `SES-T0401`).
+    DerivedAndExplicitInstance {
+        trait_name: String,
+        primary: ByteSpan,
+        first: ByteSpan,
+        first_derived: bool,
+    },
     OverlappingLocalInstance {
         trait_name: String,
         identity: String,
@@ -257,6 +265,15 @@ fn local_instance_conflicts(
                     first: Some(first.origin),
                     provider_module: None,
                 }
+            } else if first.argument_identities == instance.argument_identities
+                && is_derived(first) != is_derived(instance)
+            {
+                DerivedInstanceIssue::DerivedAndExplicitInstance {
+                    trait_name: instance.trait_name.clone(),
+                    primary: instance.origin,
+                    first: first.origin,
+                    first_derived: is_derived(first),
+                }
             } else if first.argument_identities == instance.argument_identities {
                 DerivedInstanceIssue::DuplicateLocalInstance {
                     trait_name: instance.trait_name.clone(),
@@ -276,6 +293,13 @@ fn local_instance_conflicts(
         }
     }
     issues
+}
+
+fn is_derived(instance: &TypedInstance) -> bool {
+    !matches!(
+        instance.implementation,
+        crate::TypedInstanceImplementation::UserDefined { .. }
+    )
 }
 
 pub(crate) fn same_trait(left: &str, right: &str) -> bool {

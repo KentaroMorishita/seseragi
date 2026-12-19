@@ -1,0 +1,9 @@
+type Shape =
+  | Circle Int
+  | Square Int
+
+foreign "typescript" from "./geometry.js" {
+  pure fn area shape: Shape -> Float
+}
+
+pub effect fn main = println (show (area (Circle 1)))
