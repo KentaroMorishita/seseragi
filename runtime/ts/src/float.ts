@@ -69,14 +69,32 @@ export function negativeInfinity(_unit: undefined): number {
 
 export function parse(text: string): Either<FloatParseError, number> {
   if (text.length === 0) return Left(EmptyFloat)
-  if (text === "NaN") return Right(Number.NaN)
-  if (text === "Infinity") return Right(Number.POSITIVE_INFINITY)
-  if (text === "-Infinity") return Right(Number.NEGATIVE_INFINITY)
+  if (text[0] === "N") return parseSpecial(text, "NaN", Number.NaN)
+  if (text[0] === "I") {
+    return parseSpecial(text, "Infinity", Number.POSITIVE_INFINITY)
+  }
+  if (text.startsWith("-I")) {
+    return parseSpecial(text, "-Infinity", Number.NEGATIVE_INFINITY)
+  }
   const invalidOffset = floatSyntaxErrorOffset(text)
   if (invalidOffset !== undefined)
     return Left(InvalidFloat({ offset: invalidOffset }))
   const value = Number(text)
   return Number.isFinite(value) ? Right(value) : Left(FloatParseOverflow)
+}
+
+function parseSpecial(
+  text: string,
+  spelling: string,
+  value: number
+): Either<FloatParseError, number> {
+  if (text === spelling) return Right(value)
+  // The matching prefix is ASCII, so its length is also the UTF-8 offset.
+  let offset = 0
+  while (offset < spelling.length && text[offset] === spelling[offset]) {
+    offset += 1
+  }
+  return Left(InvalidFloat({ offset }))
 }
 
 export function format(value: number): string {

@@ -55,14 +55,22 @@ fn native_parse_float(text: &str) -> V {
     if text.is_empty() {
         return native_left(native_float_parse_error("std/float::EmptyFloat", V::Unit));
     }
-    let special = match text {
-        "NaN" => Some(f64::NAN),
-        "Infinity" => Some(f64::INFINITY),
-        "-Infinity" => Some(f64::NEG_INFINITY),
+    let special = match text.as_bytes() {
+        [b'N', ..] => Some(("NaN", f64::NAN)),
+        [b'I', ..] => Some(("Infinity", f64::INFINITY)),
+        [b'-', b'I', ..] => Some(("-Infinity", f64::NEG_INFINITY)),
         _ => None,
     };
-    if let Some(value) = special {
-        return native_right(V::Float(value));
+    if let Some((spelling, value)) = special {
+        if text == spelling {
+            return native_right(V::Float(value));
+        }
+        let offset = text
+            .bytes()
+            .zip(spelling.bytes())
+            .take_while(|(actual, expected)| actual == expected)
+            .count();
+        return native_left(native_float_invalid(offset));
     }
     if let Some(offset) = native_float_syntax_error(text.as_bytes()) {
         // Syntax is checked before conversion, including after an overflowing
@@ -157,6 +165,15 @@ mod float_parse_tests {
             (" 1", "InvalidFloat", Some(0)),
             ("1 ", "InvalidFloat", Some(1)),
             ("nan", "InvalidFloat", Some(0)),
+            ("N", "InvalidFloat", Some(1)),
+            ("NAN", "InvalidFloat", Some(1)),
+            ("NaN!", "InvalidFloat", Some(3)),
+            ("Inf", "InvalidFloat", Some(3)),
+            ("InfinitY", "InvalidFloat", Some(7)),
+            ("Infinity ", "InvalidFloat", Some(8)),
+            ("-Infi", "InvalidFloat", Some(5)),
+            ("-In🙂", "InvalidFloat", Some(3)),
+            ("-Infinity🙂", "InvalidFloat", Some(9)),
             ("+Infinity", "InvalidFloat", Some(1)),
             ("-NaN", "InvalidFloat", Some(1)),
             ("1e999x", "InvalidFloat", Some(5)),
