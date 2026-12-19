@@ -72,6 +72,7 @@ fn foreign(member: &str) -> String {
          alias Props = {{ id?: String, size: Int }}\n\
          pub foreign \"typescript\" from \"./host.js\" {{\n\
          \x20 opaque type Handle\n\
+         \x20 opaque type Schema<A>\n\
          \x20 {member}\n\
          }}\n\
          {MAIN}"
@@ -108,6 +109,7 @@ fn a_foreign_type_that_crosses_the_boundary_compiles_with_a_codec() {
         "pure fn f data: bytes.Bytes -> amount: Decimal -> BigInt",
         "task fn f u: Unit -> Handle",
         "task fn f<A> handle: Handle -> A",
+        "pure fn f schema: Schema<Shape> -> Schema<Maybe<Int>>",
         "pure value v: String",
     ] {
         let source = foreign(member);

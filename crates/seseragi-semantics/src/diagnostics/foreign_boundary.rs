@@ -166,8 +166,10 @@ fn blocked_type(
     let inner = |value: &TypedType| blocked_type(value, opaque, type_parameters);
     match value {
         TypedType::Named { name, arguments } => {
+            // An opaque type crosses as the host object whatever its type
+            // arguments are (spec 7.2).
             if opaque.contains(name) {
-                return arguments.iter().find_map(inner);
+                return None;
             }
             match (name.as_str(), arguments.len()) {
                 (name, 0) if type_parameters.contains(name) => None,
@@ -190,7 +192,7 @@ fn blocked_type(
             arguments,
         } => {
             if opaque.contains(canonical) {
-                return arguments.iter().find_map(inner);
+                return None;
             }
             match canonical.as_str() {
                 "std/bytes::Bytes"
