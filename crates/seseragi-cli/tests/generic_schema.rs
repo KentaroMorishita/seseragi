@@ -144,6 +144,13 @@ fn pure_generated_generic_schema_namespace_reexports_keep_selected_codecs() {
     let value = fs::read_to_string(&settings)
         .unwrap()
         .replace("evaluation = \"task\"", "evaluation = \"pure\"");
+    // A pure-load module is only the precondition; each pure function is
+    // approved on its own (spec 8.7).
+    let value = ["make", "read", "nested.echo"]
+        .iter()
+        .fold(value, |value, symbol| {
+            format!("{value}\n[entries.api.symbols.\"{symbol}\"]\nmode = \"pure\"\n")
+        });
     fs::write(&settings, value).unwrap();
     fs::write(
         package.join("src/main.ssrg"),

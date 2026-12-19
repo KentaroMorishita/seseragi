@@ -1,5 +1,6 @@
 use seseragi_dts::{convert_package, ConvertRequest, DiagnosticSeverity};
 use seseragi_project::parse_manifest;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(crate) fn dts(arguments: &[String]) -> Result<i32, String> {
@@ -34,15 +35,34 @@ pub(crate) fn dts(arguments: &[String]) -> Result<i32, String> {
         entry: options.entry,
     })
     .map_err(|error| error.to_string())?;
+    let mut sources = BTreeMap::<String, Option<String>>::new();
     for diagnostic in &outcome.diagnostics {
         let severity = match diagnostic.severity {
             DiagnosticSeverity::Error => "error",
             DiagnosticSeverity::Warning => "warning",
         };
+        let source = sources
+            .entry(diagnostic.file.clone())
+            .or_insert_with(|| std::fs::read_to_string(root.join(&diagnostic.file)).ok())
+            .as_deref();
         eprintln!(
-            "{}:{}:{}: {severity}[{}]: {}",
-            diagnostic.file, diagnostic.start, diagnostic.end, diagnostic.code, diagnostic.message
+            "{}:{}: {severity}[{}]: {}",
+            diagnostic.file,
+            line_column(source, diagnostic.start),
+            diagnostic.code,
+            diagnostic.message
         );
+        if let Some(symbol) = &diagnostic.symbol {
+            eprintln!("  symbol: {symbol}");
+        }
+        if diagnostic.code == "SES-F0101" {
+            if let Some(text) = source.and_then(|text| text.get(diagnostic.start..diagnostic.end)) {
+                let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !text.is_empty() {
+                    eprintln!("  type: {text}");
+                }
+            }
+        }
     }
     for (id, report) in &outcome.compatibility {
         println!(
@@ -61,6 +81,18 @@ pub(crate) fn dts(arguments: &[String]) -> Result<i32, String> {
         );
     }
     Ok(0)
+}
+
+/// Formats a byte offset as a 1-based `line:column`, counting columns in
+/// Unicode scalar values. Without the source, the offset stays a byte offset.
+fn line_column(source: Option<&str>, offset: usize) -> String {
+    let Some(prefix) = source.and_then(|text| text.get(..offset)) else {
+        return format!("byte {offset}");
+    };
+    let line = prefix.matches('\n').count() + 1;
+    let line_start = prefix.rfind('\n').map_or(0, |index| index + 1);
+    let column = prefix[line_start..].chars().count() + 1;
+    format!("{line}:{column}")
 }
 
 struct ConvertOptions {

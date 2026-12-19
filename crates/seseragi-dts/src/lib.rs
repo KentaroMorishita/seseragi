@@ -14,6 +14,7 @@ mod projection_policy;
 pub use projection_policy::{apply_projection_policy, refresh_compatibility_identity};
 mod runtime_linkage;
 mod semantic;
+mod unbound;
 pub use runtime_linkage::{attach_runtime_linkage, RuntimeLinkageEvidence};
 
 pub use semantic::{interpret_declaration, SemanticError};

@@ -2,7 +2,7 @@ use crate::model::{
     Declaration, DeclarationDeprecation, Function, Interface, Namespace, OpaqueDeclaration,
     Parameter, Scope, Span, TypeAlias, TypeKind, TypeParameterRelation, TypeRef,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::{Node, Parser};
 
 pub fn parse_declarations(source: &str) -> Result<Scope, ParseError> {
@@ -48,6 +48,7 @@ fn parse_scope(container: Node<'_>, source: &str) -> Result<Scope, ParseError> {
     let mut aliases = Vec::<(String, String, Span)>::new();
     let mut explicit_export_list = false;
     let mut deprecations = Vec::new();
+    let mut local_values = BTreeSet::new();
     let mut cursor = container.walk();
     for child in container.named_children(&mut cursor) {
         if child.kind() == "export_statement" {
@@ -89,6 +90,7 @@ fn parse_scope(container: Node<'_>, source: &str) -> Result<Scope, ParseError> {
             }
             continue;
         }
+        local_values.extend(variable_names(child, source));
         for declaration in parse_declaration(child, source)? {
             if let Some(notice) = attached_deprecation(child, source, declaration.span())? {
                 deprecations.push(notice);
@@ -100,6 +102,11 @@ fn parse_scope(container: Node<'_>, source: &str) -> Result<Scope, ParseError> {
         }
     }
     for (target, public, span) in aliases {
+        // An exported variable gets no binding; the converter reports it
+        // under its public name (`unbound::unbound_exports`).
+        if !local.contains_key(&target) && local_values.contains(&target) {
+            continue;
+        }
         let declarations = local.get(&target).ok_or_else(|| ParseError {
             message: format!("export alias `{public}` refers to missing symbol `{target}`"),
             span,
@@ -232,6 +239,24 @@ fn collect_export_aliases(
             Span::from_node(alias),
         ));
     }
+}
+
+/// Names declared by a `const` / `let` / `var` statement, ambient or not.
+fn variable_names(node: Node<'_>, source: &str) -> Vec<String> {
+    let node = if node.kind() == "ambient_declaration" {
+        node.named_child(0).unwrap_or(node)
+    } else {
+        node
+    };
+    if !matches!(node.kind(), "lexical_declaration" | "variable_declaration") {
+        return Vec::new();
+    }
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor)
+        .filter(|declarator| declarator.kind() == "variable_declarator")
+        .filter_map(|declarator| declarator.child_by_field_name("name"))
+        .map(|name| node_text(name, source).to_owned())
+        .collect()
 }
 
 fn parse_declaration(node: Node<'_>, source: &str) -> Result<Vec<Declaration>, ParseError> {
@@ -583,6 +608,8 @@ fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
             let parsed = parse_type(child, source)?;
             match parsed.kind {
                 TypeKind::MutableArray(element) => TypeKind::ReadonlyArray(element),
+                // A readonly tuple is an immutable snapshot `(A, B)` (8.6).
+                TypeKind::Tuple(elements) => TypeKind::Tuple(elements),
                 _ => TypeKind::Unsupported("readonly qualifier on a non-array type requires an identity-preserving interpretation".to_owned()),
             }
         }
