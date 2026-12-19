@@ -405,7 +405,7 @@ pub fn native_stream_operation(name: &'static str, arguments: Vec<V>) -> V {
                 ))
             }
         }
-        ("std/stream::empty", []) => V::fun(vec![], |_, _| {
+        ("std/stream::empty", [_unit]) => V::fun(vec![], |_, _| {
             V::fun(vec![], |_, _| stream_pure(stream_done()))
         }),
         // The Iterable dictionary starts a new Iterator for every terminal.

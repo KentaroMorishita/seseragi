@@ -61,8 +61,8 @@ fn capacity value: Int -> String = match streams.bufferCapacity value {
 }
 
 pub effect fn main -> Unit with Console fails String = do {
-  let none: streams.Stream<{}, Never, Int> = streams.empty
-  let nothing: streams.Stream<{ console: Console }, String, Int> = streams.empty
+  let none: streams.Stream<{}, Never, Int> = streams.empty ()
+  let nothing: streams.Stream<{ console: Console }, String, Int> = streams.empty ()
   emptyValues <- streams.runCollect none
   say (show emptyValues)
   let listed: streams.Stream<{}, Never, Int> = streams.fromIterable (lists.fromIterable [1, 2, 3])

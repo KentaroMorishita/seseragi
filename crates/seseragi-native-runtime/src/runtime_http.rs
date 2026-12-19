@@ -447,7 +447,7 @@ pub fn native_http_operation(name: &str, arguments: Vec<V>) -> V {
         "std/http::responseHeaders" => a[0].field("head").field("headers"),
         "std/http::responseBody" => a[0].field("body"),
         "std/http::emptyBody" => {
-            native_http_body(native_stream_operation("std/stream::empty", vec![]), 0)
+            native_http_body(native_stream_operation("std/stream::empty", vec![V::Unit]), 0)
         }
         "std/http::bytesBody" => {
             let length = native_bytes(&a[0]).len() as i64;

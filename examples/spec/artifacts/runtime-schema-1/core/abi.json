@@ -5681,8 +5681,8 @@
     },
     {
       "id": "stream.empty",
-      "kind": "runtime-binding",
-      "typescript": "Stream<unknown, never, never>",
+      "kind": "runtime-helper",
+      "typescript": "function",
       "boundary": "cold source with no values",
       "import": {
         "module": "@seseragi/runtime/stream",

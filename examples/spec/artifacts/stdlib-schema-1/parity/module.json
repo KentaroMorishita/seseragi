@@ -876,7 +876,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:aeae4fa25ef9f1a7",
+      "interfaceFingerprint": "fnv1a64:e3134ab7447d6149",
       "implementation": "lowering-runtime",
       "route": "stream-core-project"
     },

@@ -154,8 +154,8 @@ pub(super) fn imported_callable(
         .iter()
         .map(|parameter| parameter.type_ref.clone())
         .collect::<Vec<_>>();
-    // A zero-parameter function export, such as `std/stream::empty`, is a
-    // generic value: keep it so a reference resolves to its canonical symbol.
+    // A zero-parameter function export is a generic value: keep it so a
+    // reference resolves to its canonical symbol.
     if parameter_types.is_empty()
         && !matches!(
             export.declaration_kind.as_deref(),

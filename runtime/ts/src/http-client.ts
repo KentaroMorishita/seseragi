@@ -598,7 +598,7 @@ export function withoutRequestHeader(
 export function emptyBody<Environment, Failure>(
   _unit?: Unit
 ): Body<Environment, Failure> {
-  return bodyValue(emptyStream as Stream<Environment, Failure, Bytes>, 0)
+  return bodyValue(emptyStream() as Stream<Environment, Failure, Bytes>, 0)
 }
 
 export function bytesBody<Environment, Failure>(
