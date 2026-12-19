@@ -1,5 +1,6 @@
 import { add } from "./int"
 import type { Iterator as SeseragiIterator } from "./iterator"
+import { pushAll } from "./sequence"
 import { Just, Nothing, rangeIterableMarker } from "./sum"
 
 export type IntRange = Readonly<{
@@ -97,7 +98,7 @@ export function collectFlatMap<B>(
   transform: (value: number) => ReadonlyArray<B>
 ): ReadonlyArray<B> {
   return collect(range, predicate, (result, value) => {
-    result.push(...transform(value))
+    pushAll(result, transform(value))
   })
 }
 
