@@ -159,6 +159,10 @@ pub enum SurfaceForeignMember {
         name_span: ByteSpan,
         host_name: String,
         parameters: Vec<SurfaceParameter>,
+        /// The last parameter is written `...name: Array<A>` and its elements
+        /// are spread into the host call (spec 7.8).
+        #[serde(default, skip_serializing_if = "is_false")]
+        rest_parameter: bool,
         return_type: TypeRef,
         span: ByteSpan,
     },

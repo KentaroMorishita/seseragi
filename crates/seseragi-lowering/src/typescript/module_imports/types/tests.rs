@@ -287,6 +287,7 @@ fn collects_external_types_used_only_in_foreign_declarations() {
                         arguments: vec![foreign_type("Argument")],
                     },
                 }],
+                rest_parameter: false,
                 return_type: foreign_type("Result"),
                 origin: origin(),
             },

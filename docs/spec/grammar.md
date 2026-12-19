@@ -90,7 +90,8 @@ foreign-call    = ( "pure" | "task" ), [ foreign-call-kind ], "fn",
                   lower-name, [ type-params ], [ foreign-params ],
                   "->", foreign-type, [ "=", STRING ], terminator ;
 foreign-call-kind = "constructor" | "method" | "property" ;
-foreign-params  = parameter, { "->", parameter }, [ "->", rest-parameter ] ;
+foreign-params  = parameter, { "->", parameter }, [ "->", rest-parameter ]
+                | rest-parameter ;
 rest-parameter  = "...", lower-name, ":", type-atom ;
 rec-group       = "rec", "{", recursive-fn, { recursive-fn }, "}" ;
 recursive-fn    = fn-decl | effect-fn-decl ;

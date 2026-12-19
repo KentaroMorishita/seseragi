@@ -285,6 +285,9 @@ fn an_incomplete_foreign_member_is_an_error_at_the_member() {
         "pure value x: Int = 3",
         "pure fn make x: Int -> Int = make",
         "pure fn make x: Int -> Int = \"make\" extra",
+        "pure fn join ...parts: Array<String> -> separator: String -> String",
+        "pure fn join x: Int -> ...a: Array<Int> -> ...b: Array<Int> -> Int",
+        "pure property fn size self: Item -> ...rest: Array<Int> -> Int",
     ] {
         assert_error(
             &format!("foreign \"typescript\" from \"node:url\" {{\n  {member}\n}}"),

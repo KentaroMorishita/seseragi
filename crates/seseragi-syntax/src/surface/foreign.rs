@@ -197,8 +197,16 @@ impl SurfaceParser<'_> {
             kind == TokenKind::OperatorEquals
         });
         let signature_end = equals.unwrap_or(end);
-        let (parameters, return_type) =
-            self.parse_curried_signature(after_parameters, signature_end)?;
+        let (parameters, return_type, rest_parameter) =
+            self.parse_foreign_signature(after_parameters, signature_end)?;
+        // A property reads one field of its receiver and takes nothing else,
+        // and a method's receiver comes before its rest parameter.
+        if rest_parameter
+            && (call_kind == ForeignCallKind::Property
+                || (call_kind == ForeignCallKind::Method && parameters.len() < 2))
+        {
+            return None;
+        }
         let host_name = self.foreign_host_name(equals, end, &name)?;
         Some(SurfaceForeignMember::Function {
             type_parameters,
@@ -208,6 +216,7 @@ impl SurfaceParser<'_> {
             name_span: self.byte_span(name_index)?,
             host_name,
             parameters,
+            rest_parameter,
             return_type,
             span: self.declaration_span(start, end)?,
         })
@@ -430,5 +439,62 @@ mod tests {
             .exports
             .iter()
             .any(|export| export.name == "metrics.format.label"));
+    }
+
+    fn rest_parameters(member: &str) -> Option<(Vec<String>, bool)> {
+        let source = format!(
+            "foreign \"typescript\" from \"./lib.js\" {{\n  opaque type Box\n  {member}\n}}\n"
+        );
+        let module = parse_surface_ast("fixture/main.ssrg", &source);
+        module.foreign_modules[0]
+            .members
+            .iter()
+            .find_map(|member| match member {
+                SurfaceForeignMember::Function {
+                    parameters,
+                    rest_parameter,
+                    ..
+                } => Some((
+                    parameters
+                        .iter()
+                        .map(|parameter| parameter.name.clone())
+                        .collect(),
+                    *rest_parameter,
+                )),
+                _ => None,
+            })
+    }
+
+    #[test]
+    fn a_foreign_call_ends_with_at_most_one_rest_parameter() {
+        let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        assert_eq!(
+            rest_parameters("pure fn join separator: String -> ...parts: Array<String> -> String"),
+            Some((names(&["separator", "parts"]), true))
+        );
+        assert_eq!(
+            rest_parameters("pure fn max ...values: Array<Float> -> Float"),
+            Some((names(&["values"]), true))
+        );
+        assert_eq!(
+            rest_parameters("task method fn push self: Box -> ...items: Array<Int> -> Int"),
+            Some((names(&["self", "items"]), true))
+        );
+        assert_eq!(
+            rest_parameters("pure constructor fn make ...items: Array<Int> -> Box = \"Box\""),
+            Some((names(&["items"]), true))
+        );
+        assert_eq!(
+            rest_parameters("pure fn label value: Int -> String"),
+            Some((names(&["value"]), false))
+        );
+        for member in [
+            "pure fn a ...xs: Array<Int> -> y: Int -> Int",
+            "pure fn b x: Int -> ...xs: Array<Int> -> ...ys: Array<Int> -> Int",
+            "pure property fn c self: Box -> ...xs: Array<Int> -> Int",
+            "pure method fn d ...xs: Array<Int> -> Int",
+        ] {
+            assert_eq!(rest_parameters(member), None, "{member}");
+        }
     }
 }

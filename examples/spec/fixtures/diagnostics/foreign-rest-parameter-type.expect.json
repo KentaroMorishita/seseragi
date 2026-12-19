@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "kind": "diagnostic",
+  "spec": [
+    "7.8",
+    "12.13"
+  ],
+  "diagnostics": [
+    {
+      "code": "SES-F0001",
+      "severity": "Error",
+      "primary": {
+        "start": 86,
+        "end": 92,
+        "text": "String"
+      },
+      "labels": [
+        "the rest parameter of join must be an Array"
+      ],
+      "helps": [
+        "Write the rest parameter's type as `Array<A>`, as in `...parts: Array<String>`; its elements are passed to the host function one by one."
+      ]
+    }
+  ]
+}
