@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.74.1] - 2026-12-19
+
+### Added
+
+- A `foreign` function can end with one rest parameter, as section 7.8 of the specification says (#1917). `pure fn join separator: String -> ...parts: Array<String> -> String` is called as `join ", " ["a", "b"]`, and the TypeScript adapter calls the host once as `join(", ", "a", "b")`. Such a declaration used to be refused with `SES-P0001`.
+  - The rest parameter's type is `Array<A>`; another type is refused with `SES-F0001`. A function may have only a rest parameter, as `seseragi dts convert` writes for `max(...values: number[])`. A method writes it after the receiver, and a property cannot have one.
+  - On the native target, the bridge receives the rest parameter as one `Value::Array` at the end of the arguments (section 7.16).
+
 ## [0.74.0] - 2026-12-19
 
 ### Changed
