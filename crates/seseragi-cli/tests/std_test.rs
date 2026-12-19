@@ -181,6 +181,46 @@ fn test_random_restarts_from_the_full_seed_regardless_of_case_order() {
 }
 
 #[test]
+fn test_chance_consumes_one_draw_only_for_interior_probabilities() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"
+import * as t from "std/test"
+import * as r from "std/random"
+import * as e from "std/effect"
+
+effect fn chance p:Float =
+  r.chance p |> e.mapError (\_ -> t.ExplicitTestFailure "invalid")
+effect fn check = do {
+  zero <- chance 0.0
+  t.isFalse zero
+  negative <- chance (-0.0)
+  t.isFalse negative
+  one <- chance 1.0
+  t.isTrue one
+  t.expectFailure (\_ -> True) (r.chance 1.1)
+  n <- r.nextInt ()
+  t.equal (-1633548537) n
+}
+effect fn interior = do {
+  _ <- chance 0.5
+  n <- r.nextInt ()
+  t.equal (-93560119) n
+}
+pub let tests:t.Test = t.suite "chance" [
+  t.test "endpoints" (check ()),
+  t.test "interior" (interior ())
+]
+"#,
+    )
+    .unwrap();
+    compare(&package, directory, &["--seed", "42"], 0);
+}
+
+#[test]
 fn native_test_runner_matches_results_output_timeout_skip_and_seed_in_discovery_order() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();

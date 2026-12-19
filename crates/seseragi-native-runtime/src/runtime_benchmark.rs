@@ -381,6 +381,7 @@ fn native_benchmark_run(
     let mut results = Vec::new();
     for case in cases {
         let environment = Rc::new(RefCell::new(NativeTestEnvironment {
+            benchmark: true,
             random: native_benchmark_seed(&case.name, options.seed),
             ..NativeTestEnvironment::default()
         }));
