@@ -143,6 +143,20 @@ fn exports_without_a_generated_binding_are_reported() {
 }
 
 #[test]
+fn values_exported_through_an_export_list_are_reported_under_their_public_name() {
+    let result = convert(
+        "declare const v: string;\ndeclare const hidden: string;\ndeclare function f(): void;\n\
+         export { v as visible, f };\n",
+        TASK,
+        None,
+    );
+    assert_eq!(
+        report_of(&result)["unsupported"],
+        serde_json::json!(["./api.js::visible::value"])
+    );
+}
+
+#[test]
 fn include_limits_the_reported_exports() {
     let settings = format!("{TASK}include = ['f']\n");
     let result = convert(

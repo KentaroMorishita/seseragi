@@ -62,18 +62,62 @@ fn collect_scope(container: Node<'_>, source: &str, prefix: &str, output: &mut V
                     .filter_map(|index| child.child(index))
                     .any(|token| token.kind() == "default"))
     });
+    let mut local = Vec::new();
+    let mut aliases = Vec::new();
     for child in children {
         if child.kind() == "export_statement" {
             let default = (0..child.child_count())
                 .filter_map(|index| child.child(index))
                 .any(|token| token.kind() == "default");
-            if let (false, Some(declaration)) = (default, child.child_by_field_name("declaration"))
-            {
-                collect_declaration(declaration, source, prefix, output);
+            match (default, child.child_by_field_name("declaration")) {
+                (false, Some(declaration)) => {
+                    collect_declaration(declaration, source, prefix, output)
+                }
+                (false, None) => collect_aliases(child, source, &mut aliases),
+                _ => {}
             }
-        } else if !explicit_export_list {
+        } else if explicit_export_list {
+            collect_declaration(child, source, "", &mut local);
+        } else {
             collect_declaration(child, source, prefix, output);
         }
+    }
+    // `declare const v: T; export { v as w };` exports the local item as `w`.
+    for (name, alias) in aliases {
+        for item in local.iter().filter(|item| item.owner == name) {
+            let owner = format!("{prefix}{alias}");
+            output.push(UnboundExport {
+                path: format!("{owner}{}", &item.path[name.len()..]),
+                owner,
+                kind: item.kind,
+                span: item.span,
+            });
+        }
+    }
+}
+
+fn collect_aliases(export: Node<'_>, source: &str, output: &mut Vec<(String, String)>) {
+    // A re-export from another module (`export { v } from "./m"`) names that
+    // module's declarations, not the local ones.
+    if export.child_by_field_name("source").is_some() {
+        return;
+    }
+    let Some(clause) = export.named_child(0) else {
+        return;
+    };
+    if clause.kind() != "export_clause" {
+        return;
+    }
+    let mut cursor = clause.walk();
+    for specifier in clause.named_children(&mut cursor) {
+        if specifier.kind() != "export_specifier" {
+            continue;
+        }
+        let Some(name) = specifier.child_by_field_name("name") else {
+            continue;
+        };
+        let alias = specifier.child_by_field_name("alias").unwrap_or(name);
+        output.push((text(name, source).to_owned(), unquote(text(alias, source))));
     }
 }
 
