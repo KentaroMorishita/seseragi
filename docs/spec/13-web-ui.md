@@ -372,6 +372,8 @@ event propはEffectを実行せず、immutableなevent snapshotからActionを�
 `Event`、`target`、prototype、mutable stateは保持しません。
 
 ```seseragi
+import * as file from "std/web/file"
+
 opaque struct InputEvent {
   value: String
 }
@@ -382,7 +384,7 @@ opaque struct ChangeEvent {
 }
 
 opaque struct FileChangeEvent {
-  files: Array<std/web/file::File>
+  files: Array<file.File>
 }
 ```
 
