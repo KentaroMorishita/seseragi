@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.74.4] - 2026-12-20
+
+### Fixed
+
+- On the TypeScript target, array concatenation, flat maps, and nested comprehensions no longer pull the sorting module into release bundles. Large inner arrays still flatten in source order without hitting the JavaScript argument limit (#1929).
+
 ## [0.74.3] - 2026-12-19
 
 ### Added
