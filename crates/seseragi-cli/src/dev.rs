@@ -450,7 +450,14 @@ fn rebuild(
     target: Option<seseragi_project::ProjectTarget>,
 ) -> Result<bool, String> {
     let started = Instant::now();
-    let Some(prepared) = prepare_package_build(project, ProjectCommand::Dev, target, None)? else {
+    let Some(prepared) = prepare_package_build(
+        project,
+        ProjectCommand::Dev,
+        target,
+        None,
+        seseragi_runtime::DiagnosticFormat::Text,
+    )?
+    else {
         eprintln!("Build failed ({})", elapsed(started));
         return Ok(false);
     };

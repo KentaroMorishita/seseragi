@@ -38,9 +38,10 @@ fn run_native(invocation: &Invocation) -> Result<i32, String> {
         || invocation.shutdown_grace_ms.is_some()
         || invocation.hash_seed.is_some()
         || invocation.diagnostic_format == Some(DiagnosticFormat::Json)
+        || invocation.deny_warnings
     {
         return Err(
-            "native run does not support process runtime options or JSON diagnostics".into(),
+            "native run does not support process runtime options, JSON diagnostics or --deny-warnings".into(),
         );
     }
     let output = tempfile::Builder::new()
@@ -192,6 +193,11 @@ fn run_file(invocation: &Invocation) -> Result<i32, String> {
         );
     }
     preflight.map_err(|error| error.to_string())?;
+    if invocation.deny_warnings
+        && crate::local_project::has_warning(std::iter::once(&compiled.diagnostics))
+    {
+        return Ok(1);
+    }
     let options = invocation.apply(ProcessRunOptions::default())?;
     let source_context = seseragi_runtime::SourceFileContext::new(path)?;
     seseragi_runtime::run_main_with_source_context(&compiled, options, &source_context)
@@ -204,6 +210,9 @@ pub(super) struct Invocation {
     target: Option<Target>,
     profile: Option<seseragi_project::BuildProfile>,
     diagnostic_format: Option<DiagnosticFormat>,
+    /// `--deny-warnings`: a Warning stops the run with exit 1 before the
+    /// program starts; the diagnostic keeps its severity and code (12.13).
+    pub(super) deny_warnings: bool,
     signal_mode: Option<ProcessSignalMode>,
     shutdown_grace_ms: Option<u64>,
     hash_seed: Option<RandomSeed>,
@@ -219,6 +228,7 @@ impl Invocation {
             target: None,
             profile: None,
             diagnostic_format: None,
+            deny_warnings: false,
             signal_mode: None,
             shutdown_grace_ms: None,
             hash_seed: None,
@@ -268,6 +278,13 @@ impl Invocation {
                         "--diagnostic-format",
                     )?;
                     2
+                }
+                "--deny-warnings" => {
+                    if invocation.deny_warnings {
+                        return Err("--deny-warnings may only be specified once".to_owned());
+                    }
+                    invocation.deny_warnings = true;
+                    1
                 }
                 "--signal-mode" => {
                     let mode = match value("--signal-mode")? {

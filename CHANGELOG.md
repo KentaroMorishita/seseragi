@@ -1,5 +1,18 @@
 # Change Log
 
+## [0.75.1] - 2026-12-20
+
+### Added
+
+- `seseragi build` accepts `--diagnostic-format text|json`, and `seseragi run` and `seseragi build` accept `--deny-warnings`, as section 12.19 of the specification lists (#1931). With `--deny-warnings`, a warning stops the command with exit status 1 before it runs the program or writes output. The diagnostic keeps its severity and code, as section 12.13 says. The native and wasm targets refuse `--diagnostic-format json` and `--deny-warnings` with exit status 2.
+- `seseragi format` accepts `--stdin-file path`, `--range-start-byte n --range-end-byte n` and `--diagnostic-format text|json` (section 12.19). `--stdin-file` reads standard input like `-` and names the path in diagnostics. A range formats only the complete nodes it touches, as LSP range formatting does (section 12.8). Both ends are required, and a range applies to one file or standard input.
+- `seseragi doc` accepts `--output path` (section 12.19). The directory must be inside the package; an absolute path or a `..` segment is refused. The default stays `dist/doc`.
+- Section 12.13 of the specification now lists seven codes the tools already emit: `SES-K0200`, `SES-F0100`, `SES-F0105`, `SES-F0106`, `SES-F0110`, `SES-F0201` and `SES-F0202`.
+
+### Fixed
+
+- `seseragi run` and `seseragi build` on a package now print the warnings the compiler keeps for the root package's modules, such as `SES-L0101`, as they already did for a single file. They used to be dropped.
+
 ## [0.75.0] - 2026-12-20
 
 This is a minor release because `seseragi dts convert` now writes different bindings for some existing settings, and some settings it used to ignore are now errors (#1927).
