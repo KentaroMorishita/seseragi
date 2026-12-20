@@ -195,6 +195,7 @@ export function createWebSocketClientProvider(
       },
       async closeConnection(value) {
         const request = closeRequest(value)
+        connections.delete(request.connection)
         request.connection.socket.close(request.code, request.reason)
         return success(undefined)
       },
