@@ -40,6 +40,35 @@ fn reads_unordered_toml_and_writes_canonical_order() {
 }
 
 #[test]
+fn requires_explicit_dependencies_even_for_leaf_packages() {
+    let root = single_package_lock();
+    let graph = root.replace(
+        "dependencies = []",
+        &format!(
+            r#"dependencies = [{{ import = "dep", package = "acme/dep@1.0.0#registry:default" }}]
+
+[[packages]]
+id = "acme/dep@1.0.0#registry:default"
+name = "acme/dep"
+version = "1.0.0"
+source_kind = "registry"
+source = "default"
+manifest_digest = "sha256:{ZERO}"
+content_digest = "sha256:{ZERO}"
+dependencies = []"#
+        ),
+    );
+    for valid in [root, graph] {
+        parse_lockfile(&valid).unwrap();
+        let missing = valid.replace("dependencies = []\n", "");
+        assert!(matches!(
+            parse_lockfile(&missing),
+            Err(LockError::InvalidToml(message)) if message.contains("dependencies")
+        ));
+    }
+}
+
+#[test]
 fn rejects_unknown_schema_dangling_edges_and_identity_confusion() {
     let valid = single_package_lock();
     assert!(matches!(

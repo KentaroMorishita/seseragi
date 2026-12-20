@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-20
+
+### Fixed
+
+- The lockfile reader now rejects packages missing `dependencies`. Use `dependencies = []` for packages without dependencies or regenerate the file with `seseragi lock update` (#1949).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
