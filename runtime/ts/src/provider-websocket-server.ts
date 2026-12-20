@@ -218,14 +218,30 @@ function validateError(value: unknown): WebSocketProviderFailure {
   if (
     typeof value !== "object" ||
     value === null ||
-    !isWebSocketErrorTag((value as WebSocketProviderFailure).tag) ||
-    typeof (value as WebSocketProviderFailure).message !== "string"
+    value instanceof Error ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
+  ) {
+    throw new TypeError("WebSocket failure is invalid")
+  }
+  const keys = Reflect.ownKeys(value)
+  if (keys.length !== 2 || keys.some((key) => key !== "tag" && key !== "message")) {
+    throw new TypeError("WebSocket failure is invalid")
+  }
+  const tagDesc = Object.getOwnPropertyDescriptor(value, "tag")
+  const messageDesc = Object.getOwnPropertyDescriptor(value, "message")
+  if (
+    tagDesc === undefined ||
+    !("value" in tagDesc) ||
+    messageDesc === undefined ||
+    !("value" in messageDesc) ||
+    !isWebSocketErrorTag(tagDesc.value) ||
+    typeof messageDesc.value !== "string"
   ) {
     throw new TypeError("WebSocket failure is invalid")
   }
   return Object.freeze({
-    tag: (value as WebSocketProviderFailure).tag,
-    message: (value as WebSocketProviderFailure).message,
+    tag: tagDesc.value,
+    message: messageDesc.value,
   })
 }
 

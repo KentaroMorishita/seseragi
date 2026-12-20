@@ -295,29 +295,47 @@ function validateEvent(value: unknown, allowClose = true): WebSocketEvent {
   throw new TypeError("WebSocket event is invalid")
 }
 
-function validateError(value: unknown): WebSocketProviderFailure {
+function readClosedError(value: unknown): WebSocketProviderFailure | undefined {
   if (
     typeof value !== "object" ||
     value === null ||
-    !isWebSocketErrorTag((value as WebSocketProviderFailure).tag) ||
-    typeof (value as WebSocketProviderFailure).message !== "string"
+    value instanceof Error ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
   ) {
-    throw new TypeError("WebSocket failure is invalid")
+    return undefined
+  }
+  const keys = Reflect.ownKeys(value)
+  if (keys.length !== 2 || keys.some((key) => key !== "tag" && key !== "message")) {
+    return undefined
+  }
+  const tagDesc = Object.getOwnPropertyDescriptor(value, "tag")
+  const messageDesc = Object.getOwnPropertyDescriptor(value, "message")
+  if (
+    tagDesc === undefined ||
+    !("value" in tagDesc) ||
+    messageDesc === undefined ||
+    !("value" in messageDesc) ||
+    !isWebSocketErrorTag(tagDesc.value) ||
+    typeof messageDesc.value !== "string"
+  ) {
+    return undefined
   }
   return Object.freeze({
-    tag: (value as WebSocketProviderFailure).tag,
-    message: (value as WebSocketProviderFailure).message,
+    tag: tagDesc.value,
+    message: messageDesc.value,
   })
 }
 
+function validateError(value: unknown): WebSocketProviderFailure {
+  const error = readClosedError(value)
+  if (error === undefined) {
+    throw new TypeError("WebSocket failure is invalid")
+  }
+  return error
+}
+
 function isWebSocketError(value: unknown): value is WebSocketProviderFailure {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !(value instanceof Error) &&
-    isWebSocketErrorTag((value as WebSocketProviderFailure).tag) &&
-    typeof (value as WebSocketProviderFailure).message === "string"
-  )
+  return readClosedError(value) !== undefined
 }
 
 function isWebSocketErrorTag(value: unknown): value is WebSocketErrorTag {
