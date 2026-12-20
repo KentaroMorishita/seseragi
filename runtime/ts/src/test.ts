@@ -98,6 +98,98 @@ export function test(
   return Object.freeze({ kind: "case", name, body })
 }
 
+const propertySeed = new WeakMap<TestEnvironment, number | string>()
+
+export function property<A>(
+  name: string,
+  trials: number,
+  generate: (random: number) => A,
+  shrink: (input: A) => ReadonlyArray<A>,
+  holds: (input: A) => boolean,
+  debug: Debug<A>
+): Test {
+  return test(name, async (environment, context) => {
+    if (!context) throw new Error("missing test context")
+    if (trials <= 0)
+      return fail("property requires positive trials")(environment, context)
+    for (let trial = 0; trial < trials; trial++) {
+      let input = generate(await environment.random.nextInt(context))
+      if (holds(input)) continue
+      for (let step = 0; step < 100; step++) {
+        const candidates = shrink(input)
+        const index = candidates.findIndex((candidate) => !holds(candidate))
+        if (index < 0) break
+        input = candidates[index]!
+      }
+      return fail(
+        `seed=${propertySeed.get(environment)} input=${renderDebug(debug, input)}`
+      )(environment, context)
+    }
+    return unit
+  })
+}
+
+type Law = (unit: Unit) => boolean
+function lawCase(name: string, check: Law): Test {
+  return test(name, (env, context) => isTrue(check(unit))(env, context))
+}
+
+export function functorLaws(
+  name: string,
+  identity: Law,
+  composition: Law
+): Test {
+  return suite(name, [
+    lawCase("identity", identity),
+    lawCase("composition", composition),
+  ])
+}
+
+export function applicativeLaws(
+  name: string,
+  identity: Law,
+  composition: Law,
+  homomorphism: Law,
+  interchange: Law
+): Test {
+  return suite(name, [
+    lawCase("identity", identity),
+    lawCase("composition", composition),
+    lawCase("homomorphism", homomorphism),
+    lawCase("interchange", interchange),
+  ])
+}
+
+export function monadLaws(
+  name: string,
+  leftIdentity: Law,
+  rightIdentity: Law,
+  associativity: Law
+): Test {
+  return suite(name, [
+    lawCase("leftIdentity", leftIdentity),
+    lawCase("rightIdentity", rightIdentity),
+    lawCase("associativity", associativity),
+  ])
+}
+
+export function semigroupLaws(name: string, associativity: Law): Test {
+  return suite(name, [lawCase("associativity", associativity)])
+}
+
+export function monoidLaws(
+  name: string,
+  associativity: Law,
+  leftIdentity: Law,
+  rightIdentity: Law
+): Test {
+  return suite(name, [
+    lawCase("associativity", associativity),
+    lawCase("leftIdentity", leftIdentity),
+    lawCase("rightIdentity", rightIdentity),
+  ])
+}
+
 export function suite(name: string, children: ReadonlyArray<Test>): Test {
   return Object.freeze({
     kind: "suite",
@@ -530,7 +622,9 @@ export function testEnvironment(
       return serviceSuccess(unit)
     },
   })
-  return Object.freeze({ clock, random, console, logger })
+  const environment = Object.freeze({ clock, random, console, logger })
+  propertySeed.set(environment, seed)
+  return environment
 }
 
 async function within(

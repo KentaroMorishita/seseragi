@@ -3550,11 +3550,78 @@ clockです。Randomの初期状態はテスト実行時のシードだけで決
 同じシードなら全ケースが同じ初期状態から始まり、シードを変えると初期状態も変わります。
 各ケースのRandomは独立しており、ほかのケースで乱数をいくつ使っても影響を受けません。
 ConsoleとLoggerはcase専用captureです。case間でservice instance、
-Fiber、resource scope、captured outputを共有しません。property testは失敗時にseedと最小化後のinputをreportし、
-同じtool version・seed・propertyから同じ生成列を再現しなければなりません。
+Fiber、resource scope、captured outputを共有しません。
 
-Functor、Applicative、Monad、Semigroup、Monoidのlaw helperは通常のTest treeを返し、runnerだけの別実行経路を
-持ちません。test moduleも通常のSeseragi moduleであり、test export以外の特別な型検査規則を持ちません。
+### 性質と法則のテスト
+
+次の関数はツールチェーン 0.75.2 以降で使えます。
+
+```seseragi
+fn property<A> name: String -> trials: Int
+  -> generate: (Int -> A) -> shrink: (A -> Array<A>)
+  -> holds: (A -> Bool) -> Test
+where Debug<A>
+
+fn functorLaws name: String
+  -> identity: (Unit -> Bool) -> composition: (Unit -> Bool) -> Test
+fn applicativeLaws name: String
+  -> identity: (Unit -> Bool) -> composition: (Unit -> Bool)
+  -> homomorphism: (Unit -> Bool) -> interchange: (Unit -> Bool) -> Test
+fn monadLaws name: String
+  -> leftIdentity: (Unit -> Bool) -> rightIdentity: (Unit -> Bool)
+  -> associativity: (Unit -> Bool) -> Test
+fn semigroupLaws name: String -> associativity: (Unit -> Bool) -> Test
+fn monoidLaws name: String
+  -> associativity: (Unit -> Bool) -> leftIdentity: (Unit -> Bool)
+  -> rightIdentity: (Unit -> Bool) -> Test
+```
+
+`property` は通常のテストケースを返します。実行時にケースの Random から
+`nextInt` で整数を一つずつ取り、`generate` で入力に変換して `holds` を調べます。
+同じツールの版、シード、性質なら生成列は同じです。
+`trials` 回すべて真なら成功し、回数が 0 以下なら入力を生成せず失敗します。
+
+最初に偽になった入力について、`shrink` が返す候補を先頭から調べます。
+最初に偽になった候補に置き換えて繰り返し、該当する候補がなくなるか、
+100 回置き換えたら終了します。循環を避けるため、より小さい候補を返してください。
+失敗時にはシードと最後の入力の `Debug` 表示を `seed=… input=…` の形で報告します。
+
+法則ごとの等式と比較方法は呼び出し側が指定します。各関数は引数名をケース名とし、
+引数順に並べた通常の `suite` を返します。選ばれたケースだけが検査関数に `()` を渡し、
+結果が偽なら `isTrue` と同じ失敗を返します。
+
+各ケースで比較する式を次に示します。`id` は恒等関数、`∘` は関数合成、
+`≃` は検査対象に応じて選んだ等価性です。検査関数が式を組み立てるため、
+`Eq` を持たない値も、観測できる結果を比較して検査できます。
+
+| 対象 | ケース | 式 |
+| --- | --- | --- |
+| Functor | identity | `map id x ≃ x` |
+| Functor | composition | `map (f ∘ g) x ≃ map f (map g x)` |
+| Applicative | identity | `apply (pure id) v ≃ v` |
+| Applicative | composition | `apply (apply (apply (pure (∘)) u) v) w ≃ apply u (apply v w)` |
+| Applicative | homomorphism | `apply (pure f) (pure x) ≃ pure (f x)` |
+| Applicative | interchange | `apply u (pure y) ≃ apply (pure (\f -> f y)) u` |
+| Monad | leftIdentity | `flatMap f (pure x) ≃ f x` |
+| Monad | rightIdentity | `flatMap pure m ≃ m` |
+| Monad | associativity | `flatMap g (flatMap f m) ≃ flatMap (\x -> flatMap g (f x)) m` |
+| Semigroup・Monoid | associativity | `append (append x y) z ≃ append x (append y z)` |
+| Monoid | leftIdentity | `append (empty ()) x ≃ x` |
+| Monoid | rightIdentity | `append x (empty ()) ≃ x` |
+
+例えば、整数の加算と 0 を選んで次のように書けます。
+
+```seseragi
+import * as t from "std/test"
+
+fn assoc u: Unit -> Bool = (2 + 3) + 4 == 2 + (3 + 4)
+fn leftId u: Unit -> Bool = 0 + 2 == 2
+fn rightId u: Unit -> Bool = 2 + 0 == 2
+
+pub let tests: t.Test = t.monoidLaws "addition" assoc leftId rightId
+```
+
+test moduleも通常のSeseragi moduleであり、test export以外の特別な型検査規則を持ちません。
 
 ## 10.19 `std/benchmark`
 

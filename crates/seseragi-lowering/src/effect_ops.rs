@@ -100,6 +100,48 @@ const RUNTIME_EFFECT_OPERATIONS: &[RuntimeEffectOperation] = &[
         "test"
     ),
     surface_operation!(
+        "std/test::property",
+        "test.tree.property",
+        "_ssrg_test_property",
+        "@seseragi/runtime/test",
+        "property"
+    ),
+    surface_operation!(
+        "std/test::functorLaws",
+        "test.tree.functorLaws",
+        "_ssrg_test_functorLaws",
+        "@seseragi/runtime/test",
+        "functorLaws"
+    ),
+    surface_operation!(
+        "std/test::applicativeLaws",
+        "test.tree.applicativeLaws",
+        "_ssrg_test_applicativeLaws",
+        "@seseragi/runtime/test",
+        "applicativeLaws"
+    ),
+    surface_operation!(
+        "std/test::monadLaws",
+        "test.tree.monadLaws",
+        "_ssrg_test_monadLaws",
+        "@seseragi/runtime/test",
+        "monadLaws"
+    ),
+    surface_operation!(
+        "std/test::semigroupLaws",
+        "test.tree.semigroupLaws",
+        "_ssrg_test_semigroupLaws",
+        "@seseragi/runtime/test",
+        "semigroupLaws"
+    ),
+    surface_operation!(
+        "std/test::monoidLaws",
+        "test.tree.monoidLaws",
+        "_ssrg_test_monoidLaws",
+        "@seseragi/runtime/test",
+        "monoidLaws"
+    ),
+    surface_operation!(
         "std/test::suite",
         "test.tree.suite",
         "_ssrg_test_suite",

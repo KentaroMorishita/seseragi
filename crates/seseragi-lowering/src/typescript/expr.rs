@@ -806,7 +806,10 @@ fn lower_variable(
             || runtime_iterator_operation(&name).is_some()
             || matches!(
                 name.as_str(),
-                "std/test::equal" | "std/test::notEqual" | "std/test::expectFailure"
+                "std/test::equal"
+                    | "std/test::notEqual"
+                    | "std/test::expectFailure"
+                    | "std/test::property"
             )
             || runtime_provider_service_operation(&name)
                 .is_some_and(|operation| operation.source_arity.is_some_and(|arity| arity > 1))
@@ -3165,7 +3168,7 @@ fn effect_call_dictionaries(
     imported_types: &TypeScriptTypeContext,
 ) -> Lowered<Vec<TypeScriptExpr>> {
     let assertion = matches!(callee, "std/test::equal" | "std/test::notEqual");
-    let test = assertion || callee == "std/test::expectFailure";
+    let test = assertion || matches!(callee, "std/test::expectFailure" | "std/test::property");
     evidence
         .iter()
         .map(|selected| {

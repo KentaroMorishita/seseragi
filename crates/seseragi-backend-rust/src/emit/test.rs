@@ -60,6 +60,32 @@ fn signature(name: &str) -> Option<(Vec<CoreType>, CoreType, Vec<(&'static str, 
             test,
             vec![],
         ),
+        "std/test::property" => (
+            vec![
+                string,
+                value("std/prelude::Int"),
+                arrow(&[value("std/prelude::Int")], a.clone()),
+                arrow(&[a.clone()], named("std/prelude::Array", vec![a.clone()])),
+                arrow(&[a], bool_),
+            ],
+            test,
+            vec![("Debug", "\0test_value")],
+        ),
+        "std/test::functorLaws"
+        | "std/test::applicativeLaws"
+        | "std/test::monadLaws"
+        | "std/test::semigroupLaws"
+        | "std/test::monoidLaws" => {
+            let count = match name {
+                "std/test::functorLaws" => 2,
+                "std/test::applicativeLaws" => 4,
+                "std/test::semigroupLaws" => 1,
+                _ => 3,
+            };
+            let mut parameters = vec![string];
+            parameters.extend(vec![arrow(&[unit], bool_); count]);
+            (parameters, test, vec![])
+        }
         "std/test::suite" => (
             vec![string, named("std/prelude::Array", vec![test.clone()])],
             test,

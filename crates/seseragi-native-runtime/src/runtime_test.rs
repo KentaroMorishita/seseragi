@@ -1,7 +1,99 @@
+fn run_property(captures: &[V], context: &mut NativeContext) -> NativeOutcome {
+    let [V::Int(trials), generate, shrink, holds, debug] = captures else {
+        panic!("Rust ABI: property arguments")
+    };
+    let failure = |message: &str| {
+        NativeExit::failure(V::adt("std/test::ExplicitTestFailure", V::text(message)))
+    };
+    if *trials <= 0 {
+        return Err(failure("property requires positive trials"));
+    }
+    let environment = context.test.as_ref().expect("missing test context");
+    let fails = |input: &V| matches!(holds.apply(input.clone()), V::Bool(false));
+    for _ in 0..*trials {
+        let random = environment.borrow_mut().next() as i32;
+        let mut input = generate.apply(V::Int(i64::from(random)));
+        if !fails(&input) {
+            continue;
+        }
+        for _ in 0..100 {
+            let V::Array(candidates) = shrink.apply(input.clone()) else {
+                panic!("Rust ABI: property candidates")
+            };
+            let Some(next) = candidates.get().iter().find(|v| fails(v)) else {
+                break;
+            };
+            input = next.clone();
+        }
+        let rendered = debug.field("debug").apply(input);
+        return Err(failure(&format!(
+            "seed={} input={}",
+            environment.borrow().seed,
+            native_text(&rendered)
+        )));
+    }
+    Ok(V::Unit)
+}
+
+fn law_case(name: &str, check: &V) -> V {
+    let body = V::bind(
+        native_operation("effect.succeed", vec![V::Unit]),
+        V::fun(vec![check.clone()], |c, unit| {
+            native_test_operation("std/test::isTrue", vec![], vec![c[0].apply(unit)])
+        }),
+    );
+    native_test_operation("std/test::test", vec![], vec![V::text(name), body])
+}
+
 pub fn native_test_operation(name: &str, dictionaries: Vec<V>, arguments: Vec<V>) -> V {
     let failure = |value| native_operation("effect.fail", vec![value]);
     let success = || native_operation("effect.succeed", vec![V::Unit]);
     match (name, arguments.as_slice()) {
+        ("std/test::property", [name, trials, generate, shrink, holds]) => {
+            let [debug] = dictionaries.as_slice() else {
+                panic!("Rust ABI: property Debug")
+            };
+            let body = V::leaf(
+                vec![
+                    trials.clone(),
+                    generate.clone(),
+                    shrink.clone(),
+                    holds.clone(),
+                    debug.clone(),
+                ],
+                run_property,
+            );
+            native_test_operation("std/test::test", vec![], vec![name.clone(), body])
+        }
+        (
+            "std/test::functorLaws"
+            | "std/test::applicativeLaws"
+            | "std/test::monadLaws"
+            | "std/test::semigroupLaws"
+            | "std/test::monoidLaws",
+            [title, checks @ ..],
+        ) => {
+            let labels: &[&str] = match name {
+                "std/test::functorLaws" => &["identity", "composition"],
+                "std/test::applicativeLaws" => {
+                    &["identity", "composition", "homomorphism", "interchange"]
+                }
+                "std/test::monadLaws" => &["leftIdentity", "rightIdentity", "associativity"],
+                "std/test::semigroupLaws" => &["associativity"],
+                _ => &["associativity", "leftIdentity", "rightIdentity"],
+            };
+            assert_eq!(labels.len(), checks.len());
+            let children = labels
+                .iter()
+                .zip(checks)
+                .map(|(label, check)| law_case(label, check))
+                .collect();
+            native_test_operation(
+                "std/test::suite",
+                vec![],
+                vec![title.clone(), V::Array(Shared::new(children))],
+            )
+        }
         ("std/test::test", [_, _])
         | ("std/test::suite", [_, _])
         | ("std/test::skip", [_, _])
@@ -165,6 +257,7 @@ fn native_test_render_failure(failure: &V) -> String {
 struct NativeTestEnvironment {
     root: usize,
     instant: u128,
+    seed: i64,
     random: u64,
     benchmark: bool,
     stdout: String,
@@ -174,6 +267,7 @@ struct NativeTestEnvironment {
 impl NativeTestEnvironment {
     fn new(seed: i64) -> Self {
         Self {
+            seed,
             random: seed as u64 ^ 0x9e3779b97f4a7c15,
             ..Self::default()
         }
