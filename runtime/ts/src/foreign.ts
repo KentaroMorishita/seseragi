@@ -69,8 +69,13 @@ export type JsCallback<Arguments, Result> = (arguments_: Arguments) => Result
  *
  * - `"during-call"`: closed when the synchronous foreign call returns or throws.
  * - `"until-settled"`: closed once the bridge observes completion (`await`
- *   resumption), not synchronously when the host Promise calls `resolve()`.
+ *   resumption, including cancellation unwind via `finally`), not
+ *   synchronously when the host Promise calls `resolve()`.
  * - `"retained"`: stays open until explicitly released.
+ *
+ * Note: wrapped callbacks do not preserve JavaScript function identity
+ * (`===`). APIs like `removeEventListener` must pair registration with an
+ * explicit release handle rather than passing a fresh wrapped function.
  */
 export type CallbackLifetime = "during-call" | "until-settled" | "retained"
 export type CallbackInvocation = "sync" | "promise"
