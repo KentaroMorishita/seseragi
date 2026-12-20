@@ -148,14 +148,12 @@ export function withLastEventId(
   id: string,
   request: Request
 ): Either<SseBuildError, Request> {
-  if (containsLineBreak(id) || id.includes("\0")) {
+  if (containsLineBreak(id) || /[\u0000-\u001f\u007f]/.test(id)) {
     return Left(InvalidSseEventId(id))
   }
   const result = withRequestHeader("last-event-id", id, request)
   if (result.tag === "Left") {
-    throw new TypeError("validated Last-Event-ID was rejected", {
-      cause: result.value,
-    })
+    return Left(InvalidSseEventId(id))
   }
   return Right(result.value)
 }
