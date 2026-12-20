@@ -102837,6 +102837,110 @@
             }
           },
           {
+            "symbol": "std/test::property",
+            "namespace": "value",
+            "name": "property",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [
+                "A"
+              ],
+              "constraints": [
+                {
+                  "name": "Debug",
+                  "traitIdentity": "std/prelude::Debug",
+                  "arguments": [
+                    {
+                      "kind": "named",
+                      "name": "A",
+                      "arguments": []
+                    }
+                  ]
+                }
+              ],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "function",
+                  "parameter": {
+                    "kind": "named",
+                    "name": "Int",
+                    "arguments": []
+                  },
+                  "result": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "named",
+                        "name": "Int",
+                        "arguments": []
+                      },
+                      "result": {
+                        "kind": "named",
+                        "name": "A",
+                        "arguments": []
+                      }
+                    },
+                    "result": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "function",
+                        "parameter": {
+                          "kind": "named",
+                          "name": "A",
+                          "arguments": []
+                        },
+                        "result": {
+                          "kind": "named",
+                          "name": "Array",
+                          "arguments": [
+                            {
+                              "kind": "named",
+                              "name": "A",
+                              "arguments": []
+                            }
+                          ]
+                        }
+                      },
+                      "result": {
+                        "kind": "function",
+                        "parameter": {
+                          "kind": "function",
+                          "parameter": {
+                            "kind": "named",
+                            "name": "A",
+                            "arguments": []
+                          },
+                          "result": {
+                            "kind": "named",
+                            "name": "Bool",
+                            "arguments": []
+                          }
+                        },
+                        "result": {
+                          "kind": "named",
+                          "name": "Test",
+                          "arguments": []
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
             "symbol": "std/test::suite",
             "namespace": "value",
             "name": "suite",
@@ -102948,6 +103052,354 @@
                     "kind": "named",
                     "name": "Test",
                     "arguments": []
+                  }
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/test::functorLaws",
+            "namespace": "value",
+            "name": "functorLaws",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "function",
+                  "parameter": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "named",
+                      "name": "Unit",
+                      "arguments": []
+                    },
+                    "result": {
+                      "kind": "named",
+                      "name": "Bool",
+                      "arguments": []
+                    }
+                  },
+                  "result": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "named",
+                        "name": "Unit",
+                        "arguments": []
+                      },
+                      "result": {
+                        "kind": "named",
+                        "name": "Bool",
+                        "arguments": []
+                      }
+                    },
+                    "result": {
+                      "kind": "named",
+                      "name": "Test",
+                      "arguments": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/test::applicativeLaws",
+            "namespace": "value",
+            "name": "applicativeLaws",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "function",
+                  "parameter": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "named",
+                      "name": "Unit",
+                      "arguments": []
+                    },
+                    "result": {
+                      "kind": "named",
+                      "name": "Bool",
+                      "arguments": []
+                    }
+                  },
+                  "result": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "named",
+                        "name": "Unit",
+                        "arguments": []
+                      },
+                      "result": {
+                        "kind": "named",
+                        "name": "Bool",
+                        "arguments": []
+                      }
+                    },
+                    "result": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "function",
+                        "parameter": {
+                          "kind": "named",
+                          "name": "Unit",
+                          "arguments": []
+                        },
+                        "result": {
+                          "kind": "named",
+                          "name": "Bool",
+                          "arguments": []
+                        }
+                      },
+                      "result": {
+                        "kind": "function",
+                        "parameter": {
+                          "kind": "function",
+                          "parameter": {
+                            "kind": "named",
+                            "name": "Unit",
+                            "arguments": []
+                          },
+                          "result": {
+                            "kind": "named",
+                            "name": "Bool",
+                            "arguments": []
+                          }
+                        },
+                        "result": {
+                          "kind": "named",
+                          "name": "Test",
+                          "arguments": []
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/test::monadLaws",
+            "namespace": "value",
+            "name": "monadLaws",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "function",
+                  "parameter": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "named",
+                      "name": "Unit",
+                      "arguments": []
+                    },
+                    "result": {
+                      "kind": "named",
+                      "name": "Bool",
+                      "arguments": []
+                    }
+                  },
+                  "result": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "named",
+                        "name": "Unit",
+                        "arguments": []
+                      },
+                      "result": {
+                        "kind": "named",
+                        "name": "Bool",
+                        "arguments": []
+                      }
+                    },
+                    "result": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "function",
+                        "parameter": {
+                          "kind": "named",
+                          "name": "Unit",
+                          "arguments": []
+                        },
+                        "result": {
+                          "kind": "named",
+                          "name": "Bool",
+                          "arguments": []
+                        }
+                      },
+                      "result": {
+                        "kind": "named",
+                        "name": "Test",
+                        "arguments": []
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/test::semigroupLaws",
+            "namespace": "value",
+            "name": "semigroupLaws",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "function",
+                  "parameter": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "named",
+                      "name": "Unit",
+                      "arguments": []
+                    },
+                    "result": {
+                      "kind": "named",
+                      "name": "Bool",
+                      "arguments": []
+                    }
+                  },
+                  "result": {
+                    "kind": "named",
+                    "name": "Test",
+                    "arguments": []
+                  }
+                }
+              }
+            }
+          },
+          {
+            "symbol": "std/test::monoidLaws",
+            "namespace": "value",
+            "name": "monoidLaws",
+            "visibility": "public",
+            "declarationKind": "function",
+            "declaration": {
+              "start": 0,
+              "end": 0
+            },
+            "scheme": {
+              "typeParameters": [],
+              "constraints": [],
+              "type": {
+                "kind": "function",
+                "parameter": {
+                  "kind": "named",
+                  "name": "String",
+                  "arguments": []
+                },
+                "result": {
+                  "kind": "function",
+                  "parameter": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "named",
+                      "name": "Unit",
+                      "arguments": []
+                    },
+                    "result": {
+                      "kind": "named",
+                      "name": "Bool",
+                      "arguments": []
+                    }
+                  },
+                  "result": {
+                    "kind": "function",
+                    "parameter": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "named",
+                        "name": "Unit",
+                        "arguments": []
+                      },
+                      "result": {
+                        "kind": "named",
+                        "name": "Bool",
+                        "arguments": []
+                      }
+                    },
+                    "result": {
+                      "kind": "function",
+                      "parameter": {
+                        "kind": "function",
+                        "parameter": {
+                          "kind": "named",
+                          "name": "Unit",
+                          "arguments": []
+                        },
+                        "result": {
+                          "kind": "named",
+                          "name": "Bool",
+                          "arguments": []
+                        }
+                      },
+                      "result": {
+                        "kind": "named",
+                        "name": "Test",
+                        "arguments": []
+                      }
+                    }
                   }
                 }
               }
