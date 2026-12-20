@@ -6,6 +6,7 @@ import {
   type NavigationError,
   navigationFailure,
   navigationSuccess,
+  parseUrl,
   type Url,
 } from "./navigation"
 import {
@@ -60,7 +61,11 @@ const codecs = new ProviderCodecRegistry([
       if (typeof value !== "string") {
         throw new TypeError("navigation URL ABI value must be a string")
       }
-      return value
+      const parsed = parseUrl(value)
+      if (parsed.tag === "Left") {
+        throw new TypeError("navigation URL ABI value is invalid")
+      }
+      return parsed.value.href
     },
   },
   {

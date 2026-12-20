@@ -411,7 +411,13 @@ function providerStack(
 
 function validateSource(source: ProviderSourceLocation): void {
   if (
-    source.path.length === 0 ||
+    typeof source !== "object" ||
+    source === null ||
+    typeof source.path !== "string" ||
+    source.path.trim().length === 0 ||
+    source.path.includes("\0") ||
+    source.path.includes("\r") ||
+    source.path.includes("\n") ||
     !Number.isSafeInteger(source.start) ||
     !Number.isSafeInteger(source.end) ||
     source.start < 0 ||
