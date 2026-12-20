@@ -64,8 +64,67 @@ export type JsUndefined = undefined
 export type JsMutableArray<Value> = Array<Value>
 export type JsCallback<Arguments, Result> = (arguments_: Arguments) => Result
 
+/**
+ * Lifetime of a callback passed to a foreign host binding.
+ *
+ * - `"during-call"`: closed when the synchronous foreign call returns or throws.
+ * - `"until-settled"`: closed once the bridge observes completion (`await`
+ *   resumption), not synchronously when the host Promise calls `resolve()`.
+ * - `"retained"`: stays open until explicitly released.
+ */
 export type CallbackLifetime = "during-call" | "until-settled" | "retained"
 export type CallbackInvocation = "sync" | "promise"
+
+/**
+ * Releases a callback boundary by blocking new calls first, then invoking
+ * `hostRelease`.
+ *
+ * - Blocking before `hostRelease` ensures a synchronous re-entrant callback
+ *   during host teardown fails with `CallbackReleasedError` instead of
+ *   entering user code.
+ * - If `hostRelease` throws or rejects, the failure is remembered and
+ *   re-raised on subsequent calls so a failed release is never masked as a
+ *   successful idempotent no-op.
+ */
+export function createCallbackReleaser(
+  blockNewCalls: () => void,
+  hostRelease: () => void | Promise<void>
+): () => void | Promise<void> {
+  let state: "open" | "releasing" | "released" | "failed" = "open"
+  let failure: unknown
+  let inflight: Promise<void> | undefined
+  return () => {
+    if (state === "released") return undefined
+    if (state === "failed") throw failure
+    if (state === "releasing") return inflight
+    blockNewCalls()
+    state = "releasing"
+    try {
+      const result = hostRelease()
+      if (isPromiseLike(result)) {
+        inflight = Promise.resolve(result).then(
+          () => {
+            state = "released"
+            inflight = undefined
+          },
+          (error: unknown) => {
+            state = "failed"
+            failure = error
+            inflight = undefined
+            throw error
+          }
+        )
+        return inflight
+      }
+      state = "released"
+      return undefined
+    } catch (error: unknown) {
+      state = "failed"
+      failure = error
+      throw error
+    }
+  }
+}
 
 export class CallbackReleasedError extends Error {
   readonly symbol: string

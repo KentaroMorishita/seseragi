@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { run } from "../src/effect"
 import {
   CallbackReleasedError,
+  createCallbackReleaser,
+  createCallbackScope,
   createForeignTaskModule,
   invokeForeignPure,
   invokeForeignTask,
@@ -155,5 +157,90 @@ describe("foreign callback lifetime enforcement (#1695)", () => {
     await run(task, {})
     saved?.("event")
     expect(calls).toBe(1)
+  })
+
+  test("release blocks new calls before hostRelease runs", () => {
+    let released = false
+    let reentrantSawReleased = false
+    const scope = createCallbackScope("events")
+    scope.register("retained", () => {
+      released = true
+    })
+    const release = createCallbackReleaser(
+      () => scope.releaseAll(),
+      () => {
+        reentrantSawReleased = released
+        if (released) {
+          throw new CallbackReleasedError("events", "listener", "retained")
+        }
+      }
+    )
+    expect(() => release()).toThrow(CallbackReleasedError)
+    expect(reentrantSawReleased).toBe(true)
+    // Subsequent call must still surface the failure instead of succeeding.
+    expect(() => release()).toThrow(CallbackReleasedError)
+  })
+
+  test("failed host release is not masked as success on retry", async () => {
+    let attempts = 0
+    const boom = new Error("host unsubscribe failed")
+    const release = createCallbackReleaser(
+      () => undefined,
+      async () => {
+        attempts += 1
+        throw boom
+      }
+    )
+    await expect(Promise.resolve().then(() => release())).rejects.toBe(boom)
+    await expect(Promise.resolve().then(() => release())).rejects.toBe(boom)
+    expect(attempts).toBe(1)
+  })
+
+  test("until-settled stays open until bridge observes await resumption", async () => {
+    let saved: ((value: string) => void) | undefined
+    let resolveHost!: () => void
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    let sameTurnCalled = false
+    const mod = createForeignTaskModule(async () => ({
+      run(cb: (value: string) => void): Promise<void> {
+        saved = cb
+        markStarted()
+        return new Promise<void>((resolve) => {
+          resolveHost = resolve
+        })
+      },
+    }))
+    const task = invokeForeignTask<void>(
+      mod,
+      "run",
+      "function",
+      [
+        () => {
+          sameTurnCalled = true
+        },
+      ],
+      [
+        {
+          callback: {
+            parameters: ["string"],
+            result: "unit",
+            lifetime: "until-settled",
+            parameter: "cb",
+          },
+        },
+      ],
+      "unit"
+    )
+    const execution = run(task, {})
+    await started
+    resolveHost()
+    // Same turn right after resolve(): bridge await has not resumed yet.
+    saved?.("same-turn")
+    expect(sameTurnCalled).toBe(true)
+    await execution
+    expect(() => saved?.("after-observed")).toThrow(CallbackReleasedError)
   })
 })
