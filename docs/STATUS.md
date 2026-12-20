@@ -55,9 +55,9 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 - 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
 - 子プロセスの `runCaptured` と `runInherited` は外部実装で使えます。`runStreaming` は組み込み実装で使えますが、外部の `ChildProcesses` を選ぶとビルド時に `SES-RUST-0001` で拒否されます。
 
-外部の `HttpClient#exchange` は未対応です。リクエスト本文や子プロセスの標準入力をストリームとして外部実装に渡す方法は[検討中です（#1106）](https://github.com/KentaroMorishita/seseragi/issues/1106)。
+外部の `HttpClient#exchange` は未対応です。リクエスト本文や子プロセスの標準入力をストリームとして外部実装に渡すため、[Rust ABI に `Attachment` を追加する予定です（#1106）](https://github.com/KentaroMorishita/seseragi/issues/1106)。
 
-既定のクライアントは `https://` と `wss://` を受け付けません。TLS をどこに実装するか、証明書の検証に既定でどの認証局を信頼するかは[未決です（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)。
+既定のクライアントは `https://` と `wss://` に未対応です。ランタイムに通信路だけを登録することはできません。[TLS 対応（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)では、入力ストリームの受け渡しと HTTP の値の変換を実装した後、ツールチェーンに同梱する公式プロバイダーに切り替えます。証明書の検証では既定で同梱の認証局だけを信頼します。
 
 ### 外部関数とコールバック
 

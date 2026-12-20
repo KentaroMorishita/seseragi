@@ -232,19 +232,18 @@ impl Drop for NativeHttpTask {
     }
 }
 
-pub struct NativeHttpTarget {
-    pub https: bool,
-    pub host: String,
-    pub port: u16,
-    pub authority: String,
-    pub path: String,
+struct NativeHttpTarget {
+    https: bool,
+    host: String,
+    port: u16,
+    authority: String,
+    path: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum NativeHttpConnectError {
+enum NativeHttpConnectError {
     Dns(String),
     Tls(String),
-    Protocol(String),
     Connection(String),
     Cancelled,
 }
@@ -258,9 +257,6 @@ impl From<NativeHttpConnectError> for NativeHttpReply {
             NativeHttpConnectError::Tls(message) => {
                 NativeHttpReply::Failure("std/http::HttpTlsFailure", message)
             }
-            NativeHttpConnectError::Protocol(message) => {
-                NativeHttpReply::Failure("std/http::HttpProtocolFailure", message)
-            }
             NativeHttpConnectError::Connection(message) => {
                 NativeHttpReply::Failure("std/http::HttpConnectionFailure", message)
             }
@@ -269,7 +265,7 @@ impl From<NativeHttpConnectError> for NativeHttpReply {
     }
 }
 
-pub trait NativeHttpShutdown: Send + Sync {
+trait NativeHttpShutdown: Send + Sync {
     fn shutdown_write(&self) -> std::io::Result<()>;
     fn shutdown_both(&self) -> std::io::Result<()>;
 }
@@ -284,38 +280,10 @@ impl NativeHttpShutdown for std::net::TcpStream {
     }
 }
 
-pub struct NativeHttpTransport {
-    pub reader: Box<dyn std::io::Read + Send>,
-    pub writer: Box<dyn std::io::Write + Send>,
-    pub shutdown: std::sync::Arc<dyn NativeHttpShutdown>,
-}
-
-pub trait NativeHttpConnector: Send + Sync {
-    fn connect(
-        &self,
-        target: &NativeHttpTarget,
-        cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> Result<NativeHttpTransport, NativeHttpConnectError>;
-}
-
-struct NativePlainHttpConnector;
-
-static NATIVE_HTTP_CONNECTOR: std::sync::OnceLock<std::sync::Arc<dyn NativeHttpConnector>> =
-    std::sync::OnceLock::new();
-
-pub fn native_http_register_connector(
-    connector: std::sync::Arc<dyn NativeHttpConnector>,
-) -> Result<(), &'static str> {
-    NATIVE_HTTP_CONNECTOR
-        .set(connector)
-        .map_err(|_| "HTTP connector is already registered")
-}
-
-fn native_http_active_connector() -> &'static dyn NativeHttpConnector {
-    match NATIVE_HTTP_CONNECTOR.get() {
-        Some(connector) => connector.as_ref(),
-        None => &NativePlainHttpConnector,
-    }
+struct NativeHttpTransport {
+    reader: Box<dyn std::io::Read + Send>,
+    writer: Box<dyn std::io::Write + Send>,
+    shutdown: std::sync::Arc<dyn NativeHttpShutdown>,
 }
 
 fn native_http_target(url: &str) -> Result<NativeHttpTarget, NativeHttpReply> {
@@ -359,7 +327,7 @@ fn native_http_target(url: &str) -> Result<NativeHttpTarget, NativeHttpReply> {
     })
 }
 
-pub fn native_http_connect_tcp(
+fn native_http_connect_tcp(
     target: &NativeHttpTarget,
     cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<std::net::TcpStream, NativeHttpConnectError> {
@@ -425,34 +393,30 @@ pub fn native_http_connect_tcp(
     }
 }
 
-impl NativeHttpConnector for NativePlainHttpConnector {
-    fn connect(
-        &self,
-        target: &NativeHttpTarget,
-        cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> Result<NativeHttpTransport, NativeHttpConnectError> {
-        if target.https {
-            return Err(NativeHttpConnectError::Tls(
-                "https needs TLS, which the native target does not support yet".into(),
-            ));
-        }
-        let stream = native_http_connect_tcp(target, cancelled)?;
-        let Ok(writer) = stream.try_clone() else {
-            return Err(NativeHttpConnectError::Connection(
-                "cannot share the connection".into(),
-            ));
-        };
-        let Ok(shutdown) = stream.try_clone() else {
-            return Err(NativeHttpConnectError::Connection(
-                "cannot share the connection".into(),
-            ));
-        };
-        Ok(NativeHttpTransport {
-            reader: Box::new(stream),
-            writer: Box::new(writer),
-            shutdown: std::sync::Arc::new(shutdown),
-        })
+// HTTP and WebSocket share this plain TCP transport. Only a client
+// provider selected through the Rust ABI can supply TLS.
+fn native_http_connect_plain(
+    target: &NativeHttpTarget,
+    cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<NativeHttpTransport, NativeHttpConnectError> {
+    if target.https {
+        return Err(NativeHttpConnectError::Tls(
+            "https needs TLS, which the native target does not support yet".into(),
+        ));
     }
+    let stream = native_http_connect_tcp(target, cancelled)?;
+    let share = || {
+        stream
+            .try_clone()
+            .map_err(|_| NativeHttpConnectError::Connection("cannot share the connection".into()))
+    };
+    let writer = share()?;
+    let shutdown = share()?;
+    Ok(NativeHttpTransport {
+        reader: Box::new(stream),
+        writer: Box::new(writer),
+        shutdown: std::sync::Arc::new(shutdown),
+    })
 }
 
 // Connects and starts writing one request. The returned flag turns true once
@@ -470,26 +434,6 @@ fn native_http_open(
     cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     connection: &std::sync::Mutex<Option<std::sync::Arc<dyn NativeHttpShutdown>>>,
 ) -> Result<NativeHttpOpened, NativeHttpReply> {
-    native_http_open_with(
-        native_http_active_connector(),
-        method,
-        url,
-        headers,
-        body,
-        cancelled,
-        connection,
-    )
-}
-
-fn native_http_open_with(
-    connector: &dyn NativeHttpConnector,
-    method: &str,
-    url: &str,
-    headers: &[(String, String)],
-    body: NativeHttpBody,
-    cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-    connection: &std::sync::Mutex<Option<std::sync::Arc<dyn NativeHttpShutdown>>>,
-) -> Result<NativeHttpOpened, NativeHttpReply> {
     use std::io::Write;
     let target = native_http_target(url)?;
     let is_cancelled = || cancelled.load(std::sync::atomic::Ordering::Acquire);
@@ -497,7 +441,7 @@ fn native_http_open_with(
         reader,
         mut writer,
         shutdown,
-    } = connector.connect(&target, cancelled)?;
+    } = native_http_connect_plain(&target, cancelled)?;
     *connection.lock().unwrap() = Some(shutdown);
     if is_cancelled() {
         native_http_shutdown_both(connection);
@@ -570,31 +514,8 @@ fn native_http_exchange(
     cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     connection: &std::sync::Mutex<Option<std::sync::Arc<dyn NativeHttpShutdown>>>,
 ) -> NativeHttpReply {
-    native_http_exchange_with(
-        native_http_active_connector(),
-        method,
-        url,
-        headers,
-        body,
-        limit,
-        cancelled,
-        connection,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn native_http_exchange_with(
-    connector: &dyn NativeHttpConnector,
-    method: &str,
-    url: &str,
-    headers: &[(String, String)],
-    body: NativeHttpBody,
-    limit: u64,
-    cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-    connection: &std::sync::Mutex<Option<std::sync::Arc<dyn NativeHttpShutdown>>>,
-) -> NativeHttpReply {
     let (mut reader, written) =
-        match native_http_open_with(connector, method, url, headers, body, cancelled, connection) {
+        match native_http_open(method, url, headers, body, cancelled, connection) {
             Ok(opened) => opened,
             Err(reply) => return reply,
         };
@@ -1173,7 +1094,7 @@ mod http_client_tests {
     }
 
     #[test]
-    fn targets_keep_the_authority_and_plain_connector_refuses_https() {
+    fn targets_keep_the_authority_and_select_the_default_port() {
         let target = native_http_target("http://[::1]:8080?q").ok().unwrap();
         assert_eq!(
             (
@@ -1199,109 +1120,29 @@ mod http_client_tests {
             ),
             (true, "example.com", 443, "/v1?x=1")
         );
-        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        assert!(matches!(
-            NativePlainHttpConnector.connect(&https_target, &cancelled),
-            Err(NativeHttpConnectError::Tls(_))
-        ));
     }
 
     #[test]
-    fn custom_connector_runs_https_exchange_and_invokes_shutdown() {
-        struct RecordingShutdown {
-            writes: std::sync::atomic::AtomicUsize,
-            both: std::sync::atomic::AtomicUsize,
-        }
-        impl NativeHttpShutdown for RecordingShutdown {
-            fn shutdown_write(&self) -> std::io::Result<()> {
-                self.writes
-                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                Ok(())
-            }
-            fn shutdown_both(&self) -> std::io::Result<()> {
-                self.both.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                Ok(())
-            }
-        }
-        struct SharedSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-        impl std::io::Write for SharedSink {
-            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(buf);
-                Ok(buf.len())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        struct MemoryConnector {
-            response: Vec<u8>,
-            sent: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
-            shutdown: std::sync::Arc<RecordingShutdown>,
-            seen_https: std::sync::Arc<std::sync::atomic::AtomicBool>,
-        }
-        impl NativeHttpConnector for MemoryConnector {
-            fn connect(
-                &self,
-                target: &NativeHttpTarget,
-                _cancelled: &std::sync::Arc<std::sync::atomic::AtomicBool>,
-            ) -> Result<NativeHttpTransport, NativeHttpConnectError> {
-                self.seen_https
-                    .store(target.https, std::sync::atomic::Ordering::SeqCst);
-                Ok(NativeHttpTransport {
-                    reader: Box::new(std::io::Cursor::new(self.response.clone())),
-                    writer: Box::new(SharedSink(self.sent.clone())),
-                    shutdown: self.shutdown.clone(),
-                })
-            }
-        }
-
-        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let shutdown = std::sync::Arc::new(RecordingShutdown {
-            writes: std::sync::atomic::AtomicUsize::new(0),
-            both: std::sync::atomic::AtomicUsize::new(0),
-        });
-        let seen_https = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let connector = MemoryConnector {
-            response: b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".to_vec(),
-            sent: sent.clone(),
-            shutdown: shutdown.clone(),
-            seen_https: seen_https.clone(),
-        };
+    fn plain_transport_refuses_tls_and_respects_cancellation_before_connecting() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
         let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let connection = std::sync::Mutex::new(None);
-        let reply = native_http_exchange_with(
-            &connector,
-            "GET",
-            "https://example.com/hello",
-            &[("x-test".into(), "1".into())],
-            NativeHttpBody::Bytes(Vec::new()),
-            16,
-            &cancelled,
-            &connection,
-        );
-        assert!(seen_https.load(std::sync::atomic::Ordering::SeqCst));
-        assert_eq!(
-            reply,
-            NativeHttpReply::Response(NativeHttpResponse {
-                minor: 1,
-                status: 200,
-                headers: vec![("content-length".into(), "5".into())],
-                body: b"hello".to_vec(),
-                trailers: Vec::new(),
-            })
-        );
-        assert!(shutdown.both.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+        let secure = native_http_target(&format!("https://{address}/")).unwrap();
+        assert!(matches!(
+            native_http_connect_plain(&secure, &cancelled),
+            Err(NativeHttpConnectError::Tls(_))
+        ));
 
-        let limit_reply = native_http_exchange_with(
-            &connector,
-            "GET",
-            "https://example.com/hello",
-            &[],
-            NativeHttpBody::Bytes(Vec::new()),
-            4,
-            &cancelled,
-            &connection,
+        cancelled.store(true, std::sync::atomic::Ordering::Release);
+        let plain = native_http_target(&format!("http://{address}/")).unwrap();
+        assert!(matches!(
+            native_http_connect_plain(&plain, &cancelled),
+            Err(NativeHttpConnectError::Cancelled)
+        ));
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
         );
-        assert_eq!(limit_reply, NativeHttpReply::LimitExceeded);
     }
 }
