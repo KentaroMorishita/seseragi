@@ -11,7 +11,7 @@ use seseragi_interop::{
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::path::{Component, Path};
+use std::path::Path;
 
 #[cfg(feature = "filesystem")]
 pub(crate) mod filesystem;
@@ -2258,19 +2258,16 @@ fn valid_entry_id(value: &str) -> bool {
 }
 
 fn validate_relative_path(field: &str, value: &str) -> Result<(), ConvertError> {
-    let path = Path::new(value);
     if value.is_empty()
+        || value.starts_with('/')
         || value.contains('\\')
-        || path.is_absolute()
-        || path.components().any(|component| {
-            matches!(
-                component,
-                Component::CurDir
-                    | Component::ParentDir
-                    | Component::RootDir
-                    | Component::Prefix(_)
-            )
-        })
+        || value
+            .split('/')
+            .next()
+            .is_some_and(|segment| segment.contains(':'))
+        || value
+            .split('/')
+            .any(|segment| segment.is_empty() || matches!(segment, "." | ".."))
     {
         return Err(ConvertError::new(format!(
             "binding {field} `{value}` must be a package-relative normalized path"
