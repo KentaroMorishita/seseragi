@@ -148,9 +148,14 @@ function encodeListenRequest(
     !Number.isSafeInteger(options.port) ||
     options.port < 0 ||
     options.port > 65_535 ||
+    (options.hostname !== undefined &&
+      (typeof options.hostname !== "string" ||
+        options.hostname.length === 0 ||
+        options.hostname.trim() !== options.hostname)) ||
     typeof options.path !== "string" ||
     !options.path.startsWith("/") ||
     options.path.includes("?") ||
+    options.path.includes("#") ||
     typeof options.handler !== "function" ||
     !Array.isArray(options.protocols) ||
     options.protocols.some((protocol) => !validProtocol(protocol)) ||
