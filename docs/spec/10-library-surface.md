@@ -1262,6 +1262,9 @@ appendとconcatは入力順を保つ新しいBytesを返します。concatは結
 `empty ()` と同じ内容です。length、isEmpty、getはO(1)、copy、append、concatは出力byte数に対してO(n)
 です。ByteとBytesは内容に基づくEq、Ord、Hash instanceを持ち、Ordはunsigned byteの辞書式順序です。
 
+`Bytes` の `Show` はバイト数だけを十進で返します。空なら `0` です。子プロセスの入出力や
+HTTP の本文を表示するときも内容を出しません。内容を十六進で表示するには `std/bytes/hex.encode` を使います。
+
 UTF-8変換は `std/text` から次を提供します。
 
 ```seseragi
@@ -1522,6 +1525,15 @@ numberingを持つproleptic Gregorian calendarです。Durationは0以上 `2^63 
 負値と範囲外値は構築できません。
 InstantはEqを持ち、epochからのnanosecond数が同じ二値を等しいとします。
 
+`Instant` と `Duration` の `Show` はナノ秒数を、単位を付けずに十進で返します。
+`Instant` は Unix epoch を基準とし、それより前の時点には負号を付けます。
+`UtcOffset` の `Eq` は秒数を比べます。`Show` はゼロなら `Z`、それ以外は符号と2桁ずつの時分を
+`+01:00` の形で返します。秒の部分がゼロでない場合は `-00:01:30` のように秒も2桁で付けます。
+
+`ZonedDateTime` の `Eq` は時点、オフセット、地域の正式名、タイムゾーンデータベースの版が
+すべて一致するときに限り真です。`Show` は `formatLocalDateTime` の結果、オフセットの表示、
+`[地域の正式名|版]` をこの順につなぎます。たとえば `2024-02-01T12:00:00+01:00[Europe/Berlin|2025b]` です。
+
 ```seseragi
 type DateTimeError deriving Eq, Show =
   | InvalidDate { year: Int, month: Int, day: Int }
@@ -1656,7 +1668,7 @@ NegativeDurationになりません。単調な時計の起点はhostが決める
 pure関数がglobal random sourceを読みません。
 
 ```seseragi
-type RandomRangeError deriving Eq, Show =
+type RandomRangeError deriving Show =
   | EmptyRandomIntRange { lower: Int, upperExclusive: Int }
   | InvalidProbability Float
 
@@ -1687,6 +1699,11 @@ fn choose<A> values: NonEmptyList<A>
 fn shuffle<A> values: Array<A>
   -> Effect<{ random: Random }, Never, Array<A>>
 ```
+
+`RandomRangeError` の `Eq` は標準ライブラリが明示的に定義します。異なる構築子の値は等しくありません。
+`EmptyRandomIntRange` は `lower` と `upperExclusive` の両方を比べます。`InvalidProbability` は
+`std/float.totalCompare` が `Equal` を返すときに限り等しいとします。したがって NaN 同士は等しく、
+`-0.0` と `0.0` は異なります。`Float` 自体には `Eq` を提供しません。
 
 Randomのcanonical requirement名は`random`です。各operationは必要なoutput数だけservice stateをatomicに進めます。同じseed、
 algorithmId、同じ逐次call列はbackendによらず同じ結果です。共有Randomへ複数Fiberから同時callした場合は
@@ -2371,6 +2388,9 @@ parentはrootとcurrentでNothing、fileNameはrootでNothingです。extension�
 PathはEqを持ち、renderの結果が同じ二値を等しいとします。比べる前にnormalizeやcase foldingを行わず、
 filesystemへも問い合わせません。したがって `a/./b` と `a/b` は等しくなく、同じfileを指す別表記も等しくなりません。
 
+`Path` の `Show` は `render` の結果をそのまま返します。`Executable` を表示するときも、
+`ExecutablePath` のパスと `SearchPath` の文字列に引用符を付けず、エスケープも行いません。
+
 FileSystem serviceのcanonical requirement名は `fileSystem` で、`with FileSystem` は
 `with fileSystem: FileSystem` へ展開します。
 
@@ -2893,6 +2913,12 @@ Headersはimmutableなordered multi-mapです。nameはRFC tokenのASCII、value
 変換可能なStringです。比較はASCII case-insensitiveで、headerEntriesはnameをlowercaseにして追加順を保ちます。
 appendHeaderは同名valueを末尾へ追加、setHeaderは同名entryをすべて除いて最初の位置へ一件置き、存在しなければ
 末尾へ置きます。headerValuesは追加順です。Set-Cookieなどを壊すため、複数valueをcommaで暗黙結合しません。
+
+`Status` の `Eq` は数値のコードを比べ、`Show` はそのコードを十進で返します。
+`Headers` の `Eq` は `headerEntries` が返す名前と値の組を先頭から比べます。名前は小文字にそろえ、
+値は大文字と小文字を区別します。順序と重複も比較に含めます。
+`Headers` の `Show` は同名のものも個別に数えた件数を十進で返します。空なら `0` です。
+認証情報などが表示に残らないよう、名前も値も出しません。
 
 Requestはmethod、URL、headersを持つimmutable valueで、bodyは実行時に別引数として与えます。Bodyはcoldで、
 emptyBodyとbytesBodyは再利用可能、streamBodyは元Streamの実行ごとに新しく内容を生成します。Content-Lengthを

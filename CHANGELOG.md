@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.75.3] - 2026-12-20
+
+### Added
+
+- Starting with toolchain 0.75.3, `Eq` and `Show` work on `LocalResolution`, `ScheduleDecision`, `ChildInput`, `ChildEvent`, `CapturedProcess`, `ResponseHead`, `Response` and `HttpEvent` on both TypeScript and native targets. `Executable` also supports `Show` (#1627).
+- `Duration`, `UtcOffset`, `ZonedDateTime`, `Status` and `Headers` gain `Eq` and `Show`. `Instant`, `Path` and `Bytes` gain `Show`. Displaying bytes or headers prints only the byte length or entry count, including in nested values. Equality still compares contents.
+- `RandomRangeError` supports `Eq`. Two `InvalidProbability` values compare equal when `std/float.totalCompare` returns `Equal`, including two NaNs. Negative and positive zero compare differently. `Float` itself still has no `Eq`.
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

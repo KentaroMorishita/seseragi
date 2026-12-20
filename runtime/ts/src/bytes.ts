@@ -1,5 +1,5 @@
 import type { Unit } from "./effect"
-import type { Eq } from "./equality"
+import { bytesEq, type Eq } from "./equality"
 import type { Hash } from "./hash"
 import type { Ord } from "./sequence"
 import {
@@ -188,21 +188,7 @@ export const byteHash: Hash<Byte> = /* @__PURE__ */ Object.freeze({
   hash: (value): number => value,
 })
 
-const equalBytes = (left: Bytes, right: Bytes): boolean => {
-  if (left.length !== right.length) return false
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) return false
-  }
-  return true
-}
-
-/** Standard `Eq<Bytes>` dictionary: equal length and equal bytes. */
-export const bytesEq: Eq<Bytes> = /* @__PURE__ */ Object.freeze({
-  eq:
-    (left) =>
-    (right): boolean =>
-      equalBytes(left, right),
-})
+export { bytesEq }
 
 /** Standard `Ord<Bytes>` dictionary: lexicographic unsigned byte order. */
 export const bytesOrd: Ord<Bytes> & Eq<Bytes> = /* @__PURE__ */ Object.freeze({
