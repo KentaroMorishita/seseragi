@@ -9,7 +9,7 @@ const encoder = new TextEncoder()
 const CRLF_BYTES = /* @__PURE__ */ (new Uint8Array([13, 10]) as Bytes)
 const HEX_CHARS = "0123456789abcdef"
 const MIME_TYPE_RE =
-  /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+(?:\s*;\s*[!#$%&'*+.^_`|~0-9A-Za-z-]+=(?:[!#$%&'*+.^_`|~0-9A-Za-z-]+|"[^"\r\n]*"))*$/u
+  /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+(?:[ \t]*;[ \t]*[!#$%&'*+.^_`|~0-9A-Za-z-]+=(?:[!#$%&'*+.^_`|~0-9A-Za-z-]+|"[^"\u0000-\u0008\u000a-\u001f\u007f]*"))*$/u
 const TEXT_PLAIN_UTF8: Maybe<string> = /* @__PURE__ */ Object.freeze({
   tag: "Just" as const,
   value: "text/plain; charset=utf-8",
