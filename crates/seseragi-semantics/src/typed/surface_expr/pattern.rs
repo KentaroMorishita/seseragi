@@ -249,6 +249,7 @@ pub(crate) fn type_pattern(
         SurfacePattern::Char { raw, span } => literal::type_char_pattern(raw, *span, expected),
         SurfacePattern::String { raw, span } => type_string_pattern(raw, *span, expected),
         SurfacePattern::Boolean { value, span } => type_boolean_pattern(*value, *span, expected),
+        SurfacePattern::Unit { span } => literal::type_unit_pattern(*span, expected),
         SurfacePattern::Wildcard { span } => PatternAnalysis {
             typed: TypedPattern::Wildcard {
                 type_ref: expected.type_ref.clone(),
@@ -623,6 +624,7 @@ fn pattern_span(pattern: &SurfacePattern) -> seseragi_syntax::ByteSpan {
         | SurfacePattern::String { span, .. }
         | SurfacePattern::Char { span, .. }
         | SurfacePattern::Boolean { span, .. }
+        | SurfacePattern::Unit { span }
         | SurfacePattern::Wildcard { span }
         | SurfacePattern::Name { span, .. }
         | SurfacePattern::Constructor { span, .. }

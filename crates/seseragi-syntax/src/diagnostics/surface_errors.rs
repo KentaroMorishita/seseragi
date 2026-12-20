@@ -101,6 +101,7 @@ fn collect_pattern_errors(pattern: &SurfacePattern, errors: &mut Errors) {
         | SurfacePattern::Char { .. }
         | SurfacePattern::Boolean { .. }
         | SurfacePattern::Name { .. }
+        | SurfacePattern::Unit { .. }
         | SurfacePattern::Wildcard { .. } => {}
     }
 }

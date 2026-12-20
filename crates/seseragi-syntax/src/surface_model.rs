@@ -870,6 +870,9 @@ pub enum SurfacePattern {
         value: bool,
         span: ByteSpan,
     },
+    Unit {
+        span: ByteSpan,
+    },
     Name {
         name: String,
         name_span: ByteSpan,
@@ -923,6 +926,7 @@ impl SurfacePattern {
             | Self::String { span, .. }
             | Self::Char { span, .. }
             | Self::Boolean { span, .. }
+            | Self::Unit { span }
             | Self::Name { span, .. }
             | Self::Wildcard { span }
             | Self::Constructor { span, .. }
@@ -976,6 +980,7 @@ impl SurfacePattern {
             | Self::String { .. }
             | Self::Char { .. }
             | Self::Boolean { .. }
+            | Self::Unit { .. }
             | Self::Wildcard { .. }
             | Self::Error { .. } => {}
         }
