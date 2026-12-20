@@ -70,17 +70,20 @@ pub(super) fn entry_source(
         imports.push(
             r#"import { renderDiagnosticFrames } from "@seseragi/runtime/foreign";"#.to_owned(),
         );
-    }
-        imports.push(r#"import { readFileSync, realpathSync, statSync } from "node:fs";"#.to_owned());
+        imports
+            .push(r#"import { readFileSync, realpathSync, statSync } from "node:fs";"#.to_owned());
         imports.push(r#"import { fileURLToPath } from "node:url";"#.to_owned());
-        startup.push(r#"const readDiagnosticSource = (url: string) => {
+        startup.push(
+            r#"const readDiagnosticSource = (url: string) => {
   try {
     const root = fileURLToPath(new URL(".", import.meta.url));
     const path = realpathSync(url.startsWith("file:") ? fileURLToPath(url) : url);
     if (!path.startsWith(root) || !statSync(path).isFile()) return undefined;
     return readFileSync(path, "utf8");
   } catch { return undefined; }
-};"#.to_owned());
+};"#
+            .to_owned(),
+        );
     } else if options.diagnostic_format == DiagnosticFormat::Json {
         imports.push("import { readFileSync } from \"node:fs\";".to_owned());
         imports.push("import { fileURLToPath } from \"node:url\";".to_owned());

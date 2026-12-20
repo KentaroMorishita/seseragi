@@ -313,22 +313,39 @@ function labelFromObservedStack(stack: string | undefined): string | null {
 
 // Only display logical source identities. A host stack can contain paths,
 // URL credentials or query strings even in the function-name position.
-function frameText(frame: RuntimeDiagnosticFrame): string {
+function frameText(frame: RuntimeDiagnosticFrame): string | undefined {
+  const { language, function: fn, uri, range, generated } = frame
+  if (
+    language !== "typescript" &&
+    language !== "seseragi" &&
+    language !== "interop"
+  )
+    return undefined
+  if (typeof generated !== "boolean") return undefined
+  let span = ""
+  if (range !== null) {
+    const { start, end } = range
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end < start
+    )
+      return undefined
+    span = `:${start}-${end}`
+  }
   const name =
-    frame.function && /^[\p{L}\p{N}_.$'-]+$/u.test(frame.function)
-      ? frame.function
-      : "-"
-  const uri = frame.uri?.split(/[?#]/)[0]
+    typeof fn === "string" && /^[\p{L}\p{N}_.$'-]+$/u.test(fn) ? fn : "-"
+  const path = typeof uri === "string" ? uri.split(/[?#]/)[0] : undefined
   const location =
-    uri &&
+    path &&
     /^(?:package|seseragi):\/\/[\p{L}\p{N}@_.-]+(?:\/[\p{L}\p{N}@_.-]+)*$/u.test(
-      uri
+      path
     ) &&
-    !uri.split("/").includes("..")
-      ? uri
+    !path.split("/").includes("..")
+      ? path
       : "-"
-  const range = frame.range ? `:${frame.range.start}-${frame.range.end}` : ""
-  return `  [${frame.language}] ${name} ${location}${range}${frame.generated ? " generated" : ""}`
+  return `  [${language}] ${name} ${location}${span}${generated ? " generated" : ""}`
 }
 
 export function renderDiagnosticFrames(
@@ -350,10 +367,12 @@ export function renderDiagnosticFrames(
         : jsErrorDiagnostic(value, readSource)
     const lines: string[] = []
     for (const group of diagnostic?.groups ?? []) {
-      if (group.frames.length)
-        lines.push(group.role, ...group.frames.map(frameText))
+      const frames = group.frames
+        .map(frameText)
+        .filter((line) => line !== undefined)
+      if (frames.length) lines.push(group.role, ...frames)
     }
-    return lines.length ? lines.join("\n") + "\n" : ""
+    return lines.length ? `${lines.join("\n")}\n` : ""
   } catch {
     // An unreadable stack must not replace the original failure.
     return ""
