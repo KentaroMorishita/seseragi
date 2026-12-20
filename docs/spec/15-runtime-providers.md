@@ -1098,6 +1098,12 @@ native runtimeに組み込んだhostも、catalogのproviderです。toolchain�
 
 組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
 
+`seseragi/runtime-native#http-client`と`seseragi/runtime-native#websocket-client`のTLS対応は、`seseragi-native-runtime`本体へTLS crateを入れず、toolchain同梱の公式providerとしてRust ABI v1経由で提供します（案D）。
+既定の信頼対象はtoolchainに同梱したCA一覧のみで、OSの証明書ストアや`NODE_EXTRA_CA_CERTS`・`SSL_CERT_FILE`・`SSL_CERT_DIR`は既定では読みません（#1340のOSストア既定を置き換え）。
+証明書検証失敗・handshake失敗は`HttpTlsFailure`（WebSocketは`WebSocketConnectionFailed`）として返します。
+外部providerが標準の`HttpClient` / `WebSocketClient`を実装する場合も同じ同梱CA一覧を既定とします。
+PR #1440で追加した公開`native_http_register_connector`は、公式providerの既定化完了時に削除する対象です。
+
 `seseragi/runtime-native#clock-sleep`は、`sleep`だけを提供するClockの組み込みproviderです。catalogには載りますが、
 defaultではありません。
 
