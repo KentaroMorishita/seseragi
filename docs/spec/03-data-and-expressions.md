@@ -87,7 +87,7 @@ irrefutableです。閉じた型のconstructorが一つだけで、payload patte
 irrefutableです。これにはnewtypeのconstructor patternを含みます。
 
 Array / Listは固定要素を持たずcollection全体をrestへ渡す`[...rest]` / `` `[...rest] ``だけが
-irrefutableです。literal、複数constructorを持つADTのconstructor、固定要素を持つArray / List patternは
+irrefutableです。`()` は `Unit` 型の唯一の値なので irrefutable です。それ以外の literal、複数constructorを持つADTのconstructor、固定要素を持つArray / List patternは
 refutableです。patternと入力型の形、tuple arity、field、constructor payload、collection要素型が一致しない場合は
 Pattern typingのdiagnosticとし、利用surfaceが別の型を推測して受理してはなりません。
 
