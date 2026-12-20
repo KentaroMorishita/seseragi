@@ -460,6 +460,7 @@ function snapshotConfig(value: unknown): PostgresConfig {
   if (
     typeof options.connectionString !== "string" ||
     options.connectionString.length === 0 ||
+    options.connectionString.includes("\0") ||
     !Number.isSafeInteger(options.maxConnections) ||
     (options.maxConnections as number) <= 0 ||
     (options.maxConnections as number) > 0x7fff_ffff

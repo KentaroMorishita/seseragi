@@ -437,6 +437,7 @@ function snapshotFileConfig(value: unknown): SqliteFileConfig {
     typeof config.filename !== "string" ||
     config.filename.length === 0 ||
     config.filename === ":memory:" ||
+    config.filename.includes("\0") ||
     typeof config.readOnly !== "boolean" ||
     typeof config.create !== "boolean" ||
     (config.readOnly && config.create) ||
