@@ -575,6 +575,13 @@ fn native_http_server_unavailable(message: String) -> NativeExit {
     ))
 }
 
+fn native_http_server_validate_hostname(hostname: &str) -> Result<(), NativeExit> {
+    if hostname.is_empty() || hostname.trim() != hostname {
+        return Err(native_http_server_unavailable("invalid hostname".into()));
+    }
+    Ok(())
+}
+
 // Binds the listener and starts accepting. Captures: the optional hostname,
 // the port and whether only the first request is served.
 fn native_http_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
@@ -588,7 +595,9 @@ fn native_http_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
         _ => panic!("Rust ABI: expected an Int port"),
     };
     let hostname = if c[0].tagged("std/prelude::Just") {
-        native_text(&c[0].payload()).to_owned()
+        let hostname = native_text(&c[0].payload()).to_owned();
+        native_http_server_validate_hostname(&hostname)?;
+        hostname
     } else {
         "0.0.0.0".to_owned()
     };
@@ -1428,6 +1437,16 @@ impl NativeHttpServerExchange {
     }
 }
 
+fn native_http_server_request_path(url: &str) -> &str {
+    let after = url.find("://").map_or(0, |index| index + 3);
+    let rest = &url[after..];
+    let query_or_fragment = rest.find(['?', '#']).unwrap_or(rest.len());
+    let Some(offset) = rest[..query_or_fragment].find('/') else {
+        return "/";
+    };
+    &rest[offset..query_or_fragment]
+}
+
 pub fn native_http_server_operation(name: &str, arguments: Vec<V>) -> V {
     let a = &arguments;
     let request = |index: usize| native_http_inner(&a[index], NATIVE_HTTP_SERVER_REQUEST).clone();
@@ -1436,15 +1455,7 @@ pub fn native_http_server_operation(name: &str, arguments: Vec<V>) -> V {
         "std/http/server::requestUrl" => request(0).field("url"),
         "std/http/server::requestPath" => {
             let url = request(0).field("url");
-            let url = native_text(&url);
-            let after = url.find("://").map_or(0, |index| index + 3);
-            let path_start = url[after..]
-                .find('/')
-                .map_or(url.len(), |index| after + index);
-            let path_end = url[path_start..]
-                .find(['?', '#'])
-                .map_or(url.len(), |index| path_start + index);
-            V::text(&url[path_start..path_end])
+            V::text(native_http_server_request_path(native_text(&url)))
         }
         "std/http/server::requestQuery" => {
             let url = request(0).field("url");
@@ -1650,5 +1661,27 @@ mod http_server_tests {
             native_http_server_read_chunked(&mut invalid),
             Err(NativeHttpServerRead::Invalid)
         ));
+    }
+
+    #[test]
+    fn validates_explicit_hostname_and_normalizes_empty_request_path() {
+        assert!(native_http_server_validate_hostname("").is_err());
+        assert!(native_http_server_validate_hostname(" 127.0.0.1").is_err());
+        assert!(native_http_server_validate_hostname("localhost ").is_err());
+        assert!(native_http_server_validate_hostname("127.0.0.1").is_ok());
+
+        assert_eq!(native_http_server_request_path("http://example.com"), "/");
+        assert_eq!(
+            native_http_server_request_path("http://example.com?a=1/b"),
+            "/"
+        );
+        assert_eq!(
+            native_http_server_request_path("http://example.com#frag"),
+            "/"
+        );
+        assert_eq!(
+            native_http_server_request_path("http://example.com/api/v1?x=2#h"),
+            "/api/v1"
+        );
     }
 }
