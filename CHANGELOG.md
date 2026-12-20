@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.76.0] - 2026-12-20
+
+### Changed
+
+- Test and benchmark discovery on TypeScript and native now rejects leading or trailing Unicode whitespace and any C0 control character or DEL in case names, suite names, and test skip reasons. Remove these characters and update exact-name filters and benchmark baselines that refer to renamed cases (#1952).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

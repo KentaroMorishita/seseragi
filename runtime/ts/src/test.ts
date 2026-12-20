@@ -1,10 +1,10 @@
-import { fromUint8Array, type Bytes } from "./bytes"
+import { type Bytes, fromUint8Array } from "./bytes"
+import type { Clock } from "./clock"
 import {
   createInstant,
-  durationNanoseconds,
   type Duration,
+  durationNanoseconds,
 } from "./clock-value"
-import type { Clock } from "./clock"
 import type { Console } from "./console-service"
 import {
   createEffectExecution,
@@ -23,6 +23,7 @@ import { serviceFailure, serviceSuccess } from "./service"
 import type { Debug } from "./show"
 import { renderDebug } from "./show"
 import { Just, type Maybe, Nothing } from "./sum"
+import { whitespace } from "./unicode-properties"
 
 type Eq<Value> = (left: Value) => (right: Value) => boolean
 
@@ -345,8 +346,22 @@ function flatten(
   })
 }
 
+function hasAsciiControl(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f) return true
+  }
+  return false
+}
+
 export function validateName(kind: string, value: string): void {
-  if (value.length === 0 || value.includes("::") || /[\r\n]/u.test(value)) {
+  if (
+    value.length === 0 ||
+    value.includes("::") ||
+    whitespace(value.charCodeAt(0)) ||
+    whitespace(value.charCodeAt(value.length - 1)) ||
+    hasAsciiControl(value)
+  ) {
     throw new Error(`${kind} name is not canonical: ${JSON.stringify(value)}`)
   }
 }

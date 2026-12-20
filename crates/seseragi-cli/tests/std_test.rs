@@ -305,6 +305,9 @@ fn native_discovery_rejects_invalid_names_duplicates_and_empty_trees_like_ts() {
     let package = package(directory);
     fs::remove_file(package.join("tests/second.ssrg")).unwrap();
     for (expression, detail) in [
+        ("t.test \" x\" (t.isTrue True)", "case name is not canonical: \" x\""),
+        ("t.suite \"雪　\" []", "suite name is not canonical: \"雪　\""),
+        ("t.skip \"a\\tb\" (t.test \"ok\" (t.isTrue True))", "skip reason name is not canonical: \"a\\tb\""),
         ("t.test \"\" (t.isTrue True)", "case name is not canonical: \"\""),
         ("t.suite \"a::b\" [t.test \"ok\" (t.isTrue True)]", "suite name is not canonical: \"a::b\""),
         ("t.skip \"later\\nnow\" (t.test \"ok\" (t.isTrue True))", "skip reason name is not canonical: \"later\\nnow\""),

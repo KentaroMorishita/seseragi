@@ -400,6 +400,10 @@ fn native_benchmark_discovery_errors_match_ts_before_filter_or_body_execution() 
             "Error: case name is not canonical: \"\"",
         ),
         (
+            "b.benchmark \"x \" (mustNotRun ())",
+            "Error: case name is not canonical: \"x \"",
+        ),
+        (
             "b.suite \"a::b\" []",
             "Error: suite name is not canonical: \"a::b\"",
         ),
