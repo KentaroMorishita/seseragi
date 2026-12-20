@@ -844,8 +844,17 @@ mod native_test_tests {
         assert_eq!(cases[0].timeout, Some(0));
         drop(cases);
         for name in [
-            "", "a::b", "a\nb", "a\rb", " 雪🙂 ", "\u{85}a", "a\u{3000}", "a\tb", "a\0b",
-            "a\u{1f}b", "a\u{7f}b",
+            "",
+            "a::b",
+            "a\nb",
+            "a\rb",
+            " 雪🙂 ",
+            "\u{85}a",
+            "a\u{3000}",
+            "a\tb",
+            "a\0b",
+            "a\u{1f}b",
+            "a\u{7f}b",
         ] {
             assert!(native_test_validate_name("case", name).is_err());
         }
