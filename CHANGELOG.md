@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-20
+
+### Added
+
+- `seseragi lint --explain d1` shows the conflicting annotation and literal types and their byte ranges for a local let binding. Use the diagnostic ID from JSON output for the same source (#1666).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

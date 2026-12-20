@@ -209,18 +209,18 @@ pub(super) fn call_diagnostic(
             actual,
             conflict,
         } => {
-        let (code, key, span, label, mut difference) = mismatch(
-            "let.type-mismatch",
-            binding,
-            |expected, actual| format!("local binding declares {expected}, value produces {actual}"),
-            &expected,
-            &actual,
-            scope,
-        );
-        if let Some(diff) = &mut difference {
-            diff.local_literal = conflict;
-        }
-        (code, key, span, label, difference)
+            let (code, key, span, label, mut difference) = mismatch(
+                "let.type-mismatch",
+                binding,
+                |expected, actual| format!("local binding declares {expected}, value produces {actual}"),
+                &expected,
+                &actual,
+                scope,
+            );
+            if let Some(diff) = &mut difference {
+                diff.local_literal = conflict;
+            }
+            (code, key, span, label, difference)
         }
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             body,

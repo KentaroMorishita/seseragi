@@ -237,11 +237,12 @@ const COMMANDS: &[CommandHelp] = &[
     CommandHelp {
         name: "lint",
         summary: "Report warnings without running the program",
-        usage: &["seseragi lint path/to/app.ssrg|path/to/package [--diagnostic-format text|json] [--deny-warnings]"],
+        usage: &["seseragi lint path/to/app.ssrg|path/to/package [--diagnostic-format text|json] [--deny-warnings] [--explain <diagnostic-id>]"],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
             option_default("--diagnostic-format text|json", "How diagnostics are printed.", "text"),
             option("--deny-warnings", "Exit with status 1 when there are warnings."),
+            option("--explain <diagnostic-id>", "Explain a local let annotation and literal conflict in text. Use the ID from JSON diagnostics (e.g. d1)."),
         ],
         examples: &["seseragi lint . --deny-warnings"],
     },
