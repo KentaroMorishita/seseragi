@@ -1515,3 +1515,39 @@ native provider receiptの項目は次です。
 - requirementのtrace
 
 今のClockのreceiptは、この形へ移します。absolute path、build用の一時directory、候補の探索順は記録しません。
+
+## 15.63 Host Embedding における provider の生成・寿命・所有
+
+11.14 節の Host Embedding における provider の生成契約・寿命・所有の規則を定めます。
+lifecycle と cleanup 順序の基準は 15.24〜15.29 節に従います。
+
+### identity と所有
+
+- `lock` と `receipt` に記録するのは provider の identity のみです。instance、Binding の値、秘密、instance 数は記録しません。診断にも Binding の値を出しません。
+- requirement 収集の起点は、`Embedded` では公開する関数（`exports`）すべての environment の和です。`exports` 外の関数は含めません。`Standalone` は従来どおり公開 `main` のみを見ます。両方を同一 package が持つ場合も mode ごとに起点を混ぜません。
+- field 名は一つの Runtime 内で一意です。同じ field はその Runtime の公開関数で一つの instance を共有し、異なる field 名の同じ service は別 instance です。別の Runtime は同じ field 名でも別 instance を持ちます。
+- process 全体の singleton（TypeScript の `globalThis` 上の状態や Rust の static 状態）は廃止し、Runtime ごとの所有へ移します。
+
+### 寿命と解放順
+
+既定の寿命は `Runtime` です。
+manifest が `Invocation` 寿命を許可した provider だけを Invocation ごとに生成できます。
+許可されていない寿命の指定は実行前診断で拒否します。
+
+- `Runtime` 寿命の instance は `create` が生成し、Runtime が所有します。
+- `Invocation` 寿命の instance とその呼び出しの取り消し状態は、結果を返す前に解放します。他の呼び出しが使う `Runtime` 寿命の instance は閉じません。
+- Effect の scope が取得した資源は、従来どおりその scope が所有し、15.29 節に従って解放します。
+
+`close` の順序は 15.29 節に合わせます。
+新規呼び出しを停止し、実行中の Invocation を取り消し、late completion と finalizer を待ったうえで、`Runtime` 寿命の instance を生成の逆順に解放します。
+`create` の途中で失敗した場合も、生成済みの instance のみを逆順に解放します。
+複数の解放失敗は最初を primary、残りを順序付きの notes とし、新しい集約型は作りません。
+
+### 生成契約と v1 entry の維持
+
+生成契約は operation を呼ぶ契約とは別の identity と版を持ちます。
+生成後の operation・結果・handle・取り消し・cleanup は既存の呼び出し契約（ABI v1）のままです。
+
+- v1 の entry（TypeScript の固定 object、Rust の引数なし `fn() -> Provider`）は変更せず、Binding なしの `Runtime` 寿命として残します。この entry のみを持つ provider は同時に一つの Runtime に限り、二つ目の `create` は既存の singleton 拒否と同じ種類の失敗にします。
+- factory は v1 の entry を置き換えず、追加の export として定義します。Binding を渡す Host Embedding はこの export を持つ provider のみをロードし、無い場合は読み込み時に失敗させます（v1 の entry を factory と読み替えません）。この追加では呼び出し ABI の major を上げません。
+- Rust の終了フックは既存の `Provider` に必須メソッドとして追加せず、無い場合は解放処理なしとして扱う追加のフックにします。native の Host Embedding 実装時に呼び出します。
