@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-21
+
+### Fixed
+
+- LSP completion stays scoped to the imported module or receiver while you type a member name (#2032).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

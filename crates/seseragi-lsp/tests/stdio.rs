@@ -1055,6 +1055,39 @@ fn unicode_namespace_completion_keeps_combining_identifier_continuations() {
 }
 
 #[test]
+fn namespace_completion_keeps_the_module_until_the_next_argument() {
+    let uri = "file:///math.ssrg";
+    let source = "import * as math from \"std/math\"\npub fn amount -> Float = math.sin 1.0\n";
+    let request = |id: i32, suffix: &str| {
+        let character = "pub fn amount -> Float = math.".len() + suffix.len();
+        json!({"jsonrpc":"2.0","id":id,"method":"textDocument/completion","params":{
+            "textDocument":{"uri":uri},"position":{"line":1,"character":character}
+        }})
+    };
+    let messages = run_server(&[
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{
+            "uri":uri,"languageId":"seseragi","version":1,"text":source
+        }}}),
+        request(2, ""),
+        request(3, "s"),
+        request(4, "si"),
+        request(5, "sin "),
+        json!({"jsonrpc":"2.0","id":6,"method":"shutdown"}),
+        json!({"jsonrpc":"2.0","method":"exit"}),
+    ]);
+    for id in 2..=4 {
+        let items = response(&messages, id)["result"].as_array().unwrap();
+        assert!(items.iter().any(|item| item["label"] == "sin"));
+        assert!(items
+            .iter()
+            .all(|item| item["data"]["module"] == "std/math"));
+    }
+    let arguments = response(&messages, 5)["result"].as_array().unwrap();
+    assert!(arguments.iter().any(|item| item["label"] == "amount"));
+}
+
+#[test]
 fn inherent_member_completion_uses_the_receiver_owner_and_keeps_deprecated_tags() {
     let uri = "file:///member-completion.ssrg";
     let owners = concat!(
@@ -1087,6 +1120,7 @@ fn inherent_member_completion_uses_the_receiver_owner_and_keeps_deprecated_tags(
             json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":[name]}}}}),
             json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"seseragi","version":1,"text":source}}}),
             json!({"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":uri},"position":position(&source,source.rfind("alias.old").unwrap()+"alias.".len())}}),
+            json!({"jsonrpc":"2.0","id":8,"method":"textDocument/completion","params":{"textDocument":{"uri":uri},"position":position(&source,source.rfind("alias.old").unwrap()+"alias.o".len())}}),
             json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":editing}]}}),
             json!({"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":uri},"position":position(&editing,editing.len())}}),
             json!({"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":3},"contentChanges":[{"text":generic}]}}),
@@ -1099,7 +1133,7 @@ fn inherent_member_completion_uses_the_receiver_owner_and_keeps_deprecated_tags(
             json!({"jsonrpc":"2.0","method":"exit"}),
         ];
         let messages = run_server(&input);
-        for id in [2, 3] {
+        for id in [2, 3, 8] {
             let methods = response(&messages, id)["result"].as_array().unwrap();
             assert_eq!(
                 methods

@@ -986,18 +986,19 @@ fn reference_for<'analysis>(
 }
 
 fn namespace_prefix(source: &str, position: usize) -> Option<(&str, ByteSpan)> {
-    let before = source.get(..position)?.trim_end();
-    let prefix = before.strip_suffix('.')?;
-    let start = prefix
-        .char_indices()
-        .rev()
-        .find_map(|(offset, scalar)| {
-            (!(scalar == '_'
-                || scalar == '\''
-                || seseragi_syntax::unicode::is_xid_continue(scalar)))
-            .then_some(offset + scalar.len_utf8())
-        })
-        .unwrap_or(0);
+    let before = source.get(..position)?;
+    let continuation = |c| c == '\'' || seseragi_syntax::unicode::is_xid_continue(c);
+    // Keep the receiver while typing a member, but stop at the next argument.
+    let access = before.trim_end_matches(continuation);
+    let member = &before[access.len()..];
+    if !member.is_empty() && !seseragi_syntax::is_identifier_spelling(member) {
+        return None;
+    }
+    let prefix = access
+        .trim_end()
+        .strip_suffix('.')?
+        .trim_end_matches([' ', '\t']);
+    let start = prefix.trim_end_matches(continuation).len();
     let name = &prefix[start..];
     (!name.is_empty()).then_some((
         name,
