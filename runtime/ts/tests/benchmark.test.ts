@@ -410,7 +410,7 @@ test("minimum-duration samples preserve per-iteration precision after calibratio
 test("discovery uses Unicode whitespace at the edges and forbids C0 and DEL anywhere", () => {
   const discover = (name: string) =>
     discoverBenchmarks([
-      { name: "main", benchmarks: benchmark(name, () => succeed(1)) },
+      { name: "main", benchmarks: benchmark(name, succeed(undefined)) },
     ])
   for (const name of [
     "\u0085a",
