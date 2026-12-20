@@ -1215,8 +1215,8 @@ fn subscription_with_attachment_pulls_values_and_forwards_input_failure() {
                     crate::AttachmentItem::Value(value) => {
                         let _ = sink.next(value);
                     }
-                    crate::AttachmentItem::Failure(error) => {
-                        let _ = sink.failure(Value::String(error.message().to_owned()));
+                    crate::AttachmentItem::Failure(failure) => {
+                        let _ = sink.failure(failure);
                         break;
                     }
                     crate::AttachmentItem::End => {
@@ -1238,7 +1238,7 @@ fn subscription_with_attachment_pulls_values_and_forwards_input_failure() {
     let attachment = crate::Attachment::from_source(VecAttachment {
         items: std::collections::VecDeque::from([
             crate::AttachmentItem::Value(Value::Int(10)),
-            crate::AttachmentItem::Failure(ProviderError::new("input broke")),
+            crate::AttachmentItem::Failure(Value::String("input broke".to_owned())),
         ]),
         closed: Arc::clone(&closed),
     });

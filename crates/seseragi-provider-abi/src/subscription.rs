@@ -69,7 +69,8 @@ pub enum Event {
 #[derive(Debug)]
 pub enum AttachmentItem {
     Value(Value),
-    Failure(ProviderError),
+    /// A typed failure of the input stream itself, not a boundary defect.
+    Failure(Value),
     End,
 }
 
