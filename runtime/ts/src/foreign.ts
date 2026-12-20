@@ -311,10 +311,66 @@ function labelFromObservedStack(stack: string | undefined): string | null {
   return match?.[1] ?? null
 }
 
+// Only display logical source identities. A host stack can contain paths,
+// URL credentials or query strings even in the function-name position.
+function frameText(frame: RuntimeDiagnosticFrame): string {
+  const name =
+    frame.function && /^[\p{L}\p{N}_.$'-]+$/u.test(frame.function)
+      ? frame.function
+      : "-"
+  const uri = frame.uri?.split(/[?#]/)[0]
+  const location =
+    uri &&
+    /^(?:package|seseragi):\/\/[\p{L}\p{N}@_.-]+(?:\/[\p{L}\p{N}@_.-]+)*$/u.test(
+      uri
+    ) &&
+    !uri.split("/").includes("..")
+      ? uri
+      : "-"
+  const range = frame.range ? `:${frame.range.start}-${frame.range.end}` : ""
+  return `  [${frame.language}] ${name} ${location}${range}${frame.generated ? " generated" : ""}`
+}
+
+export function renderDiagnosticFrames(
+  value: unknown,
+  kind: "Defect" | "TypedFailure",
+  readSource: (url: string) => string | undefined
+): string {
+  try {
+    if (
+      kind === "TypedFailure" &&
+      (!isJsError(value) ||
+        value.adapterFrame?.language !== "interop" ||
+        value.adapterFrame.generated !== true)
+    )
+      return ""
+    const diagnostic =
+      kind === "Defect"
+        ? runtimeDefectDiagnostic(value, readSource)
+        : jsErrorDiagnostic(value, readSource)
+    const lines: string[] = []
+    for (const group of diagnostic?.groups ?? []) {
+      if (group.frames.length)
+        lines.push(group.role, ...group.frames.map(frameText))
+    }
+    return lines.length ? lines.join("\n") + "\n" : ""
+  } catch {
+    // An unreadable stack must not replace the original failure.
+    return ""
+  }
+}
+
 export function renderJsErrorDiagnostic(
   value: unknown,
   readSource: (url: string) => string | undefined
 ): string | undefined {
+  return JSON.stringify(jsErrorDiagnostic(value, readSource))
+}
+
+function jsErrorDiagnostic(
+  value: unknown,
+  readSource: (url: string) => string | undefined
+) {
   if (!isJsError(value)) return undefined
   const thrown = hostDiagnosticFrame(value, readSource)
   const observed = [
@@ -327,7 +383,7 @@ export function renderJsErrorDiagnostic(
       generated: true,
     },
   ]
-  return JSON.stringify({
+  return {
     schema: 1,
     kind: "TypedFailure",
     phase: value.phase,
@@ -336,7 +392,7 @@ export function renderJsErrorDiagnostic(
       { role: "Thrown", frames: thrown === undefined ? [] : [thrown] },
       { role: "Observed", frames: observed },
     ],
-  })
+  }
 }
 
 export function renderTypedFailureDiagnostic(message: string): string {
@@ -353,6 +409,13 @@ export function renderRuntimeDefectDiagnostic(
   value: unknown,
   readSource: (url: string) => string | undefined
 ): string {
+  return JSON.stringify(runtimeDefectDiagnostic(value, readSource))
+}
+
+function runtimeDefectDiagnostic(
+  value: unknown,
+  readSource: (url: string) => string | undefined
+) {
   const source = runtimeDefectSource(value)
   const frame: RuntimeDiagnosticFrame | undefined =
     source !== undefined
@@ -366,13 +429,13 @@ export function renderRuntimeDefectDiagnostic(
       : value instanceof Error
         ? stackDiagnosticFrame(value.stack, readSource)
         : undefined
-  return JSON.stringify({
+  return {
     schema: 1,
     kind: "Defect",
     phase: null,
     message: runtimeDefectMessage(value),
     groups: [{ role: "Thrown", frames: frame === undefined ? [] : [frame] }],
-  })
+  }
 }
 
 export function renderRuntimeDefectText(value: unknown): string {

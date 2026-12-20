@@ -75,8 +75,8 @@ const COMMANDS: &[CommandHelp] = &[
         name: "run",
         summary: "Compile and run a program",
         usage: &[
-            "seseragi run path/to/app.ssrg [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
-            "seseragi run path/to/package [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
+            "seseragi run path/to/app.ssrg [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--show-internals] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
+            "seseragi run path/to/package [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--show-internals] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
@@ -91,6 +91,7 @@ const COMMANDS: &[CommandHelp] = &[
                 "How compile errors are printed.",
                 "text",
             ),
+            option("--show-internals", "Expand generated interop frames in process text diagnostics."),
             option_default(
                 "--signal-mode cancel|forward",
                 "cancel turns a termination signal into cancellation; forward hands it to std/process.signals.",

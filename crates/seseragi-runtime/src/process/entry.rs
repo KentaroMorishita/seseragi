@@ -60,13 +60,31 @@ pub(super) fn entry_source(
             "import { renderCancellationDiagnostic, renderJsErrorDiagnostic, renderRuntimeDefectDiagnostic, renderTypedFailureDiagnostic } from \"@seseragi/runtime/foreign\";"
                 .to_owned(),
         );
-        imports.push("import { readFileSync } from \"node:fs\";".to_owned());
-        imports.push("import { fileURLToPath } from \"node:url\";".to_owned());
-        startup.push("const readDiagnosticSource = (url: string) => { try { return readFileSync(url.startsWith(\"file:\") ? fileURLToPath(url) : url, \"utf8\"); } catch { return undefined; } };".to_owned());
     } else {
         imports.push(
             "import { renderRuntimeDefectText } from \"@seseragi/runtime/foreign\";".to_owned(),
         );
+    }
+    let expand = options.show_internals && options.diagnostic_format == DiagnosticFormat::Text;
+    if expand {
+        imports.push(
+            r#"import { renderDiagnosticFrames } from "@seseragi/runtime/foreign";"#.to_owned(),
+        );
+    }
+        imports.push(r#"import { readFileSync, realpathSync, statSync } from "node:fs";"#.to_owned());
+        imports.push(r#"import { fileURLToPath } from "node:url";"#.to_owned());
+        startup.push(r#"const readDiagnosticSource = (url: string) => {
+  try {
+    const root = fileURLToPath(new URL(".", import.meta.url));
+    const path = realpathSync(url.startsWith("file:") ? fileURLToPath(url) : url);
+    if (!path.startsWith(root) || !statSync(path).isFile()) return undefined;
+    return readFileSync(path, "utf8");
+  } catch { return undefined; }
+};"#.to_owned());
+    } else if options.diagnostic_format == DiagnosticFormat::Json {
+        imports.push("import { readFileSync } from \"node:fs\";".to_owned());
+        imports.push("import { fileURLToPath } from \"node:url\";".to_owned());
+        startup.push("const readDiagnosticSource = (url: string) => { try { return readFileSync(url.startsWith(\"file:\") ? fileURLToPath(url) : url, \"utf8\"); } catch { return undefined; } };".to_owned());
     }
     for (index, binding) in contract.environment.iter().enumerate() {
         let field = format!("{:?}", binding.field);
@@ -595,7 +613,10 @@ pub(super) fn entry_source(
             } else {
                 human.to_owned()
             };
-            format!("const message = {message};\n  if (typeof message !== \"string\") throw new TypeError(\"failure renderer returned a non-string value\");\n  await liveConsole.error(message.endsWith(\"\\n\") ? message : message + \"\\n\");\n  process.exitCode = 1;")
+            let frames = if expand {
+                r#" + renderDiagnosticFrames(result.error, "TypedFailure", readDiagnosticSource)"#
+            } else { "" };
+            format!("const message = {message};\n  if (typeof message !== \"string\") throw new TypeError(\"failure renderer returned a non-string value\");\n  await liveConsole.error((message.endsWith(\"\\n\") ? message : message + \"\\n\"){frames});\n  process.exitCode = 1;")
         }
     };
     let cleanup_source = cleanup
@@ -609,6 +630,8 @@ pub(super) fn entry_source(
     };
     let defect = if options.diagnostic_format == DiagnosticFormat::Json {
         "await liveConsole.error(renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\");\n  process.exitCode = 70;"
+    } else if expand {
+        "await liveConsole.error(renderRuntimeDefectText(runtimeDefect) + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource));\n  process.exitCode = 70;"
     } else {
         "await liveConsole.error(renderRuntimeDefectText(runtimeDefect));\n  process.exitCode = 70;"
     };
@@ -622,6 +645,8 @@ pub(super) fn entry_source(
     // must not continue into main or acquire any entry resources.
     let initialization_defect = if options.diagnostic_format == DiagnosticFormat::Json {
         "renderRuntimeDefectDiagnostic(runtimeDefect, readDiagnosticSource) + \"\\n\""
+    } else if expand {
+        "renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\" + renderDiagnosticFrames(runtimeDefect, \"Defect\", readDiagnosticSource)"
     } else {
         "renderRuntimeDefectText(runtimeDefect).trimEnd() + \" (during module initialization)\\n\""
     };
@@ -831,6 +856,7 @@ mod tests {
                 hash_seed: RandomSeed::Entropy,
                 random_seed: RandomSeed::Entropy,
                 diagnostic_format: DiagnosticFormat::Text,
+                show_internals: false,
                 arguments: Vec::new(),
             },
         )

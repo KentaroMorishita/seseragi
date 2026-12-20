@@ -203,6 +203,7 @@ pub(super) struct Invocation {
     path: PathBuf,
     target: Option<Target>,
     profile: Option<seseragi_project::BuildProfile>,
+    show_internals: bool,
     diagnostic_format: Option<DiagnosticFormat>,
     signal_mode: Option<ProcessSignalMode>,
     shutdown_grace_ms: Option<u64>,
@@ -219,6 +220,7 @@ impl Invocation {
             target: None,
             profile: None,
             diagnostic_format: None,
+            show_internals: false,
             signal_mode: None,
             shutdown_grace_ms: None,
             hash_seed: None,
@@ -255,6 +257,13 @@ impl Invocation {
                         "--target",
                     )?;
                     2
+                }
+                "--show-internals" => {
+                    if invocation.show_internals {
+                        return Err("--show-internals cannot be repeated".to_owned());
+                    }
+                    invocation.show_internals = true;
+                    1
                 }
                 "--diagnostic-format" => {
                     let format = match value("--diagnostic-format")? {
@@ -352,6 +361,7 @@ impl Invocation {
         if let Some(seed) = self.random_seed {
             options.random_seed = seed;
         }
+        options.show_internals = self.show_internals;
         options.diagnostic_format = self.diagnostic_format();
         options.arguments = self.program_arguments.clone();
         Ok(options)
@@ -413,7 +423,15 @@ mod tests {
     fn passes_arguments_after_the_separator_to_the_program_unread() {
         let invocation = Invocation::parse(
             &[
-                ".", "--target", "native", "--", "Alice", "--help", "--target", "--",
+                ".",
+                "--target",
+                "native",
+                "--",
+                "Alice",
+                "--help",
+                "--show-internals",
+                "--target",
+                "--",
             ]
             .map(str::to_owned),
         )
@@ -421,7 +439,11 @@ mod tests {
         let options = invocation.apply(ProcessRunOptions::default()).unwrap();
 
         assert_eq!(invocation.target, Some(Target::Native));
-        assert_eq!(options.arguments, ["Alice", "--help", "--target", "--"]);
+        assert!(!options.show_internals);
+        assert_eq!(
+            options.arguments,
+            ["Alice", "--help", "--show-internals", "--target", "--"]
+        );
         assert!(Invocation::parse(&["--".to_owned(), "app.ssrg".to_owned()]).is_err());
     }
 
@@ -429,6 +451,7 @@ mod tests {
     fn rejects_unknown_duplicate_and_incompatible_options() {
         for arguments in [
             vec!["app.ssrg", "--unknown"],
+            vec!["app.ssrg", "--show-internals", "--show-internals"],
             vec!["app.ssrg", "--target", "process", "--target", "process"],
             vec!["app.ssrg", "--diagnostic-format", "human"],
             vec![

@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-20
+
+### Added
+
+- Use `seseragi run --show-internals` to display available diagnostic frames for unhandled `Js.Error` failures and runtime defects in process text output (#1666).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
