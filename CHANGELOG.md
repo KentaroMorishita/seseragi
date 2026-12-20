@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-20
+
+### Changed
+
+- Section 1.3 now explains when a line starting with `-`, `*`, or `!` begins a new expression. Parsing is unchanged (#1666).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
