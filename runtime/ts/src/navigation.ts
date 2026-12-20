@@ -372,14 +372,86 @@ function parseAbsoluteOrResolved(
 }
 
 function invalidPercentOffset(value: string): number | undefined {
-  for (let index = 0; index < value.length; index += 1) {
-    if (value[index] !== "%") continue
-    if (!/^[0-9a-fA-F]{2}$/.test(value.slice(index + 1, index + 3))) {
-      return index
+  let index = 0
+  while (index < value.length) {
+    if (value[index] !== "%") {
+      index += 1
+      continue
     }
-    index += 2
+    const bytes: number[] = []
+    const offsets: number[] = []
+    while (index < value.length && value[index] === "%") {
+      const hex = value.slice(index + 1, index + 3)
+      if (!/^[0-9a-fA-F]{2}$/.test(hex)) {
+        return index
+      }
+      bytes.push(Number.parseInt(hex, 16))
+      offsets.push(index)
+      index += 3
+    }
+    const invalidUtf8 = invalidUtf8RunOffset(bytes, offsets)
+    if (invalidUtf8 !== undefined) return invalidUtf8
   }
   return undefined
+}
+
+function invalidUtf8RunOffset(
+  bytes: ReadonlyArray<number>,
+  offsets: ReadonlyArray<number>
+): number | undefined {
+  let i = 0
+  while (i < bytes.length) {
+    const b0 = bytes[i]!
+    const start = offsets[i]!
+    if (b0 < 0x80) {
+      i += 1
+      continue
+    }
+    if (b0 >= 0xc2 && b0 <= 0xdf) {
+      if (i + 1 >= bytes.length || !isContinuationByte(bytes[i + 1]!)) {
+        return start
+      }
+      i += 2
+      continue
+    }
+    if (b0 >= 0xe0 && b0 <= 0xef) {
+      if (i + 2 >= bytes.length) return start
+      const b1 = bytes[i + 1]!
+      const b2 = bytes[i + 2]!
+      const validB1 =
+        b0 === 0xe0
+          ? b1 >= 0xa0 && b1 <= 0xbf
+          : b0 === 0xed
+            ? b1 >= 0x80 && b1 <= 0x9f
+            : isContinuationByte(b1)
+      if (!validB1 || !isContinuationByte(b2)) return start
+      i += 3
+      continue
+    }
+    if (b0 >= 0xf0 && b0 <= 0xf4) {
+      if (i + 3 >= bytes.length) return start
+      const b1 = bytes[i + 1]!
+      const b2 = bytes[i + 2]!
+      const b3 = bytes[i + 3]!
+      const validB1 =
+        b0 === 0xf0
+          ? b1 >= 0x90 && b1 <= 0xbf
+          : b0 === 0xf4
+            ? b1 >= 0x80 && b1 <= 0x8f
+            : isContinuationByte(b1)
+      if (!validB1 || !isContinuationByte(b2) || !isContinuationByte(b3)) {
+        return start
+      }
+      i += 4
+      continue
+    }
+    return start
+  }
+  return undefined
+}
+
+function isContinuationByte(byte: number): boolean {
+  return byte >= 0x80 && byte <= 0xbf
 }
 
 function freezeUrl(href: string): Url {
