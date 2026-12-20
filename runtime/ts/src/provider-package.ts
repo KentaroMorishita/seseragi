@@ -11,8 +11,15 @@ export const providerPackageRuntime = /* @__PURE__ */ Object.freeze({
   abi: providerRuntimeAbi,
 } as const)
 
+export const providerFactoryContract = /* @__PURE__ */ Object.freeze({
+  identity: "seseragi/provider-factory/typescript",
+  version: 1,
+} as const)
+
 export type ProviderPackageRuntime = typeof providerPackageRuntime
+export type ProviderFactoryContract = typeof providerFactoryContract
 export type ProviderLoadMode = "eager" | "lazy"
+export type ProviderLifetime = "runtime" | "invocation"
 export type ProviderRuntimeTarget = "browser" | "bun-process" | "node-process"
 
 export type ProviderSourceLocation = Readonly<{
@@ -41,12 +48,44 @@ export type ProviderPackageDefinition = Readonly<{
 
 export type ProviderPackageEntry = ProviderEntry
 
+export type ProviderFactoryDefinition<Bindings = unknown> = Readonly<{
+  abi: ProviderRuntimeAbi
+  provider: string
+  service: string
+  targets: ReadonlyArray<ProviderRuntimeTarget>
+  lifetime?: ProviderLifetime
+  create: (
+    bindings: Bindings
+  ) => ProviderPackageEntry | Promise<ProviderPackageEntry>
+}>
+
+export type ProviderFactory<Bindings = unknown> = Readonly<{
+  contract: ProviderFactoryContract
+  provider: string
+  service: string
+  targets: ReadonlyArray<ProviderRuntimeTarget>
+  lifetime: ProviderLifetime
+  create: (
+    bindings: Bindings
+  ) => ProviderPackageEntry | Promise<ProviderPackageEntry>
+}>
+
+export type ProviderRuntimeOwner = Readonly<{
+  readonly identity: string
+  readonly entries: Map<
+    string,
+    Readonly<{ entry: ProviderPackageEntry; owner: symbol }>
+  >
+}>
+
 export type ProviderModuleSelection = Readonly<{
   provider: string
   service: string
   target: ProviderRuntimeTarget
   module: string
   exportName: string
+  factoryExportName?: string
+  bindings?: unknown
   loadMode: ProviderLoadMode
   importModule: () => Promise<unknown>
   source?: ProviderSourceLocation
@@ -91,7 +130,19 @@ export class ProviderPackageDefect extends Error {
 }
 
 const entryBrand = Symbol.for("seseragi.provider-package.entry.v1")
+const factoryBrand = Symbol.for("seseragi.provider-package.factory.v1")
 const runtimeStateKey = Symbol.for("seseragi.provider-package.runtime.v1")
+
+type FactoryMetadata = Readonly<{
+  provider: string
+  service: string
+  targets: ReadonlyArray<ProviderRuntimeTarget>
+  lifetime: ProviderLifetime
+}>
+
+type BrandedFactory<Bindings = unknown> = ProviderFactory<Bindings> & {
+  readonly [factoryBrand]: FactoryMetadata
+}
 
 type EntryMetadata = Readonly<{
   provider: string
@@ -141,18 +192,66 @@ export function defineProviderPackage(
   return Object.freeze(operations)
 }
 
+export function createProviderRuntimeOwner(): ProviderRuntimeOwner {
+  return Object.freeze({
+    identity: providerPackageRuntime.identity,
+    entries: new Map(),
+  })
+}
+
+export function defineProviderFactory<Bindings = unknown>(
+  definition: ProviderFactoryDefinition<Bindings>
+): ProviderFactory<Bindings> {
+  assertProviderRuntimeAbi(definition.abi)
+  canonicalIdentity(definition.provider, "provider identity")
+  canonicalIdentity(definition.service, "service identity")
+  const targets = uniqueTargets(definition.targets)
+  const lifetime = definition.lifetime ?? "runtime"
+  if (lifetime !== "runtime" && lifetime !== "invocation") {
+    throw new TypeError(`provider lifetime is invalid: ${String(lifetime)}`)
+  }
+  if (typeof definition.create !== "function") {
+    throw new TypeError("provider factory create must be a function")
+  }
+  const factory = Object.create(null) as BrandedFactory<Bindings>
+  Object.defineProperties(factory, {
+    contract: { enumerable: true, value: providerFactoryContract },
+    provider: { enumerable: true, value: definition.provider },
+    service: { enumerable: true, value: definition.service },
+    targets: { enumerable: true, value: targets },
+    lifetime: { enumerable: true, value: lifetime },
+    create: { enumerable: true, value: definition.create },
+    [factoryBrand]: {
+      enumerable: false,
+      value: Object.freeze({
+        provider: definition.provider,
+        service: definition.service,
+        targets,
+        lifetime,
+      }),
+    },
+  })
+  return Object.freeze(factory)
+}
+
 export class ProviderPackageLoader {
   readonly #selections: ReadonlyMap<string, ProviderModuleSelection>
   readonly #loads = new Map<string, Promise<LoadedProviderEntry>>()
-  readonly #loaded: Array<LoadedProviderEntry> = []
+  readonly #loaded: Array<{
+    loaded: LoadedProviderEntry
+    state: RuntimeState
+  }> = []
   readonly #owner = Symbol("seseragi.provider-package.loader")
+  readonly #runtimeOwner: ProviderRuntimeOwner | undefined
+  readonly #factoryState = createProviderRuntimeOwner()
   #accepting = true
   #start: Promise<void> | undefined
   #shutdown: Promise<void> | undefined
 
   constructor(
     target: ProviderRuntimeTarget,
-    selections: Iterable<ProviderModuleSelection>
+    selections: Iterable<ProviderModuleSelection>,
+    owner?: ProviderRuntimeOwner
   ) {
     validateRuntimeTarget(target)
     const indexed = new Map<string, ProviderModuleSelection>()
@@ -166,6 +265,7 @@ export class ProviderPackageLoader {
       indexed.set(selection.provider, Object.freeze({ ...selection }))
     }
     this.#selections = indexed
+    this.#runtimeOwner = owner
   }
 
   start(): Promise<void> {
@@ -221,7 +321,26 @@ export class ProviderPackageLoader {
     }
 
     try {
-      const entry = moduleExport(module, selection.exportName)
+      let entry: ProviderPackageEntry
+      let state: RuntimeState
+      if (selection.factoryExportName !== undefined) {
+        const factory = moduleExport(module, selection.factoryExportName)
+        const meta = factoryMetadata(factory)
+        if (
+          meta.provider !== selection.provider ||
+          meta.service !== selection.service ||
+          !meta.targets.includes(selection.target)
+        ) {
+          throw new TypeError(
+            "provider factory identity, service, or target does not match selection"
+          )
+        }
+        entry = await (factory as BrandedFactory).create(selection.bindings)
+        state = this.#runtimeOwner ?? this.#factoryState
+      } else {
+        entry = moduleExport(module, selection.exportName)
+        state = this.#runtimeOwner ?? runtimeState()
+      }
       const metadata = entryMetadata(entry)
       if (
         metadata.provider !== selection.provider ||
@@ -232,7 +351,6 @@ export class ProviderPackageLoader {
           "provider entry identity, service, or target does not match selection"
         )
       }
-      const state = runtimeState()
       const existing = state.entries.get(selection.provider)
       if (existing !== undefined) {
         throw new TypeError(
@@ -248,7 +366,7 @@ export class ProviderPackageLoader {
         service: selection.service,
         entry,
       })
-      this.#loaded.push(loaded)
+      this.#loaded.push({ loaded, state })
       return loaded
     } catch (cause) {
       throw new ProviderPackageDefect(selection, "validate", cause)
@@ -259,7 +377,7 @@ export class ProviderPackageLoader {
     const pending = [...this.#loads.values()]
     await Promise.allSettled(pending)
     const defects: ProviderPackageDefect[] = []
-    for (const loaded of [...this.#loaded].reverse()) {
+    for (const { loaded, state } of [...this.#loaded].reverse()) {
       const selection = this.#selections.get(loaded.provider)
       if (selection === undefined) continue
       const metadata = entryMetadata(loaded.entry)
@@ -274,7 +392,6 @@ export class ProviderPackageLoader {
           defects.push(new ProviderPackageDefect(selection, "shutdown", cause))
         }
       }
-      const state = runtimeState()
       const registered = state.entries.get(loaded.provider)
       if (
         registered?.owner === this.#owner &&
@@ -339,6 +456,8 @@ function validateSelection(
   if (
     selection.module.length === 0 ||
     selection.exportName.length === 0 ||
+    (selection.factoryExportName !== undefined &&
+      selection.factoryExportName.length === 0) ||
     typeof selection.importModule !== "function"
   ) {
     throw new TypeError("provider module selection is incomplete")
@@ -374,6 +493,19 @@ function entryMetadata(entry: ProviderPackageEntry): EntryMetadata {
     )
   }
   return descriptor.value as EntryMetadata
+}
+
+function factoryMetadata(factory: unknown): FactoryMetadata {
+  if (!isPlainRecord(factory)) {
+    throw new TypeError("provider factory export must be a plain object")
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(factory, factoryBrand)
+  if (descriptor === undefined || !("value" in descriptor)) {
+    throw new TypeError(
+      "provider factory export does not use the official factory brand"
+    )
+  }
+  return descriptor.value as FactoryMetadata
 }
 
 function runtimeState(): RuntimeState {

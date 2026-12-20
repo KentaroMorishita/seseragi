@@ -767,16 +767,24 @@ export type {
   ProviderModuleSelection,
   ProviderPackageDefinition,
   ProviderPackageEntry,
+  ProviderFactory,
+  ProviderFactoryContract,
+  ProviderFactoryDefinition,
+  ProviderLifetime,
   ProviderPackageRuntime,
   ProviderPackageStage,
+  ProviderRuntimeOwner,
   ProviderRuntimeTarget,
   ProviderSourceLocation,
   ProviderStackFrame,
 } from "./provider-package"
 export {
+  createProviderRuntimeOwner,
+  defineProviderFactory,
   defineProviderPackage,
   ProviderPackageDefect,
   ProviderPackageLoader,
+  providerFactoryContract,
   providerPackageRuntime,
 } from "./provider-package"
 export { createProviderPostgres } from "./provider-postgres"
