@@ -151,16 +151,27 @@ export function createProviderRandom(loaded: LoadedProviderEntry): Random {
         : serviceSuccess(success(outcome) as boolean)
     },
     async randomBytes(size, context): Promise<Bytes> {
+      if (!Number.isSafeInteger(size) || size < 0) {
+        throw new RangeError("random byte count must be a non-negative integer")
+      }
       return bytesFromProvider(
         success(await invoke(operations.randomBytes, size, context))
       )
     },
     async chooseIndex(length, context) {
+      if (!Number.isSafeInteger(length) || length <= 0) {
+        throw new RangeError("chooseIndex length must be a positive integer")
+      }
       return success(
         await invoke(operations.chooseIndex, length, context)
       ) as number
     },
     async shuffleIndices(length, context) {
+      if (!Number.isSafeInteger(length) || length < 0) {
+        throw new RangeError(
+          "shuffleIndices length must be a non-negative integer"
+        )
+      }
       return success(
         await invoke(operations.shuffleIndices, length, context)
       ) as ReadonlyArray<number>

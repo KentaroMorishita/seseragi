@@ -295,6 +295,9 @@ export function createProviderPostgres(loaded: LoadedProviderEntry): Postgres {
     },
     async fetch(cursor: PostgresCursor, limit: number, context: EffectContext) {
       ensureOpen(cursors.get(cursor), "PostgreSQL cursor")
+      if (!Number.isSafeInteger(limit) || limit <= 0) {
+        throw new RangeError("PostgreSQL fetch limit must be a positive integer")
+      }
       const outcome = await invoke(
         loaded,
         contracts.fetch,
