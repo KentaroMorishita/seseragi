@@ -1,5 +1,6 @@
 use crate::{ProviderError, Value};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
 /// Delivers the events of one subscription from any thread (spec 15.59).
@@ -76,46 +77,117 @@ pub enum AttachmentItem {
 
 /// Pulls items from an application-supplied input stream from any thread.
 ///
+/// At most one [`AttachmentSource::next`] pull runs at a time. Calling
+/// [`Attachment::close`] sets the closed flag and fires the optional stop hook
+/// without waiting for an in-flight pull, so a blocked reader can wake up.
 /// Once [`Attachment::next`] returns [`AttachmentItem::End`] or
 /// [`AttachmentItem::Failure`], or after [`Attachment::close`], further calls
 /// return [`AttachmentItem::End`] without touching the source again.
 #[derive(Clone)]
 pub struct Attachment {
-    source: Arc<Mutex<Option<Box<dyn AttachmentSource>>>>,
+    inner: Arc<AttachmentInner>,
+}
+
+type StopHook = Box<dyn Fn() + Send + Sync>;
+
+struct AttachmentInner {
+    closed: AtomicBool,
+    close_notified: AtomicBool,
+    stop: Mutex<Option<StopHook>>,
+    source: Mutex<Option<Box<dyn AttachmentSource>>>,
+}
+
+impl AttachmentInner {
+    fn notify_close(&self, mut source: Box<dyn AttachmentSource>) {
+        if !self.close_notified.swap(true, Ordering::AcqRel) {
+            source.close();
+        }
+    }
 }
 
 impl Attachment {
     pub fn from_source(source: impl AttachmentSource + 'static) -> Self {
-        Self {
-            source: Arc::new(Mutex::new(Some(Box::new(source)))),
-        }
+        Self::build(Some(Box::new(source)), None)
+    }
+
+    /// Creates an attachment with a separate non-blocking `stop` hook that
+    /// [`Attachment::close`] runs immediately without waiting for an in-flight
+    /// [`AttachmentSource::next`] call to return.
+    pub fn from_source_with_stop(
+        source: impl AttachmentSource + 'static,
+        stop: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        Self::build(Some(Box::new(source)), Some(Box::new(stop)))
     }
 
     /// Creates a closed attachment that yields [`AttachmentItem::End`].
     pub fn empty() -> Self {
         Self {
-            source: Arc::new(Mutex::new(None)),
+            inner: Arc::new(AttachmentInner {
+                closed: AtomicBool::new(true),
+                close_notified: AtomicBool::new(true),
+                stop: Mutex::new(None),
+                source: Mutex::new(None),
+            }),
         }
     }
 
-    /// Pulls the next input item. Safe to call from any thread.
+    fn build(source: Option<Box<dyn AttachmentSource>>, stop: Option<StopHook>) -> Self {
+        Self {
+            inner: Arc::new(AttachmentInner {
+                closed: AtomicBool::new(false),
+                close_notified: AtomicBool::new(false),
+                stop: Mutex::new(stop),
+                source: Mutex::new(source),
+            }),
+        }
+    }
+
+    /// Pulls the next input item. Pulls are serialized so at most one
+    /// [`AttachmentSource::next`] call runs at a time.
     pub fn next(&self) -> AttachmentItem {
-        let mut slot = self.source.lock().unwrap();
+        if self.inner.closed.load(Ordering::Acquire) {
+            return AttachmentItem::End;
+        }
+        let mut slot = self.inner.source.lock().unwrap();
+        if self.inner.closed.load(Ordering::Acquire) {
+            if let Some(source) = slot.take() {
+                drop(slot);
+                self.inner.notify_close(source);
+            }
+            return AttachmentItem::End;
+        }
         let Some(source) = slot.as_mut() else {
             return AttachmentItem::End;
         };
         let item = source.next();
-        if !matches!(item, AttachmentItem::Value(_)) {
-            *slot = None;
+        let closed_during_pull = self.inner.closed.load(Ordering::Acquire);
+        if closed_during_pull || !matches!(item, AttachmentItem::Value(_)) {
+            let source = slot.take();
+            drop(slot);
+            if let Some(source) = source {
+                self.inner.notify_close(source);
+            }
+            if closed_during_pull {
+                return AttachmentItem::End;
+            }
         }
         item
     }
 
-    /// Closes the attachment idempotently and notifies the source.
+    /// Closes the attachment idempotently and wakes any in-flight pull via the
+    /// stop hook without blocking on [`AttachmentSource::next`].
     pub fn close(&self) {
-        let source = self.source.lock().unwrap().take();
-        if let Some(mut source) = source {
-            source.close();
+        self.inner.closed.store(true, Ordering::Release);
+        let stop = self.inner.stop.lock().unwrap().take();
+        if let Some(stop) = stop {
+            stop();
+        }
+        if let Ok(mut slot) = self.inner.source.try_lock() {
+            if let Some(source) = slot.take() {
+                drop(slot);
+                self.inner.notify_close(source);
+            }
         }
     }
 }

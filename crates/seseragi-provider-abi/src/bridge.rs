@@ -80,6 +80,9 @@ pub enum StartError {
     /// No handler of the right kind has this name. A checked registration
     /// never reaches this.
     NoHandler(String),
+    /// The operation is registered as a plain subscription without
+    /// [`Attachment`] support, so it cannot satisfy an attachment operation.
+    MissingAttachmentSupport(String),
 }
 
 /// A one-shot or resource call. The runtime holds it to cancel the call and
@@ -327,6 +330,7 @@ fn take_outcome(slot: &mut Slot) -> Option<CallOutcome> {
 pub struct Subscription {
     state: Arc<SinkState>,
     registration: Registration,
+    attachment: Option<Attachment>,
 }
 
 /// Starts a subscription with `initial_demand` values the consumer accepts
@@ -344,14 +348,15 @@ pub fn start_subscription(
         return Err(StartError::NoHandler(operation.to_owned()));
     };
     let handler = Arc::clone(handler);
-    Ok(run_subscription(initial_demand, move |sink| {
+    Ok(run_subscription(initial_demand, None, move |sink| {
         handler(input, sink)
     }))
 }
 
 /// Starts a subscription that also pulls an application input stream through
-/// an [`Attachment`]. If registration fails or panics, the attachment is
-/// closed before returning the defect.
+/// an [`Attachment`]. If registration fails or panics, or when the returned
+/// [`Subscription`] is unsubscribed or dropped, the bridge closes the
+/// attachment.
 pub fn start_subscription_with_attachment(
     provider: &Provider,
     operation: &str,
@@ -359,20 +364,28 @@ pub fn start_subscription_with_attachment(
     attachment: Attachment,
     initial_demand: u64,
 ) -> Result<Result<Subscription, Defect>, StartError> {
-    let Some(Handler::SubscribeWithAttachment(handler)) = provider.operations.get(operation) else {
-        return Err(StartError::NoHandler(operation.to_owned()));
+    let handler = match provider.operations.get(operation) {
+        Some(Handler::SubscribeWithAttachment(handler)) => Arc::clone(handler),
+        Some(Handler::Subscribe(_)) => {
+            return Err(StartError::MissingAttachmentSupport(operation.to_owned()));
+        }
+        _ => return Err(StartError::NoHandler(operation.to_owned())),
     };
-    let handler = Arc::clone(handler);
-    let close_on_error = attachment.clone();
-    let result = run_subscription(initial_demand, move |sink| handler(input, attachment, sink));
+    let owned_attachment = attachment.clone();
+    let result = run_subscription(
+        initial_demand,
+        Some(owned_attachment.clone()),
+        move |sink| handler(input, attachment, sink),
+    );
     if result.is_err() {
-        close_on_error.close();
+        owned_attachment.close();
     }
     Ok(result)
 }
 
 fn run_subscription(
     initial_demand: u64,
+    attachment: Option<Attachment>,
     start: impl FnOnce(Sink) -> Result<Registration, ProviderError>,
 ) -> Result<Subscription, Defect> {
     let state = Arc::new(SinkState::default());
@@ -385,6 +398,7 @@ fn run_subscription(
             let subscription = Subscription {
                 state,
                 registration,
+                attachment,
             };
             // The initial demand the host did not use while registering goes
             // to the source, as a later `demand` would.
@@ -494,6 +508,9 @@ impl Subscription {
                 inner.queue.clear();
             }
             self.state.ready.notify_all();
+        }
+        if let Some(attachment) = &self.attachment {
+            attachment.close();
         }
         let Some(unsubscribe) = self.registration.unsubscribe.lock().unwrap().take() else {
             return Ok(());

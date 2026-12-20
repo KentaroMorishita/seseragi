@@ -1251,7 +1251,7 @@ fn subscription_with_attachment_pulls_values_and_forwards_input_failure() {
         Some(Event::Failure(Value::String(message))) if message == "input broke"
     ));
     assert!(subscription.next().is_none());
-    assert_eq!(closed.load(Ordering::SeqCst), 0);
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -1280,4 +1280,114 @@ fn attachment_close_is_idempotent_and_stops_further_pulls() {
     attachment.close();
     assert_eq!(closed.load(Ordering::SeqCst), 1);
     assert!(matches!(attachment.next(), crate::AttachmentItem::End));
+}
+
+struct BlockingAttachment {
+    entered: Arc<std::sync::mpsc::Sender<()>>,
+    release: std::sync::mpsc::Receiver<()>,
+    closed: Arc<AtomicUsize>,
+}
+
+impl crate::AttachmentSource for BlockingAttachment {
+    fn next(&mut self) -> crate::AttachmentItem {
+        let _ = self.entered.send(());
+        let _ = self.release.recv();
+        crate::AttachmentItem::Value(Value::Int(1))
+    }
+
+    fn close(&mut self) {
+        self.closed.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn unsubscribe_while_attachment_next_blocks_wakes_stop_and_closes_once() {
+    let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let release_tx = Arc::new(Mutex::new(Some(release_tx)));
+    let stop_tx = Arc::clone(&release_tx);
+    let stopped = Arc::new(AtomicUsize::new(0));
+    let stopped_flag = Arc::clone(&stopped);
+    let closed = Arc::new(AtomicUsize::new(0));
+
+    let attachment = crate::Attachment::from_source_with_stop(
+        BlockingAttachment {
+            entered: Arc::new(entered_tx),
+            release: release_rx,
+            closed: Arc::clone(&closed),
+        },
+        move || {
+            stopped_flag.fetch_add(1, Ordering::SeqCst);
+            if let Some(tx) = stop_tx.lock().unwrap().take() {
+                let _ = tx.send(());
+            }
+        },
+    );
+
+    let worker: Arc<Mutex<Option<std::thread::JoinHandle<crate::AttachmentItem>>>> = Arc::default();
+    let worker_slot = Arc::clone(&worker);
+    let provider =
+        Provider::new().subscription_with_attachment("pipe", move |_, attachment, _sink| {
+            *worker_slot.lock().unwrap() = Some(std::thread::spawn(move || attachment.next()));
+            Ok(Registration::new(|_| {}, || {}))
+        });
+    let subscription =
+        start_subscription_with_attachment(&provider, "pipe", Value::Unit, attachment, 1)
+            .unwrap()
+            .unwrap();
+    entered_rx.recv().unwrap();
+    subscription.unsubscribe().unwrap();
+    let item = worker.lock().unwrap().take().unwrap().join().unwrap();
+    assert!(matches!(item, crate::AttachmentItem::End));
+    assert_eq!(stopped.load(Ordering::SeqCst), 1);
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn plain_subscription_is_rejected_for_attachment_operation() {
+    let provider = Provider::new()
+        .subscription("plain", |_, _| Ok(Registration::new(|_| {}, || {})))
+        .subscription_with_attachment("pipe", |_, _, _| Ok(Registration::new(|_| {}, || {})));
+    assert_eq!(provider.accepts_attachment("plain"), Some(false));
+    assert_eq!(provider.accepts_attachment("pipe"), Some(true));
+    assert_eq!(provider.accepts_attachment("missing"), None);
+    let err = start_subscription_with_attachment(
+        &provider,
+        "plain",
+        Value::Unit,
+        crate::Attachment::empty(),
+        1,
+    )
+    .err();
+    assert_eq!(
+        err,
+        Some(StartError::MissingAttachmentSupport("plain".to_owned()))
+    );
+}
+
+#[test]
+fn attachment_eof_does_not_close_output_subscription() {
+    let provider = Provider::new().subscription_with_attachment("pipe", |_, attachment, sink| {
+        std::thread::spawn(move || {
+            assert!(matches!(attachment.next(), crate::AttachmentItem::End));
+            assert!(sink.next(Value::String("still open".to_owned())));
+            assert!(sink.complete());
+        });
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    let subscription = start_subscription_with_attachment(
+        &provider,
+        "pipe",
+        Value::Unit,
+        crate::Attachment::empty(),
+        1,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::String(text))) if text == "still open"
+    ));
+    assert!(matches!(subscription.next(), Some(Event::Complete)));
+    assert!(subscription.next().is_none());
 }
