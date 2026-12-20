@@ -166,7 +166,7 @@ impl Lexer<'_> {
     fn scan_line_comment(&mut self) {
         let start = self.cursor;
         while let Some(char) = self.peek_char() {
-            if char == '\n' {
+            if char == '\n' || (char == '\r' && self.starts_with("\r\n")) {
                 break;
             }
             self.take_char();
@@ -179,6 +179,9 @@ impl Lexer<'_> {
         self.take_char();
         let mut escaped = false;
         while let Some(char) = self.peek_char() {
+            if !escaped && (char == '\n' || (char == '\r' && self.starts_with("\r\n"))) {
+                break;
+            }
             self.take_char();
             if escaped {
                 escaped = false;
@@ -189,9 +192,6 @@ impl Lexer<'_> {
                 continue;
             }
             if char == delimiter {
-                break;
-            }
-            if char == '\n' {
                 break;
             }
         }
@@ -799,6 +799,44 @@ mod tests {
                 (TokenKind::LiteralFloat, "1e"),
                 (TokenKind::LiteralInteger, "1"),
                 (TokenKind::LiteralInteger, "3"),
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_crlf_out_of_comments_and_unterminated_quoted_literals() {
+        let commented = lex("crlf.ssrg", "// hello\r\nlet x = 1\r\n");
+        let kinds = commented
+            .tokens
+            .iter()
+            .take(4)
+            .map(|token| (token.kind, token.raw.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            vec![
+                (TokenKind::TriviaComment, "// hello"),
+                (TokenKind::TriviaNewline, "\r\n"),
+                (TokenKind::KeywordLet, "let"),
+                (TokenKind::TriviaSpace, " "),
+            ]
+        );
+
+        let unterminated = lex("crlf.ssrg", "\"hello\r\n'a\r\nlet x = 1");
+        let kinds = unterminated
+            .tokens
+            .iter()
+            .take(5)
+            .map(|token| (token.kind, token.raw.as_str()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            vec![
+                (TokenKind::LiteralString, "\"hello"),
+                (TokenKind::TriviaNewline, "\r\n"),
+                (TokenKind::LiteralChar, "'a"),
+                (TokenKind::TriviaNewline, "\r\n"),
+                (TokenKind::KeywordLet, "let"),
             ]
         );
     }
