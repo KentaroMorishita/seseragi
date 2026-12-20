@@ -909,7 +909,11 @@ export function adoptProviderHandle(
   owner: ProviderValueOwner,
   handleType: string
 ): ProviderHandle {
-  if (!isObject(token) || handleType.length === 0) {
+  if (
+    !isObject(token) ||
+    handleType.length === 0 ||
+    /\s|[\u0000-\u001f\u007f]/.test(handleType)
+  ) {
     throw new TypeError("provider callback resource token is invalid")
   }
   const handle = Object.create(null) as ProviderHandle
@@ -935,7 +939,11 @@ function operationMember(
   }
   const separator = operationIdentity.lastIndexOf("#")
   const name = operationIdentity.slice(separator + 1)
-  if (separator <= 0 || name.length === 0) {
+  if (
+    separator <= 0 ||
+    name.length === 0 ||
+    /\s|[\u0000-\u001f\u007f]/.test(operationIdentity)
+  ) {
     throw new TypeError("provider operation identity is not canonical")
   }
   const descriptor = Object.getOwnPropertyDescriptor(entry, name)
