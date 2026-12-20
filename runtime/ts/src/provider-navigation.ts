@@ -138,32 +138,67 @@ function outcome<Success>(value: ProviderBridgeOutcome) {
     : navigationSuccess(value.value as Success)
 }
 
-function decodeNavigationError(value: unknown): NavigationError {
-  if (typeof value !== "object" || value === null || !("tag" in value)) {
-    throw new TypeError("navigation error ABI value is invalid")
+function readClosedDataRecord(
+  value: unknown,
+  keys: ReadonlyArray<string>,
+  message: string
+): Record<string, unknown> {
+  if (typeof value !== "object" || value === null) {
+    throw new TypeError(message)
   }
-  const error = value as { tag?: unknown; value?: unknown }
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) {
+    throw new TypeError(message)
+  }
+  const ownKeys = Reflect.ownKeys(value)
+  if (ownKeys.length !== keys.length) {
+    throw new TypeError(message)
+  }
+  const expected = new Set(keys)
+  const record = Object.create(null) as Record<string, unknown>
+  for (const key of ownKeys) {
+    if (typeof key !== "string" || !expected.has(key)) {
+      throw new TypeError(message)
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor)) {
+      throw new TypeError(message)
+    }
+    record[key] = descriptor.value
+  }
+  return record
+}
+
+function decodeNavigationError(value: unknown): NavigationError {
+  const error = readClosedDataRecord(
+    value,
+    ["tag", "value"],
+    "navigation error ABI value is invalid"
+  )
+  const tag = error.tag
   if (
-    (error.tag === "NavigationUnavailable" ||
-      error.tag === "NavigationSecurityFailure") &&
+    (tag === "NavigationUnavailable" || tag === "NavigationSecurityFailure") &&
     typeof error.value === "string"
   ) {
-    return Object.freeze({ tag: error.tag, value: error.value })
+    return Object.freeze({ tag, value: error.value })
   }
-  if (
-    error.tag === "CrossOriginNavigation" &&
-    typeof error.value === "object" &&
-    error.value !== null &&
-    "expected" in error.value &&
-    "actual" in error.value &&
-    typeof error.value.expected === "string" &&
-    typeof error.value.actual === "string"
-  ) {
+  if (tag === "CrossOriginNavigation") {
+    const payload = readClosedDataRecord(
+      error.value,
+      ["expected", "actual"],
+      "navigation error ABI value is invalid"
+    )
+    if (
+      typeof payload.expected !== "string" ||
+      typeof payload.actual !== "string"
+    ) {
+      throw new TypeError("navigation error ABI value is invalid")
+    }
     return Object.freeze({
-      tag: error.tag,
+      tag,
       value: Object.freeze({
-        expected: error.value.expected,
-        actual: error.value.actual,
+        expected: payload.expected,
+        actual: payload.actual,
       }),
     })
   }

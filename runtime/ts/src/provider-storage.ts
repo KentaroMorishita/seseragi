@@ -143,7 +143,9 @@ function outcome<Success>(value: ProviderBridgeOutcome) {
 }
 
 function encodeArea(area: StorageArea): "local" | "session" {
-  return area.tag === "Local" ? "local" : "session"
+  if (area.tag === "Local") return "local"
+  if (area.tag === "Session") return "session"
+  throw new TypeError("storage area tag must be Local or Session")
 }
 
 function decodeArea(value: unknown): StorageArea {
@@ -152,42 +154,80 @@ function decodeArea(value: unknown): StorageArea {
   throw new TypeError("storage area ABI value must be local or session")
 }
 
+function readClosedDataRecord(
+  value: unknown,
+  keys: ReadonlyArray<string>,
+  message: string
+): Record<string, unknown> {
+  if (typeof value !== "object" || value === null) {
+    throw new TypeError(message)
+  }
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) {
+    throw new TypeError(message)
+  }
+  const ownKeys = Reflect.ownKeys(value)
+  if (ownKeys.length !== keys.length) {
+    throw new TypeError(message)
+  }
+  const expected = new Set(keys)
+  const record = Object.create(null) as Record<string, unknown>
+  for (const key of ownKeys) {
+    if (typeof key !== "string" || !expected.has(key)) {
+      throw new TypeError(message)
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor)) {
+      throw new TypeError(message)
+    }
+    record[key] = descriptor.value
+  }
+  return record
+}
+
 function decodeStorageError(value: unknown): StorageError {
-  if (typeof value !== "object" || value === null || !("tag" in value)) {
-    throw new TypeError("storage error ABI value is invalid")
-  }
-  const error = value as { tag?: unknown; value?: unknown }
-  if (
-    typeof error.value !== "object" ||
-    error.value === null ||
-    !("area" in error.value) ||
-    !("message" in error.value) ||
-    typeof error.value.message !== "string"
-  ) {
-    throw new TypeError("storage error ABI value is invalid")
-  }
-  const area = decodeArea(error.value.area)
-  if (
-    error.tag === "StorageQuotaExceeded" &&
-    "key" in error.value &&
-    typeof error.value.key === "string"
-  ) {
+  const error = readClosedDataRecord(
+    value,
+    ["tag", "value"],
+    "storage error ABI value is invalid"
+  )
+  const tag = error.tag
+  if (tag === "StorageQuotaExceeded") {
+    const payload = readClosedDataRecord(
+      error.value,
+      ["area", "key", "message"],
+      "storage error ABI value is invalid"
+    )
+    if (
+      typeof payload.key !== "string" ||
+      typeof payload.message !== "string"
+    ) {
+      throw new TypeError("storage error ABI value is invalid")
+    }
     return Object.freeze({
-      tag: error.tag,
+      tag,
       value: Object.freeze({
-        area,
-        key: error.value.key,
-        message: error.value.message,
+        area: decodeArea(payload.area),
+        key: payload.key,
+        message: payload.message,
       }),
     })
   }
-  if (
-    error.tag === "StorageSecurityFailure" ||
-    error.tag === "StorageUnavailable"
-  ) {
+  if (tag === "StorageSecurityFailure" || tag === "StorageUnavailable") {
+    const payload = readClosedDataRecord(
+      error.value,
+      ["area", "message"],
+      "storage error ABI value is invalid"
+    )
+    if (typeof payload.message !== "string") {
+      throw new TypeError("storage error ABI value is invalid")
+    }
     return Object.freeze({
-      tag: error.tag,
-      value: Object.freeze({ area, message: error.value.message }),
+      tag,
+      value: Object.freeze({
+        area: decodeArea(payload.area),
+        message: payload.message,
+      }),
     })
   }
   throw new TypeError("storage error ABI value is invalid")
