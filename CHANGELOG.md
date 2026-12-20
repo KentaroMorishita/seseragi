@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-21
+
+### Fixed
+
+- The formatter now puts the blank line between `impl` or `instance` members before the next member’s leading comments, keeping documentation with its declaration (#2039).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
