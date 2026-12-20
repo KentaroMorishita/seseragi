@@ -64,6 +64,67 @@ pub enum Event {
     Defect(ProviderError),
 }
 
+/// An item pulled from an application-supplied input stream attached to a
+/// subscription (spec 15.59).
+#[derive(Debug)]
+pub enum AttachmentItem {
+    Value(Value),
+    Failure(ProviderError),
+    End,
+}
+
+/// Pulls items from an application-supplied input stream from any thread.
+///
+/// Once [`Attachment::next`] returns [`AttachmentItem::End`] or
+/// [`AttachmentItem::Failure`], or after [`Attachment::close`], further calls
+/// return [`AttachmentItem::End`] without touching the source again.
+#[derive(Clone)]
+pub struct Attachment {
+    source: Arc<Mutex<Option<Box<dyn AttachmentSource>>>>,
+}
+
+impl Attachment {
+    pub fn from_source(source: impl AttachmentSource + 'static) -> Self {
+        Self {
+            source: Arc::new(Mutex::new(Some(Box::new(source)))),
+        }
+    }
+
+    /// Creates a closed attachment that yields [`AttachmentItem::End`].
+    pub fn empty() -> Self {
+        Self {
+            source: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// Pulls the next input item. Safe to call from any thread.
+    pub fn next(&self) -> AttachmentItem {
+        let mut slot = self.source.lock().unwrap();
+        let Some(source) = slot.as_mut() else {
+            return AttachmentItem::End;
+        };
+        let item = source.next();
+        if !matches!(item, AttachmentItem::Value(_)) {
+            *slot = None;
+        }
+        item
+    }
+
+    /// Closes the attachment idempotently and notifies the source.
+    pub fn close(&self) {
+        let source = self.source.lock().unwrap().take();
+        if let Some(mut source) = source {
+            source.close();
+        }
+    }
+}
+
+/// Runtime-side backing source for an [`Attachment`].
+pub trait AttachmentSource: Send {
+    fn next(&mut self) -> AttachmentItem;
+    fn close(&mut self) {}
+}
+
 /// What a subscription handler returns after registering with the host.
 pub struct Registration {
     pub(crate) demand: Box<dyn Fn(u64) + Send + Sync>,

@@ -143,6 +143,10 @@
       "failure",
       "defect"
     ],
+    "attachment": [
+      "next",
+      "close"
+    ],
     "registration": [
       "demand",
       "unsubscribe"

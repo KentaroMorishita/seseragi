@@ -12,8 +12,8 @@ use crate::provider::CallHandler;
 use crate::provider::Handler;
 use crate::subscription::{Event, SinkState};
 use crate::{
-    Call, Callback, Completion, HandleToken, Outcome, Provider, ProviderError, Registration, Sink,
-    Value,
+    Attachment, Call, Callback, Completion, HandleToken, Outcome, Provider, ProviderError,
+    Registration, Sink, Value,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::Ordering;
@@ -343,12 +343,44 @@ pub fn start_subscription(
     let Some(Handler::Subscribe(handler)) = provider.operations.get(operation) else {
         return Err(StartError::NoHandler(operation.to_owned()));
     };
+    let handler = Arc::clone(handler);
+    Ok(run_subscription(initial_demand, move |sink| {
+        handler(input, sink)
+    }))
+}
+
+/// Starts a subscription that also pulls an application input stream through
+/// an [`Attachment`]. If registration fails or panics, the attachment is
+/// closed before returning the defect.
+pub fn start_subscription_with_attachment(
+    provider: &Provider,
+    operation: &str,
+    input: Value,
+    attachment: Attachment,
+    initial_demand: u64,
+) -> Result<Result<Subscription, Defect>, StartError> {
+    let Some(Handler::SubscribeWithAttachment(handler)) = provider.operations.get(operation) else {
+        return Err(StartError::NoHandler(operation.to_owned()));
+    };
+    let handler = Arc::clone(handler);
+    let close_on_error = attachment.clone();
+    let result = run_subscription(initial_demand, move |sink| handler(input, attachment, sink));
+    if result.is_err() {
+        close_on_error.close();
+    }
+    Ok(result)
+}
+
+fn run_subscription(
+    initial_demand: u64,
+    start: impl FnOnce(Sink) -> Result<Registration, ProviderError>,
+) -> Result<Subscription, Defect> {
     let state = Arc::new(SinkState::default());
     state.inner.lock().unwrap().demand = initial_demand;
     let sink = Sink {
         state: Arc::clone(&state),
     };
-    let defect = match catch_unwind(AssertUnwindSafe(|| handler(input, sink))) {
+    let defect = match catch_unwind(AssertUnwindSafe(|| start(sink))) {
         Ok(Ok(registration)) => {
             let subscription = Subscription {
                 state,
@@ -363,7 +395,7 @@ pub fn start_subscription(
             if let Some(remaining) = remaining.filter(|count| *count > 0) {
                 subscription.forward_demand(remaining);
             }
-            return Ok(Ok(subscription));
+            return Ok(subscription);
         }
         Ok(Err(error)) => Defect::provider_error(error),
         Err(payload) => Defect::panic(PanicCause::new(payload)),
@@ -372,7 +404,7 @@ pub fn start_subscription(
     let mut inner = state.inner.lock().unwrap();
     inner.unsubscribed = true;
     inner.queue.clear();
-    Ok(Err(defect))
+    Err(defect)
 }
 
 impl Subscription {

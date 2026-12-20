@@ -1189,3 +1189,95 @@ fn a_pull_while_another_waits_never_reaches_the_runtime() {
     // cancelled when it is dropped.
     assert_eq!(*log.lock().unwrap(), ["pull", "cancel"]);
 }
+
+struct VecAttachment {
+    items: std::collections::VecDeque<crate::AttachmentItem>,
+    closed: Arc<AtomicUsize>,
+}
+
+impl crate::AttachmentSource for VecAttachment {
+    fn next(&mut self) -> crate::AttachmentItem {
+        self.items.pop_front().unwrap_or(crate::AttachmentItem::End)
+    }
+
+    fn close(&mut self) {
+        self.closed.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn subscription_with_attachment_pulls_values_and_forwards_input_failure() {
+    let closed = Arc::new(AtomicUsize::new(0));
+    let provider = Provider::new().subscription_with_attachment("pipe", |_, attachment, sink| {
+        std::thread::spawn(move || {
+            loop {
+                match attachment.next() {
+                    crate::AttachmentItem::Value(value) => {
+                        let _ = sink.next(value);
+                    }
+                    crate::AttachmentItem::Failure(error) => {
+                        let _ = sink.failure(Value::String(error.message().to_owned()));
+                        break;
+                    }
+                    crate::AttachmentItem::End => {
+                        let _ = sink.complete();
+                        break;
+                    }
+                }
+            }
+            assert!(matches!(attachment.next(), crate::AttachmentItem::End));
+            attachment.close();
+            attachment.close();
+        });
+        Ok(Registration::new(|_| {}, || {}))
+    });
+    assert!(provider
+        .check(&[("pipe", crate::OperationKind::Subscription)], &["pipe"])
+        .is_ok());
+
+    let attachment = crate::Attachment::from_source(VecAttachment {
+        items: std::collections::VecDeque::from([
+            crate::AttachmentItem::Value(Value::Int(10)),
+            crate::AttachmentItem::Failure(ProviderError::new("input broke")),
+        ]),
+        closed: Arc::clone(&closed),
+    });
+    let subscription =
+        start_subscription_with_attachment(&provider, "pipe", Value::Unit, attachment, 2)
+            .unwrap()
+            .unwrap();
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Failure(Value::String(message))) if message == "input broke"
+    ));
+    assert!(subscription.next().is_none());
+    assert_eq!(closed.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn failed_subscription_registration_closes_attachment() {
+    let closed = Arc::new(AtomicUsize::new(0));
+    let provider = Provider::new()
+        .subscription_with_attachment("pipe", |_, _, _| Err(ProviderError::new("cannot register")));
+    let attachment = crate::Attachment::from_source(VecAttachment {
+        items: std::collections::VecDeque::from([crate::AttachmentItem::Value(Value::Int(1))]),
+        closed: Arc::clone(&closed),
+    });
+    let result =
+        start_subscription_with_attachment(&provider, "pipe", Value::Unit, attachment, 1).unwrap();
+    assert!(result.is_err());
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn attachment_close_is_idempotent_and_stops_further_pulls() {
+    let closed = Arc::new(AtomicUsize::new(0));
+    let attachment = crate::Attachment::from_source(VecAttachment {
+        items: std::collections::VecDeque::from([crate::AttachmentItem::Value(Value::Int(42))]),
+        closed: Arc::clone(&closed),
+    });
+    attachment.close();
+    attachment.close();
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+    assert!(matches!(attachment.next(), crate::AttachmentItem::End));
+}
