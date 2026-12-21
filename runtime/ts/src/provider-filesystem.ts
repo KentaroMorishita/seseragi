@@ -426,6 +426,7 @@ function decodeMetadata(value: unknown): ProviderFileMetadata {
   if (
     !isFileType(result.fileType) ||
     !Number.isSafeInteger(result.sizeBytes) ||
+    (result.sizeBytes as number) < 0 ||
     !nullableIntegerString(result.modifiedNanoseconds) ||
     !nullableIntegerString(result.createdNanoseconds)
   ) {
