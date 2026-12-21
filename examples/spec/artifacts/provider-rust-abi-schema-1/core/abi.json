@@ -143,6 +143,10 @@
       "failure",
       "defect"
     ],
+    "attachment": [
+      "next",
+      "close"
+    ],
     "registration": [
       "demand",
       "unsubscribe"
@@ -202,7 +206,7 @@
     {
       "capability": "http",
       "operation": "std/http::HttpClient#exchange",
-      "input": "registered std/http::ClientStreamRequest codec with normalized header pairs and an owned Bytes body",
+      "input": "registered std/http::ClientStreamRequest codec with method, url, and normalized header pairs; request body is supplied through Attachment",
       "success": "subscription events decoded by the registered std/http::HttpEvent codec, carrying owned Bytes chunks",
       "failure": "registered std/http::HttpError codec"
     },
