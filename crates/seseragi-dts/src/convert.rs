@@ -197,7 +197,12 @@ fn convert_entry_with_host(
         Err(error) => return Err(ConvertError::new(error.to_string())),
     };
     let mut rendered = render_entry(id, entry, &graph, &entry.declaration);
-    let unsupported = report_unbound_exports(declaration, entry, &mut rendered.diagnostics);
+    let unsupported = report_unbound_exports(
+        declaration,
+        entry,
+        &rendered.generated_class_members,
+        &mut rendered.diagnostics,
+    );
     let compatibility = projection_report(&graph, entry, &rendered, settings_digest)?;
     if rendered
         .diagnostics
@@ -435,6 +440,7 @@ struct RenderedEntry {
     source: String,
     symbols: Vec<GeneratedSymbol>,
     diagnostics: Vec<ConversionDiagnostic>,
+    generated_class_members: BTreeSet<String>,
 }
 
 fn render_entry(
@@ -453,6 +459,7 @@ fn render_entry(
         uses_bytes: false,
         active_types: BTreeSet::new(),
         included: projection_subset(graph, entry),
+        generated_class_members: BTreeSet::new(),
     };
     validate_symbol_settings(graph, &mut context);
     let owned = graph
@@ -488,6 +495,7 @@ fn render_entry(
         source,
         symbols: context.symbols,
         diagnostics: context.diagnostics,
+        generated_class_members: context.generated_class_members,
     }
 }
 
@@ -501,6 +509,7 @@ struct RenderContext<'a> {
     uses_bytes: bool,
     active_types: BTreeSet<TypeId>,
     included: Option<BTreeSet<String>>,
+    generated_class_members: BTreeSet<String>,
 }
 
 fn projection_subset(graph: &SemanticGraph, entry: &EntryConfig) -> Option<BTreeSet<String>> {
@@ -771,6 +780,7 @@ fn render_scope(
     let mut types = Vec::new();
     let mut functions = Vec::new();
     let mut namespaces = Vec::new();
+    let mut classes = Vec::new();
     // Local names already used in this scope, per Seseragi namespace (8.17).
     let mut type_names = BTreeMap::new();
     let mut value_names = BTreeMap::new();
@@ -828,9 +838,9 @@ fn render_scope(
                 let span = symbol_span(&symbol, "public-name");
                 context.symbols.push(GeneratedSymbol {
                     identity: symbol_identity(&context.entry.specifier, &original_path, "type"),
-                    public_path,
-                    local_name: local,
-                    host_name: symbol.public_name,
+                    public_path: public_path.clone(),
+                    local_name: local.clone(),
+                    host_name: symbol.public_name.clone(),
                     kind: "opaque-type".to_owned(),
                     signature: format!("opaque{generic}"),
                     source: SourceSpan {
@@ -842,6 +852,23 @@ fn render_scope(
                     rule: "opaque-foreign-type".to_owned(),
                     deprecations: symbol.deprecations.clone(),
                 });
+                let nominal_ref = match &context.graph.types[&symbol.type_ref] {
+                    SemanticType::Generic { body, .. } => *body,
+                    _ => symbol.type_ref,
+                };
+                if matches!(
+                    &context.graph.types[&nominal_ref],
+                    SemanticType::Nominal { .. }
+                ) {
+                    classes.push((
+                        symbol.clone(),
+                        local,
+                        public_path,
+                        original_path,
+                        parameters,
+                        nominal_ref,
+                    ));
+                }
             }
             SymbolKind::Callable => {
                 let signatures = match &context.graph.types[&symbol.type_ref] {
@@ -965,6 +992,19 @@ fn render_scope(
             }
         }
     }
+    for (symbol, local, public_path, original_path, parameters, nominal_ref) in classes {
+        functions.extend(render_class_members(
+            &symbol,
+            &local,
+            &public_path,
+            &original_path,
+            &parameters,
+            nominal_ref,
+            &mut value_names,
+            context,
+            indent,
+        ));
+    }
     for lines in [types, functions] {
         if !lines.is_empty() {
             sections.push(lines.join("\n"));
@@ -978,6 +1018,382 @@ fn render_scope(
     } else {
         format!("{}\n", sections.join("\n\n"))
     }
+}
+
+fn claim_class_member_name(
+    preferred: &str,
+    host_name: &str,
+    public_path: &str,
+    original_path: &str,
+    span: Span,
+    used: &mut BTreeMap<String, (String, bool)>,
+    context: &mut RenderContext<'_>,
+) -> String {
+    let candidate = generated_name(
+        preferred,
+        NameKind::Value,
+        &context.entry.specifier,
+        original_path,
+        public_path,
+    );
+    if !used.contains_key(&candidate) {
+        used.insert(candidate.clone(), (public_path.to_owned(), false));
+        return candidate;
+    }
+    let identity = symbol_identity(&context.entry.specifier, original_path, "value");
+    let mut hasher = Sha256::new();
+    hasher.update(identity.as_bytes());
+    hasher.update([0]);
+    hasher.update(public_path.as_bytes());
+    hasher.update([0]);
+    hasher.update(host_name.as_bytes());
+    let hash = format!("{:x}", hasher.finalize());
+    let stem = candidate.split("__").next().unwrap_or("tsValue");
+    let fallback = format!("{stem}__{}", &hash[..8]);
+    context.diagnostics.push(diagnostic(
+        "SES-F0104",
+        DiagnosticSeverity::Warning,
+        format!(
+            "class member `{public_path}` collided with `{}` and was renamed to `{fallback}`",
+            used[&candidate].0
+        ),
+        context.file,
+        span,
+        Some(public_path.to_owned()),
+    ));
+    used.insert(fallback.clone(), (public_path.to_owned(), false));
+    fallback
+}
+
+/// Generates 7.10 foreign bindings for a class's public constructor, methods
+/// and properties (8.10). Members that cannot be rendered safely (for example,
+/// static members, overloaded constructors, accessors, inherited classes, or
+/// unsupported parameter/return types) are skipped without failing the entry,
+/// leaving them reported as `SES-F0104` by `report_unbound_exports`.
+#[allow(clippy::too_many_arguments)]
+fn render_class_members(
+    symbol: &SemanticSymbol,
+    local: &str,
+    public_path: &str,
+    original_path: &str,
+    class_type_parameters: &[String],
+    nominal_ref: TypeId,
+    value_names: &mut BTreeMap<String, (String, bool)>,
+    context: &mut RenderContext<'_>,
+    indent: usize,
+) -> Vec<String> {
+    let SemanticType::Nominal {
+        instance,
+        constructors,
+        constructible,
+        ..
+    } = &context.graph.types[&nominal_ref]
+    else {
+        return Vec::new();
+    };
+    let instance = *instance;
+    let constructors = constructors.clone();
+    let constructible = *constructible;
+    let pad = "  ".repeat(indent);
+    let class_type_names = canonical_type_parameters(class_type_parameters);
+    let class_generic = render_type_parameter_names(&class_type_names);
+    let receiver_type = format!("{local}{class_generic}");
+    let class_type_map = class_type_parameters
+        .iter()
+        .cloned()
+        .zip(class_type_names.iter().cloned())
+        .collect::<BTreeMap<_, _>>();
+    let default_symbol_config = SymbolConfig::default();
+    let mut lines = Vec::new();
+
+    if constructible && constructors.len() == 1 {
+        let ctor_ref = constructors[0];
+        let ctor_public_path = format!("{public_path}.constructor");
+        let ctor_original_path = format!("{original_path}.constructor");
+        let ctor_span = type_span(context.graph, ctor_ref);
+        if let SemanticType::Callable { parameters, .. } = context.graph.types[&ctor_ref].clone() {
+            let saved_diagnostics = context.diagnostics.len();
+            let saved_big_int = context.uses_big_int;
+            let saved_bytes = context.uses_bytes;
+            let mut rendered_params = Vec::new();
+            let mut ok = true;
+            for parameter in &parameters {
+                if let Some(rendered) = render_type(
+                    parameter.type_ref,
+                    &class_type_map,
+                    &default_symbol_config,
+                    None,
+                    context,
+                    &ctor_public_path,
+                ) {
+                    let param_name = generated_name(
+                        &parameter.name,
+                        NameKind::Value,
+                        &context.entry.specifier,
+                        &format!("{ctor_original_path}.{}", parameter.name),
+                        &format!("{ctor_public_path}.{}", parameter.name),
+                    );
+                    let rendered = if parameter.optional {
+                        format!("Js.UndefinedOr<{rendered}>")
+                    } else {
+                        rendered
+                    };
+                    let prefix = if parameter.rest { "..." } else { "" };
+                    rendered_params.push(format!("{prefix}{param_name}: {rendered}"));
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            let has_errors = context.diagnostics[saved_diagnostics..]
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Error);
+            if ok && !has_errors {
+                let preferred = format!("new{}", upper_first(local));
+                let ctor_local = claim_class_member_name(
+                    &preferred,
+                    &symbol.public_name,
+                    &ctor_public_path,
+                    &ctor_original_path,
+                    ctor_span,
+                    value_names,
+                    context,
+                );
+                let mut signature = format!("task constructor fn {ctor_local}{class_generic}");
+                if !rendered_params.is_empty() {
+                    signature.push(' ');
+                    signature.push_str(&rendered_params.join(" -> "));
+                    signature.push_str(" -> ");
+                } else {
+                    signature.push_str(" -> ");
+                }
+                signature.push_str(&receiver_type);
+                signature.push_str(&format!(" = {:?}", symbol.public_name));
+                lines.push(wrap_signature(&pad, &signature));
+                context.symbols.push(GeneratedSymbol {
+                    identity: symbol_identity(
+                        &context.entry.specifier,
+                        &ctor_original_path,
+                        "value",
+                    ),
+                    public_path: ctor_public_path.clone(),
+                    local_name: ctor_local,
+                    host_name: symbol.public_name.clone(),
+                    kind: "constructor".to_owned(),
+                    signature,
+                    source: SourceSpan {
+                        file: context.file.to_owned(),
+                        start: ctor_span.start,
+                        end: ctor_span.end,
+                    },
+                    rule: "class-constructor".to_owned(),
+                    deprecations: Vec::new(),
+                });
+                context.generated_class_members.insert(ctor_public_path);
+            } else {
+                context.diagnostics.truncate(saved_diagnostics);
+                context.uses_big_int = saved_big_int;
+                context.uses_bytes = saved_bytes;
+            }
+        }
+    }
+
+    let SemanticType::Shape { fields, .. } = context.graph.types[&instance].clone() else {
+        return lines;
+    };
+    for (member_name, field) in fields {
+        let member_public_path = format!("{public_path}.{member_name}");
+        let member_original_path = format!("{original_path}.{member_name}");
+        let member_span = type_span(context.graph, field.type_ref);
+        let (method_generics, callable_ref) = match &context.graph.types[&field.type_ref] {
+            SemanticType::Generic { parameters, body } => {
+                if parameters
+                    .iter()
+                    .any(|p| p.constraint.is_some() || p.default.is_some())
+                {
+                    continue;
+                }
+                (
+                    parameters
+                        .iter()
+                        .map(|p| p.name.clone())
+                        .collect::<Vec<_>>(),
+                    *body,
+                )
+            }
+            _ => (Vec::new(), field.type_ref),
+        };
+        let saved_diagnostics = context.diagnostics.len();
+        let saved_big_int = context.uses_big_int;
+        let saved_bytes = context.uses_bytes;
+        if let SemanticType::Callable {
+            parameters, result, ..
+        } = context.graph.types[&callable_ref].clone()
+        {
+            let mut all_type_params = class_type_parameters.to_vec();
+            for name in &method_generics {
+                if !all_type_params.contains(name) {
+                    all_type_params.push(name.clone());
+                }
+            }
+            let all_type_names = canonical_type_parameters(&all_type_params);
+            let method_generic = render_type_parameter_names(&all_type_names);
+            let method_type_map = all_type_params
+                .iter()
+                .cloned()
+                .zip(all_type_names.iter().cloned())
+                .collect::<BTreeMap<_, _>>();
+            let mut rendered_params = vec![format!("self: {receiver_type}")];
+            let mut ok = true;
+            for parameter in &parameters {
+                if let Some(rendered) = render_type(
+                    parameter.type_ref,
+                    &method_type_map,
+                    &default_symbol_config,
+                    None,
+                    context,
+                    &member_public_path,
+                ) {
+                    let param_name = generated_name(
+                        &parameter.name,
+                        NameKind::Value,
+                        &context.entry.specifier,
+                        &format!("{member_original_path}.{}", parameter.name),
+                        &format!("{member_public_path}.{}", parameter.name),
+                    );
+                    let rendered = if parameter.optional {
+                        format!("Js.UndefinedOr<{rendered}>")
+                    } else {
+                        rendered
+                    };
+                    let prefix = if parameter.rest { "..." } else { "" };
+                    rendered_params.push(format!("{prefix}{param_name}: {rendered}"));
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            let result_ref = promise_inner(context.graph, result).unwrap_or(result);
+            let rendered_result = if ok {
+                render_result(
+                    result_ref,
+                    &method_type_map,
+                    &default_symbol_config,
+                    None,
+                    context,
+                    &member_public_path,
+                )
+            } else {
+                None
+            };
+            let has_errors = context.diagnostics[saved_diagnostics..]
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Error);
+            if let (true, Some(rendered_result), false) = (ok, rendered_result, has_errors) {
+                let member_local = claim_class_member_name(
+                    &member_name,
+                    &member_name,
+                    &member_public_path,
+                    &member_original_path,
+                    member_span,
+                    value_names,
+                    context,
+                );
+                let mut signature = format!(
+                    "task method fn {member_local}{method_generic} {} -> {rendered_result}",
+                    rendered_params.join(" -> ")
+                );
+                if member_local != member_name {
+                    signature.push_str(&format!(" = {:?}", member_name));
+                }
+                lines.push(wrap_signature(&pad, &signature));
+                context.symbols.push(GeneratedSymbol {
+                    identity: symbol_identity(
+                        &context.entry.specifier,
+                        &member_original_path,
+                        "value",
+                    ),
+                    public_path: member_public_path.clone(),
+                    local_name: member_local,
+                    host_name: member_name,
+                    kind: "method".to_owned(),
+                    signature,
+                    source: SourceSpan {
+                        file: context.file.to_owned(),
+                        start: member_span.start,
+                        end: member_span.end,
+                    },
+                    rule: "class-method".to_owned(),
+                    deprecations: Vec::new(),
+                });
+                context.generated_class_members.insert(member_public_path);
+            } else {
+                context.diagnostics.truncate(saved_diagnostics);
+                context.uses_big_int = saved_big_int;
+                context.uses_bytes = saved_bytes;
+            }
+        } else {
+            let rendered_type = render_type(
+                field.type_ref,
+                &class_type_map,
+                &default_symbol_config,
+                None,
+                context,
+                &member_public_path,
+            );
+            let has_errors = context.diagnostics[saved_diagnostics..]
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Error);
+            if let (Some(rendered_type), false) = (rendered_type, has_errors) {
+                let rendered_type = if field.optional {
+                    format!("Js.UndefinedOr<{rendered_type}>")
+                } else {
+                    rendered_type
+                };
+                let member_local = claim_class_member_name(
+                    &member_name,
+                    &member_name,
+                    &member_public_path,
+                    &member_original_path,
+                    member_span,
+                    value_names,
+                    context,
+                );
+                let mut signature = format!(
+                    "task property fn {member_local}{class_generic} self: {receiver_type} -> {rendered_type}"
+                );
+                if member_local != member_name {
+                    signature.push_str(&format!(" = {:?}", member_name));
+                }
+                lines.push(wrap_signature(&pad, &signature));
+                context.symbols.push(GeneratedSymbol {
+                    identity: symbol_identity(
+                        &context.entry.specifier,
+                        &member_original_path,
+                        "value",
+                    ),
+                    public_path: member_public_path.clone(),
+                    local_name: member_local,
+                    host_name: member_name,
+                    kind: "property".to_owned(),
+                    signature,
+                    source: SourceSpan {
+                        file: context.file.to_owned(),
+                        start: member_span.start,
+                        end: member_span.end,
+                    },
+                    rule: "class-property".to_owned(),
+                    deprecations: Vec::new(),
+                });
+                context.generated_class_members.insert(member_public_path);
+            } else {
+                context.diagnostics.truncate(saved_diagnostics);
+                context.uses_big_int = saved_big_int;
+                context.uses_bytes = saved_bytes;
+            }
+        }
+    }
+    lines
 }
 
 fn render_overloads(
@@ -2387,10 +2803,14 @@ struct ConversionReport {
 fn report_unbound_exports(
     declaration: &str,
     entry: &EntryConfig,
+    generated_class_members: &BTreeSet<String>,
     diagnostics: &mut Vec<ConversionDiagnostic>,
 ) -> Vec<String> {
     let mut unsupported = Vec::new();
     for item in crate::unbound::unbound_exports(declaration) {
+        if item.kind == UnboundKind::ClassMember && generated_class_members.contains(&item.path) {
+            continue;
+        }
         if let Some(include) = &entry.include {
             if !include
                 .iter()

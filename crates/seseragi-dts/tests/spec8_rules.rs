@@ -126,14 +126,22 @@ fn exports_without_a_generated_binding_are_reported() {
         [
             "./api.js::Color.Green::value",
             "./api.js::Color.Red::value",
-            "./api.js::Counter.constructor::value",
             "./api.js::Counter.create::value",
-            "./api.js::Counter.increment::value",
             "./api.js::util.k::value",
             "./api.js::v::value",
             "./api.js::w::value",
         ]
     );
+    assert!(
+        source.contains("task constructor fn newCounter start: Float -> Counter = \"Counter\""),
+        "{source}"
+    );
+    assert!(
+        source.contains("task method fn increment self: Counter -> by: Float -> Float"),
+        "{source}"
+    );
+    assert!(!source.contains("secret"), "{source}");
+    assert!(!source.contains("hidden"), "{source}");
     let warnings = report["warnings"].as_array().unwrap();
     assert_eq!(warnings.len(), unsupported.len());
     assert!(warnings
@@ -353,4 +361,93 @@ fn configured_local_names_must_not_collide() {
             result.diagnostics
         );
     }
+}
+
+#[test]
+fn class_members_generate_foreign_constructor_method_and_property_bindings() {
+    let result = convert(
+        "export declare class Client {\n\
+           constructor(url: string);\n\
+           readonly name: string;\n\
+           tag?: string;\n\
+           private secret: string;\n\
+           protected hidden(): void;\n\
+           query(sql: string): Promise<string>;\n\
+           static create(): Client;\n\
+         }\n\
+         export declare class Box<T> {\n\
+           constructor(value: T);\n\
+           readonly value: T;\n\
+           get(): T;\n\
+         }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("opaque type Client"), "{source}");
+    assert!(
+        source.contains("task constructor fn newClient url: String -> Client = \"Client\""),
+        "{source}"
+    );
+    assert!(
+        source.contains("task property fn name self: Client -> String"),
+        "{source}"
+    );
+    assert!(
+        source.contains("task property fn tag self: Client -> Js.UndefinedOr<String>"),
+        "{source}"
+    );
+    assert!(
+        source.contains("task method fn query self: Client -> sql: String -> String"),
+        "{source}"
+    );
+    assert!(!source.contains("secret"), "{source}");
+    assert!(!source.contains("hidden"), "{source}");
+    assert!(source.contains("opaque type Box<A>"), "{source}");
+    assert!(
+        source.contains("task constructor fn newBox<A> value: A -> Box<A> = \"Box\""),
+        "{source}"
+    );
+    assert!(
+        source.contains("task property fn value<A> self: Box<A> -> A"),
+        "{source}"
+    );
+    assert!(
+        source.contains("task method fn get<A> self: Box<A> -> A"),
+        "{source}"
+    );
+    let report = report_of(&result);
+    assert_eq!(
+        report["unsupported"],
+        serde_json::json!(["./api.js::Client.create::value"])
+    );
+    assert!(errors(&result).is_empty());
+}
+
+#[test]
+fn class_member_collisions_use_a_stable_fallback_name_with_a_warning() {
+    let result = convert(
+        "export declare function close(): void;\n\
+         export declare class Stream {\n\
+           close(): void;\n\
+         }\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("task fn close -> Unit"), "{source}");
+    assert!(
+        source.contains("task method fn close__")
+            && source.contains("self: Stream -> Unit = \"close\""),
+        "{source}"
+    );
+    let report = report_of(&result);
+    let warnings = report["warnings"].as_array().unwrap();
+    assert!(
+        warnings.iter().any(|warning| {
+            warning["code"] == "SES-F0104" && warning["symbol"] == "Stream.close"
+        }),
+        "{warnings:?}"
+    );
+    assert!(errors(&result).is_empty());
 }
