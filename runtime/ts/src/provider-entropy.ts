@@ -73,10 +73,11 @@ function success(outcome: ProviderBridgeOutcome): unknown {
 }
 
 function isTag(value: unknown, tag: string): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "tag" in value &&
-    (value as { tag: unknown }).tag === tag
-  )
+  if (typeof value !== "object" || value === null) return false
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return false
+  const keys = Reflect.ownKeys(value)
+  if (keys.length !== 1 || keys[0] !== "tag") return false
+  const descriptor = Object.getOwnPropertyDescriptor(value, "tag")
+  return descriptor !== undefined && "value" in descriptor && descriptor.value === tag
 }
