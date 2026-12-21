@@ -553,3 +553,65 @@ fn malformed_expression_never_passes_cli_lint_or_reaches_runtime() {
     assert!(String::from_utf8_lossy(&run.stderr).contains("SES-P0001"));
     assert!(!String::from_utf8_lossy(&run.stderr).contains("runtime-defect"));
 }
+
+#[test]
+fn explains_only_the_selected_saved_local_literal_conflict() {
+    let fixture = Fixture::new();
+    let source = "fn broken -> Int = {\n  let label: String = 42\n  0\n}\n";
+    let path = fixture.write("broken.ssrg", source);
+    let json = fixture.run(&["--diagnostic-format", "json"], &path);
+    let value: serde_json::Value = serde_json::from_slice(&json.stderr).unwrap();
+    let diagnostic = &value["diagnostics"][0]["diagnostics"]["diagnostics"][0];
+    assert_eq!(diagnostic["id"], "d1");
+    assert!(diagnostic["typeDifference"].get("localLiteral").is_none());
+    let output = fixture.run(&["--explain", "d1"], &path);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        output.stderr,
+        fixture.run(&["--explain", "d1"], &path).stderr
+    );
+    let text = String::from_utf8(output.stderr).unwrap();
+    let default = fixture.run(&[], &path);
+    assert!(text.starts_with(std::str::from_utf8(&default.stderr).unwrap()));
+    assert!(text.ends_with("  d1.1 [34..40) annotation: [] -> String\n  d1.2 [43..45) literal: [] -> Int\n  d1.3 [43..45) conflict(d1.1, d1.2): [String, Int] -> <unknown>\n"), "{text}");
+    for (args, reason) in [
+        (vec!["--explain", "d2"], "unknown diagnostic ID"),
+        (
+            vec!["--explain", "d1", "--explain", "d2"],
+            "only be specified once",
+        ),
+        (
+            vec!["--explain", "d1", "--diagnostic-format", "json"],
+            "requires text",
+        ),
+    ] {
+        let output = fixture.run(&args, &path);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(String::from_utf8(output.stderr).unwrap().contains(reason));
+    }
+    fixture.write("broken.ssrg", &source.replace("42", "40 + 2"));
+    let output = fixture.run(&["--explain", "d1"], &path);
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.contains("no saved inference explanation"), "{text}");
+    assert!(!text.contains("conflict("));
+}
+
+#[test]
+fn explain_rejects_a_diagnostic_id_shared_by_two_modules() {
+    let fixture = Fixture::new();
+    fixture.write(
+        "seseragi.toml",
+        "[package]\nname = \"fixture/lint\"\nversion = \"0.1.0\"\nlanguage = \"^0.1.0\"\n\n[exports]\n\".\" = \"main\"\n",
+    );
+    let source = "fn broken -> Int = {\n  let label: String = 42\n  0\n}\n";
+    fixture.write("src/main.ssrg", source);
+    fixture.write("src/util.ssrg", source);
+    let output = fixture.run(&["--explain", "d1"], &fixture.root);
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        text.contains("ambiguous diagnostic ID `d1` across files"),
+        "{text}"
+    );
+    assert!(!text.contains("conflict("));
+}

@@ -1,10 +1,20 @@
 use std::path::Path;
 
+use crate::diagnostics::{render_diagnostics, DiagnosticDocument};
 use crate::local_project::compatible_targets;
 use crate::target::Target;
-use seseragi_driver::{compile_module, render_terminal_diagnostics, CompileInput};
+use seseragi_driver::{compile_module, CompileInput};
 use seseragi_project::{select_project_target, ProjectCommand, ProjectTarget};
-use seseragi_runtime::{main_contract, BuildTarget};
+use seseragi_runtime::{main_contract, BuildTarget, DiagnosticFormat};
+
+/// How a standard build reports diagnostics (12.13, 12.19).
+#[derive(Clone, Copy)]
+struct Reporting {
+    format: DiagnosticFormat,
+    /// `--deny-warnings`: a Warning fails the build with exit 1 before any
+    /// output is written; the diagnostic keeps its severity and code.
+    deny_warnings: bool,
+}
 
 pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     let mut path = None;
@@ -12,6 +22,8 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     let mut target = None;
     let mut profile = None;
     let mut source_map = None;
+    let mut diagnostic_format = None;
+    let mut deny_warnings = false;
     let mut index = 0;
     while index < arguments.len() {
         match arguments[index].as_str() {
@@ -43,6 +55,23 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
                     _ => return Err("--source-map requires emit or omit".to_owned()),
                 });
             }
+            "--diagnostic-format" => {
+                if diagnostic_format.is_some() {
+                    return Err("--diagnostic-format may only be specified once".to_owned());
+                }
+                index += 1;
+                diagnostic_format = Some(match arguments.get(index).map(String::as_str) {
+                    Some("text") => DiagnosticFormat::Text,
+                    Some("json") => DiagnosticFormat::Json,
+                    _ => return Err("--diagnostic-format requires text or json".to_owned()),
+                });
+            }
+            "--deny-warnings" => {
+                if deny_warnings {
+                    return Err("--deny-warnings may only be specified once".to_owned());
+                }
+                deny_warnings = true;
+            }
             "--target" => {
                 index += 1;
                 target = Some(match arguments.get(index).map(String::as_str) {
@@ -63,7 +92,20 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         index += 1;
     }
     let path = path.ok_or_else(|| "build requires a source file or package path".to_owned())?;
+    let reporting = Reporting {
+        format: diagnostic_format.unwrap_or(DiagnosticFormat::Text),
+        deny_warnings,
+    };
+    // The native and wasm builds report their own text diagnostics.
+    let standard_only = || {
+        if diagnostic_format == Some(DiagnosticFormat::Json) || deny_warnings {
+            Err("--diagnostic-format json and --deny-warnings are not supported by the native or wasm target".to_owned())
+        } else {
+            Ok(())
+        }
+    };
     if target == Some(Target::Native) {
+        standard_only()?;
         if source_map.is_some() {
             return Err("--source-map is not supported by the native target".into());
         }
@@ -77,6 +119,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         return Ok(0);
     }
     if let Some(root) = wasm_package(Path::new(&path), target.and_then(Target::project))? {
+        standard_only()?;
         if source_map.is_some() {
             return Err("--source-map is not supported by the wasm target".into());
         }
@@ -98,6 +141,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         target.and_then(Target::project),
         profile,
         source_map,
+        reporting,
     )
 }
 
@@ -142,13 +186,35 @@ fn build_path(
     target: Option<ProjectTarget>,
     profile: Option<seseragi_project::BuildProfile>,
     source_map: Option<seseragi_runtime::artifact::SourceMapPolicy>,
+    reporting: Reporting,
 ) -> Result<i32, String> {
     if let Some(package) = crate::local_project::containing_package(path) {
-        build_package(&package, output_directory, target, profile, source_map)
+        build_package(
+            &package,
+            output_directory,
+            target,
+            profile,
+            source_map,
+            reporting,
+        )
     } else if path.is_dir() {
-        build_package(path, output_directory, target, profile, source_map)
+        build_package(
+            path,
+            output_directory,
+            target,
+            profile,
+            source_map,
+            reporting,
+        )
     } else {
-        build_file(path, output_directory, target, profile, source_map)
+        build_file(
+            path,
+            output_directory,
+            target,
+            profile,
+            source_map,
+            reporting,
+        )
     }
 }
 
@@ -158,6 +224,7 @@ fn build_file(
     target: Option<ProjectTarget>,
     profile: Option<seseragi_project::BuildProfile>,
     source_map: Option<seseragi_runtime::artifact::SourceMapPolicy>,
+    reporting: Reporting,
 ) -> Result<i32, String> {
     if path.extension().and_then(|extension| extension.to_str()) != Some("ssrg") {
         return Err("build expects a .ssrg source file".to_owned());
@@ -171,15 +238,22 @@ fn build_file(
     ) {
         Ok(compiled) => compiled,
         Err(diagnostics) => {
-            eprint!("{}", render_terminal_diagnostics(&diagnostics, &source));
+            let document = DiagnosticDocument {
+                path: &source_name,
+                source: &source,
+                artifact: &diagnostics,
+            };
+            eprint!("{}", render_diagnostics(reporting.format, &[document])?);
             return Ok(2);
         }
     };
     if !compiled.diagnostics.diagnostics.is_empty() {
-        eprint!(
-            "{}",
-            render_terminal_diagnostics(&compiled.diagnostics, &source)
-        );
+        let document = DiagnosticDocument {
+            path: &source_name,
+            source: &source,
+            artifact: &compiled.diagnostics,
+        };
+        eprint!("{}", render_diagnostics(reporting.format, &[document])?);
     }
     let contract =
         main_contract(&compiled).map_err(|error| format!("invalid entry point: {error}"))?;
@@ -191,6 +265,11 @@ fn build_file(
         target.is_none().then_some(compatible.as_slice()),
     )
     .map_err(|error| error.to_string())?;
+    if reporting.deny_warnings
+        && crate::local_project::has_warning(std::iter::once(&compiled.diagnostics))
+    {
+        return Ok(1);
+    }
     let source_context = seseragi_runtime::SourceFileContext::new(path)?;
     seseragi_runtime::build_main_with_source_context(
         &compiled,
@@ -214,13 +293,22 @@ fn build_package(
     target: Option<ProjectTarget>,
     profile: Option<seseragi_project::BuildProfile>,
     source_map: Option<seseragi_runtime::artifact::SourceMapPolicy>,
+    reporting: Reporting,
 ) -> Result<i32, String> {
-    let Some(prepared) =
-        crate::local_project::prepare_package_build(path, ProjectCommand::Build, target, profile)?
+    let Some(prepared) = crate::local_project::prepare_package_build(
+        path,
+        ProjectCommand::Build,
+        target,
+        profile,
+        reporting.format,
+    )?
     else {
         return Ok(2);
     };
     let compiled = prepared.project;
+    if compiled.report_retained(reporting.format)? && reporting.deny_warnings {
+        return Ok(1);
+    }
     let programs = prepared.programs;
     seseragi_runtime::build_local_project_with_programs(
         &compiled.compiled,

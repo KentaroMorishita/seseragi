@@ -4,12 +4,17 @@ use unicode_normalization::UnicodeNormalization;
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ModulePath(String);
 
+// Host Path parsing only recognizes a drive prefix on Windows.
+pub(crate) fn has_drive_prefix(value: &str) -> bool {
+    matches!(value.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
+}
+
 impl ModulePath {
     pub fn parse(value: &str) -> Result<Self, ModulePathError> {
         if value.is_empty() {
             return Err(ModulePathError::Empty);
         }
-        if value.starts_with('/') {
+        if value.starts_with('/') || has_drive_prefix(value) {
             return Err(ModulePathError::Absolute);
         }
         if value.contains('\\') {

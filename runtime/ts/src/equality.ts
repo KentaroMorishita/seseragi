@@ -1,4 +1,11 @@
-import { type Instant, instantNanoseconds } from "./clock-value"
+import type { Bytes } from "./bytes"
+import {
+  type Duration,
+  durationNanoseconds,
+  type Instant,
+  instantNanoseconds,
+} from "./clock-value"
+import type { Headers } from "./http-client"
 import type { List, NonEmptyList } from "./list"
 import { type Path, render as renderPath } from "./path"
 import type { Ord } from "./sequence"
@@ -661,6 +668,102 @@ const structEq = (fields: Readonly<Record<string, Eq<never>>>): Eq<unknown> =>
   })
 
 const tagEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+// Nullary constructors compare by tag. Each other constructor supplies its
+// own payload dictionary, including the declared fields of record payloads.
+const variantEq = (
+  payloads: Readonly<Record<string, Eq<never>>>
+): Eq<unknown> =>
+  Object.freeze({
+    eq: (left: unknown) => (right: unknown) => {
+      const a = left as PlainErrorValue
+      const b = right as PlainErrorValue
+      if (a.tag !== b.tag) return false
+      const payload = payloads[a.tag]
+      return payload === undefined
+        ? a.value === b.value
+        : payload.eq(a.value as never)(b.value as never)
+    },
+  })
+
+// Object.is agrees with totalCompare on equality, including NaN and signed
+// zero. This rule belongs to InvalidProbability alone, not to Float.
+const probabilityEq: Eq<number> = {
+  eq: (a) => (b) => Object.is(a, b),
+}
+export const randomRangeErrorEq = /* @__PURE__ */ variantEq({
+  EmptyRandomIntRange: /* @__PURE__ */ structEq({
+    lower: intEq,
+    upperExclusive: intEq,
+  }),
+  InvalidProbability: probabilityEq,
+})
+
+export const durationEq: Eq<Duration> = /* @__PURE__ */ Object.freeze({
+  eq: (a: Duration) => (b: Duration) =>
+    durationNanoseconds(a) === durationNanoseconds(b),
+})
+export const scheduleDecisionEq = /* @__PURE__ */ variantEq({
+  ScheduleContinue: durationEq,
+})
+
+const equalBytes = (left: Bytes, right: Bytes): boolean => {
+  if (left.length !== right.length) return false
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false
+  }
+  return true
+}
+
+/** Standard `Eq<Bytes>` dictionary: equal length and equal bytes. */
+export const bytesEq: Eq<Bytes> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left) =>
+    (right): boolean =>
+      equalBytes(left, right),
+})
+
+export const childInputEq = /* @__PURE__ */ variantEq({
+  WriteChildStdin: bytesEq,
+  SignalChild: processSignalEq,
+})
+export const childEventEq = /* @__PURE__ */ variantEq({
+  ChildStdoutChunk: bytesEq,
+  ChildStderrChunk: bytesEq,
+  ChildExitedWith: childExitStatusEq,
+})
+export const capturedProcessEq = /* @__PURE__ */ structEq({
+  status: childExitStatusEq,
+  stdout: bytesEq,
+  stderr: bytesEq,
+})
+
+export const statusEq = intEq
+// The runtime stores lower-case names and preserves duplicate entries.
+export const headersEq: Eq<Headers> = /* @__PURE__ */ Object.freeze({
+  eq: (a: Headers) => (b: Headers) =>
+    a.length === b.length &&
+    a.every(({ name, value }, index) => {
+      const other = b[index]
+      return other?.name === name && other.value === value
+    }),
+})
+export const responseHeadEq = /* @__PURE__ */ structEq({
+  version: httpVersionEq,
+  status: statusEq,
+  headers: headersEq,
+})
+export const responseEq = /* @__PURE__ */ structEq({
+  head: responseHeadEq,
+  body: bytesEq,
+  trailers: headersEq,
+})
+export const httpEventEq = /* @__PURE__ */ variantEq({
+  InformationalResponse: responseHeadEq,
+  ResponseStarted: responseHeadEq,
+  ResponseBodyChunk: bytesEq,
+  ResponseTrailers: headersEq,
+})
 
 /** Standard `Eq<FileSystemError>` dictionary. */
 export const fileSystemErrorEq: Eq<unknown> = /* @__PURE__ */ structEq({

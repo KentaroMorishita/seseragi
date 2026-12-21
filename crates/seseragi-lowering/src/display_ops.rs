@@ -541,6 +541,114 @@ const RUNTIME_DISPLAY_DICTIONARIES: &[RuntimeDisplayDictionary] = &[
         "childExitStatusDebug"
     ),
     display_dictionary!(
+        "Show<std/bytes::Bytes>",
+        "bytes.show",
+        "_ssrg_show_bytesShow",
+        "bytesShow"
+    ),
+    display_dictionary!(
+        "Show<std/path::Path>",
+        "path.show",
+        "_ssrg_show_pathShow",
+        "pathShow"
+    ),
+    display_dictionary!(
+        "Show<std/time::Duration>",
+        "time.duration.show",
+        "_ssrg_show_durationShow",
+        "durationShow"
+    ),
+    display_dictionary!(
+        "Show<std/time::Instant>",
+        "time.instant.show",
+        "_ssrg_show_instantShow",
+        "instantShow"
+    ),
+    RuntimeDisplayDictionary {
+        semantic_identity: "Show<std/time::UtcOffset>",
+        runtime_feature: "time.utc-offset.show",
+        local_name: "_ssrg_show_utcOffsetShow",
+        module: "@seseragi/runtime/time",
+        export_name: "utcOffsetShow",
+        source_map_name: "utcOffsetShow",
+    },
+    RuntimeDisplayDictionary {
+        semantic_identity: "Show<std/time::ZonedDateTime>",
+        runtime_feature: "time.zoned-date-time.show",
+        local_name: "_ssrg_show_zonedDateTimeShow",
+        module: "@seseragi/runtime/time",
+        export_name: "zonedDateTimeShow",
+        source_map_name: "zonedDateTimeShow",
+    },
+    display_dictionary!(
+        "Show<std/http::Headers>",
+        "http.headers.show",
+        "_ssrg_show_headersShow",
+        "headersShow"
+    ),
+    display_dictionary!(
+        "Show<std/http::Status>",
+        "http.status.show",
+        "_ssrg_show_statusShow",
+        "statusShow"
+    ),
+    RuntimeDisplayDictionary {
+        semantic_identity: "Show<std/time::LocalResolution>",
+        runtime_feature: "time.local-resolution.show",
+        local_name: "_ssrg_show_localResolutionShow",
+        module: "@seseragi/runtime/time",
+        export_name: "localResolutionShow",
+        source_map_name: "localResolutionShow",
+    },
+    display_dictionary!(
+        "Show<std/effect::ScheduleDecision>",
+        "effect.schedule-decision.show",
+        "_ssrg_show_scheduleDecisionShow",
+        "scheduleDecisionShow"
+    ),
+    display_dictionary!(
+        "Show<std/child-process::Executable>",
+        "child-process.executable.show",
+        "_ssrg_show_executableShow",
+        "executableShow"
+    ),
+    display_dictionary!(
+        "Show<std/child-process::ChildInput>",
+        "child-process.input.show",
+        "_ssrg_show_childInputShow",
+        "childInputShow"
+    ),
+    display_dictionary!(
+        "Show<std/child-process::ChildEvent>",
+        "child-process.event.show",
+        "_ssrg_show_childEventShow",
+        "childEventShow"
+    ),
+    display_dictionary!(
+        "Show<std/child-process::CapturedProcess>",
+        "child-process.captured.show",
+        "_ssrg_show_capturedProcessShow",
+        "capturedProcessShow"
+    ),
+    display_dictionary!(
+        "Show<std/http::ResponseHead>",
+        "http.response-head.show",
+        "_ssrg_show_responseHeadShow",
+        "responseHeadShow"
+    ),
+    display_dictionary!(
+        "Show<std/http::Response>",
+        "http.response.show",
+        "_ssrg_show_responseShow",
+        "responseShow"
+    ),
+    display_dictionary!(
+        "Show<std/http::HttpEvent>",
+        "http.event.show",
+        "_ssrg_show_httpEventShow",
+        "httpEventShow"
+    ),
+    display_dictionary!(
         "Show<std/random::RandomRangeError>",
         "random.range-error.show",
         "_ssrg_show_randomRangeErrorShow",

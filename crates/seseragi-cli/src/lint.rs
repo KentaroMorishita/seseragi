@@ -17,12 +17,24 @@ struct LintDocument {
 
 pub(crate) fn lint(arguments: &[String]) -> Result<i32, String> {
     let mut path = None;
+    let mut explain = None;
     let mut format = DiagnosticFormat::Text;
     let mut format_seen = false;
     let mut deny_warnings = false;
     let mut index = 0;
     while index < arguments.len() {
         match arguments[index].as_str() {
+            "--explain" => {
+                if explain.is_some() {
+                    return Err("--explain may only be specified once".to_owned());
+                }
+                index += 1;
+                let id = arguments
+                    .get(index)
+                    .filter(|id| !id.starts_with('-') && !id.is_empty())
+                    .ok_or("--explain requires a diagnostic ID")?;
+                explain = Some(id.as_str());
+            }
             "--diagnostic-format" => {
                 if format_seen {
                     return Err("--diagnostic-format may only be specified once".to_owned());
@@ -57,6 +69,9 @@ pub(crate) fn lint(arguments: &[String]) -> Result<i32, String> {
     if path.is_file() && path.extension().and_then(|extension| extension.to_str()) != Some("ssrg") {
         return Err("lint expects a .ssrg source file or package".to_owned());
     }
+    if explain.is_some() && matches!(format, DiagnosticFormat::Json) {
+        return Err("--explain requires text diagnostics".to_owned());
+    }
     let documents = if let Some(package) = crate::local_project::containing_package(path) {
         lint_package(&package)?
     } else if path.is_dir() {
@@ -87,6 +102,9 @@ pub(crate) fn lint(arguments: &[String]) -> Result<i32, String> {
         })
         .collect::<Vec<_>>();
     eprint!("{}", render_diagnostics(format, &references)?);
+    if let Some(id) = explain {
+        eprint!("{}", explain_conflict(&documents, id)?);
+    }
     Ok(if has_error {
         2
     } else if has_warning && deny_warnings {
@@ -94,6 +112,32 @@ pub(crate) fn lint(arguments: &[String]) -> Result<i32, String> {
     } else {
         0
     })
+}
+
+fn explain_conflict(documents: &[LintDocument], id: &str) -> Result<String, String> {
+    let mut matches = documents
+        .iter()
+        .flat_map(|doc| doc.artifact.diagnostics.iter().map(move |d| (doc, d)))
+        .filter(|(_, d)| d.id == id);
+    let (doc, diagnostic) = matches
+        .next()
+        .ok_or_else(|| format!("unknown diagnostic ID `{id}`"))?;
+    if matches.next().is_some() {
+        return Err(format!("ambiguous diagnostic ID `{id}` across files"));
+    }
+    let (types, pair) = diagnostic
+        .type_difference
+        .as_ref()
+        .and_then(|types| types.local_literal.as_ref().map(|pair| (types, pair)))
+        .ok_or_else(|| format!("no saved inference explanation for `{id}`"))?;
+    let expected = &types.expected_type;
+    let actual = &types.actual_type;
+    let annotation = pair.annotation;
+    let literal = pair.literal;
+    Ok(format!(
+        "explain {id} ({}, UTF-8 bytes)\n  {id}.1 [{}..{}) annotation: [] -> {expected}\n  {id}.2 [{}..{}) literal: [] -> {actual}\n  {id}.3 [{}..{}) conflict({id}.1, {id}.2): [{expected}, {actual}] -> <unknown>\n",
+        doc.path, annotation.start, annotation.end, literal.start, literal.end, literal.start, literal.end,
+    ))
 }
 
 fn lint_file(path: &Path) -> Result<Vec<LintDocument>, String> {

@@ -1,6 +1,13 @@
 import { createInstant, type Instant, instantNanoseconds } from "./clock-value"
 import type { Effect, EffectContext, Unit } from "./effect"
+import type { Eq } from "./equality"
 import { serviceEffect, type serviceFailure, serviceSuccess } from "./service"
+import {
+  constructorDocument,
+  defineShow,
+  recordConstructorDocument,
+  text,
+} from "./show"
 import { type Either, Left, Right } from "./sum"
 import {
   type RuleLocalResolution,
@@ -569,6 +576,90 @@ export function resolveLocal(
   }
   return gapResolution(localValue.year, resolution)
 }
+
+export const utcOffsetEq: Eq<UtcOffset> = /* @__PURE__ */ Object.freeze({
+  eq: (a: UtcOffset) => (b: UtcOffset) => offsetSeconds(a) === offsetSeconds(b),
+})
+
+function sameZonedDateTime(left: ZonedDateTime, right: ZonedDateTime): boolean {
+  const a = zonedFields(left)
+  const b = zonedFields(right)
+  return (
+    instantNanoseconds(a.instant) === instantNanoseconds(b.instant) &&
+    offsetSeconds(a.offset) === offsetSeconds(b.offset) &&
+    timeZoneId(a.zone) === timeZoneId(b.zone) &&
+    timeZoneVersion(a.zone) === timeZoneVersion(b.zone)
+  )
+}
+
+export const zonedDateTimeEq: Eq<ZonedDateTime> = /* @__PURE__ */ Object.freeze(
+  {
+    eq: (a: ZonedDateTime) => (b: ZonedDateTime) => sameZonedDateTime(a, b),
+  }
+)
+
+export const localResolutionEq: Eq<LocalResolution> =
+  /* @__PURE__ */ Object.freeze({
+    eq: (a: LocalResolution) => (b: LocalResolution) => {
+      switch (a.tag) {
+        case "Unique":
+          return b.tag === a.tag && sameZonedDateTime(a.value, b.value)
+        case "Ambiguous":
+          return (
+            b.tag === a.tag &&
+            sameZonedDateTime(a.value.earlier, b.value.earlier) &&
+            sameZonedDateTime(a.value.later, b.value.later)
+          )
+        case "Gap":
+          return (
+            b.tag === a.tag &&
+            instantNanoseconds(a.value.transition) ===
+              instantNanoseconds(b.value.transition) &&
+            offsetSeconds(a.value.offsetBefore) ===
+              offsetSeconds(b.value.offsetBefore) &&
+            offsetSeconds(a.value.offsetAfter) ===
+              offsetSeconds(b.value.offsetAfter)
+          )
+      }
+    },
+  })
+
+function offsetText(offset: UtcOffset): string {
+  const seconds = offsetSeconds(offset)
+  const remainder = Math.abs(seconds) % 60
+  return formatOffset(seconds) + (remainder === 0 ? "" : `:${two(remainder)}`)
+}
+
+function zonedText(value: ZonedDateTime): string {
+  const { local, offset, zone } = zonedFields(value)
+  return `${formatLocalDateTime(local)}${offsetText(offset)}[${timeZoneId(zone)}|${timeZoneVersion(zone)}]`
+}
+
+export const utcOffsetShow = /* @__PURE__ */ defineShow((value: UtcOffset) =>
+  text(offsetText(value))
+)
+export const zonedDateTimeShow = /* @__PURE__ */ defineShow(
+  (value: ZonedDateTime) => text(zonedText(value))
+)
+export const localResolutionShow = /* @__PURE__ */ defineShow(
+  (value: LocalResolution) => {
+    switch (value.tag) {
+      case "Unique":
+        return constructorDocument(value.tag, text(zonedText(value.value)))
+      case "Ambiguous":
+        return recordConstructorDocument(value.tag, [
+          ["earlier", zonedText(value.value.earlier)],
+          ["later", zonedText(value.value.later)],
+        ])
+      case "Gap":
+        return recordConstructorDocument(value.tag, [
+          ["transition", String(instantNanoseconds(value.value.transition))],
+          ["offsetBefore", offsetText(value.value.offsetBefore)],
+          ["offsetAfter", offsetText(value.value.offsetAfter)],
+        ])
+    }
+  }
+)
 
 export function zonedInstant(value: ZonedDateTime): Instant {
   return zonedFields(value).instant

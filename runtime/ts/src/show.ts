@@ -5,16 +5,26 @@ import type {
   BigIntPowerError,
   BigInt as SeseragiBigInt,
 } from "./big-int"
-import type { ByteError, BytesSliceError } from "./bytes"
+import type { ByteError, Bytes, BytesSliceError } from "./bytes"
 import type { Base64DecodeError } from "./bytes-base64"
 import type { HexDecodeError } from "./bytes-hex"
 import type {
+  CapturedProcess,
+  ChildEvent,
   ChildExitStatus,
+  ChildInput,
   ChildOutputChannel,
   ChildProcessConfigError,
   ChildProcessError,
+  Executable,
 } from "./child-process"
 import type { DurationError } from "./clock"
+import {
+  type Duration,
+  durationNanoseconds,
+  type Instant,
+  instantNanoseconds,
+} from "./clock-value"
 import type { SizeError } from "./collection"
 import type { ConsoleError } from "./console-service"
 import {
@@ -26,7 +36,11 @@ import {
   format as formatDecimal,
 } from "./decimal"
 import type { DomError, DomRuntimeError } from "./dom"
-import type { ParallelismError, ScheduleError } from "./effect"
+import type {
+  ParallelismError,
+  ScheduleDecision,
+  ScheduleError,
+} from "./effect"
 import type { EntropyConfigError, EntropyError } from "./entropy"
 import type {
   DirectoryEntry,
@@ -42,7 +56,16 @@ import type { FloatConversionError, FloatParseError } from "./float"
 import type { JsError } from "./foreign"
 import type { GraphemeSliceError } from "./grapheme"
 import type { HtmlBuildError, LinkTarget } from "./html"
-import type { HttpBuildError, HttpError, HttpVersion } from "./http-client"
+import type {
+  Headers,
+  HttpBuildError,
+  HttpError,
+  HttpEvent,
+  HttpVersion,
+  Response,
+  ResponseHead,
+  Status,
+} from "./http-client"
 import type { IntDivisionError, IntParseError, IntPowerError } from "./int"
 import type {
   DecodeError,
@@ -56,7 +79,7 @@ import type { LogError } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
 import type { NavigationError, UrlBuildError } from "./navigation"
 import type { RoundingMode } from "./number"
-import { type PathError, render as renderPath } from "./path"
+import { type Path, type PathError, render as renderPath } from "./path"
 import type { ProcessError, ProcessSignal } from "./process"
 import type { QueueClosed, QueueCreateError } from "./queue"
 import type { RandomConfigError, RandomRangeError } from "./random"
@@ -254,7 +277,7 @@ export function renderDebug<Value>(
     : renderDocument(document, options)
 }
 
-function defineShow<Value>(
+export function defineShow<Value>(
   document: (value: Value) => RenderDocument,
   compact?: (value: Value) => string
 ): Show<Value> {
@@ -1234,6 +1257,106 @@ function childProcessConfigErrorDocument(
   }
 }
 
+// Show never embeds the body or header entries, even in a nested value.
+export const bytesShow = /* @__PURE__ */ defineShow((value: Bytes) =>
+  text(String(value.length))
+)
+export const headersShow = /* @__PURE__ */ defineShow((value: Headers) =>
+  text(String(value.length))
+)
+export const statusShow = /* @__PURE__ */ defineShow((value: Status) =>
+  text(String(value))
+)
+export const pathShow: Show<Path> = /* @__PURE__ */ defineShow((value: Path) =>
+  text(renderPath(value))
+)
+export const durationShow: Show<Duration> = /* @__PURE__ */ defineShow(
+  (value: Duration) => text(String(durationNanoseconds(value)))
+)
+export const instantShow: Show<Instant> = /* @__PURE__ */ defineShow(
+  (value: Instant) => numberDocument(String(instantNanoseconds(value)))
+)
+
+export const scheduleDecisionShow = /* @__PURE__ */ defineShow(
+  (value: ScheduleDecision) =>
+    value.tag === "ScheduleStop"
+      ? text(value.tag)
+      : constructorDocument(value.tag, showDocument(durationShow, value.value))
+)
+
+export const executableShow = /* @__PURE__ */ defineShow((value: Executable) =>
+  constructorDocument(
+    value.tag,
+    value.tag === "SearchPath"
+      ? text(value.value)
+      : showDocument(pathShow, value.value)
+  )
+)
+export const childInputShow = /* @__PURE__ */ defineShow(
+  (value: ChildInput) => {
+    switch (value.tag) {
+      case "WriteChildStdin":
+        return constructorDocument(
+          value.tag,
+          showDocument(bytesShow, value.value)
+        )
+      case "SignalChild":
+        return constructorDocument(value.tag, text(value.value.tag))
+      default:
+        return text(value.tag)
+    }
+  }
+)
+export const childEventShow = /* @__PURE__ */ defineShow((value: ChildEvent) =>
+  constructorDocument(
+    value.tag,
+    value.tag === "ChildExitedWith"
+      ? childExitStatusDocument(value.value)
+      : showDocument(bytesShow, value.value)
+  )
+)
+export const capturedProcessShow = /* @__PURE__ */ defineShow(
+  (value: CapturedProcess) =>
+    structDocument("CapturedProcess", [
+      ["status", childExitStatusDocument(value.status)],
+      ["stdout", showDocument(bytesShow, value.stdout)],
+      ["stderr", showDocument(bytesShow, value.stderr)],
+    ])
+)
+
+function responseHeadDocument(head: ResponseHead): RenderDocument {
+  return structDocument("ResponseHead", [
+    ["version", head.version.tag],
+    ["status", showDocument(statusShow, head.status)],
+    ["headers", showDocument(headersShow, head.headers)],
+  ])
+}
+export const responseHeadShow = /* @__PURE__ */ defineShow(responseHeadDocument)
+export const responseShow = /* @__PURE__ */ defineShow((value: Response) =>
+  structDocument("Response", [
+    ["head", responseHeadDocument(value.head)],
+    ["body", showDocument(bytesShow, value.body)],
+    ["trailers", showDocument(headersShow, value.trailers)],
+  ])
+)
+export const httpEventShow = /* @__PURE__ */ defineShow((value: HttpEvent) => {
+  switch (value.tag) {
+    case "ResponseStarted":
+    case "InformationalResponse":
+      return constructorDocument(value.tag, responseHeadDocument(value.value))
+    case "ResponseTrailers":
+      return constructorDocument(
+        value.tag,
+        showDocument(headersShow, value.value)
+      )
+    case "ResponseBodyChunk":
+      return constructorDocument(
+        value.tag,
+        showDocument(bytesShow, value.value)
+      )
+  }
+})
+
 function childProcessErrorDocument(error: ChildProcessError): RenderDocument {
   switch (error.tag) {
     case "ChildInputAfterClose":
@@ -1754,7 +1877,7 @@ function httpErrorDocument(error: HttpError): RenderDocument {
 }
 
 /** A variant whose payload is a record, such as `InvalidUrl { offset: 3 }`. */
-function recordConstructorDocument(
+export function recordConstructorDocument(
   name: string,
   fields: ReadonlyArray<readonly [string, string]>
 ): RenderDocument {
@@ -1764,11 +1887,15 @@ function recordConstructorDocument(
 /** A struct value, such as `FileMetadata { ... }`. */
 function structDocument(
   name: string,
-  fields: ReadonlyArray<readonly [string, string]>
+  fields: ReadonlyArray<readonly [string, string | RenderDocument]>
 ): RenderDocument {
   return delimited(
     `${name} {`,
-    fields.map(([field, value]) => text(`${field}: ${value}`)),
+    fields.map(([field, value]) =>
+      typeof value === "string"
+        ? text(`${field}: ${value}`)
+        : concat([text(`${field}: `), value])
+    ),
     "}",
     ",",
     true
@@ -2239,7 +2366,7 @@ function listDocuments<
  * parentheses when it is another constructor's payload, and so does a
  * payload that is an application, a negative number, or a Range.
  */
-function constructorDocument(
+export function constructorDocument(
   name: string,
   payload: RenderDocument
 ): RenderDocument {

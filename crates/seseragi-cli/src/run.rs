@@ -38,9 +38,10 @@ fn run_native(invocation: &Invocation) -> Result<i32, String> {
         || invocation.shutdown_grace_ms.is_some()
         || invocation.hash_seed.is_some()
         || invocation.diagnostic_format == Some(DiagnosticFormat::Json)
+        || invocation.deny_warnings
     {
         return Err(
-            "native run does not support process runtime options or JSON diagnostics".into(),
+            "native run does not support process runtime options, JSON diagnostics or --deny-warnings".into(),
         );
     }
     let output = tempfile::Builder::new()
@@ -192,6 +193,11 @@ fn run_file(invocation: &Invocation) -> Result<i32, String> {
         );
     }
     preflight.map_err(|error| error.to_string())?;
+    if invocation.deny_warnings
+        && crate::local_project::has_warning(std::iter::once(&compiled.diagnostics))
+    {
+        return Ok(1);
+    }
     let options = invocation.apply(ProcessRunOptions::default())?;
     let source_context = seseragi_runtime::SourceFileContext::new(path)?;
     seseragi_runtime::run_main_with_source_context(&compiled, options, &source_context)
@@ -203,7 +209,11 @@ pub(super) struct Invocation {
     path: PathBuf,
     target: Option<Target>,
     profile: Option<seseragi_project::BuildProfile>,
+    show_internals: bool,
     diagnostic_format: Option<DiagnosticFormat>,
+    /// `--deny-warnings`: a Warning stops the run with exit 1 before the
+    /// program starts; the diagnostic keeps its severity and code (12.13).
+    pub(super) deny_warnings: bool,
     signal_mode: Option<ProcessSignalMode>,
     shutdown_grace_ms: Option<u64>,
     hash_seed: Option<RandomSeed>,
@@ -219,6 +229,8 @@ impl Invocation {
             target: None,
             profile: None,
             diagnostic_format: None,
+            deny_warnings: false,
+            show_internals: false,
             signal_mode: None,
             shutdown_grace_ms: None,
             hash_seed: None,
@@ -256,6 +268,13 @@ impl Invocation {
                     )?;
                     2
                 }
+                "--show-internals" => {
+                    if invocation.show_internals {
+                        return Err("--show-internals cannot be repeated".to_owned());
+                    }
+                    invocation.show_internals = true;
+                    1
+                }
                 "--diagnostic-format" => {
                     let format = match value("--diagnostic-format")? {
                         "text" => DiagnosticFormat::Text,
@@ -268,6 +287,13 @@ impl Invocation {
                         "--diagnostic-format",
                     )?;
                     2
+                }
+                "--deny-warnings" => {
+                    if invocation.deny_warnings {
+                        return Err("--deny-warnings may only be specified once".to_owned());
+                    }
+                    invocation.deny_warnings = true;
+                    1
                 }
                 "--signal-mode" => {
                     let mode = match value("--signal-mode")? {
@@ -352,6 +378,7 @@ impl Invocation {
         if let Some(seed) = self.random_seed {
             options.random_seed = seed;
         }
+        options.show_internals = self.show_internals;
         options.diagnostic_format = self.diagnostic_format();
         options.arguments = self.program_arguments.clone();
         Ok(options)
@@ -413,7 +440,15 @@ mod tests {
     fn passes_arguments_after_the_separator_to_the_program_unread() {
         let invocation = Invocation::parse(
             &[
-                ".", "--target", "native", "--", "Alice", "--help", "--target", "--",
+                ".",
+                "--target",
+                "native",
+                "--",
+                "Alice",
+                "--help",
+                "--show-internals",
+                "--target",
+                "--",
             ]
             .map(str::to_owned),
         )
@@ -421,7 +456,11 @@ mod tests {
         let options = invocation.apply(ProcessRunOptions::default()).unwrap();
 
         assert_eq!(invocation.target, Some(Target::Native));
-        assert_eq!(options.arguments, ["Alice", "--help", "--target", "--"]);
+        assert!(!options.show_internals);
+        assert_eq!(
+            options.arguments,
+            ["Alice", "--help", "--show-internals", "--target", "--"]
+        );
         assert!(Invocation::parse(&["--".to_owned(), "app.ssrg".to_owned()]).is_err());
     }
 
@@ -429,6 +468,7 @@ mod tests {
     fn rejects_unknown_duplicate_and_incompatible_options() {
         for arguments in [
             vec!["app.ssrg", "--unknown"],
+            vec!["app.ssrg", "--show-internals", "--show-internals"],
             vec!["app.ssrg", "--target", "process", "--target", "process"],
             vec!["app.ssrg", "--diagnostic-format", "human"],
             vec![

@@ -117,11 +117,25 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
         ],
     ),
     ("std/test::TestFailure", &["Eq", "Show"], &[]),
-    ("std/path::Path", &["Eq"], &[]),
-    ("std/time::Instant", &["Eq"], &[]),
+    ("std/bytes::Bytes", &["Show"], &[]),
+    ("std/path::Path", &["Eq", "Show"], &[]),
+    ("std/time::Instant", &["Eq", "Show"], &[]),
+    ("std/time::Duration", &["Eq", "Show"], &[]),
+    ("std/time::UtcOffset", &["Eq", "Show"], &[]),
+    ("std/time::ZonedDateTime", &["Eq", "Show"], &[]),
+    ("std/time::LocalResolution", &["Eq", "Show"], &[]),
+    ("std/effect::ScheduleDecision", &["Eq", "Show"], &[]),
+    ("std/child-process::ChildInput", &["Eq", "Show"], &[]),
+    ("std/child-process::ChildEvent", &["Eq", "Show"], &[]),
+    ("std/child-process::CapturedProcess", &["Eq", "Show"], &[]),
+    ("std/http::Status", &["Eq", "Show"], &[]),
+    ("std/http::Headers", &["Eq", "Show"], &[]),
+    ("std/http::ResponseHead", &["Eq", "Show"], &[]),
+    ("std/http::Response", &["Eq", "Show"], &[]),
+    ("std/http::HttpEvent", &["Eq", "Show"], &[]),
     ("std/fs::FileMetadata", &["Eq"], &[]),
     ("std/fs::DirectoryEntry", &["Eq"], &[]),
-    ("std/child-process::Executable", &["Eq"], &[]),
+    ("std/child-process::Executable", &["Eq", "Show"], &[]),
     ("std/json::JsonPathSegment", &["Eq", "Show"], &[]),
     ("std/json::DecodeErrorKind", &["Eq", "Show"], &[]),
     ("std/json::DecodeError", &["Eq", "Show"], &[]),
@@ -198,6 +212,7 @@ fn eq_type(name: &str) -> bool {
             | "std/time::DateTimeError"
             | "std/time::DurationError"
             | "std/time::TimeZoneError"
+            | "std/random::RandomRangeError"
             | "std/random::RandomConfigError"
             | "std/entropy::EntropyConfigError"
             | "std/entropy::EntropyError"

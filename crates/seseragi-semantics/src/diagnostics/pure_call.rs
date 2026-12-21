@@ -207,14 +207,21 @@ pub(super) fn call_diagnostic(
             binding,
             expected,
             actual,
-        } => mismatch(
-            "let.type-mismatch",
-            binding,
-            |expected, actual| format!("local binding declares {expected}, value produces {actual}"),
-            &expected,
-            &actual,
-            scope,
-        ),
+            conflict,
+        } => {
+            let (code, key, span, label, mut difference) = mismatch(
+                "let.type-mismatch",
+                binding,
+                |expected, actual| format!("local binding declares {expected}, value produces {actual}"),
+                &expected,
+                &actual,
+                scope,
+            );
+            if let Some(diff) = &mut difference {
+                diff.local_literal = conflict;
+            }
+            (code, key, span, label, difference)
+        }
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             body,
             expected,
@@ -339,6 +346,7 @@ fn has_undetermined_type(issue: &PureCallIssue, scope: &TypeScope) -> bool {
             actual,
         }
         | PureCallIssue::LocalBindingTypeMismatch {
+            conflict: _,
             binding: at,
             expected,
             actual,

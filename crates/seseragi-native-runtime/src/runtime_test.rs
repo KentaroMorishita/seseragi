@@ -263,7 +263,11 @@ fn native_test_random(
 }
 
 fn native_test_validate_name(kind: &str, value: &str) -> Result<(), String> {
-    if value.is_empty() || value.contains("::") || value.contains(['\r', '\n']) {
+    if value.is_empty()
+        || value.contains("::")
+        || value.trim_matches(native_text_whitespace) != value
+        || value.bytes().any(|byte| byte.is_ascii_control())
+    {
         return Err(format!(
             "{kind} name is not canonical: {}",
             native_json_string(value)
@@ -839,10 +843,22 @@ mod native_test_tests {
         assert_eq!(cases[0].skip.as_deref(), Some("inner"));
         assert_eq!(cases[0].timeout, Some(0));
         drop(cases);
-        for name in ["", "a::b", "a\nb", "a\rb"] {
+        for name in [
+            "",
+            "a::b",
+            "a\nb",
+            "a\rb",
+            " 雪🙂 ",
+            "\u{85}a",
+            "a\u{3000}",
+            "a\tb",
+            "a\0b",
+            "a\u{1f}b",
+            "a\u{7f}b",
+        ] {
             assert!(native_test_validate_name("case", name).is_err());
         }
-        assert!(native_test_validate_name("case", " 雪🙂 ").is_ok());
+        assert!(native_test_validate_name("case", "\u{feff}雪 🙂\u{feff}").is_ok());
         let duplicate =
             native_test_discover(vec![("module".into(), case()), ("module".into(), case())])
                 .err()

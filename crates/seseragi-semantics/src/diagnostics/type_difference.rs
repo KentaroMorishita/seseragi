@@ -25,6 +25,7 @@ pub(super) fn type_difference(
     }
 
     Some(TypeDifference {
+        local_literal: None,
         expected_type: render(&expected),
         actual_type: render(&actual),
         entries,

@@ -402,6 +402,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-K0102 | Error    | lockfileが欠落またはmanifestと不一致        |
 | SES-K0103 | Error    | 未宣言の直接dependencyをimport              |
 | SES-K0104 | Error    | dependency package identityが宣言と不一致   |
+| SES-K0200 | Error    | provider catalogが不正                       |
 | SES-K0201 | Error    | required serviceのproviderが存在しない       |
 | SES-K0202 | Error    | compatible providerが複数あり選択不能        |
 | SES-K0203 | Error    | providerが選択targetに対応しない              |
@@ -415,10 +416,14 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-K0211 | Error    | compilerがrequired provider featureを未対応   |
 | SES-K0212 | Error    | provider conformance profile / resultが不適合 |
 | SES-F0001 | Error    | foreign ABIへ安全に変換できない             |
+| SES-F0100 | Error    | `.d.ts` を構文解析できない                  |
 | SES-F0101 | Error    | `.d.ts` の型を安全に変換できない            |
 | SES-F0102 | Error    | binding設定がsymbol shapeと一致しない       |
 | SES-F0103 | Error / Warning | generated binding metadataがstale（`dts convert` の再変換 report では Warning） |
 | SES-F0104 | Error / Warning | TypeScript公開ABIを生成できない（設定名衝突は Error、未生成 export は Warning） |
+| SES-F0105 | Error    | projection policyが不正、またはadapterを生成できない |
+| SES-F0106 | Error    | 生成先のfileが編集済みか別の持ち主で、出力できない |
+| SES-F0110 | Error    | 外部の型にbindingもruntime ABIもない        |
 | SES-F0201 | Error / Warning | runtime linkageの契約・設定・package解決に失敗（`dts convert` の変換報告では Warning） |
 | SES-F0202 | Error / Warning | runtime ABI / deliveryが解決済み宣言と一致しない（`dts convert` の条件付き generic delivery 通知および変換報告では Warning） |
 | SES-L0101 | Warning  | standard HTML / SVG props literalの未知field |

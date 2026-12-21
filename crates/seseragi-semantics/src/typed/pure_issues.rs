@@ -74,6 +74,7 @@ pub(crate) enum PureCallIssue {
         actual: TypedType,
     },
     LocalBindingTypeMismatch {
+        conflict: Option<seseragi_syntax::LocalLiteralConflict>,
         binding: ByteSpan,
         expected: TypedType,
         actual: TypedType,

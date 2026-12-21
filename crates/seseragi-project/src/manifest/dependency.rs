@@ -96,6 +96,7 @@ fn parse_version_requirement(
 
 fn parse_dependency_path(key: &str, value: String) -> Result<DependencyPath, ManifestError> {
     if value.is_empty()
+        || crate::module_path::has_drive_prefix(&value)
         || value.starts_with('/')
         || value.contains('\\')
         || value

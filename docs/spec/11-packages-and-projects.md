@@ -445,8 +445,18 @@ placeholder不足/重複はbuild errorです。HTML全般の意味検証はbrows
 
 public directory内のregular fileを相対pathのUTF-8 byte順にWeb artifactへcopyします。空directoryは
 出力契約に含みません。symlink（package内を指すものも含む）・特殊file・非UTF-8/NFC pathを拒否し、
-既存source identityと同じUnicode lowercaseでcase collisionを検出します。generated `assets/`、
-root `index.html`、`.seseragi-build.json`、dev用 `__seseragi_dev/` は予約され、同名public pathはerrorです。
+ソースファイルと同じく、Unicode の小文字に変換してパスの衝突を検出します。
+
+公開ディレクトリの直下では、次の名前をファイルにもディレクトリにも使えません。
+大文字と小文字の違いは区別しません。
+
+- `index.html`、`assets`
+- `.seseragi-build.json`、`artifact-manifest.json`、`runtime-notices.txt`
+- 開発サーバー用の `__seseragi_dev`
+
+たとえば `public = "public"` の場合、`public/RUNTIME-NOTICES.txt` はエラーになります。
+`public/docs/runtime-notices.txt` は使えます。
+
 copyによる上書きやsource tree外のfile取り込みは行いません。失敗時は前回の成功buildを保持します。
 
 この入力はpackage content digestに含みます。通常のbuildでは変更後に明示的なlock updateが必要です。

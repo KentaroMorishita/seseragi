@@ -40,14 +40,15 @@ fn comparator_matches(value: &str, candidate: &Version) -> bool {
     let Ok(version) = Version::parse(version) else {
         return false;
     };
+    let precedence = candidate.cmp_precedence(&version);
     match operator {
         "=" => candidate == &version,
-        ">" => candidate > &version,
-        ">=" => candidate >= &version,
-        "<" => candidate < &version,
-        "<=" => candidate <= &version,
-        "^" => candidate >= &version && below_upper(candidate, caret_upper(&version)),
-        "~" => candidate >= &version && below_upper(candidate, tilde_upper(&version)),
+        ">" => precedence.is_gt(),
+        ">=" => precedence.is_ge(),
+        "<" => precedence.is_lt(),
+        "<=" => precedence.is_le(),
+        "^" => precedence.is_ge() && below_upper(candidate, caret_upper(&version)),
+        "~" => precedence.is_ge() && below_upper(candidate, tilde_upper(&version)),
         _ => false,
     }
 }
@@ -93,7 +94,7 @@ fn tilde_upper(version: &Version) -> Option<Version> {
 }
 
 fn below_upper(candidate: &Version, upper: Option<Version>) -> bool {
-    upper.is_none_or(|upper| candidate < &upper)
+    upper.is_none_or(|upper| candidate.cmp_precedence(&upper).is_lt())
 }
 
 #[cfg(test)]
@@ -112,6 +113,36 @@ mod tests {
         assert!(matches("^0.2.3 || ~1.4.0", &version("1.4.8")));
         assert!(!matches("^0.2.3 || ~1.4.0", &version("1.5.0")));
         assert!(matches("1.2.3", &version("1.2.3")));
+    }
+
+    #[test]
+    fn range_bounds_ignore_build_metadata_on_either_side() {
+        for (bound, candidate) in [
+            ("1.2.3+ci", "1.2.3"),
+            ("1.2.3", "1.2.3+ci"),
+            ("1.2.3-beta+ci", "1.2.3-beta+local"),
+        ] {
+            let candidate = version(candidate);
+            for op in [">=", "<=", "^", "~"] {
+                assert!(
+                    matches(&format!("{op}{bound}"), &candidate),
+                    "{op}{bound} with {candidate}"
+                );
+            }
+            for op in [">", "<"] {
+                assert!(
+                    !matches(&format!("{op}{bound}"), &candidate),
+                    "{op}{bound} with {candidate}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn exact_versions_still_distinguish_builds() {
+        let candidate = version("1.2.3+ci");
+        assert!(matches("1.2.3+ci", &candidate));
+        assert!(!matches("1.2.3+local", &candidate));
     }
 
     #[test]

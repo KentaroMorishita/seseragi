@@ -2781,6 +2781,254 @@
       "identity": "Eq<std/time::Instant>"
     },
     {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Bytes",
+      "typeConstructorCanonical": "std/bytes::Bytes",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/bytes::Bytes>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Path",
+      "typeConstructorCanonical": "std/path::Path",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/path::Path>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Duration",
+      "typeConstructorCanonical": "std/time::Duration",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/time::Duration>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Instant",
+      "typeConstructorCanonical": "std/time::Instant",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/time::Instant>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "UtcOffset",
+      "typeConstructorCanonical": "std/time::UtcOffset",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/time::UtcOffset>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "ZonedDateTime",
+      "typeConstructorCanonical": "std/time::ZonedDateTime",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/time::ZonedDateTime>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Headers",
+      "typeConstructorCanonical": "std/http::Headers",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/http::Headers>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Status",
+      "typeConstructorCanonical": "std/http::Status",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/http::Status>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Duration",
+      "typeConstructorCanonical": "std/time::Duration",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::Duration>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "UtcOffset",
+      "typeConstructorCanonical": "std/time::UtcOffset",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::UtcOffset>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ZonedDateTime",
+      "typeConstructorCanonical": "std/time::ZonedDateTime",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::ZonedDateTime>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "LocalResolution",
+      "typeConstructorCanonical": "std/time::LocalResolution",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/time::LocalResolution>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "LocalResolution",
+      "typeConstructorCanonical": "std/time::LocalResolution",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/time::LocalResolution>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "RandomRangeError",
+      "typeConstructorCanonical": "std/random::RandomRangeError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/random::RandomRangeError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ScheduleDecision",
+      "typeConstructorCanonical": "std/effect::ScheduleDecision",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/effect::ScheduleDecision>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "ScheduleDecision",
+      "typeConstructorCanonical": "std/effect::ScheduleDecision",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/effect::ScheduleDecision>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Executable",
+      "typeConstructorCanonical": "std/child-process::Executable",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/child-process::Executable>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ChildInput",
+      "typeConstructorCanonical": "std/child-process::ChildInput",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::ChildInput>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "ChildInput",
+      "typeConstructorCanonical": "std/child-process::ChildInput",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/child-process::ChildInput>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ChildEvent",
+      "typeConstructorCanonical": "std/child-process::ChildEvent",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::ChildEvent>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "ChildEvent",
+      "typeConstructorCanonical": "std/child-process::ChildEvent",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/child-process::ChildEvent>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "CapturedProcess",
+      "typeConstructorCanonical": "std/child-process::CapturedProcess",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/child-process::CapturedProcess>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "CapturedProcess",
+      "typeConstructorCanonical": "std/child-process::CapturedProcess",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/child-process::CapturedProcess>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Status",
+      "typeConstructorCanonical": "std/http::Status",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::Status>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Headers",
+      "typeConstructorCanonical": "std/http::Headers",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::Headers>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "ResponseHead",
+      "typeConstructorCanonical": "std/http::ResponseHead",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::ResponseHead>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "ResponseHead",
+      "typeConstructorCanonical": "std/http::ResponseHead",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/http::ResponseHead>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "Response",
+      "typeConstructorCanonical": "std/http::Response",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::Response>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "Response",
+      "typeConstructorCanonical": "std/http::Response",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/http::Response>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HttpEvent",
+      "typeConstructorCanonical": "std/http::HttpEvent",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/http::HttpEvent>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "HttpEvent",
+      "typeConstructorCanonical": "std/http::HttpEvent",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/http::HttpEvent>"
+    },
+    {
       "trait": "Eq",
       "traitCanonical": "std/prelude::Eq",
       "typeConstructor": "FileSystemError",
@@ -6164,10 +6412,10 @@
       {
         "trait": "Eq",
         "head": "CapturedProcess",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::CapturedProcess>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6180,10 +6428,10 @@
       {
         "trait": "Eq",
         "head": "ChildEvent",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::ChildEvent>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6196,10 +6444,10 @@
       {
         "trait": "Eq",
         "head": "ChildInput",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Eq<std/child-process::ChildInput>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6301,6 +6549,14 @@
         "trait": "Eq",
         "head": "DropStrategy",
         "identity": "Eq<std/stream::DropStrategy>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Duration",
+        "identity": "Eq<std/time::Duration>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6426,6 +6682,14 @@
       },
       {
         "trait": "Eq",
+        "head": "Headers",
+        "identity": "Eq<std/http::Headers>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "HexDecodeError",
         "identity": "Eq<std/bytes/hex::HexDecodeError>",
         "status": "specified-and-implemented",
@@ -6451,10 +6715,10 @@
       {
         "trait": "Eq",
         "head": "HttpEvent",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Eq<std/http::HttpEvent>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6547,10 +6811,10 @@
       {
         "trait": "Eq",
         "head": "LocalResolution",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.10",
-        "trackingIssue": 1627
+        "identity": "Eq<std/time::LocalResolution>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6651,10 +6915,10 @@
       {
         "trait": "Eq",
         "head": "RandomRangeError",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.10",
-        "trackingIssue": 1627
+        "identity": "Eq<std/random::RandomRangeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6707,18 +6971,18 @@
       {
         "trait": "Eq",
         "head": "Response",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Eq<std/http::Response>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
         "head": "ResponseHead",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Eq<std/http::ResponseHead>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6731,10 +6995,10 @@
       {
         "trait": "Eq",
         "head": "ScheduleDecision",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.11",
-        "trackingIssue": 1627
+        "identity": "Eq<std/effect::ScheduleDecision>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
       },
       {
         "trait": "Eq",
@@ -6772,6 +7036,14 @@
         "trait": "Eq",
         "head": "SizeError",
         "identity": "std/collection::EqSizeError",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "Status",
+        "identity": "Eq<std/http::Status>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6850,6 +7122,14 @@
       },
       {
         "trait": "Eq",
+        "head": "UtcOffset",
+        "identity": "Eq<std/time::UtcOffset>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "Utf8DecodeError",
         "identity": "Eq<std/text::Utf8DecodeError>",
         "status": "specified-and-implemented",
@@ -6868,6 +7148,14 @@
         "trait": "Eq",
         "head": "WriteMode",
         "identity": "Eq<std/fs::WriteMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "ZonedDateTime",
+        "identity": "Eq<std/time::ZonedDateTime>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -8054,6 +8342,14 @@
       },
       {
         "trait": "Show",
+        "head": "Bytes",
+        "identity": "Show<std/bytes::Bytes>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "BytesSliceError",
         "identity": "Show<std/bytes::BytesSliceError>",
         "status": "specified-and-implemented",
@@ -8063,10 +8359,10 @@
       {
         "trait": "Show",
         "head": "CapturedProcess",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Show<std/child-process::CapturedProcess>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8079,10 +8375,10 @@
       {
         "trait": "Show",
         "head": "ChildEvent",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Show<std/child-process::ChildEvent>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8095,10 +8391,10 @@
       {
         "trait": "Show",
         "head": "ChildInput",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Show<std/child-process::ChildInput>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8230,6 +8526,14 @@
       },
       {
         "trait": "Show",
+        "head": "Duration",
+        "identity": "Show<std/time::Duration>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "DurationError",
         "identity": "Show<std/time::DurationError>",
         "status": "specified-and-implemented",
@@ -8263,10 +8567,10 @@
       {
         "trait": "Show",
         "head": "Executable",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.14",
-        "trackingIssue": 1627
+        "identity": "Show<std/child-process::Executable>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8350,6 +8654,14 @@
       },
       {
         "trait": "Show",
+        "head": "Headers",
+        "identity": "Show<std/http::Headers>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "HexDecodeError",
         "identity": "Show<std/bytes/hex::HexDecodeError>",
         "status": "specified-and-implemented",
@@ -8383,15 +8695,23 @@
       {
         "trait": "Show",
         "head": "HttpEvent",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Show<std/http::HttpEvent>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "HttpVersion",
         "identity": "Show<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "Instant",
+        "identity": "Show<std/time::Instant>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
@@ -8479,10 +8799,10 @@
       {
         "trait": "Show",
         "head": "LocalResolution",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.10",
-        "trackingIssue": 1627
+        "identity": "Show<std/time::LocalResolution>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8544,6 +8864,14 @@
         "trait": "Show",
         "head": "ParallelismError",
         "identity": "Show<std/effect::ParallelismError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "Path",
+        "identity": "Show<std/path::Path>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
@@ -8663,18 +8991,18 @@
       {
         "trait": "Show",
         "head": "Response",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Show<std/http::Response>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
         "head": "ResponseHead",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.15",
-        "trackingIssue": 1627
+        "identity": "Show<std/http::ResponseHead>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8687,10 +9015,10 @@
       {
         "trait": "Show",
         "head": "ScheduleDecision",
-        "status": "specified-but-implementation-missing",
-        "classification": "missing",
-        "spec": "10.11",
-        "trackingIssue": 1627
+        "identity": "Show<std/effect::ScheduleDecision>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
       },
       {
         "trait": "Show",
@@ -8728,6 +9056,14 @@
         "trait": "Show",
         "head": "SizeError",
         "identity": "Show<std/collection::SizeError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "Status",
+        "identity": "Show<std/http::Status>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
@@ -8830,6 +9166,14 @@
       },
       {
         "trait": "Show",
+        "head": "UtcOffset",
+        "identity": "Show<std/time::UtcOffset>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "Utf8DecodeError",
         "identity": "Show<std/text::Utf8DecodeError>",
         "status": "specified-and-implemented",
@@ -8848,6 +9192,14 @@
         "trait": "Show",
         "head": "WriteMode",
         "identity": "Show<std/fs::WriteMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "ZonedDateTime",
+        "identity": "Show<std/time::ZonedDateTime>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"

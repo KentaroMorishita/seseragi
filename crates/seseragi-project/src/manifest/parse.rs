@@ -48,7 +48,12 @@ pub fn parse_manifest(source: &str) -> Result<Manifest, ManifestError> {
         build_profile: raw.build.and_then(|build| build.profile),
         deferred: DeferredTables {
             foreign: None,
-            tool: raw.tool,
+            tool: raw.tool.map(|tools| {
+                tools
+                    .into_iter()
+                    .map(|(name, table)| (name, toml::Value::Table(table)))
+                    .collect()
+            }),
         },
     })
 }
@@ -283,7 +288,7 @@ struct RawManifest {
     #[serde(default)]
     benchmark: Option<RawBenchmark>,
     #[serde(default)]
-    tool: Option<toml::Table>,
+    tool: Option<BTreeMap<String, toml::Table>>,
 }
 
 #[derive(Deserialize)]
@@ -436,6 +441,7 @@ fn parse_layout(raw: RawLayout) -> Result<ManifestLayout, ManifestError> {
 
 fn parse_layout_path(field: &'static str, value: String) -> Result<LayoutPath, ManifestError> {
     if value.is_empty()
+        || crate::module_path::has_drive_prefix(&value)
         || value.starts_with('/')
         || value.contains('\\')
         || value
@@ -507,6 +513,17 @@ fn parse_run(raw: RawRun) -> Result<ManifestRun, ManifestError> {
             ));
         }
     }
+    if target
+        .as_ref()
+        .is_some_and(|target| target.as_str() == "web")
+    {
+        if raw.signal_mode.is_some() {
+            return Err(ManifestError::WebSignalSetting("signal_mode"));
+        }
+        if raw.shutdown_grace_ms.is_some() {
+            return Err(ManifestError::WebSignalSetting("shutdown_grace_ms"));
+        }
+    }
     let signal_mode = match raw.signal_mode.unwrap_or_default() {
         RawSignalMode::Cancel => SignalMode::Cancel,
         RawSignalMode::Forward => SignalMode::Forward,
@@ -557,11 +574,7 @@ fn parse_target(value: String) -> Result<TargetId, ManifestError> {
 }
 
 fn valid_target_id(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.first().is_some_and(u8::is_ascii_lowercase)
-        && bytes
-            .iter()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
+    valid_kebab_identifier(value)
 }
 
 fn parse_provider_artifacts(
@@ -636,6 +649,7 @@ fn valid_service_identity(value: &str) -> bool {
 fn valid_provider_identity(value: &str) -> bool {
     value.split_once('#').is_some_and(|(package, name)| {
         !package.is_empty()
+            && !matches!(package.split('/').next(), Some("std" | "self" | "gen"))
             && package.split('/').all(valid_kebab_identifier)
             && valid_kebab_identifier(name)
             && !name.contains('#')
