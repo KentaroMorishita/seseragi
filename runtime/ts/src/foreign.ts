@@ -767,11 +767,23 @@ function stackDiagnosticFrame(
 
 function packageUri(url: string): string | null {
   const marker = "/dist/packages/"
-  const pathname = url.startsWith("file:") ? new URL(url).pathname : url
+  let pathname: string
+  if (url.startsWith("file:")) {
+    try {
+      pathname = new URL(url).pathname
+    } catch {
+      return null
+    }
+  } else {
+    pathname = url
+  }
   const index = pathname.indexOf(marker)
-  return index === -1
-    ? null
-    : `package://${decodeURIComponent(pathname.slice(index + marker.length))}`
+  if (index === -1) return null
+  try {
+    return `package://${decodeURIComponent(pathname.slice(index + marker.length))}`
+  } catch {
+    return null
+  }
 }
 
 function requireNamespace(value: unknown): Record<string, unknown> {
