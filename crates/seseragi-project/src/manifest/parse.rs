@@ -563,11 +563,7 @@ fn parse_target(value: String) -> Result<TargetId, ManifestError> {
 }
 
 fn valid_target_id(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.first().is_some_and(u8::is_ascii_lowercase)
-        && bytes
-            .iter()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
+    valid_kebab_identifier(value)
 }
 
 fn parse_provider_artifacts(
@@ -642,6 +638,7 @@ fn valid_service_identity(value: &str) -> bool {
 fn valid_provider_identity(value: &str) -> bool {
     value.split_once('#').is_some_and(|(package, name)| {
         !package.is_empty()
+            && !matches!(package.split('/').next(), Some("std" | "self" | "gen"))
             && package.split('/').all(valid_kebab_identifier)
             && valid_kebab_identifier(name)
             && !name.contains('#')

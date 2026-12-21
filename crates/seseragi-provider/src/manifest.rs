@@ -194,6 +194,11 @@ fn validate_provider_identity(identity: &str) -> Result<(), ProviderManifestErro
             "provider identity must contain one # separator",
         ));
     }
+    if matches!(package.split('/').next(), Some("std" | "self" | "gen")) {
+        return Err(ProviderManifestError::new(
+            "provider identity package uses a reserved first segment",
+        ));
+    }
     for segment in package.split('/') {
         valid_kebab_identifier(segment, "provider identity package")
             .map_err(ProviderManifestError::new)?;
@@ -401,6 +406,21 @@ mod tests {
                 "Rust function name",
             ),
             ("\"native-runtime\"", "\"../escape\"", "entry.crate"),
+            (
+                "\"seseragi/runtime-native#clock\"",
+                "\"std/runtime-native#clock\"",
+                "reserved first segment",
+            ),
+            (
+                "\"seseragi/runtime-native#clock\"",
+                "\"self/runtime-native#clock\"",
+                "reserved first segment",
+            ),
+            (
+                "\"seseragi/runtime-native#clock\"",
+                "\"gen/runtime-native#clock\"",
+                "reserved first segment",
+            ),
         ] {
             let error = ProviderManifest::from_json(&raw.replace(from, to))
                 .unwrap_err()
