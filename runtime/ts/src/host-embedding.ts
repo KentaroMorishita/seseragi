@@ -67,13 +67,17 @@ export async function createHostRuntime(
     exportMap.set(name, handler)
   }
 
-  const knownProviders = new Set(
-    config.providers.map((selection) => selection.provider)
+  const providerByName = new Map(
+    config.providers.map((selection) => [selection.provider, selection])
   )
   const bindings = config.bindings ?? {}
   for (const key of Object.keys(bindings)) {
-    if (!knownProviders.has(key)) {
+    const selection = providerByName.get(key)
+    if (selection === undefined) {
       throw new TypeError(`unknown host binding: ${key}`)
+    }
+    if (selection.factoryExportName === undefined) {
+      throw new TypeError(`provider bindings require factoryExportName: ${key}`)
     }
   }
 

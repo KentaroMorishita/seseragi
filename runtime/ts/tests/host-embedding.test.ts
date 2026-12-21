@@ -120,7 +120,7 @@ describe("Host Embedding runtime API (#1558)", () => {
         wait: () => () => new Promise(() => {}),
       },
     })
-    expect(await runtime.invoke("ok", 42)).toEqual({
+    await expect(runtime.invoke("ok", 42)).resolves.toEqual({
       kind: "success",
       value: 42,
     })
@@ -138,5 +138,74 @@ describe("Host Embedding runtime API (#1558)", () => {
     controller.abort()
     expect(await pending).toEqual({ kind: "cancelled" })
     await runtime.close()
+  })
+
+  test("keeps v1 singleton ownership and allows recreate after close", async () => {
+    const closed: Array<string> = []
+    const mod = makeLabelModule(closed)
+    const selection = {
+      provider: "acme/label#label",
+      service: "acme/label::Label",
+      target: "node-process" as const,
+      module: "acme/label",
+      exportName: "provider",
+      loadMode: "eager" as const,
+      importModule: async () => mod,
+    }
+    const exports = {
+      read: () => (env: Record<string, unknown>) => {
+        const provider = env["acme/label#label"] as { get: () => string }
+        return provider.get()
+      },
+    }
+    const runtimeA = await createHostRuntime({
+      target: "node-process",
+      providers: [selection],
+      exports,
+    })
+    await expect(
+      createHostRuntime({
+        target: "node-process",
+        providers: [selection],
+        exports,
+      })
+    ).rejects.toThrow("provider singleton is already owned")
+    expect(await runtimeA.invoke("read", undefined)).toEqual({
+      kind: "success",
+      value: "v1",
+    })
+    await runtimeA.close()
+
+    const runtimeB = await createHostRuntime({
+      target: "node-process",
+      providers: [selection],
+      exports,
+    })
+    expect(await runtimeB.invoke("read", undefined)).toEqual({
+      kind: "success",
+      value: "v1",
+    })
+    await runtimeB.close()
+  })
+
+  test("rejects bindings for v1 provider without factoryExportName", async () => {
+    const mod = makeLabelModule([])
+    const selection = {
+      provider: "acme/label#label",
+      service: "acme/label::Label",
+      target: "node-process" as const,
+      module: "acme/label",
+      exportName: "provider",
+      loadMode: "eager" as const,
+      importModule: async () => mod,
+    }
+    await expect(
+      createHostRuntime({
+        target: "node-process",
+        providers: [selection],
+        bindings: { "acme/label#label": { label: "ignored" } },
+        exports: {},
+      })
+    ).rejects.toThrow("provider bindings require factoryExportName")
   })
 })

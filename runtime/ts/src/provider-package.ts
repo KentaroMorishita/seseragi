@@ -342,7 +342,7 @@ export class ProviderPackageLoader {
           module,
           selection.exportName
         ) as ProviderPackageEntry
-        state = this.#runtimeOwner ?? runtimeState()
+        state = runtimeState()
       }
       const metadata = entryMetadata(entry)
       if (
@@ -464,6 +464,14 @@ function validateSelection(
     typeof selection.importModule !== "function"
   ) {
     throw new TypeError("provider module selection is incomplete")
+  }
+  if (
+    selection.factoryExportName === undefined &&
+    selection.bindings !== undefined
+  ) {
+    throw new TypeError(
+      `provider bindings require factoryExportName: ${selection.provider}`
+    )
   }
   if (selection.source !== undefined) validateSource(selection.source)
 }

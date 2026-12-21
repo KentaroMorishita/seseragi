@@ -123,4 +123,56 @@ describe("ProviderPackageLoader runtime ownership and factory export (#1558)", (
     await loaderC.start()
     await loaderC.shutdown()
   })
+
+  test("rejects bindings on v1 entry without factoryExportName in loader", () => {
+    const mod = makeCounterModule([])
+    expect(
+      () =>
+        new ProviderPackageLoader("node-process", [
+          {
+            provider: "acme/counter#counter",
+            service: "acme/counter::Counter",
+            target: "node-process",
+            module: "acme/counter",
+            exportName: "provider",
+            bindings: { label: "ignored" },
+            loadMode: "eager",
+            importModule: async () => mod,
+          },
+        ])
+    ).toThrow("provider bindings require factoryExportName")
+  })
+
+  test("v1 entry still uses global singleton state even with explicit owner", async () => {
+    const mod = makeCounterModule([])
+    const selection = {
+      provider: "acme/counter#counter",
+      service: "acme/counter::Counter",
+      target: "node-process" as const,
+      module: "acme/counter",
+      exportName: "provider",
+      loadMode: "eager" as const,
+      importModule: async () => mod,
+    }
+    const loaderA = new ProviderPackageLoader(
+      "node-process",
+      [selection],
+      createProviderRuntimeOwner()
+    )
+    const loaderB = new ProviderPackageLoader(
+      "node-process",
+      [selection],
+      createProviderRuntimeOwner()
+    )
+    await loaderA.start()
+    await expect(loaderB.start()).rejects.toBeInstanceOf(ProviderPackageDefect)
+    await loaderA.shutdown()
+    const loaderC = new ProviderPackageLoader(
+      "node-process",
+      [selection],
+      createProviderRuntimeOwner()
+    )
+    await loaderC.start()
+    await loaderC.shutdown()
+  })
 })
