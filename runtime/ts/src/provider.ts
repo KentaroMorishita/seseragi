@@ -52,8 +52,14 @@ export class ProviderCodecRegistry {
   constructor(codecs: Iterable<ProviderNamedCodec> = []) {
     const indexed = new Map<string, ProviderNamedCodec>()
     for (const codec of codecs) {
-      if (codec.identity.length === 0) {
-        throw new TypeError("provider named codec identity must not be empty")
+      if (
+        codec.identity.length === 0 ||
+        codec.identity.trim() !== codec.identity ||
+        /[\u0000-\u001f\u007f]/.test(codec.identity)
+      ) {
+        throw new TypeError(
+          `provider named codec identity is not canonical: ${JSON.stringify(codec.identity)}`
+        )
       }
       if (indexed.has(codec.identity)) {
         throw new TypeError(
@@ -768,7 +774,9 @@ function projectValue(
         }
       }
       if (direction === "decode") {
-        return codecs.codec(logicalType.identity).decode(value)
+        const decoded = codecs.codec(logicalType.identity).decode(value)
+        if (decoded === undefined) invalidValue("named", decoded)
+        return decoded
       }
       const encoded = codecs.codec(logicalType.identity).encode(value)
       if (encoded === undefined) invalidValue("named", encoded)
@@ -851,13 +859,18 @@ function projectRecord(
   const record = closedRecord(value, names)
   const projected: Record<string, unknown> = {}
   for (const field of fields) {
-    projected[field.name] = projectValue(
-      direction,
-      field.type,
-      record[field.name],
-      codecs,
-      owner
-    )
+    Object.defineProperty(projected, field.name, {
+      enumerable: true,
+      writable: true,
+      configurable: true,
+      value: projectValue(
+        direction,
+        field.type,
+        record[field.name],
+        codecs,
+        owner
+      ),
+    })
   }
   return Object.freeze(projected)
 }
