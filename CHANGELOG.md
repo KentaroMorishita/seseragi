@@ -1,5 +1,15 @@
 # Change Log
 
+## [0.75.3] - 2026-12-21
+
+### Changed
+
+- Resolved specification details from the 2026-12-20 decision items without changing existing runtime behavior (#1958):
+  - `docs/spec/03-data-and-expressions.md` and `docs/spec/grammar.md`: clarified `()` as an irrefutable `Unit` pattern, extracted `pattern-literal` (excluding `FLOAT` and `TEMPLATE_STRING`), and noted that `{`-leading `match` / `for` subjects require parentheses (#1913).
+  - `docs/spec/07-typescript-interop.md`: kept fewer-argument callback calls as runtime defects instead of implicitly filling `undefined` for `Unit`, and documented `callback(undefined)` / `Js.Callback` (#1926).
+  - `docs/spec/08-dts-conversion.md` and `docs/spec/12-tooling.md`: clarified `SES-F0110` for missing adapters, mutable tuple `[A, B]` handling, and warning usage of `SES-F0103` / `SES-F0104` (#1927).
+  - `docs/spec/12-tooling.md`: clarified CLI `--locked` and `--emit` exit behavior (#1931), and scoped mid-scalar LSP request errors to diagnostic operations so `selectionRange` keeps returning `null` (#1937).
+
 ## [0.75.2] - 2026-12-21
 
 ### Changed
