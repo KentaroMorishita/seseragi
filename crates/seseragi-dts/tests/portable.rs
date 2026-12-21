@@ -422,3 +422,41 @@ fn actual_compatibility_distinguishes_opaque_omission_and_failed_public_output()
         .iter()
         .any(|r| r.rule == "projection-not-published")));
 }
+
+#[test]
+fn rejects_noncanonical_relative_binding_paths() {
+    for (field, value) in [
+        ("declaration", "host//index.d.ts"),
+        ("declaration", "host/index.d.ts/"),
+        ("declaration", "C:/host/index.d.ts"),
+        ("output", "api//bindings"),
+        ("output", "api/"),
+        ("output", "C:/api"),
+        ("projection_policy", "policy//api.json"),
+        ("projection_policy", "C:/policy.json"),
+    ] {
+        let mut settings = format!(
+            "schema = 1\n[entries.api]\ndeclaration = \"{}\"\nspecifier = \"./api.js\"\noutput = \"{}\"\n",
+            if field == "declaration" {
+                value
+            } else {
+                "host/index.d.ts"
+            },
+            if field == "output" { value } else { "api" },
+        );
+        if field == "projection_policy" {
+            settings.push_str(&format!("projection_policy = \"{value}\"\n"));
+        }
+        let error = convert_entry(&ConversionInput {
+            settings: &settings,
+            declaration: "export declare function ok(): void;\n",
+            ..input()
+        })
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("package-relative normalized path"),
+            "{field}={value}: {error}"
+        );
+    }
+}
