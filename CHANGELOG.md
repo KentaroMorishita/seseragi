@@ -2,9 +2,35 @@
 
 ## [0.79.0] - 2026-12-21
 
+### Added
+
+- `seseragi build` accepts `--diagnostic-format text|json`, and `seseragi run` and `seseragi build` accept `--deny-warnings`, as section 12.19 of the specification lists (#1931). With `--deny-warnings`, a warning stops the command with exit status 1 before it runs the program or writes output. The diagnostic keeps its severity and code, as section 12.13 says. The native and wasm targets refuse `--diagnostic-format json` and `--deny-warnings` with exit status 2.
+- `seseragi format` accepts `--stdin-file path`, `--range-start-byte n --range-end-byte n` and `--diagnostic-format text|json` (section 12.19). `--stdin-file` reads standard input like `-` and names the path in diagnostics. A range formats only the complete nodes it touches, as LSP range formatting does (section 12.8). Both ends are required, and a range applies to one file or standard input.
+- `seseragi doc` accepts `--output path` (section 12.19). The directory must be inside the package; an absolute path or a `..` segment is refused. The default stays `dist/doc`.
+- Section 12.13 of the specification now lists five codes the tools already emit: `SES-K0200`, `SES-F0100`, `SES-F0105`, `SES-F0106` and `SES-F0110`.
+- Use `seseragi run --show-internals` to display available diagnostic frames for unhandled `Js.Error` failures and runtime defects in process text output (#1666).
+- `seseragi lint --explain d1` shows the conflicting annotation and literal types and their byte ranges for a local let binding. Use the diagnostic ID from JSON output for the same source (#1666).
+- Starting with toolchain 0.79.0, `Eq` and `Show` work on `LocalResolution`, `ScheduleDecision`, `ChildInput`, `ChildEvent`, `CapturedProcess`, `ResponseHead`, `Response` and `HttpEvent` on both TypeScript and native targets. `Executable` also supports `Show` (#1627).
+- `Duration`, `UtcOffset`, `ZonedDateTime`, `Status` and `Headers` gain `Eq` and `Show`. `Instant`, `Path` and `Bytes` gain `Show`. Displaying bytes or headers prints only the byte length or entry count, including in nested values. Equality still compares contents.
+- `RandomRangeError` supports `Eq`. Two `InvalidProbability` values compare equal when `std/float.totalCompare` returns `Equal`, including two NaNs. Negative and positive zero compare differently. `Float` itself still has no `Eq`.
+
 ### Changed
 
 - Layout roots, dependency paths and module paths now reject Windows drive prefixes on all platforms. Replace paths such as `C:/src` or `C:src` with package-relative paths such as `src`. Dependencies may still use `../lib` (#1941).
+- Each tool in `seseragi.toml` now requires a table. Move settings such as `formatter = true` under `[tool]` to `enabled = true` under `[tool.formatter]` if the formatter supports that option (#1943).
+- Provider package names cannot start with the reserved segments `std`, `self`, or `gen`. Use a non-reserved package namespace and replace trailing or repeated hyphens in target identifiers with a valid kebab-case name (#1946).
+- Web applications now reject explicit process shutdown settings. If `run.target` is `"web"`, remove `signal_mode` and `shutdown_grace_ms` from `[run]` in `seseragi.toml` (#1945).
+- Test and benchmark discovery on TypeScript and native now rejects leading or trailing Unicode whitespace and any C0 control character or DEL in case names, suite names, and test skip reasons. Remove these characters and update exact-name filters and benchmark baselines that refer to renamed cases (#1952).
+
+### Fixed
+
+- The lockfile reader now rejects packages missing `dependencies`. Use `dependencies = []` for packages without dependencies or regenerate the file with `seseragi lock update` (#1949).
+- Web package diagnostics now name the reserved output that conflicts with a public asset and explain how to rename the entry. Spec §11.10 lists all six reserved names (#2043).
+- Language and dependency ranges now ignore SemVer build metadata when ordering versions (#1938). This minor release can reject previously accepted manifests. For example, to include `0.1.0`, replace `<0.1.0+ci` with `<=0.1.0`. Exact version pins still distinguish builds.
+- `seseragi run` and `seseragi build` on a package now print the warnings the compiler keeps for the root package's modules, such as `SES-L0101`, as they already did for a single file. They used to be dropped.
+- The language server now returns no inlay hints when a range splits a Unicode character or exceeds a line. Whole-document requests can still end beyond the document (#1934).
+- LSP completion stays scoped to the imported module or receiver while you type a member name (#2032).
+- The formatter now puts the blank line between `impl` or `instance` members before the next member’s leading comments, keeping documentation with its declaration (#2039).
 
 ## [0.78.0] - 2026-12-21
 
