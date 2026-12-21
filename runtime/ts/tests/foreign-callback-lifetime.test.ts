@@ -7,6 +7,8 @@ import {
   createForeignTaskModule,
   invokeForeignPure,
   invokeForeignTask,
+  setCallbackReleasedHandler,
+  withRetainedCallback,
 } from "../src/foreign"
 
 describe("foreign callback lifetime enforcement (#1695)", () => {
@@ -242,5 +244,73 @@ describe("foreign callback lifetime enforcement (#1695)", () => {
     expect(sameTurnCalled).toBe(true)
     await execution
     expect(() => saved?.("after-observed")).toThrow(CallbackReleasedError)
+  })
+
+  test("callback released handler observes late calls even when host catches", () => {
+    const observed: Array<CallbackReleasedError> = []
+    setCallbackReleasedHandler((error) => {
+      observed.push(error)
+      throw new Error("hook failure must not mask CallbackReleasedError")
+    })
+    try {
+      let saved: ((value: string) => string) | undefined
+      const host = {
+        capture(cb: (value: string) => string): string {
+          saved = cb
+          return cb("inside")
+        },
+      }
+      invokeForeignPure<string>(
+        host,
+        "capture",
+        "function",
+        [(value: string) => value],
+        [{ callback: { parameters: ["string"], result: "string" } }],
+        "string"
+      )
+      try {
+        saved?.("late")
+      } catch (error) {
+        expect(error).toBeInstanceOf(CallbackReleasedError)
+      }
+      expect(observed).toHaveLength(1)
+      expect(observed[0]).toBeInstanceOf(CallbackReleasedError)
+    } finally {
+      setCallbackReleasedHandler(undefined)
+    }
+  })
+
+  test("withRetainedCallback blocks new calls before host release on normal exit and error", async () => {
+    let released = false
+    let sawBlocked = false
+    const scope = createCallbackScope("events")
+    scope.register("retained", () => {
+      released = true
+    })
+    const result = await withRetainedCallback(
+      scope,
+      () => {
+        sawBlocked = released
+      },
+      () => "ok"
+    )
+    expect(result).toBe("ok")
+    expect(sawBlocked).toBe(true)
+
+    let failedReleaseCalled = false
+    const scope2 = createCallbackScope("events")
+    await expect(
+      withRetainedCallback(
+        scope2,
+        () => {
+          failedReleaseCalled = true
+          throw new Error("release error")
+        },
+        () => {
+          throw new Error("primary error")
+        }
+      )
+    ).rejects.toThrow("primary error")
+    expect(failedReleaseCalled).toBe(true)
   })
 })

@@ -131,6 +131,64 @@ export function createCallbackReleaser(
   }
 }
 
+export type CallbackReleasedHandler = (error: CallbackReleasedError) => void
+
+let callbackReleasedHandler: CallbackReleasedHandler | undefined
+
+/**
+ * Registers an optional runtime defect hook notified whenever a released
+ * callback is invoked. Passing `undefined` clears the hook.
+ *
+ * Errors thrown by the hook are ignored so they never mask
+ * `CallbackReleasedError`.
+ */
+export function setCallbackReleasedHandler(
+  handler: CallbackReleasedHandler | undefined
+): void {
+  callbackReleasedHandler = handler
+}
+
+function notifyCallbackReleased(error: CallbackReleasedError): void {
+  if (callbackReleasedHandler === undefined) return
+  try {
+    callbackReleasedHandler(error)
+  } catch {
+    // Diagnostic hook failures must never mask CallbackReleasedError.
+  }
+}
+
+/**
+ * Runs `use` while a retained callback scope is active, then blocks new
+ * callbacks and calls `hostRelease` in `finally`.
+ *
+ * If `use` succeeds and `hostRelease` fails, the release failure is thrown.
+ * If both fail, the original error from `use` wins.
+ */
+export async function withRetainedCallback<Result>(
+  scope: CallbackScope,
+  hostRelease: () => void | Promise<void>,
+  use: () => Result | Promise<Result>
+): Promise<Result> {
+  const release = createCallbackReleaser(() => scope.releaseAll(), hostRelease)
+  let hasError = false
+  let value!: Result
+  try {
+    value = await use()
+  } catch (error: unknown) {
+    hasError = true
+    try {
+      await release()
+    } catch {
+      // Preserve the primary error thrown by `use`.
+    }
+    throw error
+  }
+  if (!hasError) {
+    await release()
+  }
+  return value
+}
+
 export class CallbackReleasedError extends Error {
   readonly symbol: string
   readonly parameter: string
@@ -1055,6 +1113,7 @@ function convertValue(
             parameter,
             lifetime
           )
+          notifyCallbackReleased(error)
           if (invocation === "promise") {
             return Promise.reject(error)
           }
