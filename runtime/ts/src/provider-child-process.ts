@@ -367,17 +367,38 @@ function validateEvent(value: unknown): ChildEvent {
   return invalid("child event")
 }
 
+function readClosedRecord(
+  value: unknown,
+  keys: ReadonlyArray<string>,
+  subject: string
+): Record<string, unknown> {
+  if (typeof value !== "object" || value === null) invalid(subject)
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) invalid(subject)
+  const ownKeys = Reflect.ownKeys(value)
+  if (ownKeys.length !== keys.length) invalid(subject)
+  const expected = new Set(keys)
+  const record = Object.create(null) as Record<string, unknown>
+  for (const key of ownKeys) {
+    if (typeof key !== "string" || !expected.has(key)) invalid(subject)
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor)) invalid(subject)
+    record[key] = descriptor.value
+  }
+  return record
+}
+
 function validateStreamingFailure(
   value: unknown
 ): Either<unknown, ChildProcessError> {
   if (typeof value !== "object" || value === null) {
     return Right(validateError(value))
   }
-  const failure = value as ProviderStreamingFailure<unknown>
-  if (failure.kind === "input" && "error" in failure) {
+  const failure = readClosedRecord(value, ["kind", "error"], "streaming failure")
+  if (failure.kind === "input") {
     return Left(failure.error)
   }
-  if (failure.kind === "child" && "error" in failure) {
+  if (failure.kind === "child") {
     return Right(validateError(failure.error))
   }
   return invalid("streaming failure")
@@ -385,100 +406,130 @@ function validateStreamingFailure(
 
 function validateError(value: unknown): ChildProcessError {
   if (typeof value !== "object" || value === null) invalid("child failure")
-  const error = value as ChildProcessError
-  switch (error.tag) {
-    case "ChildInputAfterClose":
-      return Object.freeze({ tag: error.tag })
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) invalid("child failure")
+  const tagDescriptor = Object.getOwnPropertyDescriptor(value, "tag")
+  if (tagDescriptor === undefined || !("value" in tagDescriptor)) {
+    invalid("child failure")
+  }
+  const tag = tagDescriptor.value
+  if (tag === "ChildInputAfterClose") {
+    readClosedRecord(value, ["tag"], "child failure")
+    return Object.freeze({ tag })
+  }
+  const error = readClosedRecord(value, ["tag", "value"], "child failure")
+  switch (tag) {
     case "UnsupportedChildSignal":
       if (!validSignal(error.value)) invalid("child failure")
       return Object.freeze({
-        tag: error.tag,
+        tag,
         value: Object.freeze({ tag: error.value.tag }),
       })
     case "ChildInputFailed":
     case "ChildWaitFailed":
     case "ChildTerminationFailed":
       if (typeof error.value !== "string") invalid("child failure")
-      return Object.freeze({ tag: error.tag, value: error.value })
-    case "ChildSpawnFailed":
+      return Object.freeze({ tag, value: error.value })
+    case "ChildSpawnFailed": {
+      const payload = readClosedRecord(
+        error.value,
+        ["executable", "detail"],
+        "child failure"
+      )
+      const executable = readClosedRecord(
+        payload.executable,
+        ["tag", "value"],
+        "child failure"
+      )
       if (
-        typeof error.value?.detail !== "string" ||
-        typeof error.value?.executable !== "object" ||
-        error.value.executable === null ||
-        (error.value.executable.tag !== "SearchPath" &&
-          error.value.executable.tag !== "ExecutablePath") ||
-        typeof error.value.executable.value !== "string"
+        typeof payload.detail !== "string" ||
+        (executable.tag !== "SearchPath" &&
+          executable.tag !== "ExecutablePath") ||
+        typeof executable.value !== "string"
       ) {
         invalid("child failure")
       }
       return Object.freeze({
-        tag: error.tag,
+        tag,
         value: Object.freeze({
           executable:
-            error.value.executable.tag === "SearchPath"
+            executable.tag === "SearchPath"
               ? Object.freeze({
                   tag: "SearchPath" as const,
-                  value: error.value.executable.value,
+                  value: executable.value,
                 })
               : Object.freeze({
                   tag: "ExecutablePath" as const,
-                  value: pathFromProvider(error.value.executable.value),
+                  value: pathFromProvider(executable.value),
                 }),
-          detail: error.value.detail,
+          detail: payload.detail,
         }),
       })
-    case "ChildOutputReadFailed":
+    }
+    case "ChildOutputReadFailed": {
+      const payload = readClosedRecord(
+        error.value,
+        ["channel", "detail"],
+        "child failure"
+      )
+      const channel = readClosedRecord(payload.channel, ["tag"], "child failure")
       if (
-        typeof error.value?.detail !== "string" ||
-        (error.value?.channel?.tag !== "ChildStdout" &&
-          error.value?.channel?.tag !== "ChildStderr")
+        typeof payload.detail !== "string" ||
+        (channel.tag !== "ChildStdout" && channel.tag !== "ChildStderr")
       ) {
         invalid("child failure")
       }
       return Object.freeze({
-        tag: error.tag,
+        tag,
         value: Object.freeze({
-          channel:
-            error.value.channel.tag === "ChildStdout"
-              ? ChildStdout
-              : ChildStderr,
-          detail: error.value.detail,
+          channel: channel.tag === "ChildStdout" ? ChildStdout : ChildStderr,
+          detail: payload.detail,
         }),
       })
-    case "ChildOutputLimitExceeded":
+    }
+    case "ChildOutputLimitExceeded": {
+      const payload = readClosedRecord(
+        error.value,
+        ["channel", "limitBytes"],
+        "child failure"
+      )
+      const channel = readClosedRecord(payload.channel, ["tag"], "child failure")
       if (
-        !Number.isSafeInteger(error.value?.limitBytes) ||
-        error.value.limitBytes <= 0 ||
-        (error.value?.channel?.tag !== "ChildStdout" &&
-          error.value?.channel?.tag !== "ChildStderr")
+        typeof payload.limitBytes !== "number" ||
+        !Number.isSafeInteger(payload.limitBytes) ||
+        payload.limitBytes <= 0 ||
+        (channel.tag !== "ChildStdout" && channel.tag !== "ChildStderr")
       ) {
         invalid("child failure")
       }
       return Object.freeze({
-        tag: error.tag,
+        tag,
         value: Object.freeze({
-          channel:
-            error.value.channel.tag === "ChildStdout"
-              ? ChildStdout
-              : ChildStderr,
-          limitBytes: error.value.limitBytes,
+          channel: channel.tag === "ChildStdout" ? ChildStdout : ChildStderr,
+          limitBytes: payload.limitBytes,
         }),
       })
+    }
   }
   return invalid("child failure")
 }
 
 function validSignal(value: unknown): value is ProcessSignal {
-  const tag = (value as { tag?: unknown } | null)?.tag
+  if (typeof value !== "object" || value === null) return false
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return false
+  const keys = Reflect.ownKeys(value)
+  if (keys.length !== 1 || keys[0] !== "tag") return false
+  const descriptor = Object.getOwnPropertyDescriptor(value, "tag")
+  if (descriptor === undefined || !("value" in descriptor)) return false
+  const tag = descriptor.value
   return (
-    typeof value === "object" &&
-    value !== null &&
-    (tag === "Interrupt" ||
-      tag === "Terminate" ||
-      tag === "Hangup" ||
-      tag === "Quit" ||
-      tag === "User1" ||
-      tag === "User2")
+    tag === "Interrupt" ||
+    tag === "Terminate" ||
+    tag === "Hangup" ||
+    tag === "Quit" ||
+    tag === "User1" ||
+    tag === "User2"
   )
 }
 
