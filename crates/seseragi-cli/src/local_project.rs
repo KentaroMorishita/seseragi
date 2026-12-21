@@ -61,6 +61,44 @@ pub(crate) struct ResolvedLocalProject {
     pub target: ProjectTarget,
     pub process_run_options: ProcessRunOptions,
     pub source_snapshots: Vec<(PathBuf, Vec<u8>)>,
+    /// Non-error diagnostics the compiler kept for root-package modules, as
+    /// (path, source, diagnostics). Dependencies get no new warnings (12.13).
+    pub retained: Vec<(String, String, seseragi_syntax::DiagnosticArtifact)>,
+}
+
+impl ResolvedLocalProject {
+    /// Prints the retained diagnostics, as a single-file compile does, and
+    /// says whether any of them is a Warning for `--deny-warnings` (12.13).
+    pub(crate) fn report_retained(&self, format: DiagnosticFormat) -> Result<bool, String> {
+        if self.retained.is_empty() {
+            return Ok(false);
+        }
+        let documents = self
+            .retained
+            .iter()
+            .map(|(path, source, artifact)| DiagnosticDocument {
+                path,
+                source,
+                artifact,
+            })
+            .collect::<Vec<_>>();
+        eprint!("{}", render_diagnostics(format, &documents)?);
+        Ok(has_warning(
+            self.retained.iter().map(|(_, _, artifact)| artifact),
+        ))
+    }
+}
+
+/// Whether any of the artifacts holds a Warning.
+pub(crate) fn has_warning<'a>(
+    artifacts: impl IntoIterator<Item = &'a seseragi_syntax::DiagnosticArtifact>,
+) -> bool {
+    artifacts.into_iter().any(|artifact| {
+        artifact
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == seseragi_syntax::DiagnosticSeverity::Warning)
+    })
 }
 
 pub(crate) struct PreparedPackageBuild {
@@ -74,11 +112,12 @@ pub(crate) fn prepare_package_build(
     command: ProjectCommand,
     target: Option<ProjectTarget>,
     profile: Option<seseragi_project::BuildProfile>,
+    diagnostic_format: DiagnosticFormat,
 ) -> Result<Option<PreparedPackageBuild>, String> {
     let loaded = match seseragi_project::load_local_project(path) {
         Ok(loaded) => loaded,
         Err(error) => {
-            report_load_error(&error, DiagnosticFormat::Text)?;
+            report_load_error(&error, diagnostic_format)?;
             return Ok(None);
         }
     };
@@ -154,7 +193,7 @@ pub(crate) fn prepare_package_build(
         path,
         command,
         target,
-        seseragi_runtime::DiagnosticFormat::Text,
+        diagnostic_format,
         profile,
         &produced,
     )? {
@@ -374,11 +413,31 @@ fn compile_path_inner(
                     );
                     }
                 }
+                let root = project.packages().root();
+                let retained = project
+                    .modules()
+                    .filter(|(identity, _)| identity.package() == root)
+                    .filter_map(|(identity, module)| {
+                        let artifact = &compiled
+                            .compiled
+                            .modules
+                            .get(&seseragi_project::logical_module_id(identity))?
+                            .diagnostics;
+                        (!artifact.diagnostics.is_empty()).then(|| {
+                            (
+                                artifact.source.clone(),
+                                module.source().to_owned(),
+                                artifact.clone(),
+                            )
+                        })
+                    })
+                    .collect();
                 LocalProjectCompilation::Compiled(ResolvedLocalProject {
                     source_snapshots,
                     compiled,
                     target: selection.target,
                     process_run_options,
+                    retained,
                 })
             }
             None => LocalProjectCompilation::Diagnostics,

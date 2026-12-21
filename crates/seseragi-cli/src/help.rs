@@ -75,8 +75,8 @@ const COMMANDS: &[CommandHelp] = &[
         name: "run",
         summary: "Compile and run a program",
         usage: &[
-            "seseragi run path/to/app.ssrg [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
-            "seseragi run path/to/package [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
+            "seseragi run path/to/app.ssrg [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--deny-warnings] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
+            "seseragi run path/to/package [--target process|web|native] [--profile development|release] [--diagnostic-format text|json] [--deny-warnings] [--signal-mode cancel|forward] [--shutdown-grace-ms ms] [--hash-seed entropy|int] [--random-seed entropy|int] [-- arguments...]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
@@ -90,6 +90,10 @@ const COMMANDS: &[CommandHelp] = &[
                 "--diagnostic-format text|json",
                 "How compile errors are printed.",
                 "text",
+            ),
+            option(
+                "--deny-warnings",
+                "Exit with status 1 instead of running when there are warnings (not for native).",
             ),
             option_default(
                 "--signal-mode cancel|forward",
@@ -126,8 +130,8 @@ const COMMANDS: &[CommandHelp] = &[
         name: "build",
         summary: "Compile a program into an output directory",
         usage: &[
-            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--out-dir path/to/dist]",
-            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--out-dir path/to/dist]",
+            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
@@ -141,6 +145,15 @@ const COMMANDS: &[CommandHelp] = &[
                 "--source-map emit|omit",
                 "Whether to write source maps (not for native).",
                 "omit for release, emit otherwise",
+            ),
+            option_default(
+                "--diagnostic-format text|json",
+                "How diagnostics are printed (text only for native and wasm).",
+                "text",
+            ),
+            option(
+                "--deny-warnings",
+                "Exit with status 1 and write nothing when there are warnings (not for native and wasm).",
             ),
             option_default("--out-dir path", "The output directory.", "dist"),
         ],
@@ -223,14 +236,19 @@ const COMMANDS: &[CommandHelp] = &[
         name: "doc",
         summary: "Generate API documentation or run documentation examples",
         usage: &[
-            "seseragi doc [path/to/package] [--include-private]",
-            "seseragi doc [path/to/package] --test [--target node] [--include-private]",
+            "seseragi doc [path/to/package] [--include-private] [--output dist/doc]",
+            "seseragi doc [path/to/package] --test [--target node] [--include-private] [--output dist/doc]",
         ],
         arguments: &[PACKAGE],
         options: &[
             option("--include-private", "Also document declarations that are not pub."),
             option("--test", "Run the code examples in documentation comments instead."),
             option_default("--target node", "Where examples run with --test.", "node"),
+            option_default(
+                "--output path",
+                "The output directory, inside the package.",
+                "dist/doc",
+            ),
         ],
         examples: &["seseragi doc", "seseragi doc --test"],
     },
@@ -249,8 +267,10 @@ const COMMANDS: &[CommandHelp] = &[
         name: "format",
         summary: "Format source files",
         usage: &[
-            "seseragi format [--check] [path ...]",
-            "seseragi format [--check] -",
+            "seseragi format [--check] [--diagnostic-format text|json] [path ...]",
+            "seseragi format [--check] [--diagnostic-format text|json] -",
+            "seseragi format [--check] --stdin-file path/to/app.ssrg",
+            "seseragi format [--check] path/to/app.ssrg|- --range-start-byte n --range-end-byte n",
         ],
         arguments: &[
             (
@@ -259,11 +279,30 @@ const COMMANDS: &[CommandHelp] = &[
             ),
             ("-", "Read source from standard input and write the result to standard output."),
         ],
-        options: &[option(
-            "--check",
-            "Change nothing; list files that need formatting and exit with status 1 if any do.",
-        )],
-        examples: &["seseragi format", "seseragi format --check src tests"],
+        options: &[
+            option(
+                "--check",
+                "Change nothing; list files that need formatting and exit with status 1 if any do.",
+            ),
+            option_default(
+                "--diagnostic-format text|json",
+                "How syntax errors are printed.",
+                "text",
+            ),
+            option(
+                "--stdin-file path",
+                "Like -, and name the source path in diagnostics.",
+            ),
+            option(
+                "--range-start-byte n, --range-end-byte n",
+                "Format only the complete declarations or nodes this UTF-8 byte range touches. Give both; the end is exclusive.",
+            ),
+        ],
+        examples: &[
+            "seseragi format",
+            "seseragi format --check src tests",
+            "seseragi format --stdin-file src/main.ssrg < src/main.ssrg",
+        ],
     },
     CommandHelp {
         name: "lock update",

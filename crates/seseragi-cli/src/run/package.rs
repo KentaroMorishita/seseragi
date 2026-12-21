@@ -14,6 +14,9 @@ pub(super) fn run_package(path: &Path, invocation: &Invocation) -> Result<i32, S
         LocalProjectCompilation::Compiled(compiled) => compiled,
         LocalProjectCompilation::Diagnostics => return Ok(2),
     };
+    if compiled.report_retained(invocation.diagnostic_format())? && invocation.deny_warnings {
+        return Ok(1);
+    }
     let options = invocation.apply(compiled.process_run_options)?;
     seseragi_runtime::run_local_project_in_directory_with_options(&compiled.compiled, path, options)
         .map(|outcome| outcome.exit_code)
