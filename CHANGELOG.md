@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.4] - 2026-12-21
+
+### Fixed
+
+- Web package diagnostics now name the reserved output that conflicts with a public asset and explain how to rename the entry. Spec §11.10 lists all six reserved names (#2043).
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

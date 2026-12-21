@@ -160,19 +160,18 @@ fn register_output(
     output: &str,
 ) -> Result<(), WebAssetError> {
     let key = seseragi_syntax::unicode::lowercase(output);
+    let first = key.split('/').next().unwrap_or_default();
     if matches!(
-        key.split('/').next(),
-        Some(
-            "index.html"
-                | "assets"
-                | ".seseragi-build.json"
-                | "artifact-manifest.json"
-                | "runtime-notices.txt"
-                | "__seseragi_dev"
-        )
+        first,
+        "index.html"
+            | "assets"
+            | ".seseragi-build.json"
+            | "artifact-manifest.json"
+            | "runtime-notices.txt"
+            | "__seseragi_dev"
     ) {
         return Err(WebAssetError(format!(
-            "public asset `{output}` collides with reserved Web output"
+            "public asset `{output}` collides with reserved Web output `{first}`. Rename the top-level file or directory under web.public."
         )));
     }
     if let Some(first) = owners.insert(key, output.to_owned()) {
@@ -274,6 +273,24 @@ mod tests {
         assert!(check_name("e\u{301}.svg").is_err());
         assert!(check_name("../secret").is_err());
     }
+    #[test]
+    fn identifies_reserved_web_names_only_at_the_public_root() {
+        let mut owners = BTreeMap::new();
+        for (path, reserved) in [
+            ("RUNTIME-NOTICES.txt", "runtime-notices.txt"),
+            ("Artifact-Manifest.json", "artifact-manifest.json"),
+            ("Assets/icon.svg", "assets"),
+        ] {
+            let message = register_output(&mut owners, path).unwrap_err().to_string();
+            assert!(message.contains(&format!("`{path}`")), "{message}");
+            assert!(
+                message.contains(&format!("reserved Web output `{reserved}`")),
+                "{message}"
+            );
+            register_output(&mut owners, &format!("docs/{path}")).unwrap();
+        }
+    }
+
     #[test]
     fn rejects_case_collisions_independent_of_the_host_filesystem() {
         let mut owners = BTreeMap::new();
