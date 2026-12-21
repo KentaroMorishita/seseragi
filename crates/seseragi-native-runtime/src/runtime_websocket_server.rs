@@ -289,8 +289,7 @@ fn native_ws_server_options_valid(
     let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
     hostname.is_none_or(|h| {
         !h.is_empty() && h.trim() == h && !h.bytes().any(|b| b <= 0x20 || b == 0x7f)
-    })
-        && (0..=65535).contains(&port)
+    }) && (0..=65535).contains(&port)
         && path.starts_with('/')
         && !path.contains('?')
         && !path.contains('#')
