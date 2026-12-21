@@ -400,6 +400,17 @@ let result=(account','\u{03BB}','\'','\\')
     }
 
     #[test]
+    fn keeps_leading_comments_with_implementation_members() {
+        for header in ["impl Score", "instance Count<Score>"] {
+            let input = format!(
+                "{header} {{\n  /// First\n  fn one x: Int -> Int = 1 // trailing\n  // Next\n  /// Second\n  fn two x: Int -> Int = 2\n}}\n"
+            );
+            let expected = input.replace("// trailing\n", "// trailing\n\n");
+            assert_safe_and_converged_fixture(&input, &expected);
+        }
+    }
+
+    #[test]
     fn canonicalizes_implementation_member_boundaries() {
         let source = concat!(
             "struct Score { value: Int }\n",
