@@ -2914,7 +2914,7 @@ backpressureです。標準Node/Bun providerはfinal response前のinformational
 request bodyのpull / writeとresponse readはconcurrentに進めます。serverがbody完了前にfinal responseを返した
 場合はrequest body Streamをcancelし、responseを最後まで処理します。body StreamのEはLeft、DNS、TLS、protocol、
 socket failureはRight HttpErrorです。同時failureは最初に観測したものを返し、cleanup failureはdiagnosticへ
-添付します。
+添付します。native 向けに TLS を使う `HttpClient` は、外部実装も含め、既定の TLS 信頼ストアとして toolchain 同梱の CA 一覧のみを使い、OS の証明書ストアや環境変数（`NODE_EXTRA_CA_CERTS`・`SSL_CERT_FILE`・`SSL_CERT_DIR`）は既定では読みません（15.55 参照）。現在のネイティブ既定実装の対応範囲は 15.50 を参照してください。
 
 consumer cancellation、timeout、early terminationではrequest bodyをcancelし、HTTP/2・HTTP/3 streamをreset、
 HTTP/1 connectionは安全に再利用できなければcloseします。response bodyをEOFまで読み、protocol上再利用可能な

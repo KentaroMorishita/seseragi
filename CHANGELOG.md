@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.76.1] - 2026-12-21
+
+### Changed
+
+- Added a note in section 10 (`std/http`) summarizing the rule from section 15.55 that native `HttpClient` implementations using TLS (including external providers) trust only the toolchain-bundled CA list by default and do not read the OS certificate store or `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, or `SSL_CERT_DIR`, with a pointer to section 15.50 for current built-in support (#1438, #1964). No implementation change.
+
 ## [0.76.0] - 2026-12-21
 
 ### Removed
