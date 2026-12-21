@@ -1407,7 +1407,7 @@ tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。br
 - 入力ストリーム付きのsubscriptionでは、handlerがinputの`Value`、`Attachment`、`Sink`を受け取り、`Registration`を返します。
   - `Attachment::next`は同時に最大1件だけ`AttachmentSource::next`を実行し、`Value`、入力側の型付き失敗（`Failure(Value)`）、終端（`End`）のどれかを返します。`Failure`または`End`を返した後の`next`は常に`End`を返し、出力側のsubscriptionは自動で閉じません（provider側が`Sink`へ終端を送ります）。
   - `Attachment::close`は冪等で、分離された`stop` hookがあれば即座に呼んで待機中のpullを起こし、`AttachmentSource::next`の終了を待たずに戻ります。`close`後の`next`は`End`を返します。
-  - 登録失敗、早期拒否（`MissingAttachmentSupport` / `NoHandler`）、`Subscription::unsubscribe`、`Drop`では、bridgeが入力の`Attachment`を閉じます。`stop` hookまたは`AttachmentSource::close`がpanicしてもホスト側の`unsubscribe`は一度実行され、明示的な`unsubscribe`はcleanup defectとして返します（早期拒否や登録失敗では元のエラーを隠しません）。
+  - 登録失敗、早期拒否（`MissingAttachmentSupport` / `NoHandler`）、`Subscription::unsubscribe`、`Drop`では、bridgeが入力の`Attachment`を閉じます。`stop` hookまたは`AttachmentSource::close`がpanicしてもホスト側の`unsubscribe`は一度実行されます。明示的な`unsubscribe`内で同期的に発生したpanicはcleanup defectとして返します（進行中の`Attachment::next`がある場合は`close`を待たずに戻り、後続の終了処理はpull側で行うため、その際のpanicは先に戻った`unsubscribe`からは観測できません）。早期拒否や登録失敗では元のエラーを隠しません。
   - 通常の`Provider::check`は入力付きsubscriptionと通常subscriptionを区別しません。対応有無の確認には`Provider::accepts_attachment`または`start_subscription_with_attachment`の`StartError::MissingAttachmentSupport`を使います。
 
 **callback**
