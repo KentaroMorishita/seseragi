@@ -1,12 +1,34 @@
 # Change Log
 
-## [0.76.0] - 2026-12-20
+## [0.76.0] - 2026-12-21
 
 ### Removed
 
 - The public Rust API for registering a process-wide HTTP and WebSocket connector has been removed from `seseragi-native-runtime` (#1438). This is a minor release because Rust integrations that used `native_http_register_connector`, `native_http_connect_tcp` or the associated transport types must change.
   - Remove the registration call and the imports from the native runtime. A replacement must implement the whole client service through `seseragi-provider-abi` v1. External `WebSocketClient` implementations can already do this. External `HttpClient` support is still pending, so there is no direct replacement for a custom HTTP connector yet.
   - Seseragi applications need no source changes. The built-in clients still return `HttpTlsFailure` for HTTPS and `WebSocketConnectionFailed` for WSS.
+
+## [0.75.4] - 2026-12-21
+
+### Changed
+
+- Section 1.3 now explains when a line starting with `-`, `*`, or `!` begins a new expression. Parsing is unchanged (#1666).
+
+## [0.75.3] - 2026-12-21
+
+### Changed
+
+- Resolved specification details from the 2026-12-20 decision items without changing existing runtime behavior (#1958):
+  - `docs/spec/03-data-and-expressions.md` and `docs/spec/grammar.md`: clarified `()` as an irrefutable `Unit` pattern, extracted `pattern-literal` (excluding `FLOAT` and `TEMPLATE_STRING`), and noted that `{`-leading `match` / `for` subjects require parentheses (#1913).
+  - `docs/spec/07-typescript-interop.md`: kept fewer-argument callback calls as runtime defects instead of implicitly filling `undefined` for `Unit`, and documented `callback(undefined)` / `Js.Callback` (#1926).
+  - `docs/spec/08-dts-conversion.md` and `docs/spec/12-tooling.md`: clarified `SES-F0110` for missing adapters, mutable tuple `[A, B]` handling, and warning usage of `SES-F0103` / `SES-F0104` (#1927).
+  - `docs/spec/12-tooling.md`: clarified CLI `--locked` and `--emit` exit behavior (#1931), and scoped mid-scalar LSP request errors to diagnostic operations so `selectionRange` keeps returning `null` (#1937).
+
+## [0.75.2] - 2026-12-21
+
+### Changed
+
+- Clarified section 10.19 of the specification that `std/benchmark`'s `Random` consumes one output on `chance 0.0` and `chance 1.0` to preserve existing benchmark sequences and historical comparability, while always returning `False` and `True` respectively. Section 10.10 now references this exception (#1912, #1960). No implementation change.
 
 ## [0.75.1] - 2026-12-20
 

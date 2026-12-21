@@ -335,7 +335,9 @@ pure fn mapValues callback: (String -> String) -> values: Array<String>
 
 hostが宣言より多い引数でcallbackを呼んだ場合、余分な引数は捨てます。`values.map(callback)` は
 callbackを `(value, index, array)` で呼びますが、上の宣言では `value` だけを渡します。宣言より少ない
-引数で呼んだ場合はruntime defectです。
+引数で呼んだ場合は、`Unit` 引数であっても暗黙に `undefined` を補わず runtime defect です。
+host が `callback()` のように引数なしで呼ぶ API には、host 側で `callback(undefined)` と渡すか、
+`Js.Callback` と手書き adapter を使ってください。
 
 hostがcallbackを保持する、複数回呼ぶ、非同期に呼ぶ、またはcallbackからTaskを実行する場合は
 `Js.Callback` とresource APIを使う手書きadapterが必要です。callback lifetime、解除操作、
