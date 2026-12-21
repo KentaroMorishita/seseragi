@@ -1,6 +1,6 @@
 # Change Log
 
-## [0.80.0] - 2026-12-21
+## [0.80.0] - 2026-12-22
 
 ### Added
 
@@ -19,7 +19,7 @@
 ### Fixed
 
 - `seseragi dts convert` preserves all type parameters of unconstrained functions with TypeScript defaults and records the policy in generated metadata (#1927, #1933).
-- `seseragi dts convert` resolves relative import paths without requiring package discovery (#1951, #1953).
+- `seseragi dts convert` rejects non-normalized declaration, output and projection policy paths on every platform. Replace drive prefixes, empty segments and dot segments with normalized package-relative paths (#1951, #1953).
 - Foreign `packageUri` formatting in runtime diagnostics returns `null` instead of throwing on malformed `file:` URLs or invalid percent-encoding (#2027, #2028).
 
 ## [0.79.0] - 2026-12-21
