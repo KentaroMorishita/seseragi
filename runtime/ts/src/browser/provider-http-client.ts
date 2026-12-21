@@ -113,6 +113,9 @@ function createFetchExchange(
           const next = await body.pull()
           if (stopped) return
           if (next.done) break
+          if (offset + next.value.length > bytes.length) {
+            throw new TypeError("HTTP request body length is invalid")
+          }
           bytes.set(next.value, offset)
           offset += next.value.length
         }
