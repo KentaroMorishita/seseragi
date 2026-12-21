@@ -1208,29 +1208,34 @@ impl crate::AttachmentSource for VecAttachment {
 #[test]
 fn subscription_with_attachment_pulls_values_and_forwards_input_failure() {
     let closed = Arc::new(AtomicUsize::new(0));
-    let provider = Provider::new().subscription_with_attachment("pipe", |_, attachment, sink| {
-        std::thread::spawn(move || {
-            loop {
-                match attachment.next() {
-                    crate::AttachmentItem::Value(value) => {
-                        let _ = sink.next(value);
-                    }
-                    crate::AttachmentItem::Failure(failure) => {
-                        let _ = sink.failure(failure);
-                        break;
-                    }
-                    crate::AttachmentItem::End => {
-                        let _ = sink.complete();
-                        break;
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let worker_done = Arc::new(Mutex::new(Some(done_tx)));
+    let provider =
+        Provider::new().subscription_with_attachment("pipe", move |_, attachment, sink| {
+            let done_tx = worker_done.lock().unwrap().take().unwrap();
+            std::thread::spawn(move || {
+                loop {
+                    match attachment.next() {
+                        crate::AttachmentItem::Value(value) => {
+                            let _ = sink.next(value);
+                        }
+                        crate::AttachmentItem::Failure(failure) => {
+                            let _ = sink.failure(failure);
+                            break;
+                        }
+                        crate::AttachmentItem::End => {
+                            let _ = sink.complete();
+                            break;
+                        }
                     }
                 }
-            }
-            assert!(matches!(attachment.next(), crate::AttachmentItem::End));
-            attachment.close();
-            attachment.close();
+                assert!(matches!(attachment.next(), crate::AttachmentItem::End));
+                attachment.close();
+                attachment.close();
+                let _ = done_tx.send(());
+            });
+            Ok(Registration::new(|_| {}, || {}))
         });
-        Ok(Registration::new(|_| {}, || {}))
-    });
     assert!(provider
         .check(&[("pipe", crate::OperationKind::Subscription)], &["pipe"])
         .is_ok());
@@ -1246,6 +1251,60 @@ fn subscription_with_attachment_pulls_values_and_forwards_input_failure() {
         start_subscription_with_attachment(&provider, "pipe", Value::Unit, attachment, 2)
             .unwrap()
             .unwrap();
+    // Wait until the producer has sent the failure and closed the attachment so
+    // we deterministically verify undelivered queued values are discarded.
+    done_rx.recv().unwrap();
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Failure(Value::String(message))) if message == "input broke"
+    ));
+    assert!(subscription.next().is_none());
+    assert_eq!(closed.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn subscription_with_attachment_delivers_value_before_input_failure() {
+    let closed = Arc::new(AtomicUsize::new(0));
+    let (continue_tx, continue_rx) = std::sync::mpsc::channel();
+    let continue_rx = Arc::new(Mutex::new(Some(continue_rx)));
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let done_tx = Arc::new(Mutex::new(Some(done_tx)));
+    let provider =
+        Provider::new().subscription_with_attachment("pipe", move |_, attachment, sink| {
+            let continue_rx = continue_rx.lock().unwrap().take().unwrap();
+            let done_tx = done_tx.lock().unwrap().take().unwrap();
+            std::thread::spawn(move || {
+                let crate::AttachmentItem::Value(first) = attachment.next() else {
+                    panic!("expected first value");
+                };
+                assert!(sink.next(first));
+                continue_rx.recv().unwrap();
+                let crate::AttachmentItem::Failure(failure) = attachment.next() else {
+                    panic!("expected input failure");
+                };
+                assert!(sink.failure(failure));
+                attachment.close();
+                let _ = done_tx.send(());
+            });
+            Ok(Registration::new(|_| {}, || {}))
+        });
+    let attachment = crate::Attachment::from_source(VecAttachment {
+        items: std::collections::VecDeque::from([
+            crate::AttachmentItem::Value(Value::Int(10)),
+            crate::AttachmentItem::Failure(Value::String("input broke".to_owned())),
+        ]),
+        closed: Arc::clone(&closed),
+    });
+    let subscription =
+        start_subscription_with_attachment(&provider, "pipe", Value::Unit, attachment, 2)
+            .unwrap()
+            .unwrap();
+    assert!(matches!(
+        subscription.next(),
+        Some(Event::Next(Value::Int(10)))
+    ));
+    continue_tx.send(()).unwrap();
+    done_rx.recv().unwrap();
     assert!(matches!(
         subscription.next(),
         Some(Event::Failure(Value::String(message))) if message == "input broke"
