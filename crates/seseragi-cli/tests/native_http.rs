@@ -94,6 +94,68 @@ fn http_values_match_bun_node_and_native() {
     }
 }
 
+#[test]
+fn built_in_clients_reject_https_and_wss_without_opening_a_plain_connection() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let input = directory.join("client.ssrg");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let source = r#"import * as http from "std/http"
+import * as ws from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+
+fn result response: Either<http.HttpError, http.Response> -> String = match response {
+  Left (http.HttpTlsFailure _) -> "HttpTlsFailure"
+  _ -> "unexpected response"
+}
+
+pub effect fn main -> Unit with Console, { httpClient: http.HttpClient, webSocketClient: ws.WebSocketClient } fails String = do {
+  url <- http.parseUrl "https://ADDRESS/" |> effects.fromEither |> effects.mapError show
+  let request = http.request http.post url
+  let limit = http.defaultBodyLimit ()
+  empty <- effects.attempt (http.sendEmpty limit request)
+  sent <- effects.attempt (http.sendBytes limit (text.encodeUtf8 "body") request)
+  events <- effects.attempt (http.exchange (http.emptyBody<{}, Never> ()) request |> streams.runCollect)
+  capacity <- streams.bufferCapacity 1 |> effects.fromEither |> effects.mapError show
+  socket <- effects.attempt (ws.connect { url: "wss://ADDRESS/", protocols: [], receiveBuffer: capacity })
+  println (result empty) |> effects.mapError show
+  println (result sent) |> effects.mapError show
+  println (match events { Left (Right (http.HttpTlsFailure _)) -> "HttpTlsFailure"; _ -> "unexpected events" }) |> effects.mapError show
+  println (match socket { Left (ws.WebSocketConnectionFailed _) -> "WebSocketConnectionFailed"; _ -> "unexpected socket" }) |> effects.mapError show
+}
+"#;
+    fs::write(
+        &input,
+        source.replace("ADDRESS", &listener.local_addr().unwrap().to_string()),
+    )
+    .unwrap();
+    let native = directory.join("native");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "build-native"])
+            .arg(&input)
+            .args(["--entry", "main", "--out-dir"])
+            .arg(&native),
+        directory,
+    ));
+    let mut program = Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)));
+    let output = successful(
+        process::OwnedChild::start(&mut program, directory)
+            .wait(std::time::Duration::from_secs(10)),
+    );
+    assert_eq!(
+        output.stdout,
+        b"HttpTlsFailure\nHttpTlsFailure\nHttpTlsFailure\nWebSocketConnectionFailed\n"
+    );
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
 // A local HTTP/1.1 server. Every connection gets one response and closes.
 fn serve() -> String {
     use std::io::{BufRead, BufReader, Read, Write};

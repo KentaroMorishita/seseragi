@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.76.0] - 2026-12-21
+
+### Removed
+
+- The public Rust API for registering a process-wide HTTP and WebSocket connector has been removed from `seseragi-native-runtime` (#1438). This is a minor release because Rust integrations that used `native_http_register_connector`, `native_http_connect_tcp` or the associated transport types must change.
+  - Remove the registration call and the imports from the native runtime. A replacement must implement the whole client service through `seseragi-provider-abi` v1. External `WebSocketClient` implementations can already do this. External `HttpClient` support is still pending, so there is no direct replacement for a custom HTTP connector yet.
+  - Seseragi applications need no source changes. The built-in clients still return `HttpTlsFailure` for HTTPS and `WebSocketConnectionFailed` for WSS.
+
 ## [0.75.4] - 2026-12-21
 
 ### Changed
