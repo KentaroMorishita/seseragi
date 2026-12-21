@@ -578,9 +578,7 @@ fn native_http_server_unavailable(message: String) -> NativeExit {
 fn native_http_server_validate_hostname(hostname: &str) -> Result<(), NativeExit> {
     if hostname.is_empty()
         || hostname.trim() != hostname
-        || hostname
-            .bytes()
-            .any(|b| b <= 0x20 || b == 0x7f)
+        || hostname.bytes().any(|b| b <= 0x20 || b == 0x7f)
     {
         return Err(native_http_server_unavailable("invalid hostname".into()));
     }
