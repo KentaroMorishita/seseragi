@@ -1,5 +1,53 @@
 # Change Log
 
+## [0.77.0] - 2026-12-21
+
+### Added
+
+- Added `Attachment` support for subscription input streams in `seseragi-provider-abi` (ABI major version remains `1`): `Attachment`, `AttachmentItem`, `AttachmentSource`, `Provider::subscription_with_attachment`, `Provider::accepts_attachment`, and `start_subscription_with_attachment` (#1106, #1956).
+- `start_subscription_with_attachment` now closes the input attachment on early rejection (`MissingAttachmentSupport` and `NoHandler`), and `Attachment::next` re-checks the closed state after releasing the source lock so a racing non-blocking `close()` never drops the source close notification.
+
+### Changed
+
+- Added `StartError::MissingAttachmentSupport(String)` to the public `bridge::StartError` enum in `seseragi-provider-abi`. This is a minor toolchain release because Rust callers that exhaustively match `StartError` must handle the new variant.
+  - Migration: add a `StartError::MissingAttachmentSupport(op)` arm (or a wildcard `_` arm) to exhaustive matches on `seseragi_provider_abi::bridge::StartError`.
+
+## [0.76.1] - 2026-12-21
+
+### Changed
+
+- Added a note in section 10 (`std/http`) summarizing the rule from section 15.55 that native `HttpClient` implementations using TLS (including external providers) trust only the toolchain-bundled CA list by default and do not read the OS certificate store or `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, or `SSL_CERT_DIR`, with a pointer to section 15.50 for current built-in support (#1438, #1964). No implementation change.
+
+## [0.76.0] - 2026-12-21
+
+### Removed
+
+- The public Rust API for registering a process-wide HTTP and WebSocket connector has been removed from `seseragi-native-runtime` (#1438). This is a minor release because Rust integrations that used `native_http_register_connector`, `native_http_connect_tcp` or the associated transport types must change.
+  - Remove the registration call and the imports from the native runtime. A replacement must implement the whole client service through `seseragi-provider-abi` v1. External `WebSocketClient` implementations can already do this. External `HttpClient` support is still pending, so there is no direct replacement for a custom HTTP connector yet.
+  - Seseragi applications need no source changes. The built-in clients still return `HttpTlsFailure` for HTTPS and `WebSocketConnectionFailed` for WSS.
+
+## [0.75.4] - 2026-12-21
+
+### Changed
+
+- Section 1.3 now explains when a line starting with `-`, `*`, or `!` begins a new expression. Parsing is unchanged (#1666).
+
+## [0.75.3] - 2026-12-21
+
+### Changed
+
+- Resolved specification details from the 2026-12-20 decision items without changing existing runtime behavior (#1958):
+  - `docs/spec/03-data-and-expressions.md` and `docs/spec/grammar.md`: clarified `()` as an irrefutable `Unit` pattern, extracted `pattern-literal` (excluding `FLOAT` and `TEMPLATE_STRING`), and noted that `{`-leading `match` / `for` subjects require parentheses (#1913).
+  - `docs/spec/07-typescript-interop.md`: kept fewer-argument callback calls as runtime defects instead of implicitly filling `undefined` for `Unit`, and documented `callback(undefined)` / `Js.Callback` (#1926).
+  - `docs/spec/08-dts-conversion.md` and `docs/spec/12-tooling.md`: clarified `SES-F0110` for missing adapters, mutable tuple `[A, B]` handling, and warning usage of `SES-F0103` / `SES-F0104` (#1927).
+  - `docs/spec/12-tooling.md`: clarified CLI `--locked` and `--emit` exit behavior (#1931), and scoped mid-scalar LSP request errors to diagnostic operations so `selectionRange` keeps returning `null` (#1937).
+
+## [0.75.2] - 2026-12-21
+
+### Changed
+
+- Clarified section 10.19 of the specification that `std/benchmark`'s `Random` consumes one output on `chance 0.0` and `chance 1.0` to preserve existing benchmark sequences and historical comparability, while always returning `False` and `True` respectively. Section 10.10 now references this exception (#1912, #1960). No implementation change.
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed

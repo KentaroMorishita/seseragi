@@ -1,4 +1,4 @@
-use crate::{Call, Completion, ProviderError, Registration, Sink, Value};
+use crate::{Attachment, Call, Completion, ProviderError, Registration, Sink, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -13,17 +13,20 @@ pub enum OperationKind {
 pub(crate) type CallHandler = dyn Fn(Value, Call) -> Completion + Send + Sync;
 pub(crate) type SubscribeHandler =
     dyn Fn(Value, Sink) -> Result<Registration, ProviderError> + Send + Sync;
+pub(crate) type SubscribeWithAttachmentHandler =
+    dyn Fn(Value, Attachment, Sink) -> Result<Registration, ProviderError> + Send + Sync;
 
 pub(crate) enum Handler {
     Call(OperationKind, Arc<CallHandler>),
     Subscribe(Arc<SubscribeHandler>),
+    SubscribeWithAttachment(Arc<SubscribeWithAttachmentHandler>),
 }
 
 impl Handler {
     fn kind(&self) -> OperationKind {
         match self {
             Self::Call(kind, _) => *kind,
-            Self::Subscribe(_) => OperationKind::Subscription,
+            Self::Subscribe(_) | Self::SubscribeWithAttachment(_) => OperationKind::Subscription,
         }
     }
 }
@@ -75,6 +78,37 @@ impl Provider {
         handler: impl Fn(Value, Sink) -> Result<Registration, ProviderError> + Send + Sync + 'static,
     ) -> Self {
         self.register(name.into(), Handler::Subscribe(Arc::new(handler)))
+    }
+
+    /// A subscription operation that also pulls an application input stream
+    /// through an [`Attachment`] (spec 15.59).
+    pub fn subscription_with_attachment(
+        self,
+        name: impl Into<String>,
+        handler: impl Fn(Value, Attachment, Sink) -> Result<Registration, ProviderError>
+            + Send
+            + Sync
+            + 'static,
+    ) -> Self {
+        self.register(
+            name.into(),
+            Handler::SubscribeWithAttachment(Arc::new(handler)),
+        )
+    }
+
+    /// Whether `operation` is a subscription registered to accept an
+    /// [`Attachment`] (`None` when the operation is missing or not a
+    /// subscription). [`Provider::check`] does not distinguish attachment
+    /// subscriptions from plain subscriptions; callers that start an
+    /// attachment operation use this helper or handle
+    /// `StartError::MissingAttachmentSupport` from
+    /// `start_subscription_with_attachment`.
+    pub fn accepts_attachment(&self, operation: &str) -> Option<bool> {
+        match self.operations.get(operation)? {
+            Handler::Subscribe(_) => Some(false),
+            Handler::SubscribeWithAttachment(_) => Some(true),
+            Handler::Call(_, _) => None,
+        }
     }
 
     fn register(mut self, name: String, handler: Handler) -> Self {

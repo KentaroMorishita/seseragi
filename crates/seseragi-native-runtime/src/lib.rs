@@ -1,4 +1,16 @@
 //! Values and operations used by generated Seseragi native programs.
+//!
+//! Rust providers implement whole services through `seseragi-provider-abi`.
+//! They cannot install a process-wide HTTP connector or borrow the runtime's
+//! TCP connection helper.
+//!
+//! ```compile_fail
+//! use seseragi_native_runtime::native_http_register_connector;
+//! ```
+//!
+//! ```compile_fail
+//! use seseragi_native_runtime::native_http_connect_tcp;
+//! ```
 #![allow(dead_code)]
 
 include!("runtime.rs");
