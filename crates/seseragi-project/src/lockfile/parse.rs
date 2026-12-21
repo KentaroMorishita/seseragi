@@ -41,7 +41,6 @@ struct RawPackage {
     source: String,
     manifest_digest: String,
     content_digest: String,
-    #[serde(default)]
     dependencies: Vec<RawDependency>,
 }
 
