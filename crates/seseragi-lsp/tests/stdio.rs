@@ -3920,6 +3920,46 @@ fn binary_advertises_the_editor_navigation_and_structure_methods() {
 }
 
 #[test]
+fn binary_rejects_invalid_inlay_hint_bounds_without_losing_the_next_request() {
+    let source = "let x = \"😀\"\nlet y = 1\n";
+    let uri = "file:///inlay-bounds.ssrg";
+    for encoding in ["utf-8", "utf-16"] {
+        let request = |id: i64, (sl, sc): (usize, usize), (el, ec): (usize, usize)| {
+            json!({"jsonrpc":"2.0","id":id,"method":"textDocument/inlayHint","params":{
+                "textDocument":{"uri":uri},
+                "range":{"start":{"line":sl,"character":sc},"end":{"line":el,"character":ec}}
+            }})
+        };
+        // The emoji starts at column 9 in both encodings. Clamping the start
+        // to the first line's end would still return the hint for y.
+        let messages = run_server(&[
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":[encoding]}}}}),
+            json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"seseragi","version":1,"text":source}}}),
+            request(2, (0, 10), (2, 0)),
+            request(3, (0, 0), (0, 10)),
+            request(4, (0, 99), (2, 0)),
+            request(5, (0, 0), (0, 99)),
+            request(6, (1, 0), (40, 0)),
+            request(7, (0, 0), (2, 0)),
+            request(8, (0, 0), (40, 0)),
+            json!({"jsonrpc":"2.0","id":99,"method":"shutdown"}),
+            json!({"jsonrpc":"2.0","method":"exit"}),
+        ]);
+        for id in 2..=6 {
+            assert_eq!(
+                response(&messages, id)["result"],
+                json!([]),
+                "{encoding} request {id}"
+            );
+        }
+        let hints = &response(&messages, 7)["result"];
+        assert_eq!(hints[0]["position"]["line"], 0);
+        assert_eq!(hints[1]["position"]["line"], 1);
+        assert_eq!(response(&messages, 8)["result"], *hints);
+    }
+}
+
+#[test]
 fn binary_shows_inferred_binding_and_effect_row_inlay_hints() {
     let whole = json!({"start": {"line": 0, "character": 0}, "end": {"line": 40, "character": 0}});
     let request = |id: i64| json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/inlayHint", "params": {"textDocument": {}, "range": whole}});
