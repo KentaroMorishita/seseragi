@@ -418,9 +418,9 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-F0101 | Error    | `.d.ts` の型を安全に変換できない            |
 | SES-F0102 | Error    | binding設定がsymbol shapeと一致しない       |
 | SES-F0103 | Error / Warning | generated binding metadataがstale（`dts convert` の再変換 report では Warning） |
-| SES-F0104 | Error / Warning | TypeScript公開ABIを生成できない（未生成 export・名前衝突フォールバックは Warning） |
-| SES-F0201 | Error    | runtime linkageの契約・設定・package解決に失敗 |
-| SES-F0202 | Error / Warning | runtime ABI / deliveryが解決済み宣言と一致しない（`dts convert` の条件付き generic delivery 通知は Warning） |
+| SES-F0104 | Error / Warning | TypeScript公開ABIを生成できない（設定名衝突は Error、未生成 export は Warning） |
+| SES-F0201 | Error / Warning | runtime linkageの契約・設定・package解決に失敗（`dts convert` の変換報告では Warning） |
+| SES-F0202 | Error / Warning | runtime ABI / deliveryが解決済み宣言と一致しない（`dts convert` の条件付き generic delivery 通知および変換報告では Warning） |
 | SES-L0101 | Warning  | standard HTML / SVG props literalの未知field |
 | SES-L0201 | Warning  | deprecated symbolを参照                     |
 | SES-L0301 | Warning  | 局所pattern bindingに解決済み参照がない     |
