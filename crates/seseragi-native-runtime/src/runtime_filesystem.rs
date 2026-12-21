@@ -598,12 +598,7 @@ pub fn native_filesystem_directory_step(
     let Some((name, path, file_type)) = entry else {
         return Ok(stream_done());
     };
-    if name.is_empty()
-        || name == "."
-        || name == ".."
-        || name.contains('/')
-        || name.contains('\0')
-    {
+    if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\0') {
         return Err(format!("invalid directory entry name {name}"));
     }
     let file_type = match file_type.as_deref() {
