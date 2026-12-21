@@ -132,6 +132,24 @@ fn rejects_overlapping_layout_roots() {
 }
 
 #[test]
+fn web_rejects_explicit_process_signal_settings_only() {
+    let header =
+        "[package]\nname='demo'\nversion='1.0.0'\nlanguage='>=0.1.0'\n[run]\nentry='main'\n";
+    parse_manifest(&format!("{header}target='web'\n")).unwrap();
+    for (key, value) in [
+        ("signal_mode", "'forward'"),
+        ("signal_mode", "'cancel'"),
+        ("shutdown_grace_ms", "0"),
+        ("shutdown_grace_ms", "10000"),
+    ] {
+        let source = |target: &str| format!("{header}target='{target}'\n{key}={value}\n");
+        let error = parse_manifest(&source("web")).unwrap_err();
+        assert_eq!(error, ManifestError::WebSignalSetting(key));
+        parse_manifest(&source("process")).unwrap();
+    }
+}
+
+#[test]
 fn rejects_noncanonical_entry_target_and_run_policy() {
     for (run, expected) in [
         ("entry = \"main.ssrg\"\n", "invalid run entry `main.ssrg`"),

@@ -513,6 +513,17 @@ fn parse_run(raw: RawRun) -> Result<ManifestRun, ManifestError> {
             ));
         }
     }
+    if target
+        .as_ref()
+        .is_some_and(|target| target.as_str() == "web")
+    {
+        if raw.signal_mode.is_some() {
+            return Err(ManifestError::WebSignalSetting("signal_mode"));
+        }
+        if raw.shutdown_grace_ms.is_some() {
+            return Err(ManifestError::WebSignalSetting("shutdown_grace_ms"));
+        }
+    }
     let signal_mode = match raw.signal_mode.unwrap_or_default() {
         RawSignalMode::Cancel => SignalMode::Cancel,
         RawSignalMode::Forward => SignalMode::Forward,
