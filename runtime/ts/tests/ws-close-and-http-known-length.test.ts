@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { ProviderPackageLoader } from "../src/provider-package"
 import { createBrowserHttpClientProvider } from "../src/browser/provider-http-client"
 import {
   createWebSocketClientProvider,
@@ -47,37 +48,56 @@ class FakeSocket implements WebSocketHost {
 }
 
 describe("WebSocket closeConnection cleanup & browser HTTP knownLength (#1989)", () => {
-  test("closeConnection removes the token so shutdown does not retain or close it again", async () => {
-    const sockets: FakeSocket[] = []
-    class TrackingSocket extends FakeSocket {
-      constructor(url: string, protocols?: string | string[]) {
-        super(url, protocols)
-        sockets.push(this)
+  test.each([true, false])(
+    "shutdown retries only a failed close (throws: %p)",
+    async (throws) => {
+      let attempts = 0
+      class TrackingSocket extends FakeSocket {
+        close(): void {
+          attempts += 1
+          if (throws && attempts === 1) throw new Error("close failed")
+          // A host can still report OPEN when close returns successfully.
+        }
       }
+      const id = "acme/ws#client"
+      const provider = createWebSocketClientProvider(
+        id,
+        "browser",
+        TrackingSocket as unknown as WebSocketHostConstructor
+      )
+      const loader = new ProviderPackageLoader("browser", [
+        {
+          provider: id,
+          service: "std/websocket::WebSocketClient",
+          target: "browser",
+          module: "acme/ws",
+          exportName: "provider",
+          loadMode: "eager",
+          importModule: async () => ({ provider }),
+        },
+      ])
+      await loader.start()
+      try {
+        const connected = (await provider.connect!({
+          url: "ws://127.0.0.1/",
+          protocols: [],
+          receiveBuffer: { tag: "FailOnOverflow", value: 4 },
+        })) as { kind: "success"; value: unknown }
+        expect(connected.kind).toBe("success")
+        const closing = provider.closeConnection!({
+          connection: connected.value,
+          code: 1000,
+          reason: "done",
+        })
+        if (throws) await expect(closing).rejects.toThrow("close failed")
+        else await closing
+        expect(attempts).toBe(1)
+      } finally {
+        await loader.shutdown()
+      }
+      expect(attempts).toBe(throws ? 2 : 1)
     }
-    const provider = createWebSocketClientProvider(
-      "acme/ws#client",
-      "browser",
-      TrackingSocket as unknown as WebSocketHostConstructor
-    )
-    const connected = (await provider.connect!({
-      url: "ws://127.0.0.1/",
-      protocols: [],
-      receiveBuffer: { tag: "FailOnOverflow", value: 4 },
-    })) as { kind: "success"; value: unknown }
-    expect(connected.kind).toBe("success")
-
-    await provider.closeConnection!({
-      connection: connected.value,
-      code: 1000,
-      reason: "done",
-    })
-    expect(sockets[0]!.closeCalls).toBe(1)
-    // Simulate a host whose readyState stays < 2 after close()
-    sockets[0]!.readyState = 1
-    await (provider as { shutdown?: () => Promise<void> }).shutdown?.()
-    expect(sockets[0]!.closeCalls).toBe(1)
-  })
+  )
 
   test("browser HTTP exchange rejects overlong knownLength chunk with TypeError", async () => {
     let failure: unknown

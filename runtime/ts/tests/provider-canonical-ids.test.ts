@@ -69,6 +69,21 @@ describe("provider canonical identifier validation (#1971)", () => {
             },
           ])
       ).toThrow(TypeError)
+      expect(
+        () =>
+          new ProviderPackageLoader("node-process", [
+            {
+              provider: "acme/p#a",
+              service: "acme/s::S",
+              target: "node-process",
+              module: "acme/mod",
+              exportName: "provider",
+              factoryExportName: bad,
+              loadMode: "eager",
+              importModule: async () => ({}),
+            },
+          ])
+      ).toThrow(TypeError)
     }
   })
 })

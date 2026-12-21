@@ -167,6 +167,7 @@ struct Handle {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Subscription {
+    attachment: Vec<String>,
     sink: Vec<String>,
     registration: Vec<String>,
     protocol: String,
@@ -390,6 +391,7 @@ fn check_handle(handle: &Handle) -> Result<(), String> {
 
 fn check_subscription(subscription: &Subscription) -> Result<(), String> {
     if subscription.sink != ["next", "complete", "failure", "defect"]
+        || subscription.attachment != ["next", "close"]
         || subscription.registration != ["demand", "unsubscribe"]
         || subscription.protocol != "seseragi/provider-stream"
     {
@@ -469,6 +471,13 @@ mod tests {
         let case = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/spec/artifacts/provider-rust-abi-schema-1/core");
         check_provider_rust_abi_case(&case).unwrap();
+    }
+
+    #[test]
+    fn rejects_an_incomplete_attachment_contract() {
+        let mut abi: serde_json::Value = serde_json::from_str(fixture()).unwrap();
+        abi["subscription"]["attachment"] = serde_json::json!(["next"]);
+        rejects(&abi.to_string(), "subscription is not canonical");
     }
 
     #[test]
