@@ -1,5 +1,7 @@
 use crate::{ProviderError, Value};
+use std::any::Any;
 use std::collections::VecDeque;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 
@@ -103,6 +105,16 @@ impl AttachmentInner {
             source.close();
         }
     }
+
+    fn notify_close_caught(
+        &self,
+        mut source: Box<dyn AttachmentSource>,
+    ) -> Result<(), Box<dyn Any + Send>> {
+        if !self.close_notified.swap(true, Ordering::AcqRel) {
+            return catch_unwind(AssertUnwindSafe(|| source.close()));
+        }
+        Ok(())
+    }
 }
 
 impl Attachment {
@@ -186,21 +198,43 @@ impl Attachment {
     /// Closes the attachment idempotently and wakes any in-flight pull via the
     /// stop hook without blocking on [`AttachmentSource::next`].
     pub fn close(&self) {
+        if let Err(payload) = self.close_caught() {
+            resume_unwind(payload);
+        }
+    }
+
+    pub(crate) fn close_caught(&self) -> Result<(), Box<dyn Any + Send>> {
         self.inner.closed.store(true, Ordering::SeqCst);
+        let mut first_panic: Option<Box<dyn Any + Send>> = None;
         let stop = self.inner.stop.lock().unwrap().take();
         if let Some(stop) = stop {
-            stop();
+            if let Err(payload) = catch_unwind(AssertUnwindSafe(stop)) {
+                first_panic = Some(payload);
+            }
         }
-        self.try_drain_close();
+        if let Err(payload) = self.try_drain_close_caught() {
+            first_panic.get_or_insert(payload);
+        }
+        match first_panic {
+            Some(payload) => Err(payload),
+            None => Ok(()),
+        }
     }
 
     fn try_drain_close(&self) {
+        if let Err(payload) = self.try_drain_close_caught() {
+            resume_unwind(payload);
+        }
+    }
+
+    fn try_drain_close_caught(&self) -> Result<(), Box<dyn Any + Send>> {
         if let Ok(mut slot) = self.inner.source.try_lock() {
             if let Some(source) = slot.take() {
                 drop(slot);
-                self.inner.notify_close(source);
+                return self.inner.notify_close_caught(source);
             }
         }
+        Ok(())
     }
 }
 

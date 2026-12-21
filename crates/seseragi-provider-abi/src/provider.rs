@@ -98,8 +98,11 @@ impl Provider {
 
     /// Whether `operation` is a subscription registered to accept an
     /// [`Attachment`] (`None` when the operation is missing or not a
-    /// subscription). Registration checks use this so an older subscription
-    /// handler is rejected for an attachment operation.
+    /// subscription). [`Provider::check`] does not distinguish attachment
+    /// subscriptions from plain subscriptions; callers that start an
+    /// attachment operation use this helper or handle
+    /// `StartError::MissingAttachmentSupport` from
+    /// `start_subscription_with_attachment`.
     pub fn accepts_attachment(&self, operation: &str) -> Option<bool> {
         match self.operations.get(operation)? {
             Handler::Subscribe(_) => Some(false),

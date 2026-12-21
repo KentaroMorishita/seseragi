@@ -1517,3 +1517,137 @@ fn attachment_eof_does_not_close_output_subscription() {
     assert!(matches!(subscription.next(), Some(Event::Complete)));
     assert!(subscription.next().is_none());
 }
+
+#[test]
+fn panicking_attachment_stop_or_close_still_runs_unsubscribe_and_preserves_errors() {
+    struct PanickingSource {
+        closed: Arc<AtomicUsize>,
+    }
+    impl crate::AttachmentSource for PanickingSource {
+        fn next(&mut self) -> crate::AttachmentItem {
+            crate::AttachmentItem::End
+        }
+        fn close(&mut self) {
+            self.closed.fetch_add(1, Ordering::SeqCst);
+            panic!("source close failure");
+        }
+    }
+
+    // 1. Source close panics during explicit unsubscribe: host unsubscribe
+    // still runs once and unsubscribe returns a cleanup defect without panicking.
+    let host_unsubscribed = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let source_closed = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&host_unsubscribed);
+    let provider = Provider::new()
+        .subscription("plain", |_, _| Ok(Registration::new(|_| {}, || {})))
+        .subscription_with_attachment("pipe", move |_, _, _| {
+            let seen = Arc::clone(&seen);
+            Ok(Registration::new(
+                |_| {},
+                move || seen.store(true, Ordering::SeqCst),
+            ))
+        })
+        .subscription_with_attachment("fail", |_, _, _| Err(ProviderError::new("register failed")));
+    let sub = start_subscription_with_attachment(
+        &provider,
+        "pipe",
+        Value::Unit,
+        crate::Attachment::from_source(PanickingSource {
+            closed: Arc::clone(&source_closed),
+        }),
+        1,
+    )
+    .unwrap()
+    .unwrap();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sub.unsubscribe()));
+    assert!(matches!(result, Ok(Err(_))));
+    assert!(host_unsubscribed.load(Ordering::SeqCst));
+    assert_eq!(source_closed.load(Ordering::SeqCst), 1);
+    assert!(sub.unsubscribe().is_ok());
+
+    // 2. Stop hook panics during explicit unsubscribe: source.close and host
+    // unsubscribe still both run once, returning a cleanup defect.
+    let stop_ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_seen = Arc::clone(&stop_ran);
+    let host_unsubscribed_2 = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen_2 = Arc::clone(&host_unsubscribed_2);
+    let source_closed_2 = Arc::new(AtomicUsize::new(0));
+    let provider_2 = Provider::new().subscription_with_attachment("pipe", move |_, _, _| {
+        let seen = Arc::clone(&seen_2);
+        Ok(Registration::new(
+            |_| {},
+            move || seen.store(true, Ordering::SeqCst),
+        ))
+    });
+    let sub_2 = start_subscription_with_attachment(
+        &provider_2,
+        "pipe",
+        Value::Unit,
+        crate::Attachment::from_source_with_stop(
+            PanickingSource {
+                closed: Arc::clone(&source_closed_2),
+            },
+            move || {
+                stop_seen.store(true, Ordering::SeqCst);
+                panic!("stop hook failure");
+            },
+        ),
+        1,
+    )
+    .unwrap()
+    .unwrap();
+    let result_2 = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sub_2.unsubscribe()));
+    assert!(matches!(result_2, Ok(Err(_))));
+    assert!(stop_ran.load(Ordering::SeqCst));
+    assert_eq!(source_closed_2.load(Ordering::SeqCst), 1);
+    assert!(host_unsubscribed_2.load(Ordering::SeqCst));
+
+    // 3. Early rejection and registration failure preserve the primary error
+    // even when attachment close panics.
+    let plain_closed = Arc::new(AtomicUsize::new(0));
+    let err = start_subscription_with_attachment(
+        &provider,
+        "plain",
+        Value::Unit,
+        crate::Attachment::from_source(PanickingSource {
+            closed: Arc::clone(&plain_closed),
+        }),
+        1,
+    )
+    .err();
+    assert_eq!(
+        err,
+        Some(StartError::MissingAttachmentSupport("plain".to_owned()))
+    );
+    assert_eq!(plain_closed.load(Ordering::SeqCst), 1);
+
+    let missing_closed = Arc::new(AtomicUsize::new(0));
+    let err = start_subscription_with_attachment(
+        &provider,
+        "missing",
+        Value::Unit,
+        crate::Attachment::from_source(PanickingSource {
+            closed: Arc::clone(&missing_closed),
+        }),
+        1,
+    )
+    .err();
+    assert_eq!(err, Some(StartError::NoHandler("missing".to_owned())));
+    assert_eq!(missing_closed.load(Ordering::SeqCst), 1);
+
+    let fail_closed = Arc::new(AtomicUsize::new(0));
+    let defect = start_subscription_with_attachment(
+        &provider,
+        "fail",
+        Value::Unit,
+        crate::Attachment::from_source(PanickingSource {
+            closed: Arc::clone(&fail_closed),
+        }),
+        1,
+    )
+    .unwrap()
+    .err()
+    .unwrap();
+    assert!(format!("{defect:?}").contains("register failed"));
+    assert_eq!(fail_closed.load(Ordering::SeqCst), 1);
+}

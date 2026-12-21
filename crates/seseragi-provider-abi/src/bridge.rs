@@ -367,11 +367,11 @@ pub fn start_subscription_with_attachment(
     let handler = match provider.operations.get(operation) {
         Some(Handler::SubscribeWithAttachment(handler)) => Arc::clone(handler),
         Some(Handler::Subscribe(_)) => {
-            attachment.close();
+            let _ = attachment.close_caught();
             return Err(StartError::MissingAttachmentSupport(operation.to_owned()));
         }
         _ => {
-            attachment.close();
+            let _ = attachment.close_caught();
             return Err(StartError::NoHandler(operation.to_owned()));
         }
     };
@@ -382,7 +382,7 @@ pub fn start_subscription_with_attachment(
         move |sink| handler(input, attachment, sink),
     );
     if result.is_err() {
-        owned_attachment.close();
+        let _ = owned_attachment.close_caught();
     }
     Ok(result)
 }
@@ -513,14 +513,21 @@ impl Subscription {
             }
             self.state.ready.notify_all();
         }
-        if let Some(attachment) = &self.attachment {
-            attachment.close();
+        let attachment_panic = self
+            .attachment
+            .as_ref()
+            .and_then(|attachment| attachment.close_caught().err());
+        let unsubscribe_panic = self
+            .registration
+            .unsubscribe
+            .lock()
+            .unwrap()
+            .take()
+            .and_then(|unsubscribe| catch_unwind(AssertUnwindSafe(unsubscribe)).err());
+        match attachment_panic.or(unsubscribe_panic) {
+            Some(payload) => Err(Defect::panic(PanicCause::new(payload))),
+            None => Ok(()),
         }
-        let Some(unsubscribe) = self.registration.unsubscribe.lock().unwrap().take() else {
-            return Ok(());
-        };
-        catch_unwind(AssertUnwindSafe(unsubscribe))
-            .map_err(|payload| Defect::panic(PanicCause::new(payload)))
     }
 
     /// Events that arrived after the end or after unsubscribing.
