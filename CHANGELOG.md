@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.78.0] - 2026-12-21
+
+### Added
+
+- Support for the irrefutable `()` unit pattern in `let`, `do`, and `match` patterns, matching specification sections 3.2.2 and `grammar.md` (#1913, #1959). Type mismatches against non-`Unit` values report a diagnostic.
+
+### Changed
+
+- Added `SurfacePattern::Unit { span: ByteSpan }` to the public `seseragi_syntax::SurfacePattern` enum. This is a minor release because external Rust callers that exhaustively match `SurfacePattern` must handle the new variant.
+  - Migration: add a `SurfacePattern::Unit { span }` arm (or a wildcard `_` arm) to exhaustive matches on `seseragi_syntax::SurfacePattern`.
+
 ## [0.77.1] - 2026-12-21
 
 ### Fixed

@@ -217,3 +217,26 @@ fn keeps_tuple_literal_catchall_reachable() {
 
     assert!(diagnostics.diagnostics.is_empty(), "{diagnostics:#?}");
 }
+
+#[test]
+fn accepts_irrefutable_unit_patterns_and_rejects_type_mismatch() {
+    for source in [
+        "fn unitMatch value: Unit -> String = match value { () -> \"u\" }\n",
+        "fn unitLet -> String = { let () = (); \"u\" }\n",
+        "fn unitMaybe value: Maybe<Unit> -> String = match value { Just () -> \"j\"; Nothing -> \"n\" }\n",
+        "fn unitTuple value: (Unit, Int) -> Int = match value { ((), n) -> n }\n",
+    ] {
+        let diagnostics = semantic_diagnostics("main.ssrg", source);
+        assert!(
+            diagnostics.diagnostics.is_empty(),
+            "{source}: {diagnostics:#?}"
+        );
+    }
+
+    let mismatch = semantic_diagnostics(
+        "main.ssrg",
+        "fn bad value: Int -> String = match value { () -> \"u\"; _ -> \"o\" }\n",
+    );
+    assert_eq!(mismatch.diagnostics.len(), 1);
+    assert_eq!(mismatch.diagnostics[0].code, "SES-T0101");
+}

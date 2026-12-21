@@ -41,6 +41,7 @@ pub(super) fn register_module_pattern(resolver: &mut Resolver, pattern: &Surface
         | SurfacePattern::String { .. }
         | SurfacePattern::Char { .. }
         | SurfacePattern::Boolean { .. }
+        | SurfacePattern::Unit { .. }
         | SurfacePattern::Wildcard { .. }
         | SurfacePattern::Error { .. } => {}
     }
@@ -116,6 +117,7 @@ pub(super) fn resolve_pattern_references(
         | SurfacePattern::Char { .. }
         | SurfacePattern::Boolean { .. }
         | SurfacePattern::Name { .. }
+        | SurfacePattern::Unit { .. }
         | SurfacePattern::Wildcard { .. }
         | SurfacePattern::Error { .. } => {}
     }
@@ -186,6 +188,7 @@ fn resolve_pattern_with(
         | SurfacePattern::String { .. }
         | SurfacePattern::Char { .. }
         | SurfacePattern::Boolean { .. }
+        | SurfacePattern::Unit { .. }
         | SurfacePattern::Wildcard { .. }
         | SurfacePattern::Error { .. } => {}
     }
