@@ -19,7 +19,7 @@
 - Layout roots, dependency paths and module paths now reject Windows drive prefixes on all platforms. Replace paths such as `C:/src` or `C:src` with package-relative paths such as `src`. Dependencies may still use `../lib` (#1941).
 - Each tool in `seseragi.toml` now requires a table. Move settings such as `formatter = true` under `[tool]` to `enabled = true` under `[tool.formatter]` if the formatter supports that option (#1943).
 - Provider package names cannot start with the reserved segments `std`, `self`, or `gen`. Use a non-reserved package namespace and replace trailing or repeated hyphens in target identifiers with a valid kebab-case name (#1946).
-- Web applications now reject explicit process shutdown settings. If `run.target` is `"web"`, remove `signal_mode` and `shutdown_grace_ms` from `[run]` in `seseragi.toml` (#1945).
+- Web applications now reject explicit process shutdown settings. If `run.target` is `"web"`, remove `signal_mode` and `shutdown_grace_ms` from `[run]` in `seseragi.toml` (#1945). Rust callers matching `ManifestError` exhaustively must handle `ManifestError::WebSignalSetting(key)`.
 - Test and benchmark discovery on TypeScript and native now rejects leading or trailing Unicode whitespace and any C0 control character or DEL in case names, suite names, and test skip reasons. Remove these characters and update exact-name filters and benchmark baselines that refer to renamed cases (#1952).
 
 ### Fixed
