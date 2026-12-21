@@ -576,7 +576,12 @@ fn native_http_server_unavailable(message: String) -> NativeExit {
 }
 
 fn native_http_server_validate_hostname(hostname: &str) -> Result<(), NativeExit> {
-    if hostname.is_empty() || hostname.trim() != hostname {
+    if hostname.is_empty()
+        || hostname.trim() != hostname
+        || hostname
+            .bytes()
+            .any(|b| b <= 0x20 || b == 0x7f)
+    {
         return Err(native_http_server_unavailable("invalid hostname".into()));
     }
     Ok(())
@@ -1668,6 +1673,11 @@ mod http_server_tests {
         assert!(native_http_server_validate_hostname("").is_err());
         assert!(native_http_server_validate_hostname(" 127.0.0.1").is_err());
         assert!(native_http_server_validate_hostname("localhost ").is_err());
+        assert!(native_http_server_validate_hostname("local host").is_err());
+        assert!(native_http_server_validate_hostname("127.0.0.1\0bad").is_err());
+        assert!(native_http_server_validate_hostname("local\r\nhost").is_err());
+        assert!(native_http_server_validate_hostname("127.0.0.1\thost").is_err());
+        assert!(native_http_server_validate_hostname("host\x7fname").is_err());
         assert!(native_http_server_validate_hostname("127.0.0.1").is_ok());
 
         assert_eq!(native_http_server_request_path("http://example.com"), "/");
