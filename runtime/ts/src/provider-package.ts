@@ -457,10 +457,10 @@ function validateSelection(
     )
   }
   if (
-    selection.module.length === 0 ||
-    selection.exportName.length === 0 ||
+    !isCanonicalText(selection.module) ||
+    !isCanonicalText(selection.exportName) ||
     (selection.factoryExportName !== undefined &&
-      selection.factoryExportName.length === 0) ||
+      !isCanonicalText(selection.factoryExportName)) ||
     typeof selection.importModule !== "function"
   ) {
     throw new TypeError("provider module selection is incomplete")
@@ -587,8 +587,12 @@ function validateRuntimeTarget(target: ProviderRuntimeTarget): void {
   }
 }
 
+function isCanonicalText(value: string): boolean {
+  return value.length > 0 && !/\s|[\u0000-\u001f\u007f]/.test(value)
+}
+
 function canonicalIdentity(value: string, label: string): void {
-  if (value.length === 0 || value.trim() !== value || !value.includes("/")) {
+  if (!isCanonicalText(value) || !value.includes("/")) {
     throw new TypeError(`${label} is not canonical`)
   }
 }
