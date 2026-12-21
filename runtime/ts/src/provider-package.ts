@@ -324,8 +324,8 @@ export class ProviderPackageLoader {
       let entry: ProviderPackageEntry
       let state: RuntimeState
       if (selection.factoryExportName !== undefined) {
-        const factory = moduleExport(module, selection.factoryExportName)
-        const meta = factoryMetadata(factory)
+        const exported = moduleExport(module, selection.factoryExportName)
+        const { metadata: meta, create } = factoryMetadata(exported)
         if (
           meta.provider !== selection.provider ||
           meta.service !== selection.service ||
@@ -335,10 +335,13 @@ export class ProviderPackageLoader {
             "provider factory identity, service, or target does not match selection"
           )
         }
-        entry = await (factory as BrandedFactory).create(selection.bindings)
+        entry = await create(selection.bindings)
         state = this.#runtimeOwner ?? this.#factoryState
       } else {
-        entry = moduleExport(module, selection.exportName)
+        entry = moduleExport(
+          module,
+          selection.exportName
+        ) as ProviderPackageEntry
         state = this.#runtimeOwner ?? runtimeState()
       }
       const metadata = entryMetadata(entry)
@@ -465,10 +468,7 @@ function validateSelection(
   if (selection.source !== undefined) validateSource(selection.source)
 }
 
-function moduleExport(
-  module: unknown,
-  exportName: string
-): ProviderPackageEntry {
+function moduleExport(module: unknown, exportName: string): unknown {
   if (
     (typeof module !== "object" && typeof module !== "function") ||
     module === null
@@ -479,7 +479,7 @@ function moduleExport(
   if (descriptor === undefined || !("value" in descriptor)) {
     throw new TypeError(`provider module export is invalid: ${exportName}`)
   }
-  return descriptor.value as ProviderPackageEntry
+  return descriptor.value
 }
 
 function entryMetadata(entry: ProviderPackageEntry): EntryMetadata {
@@ -495,7 +495,10 @@ function entryMetadata(entry: ProviderPackageEntry): EntryMetadata {
   return descriptor.value as EntryMetadata
 }
 
-function factoryMetadata(factory: unknown): FactoryMetadata {
+function factoryMetadata(factory: unknown): Readonly<{
+  metadata: FactoryMetadata
+  create: BrandedFactory["create"]
+}> {
   if (!isPlainRecord(factory)) {
     throw new TypeError("provider factory export must be a plain object")
   }
@@ -505,7 +508,14 @@ function factoryMetadata(factory: unknown): FactoryMetadata {
       "provider factory export does not use the official factory brand"
     )
   }
-  return descriptor.value as FactoryMetadata
+  const create = factory.create
+  if (typeof create !== "function") {
+    throw new TypeError("provider factory create must be a function")
+  }
+  return {
+    metadata: descriptor.value as FactoryMetadata,
+    create: create as BrandedFactory["create"],
+  }
 }
 
 function runtimeState(): RuntimeState {
