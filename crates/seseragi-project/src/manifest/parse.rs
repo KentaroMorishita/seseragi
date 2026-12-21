@@ -48,7 +48,12 @@ pub fn parse_manifest(source: &str) -> Result<Manifest, ManifestError> {
         build_profile: raw.build.and_then(|build| build.profile),
         deferred: DeferredTables {
             foreign: None,
-            tool: raw.tool,
+            tool: raw.tool.map(|tools| {
+                tools
+                    .into_iter()
+                    .map(|(name, table)| (name, toml::Value::Table(table)))
+                    .collect()
+            }),
         },
     })
 }
@@ -283,7 +288,7 @@ struct RawManifest {
     #[serde(default)]
     benchmark: Option<RawBenchmark>,
     #[serde(default)]
-    tool: Option<toml::Table>,
+    tool: Option<BTreeMap<String, toml::Table>>,
 }
 
 #[derive(Deserialize)]

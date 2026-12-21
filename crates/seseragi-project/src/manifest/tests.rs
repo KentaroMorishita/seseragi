@@ -451,3 +451,16 @@ fn package_paths_reject_windows_drive_prefixes_on_every_host() {
     );
     parse_manifest(&valid).unwrap();
 }
+
+#[test]
+fn tool_settings_require_tables_but_preserve_their_contents() {
+    let base = "[package]\nname='demo'\nversion='1.0.0'\nlanguage='>=0.1.0'\n[tool]\n";
+    for value in ["true", "42", "'text'", "['a']", "[{x=1}]"] {
+        let error = parse_manifest(&format!("{base}formatter={value}")).unwrap_err();
+        assert_eq!(error.code(), "SES-K0101", "{value}");
+    }
+    let source = format!("{base}formatter={{enabled=true}}\n[tool.other.nested]\nitems=[1,2]");
+    let tools = parse_manifest(&source).unwrap().deferred.tool.unwrap();
+    assert_eq!(tools["formatter"]["enabled"].as_bool(), Some(true));
+    assert_eq!(tools["other"]["nested"]["items"][1].as_integer(), Some(2));
+}
