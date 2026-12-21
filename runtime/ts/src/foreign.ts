@@ -403,7 +403,8 @@ export function invokeForeignTask<Success>(
   arguments_: ReadonlyArray<unknown>,
   parameterCodecs: ReadonlyArray<ForeignCodec>,
   returnCodec: ForeignCodec,
-  restParameter = false
+  restParameter = false,
+  callbackScope?: CallbackScope
 ): Effect<unknown, JsError, Success> {
   const label = pathLabel(member)
   const observedStack = new Error(`foreign task ${label} observed`).stack
@@ -419,7 +420,7 @@ export function invokeForeignTask<Success>(
       )
     }
 
-    const scope = createCallbackScope(label)
+    const scope = callbackScope ?? createCallbackScope(label)
     let encoded: ReadonlyArray<unknown>
     try {
       encoded = encodeArguments(
@@ -1189,7 +1190,8 @@ function convertValue(
       source[key],
       fieldCodec,
       `${path}.${key}`,
-      direction
+      direction,
+      scope
     )
   }
   return Object.freeze(copy)
