@@ -69,8 +69,21 @@ export function createBrowserNavigationProvider(
     if (typeof value !== "string") {
       return Promise.reject(new TypeError("navigation URL must be a string"))
     }
-    const current = new URL(host.currentHref())
-    const target = new URL(value)
+    let current: URL
+    try {
+      current = new URL(host.currentHref())
+    } catch (cause) {
+      return Promise.resolve({
+        kind: "failure" as const,
+        failure: hostFailure(cause),
+      })
+    }
+    let target: URL
+    try {
+      target = new URL(value)
+    } catch (cause) {
+      return Promise.reject(cause)
+    }
     if (target.origin !== current.origin) {
       return Promise.resolve({
         kind: "failure" as const,
@@ -165,6 +178,7 @@ export function createBrowserNavigationProvider(
     },
     async shutdown() {
       stopListening?.()
+      stopListening = undefined
       for (const waiter of [...waiters]) {
         waiter.dispose()
         waiter.reject(new Error("navigation provider shut down"))

@@ -199,23 +199,46 @@ function storageArea(value: unknown): BrowserStorageArea | TypeError {
     : new TypeError("storage area must be local or session")
 }
 
+function readClosedInputRecord(
+  value: unknown,
+  keys: ReadonlyArray<string>,
+  message: string
+): Record<string, unknown> | TypeError {
+  if (typeof value !== "object" || value === null) return new TypeError(message)
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return new TypeError(message)
+  const ownKeys = Reflect.ownKeys(value)
+  if (ownKeys.length !== keys.length) return new TypeError(message)
+  const expected = new Set(keys)
+  const record = Object.create(null) as Record<string, unknown>
+  for (const key of ownKeys) {
+    if (typeof key !== "string" || !expected.has(key)) {
+      return new TypeError(message)
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor)) {
+      return new TypeError(message)
+    }
+    record[key] = descriptor.value
+  }
+  return record
+}
+
 function areaAndKey(
   value: unknown
 ): Readonly<{ area: BrowserStorageArea; key: string }> | TypeError {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("area" in value) ||
-    !("key" in value)
-  ) {
-    return new TypeError("storage input must contain area and key")
-  }
-  const area = storageArea(value.area)
+  const record = readClosedInputRecord(
+    value,
+    ["area", "key"],
+    "storage input must contain area and key"
+  )
+  if (record instanceof Error) return record
+  const area = storageArea(record.area)
   if (area instanceof Error) return area
-  if (typeof value.key !== "string") {
+  if (typeof record.key !== "string") {
     return new TypeError("storage key must be a string")
   }
-  return Object.freeze({ area, key: value.key })
+  return Object.freeze({ area, key: record.key })
 }
 
 function areaKeyAndValue(
@@ -223,17 +246,21 @@ function areaKeyAndValue(
 ):
   | Readonly<{ area: BrowserStorageArea; key: string; value: string }>
   | TypeError {
-  const parsed = areaAndKey(input)
-  if (parsed instanceof Error) return parsed
-  if (
-    typeof input !== "object" ||
-    input === null ||
-    !("value" in input) ||
-    typeof input.value !== "string"
-  ) {
+  const record = readClosedInputRecord(
+    input,
+    ["area", "key", "value"],
+    "storage input must contain area, key, and value"
+  )
+  if (record instanceof Error) return record
+  const area = storageArea(record.area)
+  if (area instanceof Error) return area
+  if (typeof record.key !== "string") {
+    return new TypeError("storage key must be a string")
+  }
+  if (typeof record.value !== "string") {
     return new TypeError("storage value must be a string")
   }
-  return Object.freeze({ ...parsed, value: input.value })
+  return Object.freeze({ area, key: record.key, value: record.value })
 }
 
 function hostFailure(
