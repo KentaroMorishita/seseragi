@@ -929,17 +929,12 @@ mod sse_tests {
             ],
         );
         for bad in ["bad\x01id", "bad\x7fid", "bad\r\nid", "bad\0id"] {
-            let result = native_sse_operation(
-                "std/sse::withLastEventId",
-                vec![V::text(bad), req.clone()],
-            );
+            let result =
+                native_sse_operation("std/sse::withLastEventId", vec![V::text(bad), req.clone()]);
             assert!(result.tagged("std/prelude::Left"), "{bad:?}");
             assert!(result.payload().tagged("std/sse::InvalidSseEventId"));
         }
-        let ok = native_sse_operation(
-            "std/sse::withLastEventId",
-            vec![V::text("evt-42"), req],
-        );
+        let ok = native_sse_operation("std/sse::withLastEventId", vec![V::text("evt-42"), req]);
         assert!(ok.tagged("std/prelude::Right"));
     }
 }
