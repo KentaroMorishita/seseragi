@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.81.0] - 2026-12-22
+
+### Changed
+
+- TypeScript providers must return closed records with exactly the declared own data fields. Remove extra properties and replace accessors with data properties in storage, navigation, entropy, random, child process, HTTP and WebSocket errors, child signals and browser storage inputs (#1974, #1976, #1978, #1980, #1983, #1988).
+- Remove whitespace and control characters from provider, service, operation, handle, module and export identifiers. Use nonblank source paths without NUL or line breaks. Named codec identities must be trimmed and control-free, and named decoders must return a defined value (#1970, #1972, #2024).
+
+### Fixed
+
+- Record projection and PostgreSQL and SQLite rows preserve `__proto__` as a data field. File metadata rejects negative sizes (#1970, #1986).
+- Navigation validates decoded URLs and reports invalid host locations as failures. Browser navigation stops retaining a detached listener (#2024, #1988).
+- Closed WebSocket connections release their tokens. HTTP request bodies exceeding the declared byte length fail before copying the excess chunk (#1990).
+- The Rust provider ABI conformance check validates the subscription attachment operations introduced in 0.77.0 (#1956).
+
 ## [0.80.0] - 2026-12-22
 
 ### Added

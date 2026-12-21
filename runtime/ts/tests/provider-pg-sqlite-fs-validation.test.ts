@@ -31,7 +31,7 @@ describe("provider-postgres, provider-sqlite, and provider-filesystem validation
     const result = await pg.query(pool.value, { text: "SELECT 1", values: [] }, ctx)
     if (result.kind !== "success") throw new Error("expected success")
     const first = result.value.rows[0] as Record<string, unknown>
-    expect(Object.prototype.hasOwnProperty.call(first, "__proto__")).toBe(true)
+    expect(Object.hasOwn(first, "__proto__")).toBe(true)
     expect(Object.getOwnPropertyDescriptor(first, "__proto__")?.value).toBe(
       "col-val"
     )
@@ -61,7 +61,7 @@ describe("provider-postgres, provider-sqlite, and provider-filesystem validation
     const result = await sqlite.query(db.value, { sql: "SELECT 1", values: [] }, ctx)
     if (result.kind !== "success") throw new Error("expected success")
     const first = result.value.rows[0] as Record<string, unknown>
-    expect(Object.prototype.hasOwnProperty.call(first, "__proto__")).toBe(true)
+    expect(Object.hasOwn(first, "__proto__")).toBe(true)
     expect(Object.getOwnPropertyDescriptor(first, "__proto__")?.value).toBe(99)
     expect(Object.getPrototypeOf(first)).toBe(Object.prototype)
   })

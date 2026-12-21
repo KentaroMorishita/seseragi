@@ -22,7 +22,7 @@ describe("provider.ts boundary validation (#1969)", () => {
       input,
       new ProviderCodecRegistry()
     ) as Record<string, unknown>
-    expect(Object.prototype.hasOwnProperty.call(decoded, "__proto__")).toBe(true)
+    expect(Object.hasOwn(decoded, "__proto__")).toBe(true)
     expect(Object.getOwnPropertyDescriptor(decoded, "__proto__")?.value).toBe(7)
     expect(Object.getPrototypeOf(decoded)).toBe(Object.prototype)
 
@@ -31,7 +31,7 @@ describe("provider.ts boundary validation (#1969)", () => {
       input,
       new ProviderCodecRegistry()
     ) as Record<string, unknown>
-    expect(Object.prototype.hasOwnProperty.call(encoded, "__proto__")).toBe(true)
+    expect(Object.hasOwn(encoded, "__proto__")).toBe(true)
     expect(Object.getOwnPropertyDescriptor(encoded, "__proto__")?.value).toBe(7)
   })
 

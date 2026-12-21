@@ -11,7 +11,6 @@ import {
   ChildStdoutChunk,
   type ProviderCapturedProcess,
   type ProviderCommand,
-  type ProviderStreamingFailure,
 } from "./child-process"
 import { fail, mapError, type Effect, type EffectContext } from "./effect"
 import { pathFromProvider } from "./path"

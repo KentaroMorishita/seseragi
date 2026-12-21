@@ -1,5 +1,6 @@
 import {
   assertProviderRuntimeAbi,
+  hasProviderControl,
   type ProviderEntry,
   type ProviderRuntimeAbi,
   providerRuntimeAbi,
@@ -594,7 +595,7 @@ function validateRuntimeTarget(target: ProviderRuntimeTarget): void {
 }
 
 function isCanonicalText(value: string): boolean {
-  return value.length > 0 && !/\s|[\u0000-\u001f\u007f]/.test(value)
+  return value.length > 0 && !/\s/.test(value) && !hasProviderControl(value)
 }
 
 function canonicalIdentity(value: string, label: string): void {

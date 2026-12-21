@@ -46,6 +46,14 @@ export type ProviderNamedCodec = Readonly<{
   decode: (value: unknown) => unknown
 }>
 
+export function hasProviderControl(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
 export class ProviderCodecRegistry {
   readonly #codecs: ReadonlyMap<string, ProviderNamedCodec>
 
@@ -55,7 +63,7 @@ export class ProviderCodecRegistry {
       if (
         codec.identity.length === 0 ||
         codec.identity.trim() !== codec.identity ||
-        /[\u0000-\u001f\u007f]/.test(codec.identity)
+        hasProviderControl(codec.identity)
       ) {
         throw new TypeError(
           `provider named codec identity is not canonical: ${JSON.stringify(codec.identity)}`
@@ -925,7 +933,7 @@ export function adoptProviderHandle(
   if (
     !isObject(token) ||
     handleType.length === 0 ||
-    /\s|[\u0000-\u001f\u007f]/.test(handleType)
+    /\s/.test(handleType) || hasProviderControl(handleType)
   ) {
     throw new TypeError("provider callback resource token is invalid")
   }
@@ -955,7 +963,7 @@ function operationMember(
   if (
     separator <= 0 ||
     name.length === 0 ||
-    /\s|[\u0000-\u001f\u007f]/.test(operationIdentity)
+    /\s/.test(operationIdentity) || hasProviderControl(operationIdentity)
   ) {
     throw new TypeError("provider operation identity is not canonical")
   }
