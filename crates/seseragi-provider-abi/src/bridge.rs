@@ -367,9 +367,13 @@ pub fn start_subscription_with_attachment(
     let handler = match provider.operations.get(operation) {
         Some(Handler::SubscribeWithAttachment(handler)) => Arc::clone(handler),
         Some(Handler::Subscribe(_)) => {
+            attachment.close();
             return Err(StartError::MissingAttachmentSupport(operation.to_owned()));
         }
-        _ => return Err(StartError::NoHandler(operation.to_owned())),
+        _ => {
+            attachment.close();
+            return Err(StartError::NoHandler(operation.to_owned()));
+        }
     };
     let owned_attachment = attachment.clone();
     let result = run_subscription(

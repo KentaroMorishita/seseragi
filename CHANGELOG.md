@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.77.0] - 2026-12-21
+
+### Added
+
+- Added `Attachment` support for subscription input streams in `seseragi-provider-abi` (ABI major version remains `1`): `Attachment`, `AttachmentItem`, `AttachmentSource`, `Provider::subscription_with_attachment`, `Provider::accepts_attachment`, and `start_subscription_with_attachment` (#1106, #1956).
+- `start_subscription_with_attachment` now closes the input attachment on early rejection (`MissingAttachmentSupport` and `NoHandler`), and `Attachment::next` re-checks the closed state after releasing the source lock so a racing non-blocking `close()` never drops the source close notification.
+
+### Changed
+
+- Added `StartError::MissingAttachmentSupport(String)` to the public `bridge::StartError` enum in `seseragi-provider-abi`. This is a minor toolchain release because Rust callers that exhaustively match `StartError` must handle the new variant.
+  - Migration: add a `StartError::MissingAttachmentSupport(op)` arm (or a wildcard `_` arm) to exhaustive matches on `seseragi_provider_abi::bridge::StartError`.
+
 ## [0.76.1] - 2026-12-21
 
 ### Changed

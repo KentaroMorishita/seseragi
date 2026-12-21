@@ -146,11 +146,11 @@ impl Attachment {
     /// Pulls the next input item. Pulls are serialized so at most one
     /// [`AttachmentSource::next`] call runs at a time.
     pub fn next(&self) -> AttachmentItem {
-        if self.inner.closed.load(Ordering::Acquire) {
+        if self.inner.closed.load(Ordering::SeqCst) {
             return AttachmentItem::End;
         }
         let mut slot = self.inner.source.lock().unwrap();
-        if self.inner.closed.load(Ordering::Acquire) {
+        if self.inner.closed.load(Ordering::SeqCst) {
             if let Some(source) = slot.take() {
                 drop(slot);
                 self.inner.notify_close(source);
@@ -161,7 +161,7 @@ impl Attachment {
             return AttachmentItem::End;
         };
         let item = source.next();
-        let closed_during_pull = self.inner.closed.load(Ordering::Acquire);
+        let closed_during_pull = self.inner.closed.load(Ordering::SeqCst);
         if closed_during_pull || !matches!(item, AttachmentItem::Value(_)) {
             let source = slot.take();
             drop(slot);
@@ -171,6 +171,14 @@ impl Attachment {
             if closed_during_pull {
                 return AttachmentItem::End;
             }
+            return item;
+        }
+        drop(slot);
+        // If `close()` ran after our in-lock `closed` read and its `try_lock()`
+        // missed the lock, drain the source now without blocking `close()`.
+        if self.inner.closed.load(Ordering::SeqCst) {
+            self.try_drain_close();
+            return AttachmentItem::End;
         }
         item
     }
@@ -178,11 +186,15 @@ impl Attachment {
     /// Closes the attachment idempotently and wakes any in-flight pull via the
     /// stop hook without blocking on [`AttachmentSource::next`].
     pub fn close(&self) {
-        self.inner.closed.store(true, Ordering::Release);
+        self.inner.closed.store(true, Ordering::SeqCst);
         let stop = self.inner.stop.lock().unwrap().take();
         if let Some(stop) = stop {
             stop();
         }
+        self.try_drain_close();
+    }
+
+    fn try_drain_close(&self) {
         if let Ok(mut slot) = self.inner.source.try_lock() {
             if let Some(source) = slot.take() {
                 drop(slot);

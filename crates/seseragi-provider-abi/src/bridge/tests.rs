@@ -1410,11 +1410,23 @@ fn plain_subscription_is_rejected_for_attachment_operation() {
     assert_eq!(provider.accepts_attachment("plain"), Some(false));
     assert_eq!(provider.accepts_attachment("pipe"), Some(true));
     assert_eq!(provider.accepts_attachment("missing"), None);
+
+    struct CloseCounter(Arc<AtomicUsize>);
+    impl crate::AttachmentSource for CloseCounter {
+        fn next(&mut self) -> crate::AttachmentItem {
+            crate::AttachmentItem::End
+        }
+        fn close(&mut self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    let plain_closed = Arc::new(AtomicUsize::new(0));
     let err = start_subscription_with_attachment(
         &provider,
         "plain",
         Value::Unit,
-        crate::Attachment::empty(),
+        crate::Attachment::from_source(CloseCounter(Arc::clone(&plain_closed))),
         1,
     )
     .err();
@@ -1422,6 +1434,61 @@ fn plain_subscription_is_rejected_for_attachment_operation() {
         err,
         Some(StartError::MissingAttachmentSupport("plain".to_owned()))
     );
+    assert_eq!(plain_closed.load(Ordering::SeqCst), 1);
+
+    let missing_closed = Arc::new(AtomicUsize::new(0));
+    let err = start_subscription_with_attachment(
+        &provider,
+        "missing",
+        Value::Unit,
+        crate::Attachment::from_source(CloseCounter(Arc::clone(&missing_closed))),
+        1,
+    )
+    .err();
+    assert_eq!(err, Some(StartError::NoHandler("missing".to_owned())));
+    assert_eq!(missing_closed.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn attachment_close_racing_with_pull_always_closes_source_once() {
+    struct YieldingSource {
+        next_value: i64,
+        closed: Arc<AtomicUsize>,
+    }
+    impl crate::AttachmentSource for YieldingSource {
+        fn next(&mut self) -> crate::AttachmentItem {
+            let value = self.next_value;
+            self.next_value += 1;
+            std::thread::yield_now();
+            crate::AttachmentItem::Value(Value::Int(value))
+        }
+        fn close(&mut self) {
+            self.closed.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    for _ in 0..200 {
+        let closed = Arc::new(AtomicUsize::new(0));
+        let attachment = crate::Attachment::from_source(YieldingSource {
+            next_value: 0,
+            closed: Arc::clone(&closed),
+        });
+        let puller_attachment = attachment.clone();
+        let puller = std::thread::spawn(move || {
+            for _ in 0..8 {
+                if matches!(puller_attachment.next(), crate::AttachmentItem::End) {
+                    break;
+                }
+            }
+        });
+        let closer_attachment = attachment.clone();
+        let closer = std::thread::spawn(move || {
+            closer_attachment.close();
+        });
+        puller.join().unwrap();
+        closer.join().unwrap();
+        assert_eq!(closed.load(Ordering::SeqCst), 1);
+    }
 }
 
 #[test]
