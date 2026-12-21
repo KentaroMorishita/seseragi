@@ -608,7 +608,9 @@ secret fieldを持つ型ではderiveせずredaction済みの明示instanceを定
 
 `Effect<R, E, A>` / `Task<A>`、`Signal<A>` / `MutableSignal<A>`、function、`DomTarget`、
 `Html<Action>`、`Attribute`、その他のhost handleまたはopaque runtime valueにはstandard
-Show / Debug instanceを提供しません。これらへ`show`、`debug`、template interpolation、
+Show / Debug instanceを提供しません。10章で表示方法を定めた純粋な値は、内部表現が非公開でも
+`Show` を持ちます。この例外は関数やホストのハンドルには適用しません。
+表示用のインスタンスを持たない型に`show`、`debug`、template interpolation、
 `printValue`を使うと、通常のinstance選択が`SES-T0201`と
 `no Show<T> instance`または`no Debug<T> instance`を報告します。runtime object inspectionや
 `String(value)`へfallbackしません。

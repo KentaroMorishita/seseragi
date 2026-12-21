@@ -1,0 +1,21 @@
+2 / True False
+ScheduleContinue 9 / True False
+Just ScheduleStop
+InvalidProbability NaN / True False
+False
+EmptyRandomIntRange { lower: 3, upperExclusive: 2 } / True False
+Just (SearchPath run me)
+ExecutablePath .
+WriteChildStdin 6 / True False
+SignalChild Interrupt / True False
+KillChild / True False
+ChildStdoutChunk 6 / True False
+ChildExitedWith (ChildExited (-2)) / True False
+CapturedProcess { status: ChildExited 3, stdout: 6, stderr: 1 } / True False
+2 / True False
+Just Response { head: ResponseHead { version: Http1_1, status: 201, headers: 2 }, body: 6, trailers: 0 } / True False
+Just Response { head: ResponseHead { version: Http1_1, status: 201, headers: 2 }, body: 0, trailers: 0 } / True False
+ResponseBodyChunk 6 / True False
+ResponseTrailers 2 / True False
+ResponseHead { version: Http1_1, status: 200, headers: 2 } / True False
+ResponseStarted ResponseHead { version: Http1_1, status: 200, headers: 2 } / True False

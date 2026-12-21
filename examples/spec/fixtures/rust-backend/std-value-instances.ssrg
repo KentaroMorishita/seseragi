@@ -1,0 +1,122 @@
+import * as bytes from "std/bytes"
+import * as child from "std/child-process"
+import { CapturedProcess } from "std/child-process"
+import * as effects from "std/effect"
+import * as float from "std/float"
+import * as http from "std/http"
+import { ResponseHead, Response } from "std/http"
+import * as path from "std/path"
+import * as process from "std/process"
+import * as random from "std/random"
+import * as text from "std/text"
+import * as time from "std/time"
+
+fn check<A> value: A -> copy: A -> other: A -> String where Eq<A>, Show<A> =
+  `${show value} / ${show (value == copy)} ${show (value == other)}`
+
+fn duration n: Int -> time.Duration = match time.nanoseconds n {
+  Right d -> d
+  Left _ -> time.zeroDuration ()
+}
+
+fn emptyRange r: {
+  lower: Int,
+  upperExclusive: Int
+} -> random.RandomRangeError = random.EmptyRandomIntRange r
+
+fn captured err: String -> child.CapturedProcess = CapturedProcess {
+  status: child.ChildExited 3,
+  stdout: text.encodeUtf8 "secret",
+  stderr: text.encodeUtf8 err
+}
+
+fn header name: String -> value: String -> headers: http.Headers -> http.Headers =
+  match http.appendHeader name value headers {
+    Right h -> h
+    Left _ -> headers
+  }
+
+fn response code: Int -> body: String -> headers: http.Headers -> Maybe<http.Response> =
+  match http.status code {
+    Left _ -> Nothing
+    Right s -> {
+      let h = ResponseHead { version: http.Http1_1, status: s, headers: headers }
+      Just (Response { head: h, body: text.encodeUtf8 body, trailers: http.emptyHeaders })
+    }
+  }
+
+pub effect fn main = do {
+
+  println (check (duration 2) (duration 2) (duration 3))
+  println (
+    check (effects.ScheduleContinue (duration 9))
+      (effects.ScheduleContinue (duration 9)) effects.ScheduleStop
+  )
+  println (show (Just effects.ScheduleStop))
+  let nan = random.InvalidProbability (float.nan ())
+  println (check nan (random.InvalidProbability (float.nan ())) (random.InvalidProbability 1.0))
+  println (show (random.InvalidProbability (-0.0) == random.InvalidProbability 0.0))
+  println (
+    check (emptyRange { lower: 3, upperExclusive: 2, extra: 1 })
+      (emptyRange {
+        lower: 3,
+        upperExclusive: 2
+      }) (emptyRange {
+        lower: 3,
+        upperExclusive: 1
+      })
+  )
+  println (show (Just (child.SearchPath "run me")))
+  println (show (child.ExecutablePath (path.current ())))
+  let a = text.encodeUtf8 "secret"
+  let b = text.encodeUtf8 "public"
+  println (
+    check (child.WriteChildStdin a) (child.WriteChildStdin (bytes.copy a))
+      (child.WriteChildStdin b)
+  )
+  println (
+    check (child.SignalChild process.Interrupt) (child.SignalChild process.Interrupt)
+      (child.SignalChild process.Quit)
+  )
+  println (check child.KillChild child.KillChild child.CloseChildStdin)
+  println (
+    check (child.ChildStdoutChunk a) (child.ChildStdoutChunk (bytes.copy a))
+      (child.ChildStderrChunk a)
+  )
+  println (
+    check (child.ChildExitedWith (child.ChildExited (-2)))
+      (child.ChildExitedWith (child.ChildExited (-2)))
+      (child.ChildExitedWith (child.ChildExited 0))
+  )
+  println (check (captured "x") (captured "x") (captured "y"))
+  let h = header "Set-Cookie" "token=A" http.emptyHeaders
+  let h2 = header "set-cookie" "token=B" h
+  let copy =
+    header "Set-Cookie" "token=B" (header "set-cookie" "token=A" http.emptyHeaders)
+  let rev =
+    header "Set-Cookie" "token=A" (header "set-cookie" "token=B" http.emptyHeaders)
+  println (check h2 copy rev)
+  println (
+    check (response 201 "secret" h2) (response 201 "secret" copy)
+      (response 201 "public" h2)
+  )
+  println (check (response 201 "" h2) (response 201 "" copy) (response 202 "" h2))
+  println (
+    check (http.ResponseBodyChunk a) (http.ResponseBodyChunk (bytes.copy a))
+      (http.ResponseBodyChunk b)
+  )
+  println (
+    check (http.ResponseTrailers h2) (http.ResponseTrailers copy)
+      (http.ResponseTrailers rev)
+  )
+  match (response 200 "" h2, response 200 "" copy, response 200 "" rev) {
+    (Just x, Just y, Just z) -> do {
+      println (check x.head y.head z.head)
+      println (
+        check (http.ResponseStarted x.head) (http.ResponseStarted y.head)
+          (http.InformationalResponse x.head)
+      )
+    }
+    _ -> println "invalid response"
+  }
+}

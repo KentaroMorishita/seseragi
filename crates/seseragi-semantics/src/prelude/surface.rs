@@ -94,28 +94,7 @@ const STRUCTURAL_INSTANCES: &[StandardInstanceAuditSpec] = &[
 // the corresponding entry here. Every missing row must name a positive local
 // tracking issue; implemented/structural/unavailable rows carry no stale issue.
 // This contract is checked during projection, without contacting GitHub.
-// The library surface (10.x) derives these, but the standard library does not
-// implement them yet.
-const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[
-    audit_spec("Eq", "LocalResolution", "10.10", Some(1627)),
-    audit_spec("Show", "LocalResolution", "10.10", Some(1627)),
-    audit_spec("Eq", "RandomRangeError", "10.10", Some(1627)),
-    audit_spec("Eq", "ScheduleDecision", "10.11", Some(1627)),
-    audit_spec("Show", "ScheduleDecision", "10.11", Some(1627)),
-    audit_spec("Show", "Executable", "10.14", Some(1627)),
-    audit_spec("Eq", "ChildInput", "10.14", Some(1627)),
-    audit_spec("Show", "ChildInput", "10.14", Some(1627)),
-    audit_spec("Eq", "ChildEvent", "10.14", Some(1627)),
-    audit_spec("Show", "ChildEvent", "10.14", Some(1627)),
-    audit_spec("Eq", "CapturedProcess", "10.14", Some(1627)),
-    audit_spec("Show", "CapturedProcess", "10.14", Some(1627)),
-    audit_spec("Eq", "ResponseHead", "10.15", Some(1627)),
-    audit_spec("Show", "ResponseHead", "10.15", Some(1627)),
-    audit_spec("Eq", "Response", "10.15", Some(1627)),
-    audit_spec("Show", "Response", "10.15", Some(1627)),
-    audit_spec("Eq", "HttpEvent", "10.15", Some(1627)),
-    audit_spec("Show", "HttpEvent", "10.15", Some(1627)),
-];
+const MISSING_INSTANCES: &[StandardInstanceAuditSpec] = &[];
 
 const UNAVAILABLE_INSTANCES: &[StandardInstanceAuditSpec] = &[
     audit_spec("Functor", "Set", "10.5", None),
@@ -518,9 +497,7 @@ mod tests {
                 "{trait_name}<{head}> is implemented; remove its missing row"
             );
             if !implemented && !missing {
-                untracked.push(format!(
-                    "    audit_spec(\"{trait_name}\", \"{head}\", \"{section}\", Some(1627)),"
-                ));
+                untracked.push(format!("{trait_name}<{head}> in section {section}"));
             }
         }
         assert!(
@@ -528,6 +505,36 @@ mod tests {
             "derived in the specification but neither implemented nor tracked:\n{}",
             untracked.join("\n")
         );
+    }
+
+    // These instances are specified in prose, outside the deriving clauses.
+    #[test]
+    fn value_instances_used_by_library_derivings_are_available() {
+        let audit = standard_instance_audit();
+        for identity in [
+            "Eq<std/random::RandomRangeError>",
+            "Show<std/bytes::Bytes>",
+            "Show<std/path::Path>",
+            "Show<std/time::Instant>",
+            "Eq<std/time::Duration>",
+            "Show<std/time::Duration>",
+            "Eq<std/time::UtcOffset>",
+            "Show<std/time::UtcOffset>",
+            "Eq<std/time::ZonedDateTime>",
+            "Show<std/time::ZonedDateTime>",
+            "Eq<std/http::Status>",
+            "Show<std/http::Status>",
+            "Eq<std/http::Headers>",
+            "Show<std/http::Headers>",
+        ] {
+            assert!(
+                audit.matrix.iter().any(|row| {
+                    row.identity == Some(identity)
+                        && row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented
+                }),
+                "{identity}"
+            );
+        }
     }
 
     #[test]
@@ -599,7 +606,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 384);
+        assert_eq!(surface.instances.len(), 415);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -654,7 +661,7 @@ mod tests {
             .iter()
             .filter(|row| row.status == StandardInstanceAuditStatus::SpecifiedAndImplemented)
             .collect::<Vec<_>>();
-        assert_eq!(implemented.len(), 384 + 44 + 12);
+        assert_eq!(implemented.len(), 415 + 44 + 12);
         for instance in SPECIAL_STANDARD_INSTANCES {
             assert!(implemented
                 .iter()

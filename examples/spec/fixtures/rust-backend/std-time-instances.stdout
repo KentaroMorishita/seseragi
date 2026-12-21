@@ -1,0 +1,6 @@
+Just (-1) 1970-01-01T00:59:59.999999999+01:00[Europe/Berlin|2025b] / True False
+(Right Z, Right -00:01:30, Right +01:00:01)
+False
+Just (Gap { transition: 1711846800000000000, offsetBefore: +01:00, offsetAfter: +02:00 }) / True False
+Just (Ambiguous { earlier: 2024-10-27T02:30:00+02:00[Europe/Berlin|2025b], later: 2024-10-27T02:30:00+01:00[Europe/Berlin|2025b] }) / True False
+Just (Unique 2024-02-01T12:00:00+01:00[Europe/Berlin|2025b]) / True False
