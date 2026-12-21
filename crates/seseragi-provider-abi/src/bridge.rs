@@ -12,8 +12,8 @@ use crate::provider::CallHandler;
 use crate::provider::Handler;
 use crate::subscription::{Event, SinkState};
 use crate::{
-    Call, Callback, Completion, HandleToken, Outcome, Provider, ProviderError, Registration, Sink,
-    Value,
+    Attachment, Call, Callback, Completion, HandleToken, Outcome, Provider, ProviderError,
+    Registration, Sink, Value,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::Ordering;
@@ -80,6 +80,9 @@ pub enum StartError {
     /// No handler of the right kind has this name. A checked registration
     /// never reaches this.
     NoHandler(String),
+    /// The operation is registered as a plain subscription without
+    /// [`Attachment`] support, so it cannot satisfy an attachment operation.
+    MissingAttachmentSupport(String),
 }
 
 /// A one-shot or resource call. The runtime holds it to cancel the call and
@@ -327,6 +330,7 @@ fn take_outcome(slot: &mut Slot) -> Option<CallOutcome> {
 pub struct Subscription {
     state: Arc<SinkState>,
     registration: Registration,
+    attachment: Option<Attachment>,
 }
 
 /// Starts a subscription with `initial_demand` values the consumer accepts
@@ -343,16 +347,62 @@ pub fn start_subscription(
     let Some(Handler::Subscribe(handler)) = provider.operations.get(operation) else {
         return Err(StartError::NoHandler(operation.to_owned()));
     };
+    let handler = Arc::clone(handler);
+    Ok(run_subscription(initial_demand, None, move |sink| {
+        handler(input, sink)
+    }))
+}
+
+/// Starts a subscription that also pulls an application input stream through
+/// an [`Attachment`]. If registration fails or panics, or when the returned
+/// [`Subscription`] is unsubscribed or dropped, the bridge closes the
+/// attachment.
+pub fn start_subscription_with_attachment(
+    provider: &Provider,
+    operation: &str,
+    input: Value,
+    attachment: Attachment,
+    initial_demand: u64,
+) -> Result<Result<Subscription, Defect>, StartError> {
+    let handler = match provider.operations.get(operation) {
+        Some(Handler::SubscribeWithAttachment(handler)) => Arc::clone(handler),
+        Some(Handler::Subscribe(_)) => {
+            let _ = attachment.close_caught();
+            return Err(StartError::MissingAttachmentSupport(operation.to_owned()));
+        }
+        _ => {
+            let _ = attachment.close_caught();
+            return Err(StartError::NoHandler(operation.to_owned()));
+        }
+    };
+    let owned_attachment = attachment.clone();
+    let result = run_subscription(
+        initial_demand,
+        Some(owned_attachment.clone()),
+        move |sink| handler(input, attachment, sink),
+    );
+    if result.is_err() {
+        let _ = owned_attachment.close_caught();
+    }
+    Ok(result)
+}
+
+fn run_subscription(
+    initial_demand: u64,
+    attachment: Option<Attachment>,
+    start: impl FnOnce(Sink) -> Result<Registration, ProviderError>,
+) -> Result<Subscription, Defect> {
     let state = Arc::new(SinkState::default());
     state.inner.lock().unwrap().demand = initial_demand;
     let sink = Sink {
         state: Arc::clone(&state),
     };
-    let defect = match catch_unwind(AssertUnwindSafe(|| handler(input, sink))) {
+    let defect = match catch_unwind(AssertUnwindSafe(|| start(sink))) {
         Ok(Ok(registration)) => {
             let subscription = Subscription {
                 state,
                 registration,
+                attachment,
             };
             // The initial demand the host did not use while registering goes
             // to the source, as a later `demand` would.
@@ -363,7 +413,7 @@ pub fn start_subscription(
             if let Some(remaining) = remaining.filter(|count| *count > 0) {
                 subscription.forward_demand(remaining);
             }
-            return Ok(Ok(subscription));
+            return Ok(subscription);
         }
         Ok(Err(error)) => Defect::provider_error(error),
         Err(payload) => Defect::panic(PanicCause::new(payload)),
@@ -372,7 +422,7 @@ pub fn start_subscription(
     let mut inner = state.inner.lock().unwrap();
     inner.unsubscribed = true;
     inner.queue.clear();
-    Ok(Err(defect))
+    Err(defect)
 }
 
 impl Subscription {
@@ -463,11 +513,21 @@ impl Subscription {
             }
             self.state.ready.notify_all();
         }
-        let Some(unsubscribe) = self.registration.unsubscribe.lock().unwrap().take() else {
-            return Ok(());
-        };
-        catch_unwind(AssertUnwindSafe(unsubscribe))
-            .map_err(|payload| Defect::panic(PanicCause::new(payload)))
+        let attachment_panic = self
+            .attachment
+            .as_ref()
+            .and_then(|attachment| attachment.close_caught().err());
+        let unsubscribe_panic = self
+            .registration
+            .unsubscribe
+            .lock()
+            .unwrap()
+            .take()
+            .and_then(|unsubscribe| catch_unwind(AssertUnwindSafe(unsubscribe)).err());
+        match attachment_panic.or(unsubscribe_panic) {
+            Some(payload) => Err(Defect::panic(PanicCause::new(payload))),
+            None => Ok(()),
+        }
     }
 
     /// Events that arrived after the end or after unsubscribing.

@@ -260,6 +260,9 @@ fn parse_parenthesized_pattern(
     close: usize,
     span: ByteSpan,
 ) -> SurfacePattern {
+    if significant_indices(tokens, open + 1, close).is_empty() {
+        return SurfacePattern::Unit { span };
+    }
     let ranges = split_top_level_commas(tokens, open + 1, close);
     if ranges.len() == 1 {
         let (start, end) = ranges[0];

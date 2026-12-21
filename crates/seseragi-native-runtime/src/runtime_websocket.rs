@@ -1,7 +1,6 @@
-// `std/websocket` on the native target: a client connection over the HTTP
-// connector, so ws runs over TCP and wss over TLS when a connector provides
-// it. It follows the TS target's host provider, a WHATWG WebSocket behind a
-// receive queue:
+// The built-in `std/websocket` client shares the HTTP client's plain TCP
+// transport. It rejects wss before connecting. The receive queue follows the
+// TS host provider:
 //
 // - the connection queues events while no `messages` Stream is open, up to
 //   the receive buffer; one more fails the connection with
@@ -742,7 +741,7 @@ fn native_ws_handshake(
     runtime: &std::thread::Thread,
 ) -> NativeWsConnectResult {
     let failed = || "WebSocket handshake failed".to_owned();
-    let transport = match native_http_active_connector().connect(target, cancelled) {
+    let transport = match native_http_connect_plain(target, cancelled) {
         Ok(transport) => transport,
         Err(NativeHttpConnectError::Tls(_)) => {
             return Err("wss needs TLS, which the native target does not support yet".into())

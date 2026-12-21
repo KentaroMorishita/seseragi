@@ -99,7 +99,8 @@ recursive-fn    = fn-decl | effect-fn-decl ;
 expr            = if-expr | match-expr | do-expr | for-expr
                 | lambda | assignment-expr ;
 if-expr         = "if", expr, "then", expr, "else", expr ;
-match-expr      = "match", expr, "{", { match-arm }, "}" ;
+match-expr      = "match", match-subject, "{", { match-arm }, "}" ;
+match-subject   = expr (* `{` で始まる式は括弧で囲む *) ;
 match-arm       = pattern, [ "when", expr ], "->", expr, terminator ;
 lambda          = "\\", lambda-param, { lambda-param }, "->", expr ;
 lambda-param    = lower-name, [ ":", type-atom ] ;
@@ -111,7 +112,7 @@ do-expr         = "do", "{", { do-item, terminator }, expr,
 do-item         = pattern, "<-", expr
                 | "let", pattern, "=", expr
                 | expr ;
-for-expr        = "for", pattern, "<-", expr, block ;
+for-expr        = "for", pattern, "<-", expr (* `{` で始まる式は括弧で囲む *), block ;
 
 primary         = literal | generic-name | operator-reference
                 | tuple | array | list | record
@@ -153,11 +154,12 @@ infix-operator  = arithmetic-operator | comparison-operator | ":"
                 | range-operator | "&&" | "||" | custom-operator ;
 unary-expr      = ( "!" | "-" | "*" ), unary-expr | application ;
 
-pattern         = "_" | literal | lower-name | struct-pattern
+pattern         = "_" | pattern-literal | lower-name | struct-pattern
                 | constructor-name, [ pattern ]
                 | "(", pattern, ",", pattern, { ",", pattern }, ")"
                 | record-pattern
                 | array-pattern | list-pattern ;
+pattern-literal = INTEGER | CHAR | STRING | "True" | "False" | "()" ;
 record-pattern  = "{", [ pattern-fields ], "}" ;
 struct-pattern  = constructor-name, "{", [ pattern-fields ], "}" ;
 pattern-fields  = pattern-field, { ",", pattern-field }, [ "," ] ;

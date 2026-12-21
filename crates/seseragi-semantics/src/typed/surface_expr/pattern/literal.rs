@@ -76,6 +76,33 @@ pub(super) fn type_char_pattern(
     )
 }
 
+pub(super) fn type_unit_pattern(span: ByteSpan, expected: &SemanticValueType) -> PatternAnalysis {
+    let unit = SemanticValueType {
+        type_ref: TypedType::Named {
+            name: "Unit".to_owned(),
+            arguments: Vec::new(),
+        },
+        key: SemanticTypeKey::Other,
+    };
+    if !semantic_values_have_same_identity(expected, &unit) {
+        return invalid(
+            span,
+            "Unit literal pattern does not match the scrutinee type",
+        );
+    }
+    PatternAnalysis {
+        typed: TypedPattern::Wildcard {
+            type_ref: expected.type_ref.clone(),
+            origin: span,
+        },
+        // `()` is the only value of `Unit`, so this pattern is irrefutable.
+        coverage: CoveragePattern::Any,
+        locals: BTreeMap::new(),
+        issues: Vec::new(),
+        invalid: false,
+    }
+}
+
 pub(super) fn type_boolean_pattern(
     value: bool,
     span: ByteSpan,

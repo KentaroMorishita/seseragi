@@ -907,6 +907,12 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 ほかのserviceのRust providerと、入力を流し込むsubscriptionの呼び出しは、まだ実装していません。外部の
 ChildProcesses providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
 
+現在のネイティブの既定実装は `http://` と `ws://` に対応しています。`https://` では
+`HttpTlsFailure`、`wss://` では `WebSocketConnectionFailed` を返し、暗号化せずに接続を試みることはありません。
+15.55 の公式プロバイダーへの切り替えには、`HttpClient#exchange` の送信本文を渡す `Attachment` と、
+`ClientRequest`、`ClientStreamRequest`、`ClientResponse`、`HttpError`、`HttpEvent` の値の表現を
+Rust ABI の成果物（15.57）に定め、実装する必要があります。
+
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
 `protocol`で選ばれたsubprotocolを読みます。`sendText`と`sendBytes`は`send`、`closeConnection`とscopeの終わりの
 解放は`closeConnection`で、どちらも最初の一回だけがproviderへ届きます。close後の`sendText`と`sendBytes`は
@@ -1097,6 +1103,18 @@ native runtimeに組み込んだhostも、catalogのproviderです。toolchain�
 | `std/time::TimeZones` | `seseragi/runtime-native#timezones` |
 
 組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
+
+`HttpClient` と `WebSocketClient` を差し替える単位は、それぞれのサービス全体です。
+通信路だけをプロセス全体に登録する API は公開しません。TLS はツールチェーンに同梱する
+上表の公式プロバイダーが担当し、外部の実装と同じ Rust ABI v1（15.57〜15.59）を通します。
+`seseragi-native-runtime` は TLS のクレートに依存せず、プロバイダーに接続を貸し出しません。
+実装の対応範囲は 15.50 に示します。
+
+TLS を使う両サービスのプロバイダーは、外部の実装も含め、既定ではツールチェーンに同梱した
+認証局の一覧だけを信頼します。一覧はランタイムパッケージの版に固定します。
+OS の証明書ストアと環境変数 `NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`SSL_CERT_DIR` は既定では参照しません。
+証明書の検証や TLS ハンドシェイクに失敗した場合、`HttpClient` は `HttpTlsFailure`、
+`WebSocketClient` は `WebSocketConnectionFailed` を返します。
 
 `seseragi/runtime-native#clock-sleep`は、`sleep`だけを提供するClockの組み込みproviderです。catalogには載りますが、
 defaultではありません。
@@ -1386,6 +1404,11 @@ tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。br
 - 登録中の同期のevent、terminalの後のevent、demandを超えたevent、unsubscribeの後のeventは、15.34〜15.38と同じ規則で
   扱います。
 - push sourceの有限のbufferとoverflowの方針は、公開wrapperが登録の前に決めます（15.36、15.37）。
+- 入力ストリーム付きのsubscriptionでは、handlerがinputの`Value`、`Attachment`、`Sink`を受け取り、`Registration`を返します。
+  - `Attachment::next`は同時に最大1件だけ`AttachmentSource::next`を実行し、`Value`、入力側の型付き失敗（`Failure(Value)`）、終端（`End`）のどれかを返します。`Failure`または`End`を返した後の`next`は常に`End`を返し、出力側のsubscriptionは自動で閉じません（provider側が`Sink`へ終端を送ります）。
+  - `Attachment::close`は冪等で、分離された`stop` hookがあれば即座に呼んで待機中のpullを起こし、`AttachmentSource::next`の終了を待たずに戻ります。`close`後の`next`は`End`を返します。
+  - 登録失敗、早期拒否（`MissingAttachmentSupport` / `NoHandler`）、`Subscription::unsubscribe`、`Drop`では、bridgeが入力の`Attachment`を閉じます。`stop` hookまたは`AttachmentSource::close`がpanicしてもホスト側の`unsubscribe`は一度実行されます。明示的な`unsubscribe`内で同期的に発生したpanicはcleanup defectとして返します（進行中の`Attachment::next`がある場合は`close`を待たずに戻り、後続の終了処理はpull側で行うため、その際のpanicは先に戻った`unsubscribe`からは観測できません）。早期拒否や登録失敗では元のエラーを隠しません。
+  - 通常の`Provider::check`は入力付きsubscriptionと通常subscriptionを区別しません。対応有無の確認には`Provider::accepts_attachment`または`start_subscription_with_attachment`の`StartError::MissingAttachmentSupport`を使います。
 
 **callback**
 
