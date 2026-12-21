@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.79.0] - 2026-12-21
+
+### Changed
+
+- Layout roots, dependency paths and module paths now reject Windows drive prefixes on all platforms. Replace paths such as `C:/src` or `C:src` with package-relative paths such as `src`. Dependencies may still use `../lib` (#1941).
+
 ## [0.78.0] - 2026-12-21
 
 ### Added

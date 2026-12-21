@@ -436,6 +436,7 @@ fn parse_layout(raw: RawLayout) -> Result<ManifestLayout, ManifestError> {
 
 fn parse_layout_path(field: &'static str, value: String) -> Result<LayoutPath, ManifestError> {
     if value.is_empty()
+        || crate::module_path::has_drive_prefix(&value)
         || value.starts_with('/')
         || value.contains('\\')
         || value
