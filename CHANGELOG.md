@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.75.2] - 2026-12-21
+
+### Changed
+
+- Clarified section 10.19 of the specification that `std/benchmark`'s `Random` consumes one output on `chance 0.0` and `chance 1.0` to preserve existing benchmark sequences and historical comparability, while always returning `False` and `True` respectively. Section 10.10 now references this exception (#1912, #1960). No implementation change.
+
 ## [0.75.1] - 2026-12-20
 
 ### Fixed
