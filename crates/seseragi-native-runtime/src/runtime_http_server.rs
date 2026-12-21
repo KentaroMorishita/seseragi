@@ -1678,10 +1678,9 @@ mod http_server_tests {
             ("X-Test", "a\x7fb"),
             ("X-Test", "a\u{100}b"),
         ] {
-            let panicked = std::panic::catch_unwind(|| {
-                native_http_server_snapshot_header(&make(name, value))
-            })
-            .is_err();
+            let panicked =
+                std::panic::catch_unwind(|| native_http_server_snapshot_header(&make(name, value)))
+                    .is_err();
             assert!(panicked, "expected panic for ({name:?}, {value:?})");
         }
     }
