@@ -1717,7 +1717,7 @@ binary64です。randomBytesはoutputをlittle-endianに並べ、
 要求sizeで切ります。intBetweenはlower inclusive / upperExclusiveで、空rangeを拒否し、64-bit rejection
 samplingによりmodulo biasを作りません。chanceはNaNまたは`[0, 1]`外を拒否し、0は常にFalse、1は常にTrueです。
 chooseはNonEmptyListなので空入力errorを持たず、shuffleはsourceを変更しないFisher-Yatesです。
-algorithmId、invalid range / probability、chance 0 / 1はstateを進めません。nextBool、nextInt、unitFloat、
+algorithmId、invalid range / probability、chance 0 / 1はstateを進めません（`std/benchmark`の`Random`は10.19節の例外を参照）。nextBool、nextInt、unitFloat、
 0と1以外のchanceは一output、randomBytesは`ceil(size / 8)` outputを使います。intBetweenとchooseは
 rejectionが完了するまで、shuffleは各swap indexのrejectionが完了するまで進めます。一operationの途中へ
 別FiberのRandom callを割り込ませません。
@@ -3591,6 +3591,7 @@ identity、Effect順序を追加で変更しません。
 
 exported Benchmarkへ未解決requirementを残せません。追加serviceはBenchmark構築前にtest doubleまたはlocal serviceを
 provideします。Randomはcase名とrunner seedから導く独立stream、ConsoleとLoggerはcase専用captureです。
+10.10節の例外として、ベンチマーク用Randomでは既存の乱数列と過去計測との比較可能性を維持するため、`chance 0.0`と`chance 1.0`も1 outputずつ消費します（返り値はそれぞれ常に`False`と`True`です）。
 benchmark bodyのtyped failure、defect、resource leakは測定値にせずcase failureです。runnerのmonotonic measurement
 clockはBenchmarkEnvironmentへ公開せず、applicationのClock serviceで測定を偽装できません。
 

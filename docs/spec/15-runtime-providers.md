@@ -907,6 +907,12 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 ほかのserviceのRust providerと、入力を流し込むsubscriptionの呼び出しは、まだ実装していません。外部の
 ChildProcesses providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
 
+現在のネイティブの既定実装は `http://` と `ws://` に対応しています。`https://` では
+`HttpTlsFailure`、`wss://` では `WebSocketConnectionFailed` を返し、暗号化せずに接続を試みることはありません。
+15.55 の公式プロバイダーへの切り替えには、`HttpClient#exchange` の送信本文を渡す `Attachment` と、
+`ClientRequest`、`ClientStreamRequest`、`ClientResponse`、`HttpError`、`HttpEvent` の値の表現を
+Rust ABI の成果物（15.57）に定め、実装する必要があります。
+
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
 `protocol`で選ばれたsubprotocolを読みます。`sendText`と`sendBytes`は`send`、`closeConnection`とscopeの終わりの
 解放は`closeConnection`で、どちらも最初の一回だけがproviderへ届きます。close後の`sendText`と`sendBytes`は
@@ -1097,6 +1103,18 @@ native runtimeに組み込んだhostも、catalogのproviderです。toolchain�
 | `std/time::TimeZones` | `seseragi/runtime-native#timezones` |
 
 組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
+
+`HttpClient` と `WebSocketClient` を差し替える単位は、それぞれのサービス全体です。
+通信路だけをプロセス全体に登録する API は公開しません。TLS はツールチェーンに同梱する
+上表の公式プロバイダーが担当し、外部の実装と同じ Rust ABI v1（15.57〜15.59）を通します。
+`seseragi-native-runtime` は TLS のクレートに依存せず、プロバイダーに接続を貸し出しません。
+実装の対応範囲は 15.50 に示します。
+
+TLS を使う両サービスのプロバイダーは、外部の実装も含め、既定ではツールチェーンに同梱した
+認証局の一覧だけを信頼します。一覧はランタイムパッケージの版に固定します。
+OS の証明書ストアと環境変数 `NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`SSL_CERT_DIR` は既定では参照しません。
+証明書の検証や TLS ハンドシェイクに失敗した場合、`HttpClient` は `HttpTlsFailure`、
+`WebSocketClient` は `WebSocketConnectionFailed` を返します。
 
 `seseragi/runtime-native#clock-sleep`は、`sleep`だけを提供するClockの組み込みproviderです。catalogには載りますが、
 defaultではありません。
