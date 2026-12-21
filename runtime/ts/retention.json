@@ -41,6 +41,8 @@
     "src/foreign.ts": "pure-helper",
     "src/grapheme.ts": "pure-helper",
     "src/hash.ts": "startup-required-initializer",
+    "src/host-embedding-dts.ts": "pure-helper",
+    "src/host-embedding.ts": "provider-resource-bootstrap",
     "src/html.ts": "pure-helper",
     "src/http-client.ts": "pure-helper",
     "src/http-server.ts": "pure-helper",
