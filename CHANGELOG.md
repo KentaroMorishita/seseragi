@@ -1,5 +1,27 @@
 # Change Log
 
+## [0.80.0] - 2026-12-22
+
+### Added
+
+- `seseragi dts convert` generates foreign constructor, method, and property bindings for TypeScript classes (section 8.10), using a stable fallback name with a `SES-F0104` warning on member name collisions (#1927, #1935).
+- `seseragi dts convert` supports opt-in discriminated union conversion via `[entries.<name>.symbols.<symbol>.union]`, generating ADT definitions, decoders, and linear-size encoders that wrap record constructors/patterns in parentheses and call `map.empty ()` (#1927, #1939).
+- Host embedding specification additions in sections 11.14 and 15.63 (#1558, #1961).
+- TypeScript runtime adds `createProviderRuntimeOwner` and `defineProviderFactory` so factory-backed provider instances stay isolated per runtime while v1 fixed entries retain global singleton ownership via `runtimeState()` (#1558, #1965).
+- TypeScript runtime adds `createHostRuntime` and `HostRuntimeClosedError` for isolated host embedding on `node-process` and `bun-process` with 4-outcome invocation results (`success`, `failure`, `defect`, `cancelled`) and rejects `bindings` on v1 providers without `factoryExportName` (#1558, #1966).
+- TypeScript runtime adds `renderHostEmbeddingDeclaration` for typed `.d.ts` host embedding declarations and includes `host-embedding.ts` and `host-embedding-dts.ts` in runtime staging (#1558, #1967). It rejects reserved keywords, generated names (`HostInvokeOptions`, `HostInvokeResult`), and shadowed built-in types (`Promise`, `Readonly`, `Record`, `AbortSignal`).
+- TypeScript foreign boundary enforces callback lifetimes (`during-call`, `until-settled`, `retained`) with `CallbackReleasedError`, propagates `CallbackScope` into records, adds `setCallbackReleasedHandler` and `withRetainedCallback`, and accepts an optional external `callbackScope` in `invokeForeignTask` (#1695, #1957, #1968).
+
+### Changed
+
+- Foreign callbacks passed through the TypeScript runtime now throw (or reject for `invocation: "promise"`) with `CallbackReleasedError` when invoked after their lifetime ends. Callers retaining callbacks past the foreign call or promise settlement must declare `lifetime: "retained"` and release them explicitly (#1695, #1957, #1968).
+
+### Fixed
+
+- `seseragi dts convert` preserves all type parameters of unconstrained functions with TypeScript defaults and records the policy in generated metadata (#1927, #1933).
+- `seseragi dts convert` rejects non-normalized declaration, output and projection policy paths on every platform. Replace drive prefixes, empty segments and dot segments with normalized package-relative paths (#1951, #1953).
+- Foreign `packageUri` formatting in runtime diagnostics returns `null` instead of throwing on malformed `file:` URLs or invalid percent-encoding (#2027, #2028).
+
 ## [0.79.0] - 2026-12-21
 
 ### Added

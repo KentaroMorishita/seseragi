@@ -346,7 +346,7 @@ fn class_constructors_methods_statics_and_contextual_this_remain_distinct() {
             .unwrap()
             .source
             .unwrap(),
-        "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Store\n}\n"
+        "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Store\n\n  task constructor fn newStore name: String -> Store = \"Store\"\n  task property fn name self: Store -> String\n}\n"
     );
 }
 
@@ -866,4 +866,40 @@ fn typescript_numeric_literals_use_binary64_before_integer_projection() {
         assert!(graph.normalizations.iter().any(|step| step.output == id
             && step.classification == SemanticClassification::PolicyRequired));
     }
+}
+
+#[test]
+fn generic_defaults_keep_all_parameters_and_record_the_policy() {
+    let source = "export interface Box<T = string> {}
+        export declare function choose<T, U = T>(first: T, second: U): U;
+        export declare function plain<T>(value: T): T;";
+    let converted = convert_entry(&ConversionInput {
+        settings: SETTINGS,
+        entry: "api",
+        declaration: source,
+        host: HostMetadata {
+            manifest: "{}",
+            resolved_package: None,
+        },
+        previous_metadata: None,
+    })
+    .unwrap();
+    let generated = converted
+        .generated
+        .expect("defaulted generics should convert");
+    assert!(
+        generated
+            .source
+            .contains("task fn choose<A, B> first: A -> second: B -> B"),
+        "{}",
+        generated.source
+    );
+    assert!(generated.source.contains("opaque type Box<A>"));
+    let metadata: serde_json::Value = serde_json::from_str(&generated.metadata).unwrap();
+    let symbols = metadata["symbols"].as_array().unwrap();
+    let symbol = |name: &str| symbols.iter().find(|s| s["hostName"] == name).unwrap();
+    for name in ["Box", "choose"] {
+        assert_eq!(symbol(name)["defaultTypeArguments"], "all-parameters");
+    }
+    assert!(symbol("plain").get("defaultTypeArguments").is_none());
 }

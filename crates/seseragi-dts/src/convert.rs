@@ -11,7 +11,7 @@ use seseragi_interop::{
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::path::{Component, Path};
+use std::path::Path;
 
 #[cfg(feature = "filesystem")]
 pub(crate) mod filesystem;
@@ -197,7 +197,12 @@ fn convert_entry_with_host(
         Err(error) => return Err(ConvertError::new(error.to_string())),
     };
     let mut rendered = render_entry(id, entry, &graph, &entry.declaration);
-    let unsupported = report_unbound_exports(declaration, entry, &mut rendered.diagnostics);
+    let unsupported = report_unbound_exports(
+        declaration,
+        entry,
+        &rendered.generated_class_members,
+        &mut rendered.diagnostics,
+    );
     let compatibility = projection_report(&graph, entry, &rendered, settings_digest)?;
     if rendered
         .diagnostics
@@ -435,6 +440,7 @@ struct RenderedEntry {
     source: String,
     symbols: Vec<GeneratedSymbol>,
     diagnostics: Vec<ConversionDiagnostic>,
+    generated_class_members: BTreeSet<String>,
 }
 
 fn render_entry(
@@ -451,8 +457,11 @@ fn render_entry(
         symbols: Vec::new(),
         uses_big_int: false,
         uses_bytes: false,
+        uses_json: false,
+        union_items: Vec::new(),
         active_types: BTreeSet::new(),
         included: projection_subset(graph, entry),
+        generated_class_members: BTreeSet::new(),
     };
     validate_symbol_settings(graph, &mut context);
     let owned = graph
@@ -478,16 +487,29 @@ fn render_entry(
     if context.uses_bytes {
         source.push_str("import { Bytes } from \"std/bytes\"\n\n");
     }
-    source.push_str(&format!(
-        "pub foreign \"typescript\" from {:?} {{\n",
-        entry.specifier
-    ));
-    source.push_str(&body);
-    source.push_str("}\n");
+    if context.uses_json {
+        source.push_str("import * as json from \"std/json\"\nimport * as map from \"std/map\"\n\n");
+    }
+    if !body.is_empty() || context.union_items.is_empty() {
+        source.push_str(&format!(
+            "pub foreign \"typescript\" from {:?} {{\n",
+            entry.specifier
+        ));
+        source.push_str(&body);
+        source.push_str("}\n");
+    }
+    if !context.union_items.is_empty() {
+        if !source.is_empty() && !body.is_empty() {
+            source.push('\n');
+        }
+        source.push_str(&context.union_items.join("\n\n"));
+        source.push('\n');
+    }
     RenderedEntry {
         source,
         symbols: context.symbols,
         diagnostics: context.diagnostics,
+        generated_class_members: context.generated_class_members,
     }
 }
 
@@ -499,8 +521,11 @@ struct RenderContext<'a> {
     symbols: Vec<GeneratedSymbol>,
     uses_big_int: bool,
     uses_bytes: bool,
+    uses_json: bool,
+    union_items: Vec<String>,
     active_types: BTreeSet<TypeId>,
     included: Option<BTreeSet<String>>,
+    generated_class_members: BTreeSet<String>,
 }
 
 fn projection_subset(graph: &SemanticGraph, entry: &EntryConfig) -> Option<BTreeSet<String>> {
@@ -771,6 +796,7 @@ fn render_scope(
     let mut types = Vec::new();
     let mut functions = Vec::new();
     let mut namespaces = Vec::new();
+    let mut classes = Vec::new();
     // Local names already used in this scope, per Seseragi namespace (8.17).
     let mut type_names = BTreeMap::new();
     let mut value_names = BTreeMap::new();
@@ -813,6 +839,36 @@ fn render_scope(
                 {
                     continue;
                 }
+                if let Some(union_config) = context
+                    .entry
+                    .symbols
+                    .get(&public_path)
+                    .and_then(|config| config.union.as_ref())
+                    .cloned()
+                {
+                    if !namespace.is_empty() {
+                        context.diagnostics.push(diagnostic(
+                            "SES-F0102",
+                            DiagnosticSeverity::Error,
+                            format!(
+                                "discriminated union `{public_path}` inside a namespace is not yet supported"
+                            ),
+                            context.file,
+                            symbol_span(&symbol, "declaration"),
+                            Some(public_path),
+                        ));
+                        continue;
+                    }
+                    render_discriminated_union(
+                        &symbol,
+                        &local,
+                        &public_path,
+                        &original_path,
+                        &union_config,
+                        context,
+                    );
+                    continue;
+                }
                 let parameters = match &context.graph.types[&symbol.type_ref] {
                     SemanticType::Generic { parameters, .. } => parameters
                         .iter()
@@ -828,9 +884,9 @@ fn render_scope(
                 let span = symbol_span(&symbol, "public-name");
                 context.symbols.push(GeneratedSymbol {
                     identity: symbol_identity(&context.entry.specifier, &original_path, "type"),
-                    public_path,
-                    local_name: local,
-                    host_name: symbol.public_name,
+                    public_path: public_path.clone(),
+                    local_name: local.clone(),
+                    host_name: symbol.public_name.clone(),
                     kind: "opaque-type".to_owned(),
                     signature: format!("opaque{generic}"),
                     source: SourceSpan {
@@ -838,9 +894,27 @@ fn render_scope(
                         start: span.start,
                         end: span.end,
                     },
+                    default_type_arguments: default_argument_policy(context.graph, symbol.type_ref),
                     rule: "opaque-foreign-type".to_owned(),
                     deprecations: symbol.deprecations.clone(),
                 });
+                let nominal_ref = match &context.graph.types[&symbol.type_ref] {
+                    SemanticType::Generic { body, .. } => *body,
+                    _ => symbol.type_ref,
+                };
+                if matches!(
+                    &context.graph.types[&nominal_ref],
+                    SemanticType::Nominal { .. }
+                ) {
+                    classes.push((
+                        symbol.clone(),
+                        local,
+                        public_path,
+                        original_path,
+                        parameters,
+                        nominal_ref,
+                    ));
+                }
             }
             SymbolKind::Callable => {
                 let signatures = match &context.graph.types[&symbol.type_ref] {
@@ -957,11 +1031,25 @@ fn render_scope(
                         start: span.start,
                         end: span.end,
                     },
+                    default_type_arguments: None,
                     rule: "merged-namespace".to_owned(),
                     deprecations: symbol.deprecations.clone(),
                 });
             }
         }
+    }
+    for (symbol, local, public_path, original_path, parameters, nominal_ref) in classes {
+        functions.extend(render_class_members(
+            &symbol,
+            &local,
+            &public_path,
+            &original_path,
+            &parameters,
+            nominal_ref,
+            &mut value_names,
+            context,
+            indent,
+        ));
     }
     for lines in [types, functions] {
         if !lines.is_empty() {
@@ -976,6 +1064,957 @@ fn render_scope(
     } else {
         format!("{}\n", sections.join("\n\n"))
     }
+}
+
+fn claim_class_member_name(
+    preferred: &str,
+    host_name: &str,
+    public_path: &str,
+    original_path: &str,
+    span: Span,
+    used: &mut BTreeMap<String, (String, bool)>,
+    context: &mut RenderContext<'_>,
+) -> String {
+    let candidate = generated_name(
+        preferred,
+        NameKind::Value,
+        &context.entry.specifier,
+        original_path,
+        public_path,
+    );
+    if !used.contains_key(&candidate) {
+        used.insert(candidate.clone(), (public_path.to_owned(), false));
+        return candidate;
+    }
+    let identity = symbol_identity(&context.entry.specifier, original_path, "value");
+    let mut hasher = Sha256::new();
+    hasher.update(identity.as_bytes());
+    hasher.update([0]);
+    hasher.update(public_path.as_bytes());
+    hasher.update([0]);
+    hasher.update(host_name.as_bytes());
+    let hash = format!("{:x}", hasher.finalize());
+    let stem = candidate.split("__").next().unwrap_or("tsValue");
+    let fallback = format!("{stem}__{}", &hash[..8]);
+    context.diagnostics.push(diagnostic(
+        "SES-F0104",
+        DiagnosticSeverity::Warning,
+        format!(
+            "class member `{public_path}` collided with `{}` and was renamed to `{fallback}`",
+            used[&candidate].0
+        ),
+        context.file,
+        span,
+        Some(public_path.to_owned()),
+    ));
+    used.insert(fallback.clone(), (public_path.to_owned(), false));
+    fallback
+}
+
+/// Generates 7.10 foreign bindings for a class's public constructor, methods
+/// and properties (8.10). Members that cannot be rendered safely (for example,
+/// static members, overloaded constructors, accessors, inherited classes, or
+/// unsupported parameter/return types) are skipped without failing the entry,
+/// leaving them reported as `SES-F0104` by `report_unbound_exports`.
+#[allow(clippy::too_many_arguments)]
+fn render_class_members(
+    symbol: &SemanticSymbol,
+    local: &str,
+    public_path: &str,
+    original_path: &str,
+    class_type_parameters: &[String],
+    nominal_ref: TypeId,
+    value_names: &mut BTreeMap<String, (String, bool)>,
+    context: &mut RenderContext<'_>,
+    indent: usize,
+) -> Vec<String> {
+    let SemanticType::Nominal {
+        instance,
+        constructors,
+        constructible,
+        ..
+    } = &context.graph.types[&nominal_ref]
+    else {
+        return Vec::new();
+    };
+    let instance = *instance;
+    let constructors = constructors.clone();
+    let constructible = *constructible;
+    let pad = "  ".repeat(indent);
+    let class_type_names = canonical_type_parameters(class_type_parameters);
+    let class_generic = render_type_parameter_names(&class_type_names);
+    let receiver_type = format!("{local}{class_generic}");
+    let class_type_map = class_type_parameters
+        .iter()
+        .cloned()
+        .zip(class_type_names.iter().cloned())
+        .collect::<BTreeMap<_, _>>();
+    let default_symbol_config = SymbolConfig::default();
+    let mut lines = Vec::new();
+
+    if constructible && constructors.len() == 1 {
+        let ctor_ref = constructors[0];
+        let ctor_public_path = format!("{public_path}.constructor");
+        let ctor_original_path = format!("{original_path}.constructor");
+        let ctor_span = type_span(context.graph, ctor_ref);
+        if let SemanticType::Callable { parameters, .. } = context.graph.types[&ctor_ref].clone() {
+            let saved_diagnostics = context.diagnostics.len();
+            let saved_big_int = context.uses_big_int;
+            let saved_bytes = context.uses_bytes;
+            let mut rendered_params = Vec::new();
+            let mut ok = true;
+            for parameter in &parameters {
+                if let Some(rendered) = render_type(
+                    parameter.type_ref,
+                    &class_type_map,
+                    &default_symbol_config,
+                    None,
+                    context,
+                    &ctor_public_path,
+                ) {
+                    let param_name = generated_name(
+                        &parameter.name,
+                        NameKind::Value,
+                        &context.entry.specifier,
+                        &format!("{ctor_original_path}.{}", parameter.name),
+                        &format!("{ctor_public_path}.{}", parameter.name),
+                    );
+                    let rendered = if parameter.optional {
+                        format!("Js.UndefinedOr<{rendered}>")
+                    } else {
+                        rendered
+                    };
+                    let prefix = if parameter.rest { "..." } else { "" };
+                    rendered_params.push(format!("{prefix}{param_name}: {rendered}"));
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            let has_errors = context.diagnostics[saved_diagnostics..]
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Error);
+            if ok && !has_errors {
+                let preferred = format!("new{}", upper_first(local));
+                let ctor_local = claim_class_member_name(
+                    &preferred,
+                    &symbol.public_name,
+                    &ctor_public_path,
+                    &ctor_original_path,
+                    ctor_span,
+                    value_names,
+                    context,
+                );
+                let mut signature = format!("task constructor fn {ctor_local}{class_generic}");
+                if !rendered_params.is_empty() {
+                    signature.push(' ');
+                    signature.push_str(&rendered_params.join(" -> "));
+                    signature.push_str(" -> ");
+                } else {
+                    signature.push_str(" -> ");
+                }
+                signature.push_str(&receiver_type);
+                signature.push_str(&format!(" = {:?}", symbol.public_name));
+                lines.push(wrap_signature(&pad, &signature));
+                context.symbols.push(GeneratedSymbol {
+                    identity: symbol_identity(
+                        &context.entry.specifier,
+                        &ctor_original_path,
+                        "value",
+                    ),
+                    public_path: ctor_public_path.clone(),
+                    local_name: ctor_local,
+                    host_name: symbol.public_name.clone(),
+                    kind: "constructor".to_owned(),
+                    signature,
+                    source: SourceSpan {
+                        file: context.file.to_owned(),
+                        start: ctor_span.start,
+                        end: ctor_span.end,
+                    },
+                    rule: "class-constructor".to_owned(),
+                    deprecations: Vec::new(),
+                    default_type_arguments: None,
+                });
+                context.generated_class_members.insert(ctor_public_path);
+            } else {
+                context.diagnostics.truncate(saved_diagnostics);
+                context.uses_big_int = saved_big_int;
+                context.uses_bytes = saved_bytes;
+            }
+        }
+    }
+
+    let SemanticType::Shape { fields, .. } = context.graph.types[&instance].clone() else {
+        return lines;
+    };
+    for (member_name, field) in fields {
+        let member_public_path = format!("{public_path}.{member_name}");
+        let member_original_path = format!("{original_path}.{member_name}");
+        let member_span = type_span(context.graph, field.type_ref);
+        let (method_generics, callable_ref) = match &context.graph.types[&field.type_ref] {
+            SemanticType::Generic { parameters, body } => {
+                if parameters
+                    .iter()
+                    .any(|p| p.constraint.is_some() || p.default.is_some())
+                {
+                    continue;
+                }
+                (
+                    parameters
+                        .iter()
+                        .map(|p| p.name.clone())
+                        .collect::<Vec<_>>(),
+                    *body,
+                )
+            }
+            _ => (Vec::new(), field.type_ref),
+        };
+        let saved_diagnostics = context.diagnostics.len();
+        let saved_big_int = context.uses_big_int;
+        let saved_bytes = context.uses_bytes;
+        if let SemanticType::Callable {
+            parameters, result, ..
+        } = context.graph.types[&callable_ref].clone()
+        {
+            let mut all_type_params = class_type_parameters.to_vec();
+            for name in &method_generics {
+                if !all_type_params.contains(name) {
+                    all_type_params.push(name.clone());
+                }
+            }
+            let all_type_names = canonical_type_parameters(&all_type_params);
+            let method_generic = render_type_parameter_names(&all_type_names);
+            let method_type_map = all_type_params
+                .iter()
+                .cloned()
+                .zip(all_type_names.iter().cloned())
+                .collect::<BTreeMap<_, _>>();
+            let mut rendered_params = vec![format!("self: {receiver_type}")];
+            let mut ok = true;
+            for parameter in &parameters {
+                if let Some(rendered) = render_type(
+                    parameter.type_ref,
+                    &method_type_map,
+                    &default_symbol_config,
+                    None,
+                    context,
+                    &member_public_path,
+                ) {
+                    let param_name = generated_name(
+                        &parameter.name,
+                        NameKind::Value,
+                        &context.entry.specifier,
+                        &format!("{member_original_path}.{}", parameter.name),
+                        &format!("{member_public_path}.{}", parameter.name),
+                    );
+                    let rendered = if parameter.optional {
+                        format!("Js.UndefinedOr<{rendered}>")
+                    } else {
+                        rendered
+                    };
+                    let prefix = if parameter.rest { "..." } else { "" };
+                    rendered_params.push(format!("{prefix}{param_name}: {rendered}"));
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            let result_ref = promise_inner(context.graph, result).unwrap_or(result);
+            let rendered_result = if ok {
+                render_result(
+                    result_ref,
+                    &method_type_map,
+                    &default_symbol_config,
+                    None,
+                    context,
+                    &member_public_path,
+                )
+            } else {
+                None
+            };
+            let has_errors = context.diagnostics[saved_diagnostics..]
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Error);
+            if let (true, Some(rendered_result), false) = (ok, rendered_result, has_errors) {
+                let member_local = claim_class_member_name(
+                    &member_name,
+                    &member_name,
+                    &member_public_path,
+                    &member_original_path,
+                    member_span,
+                    value_names,
+                    context,
+                );
+                let mut signature = format!(
+                    "task method fn {member_local}{method_generic} {} -> {rendered_result}",
+                    rendered_params.join(" -> ")
+                );
+                if member_local != member_name {
+                    signature.push_str(&format!(" = {:?}", member_name));
+                }
+                lines.push(wrap_signature(&pad, &signature));
+                context.symbols.push(GeneratedSymbol {
+                    identity: symbol_identity(
+                        &context.entry.specifier,
+                        &member_original_path,
+                        "value",
+                    ),
+                    public_path: member_public_path.clone(),
+                    local_name: member_local,
+                    host_name: member_name,
+                    kind: "method".to_owned(),
+                    signature,
+                    source: SourceSpan {
+                        file: context.file.to_owned(),
+                        start: member_span.start,
+                        end: member_span.end,
+                    },
+                    rule: "class-method".to_owned(),
+                    deprecations: Vec::new(),
+                    default_type_arguments: None,
+                });
+                context.generated_class_members.insert(member_public_path);
+            } else {
+                context.diagnostics.truncate(saved_diagnostics);
+                context.uses_big_int = saved_big_int;
+                context.uses_bytes = saved_bytes;
+            }
+        } else {
+            let rendered_type = render_type(
+                field.type_ref,
+                &class_type_map,
+                &default_symbol_config,
+                None,
+                context,
+                &member_public_path,
+            );
+            let has_errors = context.diagnostics[saved_diagnostics..]
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Error);
+            if let (Some(rendered_type), false) = (rendered_type, has_errors) {
+                let rendered_type = if field.optional {
+                    format!("Js.UndefinedOr<{rendered_type}>")
+                } else {
+                    rendered_type
+                };
+                let member_local = claim_class_member_name(
+                    &member_name,
+                    &member_name,
+                    &member_public_path,
+                    &member_original_path,
+                    member_span,
+                    value_names,
+                    context,
+                );
+                let mut signature = format!(
+                    "task property fn {member_local}{class_generic} self: {receiver_type} -> {rendered_type}"
+                );
+                if member_local != member_name {
+                    signature.push_str(&format!(" = {:?}", member_name));
+                }
+                lines.push(wrap_signature(&pad, &signature));
+                context.symbols.push(GeneratedSymbol {
+                    identity: symbol_identity(
+                        &context.entry.specifier,
+                        &member_original_path,
+                        "value",
+                    ),
+                    public_path: member_public_path.clone(),
+                    local_name: member_local,
+                    host_name: member_name,
+                    kind: "property".to_owned(),
+                    signature,
+                    source: SourceSpan {
+                        file: context.file.to_owned(),
+                        start: member_span.start,
+                        end: member_span.end,
+                    },
+                    rule: "class-property".to_owned(),
+                    deprecations: Vec::new(),
+                    default_type_arguments: None,
+                });
+                context.generated_class_members.insert(member_public_path);
+            } else {
+                context.diagnostics.truncate(saved_diagnostics);
+                context.uses_big_int = saved_big_int;
+                context.uses_bytes = saved_bytes;
+            }
+        }
+    }
+    lines
+}
+
+fn render_discriminated_union(
+    symbol: &SemanticSymbol,
+    local: &str,
+    public_path: &str,
+    original_path: &str,
+    union_config: &crate::config::UnionConfig,
+    context: &mut RenderContext<'_>,
+) {
+    use seseragi_interop::LiteralValue;
+
+    let span = symbol_span(symbol, "declaration");
+    if union_config.discriminator.is_empty() {
+        context.diagnostics.push(diagnostic(
+            "SES-F0102",
+            DiagnosticSeverity::Error,
+            format!("discriminated union `{public_path}` requires a non-empty discriminator field"),
+            context.file,
+            span,
+            Some(public_path.to_owned()),
+        ));
+        return;
+    }
+    let SemanticType::Union { members } = &context.graph.types[&symbol.type_ref] else {
+        context.diagnostics.push(diagnostic(
+            "SES-F0102",
+            DiagnosticSeverity::Error,
+            format!("`union` setting requires `{public_path}` to be a union type"),
+            context.file,
+            span,
+            Some(public_path.to_owned()),
+        ));
+        return;
+    };
+    let members = members.clone();
+    if members.is_empty() {
+        context.diagnostics.push(diagnostic(
+            "SES-F0102",
+            DiagnosticSeverity::Error,
+            format!("discriminated union `{public_path}` must have at least one member"),
+            context.file,
+            span,
+            Some(public_path.to_owned()),
+        ));
+        return;
+    }
+
+    #[derive(Clone, Copy, Eq, PartialEq)]
+    enum DiscKind {
+        String,
+        Boolean,
+        Integer,
+    }
+
+    struct VariantField {
+        wire_key: String,
+        local_name: String,
+        type_expr: String,
+        optional: bool,
+    }
+
+    struct VariantSpec {
+        literal: LiteralValue,
+        variant_name: String,
+        fields: Vec<VariantField>,
+    }
+
+    let default_symbol_config = SymbolConfig::default();
+    let empty_type_map = BTreeMap::new();
+    let mut disc_kind: Option<DiscKind> = None;
+    let mut seen_disc_values = BTreeSet::new();
+    let mut used_variant_overrides = BTreeSet::new();
+    let mut used_variant_names: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    let mut variants = Vec::new();
+    let mut ok = true;
+
+    for member_id in members {
+        let SemanticType::Shape { fields, .. } = context.graph.types[&member_id].clone() else {
+            context.diagnostics.push(diagnostic(
+                "SES-F0102",
+                DiagnosticSeverity::Error,
+                format!("discriminated union `{public_path}` member must be an object shape"),
+                context.file,
+                type_span(context.graph, member_id),
+                Some(public_path.to_owned()),
+            ));
+            ok = false;
+            continue;
+        };
+        let Some(disc_field) = fields.get(&union_config.discriminator) else {
+            context.diagnostics.push(diagnostic(
+                "SES-F0102",
+                DiagnosticSeverity::Error,
+                format!(
+                    "discriminated union `{public_path}` member is missing discriminator field `{}`",
+                    union_config.discriminator
+                ),
+                context.file,
+                type_span(context.graph, member_id),
+                Some(public_path.to_owned()),
+            ));
+            ok = false;
+            continue;
+        };
+        let SemanticType::Literal { value: literal } =
+            context.graph.types[&disc_field.type_ref].clone()
+        else {
+            context.diagnostics.push(diagnostic(
+                "SES-F0102",
+                DiagnosticSeverity::Error,
+                format!(
+                    "discriminator field `{}` of `{public_path}` must have a literal type",
+                    union_config.discriminator
+                ),
+                context.file,
+                type_span(context.graph, disc_field.type_ref),
+                Some(public_path.to_owned()),
+            ));
+            ok = false;
+            continue;
+        };
+        let (kind, literal_key) = match &literal {
+            LiteralValue::String(s) => (DiscKind::String, s.clone()),
+            LiteralValue::Boolean(b) => (DiscKind::Boolean, b.to_string()),
+            LiteralValue::Integer(n) => (DiscKind::Integer, n.to_string()),
+        };
+        if let Some(expected) = disc_kind {
+            if expected != kind {
+                context.diagnostics.push(diagnostic(
+                    "SES-F0102",
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "discriminator field `{}` of `{public_path}` mixes literal kinds",
+                        union_config.discriminator
+                    ),
+                    context.file,
+                    type_span(context.graph, disc_field.type_ref),
+                    Some(public_path.to_owned()),
+                ));
+                ok = false;
+                continue;
+            }
+        } else {
+            disc_kind = Some(kind);
+        }
+        if !seen_disc_values.insert(literal_key.clone()) {
+            context.diagnostics.push(diagnostic(
+                "SES-F0102",
+                DiagnosticSeverity::Error,
+                format!(
+                    "discriminated union `{public_path}` has duplicate discriminator value `{literal_key}`"
+                ),
+                context.file,
+                type_span(context.graph, disc_field.type_ref),
+                Some(public_path.to_owned()),
+            ));
+            ok = false;
+            continue;
+        }
+
+        let variant_public_path = format!("{public_path}.{literal_key}");
+        let variant_original_path = format!("{original_path}.{literal_key}");
+        let (mut variant_name, configured) = if let Some(explicit) =
+            union_config.variants.get(&literal_key)
+        {
+            used_variant_overrides.insert(literal_key.clone());
+            if !valid_identifier(explicit, NameKind::Type) || reserved(explicit) {
+                context.diagnostics.push(diagnostic(
+                        "SES-F0104",
+                        DiagnosticSeverity::Error,
+                        format!(
+                            "configured variant name `{explicit}` for `{literal_key}` is not a valid type identifier"
+                        ),
+                        context.file,
+                        span,
+                        Some(public_path.to_owned()),
+                    ));
+                ok = false;
+                continue;
+            }
+            (explicit.clone(), true)
+        } else {
+            let candidate = generated_name(
+                &literal_key,
+                NameKind::Type,
+                &context.entry.specifier,
+                &variant_original_path,
+                &variant_public_path,
+            );
+            let safe = if matches!(candidate.as_str(), "True" | "False") {
+                let identity =
+                    symbol_identity(&context.entry.specifier, &variant_original_path, "type");
+                let mut hasher = Sha256::new();
+                hasher.update(identity.as_bytes());
+                hasher.update([0]);
+                hasher.update(variant_public_path.as_bytes());
+                hasher.update([0]);
+                hasher.update(literal_key.as_bytes());
+                let hash = format!("{:x}", hasher.finalize());
+                format!("{candidate}__{}", &hash[..8])
+            } else {
+                candidate
+            };
+            (safe, false)
+        };
+
+        if let Some((other, other_configured)) = used_variant_names.get(&variant_name).cloned() {
+            if configured || other_configured {
+                context.diagnostics.push(diagnostic(
+                    "SES-F0104",
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "variant name `{variant_name}` for `{literal_key}` collides with `{other}`"
+                    ),
+                    context.file,
+                    span,
+                    Some(public_path.to_owned()),
+                ));
+                ok = false;
+                continue;
+            }
+            let identity =
+                symbol_identity(&context.entry.specifier, &variant_original_path, "type");
+            let mut hasher = Sha256::new();
+            hasher.update(identity.as_bytes());
+            hasher.update([0]);
+            hasher.update(variant_public_path.as_bytes());
+            hasher.update([0]);
+            hasher.update(literal_key.as_bytes());
+            let hash = format!("{:x}", hasher.finalize());
+            let stem = variant_name.split("__").next().unwrap_or("TsType");
+            let fallback = format!("{stem}__{}", &hash[..8]);
+            context.diagnostics.push(diagnostic(
+                "SES-F0104",
+                DiagnosticSeverity::Warning,
+                format!(
+                    "variant `{literal_key}` of `{public_path}` collided with `{other}` and was renamed to `{fallback}`"
+                ),
+                context.file,
+                span,
+                Some(public_path.to_owned()),
+            ));
+            variant_name = fallback;
+        }
+        used_variant_names.insert(variant_name.clone(), (literal_key.clone(), configured));
+
+        let mut payload_fields = Vec::new();
+        let mut seen_field_names = BTreeSet::new();
+        for (wire_key, field) in fields {
+            if wire_key == union_config.discriminator {
+                continue;
+            }
+            if !field.readonly {
+                context.diagnostics.push(diagnostic(
+                    "SES-F0102",
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "field `{wire_key}` in discriminated union `{public_path}` variant `{literal_key}` must be readonly"
+                    ),
+                    context.file,
+                    type_span(context.graph, field.type_ref),
+                    Some(public_path.to_owned()),
+                ));
+                ok = false;
+                continue;
+            }
+            let Some(rendered_type) = render_type(
+                field.type_ref,
+                &empty_type_map,
+                &default_symbol_config,
+                None,
+                context,
+                public_path,
+            ) else {
+                ok = false;
+                continue;
+            };
+            let type_expr = if field.optional {
+                format!("Maybe<{rendered_type}>")
+            } else {
+                rendered_type
+            };
+            let local_name = generated_name(
+                &wire_key,
+                NameKind::Value,
+                &context.entry.specifier,
+                &format!("{variant_original_path}.{wire_key}"),
+                &format!("{variant_public_path}.{wire_key}"),
+            );
+            if !seen_field_names.insert(local_name.clone()) {
+                context.diagnostics.push(diagnostic(
+                    "SES-F0104",
+                    DiagnosticSeverity::Error,
+                    format!(
+                        "field `{wire_key}` in `{public_path}` variant `{literal_key}` collides with another field named `{local_name}`"
+                    ),
+                    context.file,
+                    type_span(context.graph, field.type_ref),
+                    Some(public_path.to_owned()),
+                ));
+                ok = false;
+                continue;
+            }
+            payload_fields.push(VariantField {
+                wire_key,
+                local_name,
+                type_expr,
+                optional: field.optional,
+            });
+        }
+        variants.push(VariantSpec {
+            literal,
+            variant_name,
+            fields: payload_fields,
+        });
+    }
+
+    for key in union_config.variants.keys() {
+        if !used_variant_overrides.contains(key) {
+            context.diagnostics.push(diagnostic(
+                "SES-F0102",
+                DiagnosticSeverity::Error,
+                format!(
+                    "union variant override `{key}` does not match any discriminator value of `{public_path}`"
+                ),
+                context.file,
+                span,
+                Some(public_path.to_owned()),
+            ));
+            ok = false;
+        }
+    }
+
+    let Some(disc_kind) = disc_kind else {
+        return;
+    };
+    if !ok {
+        return;
+    }
+
+    // 1. ADT definition
+    let mut adt = format!(
+        "{}pub type {local} =",
+        deprecation_clause(&symbol.deprecations)
+    );
+    for variant in &variants {
+        if variant.fields.is_empty() {
+            adt.push_str(&format!("\n  | {}", variant.variant_name));
+        } else {
+            let fields_str = variant
+                .fields
+                .iter()
+                .map(|f| format!("{}: {}", f.local_name, f.type_expr))
+                .collect::<Vec<_>>()
+                .join(", ");
+            adt.push_str(&format!(
+                "\n  | {} {{ {fields_str} }}",
+                variant.variant_name
+            ));
+        }
+    }
+
+    // 2. Decoder function
+    let disc_key = &union_config.discriminator;
+    let disc_type = match disc_kind {
+        DiscKind::String => "String",
+        DiscKind::Boolean => "Bool",
+        DiscKind::Integer => "Int",
+    };
+    let decoder_name = format!("decode{local}");
+    let mut decoder = format!(
+        "pub fn {decoder_name} value: json.Json -> Either<json.DecodeError, {local}> =\n  json.flatMap (\\tag: {disc_type} -> match tag {{"
+    );
+    for variant in &variants {
+        let pat = match &variant.literal {
+            LiteralValue::String(s) => format!("{s:?}"),
+            LiteralValue::Boolean(true) => "True".to_owned(),
+            LiteralValue::Boolean(false) => "False".to_owned(),
+            LiteralValue::Integer(n) => n.to_string(),
+        };
+        if variant.fields.is_empty() {
+            decoder.push_str(&format!(
+                "\n    {pat} -> \\_: json.Json -> Right {}",
+                variant.variant_name
+            ));
+        } else {
+            let ctor = {
+                let args = variant
+                    .fields
+                    .iter()
+                    .map(|f| format!("{}: {}", f.local_name, f.local_name))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("{} ({{ {args} }})", variant.variant_name)
+            };
+            let mut expr = format!("Right ({ctor})");
+            // Build nested flatMap/map from last field to first.
+            let mut first = true;
+            for field in variant.fields.iter().rev() {
+                let field_decoder = if field.optional {
+                    format!("(json.optionalField {:?} decodeJson)", field.wire_key)
+                } else {
+                    format!("(json.field {:?} decodeJson)", field.wire_key)
+                };
+                if first {
+                    expr = format!(
+                        "json.map (\\{}: {} -> {ctor}) {field_decoder}",
+                        field.local_name, field.type_expr
+                    );
+                    first = false;
+                } else {
+                    expr = format!(
+                        "json.flatMap (\\{}: {} -> {expr}) {field_decoder}",
+                        field.local_name, field.type_expr
+                    );
+                }
+            }
+            decoder.push_str(&format!("\n    {pat} -> {expr}"));
+        }
+    }
+    match disc_kind {
+        DiscKind::String => decoder.push_str(&format!(
+            "\n    other -> \\_: json.Json -> Left (json.DecodeError {{ path: [json.JsonField {disc_key:?}], kind: json.UnknownJsonTag other }})"
+        )),
+        DiscKind::Integer => decoder.push_str(&format!(
+            "\n    other -> \\_: json.Json -> Left (json.DecodeError {{ path: [json.JsonField {disc_key:?}], kind: json.UnknownJsonTag (show other) }})"
+        )),
+        DiscKind::Boolean => {}
+    }
+    decoder.push_str(&format!(
+        "\n  }}) (json.field {disc_key:?} decodeJson) value"
+    ));
+
+    // 3. Encoder function
+    let encoder_name = format!("encode{local}");
+    let mut encoder = format!("pub fn {encoder_name} value: {local} -> json.Json = match value {{");
+    for variant in &variants {
+        let pat = if variant.fields.is_empty() {
+            variant.variant_name.clone()
+        } else {
+            let names = variant
+                .fields
+                .iter()
+                .map(|f| f.local_name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{} ({{ {names} }})", variant.variant_name)
+        };
+        let disc_val = match &variant.literal {
+            LiteralValue::String(s) => format!("json.JsonString {s:?}"),
+            LiteralValue::Boolean(true) => "json.JsonBool True".to_owned(),
+            LiteralValue::Boolean(false) => "json.JsonBool False".to_owned(),
+            LiteralValue::Integer(n) => format!("encodeJson {n}"),
+        };
+        let has_optional = variant.fields.iter().any(|field| field.optional);
+        if has_optional {
+            let used_names: BTreeSet<&str> = variant
+                .fields
+                .iter()
+                .map(|field| field.local_name.as_str())
+                .collect();
+            let fresh = |prefix: &str, index: usize| -> String {
+                let mut candidate = format!("{prefix}{index}");
+                while used_names.contains(candidate.as_str()) {
+                    candidate.push('_');
+                }
+                candidate
+            };
+            let mut acc = fresh("__dtsMap", 0);
+            let mut body = vec![format!(
+                "    let {acc} = map.insert {disc_key:?} ({disc_val}) (map.empty ())"
+            )];
+            for (index, field) in variant.fields.iter().enumerate() {
+                let next = fresh("__dtsMap", index + 1);
+                if field.optional {
+                    let val_name = fresh("__dtsVal", index + 1);
+                    body.push(format!(
+                        "    let {next} = match {} {{ Nothing -> {acc}; Just {val_name} -> map.insert {:?} (encodeJson {val_name}) {acc} }}",
+                        field.local_name, field.wire_key
+                    ));
+                } else {
+                    body.push(format!(
+                        "    let {next} = map.insert {:?} (encodeJson {}) {acc}",
+                        field.wire_key, field.local_name
+                    ));
+                }
+                acc = next;
+            }
+            body.push(format!("    json.JsonObject {acc}"));
+            encoder.push_str(&format!("\n  {pat} -> {{\n{}\n  }}", body.join("\n")));
+        } else {
+            let mut map_expr = format!("map.insert {disc_key:?} ({disc_val}) (map.empty ())");
+            for field in &variant.fields {
+                map_expr = format!(
+                    "map.insert {:?} (encodeJson {}) ({map_expr})",
+                    field.wire_key, field.local_name
+                );
+            }
+            encoder.push_str(&format!("\n  {pat} -> json.JsonObject ({map_expr})"));
+        }
+    }
+    encoder.push_str("\n}");
+
+    context.uses_json = true;
+    context.union_items.push(adt);
+    context.union_items.push(decoder);
+    context.union_items.push(encoder);
+
+    let variant_summary = variants
+        .iter()
+        .map(|v| v.variant_name.as_str())
+        .collect::<Vec<_>>()
+        .join("|");
+    context.symbols.push(GeneratedSymbol {
+        identity: symbol_identity(&context.entry.specifier, original_path, "type"),
+        public_path: public_path.to_owned(),
+        local_name: local.to_owned(),
+        host_name: symbol.public_name.clone(),
+        kind: "discriminated-union".to_owned(),
+        signature: format!("union({disc_key}):{variant_summary}"),
+        source: SourceSpan {
+            file: context.file.to_owned(),
+            start: span.start,
+            end: span.end,
+        },
+        rule: "discriminated-union-adt".to_owned(),
+        deprecations: symbol.deprecations.clone(),
+        default_type_arguments: None,
+    });
+    context.symbols.push(GeneratedSymbol {
+        identity: symbol_identity(
+            &context.entry.specifier,
+            &format!("{original_path}.{decoder_name}"),
+            "value",
+        ),
+        public_path: public_path.to_owned(),
+        local_name: decoder_name.clone(),
+        host_name: symbol.public_name.clone(),
+        kind: "union-decoder".to_owned(),
+        signature: format!(
+            "fn {decoder_name} value: json.Json -> Either<json.DecodeError, {local}>"
+        ),
+        source: SourceSpan {
+            file: context.file.to_owned(),
+            start: span.start,
+            end: span.end,
+        },
+        rule: "discriminated-union-decoder".to_owned(),
+        deprecations: Vec::new(),
+        default_type_arguments: None,
+    });
+    context.symbols.push(GeneratedSymbol {
+        identity: symbol_identity(
+            &context.entry.specifier,
+            &format!("{original_path}.{encoder_name}"),
+            "value",
+        ),
+        public_path: public_path.to_owned(),
+        local_name: encoder_name.clone(),
+        host_name: symbol.public_name.clone(),
+        kind: "union-encoder".to_owned(),
+        signature: format!("fn {encoder_name} value: {local} -> json.Json"),
+        source: SourceSpan {
+            file: context.file.to_owned(),
+            start: span.start,
+            end: span.end,
+        },
+        rule: "discriminated-union-encoder".to_owned(),
+        deprecations: Vec::new(),
+        default_type_arguments: None,
+    });
 }
 
 fn render_overloads(
@@ -1091,9 +2130,9 @@ fn render_function(
         return None;
     }
     let specialized = explicit_specialization(function, config, context.graph);
-    if !specialized && function.generic_binder.is_some_and(|binder| matches!(&context.graph.types[&binder], SemanticType::Generic { parameters, .. } if parameters.iter().any(|parameter| parameter.constraint.is_some() || parameter.default.is_some()))) {
+    if !specialized && function.generic_binder.is_some_and(|binder| matches!(&context.graph.types[&binder], SemanticType::Generic { parameters, .. } if parameters.iter().any(|parameter| parameter.constraint.is_some()))) {
         context.diagnostics.push(diagnostic("SES-F0102", DiagnosticSeverity::Error,
-            "generic constraints and defaults require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
+            "generic constraints require a semantic projection policy; emitting unconstrained parameters would erase their meaning",
             context.file, function.span, Some(public_path)));
         return None;
     }
@@ -1300,6 +2339,10 @@ fn render_function(
             start: function.span.start,
             end: function.span.end,
         },
+        default_type_arguments: function
+            .generic_binder
+            .filter(|_| !specialized)
+            .and_then(|id| default_argument_policy(context.graph, id)),
         rule: if returns_promise {
             "promise-task-function".to_owned()
         } else {
@@ -1977,6 +3020,16 @@ fn wrap_signature(pad: &str, signature: &str) -> String {
     )
 }
 
+fn default_argument_policy(graph: &SemanticGraph, id: TypeId) -> Option<String> {
+    let SemanticType::Generic { parameters, .. } = &graph.types[&id] else {
+        return None;
+    };
+    parameters
+        .iter()
+        .any(|parameter| parameter.default.is_some())
+        .then(|| "all-parameters".to_owned())
+}
+
 fn render_type_parameter_names(parameters: &[String]) -> String {
     let names = canonical_type_parameters(parameters);
     if names.is_empty() {
@@ -2258,19 +3311,16 @@ fn valid_entry_id(value: &str) -> bool {
 }
 
 fn validate_relative_path(field: &str, value: &str) -> Result<(), ConvertError> {
-    let path = Path::new(value);
     if value.is_empty()
+        || value.starts_with('/')
         || value.contains('\\')
-        || path.is_absolute()
-        || path.components().any(|component| {
-            matches!(
-                component,
-                Component::CurDir
-                    | Component::ParentDir
-                    | Component::RootDir
-                    | Component::Prefix(_)
-            )
-        })
+        || value
+            .split('/')
+            .next()
+            .is_some_and(|segment| segment.contains(':'))
+        || value
+            .split('/')
+            .any(|segment| segment.is_empty() || matches!(segment, "." | ".."))
     {
         return Err(ConvertError::new(format!(
             "binding {field} `{value}` must be a package-relative normalized path"
@@ -2340,6 +3390,8 @@ struct GeneratedSymbol {
     signature: String,
     source: SourceSpan,
     rule: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default_type_arguments: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     deprecations: Vec<seseragi_interop::SemanticDeprecation>,
 }
@@ -2372,10 +3424,14 @@ struct ConversionReport {
 fn report_unbound_exports(
     declaration: &str,
     entry: &EntryConfig,
+    generated_class_members: &BTreeSet<String>,
     diagnostics: &mut Vec<ConversionDiagnostic>,
 ) -> Vec<String> {
     let mut unsupported = Vec::new();
     for item in crate::unbound::unbound_exports(declaration) {
+        if item.kind == UnboundKind::ClassMember && generated_class_members.contains(&item.path) {
+            continue;
+        }
         if let Some(include) = &entry.include {
             if !include
                 .iter()
