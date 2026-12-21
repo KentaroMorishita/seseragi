@@ -262,7 +262,8 @@ function decodeError(value: unknown): HttpClientError {
   if (
     typeof value === "object" &&
     value !== null &&
-    (value as { tag?: unknown }).tag === "HttpClientUnavailable"
+    Object.getOwnPropertyDescriptor(value, "tag")?.value ===
+      "HttpClientUnavailable"
   ) {
     dataRecord(value, ["tag"])
     return Object.freeze({ tag: "HttpClientUnavailable" })
