@@ -696,9 +696,18 @@ impl Diagnostic {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LocalLiteralConflict {
+    pub annotation: crate::ByteSpan,
+    pub literal: crate::ByteSpan,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeDifference {
+    /// Origins of the two incompatible constraints, retained only for local queries.
+    #[serde(skip)]
+    pub local_literal: Option<LocalLiteralConflict>,
     pub expected_type: String,
     pub actual_type: String,
     pub entries: Vec<TypeDifferenceEntry>,
