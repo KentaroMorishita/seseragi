@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.77.1] - 2026-12-21
+
+### Fixed
+
+- The lexer now stops line comments and unterminated string/char literals (including those ending with a trailing backslash) before `\r\n` as well as `\n`, so trailing `\r` is kept out of `TriviaComment`, `TriviaNewline` is preserved, and the following line is not swallowed (#1954, #1955).
+
 ## [0.77.0] - 2026-12-21
 
 ### Added

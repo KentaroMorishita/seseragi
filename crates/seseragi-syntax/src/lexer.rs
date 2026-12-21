@@ -179,7 +179,7 @@ impl Lexer<'_> {
         self.take_char();
         let mut escaped = false;
         while let Some(char) = self.peek_char() {
-            if !escaped && (char == '\n' || (char == '\r' && self.starts_with("\r\n"))) {
+            if char == '\n' || (char == '\r' && self.starts_with("\r\n")) {
                 break;
             }
             self.take_char();
@@ -839,5 +839,29 @@ mod tests {
                 (TokenKind::KeywordLet, "let"),
             ]
         );
+
+        for (kind, raw, newline) in [
+            (TokenKind::LiteralString, "\"hello\\", "\n"),
+            (TokenKind::LiteralString, "\"hello\\", "\r\n"),
+            (TokenKind::LiteralChar, "'a\\", "\n"),
+            (TokenKind::LiteralChar, "'a\\", "\r\n"),
+        ] {
+            let source = format!("{raw}{newline}let x = 1");
+            let lexed = lex("escaped-eol.ssrg", &source);
+            let kinds = lexed
+                .tokens
+                .iter()
+                .take(3)
+                .map(|token| (token.kind, token.raw.as_str()))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                kinds,
+                vec![
+                    (kind, raw),
+                    (TokenKind::TriviaNewline, newline),
+                    (TokenKind::KeywordLet, "let"),
+                ]
+            );
+        }
     }
 }
