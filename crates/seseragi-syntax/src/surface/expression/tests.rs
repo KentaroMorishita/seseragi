@@ -943,6 +943,49 @@ fn continues_multiline_pipelines_in_do_bind_let_and_result() {
 }
 
 #[test]
+fn keeps_a_negative_operand_after_a_trailing_plus() {
+    let body = first_body("effect fn main = do {\n  let n = total +\n    -1\n  -n\n}\n");
+    let SurfaceExpr::Do { items, result, .. } = body else {
+        panic!("expected do expression");
+    };
+    let [SurfaceDoItem::Let {
+        value: SurfaceExpr::Binary {
+            operator, right, ..
+        },
+        ..
+    }] = items.as_slice()
+    else {
+        panic!("expected one let binding with a binary expression");
+    };
+    assert_eq!(operator, "+");
+    for expr in [right.as_ref(), result.as_deref().unwrap()] {
+        assert!(matches!(expr, SurfaceExpr::Prefix { operator, .. } if operator == "-"));
+    }
+}
+
+#[test]
+fn distinguishes_prefix_results_from_continued_do_let_values() {
+    for (prefix, operand) in [("-", "1"), ("*", "signal"), ("!", "True")] {
+        let source = format!(
+            "effect fn main = do {{\n  let total = 10\n    + 2\n  let n =\n    {prefix}{operand}\n  // result\n  {prefix}{operand}\n}}\n"
+        );
+        let SurfaceExpr::Do { items, result, .. } = first_body(&source) else {
+            panic!("expected do expression for {prefix}");
+        };
+        let [SurfaceDoItem::Let { value: total, .. }, SurfaceDoItem::Let { value: n, .. }] =
+            items.as_slice()
+        else {
+            panic!("expected two let bindings for {prefix}");
+        };
+        assert!(matches!(total, SurfaceExpr::Binary { operator, .. } if operator == "+"));
+        assert!(matches!(n, SurfaceExpr::Prefix { operator, .. } if operator == prefix));
+        assert!(
+            matches!(result.as_deref(), Some(SurfaceExpr::Prefix { operator, .. }) if operator == prefix)
+        );
+    }
+}
+
+#[test]
 fn starts_new_do_items_for_line_leading_prefix_expressions() {
     let body = first_body(
         "effect fn main = do {\n\
