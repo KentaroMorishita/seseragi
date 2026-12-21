@@ -151,7 +151,8 @@ function encodeListenRequest(
     (options.hostname !== undefined &&
       (typeof options.hostname !== "string" ||
         options.hostname.length === 0 ||
-        options.hostname.trim() !== options.hostname)) ||
+        options.hostname.trim() !== options.hostname ||
+        /[\u0000-\u0020\u007f]/.test(options.hostname))) ||
     typeof options.path !== "string" ||
     !options.path.startsWith("/") ||
     options.path.includes("?") ||

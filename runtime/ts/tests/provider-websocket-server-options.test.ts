@@ -60,8 +60,18 @@ async function runListen(overrides: Record<string, unknown>) {
 }
 
 describe("provider-websocket-server listen options validation", () => {
-  test("rejects empty, untrimmed, or non-string hostname", async () => {
-    for (const hostname of ["", " 127.0.0.1", "localhost ", 123]) {
+  test("rejects empty, untrimmed, non-string, or control/whitespace hostname", async () => {
+    for (const hostname of [
+      "",
+      " 127.0.0.1",
+      "localhost ",
+      "local host",
+      "127.0.0.1\u0000bad",
+      "local\r\nhost",
+      "127.0.0.1\thost",
+      "host\u007fname",
+      123,
+    ]) {
       await expect(runListen({ hostname })).rejects.toThrow(
         new TypeError("WebSocket server options are invalid")
       )
