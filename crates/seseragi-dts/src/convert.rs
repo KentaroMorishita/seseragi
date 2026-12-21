@@ -1234,6 +1234,7 @@ fn render_class_members(
                     },
                     rule: "class-constructor".to_owned(),
                     deprecations: Vec::new(),
+                    default_type_arguments: None,
                 });
                 context.generated_class_members.insert(ctor_public_path);
             } else {
@@ -1371,6 +1372,7 @@ fn render_class_members(
                     },
                     rule: "class-method".to_owned(),
                     deprecations: Vec::new(),
+                    default_type_arguments: None,
                 });
                 context.generated_class_members.insert(member_public_path);
             } else {
@@ -1430,6 +1432,7 @@ fn render_class_members(
                     },
                     rule: "class-property".to_owned(),
                     deprecations: Vec::new(),
+                    default_type_arguments: None,
                 });
                 context.generated_class_members.insert(member_public_path);
             } else {
@@ -1440,6 +1443,7 @@ fn render_class_members(
         }
     }
     lines
+}
 
 fn render_discriminated_union(
     symbol: &SemanticSymbol,
@@ -1833,7 +1837,7 @@ fn render_discriminated_union(
                     .map(|f| format!("{}: {}", f.local_name, f.local_name))
                     .collect::<Vec<_>>()
                     .join(", ");
-                format!("{} {{ {args} }}", variant.variant_name)
+                format!("{} ({{ {args} }})", variant.variant_name)
             };
             let mut expr = format!("Right ({ctor})");
             // Build nested flatMap/map from last field to first.
@@ -1886,7 +1890,7 @@ fn render_discriminated_union(
                 .map(|f| f.local_name.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("{} {{ {names} }}", variant.variant_name)
+            format!("{} ({{ {names} }})", variant.variant_name)
         };
         let disc_val = match &variant.literal {
             LiteralValue::String(s) => format!("json.JsonString {s:?}"),
@@ -1894,21 +1898,52 @@ fn render_discriminated_union(
             LiteralValue::Boolean(false) => "json.JsonBool False".to_owned(),
             LiteralValue::Integer(n) => format!("encodeJson {n}"),
         };
-        let mut map_expr = format!("map.insert {disc_key:?} ({disc_val}) map.empty");
-        for field in &variant.fields {
-            if field.optional {
-                map_expr = format!(
-                    "match {} {{ Nothing -> {map_expr}; Just fieldValue -> map.insert {:?} (encodeJson fieldValue) ({map_expr}) }}",
-                    field.local_name, field.wire_key
-                );
-            } else {
+        let has_optional = variant.fields.iter().any(|field| field.optional);
+        if has_optional {
+            let used_names: BTreeSet<&str> = variant
+                .fields
+                .iter()
+                .map(|field| field.local_name.as_str())
+                .collect();
+            let fresh = |prefix: &str, index: usize| -> String {
+                let mut candidate = format!("{prefix}{index}");
+                while used_names.contains(candidate.as_str()) {
+                    candidate.push('_');
+                }
+                candidate
+            };
+            let mut acc = fresh("__dtsMap", 0);
+            let mut body = vec![format!(
+                "    let {acc} = map.insert {disc_key:?} ({disc_val}) (map.empty ())"
+            )];
+            for (index, field) in variant.fields.iter().enumerate() {
+                let next = fresh("__dtsMap", index + 1);
+                if field.optional {
+                    let val_name = fresh("__dtsVal", index + 1);
+                    body.push(format!(
+                        "    let {next} = match {} {{ Nothing -> {acc}; Just {val_name} -> map.insert {:?} (encodeJson {val_name}) {acc} }}",
+                        field.local_name, field.wire_key
+                    ));
+                } else {
+                    body.push(format!(
+                        "    let {next} = map.insert {:?} (encodeJson {}) {acc}",
+                        field.wire_key, field.local_name
+                    ));
+                }
+                acc = next;
+            }
+            body.push(format!("    json.JsonObject {acc}"));
+            encoder.push_str(&format!("\n  {pat} -> {{\n{}\n  }}", body.join("\n")));
+        } else {
+            let mut map_expr = format!("map.insert {disc_key:?} ({disc_val}) (map.empty ())");
+            for field in &variant.fields {
                 map_expr = format!(
                     "map.insert {:?} (encodeJson {}) ({map_expr})",
                     field.wire_key, field.local_name
                 );
             }
+            encoder.push_str(&format!("\n  {pat} -> json.JsonObject ({map_expr})"));
         }
-        encoder.push_str(&format!("\n  {pat} -> json.JsonObject ({map_expr})"));
     }
     encoder.push_str("\n}");
 
@@ -1936,6 +1971,7 @@ fn render_discriminated_union(
         },
         rule: "discriminated-union-adt".to_owned(),
         deprecations: symbol.deprecations.clone(),
+        default_type_arguments: None,
     });
     context.symbols.push(GeneratedSymbol {
         identity: symbol_identity(
@@ -1957,6 +1993,7 @@ fn render_discriminated_union(
         },
         rule: "discriminated-union-decoder".to_owned(),
         deprecations: Vec::new(),
+        default_type_arguments: None,
     });
     context.symbols.push(GeneratedSymbol {
         identity: symbol_identity(
@@ -1976,6 +2013,7 @@ fn render_discriminated_union(
         },
         rule: "discriminated-union-encoder".to_owned(),
         deprecations: Vec::new(),
+        default_type_arguments: None,
     });
 }
 

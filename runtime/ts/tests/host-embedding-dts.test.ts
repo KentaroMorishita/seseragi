@@ -58,5 +58,23 @@ describe("Host Embedding declaration helper (#1558)", () => {
         ],
       })
     ).toThrow("duplicate host export name")
+
+    for (const badName of [
+      "class",
+      "interface",
+      "HostInvokeOptions",
+      "HostInvokeResult",
+      "Promise",
+      "Readonly",
+      "Record",
+      "AbortSignal",
+    ]) {
+      expect(() =>
+        renderHostEmbeddingDeclaration({
+          interfaceName: badName,
+          exports: [],
+        })
+      ).toThrow("reserved or conflicting interface name")
+    }
   })
 })

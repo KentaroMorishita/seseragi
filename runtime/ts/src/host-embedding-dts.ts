@@ -11,9 +11,80 @@ export type HostEmbeddingDeclarationOptions = Readonly<{
   exports: ReadonlyArray<HostExportSignature>
 }>
 
+const reservedInterfaceNames = new Set([
+  // JavaScript / TypeScript reserved keywords and strict-mode words.
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "debugger",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "import",
+  "in",
+  "instanceof",
+  "new",
+  "null",
+  "return",
+  "super",
+  "switch",
+  "this",
+  "throw",
+  "true",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+  "as",
+  "implements",
+  "interface",
+  "let",
+  "package",
+  "private",
+  "protected",
+  "public",
+  "static",
+  "yield",
+  "await",
+  "any",
+  "boolean",
+  "never",
+  "number",
+  "object",
+  "string",
+  "symbol",
+  "undefined",
+  "unknown",
+  "bigint",
+  // Generated names and referenced built-in types that must not be shadowed.
+  "HostInvokeResult",
+  "HostInvokeOptions",
+  "Promise",
+  "Readonly",
+  "Record",
+  "AbortSignal",
+])
+
 function assertSafeIdentifier(value: string, label: string): void {
   if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(value)) {
     throw new TypeError(`invalid ${label}: ${value}`)
+  }
+  if (reservedInterfaceNames.has(value)) {
+    throw new TypeError(`reserved or conflicting ${label}: ${value}`)
   }
 }
 

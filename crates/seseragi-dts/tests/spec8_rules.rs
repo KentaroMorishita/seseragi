@@ -501,13 +501,23 @@ fn discriminated_union_opt_in_generates_adt_decoder_and_encoder() {
         "{source}"
     );
     assert!(
-        source.contains("map.insert \"type\" (json.JsonString \"user-created\")"),
+        source.contains("map.insert \"type\" (json.JsonString \"user-created\") (map.empty ())"),
         "{source}"
     );
     assert!(
         source.contains("map.insert \"user_id\" (encodeJson userId)"),
         "{source}"
     );
+    assert!(
+        source.contains("UserCreated ({ label: label, userId: userId })"),
+        "{source}"
+    );
+    assert!(
+        source.contains("UserCreated ({ label, userId })"),
+        "{source}"
+    );
+    assert!(source.contains("let __dtsMap0 ="), "{source}");
+    assert!(!source.contains("Just fieldValue"), "{source}");
     assert!(!source.contains("opaque type Event"), "{source}");
     let metadata: serde_json::Value =
         serde_json::from_str(&result.generated.as_ref().unwrap().metadata).unwrap();
@@ -571,4 +581,27 @@ fn discriminated_union_rejects_invalid_shapes_and_overrides() {
         "{:?}",
         result.diagnostics
     );
+}
+
+#[test]
+fn discriminated_union_multiple_optional_fields_encode_linearly_without_name_collision() {
+    let settings =
+        format!("{TASK}[entries.api.symbols.\"Payload\".union]\ndiscriminator = 'type'\n");
+    let result = convert(
+        "export type Payload =\n\
+           | { readonly type: 'a'; readonly f1?: string; readonly f2?: string; readonly f3?: string; readonly f4?: string; readonly fieldValue?: string; readonly __dtsMap0?: string; readonly __dtsVal1?: string }\n\
+           | { readonly type: 'b' };\n",
+        &settings,
+        None,
+    );
+    assert!(errors(&result).is_empty(), "{:?}", result.diagnostics);
+    let source = source_of(&result);
+    assert_eq!(
+        source.matches("map.insert \"type\"").count(),
+        2,
+        "encoder must emit discriminator insertion once per variant (linear size): {source}"
+    );
+    assert!(!source.contains("Just fieldValue"), "{source}");
+    assert!(source.contains("let __dtsMap0 ="), "{source}");
+    assert!(source.contains("let __dtsMap7 ="), "{source}");
 }
