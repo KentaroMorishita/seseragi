@@ -1048,7 +1048,7 @@ function validateHeaderNameAndValue(
   const length = value.length
   for (let offset = 0; offset < length; offset += 1) {
     const code = value.charCodeAt(offset)
-    if (code === 0 || code === 10 || code === 13 || code > 255) {
+    if ((code < 0x20 && code !== 0x09) || code === 0x7f || code > 255) {
       return InvalidHeaderValue({ name: normalized, offset })
     }
   }
