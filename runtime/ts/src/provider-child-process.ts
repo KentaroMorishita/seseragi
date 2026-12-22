@@ -273,10 +273,19 @@ function validateCommand(value: unknown): ProviderCommand {
     (command.executable?.tag !== "search-path" &&
       command.executable?.tag !== "path") ||
     typeof command.executable.value !== "string" ||
+    command.executable.value.length === 0 ||
+    command.executable.value.includes("\0") ||
+    (command.executable.tag === "search-path" &&
+      (command.executable.value.includes("/") ||
+        command.executable.value.includes("\\"))) ||
     !Array.isArray(command.arguments) ||
-    command.arguments.some((argument) => typeof argument !== "string") ||
+    command.arguments.some(
+      (argument) => typeof argument !== "string" || argument.includes("\0")
+    ) ||
     typeof command.directory !== "string" ||
     typeof command.hasDirectory !== "boolean" ||
+    (command.hasDirectory &&
+      (command.directory.length === 0 || command.directory.includes("\0"))) ||
     typeof command.clearEnvironment !== "boolean" ||
     !Array.isArray(command.environment) ||
     command.environment.some(
@@ -284,7 +293,11 @@ function validateCommand(value: unknown): ProviderCommand {
         typeof entry !== "object" ||
         entry === null ||
         typeof entry.name !== "string" ||
+        entry.name.length === 0 ||
+        entry.name.includes("=") ||
+        entry.name.includes("\0") ||
         typeof entry.value !== "string" ||
+        entry.value.includes("\0") ||
         typeof entry.unset !== "boolean"
     ) ||
     !Number.isSafeInteger(command.terminationGraceMilliseconds) ||
