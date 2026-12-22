@@ -374,15 +374,17 @@ export function httpServerFailure(
   return serviceFailure(error)
 }
 
+const HTTP_TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+
 function snapshotHeader(header: HttpHeader): HttpHeader {
-  if (
-    header.name.length === 0 ||
-    header.name.includes("\r") ||
-    header.name.includes("\n") ||
-    header.value.includes("\r") ||
-    header.value.includes("\n")
-  ) {
+  if (!HTTP_TOKEN.test(header.name)) {
     throw new TypeError("HTTP header is invalid")
+  }
+  for (let offset = 0; offset < header.value.length; offset += 1) {
+    const code = header.value.charCodeAt(offset)
+    if ((code < 0x20 && code !== 0x09) || code === 0x7f || code > 255) {
+      throw new TypeError("HTTP header is invalid")
+    }
   }
   return Object.freeze({ name: header.name.toLowerCase(), value: header.value })
 }
