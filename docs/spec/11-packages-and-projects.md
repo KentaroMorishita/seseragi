@@ -417,6 +417,7 @@ exports = ["label", "validate", "sameText=same<String>"]
   `shutdown_grace_ms`、`hash_seed`、`random_seed`は書けません。instanceのMap／Setのhash seedは、
   loaderがhostの乱数から選びます。
 - 別のtargetのpackageでも、`run.exports`を書いておけば`--target wasm`で同じlibraryを作れます。
+  program WASMで扱えない関数が一覧にあれば、除外せずに診断を出して止めます。
 - 同じinputからは同じbytesの`program.wasm`を作ります。
 
 `--target wasm`と`run.target = "wasm"`だけがこのtargetを選びます。`main`のcapabilityから推論はしません。
@@ -679,10 +680,65 @@ browser・Workers・native は各 adapter の実装後に受け付けます。
 ホストへ公開する操作は `create`、`invoke`、`close` の三つです。
 Runtime の内部は公開せず、型付き wrapper と不透明なハンドルだけを出します。
 
-- 公開する関数は manifest の `exports` に書きます。書き方は 11.13 の `label`、`label<Int>`、`labelColor=label<Color>` と同じで、host から見た名前は重複できません。ソース注釈は使いません。
-- 型の対応は 7.12 の写像を使います（`Int` は `number`、ADT は `tag` 付き union。検査できない値を unchecked cast しません）。
+- 公開する関数は、manifest の `run.exports` に書きます。起点の module は `run.entry` です。書き方は 11.13 の `label`、`label<Int>`、`labelColor=label<Color>` と同じで、host から見た名前は重複できません。trait 制約のある generic 関数には型引数が必要です。ソース注釈は使いません。
+- 一覧は program WASM と共用します。使えるかどうかは、選んだ出力ごとに検査します。扱えない関数が一覧にあれば、除外せずに診断を出して止めます。
+- `run.exports` を書いても、`Standalone` のビルドは変わりません。従来どおり `main` だけを見ます。
+- 7.12 から使うのは値の型の写像だけです（`Int` は `number`、ADT は `tag` 付き union。検査できない値を unchecked cast しません）。`Effect` を `Promise<Either<E, A>>` にする規則と、environment が残る `Effect` を公開できない規則は使いません。
 - 7.12 の library export は変更しません。Host Embedding は別の面であり、公開関数の environment `R` は生成した Binding で満たします。ホストに内部の `R` や任意の service 実装を直接渡させません。
-- program WASM の `run.exports` は先例として参照します。wasm logical target の改名や統合は後続で行います。
+- wasm logical target の改名や統合は後続で行います。
+
+### `invoke` の引数
+
+`invoke(name, input, options)` の `input` は、引数の数によらず、引数順の readonly tuple です。
+
+| 公開関数 | `input` の型 |
+| --- | --- |
+| `add x: Int -> y: Int -> Int` | `readonly [x: number, y: number]` |
+| `named pair: (Int, String) -> Int` | `readonly [pair: readonly [number, string]]` |
+| `now -> Int`（`Unit` だけを受け取る関数） | `readonly []` |
+
+tuple のラベルは説明用です。引数の対応は位置で決まります。
+関数が返す関数は引数に数えません。
+
+### 宣言と一覧の出力
+
+`seseragi build --emit declarations` と `--emit interface` は、公開関数の型だけを出力します（12.19）。
+どちらも JavaScript を出しません。`main` は不要です。
+
+**`declarations`** は、TypeScript の宣言を `host-embedding.d.ts` へ書きます。
+
+- `create`、公開関数ごとの `invoke`、`close` と、公開関数が参照する型を宣言します。実行できる wrapper はまだ生成しません。
+- struct と opaque 型には、7.12 の非公開 brand を付けます。newtype は、profile によらず `tag` を一つ持つ ADT として書きます。
+- generic 関数は 7.14 のとおり TypeScript の generic にします。引数に現れない型 parameter があれば、型引数を選ぶ必要があります。
+- 型を TypeScript に写像できない公開関数があれば `SES-F0104` で止め、何も書きません。関数の値、open record、引数の中の `Effect`、高階の型 parameter、写像を定めていない標準 library の型が当たります。
+- Binding の型は未確定です。今は `Record<string, unknown>` と書きますが、後の版で必要な項目だけを受け取る型に狭めます。
+
+**`interface`** は、公開関数の一覧を、7.12 の写像を通す前の Seseragi の型で `host-embedding.json` へ書きます。
+型検査か `run.exports` の選択に失敗したときだけ止めます。TypeScript に写像できない型があっても出力します。
+
+```text
+schema: 1
+kind: "host-embedding-interface"
+module: 起点の module
+functions: run.exports の順の array
+  name: host から見た名前
+  function: 選んだ公開関数
+  typeParameters: name と arity の array
+  parameters: name と type の array（Unit だけを受け取る関数は空）
+  effect: Effect を返すか
+  environment, failure, success: type（純粋な関数は {} と Never と戻り値）
+types: 参照する型の定義。name 順の array
+  name: module を含む型の名前
+  typeParameters: name と arity の array
+  kind: struct | adt | newtype | opaque
+  fields: struct の場合の name、optional、type の array
+  variants: adt と newtype の場合の name と payload の array
+```
+
+- opaque 型は名前と型 parameter だけを載せ、中身を載せません。
+- 標準 library の型は名前で参照し、`types` に定義を載せません。
+- 絶対 path を含めません。同じ入力からは同じ bytes を出します。
+- `run.exports` の選択に失敗すると `SES-K0101` です。
 
 ### `invoke` の結果と事前検証
 

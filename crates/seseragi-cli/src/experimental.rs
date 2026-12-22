@@ -259,13 +259,24 @@ pub(crate) fn target_error(
             None => error.to_string(),
         };
     };
+    let artifact = target_diagnostic(&error, origin, source_path.unwrap_or(&origin.source));
+    report(seseragi_driver::render_terminal_diagnostics(
+        &artifact, source,
+    ))
+}
+
+pub(crate) fn target_diagnostic(
+    error: &seseragi_backend_rust::RustBackendError,
+    origin: &seseragi_backend_rust::SourceSpan,
+    source_path: &str,
+) -> seseragi_syntax::DiagnosticArtifact {
     let primary = seseragi_syntax::ByteRange {
         start: origin.start,
         end: origin.end,
     };
-    let artifact = seseragi_syntax::DiagnosticArtifact {
+    seseragi_syntax::DiagnosticArtifact {
         schema: 1,
-        source: source_path.unwrap_or(&origin.source).to_owned(),
+        source: source_path.to_owned(),
         position_encoding: "utf-8".to_owned(),
         diagnostics: vec![seseragi_syntax::Diagnostic {
             id: "target:0".to_owned(),
@@ -281,10 +292,7 @@ pub(crate) fn target_error(
             fixes: Vec::new(),
             type_difference: None,
         }],
-    };
-    report(seseragi_driver::render_terminal_diagnostics(
-        &artifact, source,
-    ))
+    }
 }
 
 fn compile_project(
@@ -434,7 +442,7 @@ fn project_target_error(
 // after it, such as the checked bindings of instantiated program WASM exports.
 /// `relocate` receives the entry module's own source and each diagnostic
 /// artifact of the entry module, to move diagnostics off `extension`.
-type Relocate<'a> = &'a dyn Fn(&str, &mut seseragi_syntax::DiagnosticArtifact);
+pub(crate) type Relocate<'a> = &'a dyn Fn(&str, &mut seseragi_syntax::DiagnosticArtifact);
 
 fn load_checked_project_entry_for_command(
     path: &str,
@@ -459,20 +467,24 @@ fn load_checked_project_entry_for_command(
     )
 }
 
-fn load_checked_project_entry_with_profile(
+/// A loaded package and the outcome of checking it, not yet reported.
+type EntryCheck = (
+    seseragi_project::LoadedLocalProject,
+    Result<seseragi_driver::CoreLocalProject, seseragi_driver::LocalProjectCompileError>,
+);
+
+/// Loads a package from the given entry module and checks it, with
+/// `extension` added after that module. `None` means the load error was
+/// already reported in `format`.
+pub(crate) fn check_project_entry(
     path: &str,
     module: Option<&seseragi_project::ModulePath>,
     command: seseragi_project::ProjectCommand,
     profile: seseragi_project::BuildProfile,
     extension: &dyn Fn(&str) -> String,
     relocate: Relocate<'_>,
-) -> Result<
-    Option<(
-        seseragi_project::LoadedLocalProject,
-        seseragi_driver::CoreLocalProject,
-    )>,
-    String,
-> {
+    format: seseragi_runtime::DiagnosticFormat,
+) -> Result<Option<EntryCheck>, String> {
     if command == seseragi_project::ProjectCommand::Dev {
         seseragi_project::read_and_validate_development_lockfile(path)
     } else {
@@ -486,15 +498,8 @@ fn load_checked_project_entry_with_profile(
     let project = match loaded {
         Ok(project) => project,
         Err(error) => {
-            crate::local_project::report_load_error(
-                &error,
-                seseragi_runtime::DiagnosticFormat::Text,
-            )?;
-            return if command == seseragi_project::ProjectCommand::Dev {
-                Ok(None)
-            } else {
-                Err(crate::REPORTED.to_owned())
-            };
+            crate::local_project::report_load_error(&error, format)?;
+            return Ok(None);
         }
     };
     let entry_id = seseragi_project::logical_module_id(project.entry());
@@ -552,6 +557,39 @@ fn load_checked_project_entry_with_profile(
             }
         }
     }
+    Ok(Some((project, result)))
+}
+
+fn load_checked_project_entry_with_profile(
+    path: &str,
+    module: Option<&seseragi_project::ModulePath>,
+    command: seseragi_project::ProjectCommand,
+    profile: seseragi_project::BuildProfile,
+    extension: &dyn Fn(&str) -> String,
+    relocate: Relocate<'_>,
+) -> Result<
+    Option<(
+        seseragi_project::LoadedLocalProject,
+        seseragi_driver::CoreLocalProject,
+    )>,
+    String,
+> {
+    let Some((project, result)) = check_project_entry(
+        path,
+        module,
+        command,
+        profile,
+        extension,
+        relocate,
+        seseragi_runtime::DiagnosticFormat::Text,
+    )?
+    else {
+        return if command == seseragi_project::ProjectCommand::Dev {
+            Ok(None)
+        } else {
+            Err(crate::REPORTED.to_owned())
+        };
+    };
     let checked = if command == seseragi_project::ProjectCommand::Dev {
         let Some(checked) = crate::local_project::render_compile_result(
             &project,

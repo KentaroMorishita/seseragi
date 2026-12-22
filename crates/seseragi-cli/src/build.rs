@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::diagnostics::{render_diagnostics, DiagnosticDocument};
+use crate::host_embedding::HostOutput;
 use crate::local_project::compatible_targets;
 use crate::target::Target;
 use seseragi_driver::{compile_module, CompileInput};
@@ -22,6 +23,8 @@ enum Emit {
     JavaScript,
     /// Check only: diagnostics are reported and no output is written.
     None,
+    /// The functions `run.exports` selects for a Host Embedding (11.14).
+    Host(HostOutput),
 }
 
 impl Emit {
@@ -29,7 +32,8 @@ impl Emit {
         match value {
             "javascript" => Ok(Self::JavaScript),
             "none" => Ok(Self::None),
-            "declarations" | "interface" => Err(format!("--emit {value} is not supported yet")),
+            "declarations" => Ok(Self::Host(HostOutput::Declarations)),
+            "interface" => Ok(Self::Host(HostOutput::Interface)),
             _ => Err("--emit requires javascript, declarations, interface, or none".to_owned()),
         }
     }
@@ -169,6 +173,17 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         };
         println!("Built {} -> {}", path, built.display());
         return Ok(0);
+    }
+    if let Some(Emit::Host(output)) = emit {
+        return crate::host_embedding::build(
+            Path::new(&path),
+            Path::new(&output_directory),
+            target.and_then(Target::project),
+            profile,
+            reporting.format,
+            reporting.deny_warnings,
+            output,
+        );
     }
     build_path(
         Path::new(&path),

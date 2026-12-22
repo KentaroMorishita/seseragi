@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.83.3] - 2026-12-23
+
+### Added
+
+- `seseragi build --emit` chooses what a build writes. `javascript` is the default, and `none` only checks the program (#1558, #1931).
+- `--emit declarations` writes `host-embedding.d.ts`, the TypeScript declarations of the functions `run.exports` selects for a Host Embedding. It is declarations only: no `create` to run is generated yet, and the type of `bindings` will become narrower in a later version (#1558).
+- `--emit interface` writes `host-embedding.json`, the same functions with their Seseragi types, for tools (#1558).
+
 ## [0.83.1] - 2026-12-22
 
 ### Added

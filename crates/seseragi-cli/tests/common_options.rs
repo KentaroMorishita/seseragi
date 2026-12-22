@@ -251,7 +251,7 @@ fn emit_none_checks_without_writing_output() {
 }
 
 #[test]
-fn emit_rejects_unknown_repeated_and_unsupported_values() {
+fn emit_rejects_unknown_repeated_and_unsupported_uses() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     write(&root.join("clean.ssrg"), CLEAN_PROGRAM);
@@ -264,11 +264,11 @@ fn emit_rejects_unknown_repeated_and_unsupported_values() {
         ),
         (
             vec!["--emit", "declarations"],
-            "--emit declarations is not supported yet",
+            "--emit declarations and interface build a package",
         ),
         (
-            vec!["--emit", "interface"],
-            "--emit interface is not supported yet",
+            vec!["--emit", "interface", "--target", "native"],
+            "--emit is not supported by the native target",
         ),
         (
             vec!["--emit", "none", "--target", "native"],
