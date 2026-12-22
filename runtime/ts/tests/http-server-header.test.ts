@@ -8,7 +8,14 @@ describe("http-server header validation (#1995)", () => {
         TypeError
       )
     }
-    for (const badValue of ["a\x00b", "a\x01b", "a\nb", "a\rb", "a\x7fb", "a\u0100b"]) {
+    for (const badValue of [
+      "a\x00b",
+      "a\x01b",
+      "a\nb",
+      "a\rb",
+      "a\x7fb",
+      "a\u0100b",
+    ]) {
       expect(() => emptyResponse(200, [header("X-Test", badValue)])).toThrow(
         TypeError
       )

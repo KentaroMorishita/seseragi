@@ -9,9 +9,7 @@ import {
 
 let nextProviderId = 0
 
-function createClient(
-  sendImpl: (request: unknown) => Promise<unknown>
-) {
+function createClient(sendImpl: (request: unknown) => Promise<unknown>) {
   const provider = `test/http-client-${++nextProviderId}`
   const entry = defineProviderPackage({
     abi: providerRuntimeAbi,

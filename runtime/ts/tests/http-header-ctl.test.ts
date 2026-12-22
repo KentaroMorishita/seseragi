@@ -3,7 +3,15 @@ import { appendHeader, emptyHeaders } from "../src/http-client"
 
 describe("http-client header CTL validation (#1993)", () => {
   test("rejects CTL chars except HTAB and accepts HTAB", () => {
-    for (const bad of ["a\x00b", "a\x01b", "a\x08b", "a\nb", "a\rb", "a\x1fb", "a\x7fb"]) {
+    for (const bad of [
+      "a\x00b",
+      "a\x01b",
+      "a\x08b",
+      "a\nb",
+      "a\rb",
+      "a\x1fb",
+      "a\x7fb",
+    ]) {
       const result = appendHeader("X-Test", bad, emptyHeaders)
       expect(result.tag).toBe("Left")
       if (result.tag === "Left") {

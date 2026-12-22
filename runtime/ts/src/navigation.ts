@@ -312,8 +312,12 @@ export function navigationFailure(
   return serviceFailure(error)
 }
 
+/**
+ * Browsers open URLs whose percent escapes are not UTF-8, so the current
+ * location only requires each escape to have two hexadecimal digits.
+ */
 export function locationFromHref(href: string): Location {
-  const parsed = parseUrl(href)
+  const parsed = parseAbsoluteOrResolved(href, undefined, false)
   if (parsed.tag === "Left") {
     throw new TypeError("navigation provider returned an invalid location URL")
   }
@@ -343,9 +347,10 @@ async function pumpLocationChanges(
 
 function parseAbsoluteOrResolved(
   value: string,
-  base?: string
+  base?: string,
+  requireUtf8 = true
 ): Either<UrlBuildError, Url> {
-  const invalid = invalidPercentOffset(value)
+  const invalid = invalidPercentOffset(value, requireUtf8)
   if (invalid !== undefined)
     return Left(InvalidPercentEncoding({ offset: invalid }))
   let parsed: URL
@@ -371,7 +376,10 @@ function parseAbsoluteOrResolved(
   return Right(freezeUrl(parsed.href))
 }
 
-function invalidPercentOffset(value: string): number | undefined {
+function invalidPercentOffset(
+  value: string,
+  requireUtf8 = true
+): number | undefined {
   let index = 0
   while (index < value.length) {
     if (value[index] !== "%") {
@@ -389,6 +397,7 @@ function invalidPercentOffset(value: string): number | undefined {
       offsets.push(index)
       index += 3
     }
+    if (!requireUtf8) continue
     const invalidUtf8 = invalidUtf8RunOffset(bytes, offsets)
     if (invalidUtf8 !== undefined) return invalidUtf8
   }

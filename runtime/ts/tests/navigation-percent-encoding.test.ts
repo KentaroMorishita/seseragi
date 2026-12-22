@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
 import {
+  locationFromHref,
+  locationUrl,
   parseQuery,
   parseUrl,
   pathSegments,
+  renderUrl,
   resolveUrl,
   urlFragment,
 } from "../src/navigation"
@@ -47,6 +50,18 @@ describe("navigation percent-encoding UTF-8 validation", () => {
         value: { offset: 2 },
       })
     }
+  })
+
+  test("reads a current location whose escapes are not UTF-8", () => {
+    for (const href of [
+      "https://a.test/?q=%82%A0",
+      "https://a.test/%FF",
+      "https://a.test/#%FF",
+    ]) {
+      expect(renderUrl(locationUrl(locationFromHref(href)))).toBe(href)
+      expect(parseUrl(href).tag).toBe("Left")
+    }
+    expect(() => locationFromHref("https://a.test/%ZZ")).toThrow(TypeError)
   })
 
   test("accepts valid UTF-8 percent sequences and decodes cleanly", () => {

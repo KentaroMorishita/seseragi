@@ -148,7 +148,7 @@ export function withLastEventId(
   id: string,
   request: Request
 ): Either<SseBuildError, Request> {
-  if (containsLineBreak(id) || /[\u0000-\u001f\u007f]/.test(id)) {
+  if (containsLineBreak(id) || id.includes("\0")) {
     return Left(InvalidSseEventId(id))
   }
   const result = withRequestHeader("last-event-id", id, request)

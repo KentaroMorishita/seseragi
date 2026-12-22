@@ -9,9 +9,7 @@ import { createProviderTimeZones } from "../src/provider-timezones"
 
 let nextProviderId = 0
 
-async function runLoadTimeZone(
-  result: unknown
-) {
+async function runLoadTimeZone(result: unknown) {
   const provider = `test/timezones-${++nextProviderId}`
   const entry = defineProviderPackage({
     abi: providerRuntimeAbi,

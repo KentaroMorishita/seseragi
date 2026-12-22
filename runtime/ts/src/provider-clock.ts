@@ -50,7 +50,9 @@ const clockCodecs = new ProviderCodecRegistry([
         throw new TypeError("Duration ABI value must be a bigint")
       }
       if (value < 0n || value > 9_223_372_036_854_775_807n) {
-        throw new RangeError("Duration nanoseconds are outside the supported range")
+        throw new RangeError(
+          "Duration nanoseconds are outside the supported range"
+        )
       }
       return value
     },
