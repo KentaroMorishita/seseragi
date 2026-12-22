@@ -424,19 +424,23 @@ function closeRequest(value: unknown): CloseRequest {
   }
   const request = value as CloseRequest
   connectionToken(request.connection)
+  if (
+    typeof request.code !== "number" ||
+    !Number.isSafeInteger(request.code) ||
+    (request.code !== 1000 && (request.code < 3000 || request.code > 4999)) ||
+    typeof request.reason !== "string" ||
+    new TextEncoder().encode(request.reason).byteLength > 123
+  ) {
+    throw new TypeError("WebSocket close code or reason is invalid")
+  }
   return request
 }
 
 function connectionToken(value: unknown): ConnectionToken {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("socket" in value) ||
-    typeof (value as ConnectionToken).socket?.send !== "function"
-  ) {
+  if (!(value instanceof ConnectionToken)) {
     throw new TypeError("WebSocket connection handle is invalid")
   }
-  return value as ConnectionToken
+  return value
 }
 
 function success(value: unknown): ProviderResult {
