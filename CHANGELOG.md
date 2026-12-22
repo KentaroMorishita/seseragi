@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.83.2] - 2026-12-23
+
+### Added
+
+- Native programs can call `runStreaming` through an external Rust `ChildProcesses` provider. The provider registers it with `subscription_with_attachment` and pulls the input stream through the `Attachment`; a provider registered without one stops the program before `main` with exit code 2 (#1106).
+
 ## [0.83.1] - 2026-12-22
 
 ### Added
