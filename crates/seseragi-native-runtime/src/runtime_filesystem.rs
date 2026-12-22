@@ -598,6 +598,9 @@ pub fn native_filesystem_directory_step(
     let Some((name, path, file_type)) = entry else {
         return Ok(stream_done());
     };
+    if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\0') {
+        return Err(format!("invalid directory entry name {name}"));
+    }
     let file_type = match file_type.as_deref() {
         None => None,
         Some("regular-file") => Some("std/fs::RegularFile"),
@@ -1056,5 +1059,22 @@ mod filesystem_tests {
         };
         assert!(error.tagged("std/fs::FileAccessFailure"));
         assert_eq!(host.live, 0);
+    }
+    #[test]
+    fn directory_step_rejects_invalid_entry_names() {
+        for bad in ["", ".", "..", "a/b", "a\0b"] {
+            assert!(native_filesystem_directory_step(Some((
+                bad.into(),
+                "/tmp/file".into(),
+                Some("regular-file".into()),
+            )))
+            .is_err());
+        }
+        assert!(native_filesystem_directory_step(Some((
+            "file.txt".into(),
+            "/tmp/file.txt".into(),
+            Some("regular-file".into()),
+        )))
+        .is_ok());
     }
 }
