@@ -53,7 +53,7 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 
 - SQLite と Postgres は、外部実装を通してクエリを実行し、結果の行を読み取り、トランザクションを扱えます。Postgres では接続プールとカーソルも使えます。試験例はメモリ上で動くテスト用の実装を使います。
 - 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
-- 子プロセスの `runCaptured` と `runInherited` は外部実装で使えます。`runStreaming` は組み込み実装で使えますが、外部の `ChildProcesses` を選ぶとビルド時に `SES-RUST-0001` で拒否されます。
+- 子プロセスの `runCaptured`、`runInherited`、`runStreaming` は、外部実装でも使えます。外部実装が `runStreaming` の入力ストリームに対応していなければ、`main` の前に終了コード 2 で止まります。
 
 外部の `HttpClient#exchange` は未対応です。リクエスト本文や子プロセスの標準入力をストリームとして外部実装に渡すため、[Rust ABI に `Attachment` を追加する予定です（#1106）](https://github.com/KentaroMorishita/seseragi/issues/1106)。
 

@@ -898,14 +898,26 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - native runtimeがschedulerの外で進む操作を待つ仕組み（他のFiberを止めずに待ち、取り消しを伝え、その操作が
   落ち着くまで待つ）
 - root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
-  `std/child-process::ChildProcesses`（`runCaptured`と`runInherited`）、`std/fs::FileSystem`、`std/time::TimeZones`、
+  `std/child-process::ChildProcesses`、`std/fs::FileSystem`、`std/time::TimeZones`、
   `std/websocket::WebSocketClient`、`std/http/server::HttpServer`、`std/websocket/server::WebSocketServer`について
   候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
 
-ほかのserviceのRust providerと、入力を流し込むsubscriptionの呼び出しは、まだ実装していません。外部の
-ChildProcesses providerを選んだprogramが`runStreaming`を使うと、`SES-RUST-0001`でbuildを止めます。
+ほかのserviceのRust providerと、`HttpClient#exchange`の呼び出しは、まだ実装していません。
+
+外部のChildProcesses providerの`runStreaming`は、`Attachment`を受け取るsubscriptionです（15.59）。
+
+- 入力のStreamは、providerが`Attachment::next`を呼ぶたびに、schedulerの上で一件ずつpullします。providerの
+  handlerが登録中に`next`を呼んで待っても、入力は進みます。
+- 出力のStreamは、pullのたびにdemandを一つ渡します。登録の時点のdemandは0です。
+- providerが`Attachment::close`を呼ぶと、進行中のpullを含めて入力のStreamを取り消します。childが入力より先に
+  終了したproviderは、`close`を呼びます。
+- 入力のStreamがdefectで終わると、出力のStreamも同じdefectで終わります。providerは、入力の終わりとして`End`を
+  受け取ります。
+- Streamの取り消し、途中での終了、scopeの終わりでは、入力を閉じてから`unsubscribe`を呼び、戻るまで待ちます。
+  providerは、childをreapしてから`unsubscribe`から戻ります（10章）。
+- 登録、demand、unsubscribeはschedulerのthreadの外で呼ぶので、providerが待っても他のFiberは進みます。
 
 現在のネイティブの既定実装は `http://` と `ws://` に対応しています。`https://` では
 `HttpTlsFailure`、`wss://` では `WebSocketConnectionFailed` を返し、暗号化せずに接続を試みることはありません。
@@ -1238,7 +1250,9 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 | `std/child-process::ChildOutputChannel` | `ChildStdout`、`ChildStderr`。`value`は`Unit` |
 | `std/child-process::ChildExitStatus` | `ChildExited`の`value`は0以上の`Int`。`ChildSignaled`の`value`は`ProcessSignal`。`ChildHostTerminated`の`value`は`String` |
 | `std/child-process::ChildProcessError` | 10章のconstructorと同じ`tag`。recordのpayloadは同じfield名の`Record`、`ChildInputAfterClose`の`value`は`Unit` |
-
+| `std/child-process::ChildInput` | `WriteChildStdin`の`value`は`Bytes`、`SignalChild`の`value`は`std/process::ProcessSignal`。`CloseChildStdin`と`KillChild`の`value`は`Unit` |
+| `std/child-process::ChildEvent` | `ChildStdoutChunk`と`ChildStderrChunk`の`value`は`Bytes`、`ChildExitedWith`の`value`は`ChildExitStatus` |
+| `std/child-process::StreamingFailure` | `runStreaming`の失敗。`input`の`value`は、`Attachment`が返した入力の失敗の`Handle`そのもの。`child`の`value`は`ChildProcessError`（15.59） |
 | `std/time::TimeZoneError` | `UnknownTimeZone`と`TimeZoneDatabaseUnavailable`の`value`は`String`。`TimeZoneDatabaseVersionMismatch`の`value`は`required`と`actual`の二つの`String`を持つ`Record` |
 | `std/websocket::WebSocketError` | 10章のconstructorと同じ`tag`。`value`はmessageの`String` |
 | `std/websocket::WebSocketEvent` | `TextMessage`の`value`は`String`、`BytesMessage`の`value`は`Bytes`、`RemoteClosed`の`value`は`code`（`Int`）、`reason`（`String`）、`wasClean`（`Bool`）の`Record`。`send`の`message`も同じcodecで、`TextMessage`か`BytesMessage`です |
@@ -1322,6 +1336,7 @@ toolchainが同梱するdataから`id`で引くので、そのdataにない`id`�
 - Contractにない名前を登録している。
 - 同じ名前を二回登録している。
 - kindが違う。
+- programが使う、入力ストリーム付きのoperationを、`Attachment`を受け取らないsubscriptionとして登録している。
 
 起動errorのdiagnosticには、provider、service、operationを含めます。
 
@@ -1408,7 +1423,16 @@ tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。br
   - `Attachment::next`は同時に最大1件だけ`AttachmentSource::next`を実行し、`Value`、入力側の型付き失敗（`Failure(Value)`）、終端（`End`）のどれかを返します。`Failure`または`End`を返した後の`next`は常に`End`を返し、出力側のsubscriptionは自動で閉じません（provider側が`Sink`へ終端を送ります）。
   - `Attachment::close`は冪等で、分離された`stop` hookがあれば即座に呼んで待機中のpullを起こし、`AttachmentSource::next`の終了を待たずに戻ります。`close`後の`next`は`End`を返します。
   - 登録失敗、早期拒否（`MissingAttachmentSupport` / `NoHandler`）、`Subscription::unsubscribe`、`Drop`では、bridgeが入力の`Attachment`を閉じます。`stop` hookまたは`AttachmentSource::close`がpanicしてもホスト側の`unsubscribe`は一度実行されます。明示的な`unsubscribe`内で同期的に発生したpanicはcleanup defectとして返します（進行中の`Attachment::next`がある場合は`close`を待たずに戻り、後続の終了処理はpull側で行うため、その際のpanicは先に戻った`unsubscribe`からは観測できません）。早期拒否や登録失敗では元のエラーを隠しません。
-  - 通常の`Provider::check`は入力付きsubscriptionと通常subscriptionを区別しません。対応有無の確認には`Provider::accepts_attachment`または`start_subscription_with_attachment`の`StartError::MissingAttachmentSupport`を使います。
+  - 通常の`Provider::check`は入力付きsubscriptionと通常subscriptionを区別しません。対応有無の確認には`Provider::accepts_attachment`または`start_subscription_with_attachment`の`StartError::MissingAttachmentSupport`を使います。runtimeは、programが使う入力付きのoperationを、15.58の照合のときに`Provider::accepts_attachment`で確認します。
+- 入力の失敗を操作の失敗型へ変換するのは、Contractのfailureのnamed codecです。
+  - 入力の失敗の型はapplicationが決めるので、Contractの論理型では表せません。runtimeは失敗の値を保持し、providerには
+    `Failure`の値として中身の見えない`Handle`を渡します。
+  - providerは、入力の失敗で操作を終えるとき、受け取った`Handle`を、そのcodecが定める入力側の`Variant`に入れて
+    `Sink::failure`へ渡します。
+  - codecは、`Handle`がその実行の入力の失敗であることを確かめ、保持していた値を操作の失敗型の入力側へ入れます。
+    `runStreaming`では、`input`が`Left`、`child`が`Right`です。
+  - 入力が失敗していないのに入力側の`Variant`を返す、または別の値を入れることは、boundaryの違反です。
+  - runtimeは、入力の失敗だけでは操作を終えません。操作の終わりは、providerが後始末を済ませてから決めます。
 
 **callback**
 
