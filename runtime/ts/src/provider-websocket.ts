@@ -284,6 +284,8 @@ function validateEvent(value: unknown, allowClose = true): WebSocketEvent {
     allowClose &&
     event.tag === "RemoteClosed" &&
     Number.isSafeInteger(event.close?.code) &&
+    event.close.code >= 1000 &&
+    event.close.code <= 4999 &&
     typeof event.close?.reason === "string" &&
     typeof event.close?.wasClean === "boolean"
   ) {

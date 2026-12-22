@@ -36,17 +36,13 @@ fn native_multipart_token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "!#$%&'*+.^_`|~-".contains(c)
 }
 
-// The characters JavaScript's `\s` matches.
-fn native_multipart_js_space(c: char) -> bool {
-    match c {
-        '\u{2000}'..='\u{200a}' => true,
-        _ => "\t\n\u{0b}\u{0c}\r \u{a0}\u{1680}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}"
-            .contains(c),
-    }
+// Horizontal whitespace allowed around MIME type parameter separators (`[ \t]`).
+fn native_multipart_ows(c: char) -> bool {
+    matches!(c, ' ' | '\t')
 }
 
 // `type/subtype` followed by `; name=value` parameters, where a value is a
-// token or a quoted string without quotes, CR or LF.
+// token or a quoted string without quotes or control characters other than HTAB.
 fn native_multipart_mime_valid(value: &str) -> bool {
     let chars: Vec<char> = value.chars().collect();
     let mut at = 0;
@@ -65,7 +61,7 @@ fn native_multipart_mime_valid(value: &str) -> bool {
         found
     };
     let spaces = |at: &mut usize| {
-        while *at < chars.len() && native_multipart_js_space(chars[*at]) {
+        while *at < chars.len() && native_multipart_ows(chars[*at]) {
             *at += 1;
         }
     };
@@ -82,7 +78,11 @@ fn native_multipart_mime_valid(value: &str) -> bool {
             return false;
         }
         if expect(&mut at, '"') {
-            while at < chars.len() && !matches!(chars[at], '"' | '\r' | '\n') {
+            while at < chars.len() {
+                let c = chars[at];
+                if c == '"' || ((c as u32) < 0x20 && c != '\t') || c == '\x7f' {
+                    break;
+                }
                 at += 1;
             }
             if !expect(&mut at, '"') {
@@ -251,7 +251,7 @@ mod http_multipart_tests {
             "text/plain",
             "text/plain; charset=utf-8",
             "text/plain;charset=utf-8",
-            "application/x.a+b; a=1;\u{a0}b=\"x y; z\"",
+            "application/x.a+b; a=1;\tb=\"x y; z\"",
             "image/svg+xml",
         ] {
             assert!(native_multipart_mime_valid(valid), "{valid}");
@@ -267,6 +267,11 @@ mod http_multipart_tests {
             "text/plain; a=",
             "text/plain; a=\"x",
             "text/plain; a=\"x\ry\"",
+            "text/plain\r\n; charset=utf-8",
+            "text/plain;\r\ncharset=utf-8",
+            "text/plain\n; charset=utf-8",
+            "text/plain; a=\"x\x01y\"",
+            "text/plain; a=\"x\x7fy\"",
             "text/pl ain",
             "text/plain\u{85}; a=1",
             "テキスト/plain",
