@@ -33,41 +33,12 @@
         demand: Option<Demand>,
     }
 
-    /// The channel to a subscription's demand thread, and the thread.
-    type Demand = (mpsc::Sender<u64>, std::thread::JoinHandle<()>);
-
     /// Registers a `receive` subscription on a worker and starts the thread
     /// that passes on its demand.
     fn subscribe(handle: HandleToken, capacity: u64) -> Result<(Arc<Subscription>, Demand), String> {
         let subscription = Arc::new(EXTERNAL.subscribe("receive", Value::Handle(handle), capacity + 1)?);
-        let (sender, requests) = mpsc::channel::<u64>();
-        let demanded = Arc::clone(&subscription);
-        let thread = std::thread::Builder::new()
-            .name("seseragi-provider-demand".into())
-            .spawn(move || {
-                for count in requests {
-                    demanded.demand(count);
-                }
-            })
-            .map_err(|error| EXTERNAL.message("receive", "call", error))?;
-        Ok((subscription, (sender, thread)))
-    }
-
-    /// Stops a subscription off the scheduler's thread: it detaches from the
-    /// provider and waits until no demand callback runs. It returns the
-    /// cleanup defects.
-    fn stop(subscription: &Subscription, demand: Option<Demand>) -> Vec<String> {
-        let mut defects = Vec::new();
-        if let Err(defect) = subscription.unsubscribe() {
-            defects.push(EXTERNAL.defect_message("receive", defect));
-        }
-        if let Some((sender, thread)) = demand {
-            drop(sender);
-            if thread.join().is_err() {
-                defects.push(EXTERNAL.message("receive", "call", "the demand thread panicked"));
-            }
-        }
-        defects
+        let demand = EXTERNAL.start_demand("receive", &subscription)?;
+        Ok((subscription, demand))
     }
 
     /// Lets the connection open another `messages` Stream.
@@ -216,21 +187,6 @@
         }
     }
 
-    /// A task whose outcome is known when it starts.
-    struct Ready(Option<NativeOutcome>);
-
-    impl NativeExternalTask for Ready {
-        fn poll(&mut self) -> Option<NativeOutcome> {
-            self.0.take()
-        }
-
-        fn cancel(&mut self) {}
-    }
-
-    fn ready(outcome: NativeOutcome) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
-        Ok(Box::new(Ready(Some(outcome))))
-    }
-
     fn closed() -> NativeOutcome {
         Err(NativeExit::failure(
             native_websocket_error("WebSocketClosed", "WebSocket is closed").expect("a WebSocketError"),
@@ -277,7 +233,7 @@
             let (subscription, done, waker) =
                 (Arc::clone(&receiver.subscription), Arc::clone(&finished), self.waker.clone());
             let work = move || {
-                let mut defects = stop(&subscription, demand);
+                let mut defects = EXTERNAL.stop("receive", &subscription, demand);
                 if let Some(handle) = overflowed {
                     if let Err(message) = close(&handle, 1008, "receive buffer overflow", &Flight::default()) {
                         defects.push(message);
@@ -515,7 +471,7 @@
                 // The connection takes another receiver only once this one
                 // stopped.
                 spawn_worker(
-                    move |_| stop(&subscription, demand),
+                    move |_| EXTERNAL.stop("receive", &subscription, demand),
                     move |defects| {
                         stop_receiving(connection);
                         if defects.is_empty() {

@@ -1,6 +1,10 @@
 //! A ChildProcesses provider that starts no process: it describes the
 //! command it received, so a program's output shows what crossed the ABI.
-use seseragi_provider_abi::{Completion, Outcome, Provider, ProviderError, Value};
+use seseragi_provider_abi::{
+    Attachment, AttachmentItem, Completion, Outcome, Provider, ProviderError, Registration, Sink,
+    Value,
+};
+use std::sync::{Arc, Condvar, Mutex};
 
 fn done(value: Value) -> Completion {
     Completion::Done(Ok(Outcome::Success(value)))
@@ -65,8 +69,126 @@ fn executable(command: &Value) -> Value {
     }
 }
 
+/// The events the consumer asked for, and whether it unsubscribed.
+#[derive(Default)]
+struct Demand {
+    state: Mutex<(u64, bool)>,
+    changed: Condvar,
+}
+
+impl Demand {
+    /// Waits for demand; `false` once the consumer unsubscribed.
+    fn take(&self) -> bool {
+        let mut state = self.state.lock().unwrap();
+        while state.0 == 0 && !state.1 {
+            state = self.changed.wait(state).unwrap();
+        }
+        state.0 = state.0.saturating_sub(1);
+        !state.1
+    }
+
+    fn add(&self, count: u64) {
+        self.state.lock().unwrap().0 += count;
+        self.changed.notify_all();
+    }
+
+    fn stop(&self) {
+        self.state.lock().unwrap().1 = true;
+        self.changed.notify_all();
+    }
+}
+
+fn child_failure(error: Value) -> Value {
+    Value::variant("child", error)
+}
+
+/// Answers each input with a line about it, until the input ends.
+fn stream(name: &str, input: &Attachment, sink: &Sink, demand: &Demand) {
+    let emit = |event: Value| demand.take() && sink.next(event);
+    let exit = |status: Value| {
+        if emit(Value::variant("ChildExitedWith", status)) {
+            sink.complete();
+        }
+    };
+    let mut closed = false;
+    if name == "early" {
+        // The child exits before its input ends, which cancels the input.
+        input.next();
+        let waiting = {
+            let input = input.clone();
+            std::thread::spawn(move || input.next())
+        };
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        input.close();
+        let _ = waiting.join();
+        return exit(Value::variant("ChildExited", Value::Int(4)));
+    }
+    loop {
+        let item = match input.next() {
+            AttachmentItem::Value(item) => item,
+            AttachmentItem::Failure(error) => {
+                sink.failure(Value::variant("input", error));
+                return;
+            }
+            AttachmentItem::End => return exit(Value::variant("ChildExited", Value::Int(0))),
+        };
+        let Value::Variant { tag, value } = item else {
+            sink.defect(ProviderError::new("expected a ChildInput"));
+            return;
+        };
+        let more = match (tag.as_str(), *value) {
+            ("WriteChildStdin", Value::Bytes(_)) if closed => {
+                sink.failure(child_failure(Value::variant("ChildInputAfterClose", Value::Unit)));
+                false
+            }
+            ("WriteChildStdin", Value::Bytes(bytes)) => {
+                emit(Value::variant("ChildStdoutChunk", Value::Bytes(bytes)))
+            }
+            ("CloseChildStdin", Value::Unit) => {
+                closed = true;
+                emit(Value::variant("ChildStderrChunk", Value::Bytes(b"closed".to_vec())))
+            }
+            ("SignalChild", signal @ Value::Variant { .. }) => {
+                exit(Value::variant("ChildSignaled", signal));
+                false
+            }
+            ("KillChild", Value::Unit) => {
+                exit(Value::variant("ChildHostTerminated", Value::String("killed".into())));
+                false
+            }
+            _ => {
+                sink.defect(ProviderError::new("unknown ChildInput"));
+                false
+            }
+        };
+        if !more {
+            return;
+        }
+    }
+}
+
+fn run_streaming(command: Value, input: Attachment, sink: Sink) -> Result<Registration, ProviderError> {
+    let (_, name) = describe(&command);
+    let demand = Arc::new(Demand::default());
+    let worker = {
+        let demand = Arc::clone(&demand);
+        std::thread::spawn(move || stream(&name, &input, &sink, &demand))
+    };
+    let asked = Arc::clone(&demand);
+    Ok(Registration::new(
+        move |count| asked.add(count),
+        // The bridge closed the input, so the worker ends.
+        move || {
+            demand.stop();
+            let _ = worker.join();
+            eprintln!("child stopped");
+        },
+    ))
+}
+
 pub fn child_processes_provider() -> Provider {
     Provider::new()
+        .subscription_with_attachment("runStreaming", run_streaming)
         .one_shot("runCaptured", |input, _| {
             let Some(command) = input.field("command") else {
                 return Completion::Done(Err(ProviderError::new("expected a command")));

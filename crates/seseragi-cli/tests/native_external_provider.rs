@@ -693,29 +693,201 @@ fn a_child_processes_provider_gets_the_application_root_and_positive_limits() {
     );
 }
 
-#[test]
-fn run_streaming_through_an_external_provider_is_rejected_at_build() {
-    let scratch = tempfile::tempdir().unwrap();
-    let package = fixture_at(scratch.path(), CHILD_FIXTURE);
-    let main = package.join("src/main.ssrg");
-    let source = fs::read_to_string(&main).unwrap()
-        + "\nfn noInput -> streams.Stream<{}, Never, children.ChildInput> = streams.fromArray []\nfn streamed command: children.Command -> streams.Stream<{childProcesses: ChildProcesses}, Either<Never, children.ChildProcessError>, children.ChildEvent> = children.runStreaming (noInput ()) command\n";
+const STREAMING_HEAD: &str = r#"import * as children from "std/child-process"
+import { ChildProcesses } from "std/child-process"
+import { Clock } from "std/clock"
+import * as clock from "std/clock"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+import * as time from "std/time"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> time.zeroDuration ()
+}
+
+effect fn say line: String -> Unit with Console fails String =
+  println line |> effects.mapError show
+
+effect fn named executable: String -> children.Command fails String =
+  children.command (children.SearchPath executable) |> effects.fromEither |> effects.mapError show
+
+fn write value: String -> children.ChildInput = children.WriteChildStdin (text.encodeUtf8 value)
+
+fn label event: children.ChildEvent -> String = match event {
+  children.ChildStdoutChunk chunk -> "[out:" + text.decodeUtf8Lossy chunk + "]"
+  children.ChildStderrChunk chunk -> "[err:" + text.decodeUtf8Lossy chunk + "]"
+  children.ChildExitedWith status -> "[" + show status + "]"
+}
+
+fn append state: String -> event: children.ChildEvent -> String = state + label event
+"#;
+
+/// The child-process fixture with another program and an edited provider.
+fn streaming_package(root: &Path, main: &str, edits: &[(&str, &str)]) -> PathBuf {
+    let package = fixture_at(root, CHILD_FIXTURE);
     fs::write(
-        &main,
-        source.replace(
-            "import * as time from \"std/time\"",
-            "import * as time from \"std/time\"\nimport * as streams from \"std/stream\"",
-        ),
+        package.join("src/main.ssrg"),
+        format!("{STREAMING_HEAD}{main}"),
     )
     .unwrap();
+    let library = package.join(CHILD_PROVIDER).join("src/lib.rs");
+    let mut text = fs::read_to_string(&library).unwrap();
+    for (from, to) in edits {
+        assert!(text.contains(from), "{from}");
+        text = text.replace(from, to);
+    }
+    fs::write(&library, text).unwrap();
     lock(&package);
-    let built = build(&package);
-    assert_eq!(built.status.code(), Some(2), "{built:?}");
-    let stderr = String::from_utf8_lossy(&built.stderr);
+    successful(build(&package));
+    package
+}
+
+#[test]
+fn a_closed_attachment_and_an_early_exit_cancel_the_input_and_stop_the_child() {
+    let scratch = tempfile::tempdir().unwrap();
+    // The second item never comes, so its pull runs when the provider closes
+    // the attachment, and when the consumer leaves after one event.
+    let package = streaming_package(
+        scratch.path(),
+        r#"
+effect fn cancelled -> Unit with Console = println "input cancelled" |> effects.recover ignored
+effect fn ignored _error: ConsoleError -> Unit = effects.succeed ()
+
+effect fn stuck -> children.ChildInput with Clock, Console = effects.onCancel (cancelled ()) (do {
+  _slept <- clock.sleep (millis 600000)
+  effects.succeed (write "late")
+})
+
+fn input -> streams.Stream<{clock: Clock, console: Console}, Never, children.ChildInput> =
+  streams.concat (streams.fromEffect (stuck ())) (streams.fromArray [write "one"])
+
+pub effect fn main -> Unit with Console, Clock, ChildProcesses fails String = do {
+  early <- named "early"
+  exited <- streams.runFold "" append (children.runStreaming (input ()) early) |> effects.mapError show
+  say exited
+  plain <- named "plain"
+  first <- streams.runFold "" append (streams.take 1 (children.runStreaming (input ()) plain)) |> effects.mapError show
+  say first
+}
+"#,
+        &[],
+    );
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "input cancelled\n[ChildExited 4]\ninput cancelled\n[out:one]\n"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&run.stderr)
+            .matches("child stopped")
+            .count(),
+        2
+    );
+}
+
+const PLAIN_STREAMING: &str = r#"
+pub effect fn main -> Unit with Console, ChildProcesses fails String = do {
+  say "started"
+  plain <- named "plain"
+  let input: streams.Stream<{}, Never, children.ChildInput> = streams.fromArray [write "one", write "two"]
+  events <- streams.runFold "" append (children.runStreaming input plain) |> effects.mapError show
+  say events
+}
+"#;
+
+#[test]
+fn a_streaming_handler_may_pull_its_input_while_it_registers() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = streaming_package(
+        scratch.path(),
+        PLAIN_STREAMING,
+        &[(
+            "    let demand = Arc::new(Demand::default());\n    let worker",
+            "    input.next();\n    let demand = Arc::new(Demand::default());\n    let worker",
+        )],
+    );
+    assert_eq!(run(&package), "started\n[out:two][ChildExited 0]\n");
+}
+
+#[test]
+fn a_streaming_provider_without_an_attachment_stops_before_main() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = streaming_package(
+        scratch.path(),
+        PLAIN_STREAMING,
+        &[(
+            ".subscription_with_attachment(\"runStreaming\", run_streaming)",
+            ".subscription(\"runStreaming\", |command, sink| run_streaming(command, Attachment::empty(), sink))",
+        )],
+    );
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    assert!(run.stdout.is_empty(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(
-        stderr.contains("SES-RUST-0001") && stderr.contains("runStreaming"),
+        stderr.contains("operation runStreaming is registered without its input stream"),
         "{stderr}"
     );
+}
+
+/// The stderr of a streaming program that ends with a defect.
+fn streaming_defect(main: &str, edits: &[(&str, &str)]) -> String {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = streaming_package(scratch.path(), main, edits);
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "started\n");
+    let stderr = String::from_utf8_lossy(&run.stderr).into_owned();
+    assert!(stderr.contains("child stopped"), "{stderr}");
+    stderr
+}
+
+#[test]
+fn a_streaming_answer_outside_the_contract_is_a_defect() {
+    let event = streaming_defect(
+        PLAIN_STREAMING,
+        &[(
+            "Value::variant(\"ChildStdoutChunk\", Value::Bytes(bytes))",
+            "{ let _ = bytes; Value::variant(\"ChildStdoutChunk\", Value::Unit) }",
+        )],
+    );
+    assert!(
+        event.contains("runStreaming (result): expected Bytes"),
+        "{event}"
+    );
+    // The input did not fail, so no failure of it can end the Stream.
+    let failure = streaming_defect(
+        PLAIN_STREAMING,
+        &[(
+            "emit(Value::variant(\"ChildStdoutChunk\", Value::Bytes(bytes)))",
+            "{ let _ = bytes; sink.failure(Value::variant(\"input\", Value::Unit)) }",
+        )],
+    );
+    assert!(
+        failure.contains("runStreaming (result): expected the failure the input stream reported"),
+        "{failure}"
+    );
+}
+
+#[test]
+fn a_defect_of_the_streaming_input_is_not_its_end() {
+    let stderr = streaming_defect(
+        r#"
+fn divide value: Int -> children.ChildInput = write (show (1 / value))
+
+pub effect fn main -> Unit with Console, ChildProcesses fails String = do {
+  say "started"
+  plain <- named "plain"
+  let input: streams.Stream<{}, Never, children.ChildInput> = streams.map divide (streams.fromArray [1, 0])
+  events <- streams.runFold "" append (children.runStreaming input plain) |> effects.mapError show
+  say events
+}
+"#,
+        &[],
+    );
+    assert!(stderr.to_lowercase().contains("zero"), "{stderr}");
 }
 
 const FS_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-filesystem";
