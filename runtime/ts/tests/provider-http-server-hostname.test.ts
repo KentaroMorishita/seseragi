@@ -19,7 +19,10 @@ async function runListen(hostname?: string) {
     operations: {
       async listen(input) {
         const { hostname } = input as { hostname?: string }
-        if (hostname !== undefined && /[\u0000-\u0020\u007f]/.test(hostname)) {
+        const refused = [...(hostname ?? "")].some(
+          (character) => character <= " " || character === "\u007f"
+        )
+        if (refused) {
           return {
             kind: "failure",
             failure: {

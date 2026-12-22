@@ -483,3 +483,50 @@ pub let tests: test.Test = test.suite "provided-services" [
         .as_bytes()
     );
 }
+
+#[test]
+fn property_shrinking_and_law_suites_match_on_both_targets() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let package = package(directory);
+    fs::remove_file(package.join("tests/second.ssrg")).unwrap();
+    fs::write(
+        package.join("tests/basic.ssrg"),
+        r#"import * as t from "std/test"
+
+fn yes u:Unit -> Bool = True
+fn no u:Unit -> Bool = False
+fn draw n:Int -> Int = n
+fn smaller n:Int -> Array<Int> = if n > 1 then [0, 1] else []
+fn zero n:Int -> Bool = n == 0
+fn never n:Int -> Bool = False
+fn same n:Int -> Array<Int> = [n]
+
+pub let tests:t.Test = t.suite "checks" [
+  t.functorLaws "f" yes no,
+  t.applicativeLaws "a" yes yes yes yes,
+  t.monadLaws "m" yes yes yes,
+  t.semigroupLaws "s" yes,
+  t.monoidLaws "unit" yes yes yes,
+  t.property "small" 3 draw smaller zero,
+  t.property "bounded" 1 draw same never,
+  t.property "empty" 0 draw smaller zero,
+  t.skip "later" (t.property "skip" 1 draw same never)
+]
+"#,
+    )
+    .unwrap();
+    let output = compare(&package, directory, &["--seed", "9223372036854775807"], 1);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    for expected in [
+        "f::composition: expected true",
+        "small: seed=9223372036854775807 input=1",
+        "bounded: seed=9223372036854775807 input=879972973",
+        "empty: property requires positive trials",
+    ] {
+        assert!(errors.contains(expected), "{errors}");
+    }
+    assert!(String::from_utf8(output.stdout)
+        .unwrap()
+        .contains("12 passed; 4 failed; 1 skipped"));
+}

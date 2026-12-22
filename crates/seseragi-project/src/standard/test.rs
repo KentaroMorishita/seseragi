@@ -83,6 +83,20 @@ pub(super) fn test_interface() -> ModuleInterface {
         ),
         function_export(
             module,
+            "property",
+            ["A"],
+            vec![debug_constraint("A")],
+            vec![
+                named("String"),
+                named("Int"),
+                function_type(vec![named("Int")], named("A")),
+                function_type(vec![named("A")], named_with("Array", vec![named("A")])),
+                function_type(vec![named("A")], named("Bool")),
+            ],
+            test(),
+        ),
+        function_export(
+            module,
             "suite",
             [],
             Vec::new(),
@@ -115,6 +129,24 @@ pub(super) fn test_interface() -> ModuleInterface {
             test(),
         ),
     ];
+    for (name, count) in [
+        ("functorLaws", 2),
+        ("applicativeLaws", 4),
+        ("monadLaws", 3),
+        ("semigroupLaws", 1),
+        ("monoidLaws", 3),
+    ] {
+        let mut parameters = vec![named("String")];
+        parameters.extend((0..count).map(|_| function_type(vec![named("Unit")], named("Bool"))));
+        exports.push(function_export(
+            module,
+            name,
+            [],
+            vec![],
+            parameters,
+            test(),
+        ));
+    }
     for name in ["equal", "notEqual"] {
         exports.push(effect_function_export(
             module,

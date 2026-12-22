@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.83.1] - 2026-12-22
+
+### Added
+
+- Starting with toolchain 0.83.1, `std/test` provides `property` with seeded generation and shrinking, plus `functorLaws`, `applicativeLaws`, `monadLaws`, `semigroupLaws` and `monoidLaws` to group checks by law (#1666).
+
 ## [0.83.0] - 2026-12-22
 
 ### Changed

@@ -886,7 +886,7 @@
         "process",
         "browser"
       ],
-      "interfaceFingerprint": "fnv1a64:b7a59e1d89a25bc4",
+      "interfaceFingerprint": "fnv1a64:760d32633ad03adb",
       "implementation": "lowering-runtime",
       "route": "test-runner-project"
     },

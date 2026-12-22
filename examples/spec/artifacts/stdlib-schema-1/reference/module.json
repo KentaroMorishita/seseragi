@@ -19142,6 +19142,18 @@
           "namespace": "value"
         },
         {
+          "identity": "std/test::applicativeLaws",
+          "name": "applicativeLaws",
+          "module": "std/test",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "applicativeLaws arg1: String -> arg2: (Unit -> Bool) -> arg3: (Unit -> Bool) -> arg4: (Unit -> Bool) -> arg5: (Unit -> Bool) -> Test",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/test::equal",
           "name": "equal",
           "module": "std/test",
@@ -19189,6 +19201,18 @@
           "namespace": "value"
         },
         {
+          "identity": "std/test::functorLaws",
+          "name": "functorLaws",
+          "module": "std/test",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "functorLaws arg1: String -> arg2: (Unit -> Bool) -> arg3: (Unit -> Bool) -> Test",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/test::isFalse",
           "name": "isFalse",
           "module": "std/test",
@@ -19213,6 +19237,30 @@
           "namespace": "value"
         },
         {
+          "identity": "std/test::monadLaws",
+          "name": "monadLaws",
+          "module": "std/test",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "monadLaws arg1: String -> arg2: (Unit -> Bool) -> arg3: (Unit -> Bool) -> arg4: (Unit -> Bool) -> Test",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/test::monoidLaws",
+          "name": "monoidLaws",
+          "module": "std/test",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "monoidLaws arg1: String -> arg2: (Unit -> Bool) -> arg3: (Unit -> Bool) -> arg4: (Unit -> Bool) -> Test",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
+          "namespace": "value"
+        },
+        {
           "identity": "std/test::notEqual",
           "name": "notEqual",
           "module": "std/test",
@@ -19227,6 +19275,34 @@
             "Eq<A>",
             "Debug<A>"
           ],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/test::property",
+          "name": "property",
+          "module": "std/test",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "property<A> arg1: String -> arg2: Int -> arg3: (Int -> A) -> arg4: (A -> Array<A>) -> arg5: (A -> Bool) -> Test where Debug<A>",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [
+            "A"
+          ],
+          "constraints": [
+            "Debug<A>"
+          ],
+          "namespace": "value"
+        },
+        {
+          "identity": "std/test::semigroupLaws",
+          "name": "semigroupLaws",
+          "module": "std/test",
+          "category": "Prelude",
+          "kind": "function",
+          "signature": "semigroupLaws arg1: String -> arg2: (Unit -> Bool) -> Test",
+          "description": "Compiler-owned standard library symbol.",
+          "typeParameters": [],
+          "constraints": [],
           "namespace": "value"
         },
         {
