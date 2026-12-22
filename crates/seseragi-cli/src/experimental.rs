@@ -280,6 +280,7 @@ pub(crate) fn target_error(
             }],
             fixes: Vec::new(),
             type_difference: None,
+            inference_conflict: None,
         }],
     };
     report(seseragi_driver::render_terminal_diagnostics(

@@ -1,4 +1,4 @@
-use crate::typed::pure_issues::PureCallIssue;
+use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::semantic_values_are_compatible;
 use crate::typed::type_ref::inferred_type_from_expr;
 use crate::{TypedExpr, TypedType};
@@ -41,6 +41,10 @@ pub(super) fn type_read(
             argument: operand_span,
             index: 0,
             expected: crate::standard::standard_signal_expected(false),
+            expected_by: ExpectedBy::Operator(ByteSpan {
+                start: span.start,
+                end: span.start + 1,
+            }),
             actual,
         }));
     }
@@ -100,6 +104,7 @@ pub(super) fn type_assignment(
             argument: target_span,
             index: 1,
             expected: crate::standard::standard_signal_expected(true),
+            expected_by: ExpectedBy::Operator(span),
             actual: target_type,
         })
     } else if let Some((expected, _)) = contract {
@@ -110,6 +115,7 @@ pub(super) fn type_assignment(
                 argument: value_span,
                 index: 0,
                 expected,
+                expected_by: ExpectedBy::OperandElement(target_span),
                 actual: value_type,
             },
         )

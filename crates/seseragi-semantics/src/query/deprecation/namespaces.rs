@@ -203,6 +203,7 @@ pub(in crate::query) fn warnings(uses: &[NamespaceUse<'_>]) -> Vec<Diagnostic> {
                 }],
                 fixes: Vec::new(),
                 type_difference: None,
+                inference_conflict: None,
             }
         })
         .collect()

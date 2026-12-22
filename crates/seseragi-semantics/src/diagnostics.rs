@@ -13,6 +13,7 @@ mod field_separator;
 mod foreign_boundary;
 mod function_body;
 mod impl_blocks;
+mod inference;
 #[cfg(test)]
 mod instance_method_tests;
 mod let_binding;

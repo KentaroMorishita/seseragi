@@ -1,6 +1,28 @@
 use crate::TypedType;
 use seseragi_syntax::ByteSpan;
 
+/// What required the expected type of an argument or operand.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ExpectedBy {
+    /// The parameter of the called function.
+    Callee(ByteSpan),
+    /// The operator itself, as `&&` requires `Bool`.
+    Operator(ByteSpan),
+    /// The other operand, as `==` requires both to have one type.
+    Operand(ByteSpan),
+    /// The element of the other operand, as `Just 1 ?? value` requires `Int`.
+    OperandElement(ByteSpan),
+    /// A container of the other operand, as `1 : values` requires `List<Int>`.
+    OperandContainer(ByteSpan),
+}
+
+/// Where a local binding's annotation and its literal value are written.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct LiteralConflict {
+    pub(crate) annotation: ByteSpan,
+    pub(crate) literal: ByteSpan,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum PureCallIssue {
     PolymorphicRecursion {
@@ -27,9 +49,11 @@ pub(crate) enum PureCallIssue {
         argument: ByteSpan,
         index: usize,
         expected: TypedType,
+        expected_by: ExpectedBy,
         actual: TypedType,
     },
     UnaryOperandType {
+        operator_span: ByteSpan,
         operand: ByteSpan,
         operator: String,
         expected: Vec<TypedType>,
@@ -74,7 +98,7 @@ pub(crate) enum PureCallIssue {
         actual: TypedType,
     },
     LocalBindingTypeMismatch {
-        conflict: Option<seseragi_syntax::LocalLiteralConflict>,
+        conflict: Option<LiteralConflict>,
         binding: ByteSpan,
         expected: TypedType,
         actual: TypedType,
@@ -84,6 +108,7 @@ pub(crate) enum PureCallIssue {
         surface: &'static str,
     },
     LocalFunctionBodyTypeMismatch {
+        annotation: ByteSpan,
         body: ByteSpan,
         expected: TypedType,
         actual: TypedType,

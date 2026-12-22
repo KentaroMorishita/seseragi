@@ -615,3 +615,141 @@ fn explain_rejects_a_diagnostic_id_shared_by_two_modules() {
     );
     assert!(!text.contains("conflict("));
 }
+
+/// The explanation lines of the first diagnostic of `source`.
+fn explanation(source: &str) -> String {
+    let fixture = Fixture::new();
+    let path = fixture.write("explained.ssrg", source);
+    let output = fixture.run(&["--explain", "d1"], &path);
+    assert_eq!(output.status.code(), Some(2));
+    let text = String::from_utf8(output.stderr).unwrap();
+    let (_, explained) = text
+        .split_once("UTF-8 bytes)\n")
+        .unwrap_or_else(|| panic!("no explanation for {source}: {text}"));
+    explained.to_owned()
+}
+
+/// Each constraint is its source text, rule and type, in source order.
+/// `expected_first` says whether the first one is the expected side.
+fn assert_explains(source: &str, constraints: [(&str, &str, &str); 2], expected_first: bool) {
+    let mut from = 0;
+    let mut lines = String::new();
+    let mut ranges = Vec::new();
+    for (index, (text, rule, type_name)) in constraints.iter().enumerate() {
+        let start = from + source[from..].find(text).unwrap();
+        from = start + text.len();
+        ranges.push(format!("[{start}..{from})"));
+        lines.push_str(&format!(
+            "  d1.{} [{start}..{from}) {rule}: [] -> {type_name}\n",
+            index + 1
+        ));
+    }
+    let (expected, actual) = if expected_first { (0, 1) } else { (1, 0) };
+    lines.push_str(&format!(
+        "  d1.3 {} conflict(d1.{}, d1.{}): [{}, {}] -> <unknown>\n",
+        ranges[actual],
+        expected + 1,
+        actual + 1,
+        constraints[expected].2,
+        constraints[actual].2,
+    ));
+    assert_eq!(explanation(source), lines, "{source}");
+}
+
+#[test]
+fn explains_application_argument_conflicts() {
+    assert_explains(
+        "let total = add 1 \"two\"\nfn add x: Int -> y: Int -> Int = x + y\n",
+        [
+            ("add", "parameter 2", "Int"),
+            ("\"two\"", "argument 2", "String"),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn explains_operator_operand_conflicts() {
+    for (expression, constraints, expected_first) in [
+        (
+            "1 == \"one\"",
+            [("1", "operand", "Int"), ("\"one\"", "operand", "String")],
+            true,
+        ),
+        (
+            "True && 1",
+            [("&&", "operator", "Bool"), ("1", "operand", "Int")],
+            true,
+        ),
+        (
+            "1 || True",
+            [("1", "operand", "Int"), ("||", "operator", "Bool")],
+            false,
+        ),
+        (
+            "!1",
+            [("!", "operator", "Bool"), ("1", "operand", "Int")],
+            true,
+        ),
+        (
+            "-\"one\"",
+            [
+                ("-", "operator", "Int or Float"),
+                ("\"one\"", "operand", "String"),
+            ],
+            true,
+        ),
+        (
+            "Just 1 ?? \"one\"",
+            [
+                ("Just 1", "operand element", "Int"),
+                ("\"one\"", "operand", "String"),
+            ],
+            true,
+        ),
+    ] {
+        assert_explains(
+            &format!("let value = {expression}\n"),
+            constraints,
+            expected_first,
+        );
+    }
+}
+
+#[test]
+fn explains_function_result_conflicts() {
+    assert_explains(
+        "fn label value: String -> Int = value\n",
+        [("Int", "annotation", "Int"), ("value", "body", "String")],
+        true,
+    );
+    assert_explains(
+        "fn outer -> Int = {\n  fn label value: String -> Bool = value\n  0\n}\n",
+        [("Bool", "annotation", "Bool"), ("value", "body", "String")],
+        true,
+    );
+}
+
+#[test]
+fn explanations_name_type_variables_in_source_order() {
+    assert_explains(
+        "fn swap<Left, Right> left: Left -> right: Right -> Maybe<Right> = left\n",
+        [
+            ("Maybe<Right>", "annotation", "Maybe<a>"),
+            ("left", "body", "b"),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn explains_effect_success_conflicts() {
+    assert_explains(
+        "effect fn load -> Int = {\n  succeed \"one\"\n}\n",
+        [
+            ("Int", "annotation", "Int"),
+            ("succeed \"one\"", "success", "String"),
+        ],
+        true,
+    );
+}

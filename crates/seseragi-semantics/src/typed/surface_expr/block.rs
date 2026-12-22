@@ -8,6 +8,7 @@ use seseragi_syntax::{ByteSpan, SurfaceBlockItem, SurfaceExpr, SurfaceParameter}
 
 use super::pattern::type_pattern_binding;
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
+use crate::typed::effect_analysis::contracts::type_ref_span;
 use crate::typed::functions::typed_parameters_from_surface;
 use crate::typed::pure_issues::PureCallIssue;
 use crate::typed::semantic_types::{
@@ -364,6 +365,7 @@ pub(crate) fn type_block_with(
                 {
                     merged.pure_call_issue = merged.pure_call_issue.take().or(Some(
                         PureCallIssue::LocalFunctionBodyTypeMismatch {
+                            annotation: type_ref_span(return_type),
                             body: value.span(),
                             expected: expected.type_ref.clone(),
                             actual: actual.type_ref,

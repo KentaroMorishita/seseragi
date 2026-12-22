@@ -22,6 +22,7 @@ pub(super) fn call_diagnostic(
     function_span: seseragi_syntax::ByteSpan,
     scope: &TypeScope,
 ) -> Diagnostic {
+    let inference_conflict = super::inference::call_conflict(&issue, scope);
     let undetermined = has_undetermined_type(&issue, scope);
     let unexpected_lambda = matches!(
         issue,
@@ -87,6 +88,7 @@ pub(super) fn call_diagnostic(
             index,
             expected,
             actual,
+            ..
         } => {
             let difference = type_difference(&expected, &actual, scope);
             let (expected, actual) = type_label_pair(&expected, &actual, scope);
@@ -103,6 +105,7 @@ pub(super) fn call_diagnostic(
             operator,
             expected,
             actual,
+            ..
         } => {
             let difference = (expected.len() == 1)
                 .then(|| type_difference(&expected[0], &actual, scope))
@@ -207,25 +210,20 @@ pub(super) fn call_diagnostic(
             binding,
             expected,
             actual,
-            conflict,
-        } => {
-            let (code, key, span, label, mut difference) = mismatch(
-                "let.type-mismatch",
-                binding,
-                |expected, actual| format!("local binding declares {expected}, value produces {actual}"),
-                &expected,
-                &actual,
-                scope,
-            );
-            if let Some(diff) = &mut difference {
-                diff.local_literal = conflict;
-            }
-            (code, key, span, label, difference)
-        }
+            ..
+        } => mismatch(
+            "let.type-mismatch",
+            binding,
+            |expected, actual| format!("local binding declares {expected}, value produces {actual}"),
+            &expected,
+            &actual,
+            scope,
+        ),
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             body,
             expected,
             actual,
+            ..
         } => mismatch(
             "function.return-type-mismatch",
             body,
@@ -281,6 +279,7 @@ pub(super) fn call_diagnostic(
     }
     Diagnostic {
         type_difference,
+        inference_conflict,
         id: String::new(),
         code: code.to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -346,15 +345,16 @@ fn has_undetermined_type(issue: &PureCallIssue, scope: &TypeScope) -> bool {
             actual,
         }
         | PureCallIssue::LocalBindingTypeMismatch {
-            conflict: _,
             binding: at,
             expected,
             actual,
+            ..
         }
         | PureCallIssue::LocalFunctionBodyTypeMismatch {
             body: at,
             expected,
             actual,
+            ..
         } => undetermined.only_differ_there(expected, actual, *at),
         PureCallIssue::PolymorphicRecursion { .. }
         | PureCallIssue::LocalEffect { .. }

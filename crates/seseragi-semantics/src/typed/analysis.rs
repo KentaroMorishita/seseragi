@@ -1,6 +1,7 @@
 use super::TypedResolution;
 use seseragi_syntax::{SurfaceExpr, SurfaceParameter, TypeRef};
 
+use super::effect_analysis::contracts::type_ref_span;
 use super::function_body::{function_body_issue, FunctionBodyIssue};
 use super::functions::typed_parameters_from_surface;
 use super::pure_issues::{
@@ -63,6 +64,7 @@ pub(crate) fn analyze_pure_function(
         function_body_issue(
             Some(&expression.value),
             Some(body.span()),
+            type_ref_span(return_type),
             &expected.type_ref,
             semantically_compatible,
         )

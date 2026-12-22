@@ -20,6 +20,7 @@ fn warning(code: &str, key: &str, range: ByteSpan, reason: String) -> Diagnostic
         }],
         fixes: Vec::new(),
         type_difference: None,
+        inference_conflict: None,
     }
 }
 

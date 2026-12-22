@@ -1,5 +1,5 @@
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
-use crate::typed::pure_issues::PureCallIssue;
+use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -144,6 +144,7 @@ pub(super) fn type_cons_with(
             argument: right.span(),
             index: 1,
             expected: list_type(head_type.clone()).type_ref,
+            expected_by: ExpectedBy::OperandContainer(left.span()),
             actual: inferred_type_from_expr(&tail.value),
         }),
         Some(element) if !semantic_values_are_compatible(element, &head_type) => {
@@ -151,6 +152,7 @@ pub(super) fn type_cons_with(
                 argument: left.span(),
                 index: 0,
                 expected: element.type_ref.clone(),
+                expected_by: ExpectedBy::OperandElement(right.span()),
                 actual: head_type.type_ref.clone(),
             })
         }

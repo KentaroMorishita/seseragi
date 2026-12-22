@@ -59,6 +59,7 @@ mod tests {
             related: Vec::new(),
             fixes: Vec::new(),
             type_difference: None,
+            inference_conflict: None,
         });
         let documents = [DiagnosticDocument {
             path: "compiler.ssrg",

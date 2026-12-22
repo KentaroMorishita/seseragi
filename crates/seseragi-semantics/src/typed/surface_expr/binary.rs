@@ -6,7 +6,7 @@ use super::{
     named_type, primitive_type_is, type_surface_expression, PureExpressionContext,
     SurfaceExpressionAnalysis,
 };
-use crate::typed::pure_issues::{PureCallIssue, RangeIssue};
+use crate::typed::pure_issues::{ExpectedBy, PureCallIssue, RangeIssue};
 use crate::typed::semantic_types::{semantic_values_have_same_identity, SemanticValueType};
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
@@ -121,6 +121,7 @@ pub(super) fn type_binary(
                 argument: right_span,
                 index: 1,
                 expected: left_type.clone(),
+                expected_by: ExpectedBy::Operand(left_span),
                 actual: right_type.clone(),
             });
             (TypedType::Hole, Vec::new())
@@ -151,6 +152,7 @@ pub(super) fn type_binary(
                 argument: left_span,
                 index: 0,
                 expected: bool_type.clone(),
+                expected_by: ExpectedBy::Operator(operator_span),
                 actual: left_type.clone(),
             })
         } else if right_type != TypedType::Hole
@@ -160,6 +162,7 @@ pub(super) fn type_binary(
                 argument: right_span,
                 index: 1,
                 expected: bool_type.clone(),
+                expected_by: ExpectedBy::Operator(operator_span),
                 actual: right_type.clone(),
             })
         } else {

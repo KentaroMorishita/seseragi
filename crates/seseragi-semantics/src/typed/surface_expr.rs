@@ -1548,6 +1548,10 @@ fn type_unary(
         .unwrap_or(TypedType::Hole);
     let issue = (result_type == TypedType::Hole && operand_type != TypedType::Hole).then(|| {
         PureCallIssue::UnaryOperandType {
+            operator_span: ByteSpan {
+                start: span.start,
+                end: span.start + operator.len(),
+            },
             operand: operand.span(),
             operator: operator.to_owned(),
             expected: allowed,

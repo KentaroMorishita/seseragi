@@ -51,7 +51,8 @@ pub(crate) use effect_analysis::{analyze_effect_function, EffectFunctionIssue};
 pub(crate) use function_body::FunctionBodyIssue;
 use interface::typed_interface_from_modules;
 pub(crate) use pure_issues::{
-    ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue, RecordIssue,
+    ArrayIssue, ConditionalIssue, ExpectedBy, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue,
+    RecordIssue,
 };
 pub(crate) use resolution::{standard_reference_callables, standard_service_name, TypedResolution};
 pub(crate) use semantic_types::constructors::declared_parameter_name;

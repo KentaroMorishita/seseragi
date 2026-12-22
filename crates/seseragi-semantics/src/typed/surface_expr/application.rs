@@ -11,7 +11,7 @@ use crate::typed::functions::{
     reopen_widened_channels, substitute_type_parameters, widens_into, widens_services,
     InstantiatedApplication, ReopenedServices, TopLevelPureFunction,
 };
-use crate::typed::pure_issues::PureCallIssue;
+use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -3546,6 +3546,7 @@ fn call_issue(
                     argument: source.span(),
                     index,
                     expected: expected.type_ref.clone(),
+                    expected_by: ExpectedBy::Callee(callee),
                     actual,
                 })
             },
