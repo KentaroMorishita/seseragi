@@ -481,7 +481,12 @@ function snapshotRow(value: unknown): SqliteRow {
     ) {
       throw new TypeError("SQLite row fields must be enumerable data values")
     }
-    row[key] = snapshotValue(descriptor.value)
+    Object.defineProperty(row, key, {
+      enumerable: true,
+      writable: true,
+      configurable: true,
+      value: snapshotValue(descriptor.value),
+    })
   }
   return Object.freeze(row)
 }

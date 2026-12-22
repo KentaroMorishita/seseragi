@@ -176,22 +176,52 @@ function success(outcome: ProviderBridgeOutcome): unknown {
   return outcome.value
 }
 
-function decodeRangeFailure(value: unknown): RandomRangeError {
-  if (typeof value !== "object" || value === null || !("tag" in value)) {
-    throw new TypeError("RandomRangeError ABI value must be a tagged record")
+function readClosedDataRecord(
+  value: unknown,
+  keys: ReadonlyArray<string>,
+  message: string
+): Record<string, unknown> {
+  if (typeof value !== "object" || value === null) {
+    throw new TypeError(message)
   }
-  const tagged = value as { tag: unknown; value?: unknown }
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) {
+    throw new TypeError(message)
+  }
+  const ownKeys = Reflect.ownKeys(value)
+  if (ownKeys.length !== keys.length) {
+    throw new TypeError(message)
+  }
+  const expected = new Set(keys)
+  const record = Object.create(null) as Record<string, unknown>
+  for (const key of ownKeys) {
+    if (typeof key !== "string" || !expected.has(key)) {
+      throw new TypeError(message)
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !("value" in descriptor)) {
+      throw new TypeError(message)
+    }
+    record[key] = descriptor.value
+  }
+  return record
+}
+
+function decodeRangeFailure(value: unknown): RandomRangeError {
+  const tagged = readClosedDataRecord(
+    value,
+    ["tag", "value"],
+    "RandomRangeError ABI value must be a tagged record"
+  )
   if (tagged.tag === "InvalidProbability" && typeof tagged.value === "number") {
     return InvalidProbability(tagged.value)
   }
-  if (
-    tagged.tag === "EmptyRandomIntRange" &&
-    typeof tagged.value === "object" &&
-    tagged.value !== null &&
-    "lower" in tagged.value &&
-    "upperExclusive" in tagged.value
-  ) {
-    const range = tagged.value as { lower: unknown; upperExclusive: unknown }
+  if (tagged.tag === "EmptyRandomIntRange") {
+    const range = readClosedDataRecord(
+      tagged.value,
+      ["lower", "upperExclusive"],
+      "RandomRangeError ABI value is invalid"
+    )
     if (
       typeof range.lower === "number" &&
       typeof range.upperExclusive === "number"

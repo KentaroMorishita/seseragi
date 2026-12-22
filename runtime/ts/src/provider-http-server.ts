@@ -180,13 +180,31 @@ function decodeServerError(value: unknown): HttpServerError {
   if (
     typeof value !== "object" ||
     value === null ||
-    (value as { tag?: unknown }).tag !== "HttpServerUnavailable" ||
-    typeof (value as { message?: unknown }).message !== "string"
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
+  ) {
+    throw new TypeError("HTTP server failure is invalid")
+  }
+  const ownKeys = Reflect.ownKeys(value)
+  if (
+    ownKeys.length !== 2 ||
+    ownKeys.some((key) => key !== "tag" && key !== "message")
+  ) {
+    throw new TypeError("HTTP server failure is invalid")
+  }
+  const tagDesc = Object.getOwnPropertyDescriptor(value, "tag")
+  const messageDesc = Object.getOwnPropertyDescriptor(value, "message")
+  if (
+    tagDesc === undefined ||
+    !("value" in tagDesc) ||
+    messageDesc === undefined ||
+    !("value" in messageDesc) ||
+    tagDesc.value !== "HttpServerUnavailable" ||
+    typeof messageDesc.value !== "string"
   ) {
     throw new TypeError("HTTP server failure is invalid")
   }
   return Object.freeze({
     tag: "HttpServerUnavailable",
-    message: (value as { message: string }).message,
+    message: messageDesc.value,
   })
 }

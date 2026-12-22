@@ -46,14 +46,28 @@ export type ProviderNamedCodec = Readonly<{
   decode: (value: unknown) => unknown
 }>
 
+export function hasProviderControl(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
 export class ProviderCodecRegistry {
   readonly #codecs: ReadonlyMap<string, ProviderNamedCodec>
 
   constructor(codecs: Iterable<ProviderNamedCodec> = []) {
     const indexed = new Map<string, ProviderNamedCodec>()
     for (const codec of codecs) {
-      if (codec.identity.length === 0) {
-        throw new TypeError("provider named codec identity must not be empty")
+      if (
+        codec.identity.length === 0 ||
+        codec.identity.trim() !== codec.identity ||
+        hasProviderControl(codec.identity)
+      ) {
+        throw new TypeError(
+          `provider named codec identity is not canonical: ${JSON.stringify(codec.identity)}`
+        )
       }
       if (indexed.has(codec.identity)) {
         throw new TypeError(
@@ -768,7 +782,9 @@ function projectValue(
         }
       }
       if (direction === "decode") {
-        return codecs.codec(logicalType.identity).decode(value)
+        const decoded = codecs.codec(logicalType.identity).decode(value)
+        if (decoded === undefined) invalidValue("named", decoded)
+        return decoded
       }
       const encoded = codecs.codec(logicalType.identity).encode(value)
       if (encoded === undefined) invalidValue("named", encoded)
@@ -851,13 +867,18 @@ function projectRecord(
   const record = closedRecord(value, names)
   const projected: Record<string, unknown> = {}
   for (const field of fields) {
-    projected[field.name] = projectValue(
-      direction,
-      field.type,
-      record[field.name],
-      codecs,
-      owner
-    )
+    Object.defineProperty(projected, field.name, {
+      enumerable: true,
+      writable: true,
+      configurable: true,
+      value: projectValue(
+        direction,
+        field.type,
+        record[field.name],
+        codecs,
+        owner
+      ),
+    })
   }
   return Object.freeze(projected)
 }
@@ -909,7 +930,11 @@ export function adoptProviderHandle(
   owner: ProviderValueOwner,
   handleType: string
 ): ProviderHandle {
-  if (!isObject(token) || handleType.length === 0) {
+  if (
+    !isObject(token) ||
+    handleType.length === 0 ||
+    /\s/.test(handleType) || hasProviderControl(handleType)
+  ) {
     throw new TypeError("provider callback resource token is invalid")
   }
   const handle = Object.create(null) as ProviderHandle
@@ -935,7 +960,11 @@ function operationMember(
   }
   const separator = operationIdentity.lastIndexOf("#")
   const name = operationIdentity.slice(separator + 1)
-  if (separator <= 0 || name.length === 0) {
+  if (
+    separator <= 0 ||
+    name.length === 0 ||
+    /\s/.test(operationIdentity) || hasProviderControl(operationIdentity)
+  ) {
     throw new TypeError("provider operation identity is not canonical")
   }
   const descriptor = Object.getOwnPropertyDescriptor(entry, name)

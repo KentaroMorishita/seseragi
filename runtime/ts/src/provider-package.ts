@@ -1,5 +1,6 @@
 import {
   assertProviderRuntimeAbi,
+  hasProviderControl,
   type ProviderEntry,
   type ProviderRuntimeAbi,
   providerRuntimeAbi,
@@ -457,10 +458,10 @@ function validateSelection(
     )
   }
   if (
-    selection.module.length === 0 ||
-    selection.exportName.length === 0 ||
+    !isCanonicalText(selection.module) ||
+    !isCanonicalText(selection.exportName) ||
     (selection.factoryExportName !== undefined &&
-      selection.factoryExportName.length === 0) ||
+      !isCanonicalText(selection.factoryExportName)) ||
     typeof selection.importModule !== "function"
   ) {
     throw new TypeError("provider module selection is incomplete")
@@ -561,7 +562,13 @@ function providerStack(
 
 function validateSource(source: ProviderSourceLocation): void {
   if (
-    source.path.length === 0 ||
+    typeof source !== "object" ||
+    source === null ||
+    typeof source.path !== "string" ||
+    source.path.trim().length === 0 ||
+    source.path.includes("\0") ||
+    source.path.includes("\r") ||
+    source.path.includes("\n") ||
     !Number.isSafeInteger(source.start) ||
     !Number.isSafeInteger(source.end) ||
     source.start < 0 ||
@@ -587,8 +594,12 @@ function validateRuntimeTarget(target: ProviderRuntimeTarget): void {
   }
 }
 
+function isCanonicalText(value: string): boolean {
+  return value.length > 0 && !/\s/.test(value) && !hasProviderControl(value)
+}
+
 function canonicalIdentity(value: string, label: string): void {
-  if (value.length === 0 || value.trim() !== value || !value.includes("/")) {
+  if (!isCanonicalText(value) || !value.includes("/")) {
     throw new TypeError(`${label} is not canonical`)
   }
 }
