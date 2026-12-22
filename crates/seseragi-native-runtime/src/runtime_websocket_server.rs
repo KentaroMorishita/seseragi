@@ -279,15 +279,32 @@ fn native_ws_server_invalid() -> NativeExit {
     NativeExit::defects(vec!["WebSocket server options are invalid".into()])
 }
 
+fn native_ws_server_options_valid(
+    hostname: Option<&str>,
+    port: i64,
+    path: &str,
+    protocols: &[String],
+    capacity: i64,
+) -> bool {
+    let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
+    hostname.is_none_or(|h| {
+        !h.is_empty() && h.trim() == h && !h.bytes().any(|b| b <= 0x20 || b == 0x7f)
+    }) && (0..=65535).contains(&port)
+        && path.starts_with('/')
+        && !path.contains('?')
+        && !path.contains('#')
+        && protocols.iter().all(|protocol| native_ws_token(protocol))
+        && unique.len() == protocols.len()
+        && capacity > 0
+}
+
 // Binds the listener and starts accepting. Captures: the options.
 fn native_ws_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
     let options = &c[0];
-    let hostname = options.optional_field("hostname");
-    let hostname = if hostname.tagged("std/prelude::Just") {
-        native_text(&hostname.payload()).to_owned()
-    } else {
-        "0.0.0.0".to_owned()
-    };
+    let hostname_field = options.optional_field("hostname");
+    let explicit_hostname = hostname_field
+        .tagged("std/prelude::Just")
+        .then(|| native_text(&hostname_field.payload()).to_owned());
     let port = native_http_int(&options.field("port"));
     let path = native_text(&options.field("path")).to_owned();
     let protocols: Vec<String> = native_sse_list(&options.field("protocols"))
@@ -298,16 +315,16 @@ fn native_ws_server_listen(c: &[V], _: &mut NativeContext) -> NativeOutcome {
         &options.field("receiveBuffer"),
         "std/stream::BufferCapacity",
     ));
-    let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
-    if !(0..=65535).contains(&port)
-        || !path.starts_with('/')
-        || path.contains('?')
-        || protocols.iter().any(|protocol| !native_ws_token(protocol))
-        || unique.len() != protocols.len()
-        || capacity <= 0
-    {
+    if !native_ws_server_options_valid(
+        explicit_hostname.as_deref(),
+        port,
+        &path,
+        &protocols,
+        capacity,
+    ) {
         return Err(native_ws_server_invalid());
     }
+    let hostname = explicit_hostname.unwrap_or_else(|| "0.0.0.0".to_owned());
     let unavailable = |error: std::io::Error| {
         native_ws_failure(
             "std/websocket::WebSocketConnectionFailed",
@@ -797,5 +814,87 @@ pub fn native_websocket_server_operation(name: &str, arguments: Vec<V>) -> V {
         "std/websocket/server::listen" => native_ws_server_listen_effect(arguments[0].clone()),
         "std/websocket/server::closeServer" => native_ws_server_close_effect(arguments[0].clone()),
         _ => panic!("Rust ABI: unknown std/websocket/server operation {name}"),
+    }
+}
+
+#[cfg(test)]
+mod ws_server_tests {
+    use super::native_ws_server_options_valid;
+
+    #[test]
+    fn rejects_empty_or_untrimmed_hostname() {
+        assert!(!native_ws_server_options_valid(Some(""), 0, "/ws", &[], 4));
+        assert!(!native_ws_server_options_valid(
+            Some(" 127.0.0.1"),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
+        assert!(!native_ws_server_options_valid(
+            Some("localhost "),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
+        assert!(!native_ws_server_options_valid(
+            Some("local host"),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
+        assert!(!native_ws_server_options_valid(
+            Some("127.0.0.1\0bad"),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
+        assert!(!native_ws_server_options_valid(
+            Some("local\r\nhost"),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
+        assert!(!native_ws_server_options_valid(
+            Some("host\x7fname"),
+            0,
+            "/ws",
+            &[],
+            4
+        ));
+    }
+
+    #[test]
+    fn rejects_path_fragment_and_query() {
+        assert!(!native_ws_server_options_valid(
+            Some("127.0.0.1"),
+            0,
+            "/ws#frag",
+            &[],
+            4
+        ));
+        assert!(!native_ws_server_options_valid(
+            Some("127.0.0.1"),
+            0,
+            "/ws?a=1",
+            &[],
+            4
+        ));
+    }
+
+    #[test]
+    fn accepts_valid_options() {
+        assert!(native_ws_server_options_valid(None, 0, "/ws", &[], 4));
+        assert!(native_ws_server_options_valid(
+            Some("127.0.0.1"),
+            8080,
+            "/ws/events",
+            &["chat".to_owned()],
+            4
+        ));
     }
 }
