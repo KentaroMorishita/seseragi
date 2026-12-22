@@ -1,5 +1,20 @@
 # Change Log
 
+## [0.82.0] - 2026-12-22
+
+### Changed
+
+- HTTP request and response header values reject every control character except HTAB, and TypeScript response header names must be HTTP tokens. Remove other control characters before building headers. Native server responses still accept control characters other than CR and LF (#1993, #1994, #1996).
+- On the TypeScript runtime, `withLastEventId` returns `InvalidSseEventId` for an id that cannot be a header value instead of failing with a defect; HTAB stays valid (#1991, #1992).
+- `parseUrl`, `resolveUrl` and `parseQuery` in `std/web/navigation` return `InvalidPercentEncoding` for percent escapes that are not UTF-8. Encode such text as UTF-8 first. The current location still accepts these URLs (#2013, #2014).
+- On the TypeScript runtime, multipart MIME types allow only spaces and tabs around parameters and no other control characters in quoted values (#1997, #1998).
+- TypeScript WebSocket servers reject blank hostnames, hostnames with whitespace or control characters, and paths containing `#`. PostgreSQL connection strings and SQLite filenames must not contain NUL (#2008, #2009, #2018, #2019).
+- TypeScript providers must return HTTP headers with token names and valid values, durations within the nonnegative 64-bit range, closed time zone records, directory entry names without separators, and file timestamps without leading zeros. WebSocket host operations accept only connections issued by the host and valid close codes and reasons (#2004, #2005, #2006, #2007, #2015, #2016, #2018, #2019).
+
+### Fixed
+
+- The browser HTTP client checks streaming request headers, empty URLs and declared body lengths before starting a request (#2021, #2022).
+
 ## [0.81.0] - 2026-12-22
 
 ### Changed

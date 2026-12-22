@@ -2909,8 +2909,8 @@ schemeとdomainをlowercase、default portを除去、pathのdot segmentを解�
 します。reserved characterをpercent decodeせず、query parameterの順序と重複を保ちます。userinfoとfragmentは
 request targetに含めずbuild errorです。`@` や `#` の後が空でも、userinfoやfragmentがあるとみなします。
 
-Headersはimmutableなordered multi-mapです。nameはRFC tokenのASCII、valueはCR、LF、NULを含まないbyte列へ
-変換可能なStringです。比較はASCII case-insensitiveで、headerEntriesはnameをlowercaseにして追加順を保ちます。
+Headersはimmutableなordered multi-mapです。nameはRFC tokenのASCII、valueはHTAB以外の制御文字
+（U+0000〜U+001FとU+007F）を含まないbyte列へ変換可能なStringです。比較はASCII case-insensitiveで、headerEntriesはnameをlowercaseにして追加順を保ちます。
 appendHeaderは同名valueを末尾へ追加、setHeaderは同名entryをすべて除いて最初の位置へ一件置き、存在しなければ
 末尾へ置きます。headerValuesは追加順です。Set-Cookieなどを壊すため、複数valueをcommaで暗黙結合しません。
 
@@ -3222,7 +3222,8 @@ trailersはbodyの後だけを許し、out-of-order HTTP eventは`SseMalformedHt
 
 `response`はstatus 200のstreaming responseを作り、呼出側が指定していない場合だけ
 `Content-Type: text/event-stream`と`Cache-Control: no-cache`を補います。`withLastEventId`は検証済みidを
-`Last-Event-ID` request headerへ設定します。retry metadataはapplicationが読めますが、再接続は実行しません。
+`Last-Event-ID` request headerへ設定します。HTABは受理し、HTTP header valueにできないidは
+`InvalidSseEventId`です。retry metadataはapplicationが読めますが、再接続は実行しません。
 retry、backoff、最大試行回数、再接続先、Last-Event-IDの継続はEffect / Scheduleを使うapplication policyです。
 暗黙の無限retry、暗黙JSON decode、WebSocketとの共通protocol engineは導入しません。
 
@@ -3409,7 +3410,9 @@ effect fn locationSignal -> Signal<Location>
 ```
 
 `Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。authorityに `@` があれば、その前が空でもuserinfoとみなして`UrlContainsUserInfo`にします。WHATWG URLと同じ基準でscheme / host / default port、
-dot segment、percent encodingを正規化します。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
+dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
+decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
+ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
 `pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、
 `removeQuery`は同名entryをすべて除去します。form-style queryのspaceはrender時に`+`となります。

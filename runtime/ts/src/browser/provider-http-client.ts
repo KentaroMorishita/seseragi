@@ -59,6 +59,12 @@ function createFetchExchange(
   ) {
     throw new TypeError("HTTP exchange bridge is invalid")
   }
+  if (
+    body.knownLength !== undefined &&
+    (!Number.isSafeInteger(body.knownLength) || body.knownLength < 0)
+  ) {
+    throw new TypeError("HTTP request body length is invalid")
+  }
   const controller = new AbortController()
   let stopped = false
   let terminal = false
@@ -238,6 +244,19 @@ function createFetchExchange(
   })
 }
 
+function validateHeaders(headers: ReadonlyArray<unknown>): void {
+  for (const header of headers) {
+    if (
+      typeof header !== "object" ||
+      header === null ||
+      typeof (header as { name?: unknown }).name !== "string" ||
+      typeof (header as { value?: unknown }).value !== "string"
+    ) {
+      throw new TypeError("HTTP request header is invalid")
+    }
+  }
+}
+
 function validateStreamRequest(value: unknown) {
   if (typeof value !== "object" || value === null) {
     throw new TypeError("HTTP stream request is invalid")
@@ -251,10 +270,12 @@ function validateStreamRequest(value: unknown) {
     typeof request.method !== "string" ||
     request.method.length === 0 ||
     typeof request.url !== "string" ||
+    request.url.length === 0 ||
     !Array.isArray(request.headers)
   ) {
     throw new TypeError("HTTP stream request is invalid")
   }
+  validateHeaders(request.headers)
   return request as Readonly<{
     method: string
     url: string
@@ -318,21 +339,13 @@ function validateRequest(value: unknown) {
     typeof request.method !== "string" ||
     request.method.length === 0 ||
     typeof request.url !== "string" ||
+    request.url.length === 0 ||
     !Array.isArray(request.headers) ||
     !(request.body instanceof Uint8Array)
   ) {
     throw new TypeError("HTTP request is invalid")
   }
-  for (const header of request.headers) {
-    if (
-      typeof header !== "object" ||
-      header === null ||
-      typeof header.name !== "string" ||
-      typeof header.value !== "string"
-    ) {
-      throw new TypeError("HTTP request header is invalid")
-    }
-  }
+  validateHeaders(request.headers)
   return request as Readonly<{
     method: string
     url: string

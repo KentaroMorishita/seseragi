@@ -164,26 +164,12 @@ function snapshotMessage(
     (!streamRequest && !(message.body instanceof Uint8Array))
   )
     throw new TypeError("HTTP message is invalid")
-  const headers = message.headers.map((header) => {
-    const item = dataRecord(header, ["name", "value"])
-    const { name, value } = item
-    if (
-      typeof name !== "string" ||
-      typeof value !== "string" ||
-      name.length === 0 ||
-      name.includes("\r") ||
-      name.includes("\n") ||
-      value.includes("\r") ||
-      value.includes("\n")
-    )
-      throw new TypeError("HTTP header is invalid")
-    return Object.freeze({ name: name.toLowerCase(), value })
-  })
+  const headers = snapshotHeaders(message.headers)
   return Object.freeze({
     ...(request
       ? { method: discriminator, url: message.url }
       : { status: discriminator }),
-    headers: Object.freeze(headers),
+    headers,
     ...(streamRequest
       ? {}
       : { body: new Uint8Array(message.body as Uint8Array) }),
@@ -233,6 +219,18 @@ function snapshotEvent(value: unknown): HttpClientEvent {
   throw new TypeError("HTTP event kind is invalid")
 }
 
+const HEADER_TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u
+
+function isValidHeaderValue(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if ((code < 0x20 && code !== 0x09) || code === 0x7f || code > 0xff) {
+      return false
+    }
+  }
+  return true
+}
+
 function snapshotHeaders(
   value: unknown
 ): ReadonlyArray<{ name: string; value: string }> {
@@ -243,11 +241,8 @@ function snapshotHeaders(
       if (
         typeof item.name !== "string" ||
         typeof item.value !== "string" ||
-        item.name.length === 0 ||
-        item.name.includes("\r") ||
-        item.name.includes("\n") ||
-        item.value.includes("\r") ||
-        item.value.includes("\n")
+        !HEADER_TOKEN_RE.test(item.name) ||
+        !isValidHeaderValue(item.value)
       ) {
         throw new TypeError("HTTP header is invalid")
       }
@@ -287,7 +282,9 @@ function decodeError(value: unknown): HttpClientError {
       const detail = dataRecord(error.value, ["actual", "declared"])
       if (
         Number.isSafeInteger(detail.actual) &&
-        Number.isSafeInteger(detail.declared)
+        Number.isSafeInteger(detail.declared) &&
+        (detail.actual as number) >= 0 &&
+        (detail.declared as number) >= 0
       ) {
         return Object.freeze({
           tag: error.tag,
@@ -301,7 +298,10 @@ function decodeError(value: unknown): HttpClientError {
       error.value !== null
     ) {
       const detail = dataRecord(error.value, ["limitBytes"])
-      if (Number.isSafeInteger(detail.limitBytes)) {
+      if (
+        Number.isSafeInteger(detail.limitBytes) &&
+        (detail.limitBytes as number) > 0
+      ) {
         return Object.freeze({
           tag: error.tag,
           value: detail,

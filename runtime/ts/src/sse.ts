@@ -153,9 +153,7 @@ export function withLastEventId(
   }
   const result = withRequestHeader("last-event-id", id, request)
   if (result.tag === "Left") {
-    throw new TypeError("validated Last-Event-ID was rejected", {
-      cause: result.value,
-    })
+    return Left(InvalidSseEventId(id))
   }
   return Right(result.value)
 }

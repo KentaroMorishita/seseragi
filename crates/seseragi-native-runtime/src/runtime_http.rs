@@ -117,16 +117,15 @@ fn native_http_validate_header<'a>(
     if NATIVE_HTTP_MANAGED_HEADERS.contains(&normalized.as_ref()) || normalized.starts_with(':') {
         return Err(V::adt("std/http::ManagedHttpHeader", V::text(&normalized)));
     }
-    // Fast path for pure ASCII header values without NUL/CR/LF.
+    // Fast path for pure ASCII header values without CTLs (other than HTAB).
     if !value
         .bytes()
-        .all(|b| b != 0 && b != 10 && b != 13 && b < 0x80)
+        .all(|b| (b >= 0x20 || b == 0x09) && b != 0x7f && b < 0x80)
     {
         // The TS target counts the offset in code points.
-        if let Some(offset) = value
-            .chars()
-            .position(|c| matches!(c as u32, 0 | 10 | 13) || c as u32 > 255)
-        {
+        if let Some(offset) = value.chars().position(|c| {
+            ((c as u32) < 0x20 && c as u32 != 0x09) || c as u32 == 0x7f || c as u32 > 255
+        }) {
             return Err(V::adt(
                 "std/http::InvalidHeaderValue",
                 native_http_record(vec![
@@ -515,6 +514,8 @@ mod http_tests {
             ("Host", "v", "ManagedHttpHeader"),
             ("x", "a\u{100}", "InvalidHeaderValue"),
             ("x", "a\r", "InvalidHeaderValue"),
+            ("x", "a\x01b", "InvalidHeaderValue"),
+            ("x", "a\x7fb", "InvalidHeaderValue"),
         ] {
             assert_eq!(
                 left_tag(op(
