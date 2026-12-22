@@ -169,14 +169,15 @@ function encodeListenRequest(
   ) {
     throw new TypeError("WebSocket server options are invalid")
   }
+  const offeredProtocols = Object.freeze([...options.protocols])
   return Object.freeze({
     port: options.port,
     path: options.path,
-    protocols: Object.freeze([...options.protocols]),
+    protocols: offeredProtocols,
     receiveBuffer: options.receiveBuffer,
     ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
     async handler(value: unknown) {
-      const attachment = connectionAttachment(value)
+      const attachment = connectionAttachment(value, offeredProtocols)
       const handle = adoptProviderHandle(
         attachment.token,
         { provider: loaded.provider, service: loaded.service },
@@ -187,7 +188,7 @@ function encodeListenRequest(
         handle,
         {
           url: "",
-          protocols: options.protocols,
+          protocols: offeredProtocols,
           receiveBuffer: options.receiveBuffer,
         },
         attachment.protocol
@@ -197,17 +198,49 @@ function encodeListenRequest(
   })
 }
 
-function connectionAttachment(value: unknown): ConnectionAttachment {
+function connectionAttachment(
+  value: unknown,
+  offeredProtocols: ReadonlyArray<string>
+): ConnectionAttachment {
   if (
     typeof value !== "object" ||
     value === null ||
-    typeof (value as ConnectionAttachment).token !== "object" ||
-    (value as ConnectionAttachment).token === null ||
-    typeof (value as ConnectionAttachment).protocol !== "string"
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
   ) {
     throw new TypeError("WebSocket server connection attachment is invalid")
   }
-  return value as ConnectionAttachment
+  const ownKeys = Reflect.ownKeys(value)
+  if (
+    ownKeys.length !== 2 ||
+    !ownKeys.includes("token") ||
+    !ownKeys.includes("protocol")
+  ) {
+    throw new TypeError("WebSocket server connection attachment is invalid")
+  }
+  const tokenDescriptor = Object.getOwnPropertyDescriptor(value, "token")
+  const protocolDescriptor = Object.getOwnPropertyDescriptor(value, "protocol")
+  if (
+    tokenDescriptor === undefined ||
+    !("value" in tokenDescriptor) ||
+    !tokenDescriptor.enumerable ||
+    protocolDescriptor === undefined ||
+    !("value" in protocolDescriptor) ||
+    !protocolDescriptor.enumerable
+  ) {
+    throw new TypeError("WebSocket server connection attachment is invalid")
+  }
+  const token = tokenDescriptor.value
+  const protocol = protocolDescriptor.value
+  if (
+    typeof token !== "object" ||
+    token === null ||
+    typeof protocol !== "string" ||
+    (protocol.length > 0 &&
+      (!validProtocol(protocol) || !offeredProtocols.includes(protocol)))
+  ) {
+    throw new TypeError("WebSocket server connection attachment is invalid")
+  }
+  return { token, protocol }
 }
 
 async function closeResult(
