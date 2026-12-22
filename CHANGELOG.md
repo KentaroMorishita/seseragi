@@ -1,5 +1,22 @@
 # Change Log
 
+## [0.83.0] - 2026-12-22
+
+### Changed
+
+- Native HTTP servers reject response header names that are not HTTP tokens and values with control characters other than HTAB or characters above U+00FF. Remove or encode them before building the response (#1995, #2003).
+- Native multipart MIME types and the MIME types of browser files allow only spaces and tabs around parameters and no control characters other than HTAB in quoted values (#1997, #1999, #2025, #2026).
+- HTTP servers on both runtimes and native WebSocket servers reject hostnames that are empty or contain whitespace or control characters. Native WebSocket servers also reject paths containing `#`. Pass a trimmed hostname and a path without a fragment (#2008, #2010, #2011, #2012, #2041, #2042).
+- TypeScript child process commands reject NUL in executables, arguments, directories and environment entries, empty executables and directories, and path separators in executables looked up on the search path. Use the path form for executables with a separator (#2029, #2030).
+- TypeScript WebSocket providers must report close codes from 1000 to 4999. Server connection attachments must be closed records whose protocol is empty or one the server offers. Connection URLs must not be empty (#2031, #2034, #2035, #2036).
+- External filesystem providers for native programs must return directory entry names that are not empty, `.` or `..` and contain no `/` or NUL; other names are provider defects (#2018, #2020).
+- TypeScript entropy and random providers reject sizes outside their documented bounds with a `RangeError` before calling the adapter (#2037, #2038).
+
+### Fixed
+
+- Native `withLastEventId` returns `InvalidSseEventId` for an id that cannot be a header value instead of panicking; HTAB stays valid (#1991, #2000).
+- Native `requestPath` returns `/` for a request URL without a path (#2011, #2012).
+
 ## [0.82.0] - 2026-12-22
 
 ### Changed
