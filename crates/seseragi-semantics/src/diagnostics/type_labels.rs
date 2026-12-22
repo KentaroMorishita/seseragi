@@ -251,7 +251,8 @@ impl TypeScope {
     }
 
     fn is_variable(&self, name: &str) -> bool {
-        self.parameters.contains(name)
+        crate::typed::is_identified_variable(name)
+            || self.parameters.contains(name)
             || is_let_parameter(name)
             || crate::typed::declared_parameter_name(name).is_some()
             // A parameter of an imported function, such as the open `A` of

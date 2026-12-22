@@ -90,6 +90,7 @@ fn undetermined_type_origins(
             primary,
             declared,
             actual,
+            explained: _,
             origin,
         } => undetermined
             .only_differ_there(declared, actual, *origin)
@@ -241,11 +242,12 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
             primary,
             declared,
             actual,
+            explained,
             origin,
         } => Diagnostic {
             inference_conflict: Some(conflict(
-                Side::new("annotation", primary, &declared),
-                Side::new("success", origin, &actual),
+                Side::new("annotation", primary, explained.expected()),
+                Side::new("success", origin, explained.actual()),
                 scope,
             )),
             type_difference: type_difference(&declared, &actual, scope),

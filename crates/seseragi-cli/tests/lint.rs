@@ -753,3 +753,58 @@ fn explains_effect_success_conflicts() {
         true,
     );
 }
+
+#[test]
+fn explanations_keep_type_variables_of_the_same_name_apart() {
+    for parameter in ["T", "U"] {
+        assert_explains(
+            &format!(
+                "fn use<T> v: T -> Int = size v\nfn size<{parameter}> x: Maybe<{parameter}> -> Int = 0\n"
+            ),
+            [
+                ("size", "parameter 1", "Maybe<a>"),
+                ("v", "argument 1", "b"),
+            ],
+            true,
+        );
+    }
+    // The open `A` of `Nothing` is not the declared `A`.
+    assert_explains(
+        "fn none<A> x: A -> Array<A> = Nothing\n",
+        [
+            ("Array<A>", "annotation", "Array<a>"),
+            ("Nothing", "body", "Maybe<b>"),
+        ],
+        true,
+    );
+    // An earlier argument fixes `T` of `same` to the caller's `T`.
+    assert_explains(
+        "fn use<T> v: T -> w: Maybe<T> -> Int = same v w\nfn same<T> x: T -> y: T -> Int = 0\n",
+        [
+            ("same", "parameter 2", "a"),
+            ("w", "argument 2", "Maybe<a>"),
+        ],
+        true,
+    );
+    // One parameter of `pick` is fixed and the other one is open.
+    assert_explains(
+        "fn use<T> v: T -> w: T -> Int = pick v w\nfn pick<U, T> x: U -> y: Either<U, T> -> Int = 0\n",
+        [
+            ("pick", "parameter 2", "Either<a, b>"),
+            ("w", "argument 2", "a"),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn explains_an_assignment_to_a_value_that_is_not_a_signal() {
+    assert_eq!(
+        explanation("effect fn main = do {\n  let n = 1\n  n := 2\n}\n"),
+        concat!(
+            "  d1.1 [36..37) operand: [] -> Int\n",
+            "  d1.2 [38..40) operator: [] -> MutableSignal<<unknown>>\n",
+            "  d1.3 [36..37) conflict(d1.2, d1.1): [MutableSignal<<unknown>>, Int] -> <unknown>\n",
+        )
+    );
+}

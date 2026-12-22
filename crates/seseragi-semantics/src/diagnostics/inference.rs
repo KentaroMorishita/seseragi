@@ -65,9 +65,9 @@ pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<
         PureCallIssue::ArgumentType {
             argument,
             index,
-            expected,
             expected_by,
-            actual,
+            explained,
+            ..
         } => {
             let (rule, span, actual_rule) = match expected_by {
                 ExpectedBy::Callee(span) => (
@@ -85,8 +85,8 @@ pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<
                 }
             };
             (
-                Side::new(rule, span, expected),
-                Side::new(actual_rule, *argument, actual),
+                Side::new(rule, span, explained.expected()),
+                Side::new(actual_rule, *argument, explained.actual()),
             )
         }
         PureCallIssue::UnaryOperandType {
@@ -115,11 +115,11 @@ pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             annotation,
             body,
-            expected,
-            actual,
+            explained,
+            ..
         } => (
-            Side::new("annotation", *annotation, expected),
-            Side::new("body", *body, actual),
+            Side::new("annotation", *annotation, explained.expected()),
+            Side::new("body", *body, explained.actual()),
         ),
         _ => return None,
     };

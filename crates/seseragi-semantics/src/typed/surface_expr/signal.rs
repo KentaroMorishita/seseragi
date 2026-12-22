@@ -1,3 +1,4 @@
+use crate::typed::explained::ExplainedTypes;
 use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::semantic_values_are_compatible;
 use crate::typed::type_ref::inferred_type_from_expr;
@@ -39,6 +40,12 @@ pub(super) fn type_read(
     if actual != TypedType::Hole && crate::standard::standard_signal_read_call(&actual).is_none() {
         result.pure_call_issue = result.pure_call_issue.or(Some(PureCallIssue::ArgumentType {
             argument: operand_span,
+            explained: ExplainedTypes::new(
+                &context.semantic_value_from_typed_type(
+                    &crate::standard::standard_signal_expected(false),
+                ),
+                &context.semantic_value_from_typed_type(&actual),
+            ),
             index: 0,
             expected: crate::standard::standard_signal_expected(false),
             expected_by: ExpectedBy::Operator(ByteSpan {
@@ -54,6 +61,7 @@ pub(super) fn type_read(
 pub(super) fn type_assignment(
     target: &SurfaceExpr,
     value: &SurfaceExpr,
+    operator_span: ByteSpan,
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
@@ -102,9 +110,15 @@ pub(super) fn type_assignment(
     let issue = if target_type != TypedType::Hole && contract.is_none() {
         Some(PureCallIssue::ArgumentType {
             argument: target_span,
+            explained: ExplainedTypes::new(
+                &context.semantic_value_from_typed_type(
+                    &crate::standard::standard_signal_expected(true),
+                ),
+                &context.semantic_value_from_typed_type(&target_type),
+            ),
             index: 1,
             expected: crate::standard::standard_signal_expected(true),
-            expected_by: ExpectedBy::Operator(span),
+            expected_by: ExpectedBy::Operator(operator_span),
             actual: target_type,
         })
     } else if let Some((expected, _)) = contract {
@@ -113,6 +127,7 @@ pub(super) fn type_assignment(
         (!semantic_values_are_compatible(&expected_semantic, &actual_semantic)).then_some(
             PureCallIssue::ArgumentType {
                 argument: value_span,
+                explained: ExplainedTypes::new(&expected_semantic, &actual_semantic),
                 index: 0,
                 expected,
                 expected_by: ExpectedBy::OperandElement(target_span),

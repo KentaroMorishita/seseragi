@@ -15,6 +15,7 @@ mod effect_analysis;
 mod effect_body;
 #[cfg(test)]
 mod effect_from_either_tests;
+mod explained;
 #[cfg(test)]
 mod explicit_type_argument_tests;
 mod function_body;
@@ -48,6 +49,7 @@ pub(crate) use call_evidence::{
     ScopedCallEvidence,
 };
 pub(crate) use effect_analysis::{analyze_effect_function, EffectFunctionIssue};
+pub(crate) use explained::{is_identified_variable, ExplainedTypes};
 pub(crate) use function_body::FunctionBodyIssue;
 use interface::typed_interface_from_modules;
 pub(crate) use pure_issues::{

@@ -65,7 +65,8 @@ pub(crate) fn analyze_pure_function(
             Some(&expression.value),
             Some(body.span()),
             type_ref_span(return_type),
-            &expected.type_ref,
+            &expected,
+            &actual,
             semantically_compatible,
         )
     })

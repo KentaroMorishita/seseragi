@@ -1311,9 +1311,9 @@ fn type_surface_expression_inner(
         SurfaceExpr::Assignment {
             target,
             value,
+            operator_span,
             span,
-            ..
-        } => signal::type_assignment(target, value, *span, context),
+        } => signal::type_assignment(target, value, *operator_span, *span, context),
         SurfaceExpr::Tuple { elements, span } => tuple::type_tuple(elements, *span, context),
         SurfaceExpr::Array { elements, span } => array::type_array(elements, *span, context),
         SurfaceExpr::List { elements, span } => array::type_list(elements, *span, context),

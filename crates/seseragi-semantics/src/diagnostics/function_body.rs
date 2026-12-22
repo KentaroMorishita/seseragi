@@ -18,6 +18,7 @@ pub(super) fn collect_function_body_diagnostics(
         body,
         expected,
         actual,
+        explained,
     }) = issue
     else {
         return;
@@ -27,8 +28,8 @@ pub(super) fn collect_function_body_diagnostics(
     diagnostics.push(Diagnostic {
         type_difference: type_difference(expected, actual, scope),
         inference_conflict: Some(conflict(
-            Side::new("annotation", *annotation, expected),
-            Side::new("body", *body, actual),
+            Side::new("annotation", *annotation, explained.expected()),
+            Side::new("body", *body, explained.actual()),
             scope,
         )),
         id: String::new(),

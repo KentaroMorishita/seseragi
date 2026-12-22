@@ -1,3 +1,4 @@
+use super::explained::ExplainedTypes;
 use crate::TypedType;
 use seseragi_syntax::ByteSpan;
 
@@ -51,6 +52,7 @@ pub(crate) enum PureCallIssue {
         expected: TypedType,
         expected_by: ExpectedBy,
         actual: TypedType,
+        explained: ExplainedTypes,
     },
     UnaryOperandType {
         operator_span: ByteSpan,
@@ -109,6 +111,7 @@ pub(crate) enum PureCallIssue {
     },
     LocalFunctionBodyTypeMismatch {
         annotation: ByteSpan,
+        explained: ExplainedTypes,
         body: ByteSpan,
         expected: TypedType,
         actual: TypedType,

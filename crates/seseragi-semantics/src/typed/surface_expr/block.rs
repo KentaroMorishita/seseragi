@@ -366,6 +366,7 @@ pub(crate) fn type_block_with(
                     merged.pure_call_issue = merged.pure_call_issue.take().or(Some(
                         PureCallIssue::LocalFunctionBodyTypeMismatch {
                             annotation: type_ref_span(return_type),
+                            explained: crate::typed::ExplainedTypes::new(&expected, &actual),
                             body: value.span(),
                             expected: expected.type_ref.clone(),
                             actual: actual.type_ref,

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use super::open_branch::{fixed_by, has_open_position, is_open, open_positions_as_holes};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
+use crate::typed::explained::ExplainedTypes;
 use crate::typed::functions::{
     infer_type_parameters, instantiated_application, instantiated_application_indexed,
     instantiated_application_result_type, is_effect_or_stream, reopen_annotated_parameters,
@@ -1610,6 +1611,14 @@ pub(crate) fn type_known_application_with_explicit(
             &semantic_arguments,
         )
     });
+    if let Some(PureCallIssue::ArgumentType {
+        index, explained, ..
+    }) = &mut issue
+    {
+        if let Some(declared) = declared_parameter(&signature, *index) {
+            explained.mark_open(declared, &open_parameters(&signature, &application));
+        }
+    }
     let computed_argument_issue = child_analyses
         .iter()
         .filter(|child| child.prioritize_computed_argument_issue)
@@ -2397,6 +2406,25 @@ fn instantiate_explicit_signature(
         .key;
     signature.type_parameters.clear();
     (signature, None)
+}
+
+/// The declared type of parameter `index`, counting on into a result that is
+/// a function.
+fn declared_parameter(signature: &TopLevelPureFunction, index: usize) -> Option<&TypedType> {
+    if let Some(parameter) = signature.parameters.get(index) {
+        return Some(parameter);
+    }
+    let mut result = &signature.result;
+    for _ in signature.parameters.len()..index {
+        let TypedType::Function { result: next, .. } = result else {
+            return None;
+        };
+        result = next;
+    }
+    match result {
+        TypedType::Function { parameter, .. } => Some(parameter),
+        _ => None,
+    }
 }
 
 /// The type parameters of `signature` that the call has not fixed. A fixed
@@ -3547,6 +3575,13 @@ fn call_issue(
                     index,
                     expected: expected.type_ref.clone(),
                     expected_by: ExpectedBy::Callee(callee),
+                    explained: ExplainedTypes::new(
+                        expected,
+                        &SemanticValueType {
+                            type_ref: actual.clone(),
+                            key: actual_semantic.key.clone(),
+                        },
+                    ),
                     actual,
                 })
             },
