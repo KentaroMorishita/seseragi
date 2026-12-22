@@ -252,6 +252,7 @@ function validateConnect(value: unknown): WebSocketConnectOptions {
     typeof value !== "object" ||
     value === null ||
     typeof options.url !== "string" ||
+    options.url.length === 0 ||
     !Array.isArray(options.protocols) ||
     options.protocols.some((protocol) => !validProtocol(protocol)) ||
     new Set(options.protocols).size !== options.protocols.length ||
@@ -284,6 +285,8 @@ function validateEvent(value: unknown, allowClose = true): WebSocketEvent {
     allowClose &&
     event.tag === "RemoteClosed" &&
     Number.isSafeInteger(event.close?.code) &&
+    event.close.code >= 1000 &&
+    event.close.code <= 4999 &&
     typeof event.close?.reason === "string" &&
     typeof event.close?.wasClean === "boolean"
   ) {
