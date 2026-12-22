@@ -48,6 +48,9 @@ export function createProviderEntropy(loaded: LoadedProviderEntry): Entropy {
   }
   return Object.freeze({
     async secureBytes(size: number, context: EffectContext) {
+      if (!Number.isSafeInteger(size) || size <= 0 || size > 1024 * 1024) {
+        throw new RangeError("entropy size must be between 1 and 1048576")
+      }
       const outcome = await invokeProviderOperation({
         provider: loaded.provider,
         service: loaded.service,
