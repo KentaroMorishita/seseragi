@@ -814,7 +814,11 @@ fn native_http_server_status(status: &V) -> u16 {
 fn native_http_server_snapshot_header(header: &V) -> (String, String) {
     let (name, value) = (header.field("name"), header.field("value"));
     let (name, value) = (native_text(&name), native_text(&value));
-    if name.is_empty() || name.contains(['\r', '\n']) || value.contains(['\r', '\n']) {
+    if !native_http_token(name)
+        || value
+            .chars()
+            .any(|c| ((c as u32) < 0x20 && c != '\t') || c == '\x7f' || (c as u32) > 255)
+    {
         panic!("HTTP header is invalid");
     }
     (name.to_lowercase(), value.to_owned())
@@ -1650,5 +1654,34 @@ mod http_server_tests {
             native_http_server_read_chunked(&mut invalid),
             Err(NativeHttpServerRead::Invalid)
         ));
+    }
+
+    #[test]
+    fn snapshot_header_rejects_non_token_names_and_control_values() {
+        let make = |name: &str, value: &str| {
+            V::Record(Shared::new(Fields::from([
+                ("name".into(), V::text(name)),
+                ("value".into(), V::text(value)),
+            ])))
+        };
+        assert_eq!(
+            native_http_server_snapshot_header(&make("X-Test", "a\tb")),
+            ("x-test".to_owned(), "a\tb".to_owned())
+        );
+        for (name, value) in [
+            ("", "ok"),
+            ("bad name", "ok"),
+            ("bad:name", "ok"),
+            ("X\x01", "ok"),
+            ("X-Test", "a\x00b"),
+            ("X-Test", "a\x01b"),
+            ("X-Test", "a\x7fb"),
+            ("X-Test", "a\u{100}b"),
+        ] {
+            let panicked =
+                std::panic::catch_unwind(|| native_http_server_snapshot_header(&make(name, value)))
+                    .is_err();
+            assert!(panicked, "expected panic for ({name:?}, {value:?})");
+        }
     }
 }
