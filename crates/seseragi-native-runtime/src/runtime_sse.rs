@@ -735,7 +735,7 @@ pub fn native_sse_operation(name: &str, arguments: Vec<V>) -> V {
         ),
         "std/sse::withLastEventId" => {
             let id = native_text(&a[0]);
-            if id.bytes().any(|b| b < 0x20 || b == 0x7f) {
+            if native_sse_line_break(id) || id.contains('\0') {
                 return native_left(native_sse_error("std/sse::InvalidSseEventId", a[0].clone()));
             }
             let result = native_http_operation(
@@ -920,7 +920,7 @@ mod sse_tests {
     }
 
     #[test]
-    fn with_last_event_id_rejects_control_characters() {
+    fn with_last_event_id_accepts_only_header_values() {
         let req = native_http_operation(
             "std/http::request",
             vec![
@@ -928,13 +928,16 @@ mod sse_tests {
                 V::adt("std/http::HttpUrl", V::text("https://example.com/events")),
             ],
         );
-        for bad in ["bad\x01id", "bad\x7fid", "bad\r\nid", "bad\0id"] {
+        for bad in ["bad\x01id", "bad\x7fid", "bad\r\nid", "bad\0id", "あ"] {
             let result =
                 native_sse_operation("std/sse::withLastEventId", vec![V::text(bad), req.clone()]);
             assert!(result.tagged("std/prelude::Left"), "{bad:?}");
             assert!(result.payload().tagged("std/sse::InvalidSseEventId"));
         }
-        let ok = native_sse_operation("std/sse::withLastEventId", vec![V::text("evt-42"), req]);
-        assert!(ok.tagged("std/prelude::Right"));
+        for good in ["evt-42", "evt\t42"] {
+            let result =
+                native_sse_operation("std/sse::withLastEventId", vec![V::text(good), req.clone()]);
+            assert!(result.tagged("std/prelude::Right"), "{good:?}");
+        }
     }
 }

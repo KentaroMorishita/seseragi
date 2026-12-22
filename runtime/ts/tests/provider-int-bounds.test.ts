@@ -58,7 +58,7 @@ describe("provider integer bound checks", () => {
     }
   })
 
-  test("provider-postgres rejects non-positive and fractional fetch limits", async () => {
+  test("provider-postgres returns the adapter failure for invalid fetch limits", async () => {
     const loaded = await loadService("seseragi/postgres::Postgres", {
       async openPool() {
         return { kind: "success", value: { id: 1 } }
@@ -66,8 +66,20 @@ describe("provider integer bound checks", () => {
       async openCursor() {
         return { kind: "success", value: { id: 2 } }
       },
-      async fetch() {
-        return { kind: "success", value: [] }
+      async fetch(input) {
+        const { limit } = input as { limit: number }
+        if (Number.isSafeInteger(limit) && limit > 0) {
+          return { kind: "success", value: [] }
+        }
+        return {
+          kind: "failure",
+          failure: {
+            tag: "QueryFailed",
+            operation: "fetch",
+            code: "",
+            message: "PostgreSQL cursor fetch limit is invalid",
+          },
+        }
       },
       async closeCursor() {
         return { kind: "success", value: undefined }
@@ -90,10 +102,12 @@ describe("provider integer bound checks", () => {
         execution.context
       )
       if (cursor.kind !== "success") throw new Error("expected cursor")
-      for (const bad of [0, -5, 2.5, Number.NaN]) {
-        await expect(
-          pg.fetch(cursor.value, bad, execution.context)
-        ).rejects.toThrow(RangeError)
+      for (const bad of [0, -5]) {
+        const result = await pg.fetch(cursor.value, bad, execution.context)
+        expect(result).toMatchObject({
+          kind: "failure",
+          error: { tag: "DriverFailure", value: { operation: "fetch" } },
+        })
       }
       const ok = await pg.fetch(cursor.value, 1, execution.context)
       expect(ok.kind).toBe("success")

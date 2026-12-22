@@ -10,7 +10,9 @@ import {
 
 let nextProviderId = 0
 
-function validCommand(overrides: Partial<ProviderCommand> = {}): ProviderCommand {
+function validCommand(
+  overrides: Partial<ProviderCommand> = {}
+): ProviderCommand {
   return {
     executable: { tag: "search-path", value: "echo" },
     arguments: ["hi"],
@@ -70,12 +72,6 @@ describe("provider-child-process validateCommand", () => {
       validCommand({ hasDirectory: true, directory: "" }),
       validCommand({ hasDirectory: true, directory: "/tmp/a\0b" }),
       validCommand({
-        environment: [{ name: "", value: "1", unset: false }],
-      }),
-      validCommand({
-        environment: [{ name: "A=B", value: "1", unset: false }],
-      }),
-      validCommand({
         environment: [{ name: "A\0B", value: "1", unset: false }],
       }),
       validCommand({
@@ -83,6 +79,15 @@ describe("provider-child-process validateCommand", () => {
       }),
     ]) {
       await expect(runInherited(bad)).rejects.toThrow(/command is invalid/)
+    }
+  })
+
+  test("leaves empty and '=' environment names to the adapter", async () => {
+    for (const name of ["", "A=B"]) {
+      const result = await runInherited(
+        validCommand({ environment: [{ name, value: "1", unset: false }] })
+      )
+      expect(result.kind).toBe("success")
     }
   })
 

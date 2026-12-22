@@ -293,8 +293,6 @@ function validateCommand(value: unknown): ProviderCommand {
         typeof entry !== "object" ||
         entry === null ||
         typeof entry.name !== "string" ||
-        entry.name.length === 0 ||
-        entry.name.includes("=") ||
         entry.name.includes("\0") ||
         typeof entry.value !== "string" ||
         entry.value.includes("\0") ||
