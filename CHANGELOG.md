@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.83.3] - 2026-12-23
+
+### Added
+
+- `seseragi lint --explain d1` also explains argument and operand types that do not match, and function bodies that do not match the declared result type, including the success type of an `effect fn`. Each explanation lists the two constraints in source order with their byte ranges, names type variables `a`, `b`, `c`, and shows types that inference did not fix as `<unknown>` (#1666).
+
 ## [0.83.1] - 2026-12-22
 
 ### Added
