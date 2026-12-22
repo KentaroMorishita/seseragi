@@ -8,7 +8,7 @@
 // and closes the connection, as the TypeScript host does. `closeServer`
 // runs once, while the handlers end, and the server's close waits for them.
 mod __ssrg_external_websocket_server {
-    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, Closing, External, Flight};
+    use super::__ssrg_provider_bridge::{ready, spawn_worker, Blocking, Closing, Demand, External, Flight};
     use seseragi_native_runtime::{
         native_text, native_use_external_websocket_server, native_websocket_close_is_valid,
         native_websocket_error, native_websocket_external_connection,
@@ -24,7 +24,7 @@ mod __ssrg_external_websocket_server {
     };
     use seseragi_provider_abi::{HandleToken, OperationKind, Reply, Value};
     use std::collections::{BTreeMap, VecDeque};
-    use std::sync::{mpsc, Arc, Mutex};
+    use std::sync::{Arc, Mutex};
 
     static EXTERNAL: External =
         External::new(__SSRG_IDENTITY__, "std/websocket/server::WebSocketServer");

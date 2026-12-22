@@ -6,7 +6,7 @@
 // unsubscribe, and the close run on workers, and each subscription has a
 // thread that passes on its demand.
 mod __ssrg_external_websocket {
-    use super::__ssrg_provider_bridge::{spawn_worker, Blocking, External, Flight};
+    use super::__ssrg_provider_bridge::{ready, spawn_worker, Blocking, Demand, External, Flight};
     use seseragi_native_runtime::{
         native_text, native_use_external_websocket, native_websocket_close_is_valid,
         native_websocket_connect_options, native_websocket_error,
@@ -17,7 +17,7 @@ mod __ssrg_external_websocket {
     use seseragi_provider_abi::bridge::{lend, Subscription, SubscriptionEvent};
     use seseragi_provider_abi::{HandleToken, OperationKind, Value};
     use std::collections::{BTreeMap, VecDeque};
-    use std::sync::{mpsc, Arc, Mutex};
+    use std::sync::{Arc, Mutex};
 
     static EXTERNAL: External = External::new(__SSRG_IDENTITY__, "std/websocket::WebSocketClient");
 

@@ -2,6 +2,8 @@ import * as children from "std/child-process"
 import { ChildProcesses } from "std/child-process"
 import * as effects from "std/effect"
 import * as paths from "std/path"
+import * as process from "std/process"
+import * as streams from "std/stream"
 import * as text from "std/text"
 import * as time from "std/time"
 
@@ -22,6 +24,30 @@ effect fn captured command: children.Command -> String with childProcesses: Chil
 
 effect fn failed error: String -> String with childProcesses: ChildProcesses =
   effects.succeed ("Left " + error)
+
+fn write value: String -> children.ChildInput = children.WriteChildStdin (text.encodeUtf8 value)
+
+fn describeEvent event: children.ChildEvent -> String = match event {
+  children.ChildStdoutChunk chunk -> "out:" + text.decodeUtf8Lossy chunk
+  children.ChildStderrChunk chunk -> "err:" + text.decodeUtf8Lossy chunk
+  children.ChildExitedWith status -> show status
+}
+
+fn appendEvent state: String -> event: children.ChildEvent -> String = state + "[" + describeEvent event + "]"
+
+fn streamError error: Either<{code: Int}, children.ChildProcessError> -> String = match error {
+  Left failure -> "input " + show failure.code
+  Right child -> "child " + show child
+}
+
+effect fn streamed input: streams.Stream<{}, {code: Int}, children.ChildInput> -> command: children.Command -> String with childProcesses: ChildProcesses =
+  effects.recover failed (streams.runFold "" appendEvent (children.runStreaming input command) |> effects.mapError streamError)
+
+fn inputs values: Array<children.ChildInput> -> streams.Stream<{}, {code: Int}, children.ChildInput> = streams.fromArray values
+
+fn endless count: Int -> Maybe<(children.ChildInput, Int)> = Just (write (show count), count + 1)
+
+effect fn broken -> children.ChildInput fails {code: Int} = effects.fail {code: 7}
 
 pub effect fn main -> Unit with Console, childProcesses: ChildProcesses fails String = do {
   base <- named "tool"
@@ -50,4 +76,17 @@ pub effect fn main -> Unit with Console, childProcesses: ChildProcesses fails St
   say (show signaled)
   pathResult <- captured missingPath
   say pathResult
+  echoed <- streamed (inputs [write "one", write "two", children.CloseChildStdin]) plain
+  say echoed
+  afterClose <- streamed (inputs [children.CloseChildStdin, write "late"]) plain
+  say afterClose
+  signalled <- streamed (inputs [children.SignalChild process.User1, write "unread"]) plain
+  say signalled
+  killed <- streamed (inputs [children.KillChild]) plain
+  say killed
+  inputFailed <- streamed (streams.concat (streams.fromEffect (broken ())) (inputs [write "one"])) plain
+  say inputFailed
+  early <- named "early"
+  exitedEarly <- streamed (streams.unfold endless 0) early
+  say exitedEarly
 }
