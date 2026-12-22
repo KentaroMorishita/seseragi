@@ -27,8 +27,8 @@ application source、Contract、typed failureへprovider identity、host object�
   `provider-typescript-abi-schema-1/core/abi.json`
 - native用のRust providerのABIは`provider-rust-abi-schema-1/core/abi.json`と仕様の15.54〜15.62です。
   providerのcrateは`crates/seseragi-provider-abi`（ABI v1）に依存します。今のnative buildが呼べるのは
-  `std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、`std/child-process::ChildProcesses`
-  （`runStreaming`以外）、`std/fs::FileSystem`、`std/time::TimeZones`、`std/websocket::WebSocketClient`、
+  `std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、`std/child-process::ChildProcesses`、
+  `std/fs::FileSystem`、`std/time::TimeZones`、`std/websocket::WebSocketClient`、
   `std/http/server::HttpServer`、`std/websocket/server::WebSocketServer`のRust providerです。
   例は`examples/spec/fixtures/rust-provider-projects/`の`fixed-clock`、`fixed-random`、`fixed-child-process`、
   `memory-filesystem`、`fixed-timezones`、`echo-websocket`、`memory-http-server`、`memory-websocket-server`です。

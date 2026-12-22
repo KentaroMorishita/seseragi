@@ -5,3 +5,9 @@ Left ChildOutputLimitExceeded { channel: ChildStderr, limitBytes: 64 }
 ChildExited 3
 ChildSignaled Terminate
 ChildExited 0 ExecutablePath:/opt/missing [] dir=- clear=false env=[] grace=5000 buffer=16 input=hello limit=64
+[out:one][out:two][err:closed][ChildExited 0]
+Left child ChildInputAfterClose
+[ChildSignaled User1]
+[ChildHostTerminated "killed"]
+Left input 7
+[ChildExited 4]
