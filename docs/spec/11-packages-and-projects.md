@@ -445,8 +445,18 @@ placeholder不足/重複はbuild errorです。HTML全般の意味検証はbrows
 
 public directory内のregular fileを相対pathのUTF-8 byte順にWeb artifactへcopyします。空directoryは
 出力契約に含みません。symlink（package内を指すものも含む）・特殊file・非UTF-8/NFC pathを拒否し、
-既存source identityと同じUnicode lowercaseでcase collisionを検出します。generated `assets/`、
-root `index.html`、`.seseragi-build.json`、dev用 `__seseragi_dev/` は予約され、同名public pathはerrorです。
+ソースファイルと同じく、Unicode の小文字に変換してパスの衝突を検出します。
+
+公開ディレクトリの直下では、次の名前をファイルにもディレクトリにも使えません。
+大文字と小文字の違いは区別しません。
+
+- `index.html`、`assets`
+- `.seseragi-build.json`、`artifact-manifest.json`、`runtime-notices.txt`
+- 開発サーバー用の `__seseragi_dev`
+
+たとえば `public = "public"` の場合、`public/RUNTIME-NOTICES.txt` はエラーになります。
+`public/docs/runtime-notices.txt` は使えます。
+
 copyによる上書きやsource tree外のfile取り込みは行いません。失敗時は前回の成功buildを保持します。
 
 この入力はpackage content digestに含みます。通常のbuildでは変更後に明示的なlock updateが必要です。
@@ -643,3 +653,50 @@ hostは`run(environment)`へTS targetと同じ形の`{ console }`を渡します
 Console以外のproviderを要求するEffect、非協調的なPromiseの強制終了、open rowは含めません。
 型・結果・寿命の詳細は[Rust backendのEffect ABI](../architecture/rust-backend.md)に従い、
 pure ABIの制限やtrap後のunwind保証と混同しません。
+
+## 11.14 Host Embedding
+
+任意のホストへ Seseragi プログラムを組み込む実行契約です。
+provider の生成・寿命・所有の規則は 15.63 節で定めます。
+
+### 三つの軸
+
+実行形態は次の三つの軸で表します。
+
+| 軸 | 値 |
+| --- | --- |
+| Backend | `TypeScript` / `Rust` |
+| Host Target | 既存の adapter target 名（新しい名前空間は作らない） |
+| Execution Mode | `Standalone`（runner が `main` を所有） / `Embedded`（host が Runtime を所有し公開関数の集合を出す） |
+
+`Embedded` は logical target の名前にしません。
+未対応の組み合わせは 11.10 と同じく実行前に拒否し、別の組み合わせへ fallback しません。
+最初の実装が受け付けるのは TypeScript backend の `node-process` と `bun-process` の `Embedded` だけです。
+browser・Workers・native は各 adapter の実装後に受け付けます。
+
+### 公開 API と公開関数の選び方
+
+ホストへ公開する操作は `create`、`invoke`、`close` の三つです。
+Runtime の内部は公開せず、型付き wrapper と不透明なハンドルだけを出します。
+
+- 公開する関数は manifest の `exports` に書きます。書き方は 11.13 の `label`、`label<Int>`、`labelColor=label<Color>` と同じで、host から見た名前は重複できません。ソース注釈は使いません。
+- 型の対応は 7.12 の写像を使います（`Int` は `number`、ADT は `tag` 付き union。検査できない値を unchecked cast しません）。
+- 7.12 の library export は変更しません。Host Embedding は別の面であり、公開関数の environment `R` は生成した Binding で満たします。ホストに内部の `R` や任意の service 実装を直接渡させません。
+- program WASM の `run.exports` は先例として参照します。wasm logical target の改名や統合は後続で行います。
+
+### `invoke` の結果と事前検証
+
+`invoke` の結果は次の四つに分類し、7.12 の `Promise<Either<E, A>>` へは畳みません。
+
+- `success`
+- `typed failure`
+- `defect`
+- `cancellation`
+
+Binding の不足・型不一致・未知の項目は Effect を始める前に検出し、ホスト向けの失敗として返します。
+ユーザーのコードは走らせず、関数内の typed failure や defect にはしません。
+
+### 段階的な導入
+
+共通仕様 → TypeScript の Runtime ごとの所有と factory export → 生成 wrapper / `.d.ts` → Node での 2 Runtime 同時実行検証 → Workers / D1 / native の順で進めます。
+共通仕様には特定ホスト固有の型や制約（例：isolate に終了シグナルがないこと）を書かず、adapter target と `requires.runtimeFeatures` で表します。

@@ -15,6 +15,7 @@ import {
   succeed,
 } from "../src/effect"
 import {
+  renderDiagnosticFrames,
   renderRuntimeDefectDiagnostic,
   renderRuntimeDefectText,
 } from "../src/foreign"
@@ -295,4 +296,130 @@ test("Decimal host magnitude limits have a stable located diagnostic", async () 
       )
     }
   }
+})
+
+test("internal frames show only logical locations and safe names", () => {
+  const failure = {
+    phase: "PromiseRejection",
+    message: "original",
+    adapterFrame: { language: "interop", generated: true, function: "failNow" },
+    hostStack:
+      "Error\n    at async fn (file:///private/secret/dist/packages/demo/fail.js?token=secret#fragment:1:1)",
+  }
+  const frames = (value: unknown) =>
+    renderDiagnosticFrames(value, "TypedFailure", () => "throw err")
+  expect(frames(failure)).toBe("Observed\n  [interop] failNow - generated\n")
+  expect(
+    frames({
+      ...failure,
+      hostStack: failure.hostStack.replace("async fn", "fn"),
+    })
+  ).toBe(
+    "Thrown\n  [typescript] fn package://demo/fail.js:0-9\nObserved\n  [interop] failNow - generated\n"
+  )
+  expect(
+    frames({
+      ...failure,
+      hostStack:
+        "Error\n    at /private/secret (C:\\Users\\secret\\host.js:1:1)",
+    })
+  ).toBe(
+    "Thrown\n  [typescript] - -:0-9\nObserved\n  [interop] failNow - generated\n"
+  )
+  expect(
+    frames({
+      ...failure,
+      hostStack: undefined,
+      observedFrame: {
+        ...inner,
+        language: "seseragi",
+        function: null,
+        uri: "file:///private/secret",
+        generated: false,
+        range: null,
+      },
+    })
+  ).toContain("[seseragi] - -\n")
+})
+
+test("frame expansion cannot mask ordinary failures or unreadable diagnostics", () => {
+  for (const value of [
+    null,
+    "no",
+    { phase: "other", message: "no", adapterFrame: null },
+    {
+      get phase(): never {
+        throw new Error("unreadable")
+      },
+      message: "no",
+    },
+  ]) {
+    expect(renderDiagnosticFrames(value, "TypedFailure", () => undefined)).toBe(
+      ""
+    )
+  }
+  expect(
+    renderDiagnosticFrames(new Error("original"), "Defect", () => {
+      throw new Error("unreadable")
+    })
+  ).toBe("")
+})
+
+test("malformed frame data never becomes text or replaces the summary", () => {
+  const summary = "Js.Error(SynchronousThrow): original\n"
+  const render = (fields: object) =>
+    summary +
+    renderDiagnosticFrames(
+      {
+        phase: "SynchronousThrow",
+        message: "original",
+        adapterFrame: { language: "interop", function: null, generated: true },
+        observedFrame: {
+          language: "seseragi",
+          function: "main",
+          uri: "seseragi://demo/main",
+          range: null,
+          generated: false,
+          ...fields,
+        },
+      },
+      "TypedFailure",
+      () => undefined
+    )
+  const adapter = "  [interop] - - generated\n"
+  for (const fields of [
+    { language: "/private/secret" },
+    { language: ["interop"] },
+    { range: { start: "/private/secret", end: 1 } },
+    { range: { start: 0, end: "?secret" } },
+    { range: { start: 3, end: 2 } },
+    { range: { start: -1, end: 2 } },
+    { range: { start: 0, end: 2 ** 53 } },
+    { range: { start: 0.1, end: 1 } },
+    { generated: "secret" },
+  ])
+    expect(render(fields)).toBe(`${summary}Observed\n${adapter}`)
+  for (const fn of [
+    "/private/secret",
+    "C:\\secret",
+    "fn?secret",
+    "fn#secret",
+    "https://secret",
+  ]) {
+    expect(
+      render({ function: fn, uri: "package://demo/app?secret#token" })
+    ).toBe(`${summary}Observed\n  [seseragi] - package://demo/app\n${adapter}`)
+    expect(render({ function: fn, uri: "/private/secret#token" })).toBe(
+      `${summary}Observed\n  [seseragi] - -\n${adapter}`
+    )
+  }
+  expect(
+    render({
+      range: {
+        get start(): never {
+          throw new Error("broken")
+        },
+      },
+    })
+  ).toBe(summary)
 })

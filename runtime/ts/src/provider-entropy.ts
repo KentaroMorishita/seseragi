@@ -48,6 +48,9 @@ export function createProviderEntropy(loaded: LoadedProviderEntry): Entropy {
   }
   return Object.freeze({
     async secureBytes(size: number, context: EffectContext) {
+      if (!Number.isSafeInteger(size) || size <= 0 || size > 1024 * 1024) {
+        throw new RangeError("entropy size must be between 1 and 1048576")
+      }
       const outcome = await invokeProviderOperation({
         provider: loaded.provider,
         service: loaded.service,
@@ -73,10 +76,11 @@ function success(outcome: ProviderBridgeOutcome): unknown {
 }
 
 function isTag(value: unknown, tag: string): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "tag" in value &&
-    (value as { tag: unknown }).tag === tag
-  )
+  if (typeof value !== "object" || value === null) return false
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return false
+  const keys = Reflect.ownKeys(value)
+  if (keys.length !== 1 || keys[0] !== "tag") return false
+  const descriptor = Object.getOwnPropertyDescriptor(value, "tag")
+  return descriptor !== undefined && "value" in descriptor && descriptor.value === tag
 }

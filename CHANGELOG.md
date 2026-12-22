@@ -1,10 +1,175 @@
 # Change Log
 
-## [0.75.2] - 2026-12-21
+## [0.83.1] - 2026-12-22
 
 ### Added
 
-- Starting with toolchain 0.75.2, `std/test` provides `property` with seeded generation and shrinking, plus `functorLaws`, `applicativeLaws`, `monadLaws`, `semigroupLaws` and `monoidLaws` to group checks by law (#1666).
+- Starting with toolchain 0.83.1, `std/test` provides `property` with seeded generation and shrinking, plus `functorLaws`, `applicativeLaws`, `monadLaws`, `semigroupLaws` and `monoidLaws` to group checks by law (#1666).
+
+## [0.83.0] - 2026-12-22
+
+### Changed
+
+- Native HTTP servers reject response header names that are not HTTP tokens and values with control characters other than HTAB or characters above U+00FF. Remove or encode them before building the response (#1995, #2003).
+- Native multipart MIME types and the MIME types of browser files allow only spaces and tabs around parameters and no control characters other than HTAB in quoted values (#1997, #1999, #2025, #2026).
+- Native HTTP and WebSocket servers reject hostnames that are empty or contain whitespace or control characters. Native WebSocket servers also reject paths containing `#`. Pass a trimmed hostname and a path without a fragment (#2008, #2010, #2011, #2012).
+- TypeScript child process hosts reject NUL in arguments, directories, environment entries and executable paths, empty executables and directories, and path separators in executables looked up on the search path. Use the path form for executables with a separator (#2029, #2030).
+- WebSocket providers for both runtimes must report close codes from 1000 to 4999, and accepted server connections must have a protocol that is empty or one the server offers. TypeScript connection attachments must be closed records (#2031, #2034, #2035, #2036).
+- External filesystem providers for native programs must return directory entry names that are not empty, `.` or `..` and contain no `/` or NUL; other names are provider defects (#2018, #2020).
+- TypeScript entropy and random providers reject sizes outside their documented bounds with a `RangeError` before calling the adapter (#2037, #2038).
+
+### Fixed
+
+- Native `withLastEventId` returns `InvalidSseEventId` for an id that cannot be a header value instead of panicking; HTAB stays valid (#1991, #2000).
+- Native `requestPath` returns `/` for a request URL without a path (#2011, #2012).
+
+## [0.82.0] - 2026-12-22
+
+### Changed
+
+- HTTP request and response header values reject every control character except HTAB, and TypeScript response header names must be HTTP tokens. Remove other control characters before building headers. Native server responses still accept control characters other than CR and LF (#1993, #1994, #1996).
+- On the TypeScript runtime, `withLastEventId` returns `InvalidSseEventId` for an id that cannot be a header value instead of failing with a defect; HTAB stays valid (#1991, #1992).
+- `parseUrl`, `resolveUrl` and `parseQuery` in `std/web/navigation` return `InvalidPercentEncoding` for percent escapes that are not UTF-8. Encode such text as UTF-8 first. The current location still accepts these URLs (#2013, #2014).
+- On the TypeScript runtime, multipart MIME types allow only spaces and tabs around parameters and no other control characters in quoted values (#1997, #1998).
+- TypeScript WebSocket servers reject blank hostnames, hostnames with whitespace or control characters, and paths containing `#`. PostgreSQL connection strings and SQLite filenames must not contain NUL (#2008, #2009, #2018, #2019).
+- TypeScript providers must return HTTP headers with token names and valid values, durations within the nonnegative 64-bit range, closed time zone records, directory entry names without separators, and file timestamps without leading zeros. WebSocket host operations accept only connections issued by the host and valid close codes and reasons (#2004, #2005, #2006, #2007, #2015, #2016, #2018, #2019).
+
+### Fixed
+
+- The browser HTTP client checks streaming request headers, empty URLs and declared body lengths before starting a request (#2021, #2022).
+
+## [0.81.0] - 2026-12-22
+
+### Changed
+
+- TypeScript providers must return closed records with exactly the declared own data fields. Remove extra properties and replace accessors with data properties in storage, navigation, entropy, random, child process, HTTP and WebSocket errors, child signals and browser storage inputs (#1974, #1976, #1978, #1980, #1983, #1988).
+- Remove whitespace and control characters from provider, service, operation, handle, module and export identifiers. Use nonblank source paths without NUL or line breaks. Named codec identities must be trimmed and control-free, and named decoders must return a defined value (#1970, #1972, #2024).
+
+### Fixed
+
+- Record projection and PostgreSQL and SQLite rows preserve `__proto__` as a data field. File metadata rejects negative sizes (#1970, #1986).
+- Navigation validates decoded URLs and reports invalid host locations as failures. Browser navigation stops retaining a detached listener (#2024, #1988).
+- Closed WebSocket connections release their tokens. HTTP request bodies exceeding the declared byte length fail before copying the excess chunk (#1990).
+- The Rust provider ABI conformance check validates the subscription attachment operations introduced in 0.77.0 (#1956).
+
+## [0.80.0] - 2026-12-22
+
+### Added
+
+- `seseragi dts convert` generates foreign constructor, method, and property bindings for TypeScript classes (section 8.10), using a stable fallback name with a `SES-F0104` warning on member name collisions (#1927, #1935).
+- `seseragi dts convert` supports opt-in discriminated union conversion via `[entries.<name>.symbols.<symbol>.union]`, generating ADT definitions, decoders, and linear-size encoders that wrap record constructors/patterns in parentheses and call `map.empty ()` (#1927, #1939).
+- Host embedding specification additions in sections 11.14 and 15.63 (#1558, #1961).
+- TypeScript runtime adds `createProviderRuntimeOwner` and `defineProviderFactory` so factory-backed provider instances stay isolated per runtime while v1 fixed entries retain global singleton ownership via `runtimeState()` (#1558, #1965).
+- TypeScript runtime adds `createHostRuntime` and `HostRuntimeClosedError` for isolated host embedding on `node-process` and `bun-process` with 4-outcome invocation results (`success`, `failure`, `defect`, `cancelled`) and rejects `bindings` on v1 providers without `factoryExportName` (#1558, #1966).
+- TypeScript runtime adds `renderHostEmbeddingDeclaration` for typed `.d.ts` host embedding declarations and includes `host-embedding.ts` and `host-embedding-dts.ts` in runtime staging (#1558, #1967). It rejects reserved keywords, generated names (`HostInvokeOptions`, `HostInvokeResult`), and shadowed built-in types (`Promise`, `Readonly`, `Record`, `AbortSignal`).
+- TypeScript foreign boundary enforces callback lifetimes (`during-call`, `until-settled`, `retained`) with `CallbackReleasedError`, propagates `CallbackScope` into records, adds `setCallbackReleasedHandler` and `withRetainedCallback`, and accepts an optional external `callbackScope` in `invokeForeignTask` (#1695, #1957, #1968).
+
+### Changed
+
+- Foreign callbacks passed through the TypeScript runtime now throw (or reject for `invocation: "promise"`) with `CallbackReleasedError` when invoked after their lifetime ends. Callers retaining callbacks past the foreign call or promise settlement must declare `lifetime: "retained"` and release them explicitly (#1695, #1957, #1968).
+
+### Fixed
+
+- `seseragi dts convert` preserves all type parameters of unconstrained functions with TypeScript defaults and records the policy in generated metadata (#1927, #1933).
+- `seseragi dts convert` rejects non-normalized declaration, output and projection policy paths on every platform. Replace drive prefixes, empty segments and dot segments with normalized package-relative paths (#1951, #1953).
+- Foreign `packageUri` formatting in runtime diagnostics returns `null` instead of throwing on malformed `file:` URLs or invalid percent-encoding (#2027, #2028).
+
+## [0.79.0] - 2026-12-21
+
+### Added
+
+- `seseragi build` accepts `--diagnostic-format text|json`, and `seseragi run` and `seseragi build` accept `--deny-warnings`, as section 12.19 of the specification lists (#1931). With `--deny-warnings`, a warning stops the command with exit status 1 before it runs the program or writes output. The diagnostic keeps its severity and code, as section 12.13 says. The native and wasm targets refuse `--diagnostic-format json` and `--deny-warnings` with exit status 2.
+- `seseragi format` accepts `--stdin-file path`, `--range-start-byte n --range-end-byte n` and `--diagnostic-format text|json` (section 12.19). `--stdin-file` reads standard input like `-` and names the path in diagnostics. A range formats only the complete nodes it touches, as LSP range formatting does (section 12.8). Both ends are required, and a range applies to one file or standard input.
+- `seseragi doc` accepts `--output path` (section 12.19). The directory must be inside the package; an absolute path or a `..` segment is refused. The default stays `dist/doc`.
+- Section 12.13 of the specification now lists five codes the tools already emit: `SES-K0200`, `SES-F0100`, `SES-F0105`, `SES-F0106` and `SES-F0110`.
+- Use `seseragi run --show-internals` to display available diagnostic frames for unhandled `Js.Error` failures and runtime defects in process text output (#1666).
+- `seseragi lint --explain d1` shows the conflicting annotation and literal types and their byte ranges for a local let binding. Use the diagnostic ID from JSON output for the same source (#1666).
+- Starting with toolchain 0.79.0, `Eq` and `Show` work on `LocalResolution`, `ScheduleDecision`, `ChildInput`, `ChildEvent`, `CapturedProcess`, `ResponseHead`, `Response` and `HttpEvent` on both TypeScript and native targets. `Executable` also supports `Show` (#1627).
+- `Duration`, `UtcOffset`, `ZonedDateTime`, `Status` and `Headers` gain `Eq` and `Show`. `Instant`, `Path` and `Bytes` gain `Show`. Displaying bytes or headers prints only the byte length or entry count, including in nested values. Equality still compares contents.
+- `RandomRangeError` supports `Eq`. Two `InvalidProbability` values compare equal when `std/float.totalCompare` returns `Equal`, including two NaNs. Negative and positive zero compare differently. `Float` itself still has no `Eq`.
+
+### Changed
+
+- Layout roots, dependency paths and module paths now reject Windows drive prefixes on all platforms. Replace paths such as `C:/src` or `C:src` with package-relative paths such as `src`. Dependencies may still use `../lib` (#1941).
+- Each tool in `seseragi.toml` now requires a table. Move settings such as `formatter = true` under `[tool]` to `enabled = true` under `[tool.formatter]` if the formatter supports that option (#1943).
+- Provider package names cannot start with the reserved segments `std`, `self`, or `gen`. Use a non-reserved package namespace and replace trailing or repeated hyphens in target identifiers with a valid kebab-case name (#1946).
+- Web applications now reject explicit process shutdown settings. If `run.target` is `"web"`, remove `signal_mode` and `shutdown_grace_ms` from `[run]` in `seseragi.toml` (#1945). Rust callers matching `ManifestError` exhaustively must handle `ManifestError::WebSignalSetting(key)`.
+- Test and benchmark discovery on TypeScript and native now rejects leading or trailing Unicode whitespace and any C0 control character or DEL in case names, suite names, and test skip reasons. Remove these characters and update exact-name filters and benchmark baselines that refer to renamed cases (#1952).
+
+### Fixed
+
+- The lockfile reader now rejects packages missing `dependencies`. Use `dependencies = []` for packages without dependencies or regenerate the file with `seseragi lock update` (#1949).
+- Web package diagnostics now name the reserved output that conflicts with a public asset and explain how to rename the entry. Spec §11.10 lists all six reserved names (#2043).
+- Language and dependency ranges now ignore SemVer build metadata when ordering versions (#1938). This minor release can reject previously accepted manifests. For example, to include `0.1.0`, replace `<0.1.0+ci` with `<=0.1.0`. Exact version pins still distinguish builds.
+- `seseragi run` and `seseragi build` on a package now print the warnings the compiler keeps for the root package's modules, such as `SES-L0101`, as they already did for a single file. They used to be dropped.
+- The language server now returns no inlay hints when a range splits a Unicode character or exceeds a line. Whole-document requests can still end beyond the document (#1934).
+- LSP completion stays scoped to the imported module or receiver while you type a member name (#2032).
+- The formatter now puts the blank line between `impl` or `instance` members before the next member’s leading comments, keeping documentation with its declaration (#2039).
+
+## [0.78.0] - 2026-12-21
+
+### Added
+
+- Support for the irrefutable `()` unit pattern in `let`, `do`, and `match` patterns, matching specification sections 3.2.2 and `grammar.md` (#1913, #1959). Type mismatches against non-`Unit` values report a diagnostic.
+
+### Changed
+
+- Added `SurfacePattern::Unit { span: ByteSpan }` to the public `seseragi_syntax::SurfacePattern` enum. This is a minor release because external Rust callers that exhaustively match `SurfacePattern` must handle the new variant.
+  - Migration: add a `SurfacePattern::Unit { span }` arm (or a wildcard `_` arm) to exhaustive matches on `seseragi_syntax::SurfacePattern`.
+
+## [0.77.1] - 2026-12-21
+
+### Fixed
+
+- The lexer now stops line comments and unterminated string/char literals (including those ending with a trailing backslash) before `\r\n` as well as `\n`, so trailing `\r` is kept out of `TriviaComment`, `TriviaNewline` is preserved, and the following line is not swallowed (#1954, #1955).
+
+## [0.77.0] - 2026-12-21
+
+### Added
+
+- Added `Attachment` support for subscription input streams in `seseragi-provider-abi` (ABI major version remains `1`): `Attachment`, `AttachmentItem`, `AttachmentSource`, `Provider::subscription_with_attachment`, `Provider::accepts_attachment`, and `start_subscription_with_attachment` (#1106, #1956).
+- `start_subscription_with_attachment` now closes the input attachment on early rejection (`MissingAttachmentSupport` and `NoHandler`), and `Attachment::next` re-checks the closed state after releasing the source lock so a racing non-blocking `close()` never drops the source close notification.
+
+### Changed
+
+- Added `StartError::MissingAttachmentSupport(String)` to the public `bridge::StartError` enum in `seseragi-provider-abi`. This is a minor toolchain release because Rust callers that exhaustively match `StartError` must handle the new variant.
+  - Migration: add a `StartError::MissingAttachmentSupport(op)` arm (or a wildcard `_` arm) to exhaustive matches on `seseragi_provider_abi::bridge::StartError`.
+
+## [0.76.1] - 2026-12-21
+
+### Changed
+
+- Added a note in section 10 (`std/http`) summarizing the rule from section 15.55 that native `HttpClient` implementations using TLS (including external providers) trust only the toolchain-bundled CA list by default and do not read the OS certificate store or `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, or `SSL_CERT_DIR`, with a pointer to section 15.50 for current built-in support (#1438, #1964). No implementation change.
+
+## [0.76.0] - 2026-12-21
+
+### Removed
+
+- The public Rust API for registering a process-wide HTTP and WebSocket connector has been removed from `seseragi-native-runtime` (#1438). This is a minor release because Rust integrations that used `native_http_register_connector`, `native_http_connect_tcp` or the associated transport types must change.
+  - Remove the registration call and the imports from the native runtime. A replacement must implement the whole client service through `seseragi-provider-abi` v1. External `WebSocketClient` implementations can already do this. External `HttpClient` support is still pending, so there is no direct replacement for a custom HTTP connector yet.
+  - Seseragi applications need no source changes. The built-in clients still return `HttpTlsFailure` for HTTPS and `WebSocketConnectionFailed` for WSS.
+
+## [0.75.4] - 2026-12-21
+
+### Changed
+
+- Section 1.3 now explains when a line starting with `-`, `*`, or `!` begins a new expression. Parsing is unchanged (#1666).
+
+## [0.75.3] - 2026-12-21
+
+### Changed
+
+- Resolved specification details from the 2026-12-20 decision items without changing existing runtime behavior (#1958):
+  - `docs/spec/03-data-and-expressions.md` and `docs/spec/grammar.md`: clarified `()` as an irrefutable `Unit` pattern, extracted `pattern-literal` (excluding `FLOAT` and `TEMPLATE_STRING`), and noted that `{`-leading `match` / `for` subjects require parentheses (#1913).
+  - `docs/spec/07-typescript-interop.md`: kept fewer-argument callback calls as runtime defects instead of implicitly filling `undefined` for `Unit`, and documented `callback(undefined)` / `Js.Callback` (#1926).
+  - `docs/spec/08-dts-conversion.md` and `docs/spec/12-tooling.md`: clarified `SES-F0110` for missing adapters, mutable tuple `[A, B]` handling, and warning usage of `SES-F0103` / `SES-F0104` (#1927).
+  - `docs/spec/12-tooling.md`: clarified CLI `--locked` and `--emit` exit behavior (#1931), and scoped mid-scalar LSP request errors to diagnostic operations so `selectionRange` keeps returning `null` (#1937).
+
+## [0.75.2] - 2026-12-21
+
+### Changed
+
+- Clarified section 10.19 of the specification that `std/benchmark`'s `Random` consumes one output on `chance 0.0` and `chance 1.0` to preserve existing benchmark sequences and historical comparability, while always returning `False` and `True` respectively. Section 10.10 now references this exception (#1912, #1960). No implementation change.
 
 ## [0.75.1] - 2026-12-20
 

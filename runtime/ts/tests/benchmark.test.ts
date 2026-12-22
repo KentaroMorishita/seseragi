@@ -406,3 +406,22 @@ test("minimum-duration samples preserve per-iteration precision after calibratio
     result.samples!.every((sample) => sample >= 1_000_000 / result.iterations!)
   ).toBe(true)
 })
+
+test("discovery uses Unicode whitespace at the edges and forbids C0 and DEL anywhere", () => {
+  const discover = (name: string) =>
+    discoverBenchmarks([
+      { name: "main", benchmarks: benchmark(name, succeed(undefined)) },
+    ])
+  for (const name of [
+    "\u0085a",
+    "a\u3000",
+    "a\tb",
+    "a\0b",
+    "a\u001fb",
+    "a\u007fb",
+  ]) {
+    expect(() => discover(name)).toThrow("case name is not canonical")
+  }
+  const name = "\ufeff雪 🙂\ufeff"
+  expect(discover(name)[0]?.name).toBe(`main::${name}`)
+})

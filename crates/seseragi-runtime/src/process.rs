@@ -55,6 +55,7 @@ pub struct ProcessRunOptions {
     pub shutdown_grace_ms: u64,
     pub hash_seed: RandomSeed,
     pub random_seed: RandomSeed,
+    pub show_internals: bool,
     pub diagnostic_format: DiagnosticFormat,
     /// Command-line arguments the program reads with `process.arguments ()`.
     pub arguments: Vec<String>,
@@ -68,6 +69,7 @@ impl Default for ProcessRunOptions {
             hash_seed: RandomSeed::Entropy,
             random_seed: RandomSeed::Entropy,
             diagnostic_format: DiagnosticFormat::Text,
+            show_internals: false,
             arguments: Vec::new(),
         }
     }

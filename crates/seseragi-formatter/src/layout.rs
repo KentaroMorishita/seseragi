@@ -57,6 +57,7 @@ pub(super) fn format_valid_module(
     let mut output = Vec::new();
     let mut delimiter_depth = 0usize;
     let mut implementation_member_seen = false;
+    let mut leading_comments = None;
     // Delimiters left open by earlier logical lines, innermost last, with the
     // indent of the physical line where each construct starts.
     let mut open_constructs: Vec<OpenConstruct> = Vec::new();
@@ -64,6 +65,7 @@ pub(super) fn format_valid_module(
 
     while let Some(line) = lines.pop_front() {
         let LogicalLine::Content(content) = line else {
+            leading_comments = None;
             push_blank_line(&mut output);
             continue;
         };
@@ -71,16 +73,6 @@ pub(super) fn format_valid_module(
         let Some(first) = indices.first().copied() else {
             continue;
         };
-        let written = output.len();
-        let member_seen = implementation_member_seen;
-        let starts_implementation_member = member_bodies[first] == Some(MemberBody::Implementation)
-            && starts_bodyless_member(indices, &tokens.tokens, Some(MemberBody::Implementation));
-        if starts_implementation_member {
-            if implementation_member_seen {
-                push_blank_line(&mut output);
-            }
-            implementation_member_seen = true;
-        }
         let leading_closers = leading_closers(indices, &tokens.tokens, &angles);
         let structural_depth = delimiter_depth.saturating_sub(leading_closers);
         let continuation = declaration_continuation(cst, first, &tokens.tokens);
@@ -108,8 +100,6 @@ pub(super) fn format_valid_module(
             let room = line_width.saturating_sub(indent * 2);
             let parts = split(LogicalLine::Content(content.clone()), room);
             if parts.len() > 1 {
-                output.truncate(written);
-                implementation_member_seen = member_seen;
                 open_constructs = constructs;
                 for part in parts.into_iter().rev() {
                     lines.push_front(part);
@@ -154,8 +144,6 @@ pub(super) fn format_valid_module(
             Vec::new()
         };
         if !cuts.is_empty() {
-            output.truncate(written);
-            implementation_member_seen = member_seen;
             open_constructs = constructs;
             let mut parts = Vec::new();
             let mut from = 0;
@@ -177,6 +165,21 @@ pub(super) fn format_valid_module(
                 }
             }
             continue;
+        }
+        // Only committed lines count. A split above can put a member on a
+        // new line, and a trailing comment belongs to the preceding code.
+        if tokens.tokens[first].kind == TokenKind::TriviaComment {
+            leading_comments.get_or_insert(output.len());
+        } else {
+            let start = leading_comments.take().unwrap_or(output.len());
+            if member_bodies[first] == Some(MemberBody::Implementation)
+                && starts_bodyless_member(indices, &tokens.tokens, Some(MemberBody::Implementation))
+            {
+                if implementation_member_seen && start > 0 && !output[start - 1].is_empty() {
+                    output.insert(start, String::new());
+                }
+                implementation_member_seen = true;
+            }
         }
         output.extend(formatted);
         if let (Some(comment), Some(last)) = (comment, output.last_mut()) {

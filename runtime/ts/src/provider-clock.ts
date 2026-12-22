@@ -49,6 +49,11 @@ const clockCodecs = new ProviderCodecRegistry([
       if (typeof value !== "bigint") {
         throw new TypeError("Duration ABI value must be a bigint")
       }
+      if (value < 0n || value > 9_223_372_036_854_775_807n) {
+        throw new RangeError(
+          "Duration nanoseconds are outside the supported range"
+        )
+      }
       return value
     },
   },

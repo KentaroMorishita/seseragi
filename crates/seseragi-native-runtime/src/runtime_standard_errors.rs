@@ -40,12 +40,105 @@ fn native_error_payload(value: V, debug: bool) -> String {
     native_parenthesized(&native_error_scalar(value, debug), negative)
 }
 
+fn native_offset_text(offset: &V) -> String {
+    let seconds = native_time_offset_seconds(offset);
+    let mut buf = Vec::with_capacity(9);
+    native_time_push_offset(&mut buf, seconds);
+    if seconds % 60 != 0 {
+        buf.push(b':');
+        native_time_push_2(&mut buf, seconds.abs() % 60);
+    }
+    String::from_utf8(buf).expect("ASCII offset")
+}
+
+fn native_zoned_text(zoned: &V) -> String {
+    let [_, local, offset, zone] = native_time_parts::<4>(zoned, "std/time::ZonedDateTime");
+    let (id, version) = native_time_zone_fields(zone);
+    format!(
+        "{}{}[{id}|{version}]",
+        native_time_format_local(local),
+        native_offset_text(offset)
+    )
+}
+
+fn native_local_resolution_text(value: &V) -> String {
+    let payload = value.payload();
+    match native_error_tag(value) {
+        "Unique" => format!("Unique {}", native_zoned_text(&payload)),
+        "Ambiguous" => format!(
+            "Ambiguous {{ earlier: {}, later: {} }}",
+            native_zoned_text(&payload.field("earlier")),
+            native_zoned_text(&payload.field("later"))
+        ),
+        "Gap" => format!(
+            "Gap {{ transition: {}, offsetBefore: {}, offsetAfter: {} }}",
+            native_time_instant(&payload.field("transition")).decimal(),
+            native_offset_text(&payload.field("offsetBefore")),
+            native_offset_text(&payload.field("offsetAfter"))
+        ),
+        _ => panic!("Rust ABI: LocalResolution variant"),
+    }
+}
+
+// Use the same scalar Show for direct calls and nested values. Neither
+// headers nor byte buffers contribute their contents to the display.
+fn native_value_payload(name: &str, value: &V) -> String {
+    native_display(|| V::string(native_standard_error_text(name, value, false, None))).render()
+}
+
+fn native_response_head_text(head: &V) -> String {
+    format!(
+        "ResponseHead {{ version: {}, status: {}, headers: {} }}",
+        native_error_tag(&head.field("version")),
+        native_value_payload("std/http::Status", &head.field("status")),
+        native_value_payload("std/http::Headers", &head.field("headers"))
+    )
+}
+
 fn native_standard_error_text(
     name: &str,
     value: &V,
     debug: bool,
     child: Option<(&V, &V)>,
 ) -> String {
+    match name {
+        "std/bytes::Bytes" => return native_bytes(value).len().to_string(),
+        "std/path::Path" => return native_path_text(value).to_owned(),
+        "std/time::Duration" => {
+            return native_duration_nanoseconds(value)
+                .expect("Duration")
+                .to_string()
+        }
+        "std/time::Instant" => return native_time_instant(value).decimal().to_owned(),
+        "std/time::UtcOffset" => return native_offset_text(value),
+        "std/time::ZonedDateTime" => return native_zoned_text(value),
+        "std/time::LocalResolution" => return native_local_resolution_text(value),
+        "std/http::Status" => return native_http_int(native_http_inner(value, name)).to_string(),
+        "std/http::Headers" => return native_http_header_entries(value).len().to_string(),
+        "std/http::ResponseHead" => return native_response_head_text(value),
+        "std/http::Response" => {
+            return format!(
+                "Response {{ head: {}, body: {}, trailers: {} }}",
+                native_response_head_text(&value.field("head")),
+                native_value_payload("std/bytes::Bytes", &value.field("body")),
+                native_value_payload("std/http::Headers", &value.field("trailers"))
+            )
+        }
+        "std/child-process::CapturedProcess" => {
+            return format!(
+                "CapturedProcess {{ status: {}, stdout: {}, stderr: {} }}",
+                native_standard_error_text(
+                    "std/child-process::ChildExitStatus",
+                    &value.field("status"),
+                    false,
+                    None
+                ),
+                native_value_payload("std/bytes::Bytes", &value.field("stdout")),
+                native_value_payload("std/bytes::Bytes", &value.field("stderr"))
+            )
+        }
+        _ => {}
+    }
     if matches!(name, "std/prelude::ConsoleError" | "std/log::LogError") {
         let name = if name == "std/log::LogError" {
             "LogError"
@@ -93,6 +186,48 @@ fn native_standard_error_text(
     let tag = native_error_tag(value);
     let payload = value.payload();
     match name {
+        "std/effect::ScheduleDecision" => match tag {
+            "ScheduleStop" => tag.into(),
+            _ => format!(
+                "{tag} {}",
+                native_value_payload("std/time::Duration", &payload)
+            ),
+        },
+        "std/child-process::Executable" => match tag {
+            "SearchPath" => format!("{tag} {}", native_text(&payload)),
+            _ => format!("{tag} {}", native_value_payload("std/path::Path", &payload)),
+        },
+        "std/child-process::ChildInput" => match tag {
+            "SignalChild" => format!("{tag} {}", native_error_tag(&payload)),
+            "WriteChildStdin" => format!(
+                "{tag} {}",
+                native_value_payload("std/bytes::Bytes", &payload)
+            ),
+            _ => tag.into(),
+        },
+        "std/child-process::ChildEvent" => match tag {
+            "ChildExitedWith" => format!(
+                "{tag} ({})",
+                native_standard_error_text(
+                    "std/child-process::ChildExitStatus",
+                    &payload,
+                    false,
+                    None
+                )
+            ),
+            _ => format!(
+                "{tag} {}",
+                native_value_payload("std/bytes::Bytes", &payload)
+            ),
+        },
+        "std/http::HttpEvent" => {
+            let body = match tag {
+                "ResponseBodyChunk" => native_value_payload("std/bytes::Bytes", &payload),
+                "ResponseTrailers" => native_value_payload("std/http::Headers", &payload),
+                _ => native_response_head_text(&payload),
+            };
+            format!("{tag} {body}")
+        }
         "std/json::JsonPathSegment" => native_json_path_segment_text(value),
         "std/json::DecodeErrorKind" => {
             format!("{tag} {}", native_json_string(native_text(&payload)))
@@ -588,6 +723,36 @@ fn native_standard_error_declared_equal(left: &V, right: &V, declared: &V) -> bo
             if tag != other {
                 return false;
             }
+            match *tag {
+                "std/random::InvalidProbability" => {
+                    return native_float_compare(native_float(x), native_float(y)).is_eq();
+                }
+                "std/time::Duration" => {
+                    return native_duration_nanoseconds(left).expect("Duration")
+                        == native_duration_nanoseconds(right).expect("Duration");
+                }
+                "std/time::ZonedDateTime" => {
+                    let [a, _, offset_a, zone_a] = native_time_parts::<4>(left, tag);
+                    let [b, _, offset_b, zone_b] = native_time_parts::<4>(right, tag);
+                    return native_time_instant(a)
+                        .compare(native_time_instant(b))
+                        .is_eq()
+                        && native_time_offset_seconds(offset_a)
+                            == native_time_offset_seconds(offset_b)
+                        && native_time_zone_fields(zone_a) == native_time_zone_fields(zone_b);
+                }
+                "std/http::Headers" => {
+                    let a = native_http_header_entries(left);
+                    let b = native_http_header_entries(right);
+                    return a.len() == b.len()
+                        && a.iter().zip(b).all(|(x, y)| {
+                            let (name_a, value_a) = native_http_header_entry_parts(x);
+                            let (name_b, value_b) = native_http_header_entry_parts(y);
+                            name_a == name_b && native_text(value_a) == native_text(value_b)
+                        });
+                }
+                _ => {}
+            }
             let V::Array(entries) = declared else {
                 return native_standard_error_equal(left, right);
             };
@@ -620,6 +785,7 @@ fn native_standard_error_declared_equal(left: &V, right: &V, declared: &V) -> bo
                     })
                 })
         }
+        (V::Bytes(a), V::Bytes(b)) => a.get() == b.get(),
         _ => native_standard_error_equal(left, right),
     }
 }
@@ -684,8 +850,17 @@ pub fn native_standard_error_dictionary(
         captures.push(child.field(method));
         captures.push(native_display_grouping(&child));
     }
-    // Records such as ConsoleError are not applications; every variant
-    // with a payload is.
+    // Opaque scalars can use Adt internally without displaying a constructor.
+    let grouping = match name {
+        "std/time::Instant" => V::fun(vec![], |_, v| V::Bool(native_time_instant(&v).negative)),
+        "std/path::Path"
+        | "std/time::Duration"
+        | "std/time::UtcOffset"
+        | "std/time::ZonedDateTime"
+        | "std/http::Status"
+        | "std/http::Headers" => V::Unit,
+        _ => native_grouped_variant(),
+    };
     V::dict(vec![
         (
             method,
@@ -706,7 +881,7 @@ pub fn native_standard_error_dictionary(
                 }
             }),
         ),
-        ("grouped", native_grouped_variant()),
+        ("grouped", grouping),
     ])
 }
 

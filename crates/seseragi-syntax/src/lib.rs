@@ -22,8 +22,9 @@ mod unicode_data;
 pub use cst::{parse_cst, parse_cst_from_tokens, CstArtifact, CstError, CstMissing, CstNode};
 pub use diagnostics::{
     order_by_source_position, parse_diagnostics, ByteRange, Diagnostic, DiagnosticArtifact,
-    DiagnosticEdit, DiagnosticFix, DiagnosticSeverity, LintEvidence, RelatedDiagnostic,
-    TypeDifference, TypeDifferenceEntry, TypeDifferenceKind, TypeDifferencePathSegment,
+    DiagnosticEdit, DiagnosticFix, DiagnosticSeverity, LintEvidence, LocalLiteralConflict,
+    RelatedDiagnostic, TypeDifference, TypeDifferenceEntry, TypeDifferenceKind,
+    TypeDifferencePathSegment,
 };
 pub use documentation::{
     extract_document_comments, extract_document_tests, DocumentComment, DocumentComments,

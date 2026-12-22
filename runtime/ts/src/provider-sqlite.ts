@@ -437,6 +437,7 @@ function snapshotFileConfig(value: unknown): SqliteFileConfig {
     typeof config.filename !== "string" ||
     config.filename.length === 0 ||
     config.filename === ":memory:" ||
+    config.filename.includes("\0") ||
     typeof config.readOnly !== "boolean" ||
     typeof config.create !== "boolean" ||
     (config.readOnly && config.create) ||
@@ -481,7 +482,12 @@ function snapshotRow(value: unknown): SqliteRow {
     ) {
       throw new TypeError("SQLite row fields must be enumerable data values")
     }
-    row[key] = snapshotValue(descriptor.value)
+    Object.defineProperty(row, key, {
+      enumerable: true,
+      writable: true,
+      configurable: true,
+      value: snapshotValue(descriptor.value),
+    })
   }
   return Object.freeze(row)
 }

@@ -103,7 +103,10 @@ mutable arrayを不変Arrayとして参照共有しません。`Js.MutableArray<
 
 Uint8Arrayはgenerated wrapperが呼び出しの両方向でcopyするBytes bindingを生成します。Node Bufferや
 ArrayBuffer、DataView、ほかのtyped arrayを名前の類似だけでBytesへ変換しません。設定で明示選択した
-adapterがない場合はopaque foreign typeとしてreportします。
+adapterがない場合は未解決の外部型として `SES-F0110` Error で変換を止めます。
+
+mutable tuple `[A, B]` は不変の `(A, B)` へ自動変換しません（`readonly [A, B]` だけを対象にします）。
+明示 adapter または `Js.Unknown` への承認済み fallback が必要です。
 
 readonly object typeとreadonly interfaceは、すべてのpropertyが変換可能でcall/construct/index
 signatureを持たない場合、設定によりSeseragi recordへsnapshot変換できます。既定では

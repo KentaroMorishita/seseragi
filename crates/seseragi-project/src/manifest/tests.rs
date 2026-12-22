@@ -132,6 +132,24 @@ fn rejects_overlapping_layout_roots() {
 }
 
 #[test]
+fn web_rejects_explicit_process_signal_settings_only() {
+    let header =
+        "[package]\nname='demo'\nversion='1.0.0'\nlanguage='>=0.1.0'\n[run]\nentry='main'\n";
+    parse_manifest(&format!("{header}target='web'\n")).unwrap();
+    for (key, value) in [
+        ("signal_mode", "'forward'"),
+        ("signal_mode", "'cancel'"),
+        ("shutdown_grace_ms", "0"),
+        ("shutdown_grace_ms", "10000"),
+    ] {
+        let source = |target: &str| format!("{header}target='{target}'\n{key}={value}\n");
+        let error = parse_manifest(&source("web")).unwrap_err();
+        assert_eq!(error, ManifestError::WebSignalSetting(key));
+        parse_manifest(&source("process")).unwrap();
+    }
+}
+
+#[test]
 fn rejects_noncanonical_entry_target_and_run_policy() {
     for (run, expected) in [
         ("entry = \"main.ssrg\"\n", "invalid run entry `main.ssrg`"),
@@ -421,4 +439,64 @@ fn benchmark_settings_have_validated_defaults_and_safe_integers() {
         "{base}warmup = 0\nsamples = 3\nregression_threshold_percent = 0\n"
     ))
     .is_ok());
+}
+
+#[test]
+fn package_paths_reject_windows_drive_prefixes_on_every_host() {
+    let header = "[package]\nname='acme/app'\nversion='1.0.0'\nlanguage='^0.1.0'\n";
+    for path in ["C:/dir", "d:dir", "E:"] {
+        for field in ["source", "tests", "benchmarks", "generated"] {
+            let source = format!("{header}[layout]\n{field}='{path}'");
+            assert!(matches!(
+                parse_manifest(&source),
+                Err(ManifestError::InvalidLayoutPath { .. })
+            ));
+        }
+        let source = format!("{header}[dependencies]\nlib={{package='acme/lib', path='{path}'}}");
+        assert!(matches!(
+            parse_manifest(&source),
+            Err(ManifestError::InvalidDependencyPath { .. })
+        ));
+        let source = format!("{header}[run]\nentry='{path}'");
+        assert!(matches!(
+            parse_manifest(&source),
+            Err(ManifestError::InvalidRunEntry(..))
+        ));
+    }
+    let valid = format!(
+        "{header}[dependencies]\nlib={{package='acme/lib', path='../lib'}}\n\
+         [layout]\nsource='code/src'\n[run]\nentry='app/main'"
+    );
+    parse_manifest(&valid).unwrap();
+}
+
+#[test]
+fn tool_settings_require_tables_but_preserve_their_contents() {
+    let base = "[package]\nname='demo'\nversion='1.0.0'\nlanguage='>=0.1.0'\n[tool]\n";
+    for value in ["true", "42", "'text'", "['a']", "[{x=1}]"] {
+        let error = parse_manifest(&format!("{base}formatter={value}")).unwrap_err();
+        assert_eq!(error.code(), "SES-K0101", "{value}");
+    }
+    let source = format!("{base}formatter={{enabled=true}}\n[tool.other.nested]\nitems=[1,2]");
+    let tools = parse_manifest(&source).unwrap().deferred.tool.unwrap();
+    assert_eq!(tools["formatter"]["enabled"].as_bool(), Some(true));
+    assert_eq!(tools["other"]["nested"]["items"][1].as_integer(), Some(2));
+}
+
+#[test]
+fn rejects_reserved_provider_package_and_malformed_target_ids() {
+    for provider in ["std/http#default", "self/app#clock", "gen/api#mock"] {
+        let source = format!(
+            "[package]\nname = \"acme/app\"\nversion = \"0.1.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\
+             [providers]\n\"acme/service::Service\" = \"{provider}\"\n"
+        );
+        assert!(parse_manifest(&source).is_err(), "{provider}");
+    }
+    for target in ["node-", "node--1", "process-"] {
+        let source = format!(
+            "[package]\nname = \"acme/app\"\nversion = \"0.1.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\
+             [run]\nentry = \"main\"\ntarget = \"{target}\"\n"
+        );
+        assert!(parse_manifest(&source).is_err(), "{target}");
+    }
 }

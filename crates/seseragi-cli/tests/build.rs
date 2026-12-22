@@ -904,10 +904,10 @@ fn documents_build_in_cli_help() {
 
     assert_eq!(output.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&output.stdout).contains(
-        "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--out-dir path/to/dist]"
+        "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]"
     ));
     assert!(String::from_utf8_lossy(&output.stdout).contains(
-        "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--out-dir path/to/dist]"
+        "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]"
     ));
 }
 
@@ -1003,17 +1003,24 @@ fn builds_custom_document_and_public_assets_without_rewriting_generated_outputs(
         old_manifest["provenance"]["buildId"],
         new_manifest["provenance"]["buildId"]
     );
-    fs::write(project.join("public/artifact-manifest.json"), "collision").unwrap();
-    let result = build();
-    assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("reserved Web output"));
-    assert_eq!(previous, files_in(&output_directory));
-    fs::remove_file(project.join("public/artifact-manifest.json")).unwrap();
-    fs::write(project.join("public/index.html"), "collision").unwrap();
-    let result = build();
-    assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("reserved Web output"));
-    assert_eq!(previous, files_in(&output_directory));
+    for (name, reserved) in [
+        ("artifact-manifest.json", "artifact-manifest.json"),
+        ("RUNTIME-NOTICES.txt", "runtime-notices.txt"),
+        ("index.html", "index.html"),
+    ] {
+        let path = project.join("public").join(name);
+        fs::write(&path, "collision").unwrap();
+        let result = build();
+        assert!(!result.status.success());
+        let message = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            message.contains(&format!("reserved Web output `{reserved}`")),
+            "{message}"
+        );
+        assert!(message.contains("Rename the top-level"), "{message}");
+        assert_eq!(previous, files_in(&output_directory));
+        fs::remove_file(path).unwrap();
+    }
     fs::remove_dir_all(directory).unwrap();
 }
 

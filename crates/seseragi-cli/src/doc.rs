@@ -113,7 +113,7 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
         }
     }
     let artifacts = render::generate(&project, &base, invocation.include_private)?;
-    publish::publish(&root, artifacts)?;
+    publish::publish(&root, &invocation.output, artifacts)?;
     Ok(0)
 }
 
@@ -448,6 +448,8 @@ struct Invocation {
     test: bool,
     include_private: bool,
     target: Option<String>,
+    /// Package-relative output directory (12.19); `dist/doc` by default.
+    output: PathBuf,
 }
 
 impl Invocation {
@@ -457,7 +459,9 @@ impl Invocation {
             test: false,
             include_private: false,
             target: None,
+            output: PathBuf::from("dist/doc"),
         };
+        let mut saw_output = false;
         let mut saw_path = false;
         let mut index = 0;
         while index < arguments.len() {
@@ -479,6 +483,17 @@ impl Invocation {
                     );
                     index += 2;
                 }
+                "--output" => {
+                    if saw_output {
+                        return Err("--output may only be specified once".to_owned());
+                    }
+                    saw_output = true;
+                    let value = arguments
+                        .get(index + 1)
+                        .ok_or_else(|| "--output requires a directory".to_owned())?;
+                    result.output = package_relative_output(value)?;
+                    index += 2;
+                }
                 value if value.starts_with('-') => {
                     return Err(format!("unknown doc option `{value}`"));
                 }
@@ -492,4 +507,26 @@ impl Invocation {
         }
         Ok(result)
     }
+}
+
+/// `--output` is a directory inside the package: an absolute path, a `..`
+/// segment and the package root itself are rejected; `.` segments are
+/// dropped (12.19).
+fn package_relative_output(value: &str) -> Result<PathBuf, String> {
+    let mut output = PathBuf::new();
+    for part in Path::new(value).components() {
+        match part {
+            std::path::Component::Normal(name) => output.push(name),
+            std::path::Component::CurDir => {}
+            _ => {
+                return Err(format!(
+                    "--output must be a directory inside the package without `..` segments: {value}"
+                ))
+            }
+        }
+    }
+    if output.as_os_str().is_empty() {
+        return Err("--output must name a directory below the package root".to_owned());
+    }
+    Ok(output)
 }

@@ -1,0 +1,42 @@
+import * as effects from "std/effect"
+import * as time from "std/time"
+
+type AppError deriving Show =
+  | TimeZoneFailure time.TimeZoneError
+  | ConsoleFailure ConsoleError
+
+fn check zone: time.TimeZone -> date: String -> String =
+  match time.parseLocalDateTime date {
+    Left _ -> "invalid"
+    Right local -> {
+      let x = time.resolveLocal local zone
+      let other = match time.parseLocalDateTime "2024-02-01T12:00:01" {
+        Right different -> time.resolveLocal different zone
+        Left _ -> x
+      }
+      `${show (Just x)} / ${show (x == time.resolveLocal local zone)} ${show (x == other)}`
+    }
+  }
+
+fn zoneDetail zone: time.TimeZone -> other: time.TimeZone -> String =
+  match time.parseOffsetDateTime "1969-12-31T23:59:59.999999999Z" {
+    Left _ -> "invalid instant"
+    Right t -> {
+      let instant = time.offsetInstant t
+      let value = time.atTimeZone instant zone
+      `${show (Just instant)} ${show value} / ${show (value == time.atTimeZone instant zone)} ${show (value == time.atTimeZone instant other)}`
+    }
+  }
+
+pub effect fn main -> Unit with Console, TimeZones fails AppError = do {
+  zone <- time.loadTimeZone "Europe/Berlin" |> effects.mapError TimeZoneFailure
+  other <- time.loadTimeZone "Europe/Paris" |> effects.mapError TimeZoneFailure
+  println (zoneDetail zone other) |> effects.mapError ConsoleFailure
+  println (show (time.utcOffset 0, time.utcOffset (-90), time.utcOffset 3601))
+    |> effects.mapError ConsoleFailure
+  println (show (time.utcOffset 1 == time.utcOffset 2))
+    |> effects.mapError ConsoleFailure
+  println (check zone "2024-03-31T02:30:00") |> effects.mapError ConsoleFailure
+  println (check zone "2024-10-27T02:30:00") |> effects.mapError ConsoleFailure
+  println (check zone "2024-02-01T12:00:00") |> effects.mapError ConsoleFailure
+}

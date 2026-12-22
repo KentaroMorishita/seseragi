@@ -3,21 +3,31 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
-use seseragi_runtime::{
-    API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER as MARKER, API_DOCUMENT_OWNER as OWNER,
-};
+use seseragi_runtime::{API_DOCUMENT_MARKER as MARKER, API_DOCUMENT_OWNER as OWNER};
 
-pub(super) fn publish(root: &Path, artifacts: BTreeMap<String, String>) -> Result<(), String> {
-    let dist = root.join("dist");
-    match fs::symlink_metadata(&dist) {
-        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
-            return Err("doc output parent must be a real directory".to_owned());
+/// Publishes the document into `output`, a normalized package-relative
+/// directory path (`dist/doc` unless `--output` names another, 12.19).
+pub(super) fn publish(
+    root: &Path,
+    output: &Path,
+    artifacts: BTreeMap<String, String>,
+) -> Result<(), String> {
+    let name = output
+        .file_name()
+        .ok_or("doc output must name a directory")?;
+    let mut dist = root.to_owned();
+    for part in output.parent().into_iter().flat_map(Path::components) {
+        dist.push(part);
+        match fs::symlink_metadata(&dist) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err("doc output parent must be a real directory".to_owned());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                fs::create_dir(&dist).map_err(|error| error.to_string())?
+            }
+            Err(error) => return Err(error.to_string()),
         }
-        Ok(_) => {}
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            fs::create_dir(&dist).map_err(|error| error.to_string())?
-        }
-        Err(error) => return Err(error.to_string()),
     }
     // A lease prevents cooperating writers from replacing each other's stage.
     let lease_path = dist.join(".seseragi-doc.lock");
@@ -39,11 +49,15 @@ pub(super) fn publish(root: &Path, artifacts: BTreeMap<String, String>) -> Resul
         .map_err(|error| format!("cannot record doc output lease: {error}"));
     // Close the handle before any cleanup, including a failed lease write.
     drop(lease);
-    owned_lease.finish(written.and_then(|()| publish_locked(&dist, artifacts)))
+    owned_lease.finish(written.and_then(|()| publish_locked(&dist, name, artifacts)))
 }
 
-fn publish_locked(dist: &Path, artifacts: BTreeMap<String, String>) -> Result<(), String> {
-    let output = dist.join(API_DOCUMENT_DIRECTORY);
+fn publish_locked(
+    dist: &Path,
+    name: &std::ffi::OsStr,
+    artifacts: BTreeMap<String, String>,
+) -> Result<(), String> {
+    let output = dist.join(name);
     check_output(&output)?;
     let stage = tempfile::Builder::new()
         .prefix(".seseragi-doc-stage-")
@@ -181,11 +195,13 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         publish(
             root.path(),
+            Path::new("dist/doc"),
             BTreeMap::from([("index.html".to_owned(), "old".to_owned())]),
         )
         .unwrap();
         let error = publish(
             root.path(),
+            Path::new("dist/doc"),
             BTreeMap::from([("../escape".to_owned(), "new".to_owned())]),
         )
         .unwrap_err();

@@ -460,6 +460,7 @@ function snapshotConfig(value: unknown): PostgresConfig {
   if (
     typeof options.connectionString !== "string" ||
     options.connectionString.length === 0 ||
+    options.connectionString.includes("\0") ||
     !Number.isSafeInteger(options.maxConnections) ||
     (options.maxConnections as number) <= 0 ||
     (options.maxConnections as number) > 0x7fff_ffff
@@ -504,7 +505,12 @@ function snapshotRow(value: unknown): PostgresRow {
         "PostgreSQL row fields must be enumerable data values"
       )
     }
-    row[key] = snapshotValue(descriptor.value)
+    Object.defineProperty(row, key, {
+      enumerable: true,
+      writable: true,
+      configurable: true,
+      value: snapshotValue(descriptor.value),
+    })
   }
   return Object.freeze(row)
 }

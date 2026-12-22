@@ -1262,6 +1262,9 @@ appendとconcatは入力順を保つ新しいBytesを返します。concatは結
 `empty ()` と同じ内容です。length、isEmpty、getはO(1)、copy、append、concatは出力byte数に対してO(n)
 です。ByteとBytesは内容に基づくEq、Ord、Hash instanceを持ち、Ordはunsigned byteの辞書式順序です。
 
+`Bytes` の `Show` はバイト数だけを十進で返します。空なら `0` です。子プロセスの入出力や
+HTTP の本文を表示するときも内容を出しません。内容を十六進で表示するには `std/bytes/hex.encode` を使います。
+
 UTF-8変換は `std/text` から次を提供します。
 
 ```seseragi
@@ -1522,6 +1525,15 @@ numberingを持つproleptic Gregorian calendarです。Durationは0以上 `2^63 
 負値と範囲外値は構築できません。
 InstantはEqを持ち、epochからのnanosecond数が同じ二値を等しいとします。
 
+`Instant` と `Duration` の `Show` はナノ秒数を、単位を付けずに十進で返します。
+`Instant` は Unix epoch を基準とし、それより前の時点には負号を付けます。
+`UtcOffset` の `Eq` は秒数を比べます。`Show` はゼロなら `Z`、それ以外は符号と2桁ずつの時分を
+`+01:00` の形で返します。秒の部分がゼロでない場合は `-00:01:30` のように秒も2桁で付けます。
+
+`ZonedDateTime` の `Eq` は時点、オフセット、地域の正式名、タイムゾーンデータベースの版が
+すべて一致するときに限り真です。`Show` は `formatLocalDateTime` の結果、オフセットの表示、
+`[地域の正式名|版]` をこの順につなぎます。たとえば `2024-02-01T12:00:00+01:00[Europe/Berlin|2025b]` です。
+
 ```seseragi
 type DateTimeError deriving Eq, Show =
   | InvalidDate { year: Int, month: Int, day: Int }
@@ -1656,7 +1668,7 @@ NegativeDurationになりません。単調な時計の起点はhostが決める
 pure関数がglobal random sourceを読みません。
 
 ```seseragi
-type RandomRangeError deriving Eq, Show =
+type RandomRangeError deriving Show =
   | EmptyRandomIntRange { lower: Int, upperExclusive: Int }
   | InvalidProbability Float
 
@@ -1688,6 +1700,11 @@ fn shuffle<A> values: Array<A>
   -> Effect<{ random: Random }, Never, Array<A>>
 ```
 
+`RandomRangeError` の `Eq` は標準ライブラリが明示的に定義します。異なる構築子の値は等しくありません。
+`EmptyRandomIntRange` は `lower` と `upperExclusive` の両方を比べます。`InvalidProbability` は
+`std/float.totalCompare` が `Equal` を返すときに限り等しいとします。したがって NaN 同士は等しく、
+`-0.0` と `0.0` は異なります。`Float` 自体には `Eq` を提供しません。
+
 Randomのcanonical requirement名は`random`です。各operationは必要なoutput数だけservice stateをatomicに進めます。同じseed、
 algorithmId、同じ逐次call列はbackendによらず同じ結果です。共有Randomへ複数Fiberから同時callした場合は
 linearizableですが、どのFiberが先にstateを取るかはscheduler依存です。並列testでsequenceを固定したい場合は
@@ -1717,7 +1734,7 @@ binary64です。randomBytesはoutputをlittle-endianに並べ、
 要求sizeで切ります。intBetweenはlower inclusive / upperExclusiveで、空rangeを拒否し、64-bit rejection
 samplingによりmodulo biasを作りません。chanceはNaNまたは`[0, 1]`外を拒否し、0は常にFalse、1は常にTrueです。
 chooseはNonEmptyListなので空入力errorを持たず、shuffleはsourceを変更しないFisher-Yatesです。
-algorithmId、invalid range / probability、chance 0 / 1はstateを進めません。nextBool、nextInt、unitFloat、
+algorithmId、invalid range / probability、chance 0 / 1はstateを進めません（`std/benchmark`の`Random`は10.19節の例外を参照）。nextBool、nextInt、unitFloat、
 0と1以外のchanceは一output、randomBytesは`ceil(size / 8)` outputを使います。intBetweenとchooseは
 rejectionが完了するまで、shuffleは各swap indexのrejectionが完了するまで進めます。一operationの途中へ
 別FiberのRandom callを割り込ませません。
@@ -2371,6 +2388,9 @@ parentはrootとcurrentでNothing、fileNameはrootでNothingです。extension�
 PathはEqを持ち、renderの結果が同じ二値を等しいとします。比べる前にnormalizeやcase foldingを行わず、
 filesystemへも問い合わせません。したがって `a/./b` と `a/b` は等しくなく、同じfileを指す別表記も等しくなりません。
 
+`Path` の `Show` は `render` の結果をそのまま返します。`Executable` を表示するときも、
+`ExecutablePath` のパスと `SearchPath` の文字列に引用符を付けず、エスケープも行いません。
+
 FileSystem serviceのcanonical requirement名は `fileSystem` で、`with FileSystem` は
 `with fileSystem: FileSystem` へ展開します。
 
@@ -2889,10 +2909,16 @@ schemeとdomainをlowercase、default portを除去、pathのdot segmentを解�
 します。reserved characterをpercent decodeせず、query parameterの順序と重複を保ちます。userinfoとfragmentは
 request targetに含めずbuild errorです。`@` や `#` の後が空でも、userinfoやfragmentがあるとみなします。
 
-Headersはimmutableなordered multi-mapです。nameはRFC tokenのASCII、valueはCR、LF、NULを含まないbyte列へ
-変換可能なStringです。比較はASCII case-insensitiveで、headerEntriesはnameをlowercaseにして追加順を保ちます。
+Headersはimmutableなordered multi-mapです。nameはRFC tokenのASCII、valueはHTAB以外の制御文字
+（U+0000〜U+001FとU+007F）を含まないbyte列へ変換可能なStringです。比較はASCII case-insensitiveで、headerEntriesはnameをlowercaseにして追加順を保ちます。
 appendHeaderは同名valueを末尾へ追加、setHeaderは同名entryをすべて除いて最初の位置へ一件置き、存在しなければ
 末尾へ置きます。headerValuesは追加順です。Set-Cookieなどを壊すため、複数valueをcommaで暗黙結合しません。
+
+`Status` の `Eq` は数値のコードを比べ、`Show` はそのコードを十進で返します。
+`Headers` の `Eq` は `headerEntries` が返す名前と値の組を先頭から比べます。名前は小文字にそろえ、
+値は大文字と小文字を区別します。順序と重複も比較に含めます。
+`Headers` の `Show` は同名のものも個別に数えた件数を十進で返します。空なら `0` です。
+認証情報などが表示に残らないよう、名前も値も出しません。
 
 Requestはmethod、URL、headersを持つimmutable valueで、bodyは実行時に別引数として与えます。Bodyはcoldで、
 emptyBodyとbytesBodyは再利用可能、streamBodyは元Streamの実行ごとに新しく内容を生成します。Content-Lengthを
@@ -2914,7 +2940,7 @@ backpressureです。標準Node/Bun providerはfinal response前のinformational
 request bodyのpull / writeとresponse readはconcurrentに進めます。serverがbody完了前にfinal responseを返した
 場合はrequest body Streamをcancelし、responseを最後まで処理します。body StreamのEはLeft、DNS、TLS、protocol、
 socket failureはRight HttpErrorです。同時failureは最初に観測したものを返し、cleanup failureはdiagnosticへ
-添付します。
+添付します。native 向けに TLS を使う `HttpClient` は、外部実装も含め、既定の TLS 信頼ストアとして toolchain 同梱の CA 一覧のみを使い、OS の証明書ストアや環境変数（`NODE_EXTRA_CA_CERTS`・`SSL_CERT_FILE`・`SSL_CERT_DIR`）は既定では読みません（15.55 参照）。現在のネイティブ既定実装の対応範囲は 15.50 を参照してください。
 
 consumer cancellation、timeout、early terminationではrequest bodyをcancelし、HTTP/2・HTTP/3 streamをreset、
 HTTP/1 connectionは安全に再利用できなければcloseします。response bodyをEOFまで読み、protocol上再利用可能な
@@ -3196,7 +3222,8 @@ trailersはbodyの後だけを許し、out-of-order HTTP eventは`SseMalformedHt
 
 `response`はstatus 200のstreaming responseを作り、呼出側が指定していない場合だけ
 `Content-Type: text/event-stream`と`Cache-Control: no-cache`を補います。`withLastEventId`は検証済みidを
-`Last-Event-ID` request headerへ設定します。retry metadataはapplicationが読めますが、再接続は実行しません。
+`Last-Event-ID` request headerへ設定します。HTABは受理し、HTTP header valueにできないidは
+`InvalidSseEventId`です。retry metadataはapplicationが読めますが、再接続は実行しません。
 retry、backoff、最大試行回数、再接続先、Last-Event-IDの継続はEffect / Scheduleを使うapplication policyです。
 暗黙の無限retry、暗黙JSON decode、WebSocketとの共通protocol engineは導入しません。
 
@@ -3383,7 +3410,9 @@ effect fn locationSignal -> Signal<Location>
 ```
 
 `Url`はuserinfoを持たないabsoluteなHTTP(S) URLです。authorityに `@` があれば、その前が空でもuserinfoとみなして`UrlContainsUserInfo`にします。WHATWG URLと同じ基準でscheme / host / default port、
-dot segment、percent encodingを正規化します。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
+dot segment、percent encodingを正規化します。`parseUrl`、`resolveUrl`、`parseQuery`は、16進数2桁を伴わない `%` と、
+decodeした結果がUTF-8にならないpercent escapeを`InvalidPercentEncoding`にします。`offset`は該当する `%` の位置です。
+ブラウザーの現在地を表す`Location`は、UTF-8にならないpercent escapeを含むURLも受け入れます。`resolveUrl`だけがrelative referenceを受け、baseを明示します。
 `pathSegments`はdecoded segmentを返し、root pathは空Arrayです。`Query`はimmutableなordered multi-mapで、
 同名keyの順序と重複を保ちます。`appendQuery`は末尾へ追加し、`setQuery`は同名entryを一件へ置換、
 `removeQuery`は同名entryをすべて除去します。form-style queryのspaceはrender時に`+`となります。
@@ -3554,7 +3583,7 @@ Fiber、resource scope、captured outputを共有しません。
 
 ### 性質と法則のテスト
 
-次の関数はツールチェーン 0.75.2 以降で使えます。
+次の関数はツールチェーン 0.83.1 以降で使えます。
 
 ```seseragi
 fn property<A> name: String -> trials: Int
@@ -3658,6 +3687,7 @@ identity、Effect順序を追加で変更しません。
 
 exported Benchmarkへ未解決requirementを残せません。追加serviceはBenchmark構築前にtest doubleまたはlocal serviceを
 provideします。Randomはcase名とrunner seedから導く独立stream、ConsoleとLoggerはcase専用captureです。
+10.10節の例外として、ベンチマーク用Randomでは既存の乱数列と過去計測との比較可能性を維持するため、`chance 0.0`と`chance 1.0`も1 outputずつ消費します（返り値はそれぞれ常に`False`と`True`です）。
 benchmark bodyのtyped failure、defect、resource leakは測定値にせずcase failureです。runnerのmonotonic measurement
 clockはBenchmarkEnvironmentへ公開せず、applicationのClock serviceで測定を偽装できません。
 

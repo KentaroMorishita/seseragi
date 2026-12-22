@@ -196,7 +196,7 @@ function maybeValue<Value>(value: Maybe<Value>): Value | undefined {
 function validMimeType(value: string): boolean {
   const token = "[!#$%&'*+.^_`|~0-9A-Za-z-]+"
   return new RegExp(
-    `^${token}/${token}(?:\\s*;\\s*${token}=(?:${token}|\"[^\"\\r\\n]*\"))*$`,
+    `^${token}/${token}(?:[ \\t]*;[ \\t]*${token}=(?:${token}|\"[^\"\\u0000-\\u0008\\u000a-\\u001f\\u007f]*\"))*$`,
     "u"
   ).test(value)
 }

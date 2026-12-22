@@ -55,8 +55,15 @@ const codecs = new ProviderCodecRegistry([
     identity: timeZone.identity,
     encode: (value) => value,
     decode: (value) => {
-      const record = providerRecord(value, "TimeZone")
-      if (typeof record.id !== "string" || typeof record.version !== "string") {
+      const record = providerRecord(value, "TimeZone", ["id", "version"])
+      if (
+        typeof record.id !== "string" ||
+        typeof record.version !== "string" ||
+        record.id.length === 0 ||
+        record.id.trim() !== record.id ||
+        record.version.length === 0 ||
+        record.version.trim() !== record.version
+      ) {
         throw new TypeError("TimeZone provider value requires id and version")
       }
       return createTimeZone(record.id, record.version)
@@ -107,7 +114,7 @@ export function createProviderTimeZones(
 }
 
 function decodeTimeZoneError(value: unknown): TimeZoneError {
-  const record = providerRecord(value, "TimeZoneError")
+  const record = providerRecord(value, "TimeZoneError", ["tag", "value"])
   switch (record.tag) {
     case "UnknownTimeZone":
       if (typeof record.value !== "string") break
@@ -116,7 +123,10 @@ function decodeTimeZoneError(value: unknown): TimeZoneError {
       if (typeof record.value !== "string") break
       return TimeZoneDatabaseUnavailable(record.value)
     case "TimeZoneDatabaseVersionMismatch": {
-      const detail = providerRecord(record.value, "version mismatch")
+      const detail = providerRecord(record.value, "version mismatch", [
+        "required",
+        "actual",
+      ])
       if (
         typeof detail.required !== "string" ||
         typeof detail.actual !== "string"
@@ -134,12 +144,38 @@ function decodeTimeZoneError(value: unknown): TimeZoneError {
 
 function providerRecord(
   value: unknown,
-  description: string
+  description: string,
+  keys: ReadonlyArray<string>
 ): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
+  ) {
     throw new TypeError(`${description} provider value must be a record`)
   }
-  return value as Record<string, unknown>
+  const actual = Reflect.ownKeys(value)
+  if (
+    actual.length !== keys.length ||
+    actual.some((key) => typeof key !== "string" || !keys.includes(key))
+  ) {
+    throw new TypeError(`${description} provider record shape is invalid`)
+  }
+  const record: Record<string, unknown> = {}
+  for (const key of keys) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (
+      descriptor === undefined ||
+      !("value" in descriptor) ||
+      !descriptor.enumerable
+    ) {
+      throw new TypeError(
+        `${description} provider fields must be enumerable data values`
+      )
+    }
+    record[key] = descriptor.value
+  }
+  return record
 }
 
 function success(outcome: ProviderBridgeOutcome): unknown {

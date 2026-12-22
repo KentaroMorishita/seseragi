@@ -160,3 +160,172 @@ fn formats_standard_input_to_standard_output() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
 }
+
+fn seseragi_stdin(directory: &Path, arguments: &[&str], input: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+        .args(arguments)
+        .current_dir(directory)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn stdin_file_names_the_source_in_diagnostics() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let formatted = seseragi_stdin(root, &["format", "--stdin-file", "src/a.ssrg"], UNFORMATTED);
+    assert_eq!(formatted.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&formatted.stdout), FORMATTED);
+
+    let checked = seseragi_stdin(
+        root,
+        &["format", "--check", "--stdin-file", "src/a.ssrg"],
+        UNFORMATTED,
+    );
+    assert_eq!(checked.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&checked.stderr).contains("src/a.ssrg"));
+
+    let broken = seseragi_stdin(
+        root,
+        &[
+            "format",
+            "--stdin-file",
+            "src/a.ssrg",
+            "--diagnostic-format",
+            "json",
+        ],
+        "let = \n",
+    );
+    assert_eq!(broken.status.code(), Some(2));
+    let report: serde_json::Value = serde_json::from_slice(&broken.stderr).unwrap();
+    assert_eq!(report["schema"], 1);
+    assert_eq!(report["diagnostics"][0]["path"], "src/a.ssrg");
+    assert_eq!(
+        report["diagnostics"][0]["diagnostics"]["diagnostics"][0]["severity"],
+        "Error"
+    );
+
+    // --stdin-file is the input, so a path beside it is rejected.
+    let both = seseragi(root, &["format", "--stdin-file", "a.ssrg", "b.ssrg"]);
+    assert_eq!(both.status.code(), Some(2));
+}
+
+#[test]
+fn a_byte_range_formats_only_the_declarations_it_touches() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let source = "let  first =   1\nlet  second =   2\n";
+    let second = source.find("let  second").unwrap();
+    write(&root.join("a.ssrg"), source);
+    let formatted = seseragi(
+        root,
+        &[
+            "format",
+            "a.ssrg",
+            "--range-start-byte",
+            &second.to_string(),
+            "--range-end-byte",
+            &(source.len() - 1).to_string(),
+        ],
+    );
+    assert_eq!(formatted.status.code(), Some(0), "{formatted:?}");
+    assert_eq!(
+        fs::read_to_string(root.join("a.ssrg")).unwrap(),
+        "let  first =   1\nlet second = 2\n"
+    );
+
+    let stdin = seseragi_stdin(
+        root,
+        &[
+            "format",
+            "-",
+            "--range-start-byte",
+            "0",
+            "--range-end-byte",
+            &(second - 1).to_string(),
+        ],
+        source,
+    );
+    assert_eq!(stdin.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&stdin.stdout),
+        "let first = 1\nlet  second =   2\n"
+    );
+
+    for arguments in [
+        vec!["format", "a.ssrg", "--range-start-byte", "0"],
+        vec!["format", "a.ssrg", "--range-end-byte", "3"],
+        vec![
+            "format",
+            "a.ssrg",
+            "--range-start-byte",
+            "4",
+            "--range-end-byte",
+            "3",
+        ],
+        vec![
+            "format",
+            "a.ssrg",
+            "--range-start-byte",
+            "-1",
+            "--range-end-byte",
+            "3",
+        ],
+        vec![
+            "format",
+            "a.ssrg",
+            "--range-start-byte",
+            "0",
+            "--range-end-byte",
+            "999",
+        ],
+        vec![
+            "format",
+            ".",
+            "--range-start-byte",
+            "0",
+            "--range-end-byte",
+            "3",
+        ],
+    ] {
+        let rejected = seseragi(root, &arguments);
+        assert_eq!(rejected.status.code(), Some(2), "{arguments:?}");
+    }
+}
+
+#[test]
+fn file_diagnostics_can_be_json() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    write(&root.join("broken.ssrg"), "let = \n");
+    let output = seseragi(
+        root,
+        &["format", "--diagnostic-format", "json", "broken.ssrg"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let report: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(report["diagnostics"][0]["path"], "broken.ssrg");
+    for arguments in [
+        vec!["format", "--diagnostic-format", "human", "broken.ssrg"],
+        vec![
+            "format",
+            "--diagnostic-format",
+            "json",
+            "--diagnostic-format",
+            "json",
+            "broken.ssrg",
+        ],
+    ] {
+        assert_eq!(seseragi(root, &arguments).status.code(), Some(2));
+    }
+}

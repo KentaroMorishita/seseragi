@@ -426,6 +426,7 @@ function decodeMetadata(value: unknown): ProviderFileMetadata {
   if (
     !isFileType(result.fileType) ||
     !Number.isSafeInteger(result.sizeBytes) ||
+    (result.sizeBytes as number) < 0 ||
     !nullableIntegerString(result.modifiedNanoseconds) ||
     !nullableIntegerString(result.createdNanoseconds)
   ) {
@@ -450,6 +451,11 @@ function decodeDirectoryRead(value: unknown): ProviderDirectoryRead {
   const entry = dataRecord(record.value, ["fileType", "name", "path"])
   if (
     typeof entry.name !== "string" ||
+    entry.name.length === 0 ||
+    entry.name === "." ||
+    entry.name === ".." ||
+    entry.name.includes("/") ||
+    entry.name.includes("\0") ||
     typeof entry.path !== "string" ||
     !(entry.fileType === null || isFileType(entry.fileType))
   ) {
@@ -499,7 +505,10 @@ function isFileType(value: unknown): value is ProviderFileMetadata["fileType"] {
 }
 
 function nullableIntegerString(value: unknown): value is string | null {
-  return value === null || (typeof value === "string" && /^\d+$/.test(value))
+  return (
+    value === null ||
+    (typeof value === "string" && /^(?:0|[1-9]\d*)$/.test(value))
+  )
 }
 
 function stringValue(value: unknown, name: string): string {

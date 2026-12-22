@@ -24,7 +24,7 @@ pub use call::{Call, Completer, Completion, Outcome, ProviderError};
 pub use callback::{Callback, Invocation, Pull, Reply};
 pub use handle::HandleToken;
 pub use provider::{OperationKind, Provider, RegistrationError};
-pub use subscription::{Registration, Sink};
+pub use subscription::{Attachment, AttachmentItem, AttachmentSource, Registration, Sink};
 pub use value::{Value, ValueError, MAX_SAFE_INT, MIN_SAFE_INT};
 
 /// The ABI identity a provider manifest's backend names (spec 15.57).

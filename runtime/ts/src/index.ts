@@ -762,21 +762,46 @@ export { createProviderHttpClient } from "./provider-http-client"
 export { createProviderHttpServer } from "./provider-http-server"
 export { createProviderNavigation } from "./provider-navigation"
 export type {
+  HostEmbeddingConfig,
+  HostEmbeddingTarget,
+  HostExportHandler,
+  HostInvokeOptions,
+  HostInvokeResult,
+  HostRuntime,
+} from "./host-embedding"
+export {
+  createHostRuntime,
+  HostRuntimeClosedError,
+} from "./host-embedding"
+export type {
+  HostEmbeddingDeclarationOptions,
+  HostExportSignature,
+} from "./host-embedding-dts"
+export { renderHostEmbeddingDeclaration } from "./host-embedding-dts"
+export type {
   LoadedProviderEntry,
   ProviderLoadMode,
   ProviderModuleSelection,
   ProviderPackageDefinition,
   ProviderPackageEntry,
+  ProviderFactory,
+  ProviderFactoryContract,
+  ProviderFactoryDefinition,
+  ProviderLifetime,
   ProviderPackageRuntime,
   ProviderPackageStage,
+  ProviderRuntimeOwner,
   ProviderRuntimeTarget,
   ProviderSourceLocation,
   ProviderStackFrame,
 } from "./provider-package"
 export {
+  createProviderRuntimeOwner,
+  defineProviderFactory,
   defineProviderPackage,
   ProviderPackageDefect,
   ProviderPackageLoader,
+  providerFactoryContract,
   providerPackageRuntime,
 } from "./provider-package"
 export { createProviderPostgres } from "./provider-postgres"

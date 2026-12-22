@@ -64,6 +64,189 @@ export type JsUndefined = undefined
 export type JsMutableArray<Value> = Array<Value>
 export type JsCallback<Arguments, Result> = (arguments_: Arguments) => Result
 
+/**
+ * Lifetime of a callback passed to a foreign host binding.
+ *
+ * - `"during-call"`: closed when the synchronous foreign call returns or throws.
+ * - `"until-settled"`: closed once the bridge observes completion (`await`
+ *   resumption, including cancellation unwind via `finally`), not
+ *   synchronously when the host Promise calls `resolve()`.
+ * - `"retained"`: stays open until explicitly released.
+ *
+ * Note: wrapped callbacks do not preserve JavaScript function identity
+ * (`===`). APIs like `removeEventListener` must pair registration with an
+ * explicit release handle rather than passing a fresh wrapped function.
+ */
+export type CallbackLifetime = "during-call" | "until-settled" | "retained"
+export type CallbackInvocation = "sync" | "promise"
+
+/**
+ * Releases a callback boundary by blocking new calls first, then invoking
+ * `hostRelease`.
+ *
+ * - Blocking before `hostRelease` ensures a synchronous re-entrant callback
+ *   during host teardown fails with `CallbackReleasedError` instead of
+ *   entering user code.
+ * - If `hostRelease` throws or rejects, the failure is remembered and
+ *   re-raised on subsequent calls so a failed release is never masked as a
+ *   successful idempotent no-op.
+ */
+export function createCallbackReleaser(
+  blockNewCalls: () => void,
+  hostRelease: () => void | Promise<void>
+): () => void | Promise<void> {
+  let state: "open" | "releasing" | "released" | "failed" = "open"
+  let failure: unknown
+  let inflight: Promise<void> | undefined
+  return () => {
+    if (state === "released") return undefined
+    if (state === "failed") throw failure
+    if (state === "releasing") return inflight
+    blockNewCalls()
+    state = "releasing"
+    try {
+      const result = hostRelease()
+      if (isPromiseLike(result)) {
+        inflight = Promise.resolve(result).then(
+          () => {
+            state = "released"
+            inflight = undefined
+          },
+          (error: unknown) => {
+            state = "failed"
+            failure = error
+            inflight = undefined
+            throw error
+          }
+        )
+        return inflight
+      }
+      state = "released"
+      return undefined
+    } catch (error: unknown) {
+      state = "failed"
+      failure = error
+      throw error
+    }
+  }
+}
+
+export type CallbackReleasedHandler = (error: CallbackReleasedError) => void
+
+let callbackReleasedHandler: CallbackReleasedHandler | undefined
+
+/**
+ * Registers an optional runtime defect hook notified whenever a released
+ * callback is invoked. Passing `undefined` clears the hook.
+ *
+ * Errors thrown by the hook are ignored so they never mask
+ * `CallbackReleasedError`.
+ */
+export function setCallbackReleasedHandler(
+  handler: CallbackReleasedHandler | undefined
+): void {
+  callbackReleasedHandler = handler
+}
+
+function notifyCallbackReleased(error: CallbackReleasedError): void {
+  if (callbackReleasedHandler === undefined) return
+  try {
+    callbackReleasedHandler(error)
+  } catch {
+    // Diagnostic hook failures must never mask CallbackReleasedError.
+  }
+}
+
+/**
+ * Runs `use` while a retained callback scope is active, then blocks new
+ * callbacks and calls `hostRelease` in `finally`.
+ *
+ * If `use` succeeds and `hostRelease` fails, the release failure is thrown.
+ * If both fail, the original error from `use` wins.
+ */
+export async function withRetainedCallback<Result>(
+  scope: CallbackScope,
+  hostRelease: () => void | Promise<void>,
+  use: () => Result | Promise<Result>
+): Promise<Result> {
+  const release = createCallbackReleaser(() => scope.releaseAll(), hostRelease)
+  let hasError = false
+  let value!: Result
+  try {
+    value = await use()
+  } catch (error: unknown) {
+    hasError = true
+    try {
+      await release()
+    } catch {
+      // Preserve the primary error thrown by `use`.
+    }
+    throw error
+  }
+  if (!hasError) {
+    await release()
+  }
+  return value
+}
+
+export class CallbackReleasedError extends Error {
+  readonly symbol: string
+  readonly parameter: string
+  readonly lifetime: CallbackLifetime
+
+  constructor(symbol: string, parameter: string, lifetime: CallbackLifetime) {
+    super(
+      `callback \`${parameter}\` of \`${symbol}\` (${lifetime}) was called after release`
+    )
+    this.name = "CallbackReleasedError"
+    this.symbol = symbol
+    this.parameter = parameter
+    this.lifetime = lifetime
+  }
+}
+
+export type CallbackScope = Readonly<{
+  readonly symbol: string
+  readonly register: (lifetime: CallbackLifetime, release: () => void) => void
+  readonly releaseDuringCall: () => void
+  readonly releaseUntilSettled: () => void
+  readonly releaseAll: () => void
+}>
+
+export function createCallbackScope(symbol = "foreign"): CallbackScope {
+  const duringCall: Array<() => void> = []
+  const untilSettled: Array<() => void> = []
+  const retained: Array<() => void> = []
+  const drain = (hooks: Array<() => void>) => {
+    for (const release of hooks.splice(0)) {
+      release()
+    }
+  }
+  return {
+    symbol,
+    register(lifetime, release) {
+      if (lifetime === "during-call") {
+        duringCall.push(release)
+      } else if (lifetime === "until-settled") {
+        untilSettled.push(release)
+      } else {
+        retained.push(release)
+      }
+    },
+    releaseDuringCall() {
+      drain(duringCall)
+    },
+    releaseUntilSettled() {
+      drain(untilSettled)
+    },
+    releaseAll() {
+      drain(duringCall)
+      drain(untilSettled)
+      drain(retained)
+    },
+  }
+}
+
 export type ForeignCodec =
   | "js-unknown"
   | "opaque"
@@ -94,6 +277,9 @@ export type ForeignCodec =
       readonly callback: Readonly<{
         readonly parameters: ReadonlyArray<ForeignCodec>
         readonly result: ForeignCodec
+        readonly lifetime?: CallbackLifetime
+        readonly invocation?: CallbackInvocation
+        readonly parameter?: string
       }>
     }>
   | Readonly<{
@@ -171,7 +357,13 @@ export function invokeForeignPure<Result>(
   restParameter = false
 ): Result {
   const label = pathLabel(member)
-  const encoded = encodeArguments(arguments_, parameterCodecs, restParameter)
+  const scope = createCallbackScope(label)
+  const encoded = encodeArguments(
+    arguments_,
+    parameterCodecs,
+    restParameter,
+    scope
+  )
   let result: unknown
   try {
     const invocation = prepareInvocation(namespace, member, callKind, encoded)
@@ -181,10 +373,14 @@ export function invokeForeignPure<Result>(
       `foreign pure binding ${label} threw: ${runtimeDefectMessage(cause)}`,
       { cause }
     )
+  } finally {
+    scope.releaseDuringCall()
   }
   if (isPromiseLike(result)) {
+    scope.releaseUntilSettled()
     throw new TypeError(`foreign pure binding ${label} returned PromiseLike`)
   }
+  scope.releaseUntilSettled()
   return decodeValue(result, returnCodec, `return value of ${label}`) as Result
 }
 
@@ -207,7 +403,8 @@ export function invokeForeignTask<Success>(
   arguments_: ReadonlyArray<unknown>,
   parameterCodecs: ReadonlyArray<ForeignCodec>,
   returnCodec: ForeignCodec,
-  restParameter = false
+  restParameter = false,
+  callbackScope?: CallbackScope
 ): Effect<unknown, JsError, Success> {
   const label = pathLabel(member)
   const observedStack = new Error(`foreign task ${label} observed`).stack
@@ -223,10 +420,17 @@ export function invokeForeignTask<Success>(
       )
     }
 
+    const scope = callbackScope ?? createCallbackScope(label)
     let encoded: ReadonlyArray<unknown>
     try {
-      encoded = encodeArguments(arguments_, parameterCodecs, restParameter)
+      encoded = encodeArguments(
+        arguments_,
+        parameterCodecs,
+        restParameter,
+        scope
+      )
     } catch (cause) {
+      scope.releaseAll()
       return fail(jsError("SynchronousThrow", cause, observedStack))(
         environment,
         context
@@ -237,6 +441,8 @@ export function invokeForeignTask<Success>(
     try {
       invocation = prepareInvocation(namespace, member, callKind, encoded)
     } catch (cause) {
+      scope.releaseDuringCall()
+      scope.releaseUntilSettled()
       return fail(jsError("BindingLookup", cause, observedStack))(
         environment,
         context
@@ -246,10 +452,13 @@ export function invokeForeignTask<Success>(
     try {
       result = runInvocation(invocation)
     } catch (cause) {
+      scope.releaseUntilSettled()
       return fail(jsError("SynchronousThrow", cause, observedStack))(
         environment,
         context
       )
+    } finally {
+      scope.releaseDuringCall()
     }
     let value = result
     if (isPromiseLike(result)) {
@@ -261,7 +470,11 @@ export function invokeForeignTask<Success>(
           environment,
           context
         )
+      } finally {
+        scope.releaseUntilSettled()
       }
+    } else {
+      scope.releaseUntilSettled()
     }
     try {
       return decodeValue(
@@ -311,10 +524,85 @@ function labelFromObservedStack(stack: string | undefined): string | null {
   return match?.[1] ?? null
 }
 
+// Only display logical source identities. A host stack can contain paths,
+// URL credentials or query strings even in the function-name position.
+function frameText(frame: RuntimeDiagnosticFrame): string | undefined {
+  const { language, function: fn, uri, range, generated } = frame
+  if (
+    language !== "typescript" &&
+    language !== "seseragi" &&
+    language !== "interop"
+  )
+    return undefined
+  if (typeof generated !== "boolean") return undefined
+  let span = ""
+  if (range !== null) {
+    const { start, end } = range
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end < start
+    )
+      return undefined
+    span = `:${start}-${end}`
+  }
+  const name =
+    typeof fn === "string" && /^[\p{L}\p{N}_.$'-]+$/u.test(fn) ? fn : "-"
+  const path = typeof uri === "string" ? uri.split(/[?#]/)[0] : undefined
+  const location =
+    path &&
+    /^(?:package|seseragi):\/\/[\p{L}\p{N}@_.-]+(?:\/[\p{L}\p{N}@_.-]+)*$/u.test(
+      path
+    ) &&
+    !path.split("/").includes("..")
+      ? path
+      : "-"
+  return `  [${language}] ${name} ${location}${span}${generated ? " generated" : ""}`
+}
+
+export function renderDiagnosticFrames(
+  value: unknown,
+  kind: "Defect" | "TypedFailure",
+  readSource: (url: string) => string | undefined
+): string {
+  try {
+    if (
+      kind === "TypedFailure" &&
+      (!isJsError(value) ||
+        value.adapterFrame?.language !== "interop" ||
+        value.adapterFrame.generated !== true)
+    )
+      return ""
+    const diagnostic =
+      kind === "Defect"
+        ? runtimeDefectDiagnostic(value, readSource)
+        : jsErrorDiagnostic(value, readSource)
+    const lines: string[] = []
+    for (const group of diagnostic?.groups ?? []) {
+      const frames = group.frames
+        .map(frameText)
+        .filter((line) => line !== undefined)
+      if (frames.length) lines.push(group.role, ...frames)
+    }
+    return lines.length ? `${lines.join("\n")}\n` : ""
+  } catch {
+    // An unreadable stack must not replace the original failure.
+    return ""
+  }
+}
+
 export function renderJsErrorDiagnostic(
   value: unknown,
   readSource: (url: string) => string | undefined
 ): string | undefined {
+  return JSON.stringify(jsErrorDiagnostic(value, readSource))
+}
+
+function jsErrorDiagnostic(
+  value: unknown,
+  readSource: (url: string) => string | undefined
+) {
   if (!isJsError(value)) return undefined
   const thrown = hostDiagnosticFrame(value, readSource)
   const observed = [
@@ -327,7 +615,7 @@ export function renderJsErrorDiagnostic(
       generated: true,
     },
   ]
-  return JSON.stringify({
+  return {
     schema: 1,
     kind: "TypedFailure",
     phase: value.phase,
@@ -336,7 +624,7 @@ export function renderJsErrorDiagnostic(
       { role: "Thrown", frames: thrown === undefined ? [] : [thrown] },
       { role: "Observed", frames: observed },
     ],
-  })
+  }
 }
 
 export function renderTypedFailureDiagnostic(message: string): string {
@@ -353,6 +641,13 @@ export function renderRuntimeDefectDiagnostic(
   value: unknown,
   readSource: (url: string) => string | undefined
 ): string {
+  return JSON.stringify(runtimeDefectDiagnostic(value, readSource))
+}
+
+function runtimeDefectDiagnostic(
+  value: unknown,
+  readSource: (url: string) => string | undefined
+) {
   const source = runtimeDefectSource(value)
   const frame: RuntimeDiagnosticFrame | undefined =
     source !== undefined
@@ -366,13 +661,13 @@ export function renderRuntimeDefectDiagnostic(
       : value instanceof Error
         ? stackDiagnosticFrame(value.stack, readSource)
         : undefined
-  return JSON.stringify({
+  return {
     schema: 1,
     kind: "Defect",
     phase: null,
     message: runtimeDefectMessage(value),
     groups: [{ role: "Thrown", frames: frame === undefined ? [] : [frame] }],
-  })
+  }
 }
 
 export function renderRuntimeDefectText(value: unknown): string {
@@ -473,11 +768,23 @@ function stackDiagnosticFrame(
 
 function packageUri(url: string): string | null {
   const marker = "/dist/packages/"
-  const pathname = url.startsWith("file:") ? new URL(url).pathname : url
+  let pathname: string
+  if (url.startsWith("file:")) {
+    try {
+      pathname = new URL(url).pathname
+    } catch {
+      return null
+    }
+  } else {
+    pathname = url
+  }
   const index = pathname.indexOf(marker)
-  return index === -1
-    ? null
-    : `package://${decodeURIComponent(pathname.slice(index + marker.length))}`
+  if (index === -1) return null
+  try {
+    return `package://${decodeURIComponent(pathname.slice(index + marker.length))}`
+  } catch {
+    return null
+  }
 }
 
 function requireNamespace(value: unknown): Record<string, unknown> {
@@ -598,13 +905,19 @@ function runInvocation(invocation: ForeignInvocation): unknown {
 function encodeArguments(
   values: ReadonlyArray<unknown>,
   codecs: ReadonlyArray<ForeignCodec>,
-  restParameter = false
+  restParameter = false,
+  scope?: CallbackScope
 ): ReadonlyArray<unknown> {
   if (values.length !== codecs.length) {
     throw new TypeError("foreign binding arity mismatch")
   }
   const encoded = values.map((value, index) =>
-    encodeValue(value, codecs[index] ?? "unsupported", `argument ${index + 1}`)
+    encodeValue(
+      value,
+      codecs[index] ?? "unsupported",
+      `argument ${index + 1}`,
+      scope
+    )
   )
   if (!restParameter) return encoded
   const rest = encoded.at(-1)
@@ -617,9 +930,10 @@ function encodeArguments(
 function encodeValue(
   value: unknown,
   codec: ForeignCodec,
-  path: string
+  path: string,
+  scope?: CallbackScope
 ): unknown {
-  return convertValue(value, codec, path, "encode")
+  return convertValue(value, codec, path, "encode", scope)
 }
 
 function decodeValue(
@@ -634,7 +948,8 @@ function convertValue(
   value: unknown,
   codec: ForeignCodec,
   path: string,
-  direction: "encode" | "decode"
+  direction: "encode" | "decode",
+  scope?: CallbackScope
 ): unknown {
   if (codec === "js-unknown") return value
   if (codec === "unsupported") {
@@ -741,17 +1056,17 @@ function convertValue(
   if ("nullOr" in codec) {
     return value === null
       ? null
-      : convertValue(value, codec.nullOr, path, direction)
+      : convertValue(value, codec.nullOr, path, direction, scope)
   }
   if ("undefinedOr" in codec) {
     return value === undefined
       ? undefined
-      : convertValue(value, codec.undefinedOr, path, direction)
+      : convertValue(value, codec.undefinedOr, path, direction, scope)
   }
   if ("nullable" in codec) {
     return value === null || value === undefined
       ? value
-      : convertValue(value, codec.nullable, path, direction)
+      : convertValue(value, codec.nullable, path, direction, scope)
   }
   if ("promise" in codec) {
     if (!isPromiseLike(value)) invalid(path, "PromiseLike")
@@ -764,13 +1079,19 @@ function convertValue(
   if ("array" in codec) {
     if (!Array.isArray(value)) invalid(path, "array")
     return value.map((item, index) =>
-      convertValue(item, codec.array, `${path}[${index}]`, direction)
+      convertValue(item, codec.array, `${path}[${index}]`, direction, scope)
     )
   }
   if ("mutableArray" in codec) {
     if (!Array.isArray(value)) invalid(path, "mutable array")
     value.forEach((item, index) => {
-      convertValue(item, codec.mutableArray, `${path}[${index}]`, direction)
+      convertValue(
+        item,
+        codec.mutableArray,
+        `${path}[${index}]`,
+        direction,
+        scope
+      )
     })
     return value
   }
@@ -779,13 +1100,38 @@ function convertValue(
       invalid(path, `tuple of length ${codec.tuple.length}`)
     }
     return codec.tuple.map((itemCodec, index) =>
-      convertValue(value[index], itemCodec, `${path}[${index}]`, direction)
+      convertValue(
+        value[index],
+        itemCodec,
+        `${path}[${index}]`,
+        direction,
+        scope
+      )
     )
   }
   if ("callback" in codec) {
     if (typeof value !== "function") invalid(path, "function")
     if (direction === "encode") {
+      const lifetime = codec.callback.lifetime ?? "during-call"
+      const invocation = codec.callback.invocation ?? "sync"
+      const parameter = codec.callback.parameter ?? path
+      let released = false
+      scope?.register(lifetime, () => {
+        released = true
+      })
       return (...arguments_: ReadonlyArray<unknown>) => {
+        if (released) {
+          const error = new CallbackReleasedError(
+            scope?.symbol ?? "foreign",
+            parameter,
+            lifetime
+          )
+          notifyCallbackReleased(error)
+          if (invocation === "promise") {
+            return Promise.reject(error)
+          }
+          throw error
+        }
         // JavaScript hosts often pass more arguments than the callback takes,
         // as `Array.prototype.map` does. Drop the extra ones; fewer is still
         // a defect.
@@ -844,7 +1190,8 @@ function convertValue(
       source[key],
       fieldCodec,
       `${path}.${key}`,
-      direction
+      direction,
+      scope
     )
   }
   return Object.freeze(copy)

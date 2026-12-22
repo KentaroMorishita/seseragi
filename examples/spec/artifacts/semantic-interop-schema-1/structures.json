@@ -3292,7 +3292,7 @@
   },
   "projection": {
     "diagnostics": [],
-    "source": "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Container<A>\n  opaque type Hidden\n  opaque type Intersection\n  opaque type Recursive\n  opaque type Snapshot\n  opaque type Union\n}\n"
+    "source": "pub foreign \"typescript\" from \"./api.js\" {\n  opaque type Container<A>\n  opaque type Hidden\n  opaque type Intersection\n  opaque type Recursive\n  opaque type Snapshot\n  opaque type Union\n\n  task constructor fn newContainer<A> value: A -> Container<A> = \"Container\"\n  task method fn read<A> self: Container<A> -> A\n  task property fn value<A> self: Container<A> -> A\n}\n"
   },
   "semantic": {
     "identity": {

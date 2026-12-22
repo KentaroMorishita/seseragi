@@ -60,17 +60,20 @@ mod __ssrg_external_websocket_server {
     /// server closed, it is aborted.
     struct Handler {
         inlet: NativeWsServerInlet,
+        protocols: Vec<String>,
         capacity: u64,
     }
 
     /// The handler's input codec: a record of the accepted `connection`'s
-    /// handle and its `protocol`.
-    fn accepted(value: Value) -> Option<(HandleToken, String)> {
+    /// handle and its `protocol`, which is empty or one the server offers.
+    fn accepted(value: Value, offered: &[String]) -> Option<(HandleToken, String)> {
         let Value::Record(mut fields) = value else {
             return None;
         };
         match (fields.len(), fields.remove("connection"), fields.remove("protocol")) {
-            (2, Some(Value::Handle(handle)), Some(Value::String(protocol))) => {
+            (2, Some(Value::Handle(handle)), Some(Value::String(protocol)))
+                if protocol.is_empty() || offered.contains(&protocol) =>
+            {
                 Some((handle, protocol))
             }
             _ => None,
@@ -79,7 +82,7 @@ mod __ssrg_external_websocket_server {
 
     impl CallbackTarget for Handler {
         fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
-            let Some((handle, protocol)) = accepted(input) else {
+            let Some((handle, protocol)) = accepted(input, &self.protocols) else {
                 // A connection the codec rejects is that connection's defect;
                 // the server keeps accepting.
                 eprintln!(
@@ -247,6 +250,7 @@ mod __ssrg_external_websocket_server {
                 // The `ListenRequest` codec without its handler.
                 let (hostname, port, path, protocols, capacity) =
                     native_websocket_server_listen_options(options)?;
+                let offered = protocols.clone();
                 let input = Value::record([
                     (
                         "hostname",
@@ -263,6 +267,7 @@ mod __ssrg_external_websocket_server {
                 let (id, inlet) = native_websocket_server_external_open();
                 let (callback, lease) = lend_callback(Handler {
                     inlet: inlet.clone(),
+                    protocols: offered,
                     capacity: capacity as u64,
                 });
                 let lease = Arc::new(lease);

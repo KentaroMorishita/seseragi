@@ -148,9 +148,16 @@ function encodeListenRequest(
     !Number.isSafeInteger(options.port) ||
     options.port < 0 ||
     options.port > 65_535 ||
+    (options.hostname !== undefined &&
+      (typeof options.hostname !== "string" ||
+        options.hostname.length === 0 ||
+        options.hostname.trim() !== options.hostname ||
+        // biome-ignore lint/suspicious/noControlCharactersInRegex: hostnames must reject control characters
+        /[\u0000-\u0020\u007f]/.test(options.hostname))) ||
     typeof options.path !== "string" ||
     !options.path.startsWith("/") ||
     options.path.includes("?") ||
+    options.path.includes("#") ||
     typeof options.handler !== "function" ||
     !Array.isArray(options.protocols) ||
     options.protocols.some((protocol) => !validProtocol(protocol)) ||
@@ -162,14 +169,15 @@ function encodeListenRequest(
   ) {
     throw new TypeError("WebSocket server options are invalid")
   }
+  const offeredProtocols = Object.freeze([...options.protocols])
   return Object.freeze({
     port: options.port,
     path: options.path,
-    protocols: Object.freeze([...options.protocols]),
+    protocols: offeredProtocols,
     receiveBuffer: options.receiveBuffer,
     ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
     async handler(value: unknown) {
-      const attachment = connectionAttachment(value)
+      const attachment = connectionAttachment(value, offeredProtocols)
       const handle = adoptProviderHandle(
         attachment.token,
         { provider: loaded.provider, service: loaded.service },
@@ -180,7 +188,7 @@ function encodeListenRequest(
         handle,
         {
           url: "",
-          protocols: options.protocols,
+          protocols: offeredProtocols,
           receiveBuffer: options.receiveBuffer,
         },
         attachment.protocol
@@ -190,17 +198,49 @@ function encodeListenRequest(
   })
 }
 
-function connectionAttachment(value: unknown): ConnectionAttachment {
+function connectionAttachment(
+  value: unknown,
+  offeredProtocols: ReadonlyArray<string>
+): ConnectionAttachment {
   if (
     typeof value !== "object" ||
     value === null ||
-    typeof (value as ConnectionAttachment).token !== "object" ||
-    (value as ConnectionAttachment).token === null ||
-    typeof (value as ConnectionAttachment).protocol !== "string"
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
   ) {
     throw new TypeError("WebSocket server connection attachment is invalid")
   }
-  return value as ConnectionAttachment
+  const ownKeys = Reflect.ownKeys(value)
+  if (
+    ownKeys.length !== 2 ||
+    !ownKeys.includes("token") ||
+    !ownKeys.includes("protocol")
+  ) {
+    throw new TypeError("WebSocket server connection attachment is invalid")
+  }
+  const tokenDescriptor = Object.getOwnPropertyDescriptor(value, "token")
+  const protocolDescriptor = Object.getOwnPropertyDescriptor(value, "protocol")
+  if (
+    tokenDescriptor === undefined ||
+    !("value" in tokenDescriptor) ||
+    !tokenDescriptor.enumerable ||
+    protocolDescriptor === undefined ||
+    !("value" in protocolDescriptor) ||
+    !protocolDescriptor.enumerable
+  ) {
+    throw new TypeError("WebSocket server connection attachment is invalid")
+  }
+  const token = tokenDescriptor.value
+  const protocol = protocolDescriptor.value
+  if (
+    typeof token !== "object" ||
+    token === null ||
+    typeof protocol !== "string" ||
+    (protocol.length > 0 &&
+      (!validProtocol(protocol) || !offeredProtocols.includes(protocol)))
+  ) {
+    throw new TypeError("WebSocket server connection attachment is invalid")
+  }
+  return { token, protocol }
 }
 
 async function closeResult(
@@ -218,14 +258,30 @@ function validateError(value: unknown): WebSocketProviderFailure {
   if (
     typeof value !== "object" ||
     value === null ||
-    !isWebSocketErrorTag((value as WebSocketProviderFailure).tag) ||
-    typeof (value as WebSocketProviderFailure).message !== "string"
+    value instanceof Error ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
+  ) {
+    throw new TypeError("WebSocket failure is invalid")
+  }
+  const keys = Reflect.ownKeys(value)
+  if (keys.length !== 2 || keys.some((key) => key !== "tag" && key !== "message")) {
+    throw new TypeError("WebSocket failure is invalid")
+  }
+  const tagDesc = Object.getOwnPropertyDescriptor(value, "tag")
+  const messageDesc = Object.getOwnPropertyDescriptor(value, "message")
+  if (
+    tagDesc === undefined ||
+    !("value" in tagDesc) ||
+    messageDesc === undefined ||
+    !("value" in messageDesc) ||
+    !isWebSocketErrorTag(tagDesc.value) ||
+    typeof messageDesc.value !== "string"
   ) {
     throw new TypeError("WebSocket failure is invalid")
   }
   return Object.freeze({
-    tag: (value as WebSocketProviderFailure).tag,
-    message: (value as WebSocketProviderFailure).message,
+    tag: tagDesc.value,
+    message: messageDesc.value,
   })
 }
 

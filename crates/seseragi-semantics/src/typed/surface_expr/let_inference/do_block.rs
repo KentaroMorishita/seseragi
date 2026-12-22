@@ -211,7 +211,7 @@ impl Inference<'_, '_> {
         environment: &mut BTreeMap<SymbolId, Scheme>,
     ) {
         match pattern {
-            SurfacePattern::Wildcard { .. } => {}
+            SurfacePattern::Unit { .. } | SurfacePattern::Wildcard { .. } => {}
             SurfacePattern::Name { name_span, .. } => {
                 let Some(symbol) = self.context.binding_symbol(*name_span) else {
                     return;

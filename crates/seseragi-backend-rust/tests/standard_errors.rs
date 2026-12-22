@@ -9,6 +9,7 @@ fn every_registered_standard_error_instance_is_available_to_native() {
     for instance in surface["instances"].as_array().unwrap() {
         let owner = instance["typeConstructorCanonical"].as_str().unwrap();
         if !owner.contains("Error")
+            && !(owner == "std/bytes::Bytes" && instance["trait"] == "Show")
             && !owner.ends_with("::QueueClosed")
             && !owner.ends_with("::BenchmarkFailure")
             && !matches!(
@@ -23,6 +24,19 @@ fn every_registered_standard_error_instance_is_available_to_native() {
                     | "std/web/html::LinkTarget"
                     | "std/path::Path"
                     | "std/time::Instant"
+                    | "std/time::Duration"
+                    | "std/time::UtcOffset"
+                    | "std/time::ZonedDateTime"
+                    | "std/time::LocalResolution"
+                    | "std/effect::ScheduleDecision"
+                    | "std/child-process::ChildInput"
+                    | "std/child-process::ChildEvent"
+                    | "std/child-process::CapturedProcess"
+                    | "std/http::Status"
+                    | "std/http::Headers"
+                    | "std/http::ResponseHead"
+                    | "std/http::Response"
+                    | "std/http::HttpEvent"
                     | "std/fs::FileMetadata"
                     | "std/fs::DirectoryEntry"
                     | "std/child-process::Executable"
@@ -68,12 +82,16 @@ fn every_registered_standard_error_instance_is_available_to_native() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 197);
+    assert_eq!(checked, 228);
 }
 
 #[test]
 fn standard_errors_do_not_gain_instances_absent_from_ts() {
     for (module, name, methods) in [
+        ("std/bytes", "Bytes", &["debug"][..]),
+        ("std/http", "Headers", &["debug"][..]),
+        ("std/http", "Response", &["debug"][..]),
+        ("std/child-process", "CapturedProcess", &["debug"][..]),
         ("std/int", "IntParseError", &["debug"][..]),
         ("std/float", "FloatParseError", &["debug"][..]),
         ("std/float", "FloatConversionError", &["debug"][..]),

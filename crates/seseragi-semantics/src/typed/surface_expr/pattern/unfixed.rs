@@ -31,10 +31,12 @@ pub(super) fn typed_pattern(
         SurfacePattern::Boolean { value, span } => {
             literal::type_boolean_pattern(*value, *span, &primitive("Bool")).typed
         }
-        SurfacePattern::Wildcard { span } => TypedPattern::Wildcard {
-            type_ref,
-            origin: *span,
-        },
+        SurfacePattern::Unit { span } | SurfacePattern::Wildcard { span } => {
+            TypedPattern::Wildcard {
+                type_ref,
+                origin: *span,
+            }
+        }
         SurfacePattern::Name {
             name,
             name_span,
