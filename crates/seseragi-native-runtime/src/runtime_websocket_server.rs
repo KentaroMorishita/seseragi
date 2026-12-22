@@ -690,17 +690,7 @@ pub fn native_websocket_server_listen_options(
         &options.field("receiveBuffer"),
         "std/stream::BufferCapacity",
     ));
-    let unique: std::collections::BTreeSet<_> = protocols.iter().collect();
-    if !(0..=65535).contains(&port)
-        || !path.starts_with('/')
-        || path.contains('?')
-        || protocols.iter().any(|protocol| !native_ws_token(protocol))
-        || unique.len() != protocols.len()
-        || capacity <= 0
-        || hostname
-            .as_ref()
-            .is_some_and(|name| name.is_empty() || name.trim() != name)
-    {
+    if !native_ws_server_options_valid(hostname.as_deref(), port, &path, &protocols, capacity) {
         return Err(native_ws_server_invalid());
     }
     Ok((hostname, port, path, protocols, capacity))

@@ -17,7 +17,17 @@ async function runListen(hostname?: string) {
     service: "std/http/server::HttpServer",
     targets: ["bun-process"],
     operations: {
-      async listen() {
+      async listen(input) {
+        const { hostname } = input as { hostname?: string }
+        if (hostname !== undefined && /[\u0000-\u0020\u007f]/.test(hostname)) {
+          return {
+            kind: "failure",
+            failure: {
+              tag: "HttpServerUnavailable",
+              message: "invalid hostname",
+            },
+          }
+        }
         return { kind: "success", value: { id: 1 } }
       },
       async close() {
@@ -57,7 +67,7 @@ async function runListen(hostname?: string) {
 }
 
 describe("provider-http-server hostname validation", () => {
-  test("rejects control chars and embedded whitespace in hostname", async () => {
+  test("returns the adapter failure for hostnames that cannot be resolved", async () => {
     for (const bad of [
       "127.0.0.1\u0000bad",
       "local\r\nhost",
@@ -65,6 +75,15 @@ describe("provider-http-server hostname validation", () => {
       "127.0.0.1\thost",
       "host\u007fname",
     ]) {
+      expect(await runListen(bad)).toMatchObject({
+        kind: "failure",
+        error: { tag: "HttpServerUnavailable" },
+      })
+    }
+  })
+
+  test("rejects empty and untrimmed hostnames", async () => {
+    for (const bad of ["", " 127.0.0.1", "localhost "]) {
       await expect(runListen(bad)).rejects.toThrow(
         /HTTP server options are invalid/
       )

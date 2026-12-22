@@ -34,7 +34,20 @@ async function runInherited(command: ProviderCommand) {
     service: "std/child-process::ChildProcesses",
     targets: ["bun-process"],
     operations: {
-      async runInherited() {
+      async runInherited(input) {
+        const { executable } = input as ProviderCommand
+        if (executable.value.includes("\0")) {
+          return {
+            kind: "failure",
+            failure: {
+              tag: "ChildSpawnFailed",
+              value: {
+                executable: { tag: "SearchPath", value: executable.value },
+                detail: "invalid executable",
+              },
+            },
+          }
+        }
         return { kind: "success", value: { tag: "ChildExited", value: 0 } }
       },
     },
@@ -63,7 +76,6 @@ describe("provider-child-process validateCommand", () => {
   test("rejects invalid executable, args, directory, and environment strings", async () => {
     for (const bad of [
       validCommand({ executable: { tag: "search-path", value: "" } }),
-      validCommand({ executable: { tag: "search-path", value: "a\0b" } }),
       validCommand({ executable: { tag: "search-path", value: "bin/echo" } }),
       validCommand({ executable: { tag: "search-path", value: "bin\\echo" } }),
       validCommand({ executable: { tag: "path", value: "" } }),
@@ -80,6 +92,16 @@ describe("provider-child-process validateCommand", () => {
     ]) {
       await expect(runInherited(bad)).rejects.toThrow(/command is invalid/)
     }
+  })
+
+  test("returns the adapter failure for a search-path executable with NUL", async () => {
+    const result = await runInherited(
+      validCommand({ executable: { tag: "search-path", value: "ec\0ho" } })
+    )
+    expect(result).toMatchObject({
+      kind: "failure",
+      error: { tag: "ChildSpawnFailed" },
+    })
   })
 
   test("leaves empty and '=' environment names to the adapter", async () => {

@@ -18,7 +18,16 @@ async function setupClient(closeEventCode?: number) {
     service: "std/websocket::WebSocketClient",
     targets: ["bun-process"],
     operations: {
-      async connect() {
+      async connect(input) {
+        if ((input as { url: string }).url === "") {
+          return {
+            kind: "failure",
+            failure: {
+              tag: "InvalidWebSocketUrl",
+              message: "WebSocket URL is invalid",
+            },
+          }
+        }
         return { kind: "success", value: { id: 1 } }
       },
       async protocol() {
@@ -58,20 +67,22 @@ async function setupClient(closeEventCode?: number) {
 }
 
 describe("provider-websocket connect and event validation", () => {
-  test("rejects empty url in connect options", async () => {
+  test("returns the adapter failure for an empty url", async () => {
     const client = await setupClient(1000)
     const execution = createEffectExecution()
     try {
-      await expect(
-        client.connect(
-          {
-            url: "",
-            protocols: [],
-            receiveBuffer: { value: 4 } as BufferCapacity,
-          },
-          execution.context
-        )
-      ).rejects.toThrow(/WebSocket connect options are invalid/)
+      const result = await client.connect(
+        {
+          url: "",
+          protocols: [],
+          receiveBuffer: { value: 4 } as BufferCapacity,
+        },
+        execution.context
+      )
+      expect(result).toMatchObject({
+        kind: "failure",
+        error: { tag: "InvalidWebSocketUrl" },
+      })
     } finally {
       await execution.close()
     }

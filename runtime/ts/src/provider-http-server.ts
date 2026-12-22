@@ -165,8 +165,7 @@ function validateOptions(value: unknown): ProviderHttpServerOptions {
     (options.hostname !== undefined &&
       (typeof options.hostname !== "string" ||
         options.hostname.length === 0 ||
-        options.hostname.trim() !== options.hostname ||
-        /[\u0000-\u0020\u007f]/.test(options.hostname)))
+        options.hostname.trim() !== options.hostname))
   ) {
     throw new TypeError("HTTP server options are invalid")
   }

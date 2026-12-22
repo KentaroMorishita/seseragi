@@ -274,7 +274,8 @@ function validateCommand(value: unknown): ProviderCommand {
       command.executable?.tag !== "path") ||
     typeof command.executable.value !== "string" ||
     command.executable.value.length === 0 ||
-    command.executable.value.includes("\0") ||
+    (command.executable.tag === "path" &&
+      command.executable.value.includes("\0")) ||
     (command.executable.tag === "search-path" &&
       (command.executable.value.includes("/") ||
         command.executable.value.includes("\\"))) ||

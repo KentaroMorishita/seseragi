@@ -1017,24 +1017,40 @@ pub effect fn main -> Unit with Console, Clock, { webSocketClient: websocket.Web
 
 #[test]
 fn an_event_outside_the_contract_is_a_defect() {
-    let scratch = tempfile::tempdir().unwrap();
-    let package = fixture_at(scratch.path(), WS_FIXTURE);
-    let library = package.join(WS_PROVIDER).join("src/lib.rs");
-    let text = fs::read_to_string(&library).unwrap().replace(
-        "(\"wasClean\", Value::Bool(true)),",
-        "(\"wasClean\", Value::Int(1)),",
-    );
-    assert!(text.contains("Value::Int(1)"));
-    fs::write(&library, text).unwrap();
-    lock(&package);
-    successful(build(&package));
-    let run = bounded(&mut Command::new(program(&package)), &package);
-    assert!(!run.status.success(), "{run:?}");
-    let stderr = String::from_utf8_lossy(&run.stderr);
-    assert!(
-        stderr.contains("std/websocket::WebSocketClient#receive (result): invalid WebSocketEvent"),
-        "{stderr}"
-    );
+    for (field, injected) in [
+        (
+            "(\"wasClean\", Value::Bool(true)),",
+            "(\"wasClean\", Value::Int(1)),",
+        ),
+        (
+            "(\"code\", Value::Int(*code)),",
+            "(\"code\", Value::Int(999)),",
+        ),
+        (
+            "(\"code\", Value::Int(*code)),",
+            "(\"code\", Value::Int(5000)),",
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = fixture_at(scratch.path(), WS_FIXTURE);
+        let library = package.join(WS_PROVIDER).join("src/lib.rs");
+        let text = fs::read_to_string(&library)
+            .unwrap()
+            .replace(field, injected);
+        assert!(text.contains(injected));
+        fs::write(&library, text).unwrap();
+        lock(&package);
+        successful(build(&package));
+        let run = bounded(&mut Command::new(program(&package)), &package);
+        assert!(!run.status.success(), "{injected}: {run:?}");
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(
+            stderr.contains(
+                "std/websocket::WebSocketClient#receive (result): invalid WebSocketEvent"
+            ),
+            "{injected}: {stderr}"
+        );
+    }
 }
 
 #[test]
@@ -1470,6 +1486,35 @@ fn a_websocket_server_provider_hands_connections_to_the_lent_handler() {
 }
 
 #[test]
+fn a_connection_with_a_protocol_the_server_does_not_offer_runs_no_handler() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
+    let library = package.join(WS_SERVER_PROVIDER).join("src/lib.rs");
+    let text = fs::read_to_string(&library).unwrap().replace(
+        "(\"protocol\", Value::String(protocol.into())),",
+        "(\"protocol\", Value::String(if label == \"boom\" { \"other\" } else { protocol }.into())),",
+    );
+    assert!(text.contains("\"other\""));
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    // The server rejects that connection and keeps serving the others.
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout"))
+            .unwrap()
+            .replacen("[] open\n", "", 1)
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("WebSocketServer#listen (callback input): invalid accepted connection"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("memory-ws: boom closed 1011"), "{stderr}");
+}
+
+#[test]
 fn a_websocket_server_that_listens_after_cancellation_runs_no_handler_and_is_closed() {
     let scratch = tempfile::tempdir().unwrap();
     let package = fixture_at(scratch.path(), WS_SERVER_FIXTURE);
@@ -1530,11 +1575,28 @@ pub effect fn main -> Unit with Console, Clock, { webSocketServer: server.WebSoc
 
 #[test]
 fn invalid_websocket_server_options_and_a_failed_close_are_defects() {
-    for (case, port, injected, expected) in [
-        ("port", "70000", "", "WebSocket server options are invalid"),
+    for (case, address, injected, expected) in [
+        (
+            "port",
+            "port: 70000, path: \"/\"",
+            "",
+            "WebSocket server options are invalid",
+        ),
+        (
+            "fragment",
+            "port: 2, path: \"/ws#frag\"",
+            "",
+            "WebSocket server options are invalid",
+        ),
+        (
+            "hostname",
+            "hostname: \"local host\", port: 2, path: \"/\"",
+            "",
+            "WebSocket server options are invalid",
+        ),
         (
             "close",
-            "2",
+            "port: 2, path: \"/\"",
             "panic!(\"close exploded\");",
             "WebSocketServer#closeServer (call): the provider panicked: close exploded",
         ),
@@ -1564,7 +1626,7 @@ fn capacity -> streams.BufferCapacity = match streams.bufferCapacity 4 {{
 effect fn handler connection: websocket.WebSocketConnection -> Unit = effects.succeed ()
 
 pub effect fn main -> Unit with Console, {{ webSocketServer: server.WebSocketServer }} fails String = do {{
-  handle <- server.listen {{ port: {port}, path: "/", protocols: [], receiveBuffer: capacity (), handler }} |> effects.mapError websocket.errorMessage
+  handle <- server.listen {{ {address}, protocols: [], receiveBuffer: capacity (), handler }} |> effects.mapError websocket.errorMessage
   server.closeServer handle
   println "closed" |> effects.mapError show
 }}

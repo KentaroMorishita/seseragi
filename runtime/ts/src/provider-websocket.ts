@@ -252,7 +252,6 @@ function validateConnect(value: unknown): WebSocketConnectOptions {
     typeof value !== "object" ||
     value === null ||
     typeof options.url !== "string" ||
-    options.url.length === 0 ||
     !Array.isArray(options.protocols) ||
     options.protocols.some((protocol) => !validProtocol(protocol)) ||
     new Set(options.protocols).size !== options.protocols.length ||
