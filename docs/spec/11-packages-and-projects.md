@@ -708,6 +708,7 @@ tuple のラベルは説明用です。引数の対応は位置で決まりま�
 **`declarations`** は、TypeScript の宣言を `host-embedding.d.ts` へ書きます。
 
 - `create`、公開関数ごとの `invoke`、`close` と、公開関数が参照する型を宣言します。実行できる wrapper はまだ生成しません。
+- environment は宣言に現れません。environment だけが参照する型は書かず、TypeScript に写像できなくても止めません。
 - struct と opaque 型には、7.12 の非公開 brand を付けます。newtype は、profile によらず `tag` を一つ持つ ADT として書きます。
 - generic 関数は 7.14 のとおり TypeScript の generic にします。引数に現れない型 parameter があれば、型引数を選ぶ必要があります。
 - 型を TypeScript に写像できない公開関数があれば `SES-F0104` で止め、何も書きません。関数の値、open record、引数の中の `Effect`、高階の型 parameter、写像を定めていない標準 library の型が当たります。

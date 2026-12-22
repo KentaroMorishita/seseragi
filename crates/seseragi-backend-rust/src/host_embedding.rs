@@ -573,6 +573,7 @@ const RESERVED: &[&str] = &[
     "HostRuntimeCreateOptions",
     "Promise",
     "Readonly",
+    "ReadonlyArray",
     "Record",
 ];
 
@@ -597,9 +598,62 @@ impl HostInterface {
         json
     }
 
+    /// The definitions `invoke` refers to. The environment is not part of
+    /// the declarations, so a type only it mentions needs no TypeScript form.
+    fn declared_types(&self) -> Vec<&HostTypeDefinition> {
+        let mut pending = self
+            .functions
+            .iter()
+            .flat_map(|function| {
+                function
+                    .parameters
+                    .iter()
+                    .map(|parameter| &parameter.ty)
+                    .chain([&function.failure, &function.success])
+            })
+            .collect::<Vec<_>>();
+        let mut reached = BTreeSet::new();
+        while let Some(ty) = pending.pop() {
+            match ty {
+                HostType::Named { name, arguments } => {
+                    pending.extend(arguments);
+                    if !reached.insert(name.as_str()) {
+                        continue;
+                    }
+                    let definition = self.types.iter().find(|ty| &ty.name == name);
+                    match definition.map(|definition| &definition.shape) {
+                        Some(HostShape::Struct { fields }) => {
+                            pending.extend(fields.iter().map(|field| &field.ty))
+                        }
+                        Some(HostShape::Adt { variants } | HostShape::Newtype { variants }) => {
+                            pending.extend(variants.iter().filter_map(|v| v.payload.as_ref()))
+                        }
+                        Some(HostShape::Opaque) | None => {}
+                    }
+                }
+                HostType::Parameter { arguments, .. } => pending.extend(arguments),
+                HostType::Record { fields, .. } => {
+                    pending.extend(fields.iter().map(|field| &field.ty))
+                }
+                HostType::Tuple { elements } => pending.extend(elements),
+                HostType::Function { parameter, result } => {
+                    pending.extend([parameter.as_ref(), result.as_ref()])
+                }
+                HostType::RequirementMerge { operands } => pending.extend(operands),
+                HostType::TypeFunction { body, .. } => pending.push(body),
+                HostType::TypeFunctionParameter { .. } => {}
+            }
+        }
+        self.types
+            .iter()
+            .filter(|definition| reached.contains(definition.name.as_str()))
+            .collect()
+    }
+
     /// The TypeScript declarations of `create`, `invoke` and `close`.
     pub fn declarations(&self) -> Result<String, RustBackendError> {
-        let mut writer = Writer::new(&self.types);
+        let declared = self.declared_types();
+        let mut writer = Writer::new(&declared);
         let mut invocations = String::new();
         for function in &self.functions {
             let line = writer.invocation(function).map_err(|reason| {
@@ -619,7 +673,7 @@ impl HostInterface {
         // An unsupported definition was already reported by the function that
         // reaches it, so the remaining definitions all have a form.
         let mut types = String::new();
-        for definition in &self.types {
+        for definition in declared {
             types.push_str(
                 &writer
                     .definition(definition)
@@ -661,7 +715,7 @@ struct Writer<'a> {
 type Scope = BTreeMap<String, String>;
 
 impl<'a> Writer<'a> {
-    fn new(types: &'a [HostTypeDefinition]) -> Self {
+    fn new(types: &[&'a HostTypeDefinition]) -> Self {
         let mut used = RESERVED.iter().map(|name| (*name).to_owned()).collect();
         let names = types
             .iter()
@@ -680,7 +734,7 @@ impl<'a> Writer<'a> {
         Self {
             definitions: types
                 .iter()
-                .map(|definition| (definition.name.as_str(), definition))
+                .map(|definition| (definition.name.as_str(), *definition))
                 .collect(),
             names,
             checked: BTreeSet::new(),

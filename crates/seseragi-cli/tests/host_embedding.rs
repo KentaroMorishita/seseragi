@@ -18,10 +18,14 @@ pub opaque struct Ticket { id: Int }
 
 pub newtype UserId = Int
 
+pub struct Greeter { greet: String -> String }
+
+pub struct ReadonlyArray { size: Int }
+
 pub fn newTicket id: Int -> Ticket = Ticket { id: id }
 "#;
 
-const API: &str = r#"import { Color, Tree, Point, Ticket, UserId, newTicket } from "./model"
+const API: &str = r#"import { Color, Tree, Point, Ticket, UserId, Greeter, ReadonlyArray, newTicket } from "./model"
 
 alias Name = String
 
@@ -50,10 +54,14 @@ pub fn ready value: Bool -> Task<Bool> = succeed value
 
 pub fn twice change: (Int -> Int) -> value: Int -> Int = change (change value)
 
+pub effect fn ask name: String -> String with greeter: Greeter = succeed name
+
+pub fn sizes value: ReadonlyArray -> Array<Int> = [value.size]
+
 fn hidden value: Int -> Int = value
 "#;
 
-const EXPORTS: &str = r#"["add", "now", "greet", "first", "paint", "sameColor=same<Color>", "tree", "keep", "ticket", "named", "ready"]"#;
+const EXPORTS: &str = r#"["add", "now", "greet", "first", "paint", "sameColor=same<Color>", "tree", "keep", "ticket", "named", "ready", "ask", "sizes"]"#;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -108,10 +116,16 @@ fn declarations_type_check_against_correct_and_incorrect_hosts() {
         "only the declarations are written"
     );
 
+    let declarations = fs::read_to_string(root.join("dist/host-embedding.d.ts")).unwrap();
+    assert!(
+        !declarations.contains("Greeter"),
+        "the environment is not declared: {declarations}"
+    );
+
     // `@ts-expect-error` is itself an error when the next line type checks.
     fs::write(
         root.join("host.ts"),
-        r#"import { create, type Point, type Tree } from "./dist/host-embedding"
+        r#"import { create, type Point, type ReadonlyArray_2, type Tree } from "./dist/host-embedding"
 // @ts-expect-error a brand is not exported
 import { hostBrand1 } from "./dist/host-embedding"
 
@@ -131,6 +145,10 @@ await runtime.invoke("keep", [{ tag: "UserId", value: 1 }])
 await runtime.invoke("named", [[1, "a"]])
 const ready = await runtime.invoke("ready", [true])
 if (ready.kind === "success") ready.value satisfies boolean
+const asked = await runtime.invoke("ask", ["a"])
+if (asked.kind === "success") asked.value satisfies string
+const sizes = await runtime.invoke("sizes", [null as unknown as ReadonlyArray_2])
+if (sizes.kind === "success") sizes.value satisfies readonly number[]
 await runtime.close()
 
 // @ts-expect-error the second argument is missing
@@ -170,9 +188,8 @@ if (ticket.kind === "success") ticket.value.id
         .unwrap();
     assert!(
         checked.status.success(),
-        "{}\n{}",
-        String::from_utf8_lossy(&checked.stdout),
-        fs::read_to_string(root.join("dist/host-embedding.d.ts")).unwrap()
+        "{}\n{declarations}",
+        String::from_utf8_lossy(&checked.stdout)
     );
 }
 
