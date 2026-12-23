@@ -10,6 +10,9 @@ use serde::Serialize;
 use seseragi_lowering::{CoreModule, CoreType};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod native;
+pub use native::{emit_native_host_embedding, NativeHostEmbedding};
+
 /// `run.exports` selects something that is not an exportable function.
 const SELECTION_ERROR: &str = "SES-K0101";
 /// A selected function has a type without a TypeScript form.

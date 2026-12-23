@@ -149,7 +149,7 @@ const COMMANDS: &[CommandHelp] = &[
             PROFILE,
             option_default(
                 "--emit javascript|embedding|declarations|interface|none",
-                "What to write; none only checks (not for native and wasm). The others need a package and write the functions run.exports selects: embedding as host-embedding.js, whose create makes a runtime that a JavaScript host calls them through; declarations as host-embedding.d.ts (types only); interface as host-embedding.json.",
+                "What to write; none only checks (native accepts only embedding, wasm none of these). The others need a package and write the functions run.exports selects: embedding as host-embedding.js, whose create makes a runtime that a JavaScript host calls them through, or for native as a crate for a Rust host; declarations as host-embedding.d.ts (types only); interface as host-embedding.json.",
                 "javascript",
             ),
             option_default(

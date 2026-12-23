@@ -628,3 +628,100 @@ fn native_host_release(context: &NativeContext, outcome: NativeOutcome) -> Nativ
         Ok(_) => outcome,
     }
 }
+
+/// A Rust type that a Seseragi value of the host boundary has (spec 7.16).
+/// The conversions run on the runtime's thread.
+pub trait HostValue: Send + 'static {
+    /// Checks a value on the host's thread, before the invocation starts.
+    fn check(&self, path: &str) -> Result<(), HostInvokeError>;
+    fn into_value(self) -> V;
+    fn from_value(value: V) -> Self;
+}
+
+fn host_type_mismatch(expected: &str) -> ! {
+    panic!("host embedding: a result is not {expected}")
+}
+
+macro_rules! host_value {
+    ($type:ty, $name:literal, $pattern:pat => $value:expr, $self:ident => $into:expr) => {
+        impl HostValue for $type {
+            fn check(&self, _: &str) -> Result<(), HostInvokeError> {
+                Ok(())
+            }
+            fn into_value($self) -> V {
+                $into
+            }
+            fn from_value(value: V) -> Self {
+                match value {
+                    $pattern => $value,
+                    _ => host_type_mismatch($name),
+                }
+            }
+        }
+    };
+}
+host_value!((), "Unit", V::Unit => (), self => V::Unit);
+host_value!(bool, "Bool", V::Bool(value) => value, self => V::Bool(self));
+host_value!(f64, "Float", V::Float(value) => value, self => V::Float(self));
+host_value!(Vec<u8>, "Bytes", V::Bytes(bytes) => bytes.get().clone(),
+    self => V::Bytes(Shared::new(self)));
+host_value!(String, "String", value @ V::Text(_) => native_text(&value).to_owned(),
+    self => V::text(&self));
+
+impl HostValue for i64 {
+    fn check(&self, path: &str) -> Result<(), HostInvokeError> {
+        const LIMIT: i64 = 9_007_199_254_740_991;
+        if (-LIMIT..=LIMIT).contains(self) {
+            return Ok(());
+        }
+        Err(HostInvokeError::InvalidArgument {
+            path: path.to_owned(),
+            message: format!("{self} is outside the range of Int"),
+        })
+    }
+    fn into_value(self) -> V {
+        V::Int(self)
+    }
+    fn from_value(value: V) -> Self {
+        match value {
+            V::Int(value) => value,
+            _ => host_type_mismatch("Int"),
+        }
+    }
+}
+
+/// The failure of a function that cannot fail.
+impl HostValue for std::convert::Infallible {
+    fn check(&self, _: &str) -> Result<(), HostInvokeError> {
+        match *self {}
+    }
+    fn into_value(self) -> V {
+        match self {}
+    }
+    fn from_value(_: V) -> Self {
+        host_type_mismatch("possible, because its type is Never")
+    }
+}
+
+impl<T: HostValue> HostValue for Vec<T> {
+    fn check(&self, path: &str) -> Result<(), HostInvokeError> {
+        self.iter()
+            .enumerate()
+            .try_for_each(|(index, value)| value.check(&format!("{path}[{index}]")))
+    }
+    fn into_value(self) -> V {
+        V::Array(Shared::new(
+            self.into_iter().map(HostValue::into_value).collect(),
+        ))
+    }
+    fn from_value(value: V) -> Self {
+        match value {
+            V::Array(values) => values
+                .get()
+                .iter()
+                .map(|value| T::from_value(value.clone()))
+                .collect(),
+            _ => host_type_mismatch("an Array"),
+        }
+    }
+}

@@ -265,6 +265,26 @@ fn unavailable(origin: &str, service: &str, provider: &str) -> String {
 /// Chooses the Clock host the generated program uses. When resolution failed,
 /// the emitter still runs first so that its source diagnostics take
 /// precedence; the resolution diagnostic is reported after it.
+/// Whether a native Host Embedding serves `service` with a built-in host.
+/// The process, its signals and its standard input belong to the host
+/// program, and the HTTP client and providers of packages need other crates.
+pub(crate) fn embedded_service(service: &str) -> bool {
+    [
+        CLOCK,
+        "std/prelude::Console",
+        "std/log::Logger",
+        seseragi_backend_rust::ENTROPY_SERVICE,
+        seseragi_backend_rust::RANDOM_SERVICE,
+        seseragi_backend_rust::CHILD_PROCESSES_SERVICE,
+        seseragi_backend_rust::FILESYSTEM_SERVICE,
+        seseragi_backend_rust::TIMEZONES_SERVICE,
+        seseragi_backend_rust::HTTP_SERVER_SERVICE,
+        seseragi_backend_rust::WEBSOCKET_SERVER_SERVICE,
+        seseragi_backend_rust::SQLITE_SERVICE,
+    ]
+    .contains(&service)
+}
+
 pub(crate) fn target_options(
     explicit: &ExplicitSelections,
     resolution: Option<Result<&ProviderResolution, &ProjectProviderDiagnostic>>,

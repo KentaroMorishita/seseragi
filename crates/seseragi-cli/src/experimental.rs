@@ -359,24 +359,7 @@ fn compile_project(
     }
     let (foreign_bridges, bridge_crates) = native_provider_crates::foreign_bridges(&project)?;
     options.foreign_bridges = foreign_bridges;
-    options.sources = project
-        .modules()
-        .map(|(identity, module)| {
-            (
-                seseragi_project::logical_module_id(identity),
-                seseragi_backend_rust::RustSourceFile {
-                    path: module.runtime_source_path(
-                        project
-                            .packages()
-                            .package(identity.package())
-                            .expect("checked source package")
-                            .root(),
-                    ),
-                    text: module.source().to_owned(),
-                },
-            )
-        })
-        .collect();
+    options.sources = native_sources(&project);
     let mut artifact = seseragi_backend_rust::emit_rust_project_with_options(
         &modules,
         &checked.entry_module,
@@ -432,6 +415,100 @@ fn compile_project(
         external: linked,
     };
     Ok((artifact, source_paths, linked))
+}
+
+fn native_sources(
+    project: &seseragi_project::LoadedLocalProject,
+) -> std::collections::BTreeMap<String, seseragi_backend_rust::RustSourceFile> {
+    project
+        .modules()
+        .map(|(identity, module)| {
+            (
+                seseragi_project::logical_module_id(identity),
+                seseragi_backend_rust::RustSourceFile {
+                    path: module.runtime_source_path(
+                        project
+                            .packages()
+                            .package(identity.package())
+                            .expect("checked source package")
+                            .root(),
+                    ),
+                    text: module.source().to_owned(),
+                },
+            )
+        })
+        .collect()
+}
+
+/// The Rust crate of `build --target native --emit embedding` (spec 11.14).
+/// The inner error is about the program.
+pub(crate) fn native_host_embedding(
+    project: &seseragi_project::LoadedLocalProject,
+    checked: &seseragi_driver::CoreLocalProject,
+    interface: &seseragi_backend_rust::HostInterface,
+    exports: &[seseragi_backend_rust::HostExportSelection],
+) -> Result<
+    Result<seseragi_backend_rust::NativeHostEmbedding, seseragi_backend_rust::RustBackendError>,
+    String,
+> {
+    let environment = match interface.environment() {
+        Ok(environment) => environment,
+        Err(error) => return Ok(Err(error)),
+    };
+    for field in &environment {
+        let service = seseragi_driver::stable_external_service_identity(&field.service);
+        if native_providers::embedded_service(&service) {
+            continue;
+        }
+        let mut error = seseragi_backend_rust::RustBackendError::from(format!(
+            "`{}` needs the environment field `{}`: a native Host Embedding cannot provide `{service}`",
+            field.function, field.field
+        ));
+        error.code = "SES-K0203".to_owned();
+        error.origin = Some(field.origin.clone());
+        error.module = Some(checked.entry_module.clone());
+        return Ok(Err(error));
+    }
+    let root = project
+        .packages()
+        .package(project.packages().root())
+        .expect("checked root package");
+    let manifest = root.manifest();
+    let manifest_path = root.root().join("seseragi.toml");
+    let explicit = native_providers::explicit_selections(
+        NativeSelection::ToolchainDefault,
+        Some((&manifest.providers, manifest_path.as_path())),
+    )?;
+    native_providers::configuration(&explicit)?;
+    let mut options = native_providers::target_options(&explicit, None)?;
+    options.sources = native_sources(project);
+    let modules = checked
+        .compiled
+        .order
+        .iter()
+        .map(|id| &checked.compiled.modules[id].core_ir)
+        .collect::<Vec<_>>();
+    let embedding = match seseragi_backend_rust::emit_native_host_embedding(
+        &modules,
+        &checked.entry_module,
+        interface,
+        exports,
+        &options,
+        manifest.package.name.as_str(),
+    ) {
+        Ok(embedding) => embedding,
+        Err(error) => return Ok(Err(error)),
+    };
+    // Every function of the program is compiled, also one the host cannot
+    // call, and the HTTP client needs crates that the output does not have.
+    if native_providers::uses_toolchain_http_client(&embedding.artifact, &options) {
+        return Err(format!(
+            "{}: SES-K0203: a native Host Embedding cannot provide `{}`, which the program uses",
+            manifest_path.display(),
+            seseragi_backend_rust::HTTP_CLIENT_SERVICE
+        ));
+    }
+    Ok(Ok(embedding))
 }
 
 fn project_target_error(
