@@ -274,7 +274,7 @@ jobs:
       - name: Keep the Rust Provider Runtime ABI crate's call, cancellation, and subscription rules
         if: matrix.shard == 1
         run: cargo test --locked -p seseragi-provider-abi
-      - name: Keep the toolchain HTTP client's TLS checks, limits, and connection release
+      - name: Keep the toolchain HTTP and WebSocket clients' TLS checks, limits, and connection release
         if: matrix.shard == 1
         run: cargo test --locked -p seseragi-native-clients
       - name: Verify native text, byte and Array boundaries and portable math values on every host
