@@ -326,7 +326,8 @@ CallbackReleasedErrorをthrowし、promise invocationは同errorでrejectしま�
 生成する宣言は7.11の書き方に従います。登録Taskの名前が `watch` なら、登録型は `WatchRegistration`、解除Taskは
 `releaseWatch` です。これらがほかの生成名と重なる場合はErrorです。1つのfunctionが複数のretained callbackを持つ
 場合、`release` の設定は同じでなければなりません。戻り値の型のmemberを解決できないとき、`method:<name>` は
-Errorです。登録Taskには `result` を設定できません。
+Errorです。登録Taskには `result` を設定できません。`function:<export>` には、登録するfunctionと同じnamespaceの
+functionを、最上位からの名前（例: `function:events.close`）で書きます。ほかのnamespaceのfunctionはErrorです。
 `until-settled` と `retained` のparameterは、`.d.ts` で省略できても必須の引数として生成します。同じparameterに
 `parameters` の型は設定できません。
 `until-settled` と `retained` のcallbackがPromiseLikeを返す場合、生成するcallbackの戻り型は `Js.Promise<A>` です。

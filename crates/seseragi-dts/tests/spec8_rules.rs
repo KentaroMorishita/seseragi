@@ -742,3 +742,42 @@ fn a_registration_in_a_namespace_is_written_with_its_path() {
         assert!(flat.contains(expected), "{expected}\n{source}");
     }
 }
+
+#[test]
+fn a_release_function_belongs_to_the_namespace_of_its_registration() {
+    let declaration = "export declare function open(listener: (event: string) => void): number;\n\
+        export declare function close(id: number): void;\n\
+        export declare namespace events {\n\
+        \x20 function open(listener: (event: string) => void): number;\n\
+        \x20 function close(id: number): void;\n}\n";
+    let settings = callback(
+        "events.open",
+        "listener",
+        "retained",
+        "function:events.close",
+    );
+    let result = convert(declaration, &format!("{TASK}{settings}"), None);
+    let source = source_of(&result);
+    assert!(
+        source.contains("release open function \"close\""),
+        "{source}"
+    );
+    for (symbol, release) in [
+        ("events.open", "function:close"),
+        ("open", "function:events.close"),
+    ] {
+        let settings = callback(symbol, "listener", "retained", release);
+        let result = convert(declaration, &format!("{TASK}{settings}"), None);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "SES-F0102"
+                    && item
+                        .message
+                        .contains("must name a function of the namespace")),
+            "{symbol} {release}: {:?}",
+            result.diagnostics
+        );
+    }
+}

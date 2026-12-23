@@ -2504,7 +2504,7 @@ fn render_registration(
                 .to_owned(),
         )
     } else {
-        release_problem(context.graph, release, result)
+        release_problem(context.graph, namespace, release, result)
     };
     if let Some(message) = problem {
         context.diagnostics.push(diagnostic(
@@ -2530,14 +2530,22 @@ fn render_registration(
         type_ref: path.join("."),
         release_name: format!("release{capitalized}"),
         host: match release.split_once(':') {
-            Some((kind, name)) => format!(" {kind} {name:?}"),
+            Some((kind, name)) => {
+                let name = name.rsplit('.').next().unwrap_or(name);
+                format!(" {kind} {name:?}")
+            }
             None => String::new(),
         },
     }))
 }
 
 /// Why `release` cannot end a registration whose host value has type `result`.
-fn release_problem(graph: &SemanticGraph, release: &str, result: TypeId) -> Option<String> {
+fn release_problem(
+    graph: &SemanticGraph,
+    namespace: &[String],
+    release: &str,
+    result: TypeId,
+) -> Option<String> {
     let only_optional = |parameters: &[seseragi_interop::CallParameter]| {
         parameters
             .iter()
@@ -2570,6 +2578,14 @@ fn release_problem(graph: &SemanticGraph, release: &str, result: TypeId) -> Opti
         });
     }
     if let Some(name) = release.strip_prefix("function:") {
+        // The generated `release` names a function next to the registering
+        // one, so an export of another namespace cannot be written.
+        let written = name.rsplit_once('.').map_or("", |(path, _)| path);
+        if written != namespace.join(".") {
+            return Some(format!(
+                "`release = \"{release}\"` must name a function of the namespace that declares the registering function, by its full path"
+            ));
+        }
         let takes_result = graph
             .symbols
             .get(name)
