@@ -574,9 +574,10 @@
       "evidence": ["apps/playground/tests/playground.integration.test.ts"]
     },
     "target-capabilities": {
-      "availability": "contract-only",
+      "availability": "current",
       "phase": "tooling",
-      "runners": ["planned-tooling"]
+      "runners": ["cli-target"],
+      "evidence": ["crates/seseragi-cli/tests/tool_schema.rs"]
     },
     "test-discovery": {
       "availability": "current",
