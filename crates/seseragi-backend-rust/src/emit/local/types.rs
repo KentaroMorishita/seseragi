@@ -694,13 +694,7 @@ pub(in crate::emit) fn widened_binding(bound: &CoreType, actual: &CoreType) -> O
     else {
         return None;
     };
-    let failure = if left_failure == right_failure || is_never(right_failure) {
-        left_failure
-    } else if is_never(left_failure) {
-        right_failure
-    } else {
-        return None;
-    };
+    let failure = widened_failure(left_failure, right_failure)?;
     if left_rest != right_rest {
         return None;
     }
@@ -713,6 +707,18 @@ pub(in crate::emit) fn widened_binding(bound: &CoreType, actual: &CoreType) -> O
         name: name.clone(),
         arguments,
     })
+}
+
+/// The failure of two Effects used together, where `Never` allows the other.
+pub(in crate::emit) fn widened_failure<'a>(
+    left: &'a CoreType,
+    right: &'a CoreType,
+) -> Option<&'a CoreType> {
+    if left == right || is_never(right) {
+        Some(left)
+    } else {
+        is_never(left).then_some(right)
+    }
 }
 
 /// The services that either of two requirements names. A service in both must

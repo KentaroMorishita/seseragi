@@ -2379,6 +2379,16 @@ fn effect_arguments_widen_in_any_order_in_strict_ts_and_native() {
 }
 
 #[test]
+fn effect_control_results_fit_wider_parameters_in_strict_ts_and_native() {
+    compare(
+        &root().join("examples/spec/fixtures/rust-backend/effect-control-wider-services.ssrg"),
+        &[Case::success(include_bytes!(
+            "../../../examples/spec/fixtures/rust-backend/effect-control-wider-services.stdout"
+        ))],
+    );
+}
+
+#[test]
 fn effects_in_callbacks_and_loops_keep_their_types_in_strict_ts_and_native() {
     compare(
         &root().join("examples/spec/fixtures/rust-backend/effect-callback-types.ssrg"),

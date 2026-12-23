@@ -105,6 +105,16 @@ pub(super) fn with_clock(requirements: &CoreType) -> Result<CoreType> {
     })
 }
 
+/// Whether an operation that produces `actual` can stand where the checker
+/// wrote `expected`. An Effect may be used where more services or a failure
+/// are allowed, and a requirement row lists its fields in any order.
+fn fits_result(actual: &CoreType, expected: &CoreType) -> bool {
+    let actual = records_in_name_order(actual);
+    let expected = records_in_name_order(expected);
+    local::widened_binding(&expected, &actual)
+        .is_some_and(|widened| records_in_name_order(&widened) == expected)
+}
+
 /// `ty` with every record's fields in name order.
 pub(super) fn records_in_name_order(ty: &CoreType) -> CoreType {
     match ty {
@@ -321,16 +331,22 @@ impl Backend<'_> {
             "std/effect::timeout" | "std/effect::timeoutFail" => {
                 let offset = usize::from(name == "std/effect::timeoutFail");
                 let slots = effect_arguments(&parameters[offset + 1])?;
-                if parameters[offset] != named("std/time::Duration", vec![])
-                    || (offset == 1 && parameters[0] != slots[1])
-                {
+                // The checker widens a `Never` failure to the other's type.
+                let failure = if offset == 0 {
+                    Some(slots[1].clone())
+                } else {
+                    local::widened_failure(&slots[1], &parameters[0]).cloned()
+                };
+                let Some(failure) =
+                    failure.filter(|_| parameters[offset] == named("std/time::Duration", vec![]))
+                else {
                     return Err("Rust backend: timeout Duration or error type mismatch".into());
-                }
+                };
                 named(
                     "std/prelude::Effect",
                     vec![
                         with_clock(&slots[0])?,
-                        slots[1].clone(),
+                        failure,
                         if offset == 0 {
                             named("std/prelude::Maybe", vec![slots[2].clone()])
                         } else {
@@ -398,17 +414,26 @@ impl Backend<'_> {
             }
             "std/effect::retry" | "std/effect::repeat" => {
                 let slots = effect_arguments(&parameters[1])?;
-                let observed = if name == "std/effect::retry" {
-                    &slots[1]
-                } else {
-                    &slots[2]
+                let CoreType::Named {
+                    name: schedule,
+                    arguments: input,
+                } = &parameters[0]
+                else {
+                    return Err("Rust backend: retry and repeat require a Schedule".into());
                 };
-                if parameters[0] != named("std/effect::Schedule", vec![observed.clone()]) {
-                    return Err("Rust backend: Schedule input does not match the Effect".into());
+                // A retried Effect that cannot fail takes any Schedule.
+                let failure = match (name, input.as_slice()) {
+                    _ if schedule != "std/effect::Schedule" => None,
+                    ("std/effect::retry", [input]) => {
+                        local::widened_failure(&slots[1], input).filter(|failure| *failure == input)
+                    }
+                    (_, [input]) if *input == slots[2] => Some(&slots[1]),
+                    _ => None,
                 }
+                .ok_or("Rust backend: Schedule input does not match the Effect")?;
                 named(
                     "std/prelude::Effect",
-                    vec![with_clock(&slots[0])?, slots[1].clone(), slots[2].clone()],
+                    vec![with_clock(&slots[0])?, failure.clone(), slots[2].clone()],
                 )
             }
             "std/effect::race" => {
@@ -507,8 +532,7 @@ impl Backend<'_> {
         {
             return Err("Rust backend: unexpected Effect control dictionary".into());
         }
-        // Requirement rows are records, which list fields in any order.
-        if records_in_name_order(output) != records_in_name_order(&expected) {
+        if !fits_result(&expected, output) {
             return Err("Rust backend: Effect control canonical result mismatch".into());
         }
         Ok(arity)
