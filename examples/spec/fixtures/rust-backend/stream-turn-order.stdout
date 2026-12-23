@@ -71,6 +71,14 @@ ended
 one turn
 [100, 1, 2]
 ended
+one turn
+[1000, 100]
+ended
+one turn
+[1, 100]
+ended
+one turn
+failed left
 later left
 got 100
 got 1

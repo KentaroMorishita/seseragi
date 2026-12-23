@@ -29,6 +29,14 @@ effect fn yielded value: Int -> Int fails String = do {
   effects.succeed value
 }
 
+// The same values through `layers` more operators, still in one turn.
+fn layered layers: Int -> source: streams.Stream<{}, String, Int>
+  -> streams.Stream<{}, String, Int> =
+  if layers == 0 then
+    source
+  else
+    layered (layers - 1) (streams.map (\value: Int -> value) source)
+
 effect fn broken error: String -> Int fails String = effects.fail error
 
 fn failing error: String -> streams.Stream<{}, String, Int> =
@@ -117,6 +125,10 @@ pub effect fn main -> Unit with Console = do {
   // turn, left goes first while it has values.
   collected (streams.fromArray [100]) (streams.fromArray [1, 2])
   collected (streams.fromArray [1, 2]) (streams.fromArray [100])
+  // The work that a side does within the turn does not matter.
+  collected (streams.fromArray [100]) (numbers 0 |> streams.filter (\value: Int -> value >= 1000) |> streams.take 1)
+  collected (streams.fromArray [100]) (layered 100 (streams.fromArray [1]))
+  collected (failing "right") (layered 100 (failing "left"))
   merged "later left" 4 (streams.fromArray [100, 200]) (later 1)
   merged "later right" 4 (later 1) (streams.fromArray [100, 200])
   // A failure that has arrived goes before a value that arrived earlier.

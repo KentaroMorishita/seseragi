@@ -257,7 +257,7 @@ fn branch_report(results: &V, side: &V, outcome: V, token: &V, buffered: bool) -
             vec![results.clone(), side.clone(), outcome, token.clone()],
             |c, now| {
                 let started = c[3].index(1);
-                let arrived = if turn_number(&now) == turn_number(&started) {
+                let arrived = if turn_order(&now) == turn_order(&started) {
                     c[3].index(0)
                 } else {
                     now
@@ -267,11 +267,11 @@ fn branch_report(results: &V, side: &V, outcome: V, token: &V, buffered: bool) -
         ),
     )
 }
-fn turn_number(turn: &V) -> i64 {
-    let V::Int(turn) = turn else {
+fn turn_order(turn: &V) -> i64 {
+    let V::Int(order) = turn.index(0) else {
         panic!("Rust ABI: stream branch turn")
     };
-    *turn
+    order
 }
 // Offers an item to a buffer that does not wait for space. The space check,
 // the drop and the store are one scheduler operation, so the consumer
@@ -598,7 +598,7 @@ fn native_stream_merge_cursor(left: V, right: V, results: V) -> V {
         stream_cell(pair(V::Bool(false))),
         close.clone(),
         stream_cell(pair(V::Unit)),
-        stream_cell(pair(V::Int(0))),
+        stream_cell(pair(V::Unit)),
     ]));
     let pull = V::fun(vec![state], |c, _| {
         if c[0].index(3).read_reference().boolean() {
@@ -723,7 +723,7 @@ fn native_stream_merge_choose(state: V) -> V {
                     let slot = slots.index(*side);
                     let outcome = slot.index(0);
                     let failed = outcome.tagged(BRANCH_FAIL) || outcome.tagged(BRANCH_ENDED);
-                    (!failed, turn_number(&slot.index(1)))
+                    (!failed, turn_order(&slot.index(1)))
                 })
                 .expect("merge slot");
             let slot = slots.index(side);

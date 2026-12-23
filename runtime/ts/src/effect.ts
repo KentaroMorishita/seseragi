@@ -179,6 +179,8 @@ function maskedContext(
 // different checkpoints.
 type Turn = {
   id: number
+  /** As `id`, but it goes on counting after a sleep on the test clock. */
+  order: number
   /** The Fibers it interrupted and waits for, itself or through a child. */
   readonly interrupting: Set<Turn>
   /** How many cancellations, its own or a child's, await a quiet timer turn. */
@@ -198,6 +200,7 @@ function turnOf(context: EffectContext): Turn {
   if (existing !== undefined) return existing
   const turn: Turn = {
     id: latestTurn,
+    order: latestTurn,
     interrupting: new Set(),
     draining: 0,
     parent: undefined,
@@ -211,11 +214,15 @@ export function passCheckpoint(context: EffectContext): void {
   latestTurn += 1
   const turn = turnOf(context)
   turn.id = Math.max(turn.id, latestTurn)
+  turn.order = latestTurn
 }
 
 /** Internal: notes a sleep on the test clock. */
 export function passVirtualSleep(context: EffectContext): void {
-  turnOf(context).id = virtualTurn
+  latestTurn += 1
+  const turn = turnOf(context)
+  turn.id = virtualTurn
+  turn.order = latestTurn
 }
 
 /** Internal: a Fiber's work in `child` stays in the turn of `parent`. */
@@ -232,26 +239,36 @@ export function forkTurn(parent: EffectContext, child: EffectContext): void {
 function startedTurn(parent: Turn): Turn {
   return {
     id: parent.id === virtualTurn ? latestTurn : parent.id,
+    order: parent.order,
     interrupting: new Set(),
     draining: 0,
     parent,
   }
 }
 
-/** Internal: the number of the turn that the Fiber is in. */
-export function currentTurn(context: EffectContext): number {
-  return turnOf(context).id
+/** Internal: the turn that something arrived in; a lower `order` is earlier. */
+export type Arrival = Readonly<{ id: number; order: number }>
+
+/** Internal: the turn that the Fiber is in. */
+export function currentTurn(context: EffectContext): Arrival {
+  const { id, order } = turnOf(context)
+  return { id, order }
+}
+
+function enter(turn: Turn, { id, order }: Arrival): void {
+  turn.id = Math.max(turn.id, id)
+  turn.order = Math.max(turn.order, order)
 }
 
 /** Internal: enters the turn that something the Fiber took arrived in. */
-export function enterTurn(context: EffectContext, id: number): void {
-  const turn = turnOf(context)
-  turn.id = Math.max(turn.id, id)
+export function enterTurn(context: EffectContext, arrival: Arrival): void {
+  enter(turnOf(context), arrival)
 }
 
 /** Internal: enters the turn of a consumer that asks for a value. */
-export function enterDemand(context: EffectContext, id: number): void {
-  enterTurn(context, id === virtualTurn ? latestTurn : id)
+export function enterDemand(context: EffectContext, asked: Arrival): void {
+  const id = asked.id === virtualTurn ? latestTurn : asked.id
+  enter(turnOf(context), { id, order: asked.order })
 }
 
 function turnAndParents(turn: Turn): readonly Turn[] {
@@ -1161,7 +1178,7 @@ async function interruptFiberState<Failure, Success>(
     for (const turn of waiting) turn.interrupting.delete(state.turn)
     // Its turn counts only when its cleanup passed a checkpoint.
     if (state.turn.id > interruptedIn) {
-      owner.id = Math.max(owner.id, state.turn.id)
+      enter(owner, state.turn)
     }
   }
 }
@@ -1176,7 +1193,7 @@ async function awaitFiberState<Failure, Success>(
   } finally {
     if (state.ended) {
       const turn = turnOf(context)
-      turn.id = Math.max(turn.id, state.turn.id)
+      enter(turn, state.turn)
     }
   }
 }
@@ -1215,9 +1232,14 @@ async function endsInTurn(
   return state.ended && turnWithin(state.turn, limit)
 }
 
+/** Internal: counts a step that is no Effect, such as a pull of a stream. */
+export function countStep(): void {
+  effectSteps += 1
+}
+
 /**
  * Internal: lets the work that this turn can still do run, until `settled` or
- * until no Effect takes a step. It never waits for a later turn.
+ * until nothing takes a step. It never waits for a later turn.
  */
 export async function settleTurn(settled: () => boolean): Promise<void> {
   let steps = effectSteps
