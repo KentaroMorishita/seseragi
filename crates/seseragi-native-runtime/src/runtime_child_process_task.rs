@@ -1,7 +1,12 @@
+// How long a broken stdin waits for the news that the child has ended.
+const NATIVE_CHILD_EXIT_NEWS: std::time::Duration = std::time::Duration::from_millis(500);
+
 struct NativeChildTask {
     operation: NativeChildOperation,
     captures: Vec<V>,
     input: Option<NativeChildWriteResult>,
+    // When a write failed, and why.
+    broken: Option<(std::time::Instant, String)>,
     output: [Vec<u8>; 2],
     failure: Option<NativeExit>,
     cancelled: bool,
@@ -12,6 +17,7 @@ impl NativeChildTask {
             operation,
             captures,
             input: None,
+            broken: None,
             output: Default::default(),
             failure: None,
             cancelled: false,
@@ -108,14 +114,28 @@ impl NativeChildTask {
         &mut self,
         state: &mut NativeChildState,
     ) -> Result<Option<NativeOutcome>, NativeExit> {
+        if let Some((since, error)) = &self.broken {
+            // A child that ended before its input did is not a failure, and the
+            // pipe often breaks before its exit is known.
+            state.wait()?;
+            if state.status.is_none() && since.elapsed() >= NATIVE_CHILD_EXIT_NEWS {
+                return Err(native_child_io_failure(
+                    "std/child-process::ChildInputFailed",
+                    error,
+                ));
+            }
+            // A streamed write waits until the exit closes the input. A
+            // captured run goes on to read the output and the exit.
+            if matches!(self.operation, NativeChildOperation::Input) {
+                return Ok(None);
+            }
+        }
         if let Some(input) = &self.input {
             match input.try_recv() {
                 Ok(Ok(())) => self.input = None,
                 Ok(Err(error)) => {
-                    return Err(native_child_io_failure(
-                        "std/child-process::ChildInputFailed",
-                        error,
-                    ))
+                    self.input = None;
+                    self.broken = Some((std::time::Instant::now(), error));
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     return Err(native_child_io_failure(
@@ -127,7 +147,8 @@ impl NativeChildTask {
             }
         }
         if matches!(self.operation, NativeChildOperation::Input) {
-            return Ok(self.input.is_none().then_some(Ok(V::Unit)));
+            let written = self.input.is_none() && self.broken.is_none();
+            return Ok(written.then_some(Ok(V::Unit)));
         }
         state.wait()?;
         if matches!(self.operation, NativeChildOperation::Inherited) {

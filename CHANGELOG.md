@@ -1,5 +1,14 @@
 # Change Log
 
+## [0.83.10] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript targets, a defect in the request body of `http.exchange`, or in the input of a child process, ends the program as a defect instead of becoming a typed failure (#2071, #2073).
+- On Bun, a child process that stops reading its input no longer ends the program with an unhandled `EPIPE` error (#2073).
+- Cancelling a child process no longer waits for the processes that the child started (#2075).
+- A child process that ends before it reads all of its input always reports its exit. `runCaptured` returns its result, and `runStreaming` sends the exit event instead of failing with `ChildInputFailed`, on the TypeScript and native targets (#2080, #2081).
+
 ## [0.83.9] - 2026-12-23
 
 ### Added
