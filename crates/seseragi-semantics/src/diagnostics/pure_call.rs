@@ -198,6 +198,7 @@ pub(super) fn call_diagnostic(
             body,
             expected,
             actual,
+            ..
         } => mismatch(
             "lambda.body-type-mismatch",
             body,
@@ -343,6 +344,7 @@ fn has_undetermined_type(issue: &PureCallIssue, scope: &TypeScope) -> bool {
             body: at,
             expected,
             actual,
+            ..
         }
         | PureCallIssue::LocalBindingTypeMismatch {
             binding: at,

@@ -352,7 +352,13 @@ pub(crate) fn type_block_with(
                     }
                     analysis
                 } else {
-                    type_surface_expression(value, &context)
+                    let mut analysis = type_surface_expression(value, &context);
+                    crate::typed::record_lambda_source(
+                        &mut analysis.pure_call_issue,
+                        value,
+                        crate::typed::TypeSource::Annotation(type_ref_span(return_type)),
+                    );
+                    analysis
                 };
                 let actual = SemanticValueType {
                     type_ref: inferred_type_from_expr(&analysis.value),

@@ -27,9 +27,15 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             related: Vec::new(),
             fixes: Vec::new(),
         },
-        MatchIssue::PatternMismatch { pattern, message } => Diagnostic {
+        MatchIssue::PatternMismatch {
+            pattern,
+            message,
+            conflict,
+        } => Diagnostic {
             type_difference: None,
-            inference_conflict: None,
+            inference_conflict: conflict
+                .as_ref()
+                .and_then(|origin| super::inference::pattern_conflict(*pattern, origin, scope)),
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,

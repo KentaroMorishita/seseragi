@@ -1,4 +1,4 @@
-use crate::typed::pure_issues::ArrayIssue;
+use crate::typed::pure_issues::{record_pattern_source, ArrayIssue, TypeSource};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -90,6 +90,7 @@ fn type_comprehension(
         match_issues.push(crate::typed::pure_issues::MatchIssue::PatternMismatch {
             pattern: span,
             message: "comprehension clauses must begin with a generator".to_owned(),
+            conflict: None,
         });
     }
 
@@ -118,7 +119,12 @@ fn type_comprehension(
                         }
                     };
                 let expected = current_context.semantic_value_from_typed_type(&element_type);
-                let pattern_analysis = type_pattern(pattern, &expected, &current_context);
+                let mut pattern_analysis = type_pattern(pattern, &expected, &current_context);
+                record_pattern_source(
+                    &mut pattern_analysis.issues,
+                    pattern.span(),
+                    TypeSource::Value(source.span()),
+                );
                 match_issues.extend(pattern_analysis.issues);
                 locals.extend(pattern_analysis.locals);
                 current_context = context.with_locals(locals.clone()).without_expected();
@@ -154,6 +160,7 @@ fn type_comprehension(
         match_issues.push(crate::typed::pure_issues::MatchIssue::PatternMismatch {
             pattern: span,
             message: "comprehension requires at least one generator".to_owned(),
+            conflict: None,
         });
     }
 

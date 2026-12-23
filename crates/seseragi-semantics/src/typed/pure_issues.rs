@@ -1,7 +1,7 @@
 use super::explained::ExplainedTypes;
 use super::semantic_types::SemanticValueType;
 use crate::TypedType;
-use seseragi_syntax::ByteSpan;
+use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
 /// What required the expected type of an argument or operand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +40,21 @@ impl PureCallIssue {
         }
     }
 
+    #[inline(never)]
+    pub(crate) fn lambda_body(
+        body: ByteSpan,
+        expected: &SemanticValueType,
+        actual: &SemanticValueType,
+    ) -> Self {
+        Self::LambdaBodyTypeMismatch {
+            body,
+            expected: expected.type_ref.clone(),
+            expected_by: None,
+            actual: actual.type_ref.clone(),
+            explained: ExplainedTypes::new(expected, actual),
+        }
+    }
+
     /// An operand of an operator that requires `Bool`.
     #[inline(never)]
     pub(crate) fn bool_operand(
@@ -63,11 +78,105 @@ impl PureCallIssue {
     }
 }
 
-/// Where a local binding's annotation and its literal value are written.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct LiteralConflict {
+/// The annotation of a local binding and the value that does not fit it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct BindingConflict {
     pub(crate) annotation: ByteSpan,
-    pub(crate) literal: ByteSpan,
+    pub(crate) value: ByteSpan,
+    pub(crate) literal: bool,
+    pub(crate) explained: ExplainedTypes,
+}
+
+/// What gave a lambda body or a pattern its expected type. The construct
+/// around it knows this, so it is recorded after the mismatch is found.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TypeSource {
+    Annotation(ByteSpan),
+    Parameter { callee: ByteSpan, index: usize },
+    Scrutinee(ByteSpan),
+    Value(ByteSpan),
+}
+
+/// The type a pattern matches and the type of the value it is given.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct PatternConflict {
+    pub(crate) explained: ExplainedTypes,
+    pub(crate) source: Option<TypeSource>,
+    /// Whether the pattern is inside the one that `source` is matched with.
+    pub(crate) nested: bool,
+}
+
+impl PatternConflict {
+    pub(crate) fn new(pattern: &SemanticValueType, expected: &SemanticValueType) -> Box<Self> {
+        Box::new(Self {
+            explained: ExplainedTypes::new(expected, pattern),
+            source: None,
+            nested: false,
+        })
+    }
+}
+
+/// Records what gave `pattern` its type in the issues that it has.
+pub(crate) fn record_pattern_source(
+    issues: &mut [MatchIssue],
+    pattern: ByteSpan,
+    source: TypeSource,
+) {
+    for issue in issues {
+        if let MatchIssue::PatternMismatch {
+            pattern: mismatched,
+            conflict: Some(conflict),
+            ..
+        } = issue
+        {
+            if conflict.source.is_none() {
+                conflict.source = Some(source);
+                conflict.nested = *mismatched != pattern;
+            }
+        }
+    }
+}
+
+/// Records what gave a lambda its type when `issue` is about the body of a
+/// lambda that `value` evaluates to.
+#[inline(never)]
+pub(crate) fn record_lambda_source(
+    issue: &mut Option<PureCallIssue>,
+    value: &SurfaceExpr,
+    source: TypeSource,
+) {
+    if let Some(PureCallIssue::LambdaBodyTypeMismatch {
+        body,
+        expected_by: expected_by @ None,
+        ..
+    }) = issue
+    {
+        if evaluates_to_lambda_with(value, *body) {
+            *expected_by = Some(source);
+        }
+    }
+}
+
+fn evaluates_to_lambda_with(value: &SurfaceExpr, lambda_body: ByteSpan) -> bool {
+    match value {
+        SurfaceExpr::Lambda { body, .. } => {
+            body.span() == lambda_body || evaluates_to_lambda_with(body, lambda_body)
+        }
+        SurfaceExpr::Grouped { value, .. } => evaluates_to_lambda_with(value, lambda_body),
+        SurfaceExpr::Block { result, .. } => evaluates_to_lambda_with(result, lambda_body),
+        SurfaceExpr::If {
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            evaluates_to_lambda_with(then_branch, lambda_body)
+                || evaluates_to_lambda_with(else_branch, lambda_body)
+        }
+        SurfaceExpr::Match { arms, .. } => arms
+            .iter()
+            .any(|arm| evaluates_to_lambda_with(&arm.body, lambda_body)),
+        _ => false,
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -143,10 +252,12 @@ pub(crate) enum PureCallIssue {
     LambdaBodyTypeMismatch {
         body: ByteSpan,
         expected: TypedType,
+        expected_by: Option<TypeSource>,
         actual: TypedType,
+        explained: ExplainedTypes,
     },
     LocalBindingTypeMismatch {
-        conflict: Option<LiteralConflict>,
+        conflict: Option<Box<BindingConflict>>,
         binding: ByteSpan,
         expected: TypedType,
         actual: TypedType,
@@ -319,6 +430,8 @@ pub(crate) enum MatchIssue {
     PatternMismatch {
         pattern: ByteSpan,
         message: String,
+        /// Absent when the pattern is wrong whatever the value's type is.
+        conflict: Option<Box<PatternConflict>>,
     },
     GuardNotBool {
         guard: ByteSpan,

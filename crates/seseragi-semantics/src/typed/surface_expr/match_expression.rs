@@ -1,4 +1,4 @@
-use crate::typed::pure_issues::MatchIssue;
+use crate::typed::pure_issues::{record_pattern_source, MatchIssue, TypeSource};
 use crate::typed::semantic_types::{
     is_standard_never_value, semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
@@ -32,6 +32,7 @@ pub(crate) fn type_match_with(
     context: &PureExpressionContext<'_>,
     mut type_body: impl FnMut(&SurfaceExpr, &PureExpressionContext<'_>) -> SurfaceExpressionAnalysis,
 ) -> SurfaceExpressionAnalysis {
+    let scrutinee_span = scrutinee.span();
     // `match w { Just v -> v; Nothing -> 0 }` after `let w = Nothing`: the
     // arms fix the open parameter of `w`, as an argument position would.
     let solved = super::let_inference::names_open_value(scrutinee, context)
@@ -55,7 +56,12 @@ pub(crate) fn type_match_with(
     let mut child_analyses = Vec::new();
 
     for arm in arms {
-        let pattern = type_pattern(&arm.pattern, &expected, context);
+        let mut pattern = type_pattern(&arm.pattern, &expected, context);
+        record_pattern_source(
+            &mut pattern.issues,
+            arm.pattern.span(),
+            TypeSource::Scrutinee(scrutinee_span),
+        );
         invalid_pattern |= pattern.invalid;
         issues.extend(pattern.issues);
         coverage_arms.push((pattern.coverage, arm.guard.is_some()));

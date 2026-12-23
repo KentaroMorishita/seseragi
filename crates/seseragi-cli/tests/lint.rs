@@ -589,7 +589,10 @@ fn explains_only_the_selected_saved_local_literal_conflict() {
         assert_eq!(output.status.code(), Some(2));
         assert!(String::from_utf8(output.stderr).unwrap().contains(reason));
     }
-    fixture.write("broken.ssrg", &source.replace("42", "40 + 2"));
+    fixture.write(
+        "broken.ssrg",
+        "fn broken flag: Bool -> Int = if flag then 1 else \"a\"\n",
+    );
     let output = fixture.run(&["--explain", "d1"], &path);
     let text = String::from_utf8(output.stderr).unwrap();
     assert!(text.contains("no saved inference explanation"), "{text}");
@@ -807,4 +810,103 @@ fn explains_an_assignment_to_a_value_that_is_not_a_signal() {
             "  d1.3 [36..37) conflict(d1.2, d1.1): [MutableSignal<<unknown>>, Int] -> <unknown>\n",
         )
     );
+}
+
+#[test]
+fn explains_binding_conflicts_of_any_value() {
+    for source in [
+        "fn size text: String -> Int = 1\n\nfn f x: Int -> Int = {\n  let y: Bool = size \"a\"\n  x\n}\n",
+        "fn size text: String -> Int = 1\n\nlet y: Bool = size \"a\"\n",
+    ] {
+        assert_explains(
+            source,
+            [
+                ("Bool", "annotation", "Bool"),
+                ("size \"a\"", "value", "Int"),
+            ],
+            true,
+        );
+    }
+}
+
+#[test]
+fn explains_lambda_body_conflicts() {
+    for (source, annotation) in [
+        ("fn f -> Int -> String = \\x -> x + 1\n", "Int -> String"),
+        ("let f: Int -> String = \\x -> x + 1\n", "Int -> String"),
+        (
+            "fn f -> Int -> Int -> String = \\y -> \\x -> x + 1\n",
+            "Int -> Int -> String",
+        ),
+        (
+            "fn g n: Int -> Int = {\n  let f: Int -> String = \\x -> x + 1\n  n\n}\n",
+            "Int -> String",
+        ),
+        (
+            "fn g n: Int -> Int = {\n  fn f -> Int -> String = \\x -> x + 1\n  n\n}\n",
+            "Int -> String",
+        ),
+    ] {
+        assert_explains(
+            source,
+            [
+                (annotation, "annotation result", "String"),
+                ("x + 1", "body", "Int"),
+            ],
+            true,
+        );
+    }
+    assert_explains(
+        "fn text -> String = apply (\\x -> x + 1)\n\nfn apply f: (Int -> String) -> String = f 1\n",
+        [
+            ("apply", "parameter 1 result", "String"),
+            ("x + 1", "body", "Int"),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn explains_pattern_conflicts() {
+    for (value, pattern, rule, expected, actual) in [
+        ("1 + 2", "\"a\"", "scrutinee", "Int", "String"),
+        ("1 + 2", "Just x", "scrutinee", "Int", "Maybe<a>"),
+        (
+            "1 + 2",
+            "(a, b)",
+            "scrutinee",
+            "Int",
+            "(<unknown>, <unknown>)",
+        ),
+        ("1 + 2", "`[x]", "scrutinee", "Int", "List<<unknown>>"),
+        (
+            "1 + 2",
+            "{ name }",
+            "scrutinee",
+            "Int",
+            "{ name: <unknown> }",
+        ),
+        ("Just 7", "Just \"a\"", "scrutinee part", "Int", "String"),
+    ] {
+        let source = format!("fn f -> Int = match {value} {{\n  {pattern} -> 1\n  _ -> 0\n}}\n");
+        let mismatched = pattern.strip_prefix("Just \"").map_or(pattern, |_| "\"a\"");
+        assert_explains(
+            &source,
+            [(value, rule, expected), (mismatched, "pattern", actual)],
+            true,
+        );
+    }
+    for (source, value) in [
+        ("fn f -> Int = {\n  let (a, b) = 1 + 2\n  1\n}\n", "1 + 2"),
+        ("fn f -> Array<Int> = [1 | (a, b) <- [7, 8]]\n", "[7, 8]"),
+    ] {
+        assert_explains(
+            source,
+            [
+                ("(a, b)", "pattern", "(<unknown>, <unknown>)"),
+                (value, "value", "Int"),
+            ],
+            false,
+        );
+    }
 }

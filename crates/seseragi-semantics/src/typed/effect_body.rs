@@ -922,9 +922,15 @@ fn type_do_block(
                         &analysis.value,
                     ))
                 });
+                let bound = value.span();
                 let value = analysis.value;
-                let pattern_analysis =
+                let mut pattern_analysis =
                     super::surface_expr::pattern::type_pattern(pattern, &input, &context);
+                super::record_pattern_source(
+                    &mut pattern_analysis.issues,
+                    pattern.span(),
+                    super::TypeSource::Value(bound),
+                );
                 if pattern_analysis.is_refutable() {
                     issues.calls.push(PureCallIssue::RefutableBindingPattern {
                         pattern: pattern.span(),
