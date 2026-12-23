@@ -42,15 +42,50 @@ pub(crate) fn plain(stream: &TcpStream) -> io::Result<Transport> {
     })
 }
 
+/// The first CPU feature the bundled cryptography needs and this CPU lacks.
+/// The cryptography panics without them, so they are checked before its use.
+fn missing_cpu_feature() -> Option<&'static str> {
+    #[cfg(target_arch = "x86_64")]
+    {
+        macro_rules! first_missing {
+            ($($feature:tt),*) => {
+                [$(($feature, std::arch::is_x86_feature_detected!($feature))),*]
+                    .into_iter()
+                    .find_map(|(feature, present)| (!present).then_some(feature))
+            };
+        }
+        first_missing!("aes", "pclmulqdq", "bmi1", "bmi2", "adx", "avx", "avx2")
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        macro_rules! first_missing {
+            ($($feature:tt),*) => {
+                [$(($feature, std::arch::is_aarch64_feature_detected!($feature))),*]
+                    .into_iter()
+                    .find_map(|(feature, present)| (!present).then_some(feature))
+            };
+        }
+        first_missing!("neon", "aes", "pmull", "sha2")
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        Some("x86_64 or aarch64")
+    }
+}
+
 /// Completes the handshake, so a certificate is checked before any byte of
 /// the request is sent. Shutting `stream` down ends a blocked handshake.
 pub(crate) fn tls(
     stream: &TcpStream,
     host: &str,
-    config: Arc<ClientConfig>,
+    config: fn() -> Arc<ClientConfig>,
 ) -> Result<Transport, String> {
+    if let Some(feature) = missing_cpu_feature() {
+        return Err(format!("TLS needs the CPU feature {feature}"));
+    }
     let name = ServerName::try_from(host.to_owned()).map_err(|error| error.to_string())?;
-    let mut connection = ClientConnection::new(config, name).map_err(|error| error.to_string())?;
+    let mut connection =
+        ClientConnection::new(config(), name).map_err(|error| error.to_string())?;
     let mut socket = stream.try_clone().map_err(|error| error.to_string())?;
     while connection.is_handshaking() {
         connection

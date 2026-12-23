@@ -95,12 +95,25 @@ fn http_values_match_bun_node_and_native() {
 }
 
 #[test]
-fn built_in_clients_reject_https_and_wss_without_opening_a_plain_connection() {
+fn https_never_falls_back_to_plain_http_and_wss_is_rejected() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();
     let input = directory.join("client.ssrg");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap();
+    // A server without TLS: it records how each client greets it.
+    let server = std::thread::spawn(move || {
+        (0..3)
+            .map(|_| {
+                use std::io::{Read, Write};
+                let (mut peer, _) = listener.accept().unwrap();
+                let mut first = [0];
+                peer.read_exact(&mut first).unwrap();
+                let _ = peer.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+                first[0]
+            })
+            .collect::<Vec<_>>()
+    });
     let source = r#"import * as http from "std/http"
 import * as ws from "std/websocket"
 import * as effects from "std/effect"
@@ -127,11 +140,7 @@ pub effect fn main -> Unit with Console, { httpClient: http.HttpClient, webSocke
   println (match socket { Left (ws.WebSocketConnectionFailed _) -> "WebSocketConnectionFailed"; _ -> "unexpected socket" }) |> effects.mapError show
 }
 "#;
-    fs::write(
-        &input,
-        source.replace("ADDRESS", &listener.local_addr().unwrap().to_string()),
-    )
-    .unwrap();
+    fs::write(&input, source.replace("ADDRESS", &address.to_string())).unwrap();
     let native = directory.join("native");
     successful(bounded(
         Command::new(env!("CARGO_BIN_EXE_seseragi"))
@@ -150,13 +159,10 @@ pub effect fn main -> Unit with Console, { httpClient: http.HttpClient, webSocke
         output.stdout,
         b"HttpTlsFailure\nHttpTlsFailure\nHttpTlsFailure\nWebSocketConnectionFailed\n"
     );
-    assert_eq!(
-        listener.accept().unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    // Every connection starts with a TLS handshake record, and `wss` opens none.
+    assert_eq!(server.join().unwrap(), [0x16; 3]);
 }
 
-// A local HTTP/1.1 server. Every connection gets one response and closes.
 fn serve() -> String {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::sync::{Arc, Condvar, Mutex};

@@ -333,12 +333,19 @@ pub(crate) fn target_options(
                 .map(|selection| selection.provider.as_str()),
             Some(Err(_)) | None => None,
         };
-        let Some(identity) =
-            resolved.or_else(|| explicit.providers.get(service).map(String::as_str))
+        let Some(identity) = resolved
+            .or_else(|| explicit.providers.get(service).map(String::as_str))
+            // The toolchain's HTTP client is a provider crate too.
+            .or_else(|| {
+                (service == seseragi_backend_rust::HTTP_CLIENT_SERVICE)
+                    .then_some(super::native_http_client::IDENTITY)
+            })
         else {
             continue;
         };
-        if let Some(external) = explicit.external_binding(identity)? {
+        if identity == super::native_http_client::IDENTITY {
+            external_providers.insert(service.to_owned(), super::native_http_client::binding());
+        } else if let Some(external) = explicit.external_binding(identity)? {
             external_providers.insert(service.to_owned(), external);
         }
     }
@@ -348,6 +355,23 @@ pub(crate) fn target_options(
         external_providers,
         ..RustTargetOptions::default()
     })
+}
+
+/// Whether the program links the toolchain's HTTP client: it uses
+/// `HttpClient` and no other provider is selected.
+pub(crate) fn uses_toolchain_http_client(
+    artifact: &seseragi_backend_rust::RustArtifact,
+    options: &RustTargetOptions,
+) -> bool {
+    artifact
+        .metadata
+        .capabilities
+        .iter()
+        .any(|capability| capability == "http-client")
+        && options
+            .external_providers
+            .get(seseragi_backend_rust::HTTP_CLIENT_SERVICE)
+            .is_some_and(|provider| provider.identity == super::native_http_client::IDENTITY)
 }
 
 /// Resolves the providers of `main` when the build's entry is an effectful

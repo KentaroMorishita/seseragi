@@ -160,7 +160,7 @@ fn https_exchanges_succeed_over_tls_1_2_and_1_3() {
         assert_eq!(get(&provider, &url).unwrap(), b"hello");
         assert_eq!(
             heads.recv_timeout(WAIT).unwrap(),
-            format!("GET /a?b=c HTTP/1.1\r\nhost: localhost:{port}\r\nconnection: close\r\n\r\n")
+            format!("GET /a?b=c HTTP/1.1\r\nhost: localhost:{port}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
         );
     }
 }

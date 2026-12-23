@@ -179,7 +179,7 @@ fn exchange(
     let _ = stream.set_nodelay(true);
     control.connected(&stream)?;
     let opened = if request.target.https {
-        transport::tls(&stream, &request.target.host, config())
+        transport::tls(&stream, &request.target.host, config)
             .map_err(|message| Failure::Http("HttpTlsFailure", message))
     } else {
         transport::plain(&stream).map_err(Failure::connection)
@@ -286,7 +286,6 @@ fn request_head(request: &Request) -> (Vec<u8>, bool) {
     let mut chunked = false;
     match request.known_length {
         _ if declared => {}
-        Some(0) if !matches!(request.method.as_str(), "POST" | "PUT" | "PATCH") => {}
         Some(length) => head.extend(format!("content-length: {length}\r\n").bytes()),
         None => {
             chunked = true;
