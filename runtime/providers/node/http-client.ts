@@ -1,6 +1,11 @@
+import { providerFactoryOf } from "@seseragi/runtime/provider-package"
 import { createFetchHttpClientProvider } from "../http-client"
 
-export const provider = createFetchHttpClientProvider(
-  "seseragi/runtime-node#http-client",
-  "node-process"
-)
+const create = () =>
+  createFetchHttpClientProvider(
+    "seseragi/runtime-node#http-client",
+    "node-process"
+  )
+
+export const provider = create()
+export const createProvider = providerFactoryOf(provider, create)
