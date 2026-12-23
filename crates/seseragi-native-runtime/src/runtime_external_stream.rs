@@ -9,8 +9,15 @@ fn native_attached_call(service: &V, name: &str, arguments: Vec<V>) -> V {
         "std/child-process::ChildProcesses" => NATIVE_EXTERNAL_CHILD_PROCESSES.get(),
         "std/http::HttpClient" => NATIVE_EXTERNAL_HTTP_CLIENT.get(),
         _ => None,
-    }
-    .expect("Rust ABI: an external provider session without its provider");
+    };
+    let Some(start) = start else {
+        return V::leaf(vec![service.clone()], |captures, _| {
+            Err(NativeExit::defects(vec![format!(
+                "Rust ABI: no provider serves {}",
+                native_text(&captures[0])
+            )]))
+        });
+    };
     let mut captures = vec![V::text(name)];
     captures.extend(arguments);
     native_external_effect(*start, captures)

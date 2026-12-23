@@ -642,9 +642,6 @@ pub extern "C" fn ssrg_poll(quantum: u32) -> u32 {
                 NativeTurn::Operation(_, _)
                 | NativeTurn::FileSystem(_, _)
                 | NativeTurn::Stdin(_, _)
-                | NativeTurn::Http(_)
-                | NativeTurn::HttpNext(_)
-                | NativeTurn::HttpWrite(_)
                 | NativeTurn::HttpServerWait(_)
                 | NativeTurn::WebSocket(..)
                 | NativeTurn::External(..) => {

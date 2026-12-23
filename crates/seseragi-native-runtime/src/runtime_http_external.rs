@@ -364,4 +364,19 @@ mod http_external_tests {
             assert!(refused.is_err());
         }
     }
+
+    // A defect lets the program close its scopes; a panic would not.
+    #[test]
+    fn a_call_without_a_provider_is_a_defect() {
+        let call = native_attached_call(
+            &V::text("std/http::HttpClient"),
+            "openSession",
+            vec![V::Unit],
+        );
+        assert!(matches!(
+            NativeContext::default().root(call),
+            Err(NativeExit::Defect(ref errors))
+                if errors == &["Rust ABI: no provider serves std/http::HttpClient"]
+        ));
+    }
 }
