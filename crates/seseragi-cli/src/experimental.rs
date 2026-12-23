@@ -77,10 +77,11 @@ pub(crate) fn build_native(
     path: &std::path::Path,
     destination: &std::path::Path,
     command: seseragi_project::ProjectCommand,
-    profile: seseragi_project::BuildProfile,
+    profile: Option<seseragi_project::BuildProfile>,
 ) -> Result<(), String> {
     let package = crate::local_project::containing_package(path);
     let path = package.as_deref().unwrap_or(path);
+    let profile = selected_profile(path, profile);
     let path = path.to_str().ok_or("native source path must be UTF-8")?;
     let (artifact, source_paths, providers) = compile_native(
         path,
@@ -96,6 +97,22 @@ pub(crate) fn build_native(
         destination,
         Some((std::path::Path::new(path), "main", profile)),
     )
+}
+
+/// The profile of a build (14.11): the invocation's, then the root manifest's,
+/// then development. Loading the package reports a manifest that is not valid.
+fn selected_profile(
+    path: &std::path::Path,
+    invocation: Option<seseragi_project::BuildProfile>,
+) -> seseragi_project::BuildProfile {
+    invocation
+        .or_else(|| {
+            let source = fs::read_to_string(path.join("seseragi.toml")).ok()?;
+            seseragi_project::parse_manifest(&source)
+                .ok()?
+                .build_profile
+        })
+        .unwrap_or_default()
 }
 
 use native_providers::NativeSelection;

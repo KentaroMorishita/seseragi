@@ -164,7 +164,9 @@ pub(crate) fn prepare_package_build(
             root_package.root(),
             &web.programs,
             command,
-            profile.unwrap_or_default(),
+            profile
+                .or(root_package.manifest().build_profile)
+                .unwrap_or_default(),
         )?
         else {
             return Ok(None);
