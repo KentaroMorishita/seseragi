@@ -1213,7 +1213,7 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
     let run = successful(bounded(&mut Command::new(program(&package)), &package));
     let stdout = String::from_utf8_lossy(&run.stdout);
     assert!(
-        stdout.contains("kind: OtherFileSystemError \"EIO\""),
+        stdout.contains("kind: OtherFileSystemError EIO"),
         "{stdout}"
     );
     assert!(
@@ -1284,7 +1284,7 @@ pub effect fn main -> Unit with Console, Clock, fileSystem: FileSystem fails Str
     assert!(stdout.starts_with("list timed out\n"), "{stdout}");
     // The cleanup failure names the temporary, not `.`.
     assert!(
-        stdout.contains("operation: RemovePath, path: \"tmp/note-file\""),
+        stdout.contains("operation: RemovePath, path: tmp/note-file"),
         "{stdout}"
     );
     // The directory that opened after the timeout was released with
