@@ -95,6 +95,52 @@ const ended = await collect("sh", ["-c", "exit 3"], async () => {
   await pause()
   return write(1)
 })
+// A captured child may leave its input unread.
+const unread: unknown[] = []
+const wide = captureLimit(16)
+if (wide.tag === "Left") throw new Error("invalid limit")
+const reader = command(SearchPath("sh"))
+if (reader.tag === "Left") throw new Error("invalid command")
+const readsOne = addArguments(["-c", "head -c 1; exit 3"], reader.value)
+if (readsOne.tag === "Left") throw new Error("invalid arguments")
+for (let round = 0; round < 25; round += 1) {
+  const result = await run(
+    runCaptured(
+      wide.value,
+      fromUint8Array(new Uint8Array(300_000).fill(97)),
+      readsOne.value
+    ),
+    { childProcesses } as never
+  )
+  unread.push(
+    result.kind === "success"
+      ? (result.value as { status: unknown }).status
+      : result
+  )
+}
+// The exit is the last event even while a slow input is still closing.
+const slow = fromPull(async () => ({
+  async pull() {
+    await pause()
+    return { done: false as const, value: write(1) }
+  },
+  async close() {
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  },
+}))
+const execution = createEffectExecution()
+const cursor = (await runStreaming(slow as never, readsOne.value).open(
+  { childProcesses } as never,
+  execution.context
+)) as { next(): Promise<IteratorResult<{ tag: string }>> }
+const events: string[] = []
+for (;;) {
+  const next = await cursor.next()
+  if (next.done) break
+  events.push(next.value.tag)
+  await new Promise((resolve) => setTimeout(resolve, 150))
+}
+await execution.close()
 // A process that the child started keeps the pipes open after the child ends.
 const stopped: number[] = []
 const grace = milliseconds(300)
@@ -138,4 +184,6 @@ for (const length of [16, 300_000]) {
   }
 }
 await loader.shutdown()
-console.log(JSON.stringify({ failed, closed, ended, raced, stopped }))
+console.log(
+  JSON.stringify({ failed, closed, ended, raced, stopped, unread, events })
+)

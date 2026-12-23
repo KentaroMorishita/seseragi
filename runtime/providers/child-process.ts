@@ -377,8 +377,10 @@ async function writeAll(
   child: ChildProcessWithoutNullStreams,
   input: Uint8Array
 ): Promise<void> {
-  if (input.length > 0) await writeChunk(child, input)
-  await closeInput(child)
+  if (input.length > 0 && !(await delivered(child, writeChunk(child, input)))) {
+    return
+  }
+  await delivered(child, closeInput(child))
 }
 
 function writeChunk(
@@ -394,13 +396,19 @@ function writeChunk(
       cleanup()
       resolveWrite()
     }
+    // The end of the child can close stdin with neither "drain" nor "error".
+    const onClose = (): void => {
+      cleanup()
+      reject(closedInput(child))
+    }
     const cleanup = (): void => {
       child.stdin.off("error", onError)
       child.stdin.off("drain", onDrain)
+      child.stdin.off("close", onClose)
     }
     // A broken pipe tells later writes nothing.
-    if (child.stdin.errored) {
-      reject(new InputFailure(errorMessage(child.stdin.errored)))
+    if (child.stdin.destroyed) {
+      reject(closedInput(child))
       return
     }
     child.stdin.once("error", onError)
@@ -410,8 +418,16 @@ function writeChunk(
       resolveWrite()
     } else {
       child.stdin.once("drain", onDrain)
+      child.stdin.once("close", onClose)
     }
   })
+}
+
+function closedInput(child: ChildProcessWithoutNullStreams): InputFailure {
+  const cause = child.stdin.errored
+  return new InputFailure(
+    cause ? errorMessage(cause) : "child stdin is closed"
+  )
 }
 
 function closeInput(child: ChildProcessWithoutNullStreams): Promise<void> {
@@ -473,6 +489,7 @@ function streamChild(
   let demand = 0
   let closed = false
   let terminal = false
+  let exitQueued = false
   let stdinClosed = false
   let stdoutQueued = 0
   let stderrQueued = 0
@@ -489,7 +506,7 @@ function streamChild(
     }
     if (stdoutQueued < command.outputBufferChunks) child?.stdout.resume()
     if (stderrQueued < command.outputBufferChunks) child?.stderr.resume()
-    if (state?.settled && queue.length === 0) {
+    if (exitQueued && queue.length === 0) {
       terminal = true
       observer.complete()
     }
@@ -558,6 +575,7 @@ function streamChild(
     void waitStatus(state).then(
       async (status) => {
         await input.close().catch(() => undefined)
+        exitQueued = true
         enqueue(Object.freeze({ tag: "ChildExitedWith", value: status }))
         active.delete(state as RunState)
         flush()
