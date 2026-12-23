@@ -100,10 +100,13 @@ for binary in seseragi seseragi-lsp; do
   mv -f "$bin_dir/.$binary.new" "$bin_dir/$binary"
 done
 
-# The archive's license notice covers Unicode data inside the binaries.
-if [ -f "$work/extract/UNICODE-LICENSE" ]; then
-  cp "$work/extract/UNICODE-LICENSE" "$install_root/UNICODE-LICENSE"
-fi
+# The archive's notices cover the Unicode data and the crates inside the
+# binaries. An older release has only the first.
+for notice in UNICODE-LICENSE THIRD-PARTY-LICENSES; do
+  if [ -f "$work/extract/$notice" ]; then
+    cp "$work/extract/$notice" "$install_root/$notice"
+  fi
+done
 
 installed="$("$bin_dir/seseragi" --version)" || fail "the installed CLI does not run"
 printf 'Installed %s to %s\n' "$installed" "$bin_dir"

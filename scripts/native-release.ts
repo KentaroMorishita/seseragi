@@ -157,6 +157,9 @@ async function releaseInputs(options: NativeReleaseOptions): Promise<
   }
 }
 
+/** The licenses of the crates the CLI carries for native programs. */
+const thirdPartyLicenses = "crates/seseragi-native-clients/THIRD-PARTY-LICENSES"
+
 export async function packageNativeRelease(
   options: NativeReleaseOptions = {}
 ): Promise<NativeReleaseArtifact> {
@@ -173,6 +176,10 @@ export async function packageNativeRelease(
     await copyFile(
       path.join(repositoryRoot, "runtime/unicode/LICENSE"),
       path.join(staging, "UNICODE-LICENSE")
+    )
+    await copyFile(
+      path.join(repositoryRoot, thirdPartyLicenses),
+      path.join(staging, "THIRD-PARTY-LICENSES")
     )
     if (contract.archiveExtension === "tar.gz") {
       await chmod(path.join(staging, cliName), 0o755)
@@ -194,6 +201,7 @@ export async function packageNativeRelease(
           cliName,
           lspName,
           "UNICODE-LICENSE",
+          "THIRD-PARTY-LICENSES",
         ],
         repositoryRoot
       )
@@ -204,7 +212,7 @@ export async function packageNativeRelease(
           "-NoProfile",
           "-NonInteractive",
           "-Command",
-          `Compress-Archive -LiteralPath ${[cliName, lspName, "UNICODE-LICENSE"].map((name) => powershellLiteral(path.join(staging, name))).join(",")} -DestinationPath ${powershellLiteral(archive)} -Force`,
+          `Compress-Archive -LiteralPath ${[cliName, lspName, "UNICODE-LICENSE", "THIRD-PARTY-LICENSES"].map((name) => powershellLiteral(path.join(staging, name))).join(",")} -DestinationPath ${powershellLiteral(archive)} -Force`,
         ],
         repositoryRoot
       )
@@ -271,7 +279,12 @@ export async function verifyNativeRelease(
         )
       }
 
-      const expectedFiles = [cliName, lspName, "UNICODE-LICENSE"].sort()
+      const expectedFiles = [
+        cliName,
+        lspName,
+        "UNICODE-LICENSE",
+        "THIRD-PARTY-LICENSES",
+      ].sort()
       const actualFiles = await extractedFiles(temporary)
       if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
         fail(
@@ -290,6 +303,15 @@ export async function verifyNativeRelease(
         fail(
           "archive Unicode license notice differs from the pinned data notice"
         )
+      }
+      if (
+        (await readFile(
+          path.join(temporary, "THIRD-PARTY-LICENSES"),
+          "utf8"
+        )) !==
+        (await readFile(path.join(repositoryRoot, thirdPartyLicenses), "utf8"))
+      ) {
+        fail("archive third-party licenses differ from the bundled crates")
       }
       const lsp = path.join(temporary, lspName)
       if (contract.archiveExtension === "tar.gz") {

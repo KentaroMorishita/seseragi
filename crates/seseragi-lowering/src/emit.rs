@@ -1474,16 +1474,20 @@ fn render_arrow_type_parameters(parameters: &[seseragi_syntax::TypeParameter]) -
     }
 }
 
+/// A JavaScript string literal. Rust's `{:?}` writes NUL as `\0`, which a
+/// following digit would turn into an octal escape.
+fn render_string(value: &str) -> String {
+    // A str has no custom serializer or fallible I/O operation.
+    serde_json::to_string(value).expect("serializing a string cannot fail")
+}
+
 fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
     match expr {
         TypeScriptExpr::Undefined => "undefined".to_owned(),
         TypeScriptExpr::EmptyDictionary => "({})".to_owned(),
         TypeScriptExpr::Bigint { value } => format!("{value}n"),
         TypeScriptExpr::Number { value } => value.clone(),
-        TypeScriptExpr::String { value } => {
-            // A str has no custom serializer or fallible I/O operation.
-            serde_json::to_string(value).expect("serializing a string cannot fail")
-        }
+        TypeScriptExpr::String { value } => render_string(value),
         TypeScriptExpr::Boolean { value } => value.to_string(),
         TypeScriptExpr::Identifier { name } => name.clone(),
         TypeScriptExpr::RuntimeReference { name } => name.clone(),

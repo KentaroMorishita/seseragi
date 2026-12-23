@@ -288,12 +288,17 @@ function start(
   }
   active.add(state)
   const settle = (): void => {
-    if (state.settled) return
     state.settled = true
     state.resolveExited()
   }
+  // "close" also waits for whoever else holds the pipes, such as a process the
+  // child started. Stopping the child only waits for the child.
+  child.once("exit", () => state.resolveExited())
   child.once("close", settle)
   child.once("error", settle)
+  // A pipe can break between two writes or while the child is stopped. The
+  // next write reports it, and an unheard error would end the program.
+  child.stdin?.on("error", () => undefined)
   return state
 }
 
@@ -372,8 +377,10 @@ async function writeAll(
   child: ChildProcessWithoutNullStreams,
   input: Uint8Array
 ): Promise<void> {
-  if (input.length > 0) await writeChunk(child, input)
-  await closeInput(child)
+  if (input.length > 0 && !(await delivered(child, writeChunk(child, input)))) {
+    return
+  }
+  await delivered(child, closeInput(child))
 }
 
 function writeChunk(
@@ -389,9 +396,20 @@ function writeChunk(
       cleanup()
       resolveWrite()
     }
+    // The end of the child can close stdin with neither "drain" nor "error".
+    const onClose = (): void => {
+      cleanup()
+      reject(closedInput(child))
+    }
     const cleanup = (): void => {
       child.stdin.off("error", onError)
       child.stdin.off("drain", onDrain)
+      child.stdin.off("close", onClose)
+    }
+    // A broken pipe tells later writes nothing.
+    if (child.stdin.destroyed) {
+      reject(closedInput(child))
+      return
     }
     child.stdin.once("error", onError)
     const accepted = child.stdin.write(new Uint8Array(input))
@@ -400,8 +418,16 @@ function writeChunk(
       resolveWrite()
     } else {
       child.stdin.once("drain", onDrain)
+      child.stdin.once("close", onClose)
     }
   })
+}
+
+function closedInput(child: ChildProcessWithoutNullStreams): InputFailure {
+  const cause = child.stdin.errored
+  return new InputFailure(
+    cause ? errorMessage(cause) : "child stdin is closed"
+  )
 }
 
 function closeInput(child: ChildProcessWithoutNullStreams): Promise<void> {
@@ -442,6 +468,10 @@ function captureChannel(
       reject(new OutputReadFailure(channel, errorMessage(cause)))
     })
     stream.once("end", () => resolveCapture(concat(chunks, length)))
+    // A stopped child's pipe is closed without an end.
+    stream.once("close", () => {
+      reject(new OutputReadFailure(channel, "the pipe was closed"))
+    })
   })
 }
 
@@ -459,6 +489,7 @@ function streamChild(
   let demand = 0
   let closed = false
   let terminal = false
+  let exitQueued = false
   let stdinClosed = false
   let stdoutQueued = 0
   let stderrQueued = 0
@@ -475,7 +506,7 @@ function streamChild(
     }
     if (stdoutQueued < command.outputBufferChunks) child?.stdout.resume()
     if (stderrQueued < command.outputBufferChunks) child?.stderr.resume()
-    if (state?.settled && queue.length === 0) {
+    if (exitQueued && queue.length === 0) {
       terminal = true
       observer.complete()
     }
@@ -544,6 +575,7 @@ function streamChild(
     void waitStatus(state).then(
       async (status) => {
         await input.close().catch(() => undefined)
+        exitQueued = true
         enqueue(Object.freeze({ tag: "ChildExitedWith", value: status }))
         active.delete(state as RunState)
         flush()
@@ -588,6 +620,44 @@ function streamChild(
   })
 }
 
+// How long a broken stdin waits for the news that the child has ended.
+const exitNewsMilliseconds = 500
+
+/**
+ * Whether the child took the input. If the child ended before its input did,
+ * the exit is the last event and the input is not a failure. The pipe often
+ * breaks before the host reports the exit.
+ */
+async function delivered(
+  child: ChildProcessWithoutNullStreams,
+  operation: Promise<void>
+): Promise<boolean> {
+  try {
+    await operation
+    return true
+  } catch (cause) {
+    if (await endsSoon(child)) return false
+    throw cause
+  }
+}
+
+function endsSoon(child: ChildProcessWithoutNullStreams): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve(true)
+  }
+  return new Promise((resolveEnded) => {
+    const onExit = (): void => {
+      clearTimeout(timer)
+      resolveEnded(true)
+    }
+    const timer = setTimeout(() => {
+      child.off("exit", onExit)
+      resolveEnded(false)
+    }, exitNewsMilliseconds)
+    child.once("exit", onExit)
+  })
+}
+
 async function pumpInput(
   child: ChildProcessWithoutNullStreams,
   input: InputAttachment,
@@ -601,8 +671,7 @@ async function pumpInput(
     }
     if (pulled.value.done) {
       if (!isClosed()) {
-        await closeInput(child)
-        markClosed()
+        if (await delivered(child, closeInput(child))) markClosed()
       }
       return
     }
@@ -610,11 +679,11 @@ async function pumpInput(
     switch (event.tag) {
       case "WriteChildStdin":
         if (isClosed()) throw new InputAfterCloseFailure()
-        await writeChunk(child, event.value)
+        if (!(await delivered(child, writeChunk(child, event.value)))) return
         break
       case "CloseChildStdin":
         if (!isClosed()) {
-          await closeInput(child)
+          if (!(await delivered(child, closeInput(child)))) return
           markClosed()
         }
         break
@@ -694,6 +763,9 @@ async function terminateAndReap(state: RunState): Promise<void> {
       }
       await state.exited
     }
+    state.child.stdin?.destroy()
+    state.child.stdout?.destroy()
+    state.child.stderr?.destroy()
   })()
   return state.terminating
 }
