@@ -163,6 +163,94 @@ pub effect fn main -> Unit with Console, { httpClient: http.HttpClient, webSocke
     assert_eq!(server.join().unwrap(), [0x16; 3]);
 }
 
+// The chunked end tells a server that it has the whole body, so a body that
+// was cancelled or raised a defect must not get one.
+#[test]
+fn a_request_body_cut_short_is_not_ended() {
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path();
+    let input = directory.join("client.ssrg");
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    // It answers nothing and keeps what each client sends.
+    let server = std::thread::spawn(move || {
+        (0..2)
+            .map(|_| {
+                use std::io::Read;
+                let (mut peer, _) = listener.accept().unwrap();
+                peer.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                    .unwrap();
+                let mut received = Vec::new();
+                let _ = peer.read_to_end(&mut received);
+                String::from_utf8_lossy(&received).into_owned()
+            })
+            .collect::<Vec<_>>()
+    });
+    let source = r#"import * as http from "std/http"
+import * as bytes from "std/bytes"
+import * as deferred from "std/deferred"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+import * as time from "std/time"
+
+effect fn wait gate: deferred.Deferred<Never, bytes.Bytes> -> bytes.Bytes = deferred.await gate
+
+effect fn stalled -> bytes.Bytes = do {
+  gate <- deferred.make ()
+  wait gate
+}
+
+fn stalling -> http.Body<{}, Never> =
+  http.streamBody (streams.flatMap (\n: Int ->
+    if n == 0 then streams.singleton (text.encodeUtf8 "part")
+    else streams.fromEffect (stalled ())) (streams.fromArray [0, 1]))
+
+fn part value: Int -> bytes.Bytes = text.encodeUtf8 (show (8 / value))
+
+fn broken -> http.Body<{}, Never> = http.streamBody (streams.map part (streams.fromArray [1, 0]))
+
+pub effect fn main -> Unit with Console, Clock, { httpClient: http.HttpClient } fails String = do {
+  url <- http.parseUrl "http://ADDRESS/" |> effects.fromEither |> effects.mapError show
+  let request = http.request http.post url
+  limit <- time.milliseconds 500 |> effects.fromEither |> effects.mapError show
+  result <- effects.timeout limit (effects.attempt (http.exchange (stalling ()) request |> streams.runCollect))
+  println (match result {
+    Just _ -> "answered"
+    Nothing -> "timed out"
+  }) |> effects.mapError show
+  _ <- effects.attempt (http.exchange (broken ()) request |> streams.runCollect)
+  println "unreachable" |> effects.mapError show
+}
+"#;
+    fs::write(&input, source.replace("ADDRESS", &address.to_string())).unwrap();
+    let native = directory.join("native");
+    successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["experimental", "build-native"])
+            .arg(&input)
+            .args([
+                "--provider",
+                "std/clock::Clock=seseragi/runtime-native#clock",
+            ])
+            .args(["--entry", "main", "--out-dir"])
+            .arg(&native),
+        directory,
+    ));
+    let mut program = Command::new(native.join(format!("program{}", std::env::consts::EXE_SUFFIX)));
+    let output = process::OwnedChild::start(&mut program, directory)
+        .wait(std::time::Duration::from_secs(20));
+    // The defect of the second body ends the program.
+    assert!(!output.status.success());
+    assert_eq!(output.stdout, b"timed out\n");
+    let received = server.join().unwrap();
+    assert!(
+        received[0].ends_with("\r\n\r\n4\r\npart\r\n"),
+        "{received:?}"
+    );
+    assert!(received[1].ends_with("\r\n\r\n1\r\n8\r\n"), "{received:?}");
+}
+
 fn serve() -> String {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::sync::{Arc, Condvar, Mutex};
