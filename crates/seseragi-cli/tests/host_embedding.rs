@@ -446,6 +446,61 @@ fn single(root: &Path, exports: &str, source: &str) {
     assert!(locked.status.success(), "{locked:?}");
 }
 
+/// The service of a package has the package's version in its name.
+#[test]
+fn a_service_of_a_package_has_its_provider() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let library = repository().join("examples/spec/packages/sqlite");
+    fs::create_dir_all(root.join("sqlite/src")).unwrap();
+    for file in ["seseragi.toml", "src/lib.ssrg"] {
+        fs::copy(library.join(file), root.join("sqlite").join(file)).unwrap();
+    }
+    package(root, "exports = [\"one\"]");
+    let manifest = root.join("seseragi.toml");
+    let mut text = fs::read_to_string(&manifest).unwrap();
+    text.push_str(
+        "\n[dependencies]\nsqlite = { package = \"seseragi/sqlite\", path = \"sqlite\" }\n",
+    );
+    fs::write(manifest, text).unwrap();
+    fs::write(
+        root.join("src/api.ssrg"),
+        r#"import { Error, Sqlite, Statement, emptyValues, int, openMemory, query } from "sqlite"
+import * as effects from "std/effect"
+
+pub effect fn one -> Array<Int> with sqlite: Sqlite fails Error = do {
+  database <- openMemory 0
+  found <- query database (Statement { sql: "select 1 n", values: emptyValues () }) (int "n")
+  effects.succeed found.rows
+}
+"#,
+    )
+    .unwrap();
+    let locked = seseragi(root, &["lock", "update", "."]);
+    assert!(locked.status.success(), "{locked:?}");
+    let built = emit(root, "embedding", &[]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    // The program's `Error` must not hide the one that the declarations extend.
+    let declarations = fs::read_to_string(root.join("dist/host-embedding.d.ts")).unwrap();
+    assert!(!declarations.contains("type Error "), "{declarations}");
+    assert!(declarations.contains("extends Error {"), "{declarations}");
+    let ran = host(
+        root,
+        "bun",
+        r#"import { create } from "./dist/host-embedding.js"
+const runtime = await create()
+console.log(JSON.stringify(await runtime.invoke("one", [])))
+await runtime.close()
+"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "{\"kind\":\"success\",\"value\":[1]}\n",
+        "{}",
+        stderr(&ran)
+    );
+}
+
 const CLOCK: &str = r#"import { Clock, sleep } from "std/clock"
 import * as time from "std/time"
 import * as effects from "std/effect"
