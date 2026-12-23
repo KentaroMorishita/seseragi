@@ -104,7 +104,7 @@ fn answer(request: &Value, body: &Attachment, sink: &Sink, demand: &Demand) {
                 let body = body.clone();
                 std::thread::spawn(move || body.next())
             };
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::thread::sleep(std::time::Duration::from_millis(500));
             body.close();
             let _ = waiting.join();
             if emit(started(&[])) && emit(chunk(b"early")) {

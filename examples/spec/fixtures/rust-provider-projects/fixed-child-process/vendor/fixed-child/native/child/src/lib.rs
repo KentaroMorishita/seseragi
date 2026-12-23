@@ -118,7 +118,7 @@ fn stream(name: &str, input: &Attachment, sink: &Sink, demand: &Demand) {
             let input = input.clone();
             std::thread::spawn(move || input.next())
         };
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(500));
         input.close();
         let _ = waiting.join();
         return exit(Value::variant("ChildExited", Value::Int(4)));

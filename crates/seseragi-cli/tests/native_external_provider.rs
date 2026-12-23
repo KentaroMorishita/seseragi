@@ -697,6 +697,7 @@ const STREAMING_HEAD: &str = r#"import * as children from "std/child-process"
 import { ChildProcesses } from "std/child-process"
 import { Clock } from "std/clock"
 import * as clock from "std/clock"
+import * as deferred from "std/deferred"
 import * as effects from "std/effect"
 import * as streams from "std/stream"
 import * as text from "std/text"
@@ -748,27 +749,38 @@ fn streaming_package(root: &Path, main: &str, edits: &[(&str, &str)]) -> PathBuf
 fn a_closed_attachment_and_an_early_exit_cancel_the_input_and_stop_the_child() {
     let scratch = tempfile::tempdir().unwrap();
     // The second item never comes, so its pull runs when the provider closes
-    // the attachment, and when the consumer leaves after one event.
+    // the attachment, and when the consumer leaves after one event. The
+    // consumer waits until that pull has started.
     let package = streaming_package(
         scratch.path(),
         r#"
 effect fn cancelled -> Unit with Console = println "input cancelled" |> effects.recover ignored
 effect fn ignored _error: ConsoleError -> Unit = effects.succeed ()
 
-effect fn stuck -> children.ChildInput with Clock, Console = effects.onCancel (cancelled ()) (do {
+effect fn stuck pulled: deferred.Deferred<Never, Unit> -> children.ChildInput with Clock, Console = effects.onCancel (cancelled ()) (do {
+  _started <- deferred.succeed () pulled
   _slept <- clock.sleep (millis 600000)
   effects.succeed (write "late")
 })
 
-fn input -> streams.Stream<{clock: Clock, console: Console}, Never, children.ChildInput> =
-  streams.concat (streams.fromEffect (stuck ())) (streams.fromArray [write "one"])
+fn input pulled: deferred.Deferred<Never, Unit> -> streams.Stream<{clock: Clock, console: Console}, Never, children.ChildInput> =
+  streams.concat (streams.fromEffect (stuck pulled)) (streams.fromArray [write "one"])
+
+effect fn after<A> pulled: deferred.Deferred<Never, Unit> -> event: A -> A = do {
+  _started <- deferred.await pulled
+  effects.succeed event
+}
 
 pub effect fn main -> Unit with Console, Clock, ChildProcesses fails String = do {
+  closing <- deferred.make<Never, Unit> ()
   early <- named "early"
-  exited <- streams.runFold "" append (children.runStreaming (input ()) early) |> effects.mapError show
+  exited <- streams.runFold "" append (children.runStreaming (input closing) early) |> effects.mapError show
   say exited
+  leaving <- deferred.make<Never, Unit> ()
   plain <- named "plain"
-  first <- streams.runFold "" append (streams.take 1 (children.runStreaming (input ()) plain)) |> effects.mapError show
+  let events = children.runStreaming (input leaving) plain |> streams.mapError show
+  let late = streams.flatMap (\event: children.ChildEvent -> streams.fromEffect (after leaving event |> effects.mapError show)) events
+  first <- streams.runFold "" append (streams.take 1 late)
   say first
 }
 "#,
@@ -1002,7 +1014,7 @@ pub effect fn main -> Unit with Console, Clock, HttpClient fails String = do {
   answered <- streams.runFold "" step (http.exchange (body ()) early) |> effects.mapError failed
   say answered
   echo <- request "echo"
-  waiting <- effects.timeout (millis 300) (streams.runFold "" step (http.exchange (body ()) echo) |> effects.mapError failed)
+  waiting <- effects.timeout (millis 2000) (streams.runFold "" step (http.exchange (body ()) echo) |> effects.mapError failed)
   say (match waiting { Just _ -> "answered"; Nothing -> "timed out" })
 }
 "#,
