@@ -1,5 +1,5 @@
 use crate::typed::effect_body::effect_success_semantic;
-use crate::typed::pure_issues::PureCallIssue;
+use crate::typed::pure_issues::{record_pattern_source, PureCallIssue, TypeSource};
 use crate::typed::semantic_types::{
     intrinsic_primitive_identity, SemanticTypeKey, SemanticValueType,
 };
@@ -73,7 +73,12 @@ pub(crate) fn type_effectful_for_with(
     } else {
         context.semantic_value_from_typed_type(&element_type)
     };
-    let pattern_analysis = type_pattern(pattern, &expected_element, context);
+    let mut pattern_analysis = type_pattern(pattern, &expected_element, context);
+    record_pattern_source(
+        &mut pattern_analysis.issues,
+        pattern.span(),
+        TypeSource::Value(source.span()),
+    );
     let irrefutable = pattern_analysis.is_irrefutable();
     if issue.is_none() && pattern_analysis.is_refutable() {
         issue = Some(PureCallIssue::EffectfulForRefutablePattern {

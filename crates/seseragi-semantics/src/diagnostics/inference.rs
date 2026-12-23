@@ -4,7 +4,7 @@
 use seseragi_syntax::{ByteSpan, InferenceConflict, InferenceConstraint};
 
 use super::type_labels::TypeScope;
-use crate::typed::{ExpectedBy, PureCallIssue};
+use crate::typed::{ExpectedBy, PatternConflict, PureCallIssue, SavedConflict};
 use crate::{TypeRenderOptions, TypedType};
 
 /// One side of a conflict. More than one type means that any of them fits.
@@ -60,6 +60,37 @@ pub(super) fn conflict(
     }
 }
 
+pub(super) fn saved_conflict(
+    origin: Option<&SavedConflict>,
+    scope: &TypeScope,
+) -> Option<InferenceConflict> {
+    let origin = origin?;
+    let (rule, span) = origin.expected.as_ref()?;
+    Some(conflict(
+        Side::new(rule.as_str(), *span, origin.explained.expected()),
+        Side::new(origin.actual.0, origin.actual.1, origin.explained.actual()),
+        scope,
+    ))
+}
+
+pub(super) fn pattern_conflict(
+    pattern: ByteSpan,
+    origin: &PatternConflict,
+    scope: &TypeScope,
+) -> Option<InferenceConflict> {
+    let (rule, span) = origin.source?.rule();
+    let rule = if origin.nested {
+        format!("{rule} part")
+    } else {
+        rule
+    };
+    Some(conflict(
+        Side::new(rule, span, origin.explained.expected()),
+        Side::new("pattern", pattern, origin.explained.actual()),
+        scope,
+    ))
+}
+
 pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<InferenceConflict> {
     let (expected, actual) = match issue {
         PureCallIssue::ArgumentType {
@@ -105,13 +136,24 @@ pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<
         ),
         PureCallIssue::LocalBindingTypeMismatch {
             conflict: Some(origin),
-            expected,
-            actual,
             ..
         } => (
-            Side::new("annotation", origin.annotation, expected),
-            Side::new("literal", origin.literal, actual),
+            Side::new("annotation", origin.annotation, origin.explained.expected()),
+            Side::new(origin.rule, origin.value, origin.explained.actual()),
         ),
+        PureCallIssue::LambdaBodyTypeMismatch {
+            body,
+            expected_by: Some(source),
+            explained,
+            ..
+        } => {
+            // The source gives the type of the whole function.
+            let (rule, span) = source.rule();
+            (
+                Side::new(format!("{rule} result"), span, explained.expected()),
+                Side::new("body", *body, explained.actual()),
+            )
+        }
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             annotation,
             body,
