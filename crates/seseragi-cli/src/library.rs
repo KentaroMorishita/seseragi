@@ -59,7 +59,7 @@ pub(crate) fn build(
             None => merged = Some(compiled),
             Some(merged) => merge(merged, compiled),
         }
-        projects.push((module.to_string(), project));
+        projects.push((module.as_str().to_owned(), project));
     }
     let compiled = merged.expect("[exports] names a module");
     let warned = report_warnings(&projects, &compiled, options.format)?;

@@ -61,7 +61,7 @@ fn call(package: &Package, caller: &str) -> String {
         &Command::new("node")
             .arg(repository().join("node_modules/typescript/bin/tsc"))
             .args(["--strict", "--target", "es2022", "--module", "nodenext"])
-            .args(["--moduleResolution", "nodenext", "--types", ""])
+            .args(["--moduleResolution", "nodenext"])
             .arg(&path)
             .current_dir(&package.0)
             .output()
@@ -210,14 +210,22 @@ fn unsupported_public_functions_stop_the_build() {
 
 #[test]
 fn a_constraint_is_reported_where_the_fixture_expects_it() {
-    let root = repository().join("examples/spec/fixtures/projects/typescript-abi-constrained");
-    let output = seseragi(&root, &["build", ".", "--diagnostic-format", "json"]);
+    let fixture = repository().join("examples/spec/fixtures/projects/typescript-abi-constrained");
+    let package = package(
+        "constrained",
+        "[exports]\n\".\" = \"api\"\n",
+        &[(
+            "api.ssrg",
+            &fs::read_to_string(fixture.join("src/api.ssrg")).unwrap(),
+        )],
+    );
+    let output = seseragi(&package.0, &["build", ".", "--diagnostic-format", "json"]);
     assert_eq!(output.status.code(), Some(2));
     let error = String::from_utf8(output.stderr).unwrap();
     let actual: serde_json::Value = serde_json::from_str(&error).unwrap();
     assert!(error.contains("SES-F0104"), "{error}");
     assert!(actual.to_string().contains("\"start\":54"), "{error}");
-    assert!(!root.join("dist").exists());
+    assert!(!package.0.join("dist").exists());
 }
 
 #[test]
