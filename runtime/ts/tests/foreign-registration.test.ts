@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { zeroDuration } from "../src/clock"
 import {
   bracket,
   createEffectExecution,
@@ -6,6 +7,7 @@ import {
   recover,
   run,
   succeed,
+  timeout,
 } from "../src/effect"
 import {
   CallbackReleasedError,
@@ -158,6 +160,28 @@ describe("retained callback registrations (#1695)", () => {
     expect(isEffectCancellation(await observed)).toBe(true)
     expect(disposed).toBe(1)
     await execution.close()
+  })
+
+  test("a failed release after a cancellation is a defect", async () => {
+    let calls = 0
+    const host = {
+      on: async () => {
+        await Bun.sleep(20)
+        return () => {
+          calls += 1
+          throw new Error("host refused")
+        }
+      },
+    }
+    const clock = { now: () => 0n as never, sleep: async () => undefined }
+    const program = timeout(
+      zeroDuration(),
+      register(host, { kind: "disposer" })
+    )
+    await expect(run(program, { clock } as never)).rejects.toThrow(
+      "host refused"
+    )
+    expect(calls).toBe(1)
   })
 
   test("a cancellation right after the host's answer releases once", async () => {

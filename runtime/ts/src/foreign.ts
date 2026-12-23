@@ -11,6 +11,7 @@ import {
   fail,
   isEffectCancellation,
   mapError,
+  registerResourceFinalizer,
 } from "./effect"
 import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
 import { Just, type Maybe, Nothing } from "./sum"
@@ -577,18 +578,25 @@ export function invokeForeignRegistration<Success>(
         )
         return cleanup.started
       }
-      // The execution's cancellation waits for this cleanup.
-      const unregister = context?.onCancel(abandon)
+      const settled = () => abandon().catch(() => undefined)
+      // The cancellation starts the cleanup at once and waits for it. The
+      // scope reports its failure: a host that could not release what the
+      // program never got is a defect, as in any other finalizer.
+      const unregister = context?.onCancel(settled)
+      const finalizer =
+        context && registerResourceFinalizer(context, () => abandon())
       try {
         token = await awaitTask(pending, context)
         // A cancellation between the host's answer and this line already
         // releases the registration, so it must not reach the program.
         if (cleanup.started !== undefined) throw new EffectCancellation()
+        finalizer?.unregister()
       } catch (cause) {
         if (isEffectCancellation(cause)) {
-          await abandon()
+          await settled()
           throw cause
         }
+        finalizer?.unregister()
         scope.releaseAll()
         return failWith("PromiseRejection", cause)
       } finally {
