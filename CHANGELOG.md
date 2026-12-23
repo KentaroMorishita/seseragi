@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.83.8] - 2026-12-23
+
+### Changed
+
+- The TypeScript runtime's `createHostRuntime` takes one entry for each field of the environment, in the order the services are made, instead of a map from provider identities. Two fields that use the same provider get separate instances, and they are closed in reverse order. `HostInvokeError`, whose `code` is `closed`, `unknown-function` or `invalid-input`, replaces `HostRuntimeClosedError`. No code that the CLI generates uses either (#1558).
+- `invoke` of a Host Embedding runtime checks and copies its input and its result by the rules of 7.12. An input of the wrong type rejects with `invalid-input` before the function starts, and the message names the place, not the value (#1558).
+
+### Fixed
+
+- When a Host Embedding runtime fails to close one service, it still closes the others. The first failure is reported and the rest are attached to it as notes (#1558).
+- Aborting an `invoke` after its function already failed with a defect no longer turns the result into a cancellation (#1558).
+
 ## [0.83.7] - 2026-12-23
 
 ### Added

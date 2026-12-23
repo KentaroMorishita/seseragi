@@ -753,6 +753,31 @@ types: 参照する型の定義。name 順の array
 Binding の不足・型不一致・未知の項目は Effect を始める前に検出し、ホスト向けの失敗として返します。
 ユーザーのコードは走らせず、関数内の typed failure や defect にはしません。
 
+`invoke` は、関数を呼ぶ前に次の順で検査します。
+当てはまれば、固定の `code` を持つ error で Promise を reject し、上の四つの結果にはしません。
+
+| 順 | `code` | 理由 |
+| --- | --- | --- |
+| 1 | `closed` | `close` を呼んだ後である |
+| 2 | `unknown-function` | その名前の公開関数がない |
+| 3 | `invalid-input` | `input` の個数か値が、引数の型に合わない |
+
+- `invalid-input` の message は、`input[1].name` のような場所と期待した型を示します。渡された値は示しません。
+- 取り消し済みの `signal` を渡しても、検査に通らなければ reject します。
+- 戻り値と typed failure の値も、7.12 の型に変換して返します。変換できない値は `defect` です（15.26）。
+- 結果は、先に確定したものです（15.27）。defect が確定した後に取り消しても、`cancellation` にはなりません。
+- 結果は、取り消しの後始末と finalizer が終わってから返します。finalizer が失敗すれば `defect` です。元の結果は defect の `suppressed` に残します（15.29）。
+- `close` は、取り消した呼び出しの後始末と、実行中の provider の操作が終わるのを待ってから、provider を解放します。`foreign` の関数が返した Promise は待ちません。
+
+### 値の変換
+
+7.12 の写像に従って、値を検査してからコピーします。
+
+- `Int` は安全な整数、`Float` は有限の数、`String` と `Char` は Unicode scalar からなる文字列だけを受け取ります。`Int` の負のゼロはゼロにします。
+- record の未知の field は捨てます。
+- struct と opaque 型は、program が返した値だけを受け取ります。ホストは、同じ field を持つ値を作っても渡せません。
+- 型 parameter の値は、検査もコピーもせずに渡します（7.14）。
+
 ### 段階的な導入
 
 共通仕様 → TypeScript の Runtime ごとの所有と factory export → 生成 wrapper / `.d.ts` → Node での 2 Runtime 同時実行検証 → Workers / D1 / native の順で進めます。
