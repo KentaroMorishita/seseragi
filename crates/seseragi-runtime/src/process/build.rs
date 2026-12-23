@@ -637,15 +637,10 @@ fn web_index_placement(source: &str, head: &str, entry: &str) -> (bool, bool) {
             position += entry.len();
         } else if rest.starts_with("<!--") {
             position += rest[4..].find("-->").map_or(rest.len(), |end| end + 7);
-        } else if let Some(name) = ["script", "style", "title", "textarea"]
-            .into_iter()
-            .find(|name| tag(&rest[1..], name))
-        {
-            let close = format!("</{name}");
-            position += rest
-                .find(&close)
-                .map_or(rest.len(), |end| end + close.len());
+        } else if !rest[1..].starts_with(|next: char| next == '/' || next.is_ascii_alphabetic()) {
+            position += 1;
         } else {
+            let end = tag_end(rest);
             if tag(rest, "<head") {
                 in_body = false;
             } else if tag(rest, "</head") || tag(rest, "<body") {
@@ -653,10 +648,38 @@ fn web_index_placement(source: &str, head: &str, entry: &str) -> (bool, bool) {
             } else if tag(rest, "</body") {
                 in_body = false;
             }
-            position += 1;
+            position += end;
+            // SVG allows an empty `<title/>`, which holds no text.
+            let raw_text = ["script", "style", "title", "textarea"]
+                .into_iter()
+                .find(|name| tag(&rest[1..], name) && !rest[..end].ends_with("/>"));
+            if let Some(name) = raw_text {
+                let text = &rest[end..];
+                position += text.find(&format!("</{name}")).unwrap_or(text.len());
+            }
         }
     }
     (head_placed, entry_placed || !head_placed)
+}
+
+/// The length of the tag that `source` starts with. A quoted attribute value
+/// can hold `<` and `>`.
+fn tag_end(source: &str) -> usize {
+    let mut quote = None;
+    let mut previous = ' ';
+    for (index, character) in source.char_indices() {
+        match quote {
+            Some(open) if character == open => quote = None,
+            Some(_) => {}
+            None if character == '>' => return index + 1,
+            None if matches!(character, '"' | '\'') && previous == '=' => quote = Some(character),
+            None => {}
+        }
+        if !character.is_whitespace() {
+            previous = character;
+        }
+    }
+    source.len()
 }
 
 fn remove_optional_file(path: &Path) -> Result<(), String> {
@@ -959,6 +982,11 @@ mod tests {
         assert!(render(page(&format!("<!-- </head><body> -->{head}"), entry)).is_ok());
         assert!(render(page(&format!("<script>\"</head>\"</script>{head}"), entry)).is_ok());
         assert!(render(format!("{head}<header>x</header>{entry}")).is_ok());
+        let meta = "<meta name=\"description\" content = 'How </head> \"works\"'>";
+        let frame = "<p title=it's><iframe srcdoc=\"<head></head><body>x</body>\"></iframe>";
+        assert!(render(page(&format!("{meta}{head}"), &format!("{frame}{entry}"))).is_ok());
+        assert!(render(page(head, &format!("<svg><title/></svg>1 < 2{entry}"))).is_ok());
+        assert!(render(page(head, &format!("<p title=\"{entry}\">x</p>"))).is_err());
         let error = render(page(entry, head)).unwrap_err();
         assert!(error.contains("inside `<head>`"), "{error}");
         let error = render(page(&format!("{head}{entry}"), "")).unwrap_err();
