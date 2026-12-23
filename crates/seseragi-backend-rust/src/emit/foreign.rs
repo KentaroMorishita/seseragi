@@ -936,13 +936,22 @@ mod __ssrg_foreign_codec {
         defect: Option<Defect>,
     }
 
-    impl NativeExternalTask for Lending {
-        fn poll(&mut self) -> Option<NativeOutcome> {
+    impl Lending {
+        /// Answers the callbacks and returns the call's own outcome; a
+        /// callback's defect stays in `defect`.
+        fn settle(&mut self) -> Option<NativeOutcome> {
             if let Some(payload) = self.queue.serve() {
                 self.defect.get_or_insert(payload);
             }
             let outcome = self.task.poll()?;
             self.queue.close_below(Lifetime::Retained);
+            Some(outcome)
+        }
+    }
+
+    impl NativeExternalTask for Lending {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            let outcome = self.settle()?;
             // The callback's defect, once the call it belongs to settled.
             if let Some(payload) = self.defect.take() {
                 std::panic::resume_unwind(payload);
@@ -1112,11 +1121,14 @@ mod __ssrg_foreign_codec {
             lending: Some(lending),
             releasing: None,
             cancelled: false,
+            defect: None,
         }))
     }
 
-    /// A registering call. A cancellation waits for the host's answer and
-    /// releases the registration, so nothing stays registered.
+    /// A registering call. After a cancellation, or a defect in one of its
+    /// callbacks, the program does not get the registration. The call then
+    /// waits for the host's answer and releases it, so nothing stays
+    /// registered.
     struct Registering {
         external: &'static External,
         release: &'static str,
@@ -1124,36 +1136,49 @@ mod __ssrg_foreign_codec {
         lending: Option<Lending>,
         releasing: Option<Box<dyn NativeExternalTask>>,
         cancelled: bool,
+        defect: Option<Defect>,
+    }
+
+    impl Registering {
+        /// Ends without a registration, with the callback's defect if any.
+        fn end(&mut self, exit: NativeExit) -> Option<NativeOutcome> {
+            if let Some(payload) = self.defect.take() {
+                std::panic::resume_unwind(payload);
+            }
+            Some(Err(exit))
+        }
     }
 
     impl NativeExternalTask for Registering {
         fn poll(&mut self) -> Option<NativeOutcome> {
             if let Some(lending) = &mut self.lending {
-                let outcome = lending.poll()?;
+                let outcome = lending.settle()?;
+                self.defect = lending.defect.take();
                 self.lending = None;
-                if !self.cancelled {
+                if !self.cancelled && self.defect.is_none() {
                     return Some(outcome);
                 }
                 let registration = match outcome {
                     Ok(registration) => registration,
                     // The host did not register anything.
-                    Err(NativeExit::Failure(_)) => return Some(Err(NativeExit::Cancelled)),
-                    Err(exit) => return Some(Err(exit)),
+                    Err(NativeExit::Failure(_)) => return self.end(NativeExit::Cancelled),
+                    Err(exit) => return self.end(exit),
                 };
                 match start_release(self.external, self.release, &registration, self.waker.clone()) {
                     Ok(task) => self.releasing = Some(task),
-                    Err(exit) => return Some(Err(exit)),
+                    Err(exit) => return self.end(exit),
                 }
             }
-            Some(match self.releasing.as_mut()?.poll()? {
-                Ok(_) => Err(NativeExit::Cancelled),
-                Err(NativeExit::Failure(_)) => Err(self.external.defect(
+            let exit = match self.releasing.as_mut()?.poll()? {
+                Ok(_) => NativeExit::Cancelled,
+                Err(NativeExit::Failure(_)) => self.external.defect(
                     self.release,
                     "call",
-                    "the release after a cancellation failed",
-                )),
-                Err(exit) => Err(exit),
-            })
+                    "the release of a registration the program did not get failed",
+                ),
+                Err(exit) => exit,
+            };
+            self.end(exit)
         }
 
         fn cancel(&mut self) {

@@ -120,6 +120,22 @@ pub fn host() -> Provider {
             register(input, call)
         })
         .one_shot("offSlowly", release)
+        // Calls its first callback at once and keeps the second.
+        .one_shot("onMixed", |input, call| {
+            let (Some(callback), Value::Array(arguments)) = (call.callback(), &input) else {
+                return wrong(&input);
+            };
+            let [Value::Int(now), Value::Int(listener)] = arguments.as_slice() else {
+                return wrong(&input);
+            };
+            let now = Listener {
+                callback,
+                number: *now,
+            };
+            now.call("start");
+            register(Value::Array(vec![Value::Int(*listener)]), call)
+        })
+        .one_shot("offMixed", release)
         .one_shot("onRefused", |_, _| {
             Completion::Done(Ok(Outcome::Failure(Value::String(
                 "no more listeners".into(),

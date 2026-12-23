@@ -25,6 +25,10 @@ export const onSlowly = async (listener) => {
   await wait(150)
   return register(listener)
 }
+export const onMixed = (now, listener) => {
+  call(now, "start")
+  return register(listener)
+}
 export const onRefused = () => {
   throw new Error("no more listeners")
 }

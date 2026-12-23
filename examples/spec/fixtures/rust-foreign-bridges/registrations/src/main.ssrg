@@ -7,6 +7,7 @@ foreign "typescript" from "./host.mjs" {
   opaque type OnRegistration
   opaque type SlowRegistration
   opaque type RefusedRegistration
+  opaque type MixedRegistration
   task fn on listener: retained (String -> String) -> OnRegistration
   task fn off registration: OnRegistration -> Unit = release on function "off"
   task fn onSlowly listener: retained (String -> String) -> SlowRegistration
@@ -15,6 +16,10 @@ foreign "typescript" from "./host.mjs" {
   task fn onRefused listener: retained (String -> String) -> RefusedRegistration
   task fn offRefused registration: RefusedRegistration -> Unit =
     release onRefused function "off"
+  task fn onMixed now: (String -> String) -> listener: retained (String -> String)
+    -> MixedRegistration
+  task fn offMixed registration: MixedRegistration -> Unit =
+    release onMixed function "off"
   task fn each visit: until-settled (String -> String) -> String
   task fn visitLater -> String
   task fn emit text: String -> String
@@ -78,6 +83,10 @@ pub effect fn main -> Unit with Console, Clock fails AppError = do {
   scoped <- host $
     effects.bracket (on (\text -> `scoped(${text})`)) (\_ -> emit "4") close
   say scoped
+  mixed <- host $ onMixed (\text -> `now(${text})`) (\text -> `kept(${text})`)
+  kept <- host $ emit "5"
+  say kept
+  host $ offMixed mixed
   left <- host $ count ()
   say $ show left
   closed <- host $ released ()

@@ -537,3 +537,31 @@ fn a_bridge_without_the_release_operation_stops_the_program() {
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(stderr.contains("offSlowly"), "{stderr}");
 }
+
+// A defect in another callback of the registering call keeps the
+// registration from the program, so the call releases it before it ends.
+#[test]
+fn a_defect_while_registering_releases_the_registration() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), REGISTRATIONS);
+    let main = package.join("src/main.ssrg");
+    edit(&main, "`now(${text})`", "show (9007199254740991 + 1)");
+    edit(
+        &main,
+        "  mixed <- host $ onMixed",
+        "  mixed <- effects.ensuring reportCount $ host $ onMixed",
+    );
+    edit(
+        &main,
+        "pub effect fn main",
+        "effect fn reportCount -> Unit with Console = do {\n  left <- count () |> effects.recover (\\_ -> effects.succeed 99)\n  println `left ${left}` |> effects.recover (\\_ -> effects.succeed ())\n}\n\npub effect fn main",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(70), "{run:?}");
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(stdout.ends_with("scoped(4)\nleft 0\n"), "{stdout}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("Int overflow"), "{stderr}");
+}
