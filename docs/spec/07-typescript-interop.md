@@ -572,21 +572,41 @@ namespace の中のメンバー、値のメンバーを program が使うと、�
 
 ### callback
 
-関数型の引数は、その呼び出しの間だけブリッジに貸す callback です（7.11、8.16 の `during-call`）。
-`until-settled`、`retained`、解除 Task を使う native ターゲットのビルドはエラーになります。
+関数型の引数は、ブリッジに貸す callback です。貸す期間は、宣言した寿命（7.11）で決まります。
 
 - 引数の `Value::Array` で、callback の位置には、その呼び出しの callback の中での番号（0 から、`Value::Int`）が
   入ります。
 - ブリッジは、`Call::callback` で得た callback を、`[番号, 引数の Value::Array]` の `Value::Array` で呼びます。
   callback の結果は `Reply::Value` で返ります。
-- callback を呼べるのは、ブリッジの handler が返るまでです。TypeScript の host が、関数から返る前に callback を
-  呼ぶのに当たります。callback の中から、別の `foreign` の関数を呼んでもかまいません。
+- 寿命を書かない callback を呼べるのは、ブリッジの handler が返るまでです。TypeScript の host が、関数から返る前に
+  callback を呼ぶのに当たります。callback の中から、別の `foreign` の関数を呼んでもかまいません。
+- `until-settled` の callback を呼べるのは、`task` の操作が終わるまでです。`Completion::Pending` を返したときは、
+  `Completer` で結果を渡すまでです。
+- `retained` の callback を呼べるのは、解除 Task を実行するまでです。program が登録の値を手放しても、解除するまで
+  呼べます。
+- 寿命が終わった callback の呼び出しは、program の関数を実行せず、`Reply::Aborted` になります。返事を待っていた
+  呼び出しも同じです。
 - `pure` の関数では、handler は呼び出したスレッドで動きます。program は、そのスレッドの上で同期的に呼ばれた
   callback だけを実行します。別のスレッドからの呼び出しは `Reply::Aborted` になります。
 - `task` の関数では、handler は別のスレッドで動きます。program は、callback の呼び出しを受け取ると、自分の
   スレッドでその callback を実行して答えます。handler はその答えを待ちます。
-- handler が返ったあとの呼び出しは、program の関数を実行せず `Reply::Aborted` になります。
-- callback の中で起きた defect は、その呼び出しが終わったあと、その呼び出しの defect になります。
+- callback の中で起きた defect は、callback を貸した呼び出しが終わったあと、その呼び出しの defect になります。
+  `retained` の callback では、ブリッジに `Reply::Aborted` を返し、内容を標準エラーに出して、program を続けます。
+  TypeScript の host が、callback の例外を受け取るのに当たります。
+
+### 登録と解除
+
+`retained` の callback を渡す関数と、その解除 Task（7.11）は、それぞれ一つの操作です。
+
+- 登録の操作は、`Value::Handle` を返します。program は、それを登録型の値として持ちます。
+- 解除の操作は、解除 Task の名前で登録します。引数は、登録の操作が返した handle だけです。成功値は
+  `Value::Unit` です。`method` と `function` の指定は TypeScript の host の呼び方なので、ブリッジには渡しません。
+- program は、callback を閉じてから解除の操作を呼びます。
+- 解除の操作を呼ぶのは一度だけです。2回目からの解除 Task は、1回目と同じ結果になります。
+- 登録の途中で取り消されると、program は callback を閉じて登録の操作の結果を待ち、登録されていれば解除してから
+  終わります。登録の操作には取り消しを伝えません。登録の途中で、`retained` ではない callback が defect に
+  なったときも、解除してから defect で終わります。
+- 登録の関数を使う program では、解除 Task を使わなくても、解除の操作が登録されている必要があります。
 
 ### opaque type の値
 
