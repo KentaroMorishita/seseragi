@@ -90,6 +90,31 @@ impl ResolvedLocalProject {
     }
 }
 
+/// A release build with a fixed `hash_seed` works, but its `Map` and `Set`
+/// layout is predictable (11.1).
+fn fixed_hash_seed_warning(
+    project: &seseragi_project::LoadedLocalProject,
+    profile: Option<seseragi_project::BuildProfile>,
+) -> Option<(String, String, seseragi_syntax::DiagnosticArtifact)> {
+    let root = project.packages().package(project.packages().root())?;
+    let profile = profile.or(root.manifest().build_profile);
+    if profile != Some(seseragi_project::BuildProfile::Release) {
+        return None;
+    }
+    let run = root.manifest().run.as_ref()?;
+    if run.hash_seed == seseragi_project::RunSeed::Entropy {
+        return None;
+    }
+    let path = root.root().join("seseragi.toml");
+    let source = std::fs::read_to_string(&path).ok()?;
+    let warning = seseragi_project::SourceDiagnostics::fixed_hash_seed(&path, &source)?;
+    Some((
+        warning.artifact.source.clone(),
+        warning.source,
+        warning.artifact,
+    ))
+}
+
 /// Whether any of the artifacts holds a Warning.
 pub(crate) fn has_warning<'a>(
     artifacts: impl IntoIterator<Item = &'a seseragi_syntax::DiagnosticArtifact>,
@@ -423,7 +448,7 @@ fn compile_path_inner(
                     }
                 }
                 let root = project.packages().root();
-                let retained = project
+                let mut retained = project
                     .modules()
                     .filter(|(identity, _)| identity.package() == root)
                     .filter_map(|(identity, module)| {
@@ -440,7 +465,10 @@ fn compile_path_inner(
                             )
                         })
                     })
-                    .collect();
+                    .collect::<Vec<_>>();
+                if command == ProjectCommand::Build {
+                    retained.extend(fixed_hash_seed_warning(&project, profile));
+                }
                 LocalProjectCompilation::Compiled(ResolvedLocalProject {
                     source_snapshots,
                     compiled,

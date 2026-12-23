@@ -598,12 +598,65 @@ fn render_web_index(bytes: &[u8]) -> Result<String, String> {
             ));
         }
     }
+    let (head, entry) = web_index_placement(source, HEAD, ENTRY);
+    if !head {
+        return Err(format!("web.index must have `{HEAD}` inside `<head>`"));
+    }
+    if !entry {
+        return Err(format!("web.index must have `{ENTRY}` inside `<body>`"));
+    }
     Ok(source
         .replace(HEAD, "<link rel=\"stylesheet\" href=\"./assets/app.css\">")
         .replace(
             ENTRY,
             "<script type=\"module\" src=\"./assets/app.js\"></script>",
         ))
+}
+
+/// Whether the head marker is in the head and the entry marker in the body.
+/// HTML may omit the `head` and `body` tags, so without them the head marker
+/// only has to come first. Comments and raw text elements hold no markers.
+fn web_index_placement(source: &str, head: &str, entry: &str) -> (bool, bool) {
+    let lower = source.to_ascii_lowercase();
+    let tag = |rest: &str, name: &str| {
+        rest.strip_prefix(name).is_some_and(|after| {
+            after.starts_with(['>', '/']) || after.starts_with(char::is_whitespace)
+        })
+    };
+    let (mut in_head, mut in_body) = (true, true);
+    let (mut head_placed, mut entry_placed) = (false, false);
+    let mut position = 0;
+    while let Some(offset) = lower[position..].find('<') {
+        position += offset;
+        let rest = &lower[position..];
+        if rest.starts_with(head) {
+            head_placed = in_head;
+            position += head.len();
+        } else if rest.starts_with(entry) {
+            entry_placed = in_body && head_placed;
+            position += entry.len();
+        } else if rest.starts_with("<!--") {
+            position += rest[4..].find("-->").map_or(rest.len(), |end| end + 7);
+        } else if let Some(name) = ["script", "style", "title", "textarea"]
+            .into_iter()
+            .find(|name| tag(&rest[1..], name))
+        {
+            let close = format!("</{name}");
+            position += rest
+                .find(&close)
+                .map_or(rest.len(), |end| end + close.len());
+        } else {
+            if tag(rest, "<head") {
+                in_body = false;
+            } else if tag(rest, "</head") || tag(rest, "<body") {
+                (in_head, in_body) = (false, true);
+            } else if tag(rest, "</body") {
+                in_body = false;
+            }
+            position += 1;
+        }
+    }
+    (head_placed, entry_placed || !head_placed)
 }
 
 fn remove_optional_file(path: &Path) -> Result<(), String> {
@@ -891,6 +944,28 @@ mod tests {
             b"<!-- seseragi:head --><!-- seseragi:entry --><!-- seseragi:entry -->"
         )
         .is_err());
+    }
+
+    #[test]
+    fn custom_document_markers_belong_to_their_elements() {
+        let page = |head: &str, body: &str| {
+            format!(
+                "<!doctype html><HTML><head>{head}</head><body class=\"x\">{body}</body></HTML>"
+            )
+        };
+        let (head, entry) = ("<!-- seseragi:head -->", "<!-- seseragi:entry -->");
+        let render = |source: String| super::render_web_index(source.as_bytes());
+        assert!(render(page(head, entry)).is_ok());
+        assert!(render(page(&format!("<!-- </head><body> -->{head}"), entry)).is_ok());
+        assert!(render(page(&format!("<script>\"</head>\"</script>{head}"), entry)).is_ok());
+        assert!(render(format!("{head}<header>x</header>{entry}")).is_ok());
+        let error = render(page(entry, head)).unwrap_err();
+        assert!(error.contains("inside `<head>`"), "{error}");
+        let error = render(page(&format!("{head}{entry}"), "")).unwrap_err();
+        assert!(error.contains("inside `<body>`"), "{error}");
+        assert!(render(page("", &format!("{head}{entry}"))).is_err());
+        assert!(render(format!("{entry}{head}")).is_err());
+        assert!(render(page(head, &format!("<script>{entry}</script>"))).is_err());
     }
 
     #[test]
