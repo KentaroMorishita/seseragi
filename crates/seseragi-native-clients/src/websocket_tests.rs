@@ -346,3 +346,55 @@ fn cancelling_a_send_that_waits_closes_the_connection() {
     resume.send(()).unwrap();
     assert!(answered.recv_timeout(WAIT).unwrap());
 }
+
+/// A client whose peer answers the handshake and then reads nothing, with a
+/// send that waits. The peer tells when the client is gone.
+fn stuck_send() -> (
+    Provider,
+    HandleToken,
+    seseragi_provider_abi::bridge::PendingCall,
+    mpsc::Receiver<()>,
+) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("ws://{}/", listener.local_addr().unwrap());
+    let (gone, left) = mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut peer, _) = listener.accept().unwrap();
+        accept(&mut peer, "");
+        // Pings fail once the client cut the connection.
+        while peer.write_all(&native_ws_encode(9, &[], None)).is_ok() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        gone.send(()).unwrap();
+    });
+    let provider = provider(test_roots);
+    let connection = connect(&provider, options_at(url, &[], 4));
+    let input = Value::record([
+        ("connection", Value::Handle(lend(&connection))),
+        ("message", bytes(&vec![1; 16_000_000])),
+    ]);
+    let (pending, runner) = prepare_call(&provider, "send").unwrap();
+    std::thread::spawn(move || runner.run(input));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    (provider, connection, pending, left)
+}
+
+#[test]
+fn a_close_does_not_wait_for_a_peer_that_reads_nothing() {
+    let (provider, connection, pending, left) = stuck_send();
+    let (done, closed) = mpsc::channel();
+    std::thread::spawn(move || {
+        close(&provider, &connection, 1000, "");
+        done.send(()).unwrap();
+    });
+    closed.recv_timeout(WAIT).unwrap();
+    left.recv_timeout(WAIT).unwrap();
+    assert_eq!(refusal(pending.wait()).0, "WebSocketClosed");
+}
+
+#[test]
+fn a_cancelled_send_releases_a_peer_that_reads_nothing() {
+    let (_provider, _connection, pending, left) = stuck_send();
+    pending.cancel();
+    left.recv_timeout(WAIT).unwrap();
+}

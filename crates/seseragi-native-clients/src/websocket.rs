@@ -31,6 +31,8 @@ use std::time::Duration;
 const PENDING_SENDS: usize = 16;
 /// A send waits while more data than this is not written yet.
 const BUFFERED_BYTES: usize = 64 * 1024;
+/// How long a close waits for the peer to take what is ahead of its frame.
+const CLOSE_LIMIT: Duration = Duration::from_secs(5);
 
 pub fn websocket_client_provider() -> Provider {
     provider(transport::bundled_roots)
@@ -90,8 +92,8 @@ enum Ready {
 struct Frame {
     opcode: u8,
     payload: Vec<u8>,
-    /// Hears once the frame is written, or cannot be.
-    written: Option<mpsc::Sender<()>>,
+    /// Hear once the frame is written, or cannot be.
+    written: Vec<mpsc::Sender<()>>,
 }
 
 /// The open `receive` subscription.
@@ -117,6 +119,7 @@ struct State {
     buffered: usize,
     /// The writer thread's input, until the connection closed.
     writer: Option<mpsc::Sender<Frame>>,
+    line: Arc<Line>,
 }
 
 impl State {
@@ -183,13 +186,27 @@ impl State {
         }
     }
 
-    /// Sends a close frame unless one was sent.
+    /// Sends a close frame unless one was sent. A peer that reads nothing
+    /// would keep the frame waiting, and the threads with it, so the
+    /// connection is cut when the frame is not written in time.
     fn send_close(&mut self, code: i64, reason: &str, written: Option<mpsc::Sender<()>>) {
         if !std::mem::replace(&mut self.sent_close, true) {
+            let (sent, wait) = mpsc::channel();
+            let line = self.line.clone();
+            let watch = std::thread::Builder::new()
+                .name("seseragi-websocket-close".into())
+                .spawn(move || {
+                    if wait.recv_timeout(CLOSE_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout) {
+                        line.disconnect();
+                    }
+                });
+            if watch.is_err() {
+                self.line.disconnect();
+            }
             self.write(Frame {
                 opcode: 8,
                 payload: native_ws_close_payload(code, reason),
-                written,
+                written: written.into_iter().chain([sent]).collect(),
             });
         }
     }
@@ -404,6 +421,7 @@ fn start(opened: Opened, capacity: usize, line: &Arc<Line>) -> Result<Arc<Connec
             pending_sends: 0,
             buffered: 0,
             writer: Some(frames),
+            line: line.clone(),
         }),
         changed: Condvar::new(),
     });
@@ -446,7 +464,7 @@ fn write(
             connection.state().buffered -= frame.payload.len();
             connection.changed.notify_all();
         }
-        if let Some(written) = frame.written {
+        for written in frame.written {
             let _ = written.send(());
         }
     }
@@ -465,7 +483,7 @@ fn read(mut reader: BufReader<Box<dyn Read + Send>>, connection: &Connection, li
             NativeWsIncoming::Ping(payload) if !state.sent_close => state.write(Frame {
                 opcode: 10,
                 payload,
-                written: None,
+                written: Vec::new(),
             }),
             _ => {}
         }
@@ -525,7 +543,7 @@ fn send(input: &Value, call: &Call) -> Result<Value, Refusal> {
     state.write(Frame {
         opcode,
         payload,
-        written: None,
+        written: Vec::new(),
     });
     if state.buffered <= BUFFERED_BYTES {
         return Ok(Value::Unit);
@@ -554,7 +572,8 @@ fn send(input: &Value, call: &Call) -> Result<Value, Refusal> {
     }
 }
 
-/// Starts the closing handshake and waits until its frame is written.
+/// Starts the closing handshake and waits until its frame is written, or
+/// until the connection is cut because the peer takes nothing.
 fn close(input: &Value) -> Result<Value, Refusal> {
     let connection = connection(input.field("connection"))?;
     let (Some(Value::Int(code)), Some(Value::String(reason))) =
@@ -565,7 +584,8 @@ fn close(input: &Value) -> Result<Value, Refusal> {
     let (written, wait) = mpsc::channel();
     connection.state().close(*code, reason, Some(written));
     connection.changed.notify_all();
-    // It ends without a message when the frame is not sent.
+    // It ends without a message when the frame is not sent. `CLOSE_LIMIT`
+    // bounds the wait.
     let _ = wait.recv();
     Ok(Value::Unit)
 }

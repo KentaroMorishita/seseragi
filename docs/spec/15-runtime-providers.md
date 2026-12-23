@@ -942,6 +942,8 @@ x86_64 では AES、PCLMULQDQ、BMI1、BMI2、ADX、AVX、AVX2、aarch64 では 
 既定の WebSocketClient も 15.55 の公式プロバイダーで、`ws://` と `wss://` に対応しています。TLS の版と CPU の条件は
 HttpClient と同じです。`wss://` の接続に失敗したときは `WebSocketConnectionFailed` を返し、暗号化せずに接続を
 試みることはありません。
+既定の WebSocketClient の `closeConnection` は、close frame を書き終えてから戻ります。相手がデータを受け取らず、
+5秒以内に書き終えられなければ、接続を切って戻ります。取り消した `sendText` と `sendBytes` の接続も同じです。
 外部の provider は `https://` と `wss://` の URL も受け取るので、TLS を自分で扱えます。
 
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
