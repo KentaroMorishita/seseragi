@@ -119,11 +119,12 @@ fn resolve_for_target(
     // the importing file's Node package ancestry before the configured host
     // root fallback, instead of resolving every import from the same root.
     let mut candidates = Vec::new();
-    // What a host package imports is its own dependency, not the package's.
-    let direct = !importer_directory.as_ref().is_some_and(|path| {
-        path.components()
-            .any(|component| component.as_os_str() == "node_modules")
-    });
+    // Only a `foreign` block names a dependency of this package. What a host
+    // module imports can belong to another package, even outside node_modules
+    // when a workspace or a link holds it.
+    let direct = importer
+        .extension()
+        .is_some_and(|extension| extension == "ssrg");
     if let Some(mut directory) = importer_directory.filter(|path| path.starts_with(&package_root)) {
         loop {
             candidates.push(directory.join("node_modules").join(&package_name));

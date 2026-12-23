@@ -92,8 +92,11 @@ fn requirement<'a>(manifest: &'a Value, import: &str) -> Option<&'a str> {
 fn bun_package(lock: &Value, member: &str, import: &str) -> Option<LockedPackage> {
     let packages = lock.get("packages")?.as_object()?;
     let workspace = lock.get("workspaces")?.get(member)?;
+    // The name of a member starts the key of its nested packages. The root has
+    // none, and a dependency can have the same name as the root.
     let nested = workspace
         .get("name")
+        .filter(|_| !member.is_empty())
         .and_then(Value::as_str)
         .and_then(|name| packages.get(&format!("{name}/{import}")));
     let resolved = nested.or_else(|| packages.get(import))?.get(0)?.as_str()?;
@@ -309,6 +312,12 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_root_when_a_dependency_has_the_same_name() {
+        let source = r#"{"workspaces":{"":{"name":"b","dependencies":{"a":"^1.0.0","b":"3.0.0"}}},"packages":{"a":["a@1.2.0"],"b":["b@3.0.0"],"b/a":["a@0.9.0"]}}"#;
+        check("bun.lock", source, MANIFEST, "a").unwrap();
+    }
+
+    #[test]
     fn reads_the_member_of_a_workspace() {
         let source = r#"{"packages":{"":{},"web":{"dependencies":{"a":"^1.0.0"}},"node_modules/a":{"version":"9.0.0"},"web/node_modules/a":{"version":"1.2.0"}}}"#;
         let installed = InstalledPackage {
@@ -317,6 +326,9 @@ mod tests {
             version: "1.2.0",
         };
         let path = Path::new("package-lock.json");
+        validate_host_lockfile(path, source, MANIFEST, "web", &installed).unwrap();
+        let source = r#"{"workspaces":{"":{"name":"root"},"web":{"name":"web","dependencies":{"a":"^1.0.0"}}},"packages":{"a":["a@9.0.0"],"web/a":["a@1.2.0"]}}"#;
+        let path = Path::new("bun.lock");
         validate_host_lockfile(path, source, MANIFEST, "web", &installed).unwrap();
     }
 }
