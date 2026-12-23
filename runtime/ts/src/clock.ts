@@ -7,7 +7,7 @@ import {
 } from "./clock-value"
 import type { Effect, EffectContext, Unit } from "./effect"
 import { assertInt } from "./int"
-import { serviceEffect, serviceSuccess } from "./service"
+import { serviceEffect, serviceRead, serviceSuccess } from "./service"
 import { type Either, Left, Right } from "./sum"
 
 export type { Duration, Instant } from "./clock-value"
@@ -120,7 +120,7 @@ function durationFromUnit(
 
 /** Reads the selected Clock without exposing its provider identity. */
 export function now(_unit?: Unit): Effect<ClockEnvironment, never, Instant> {
-  return serviceEffect(async (environment, context) =>
+  return serviceRead(async (environment, context) =>
     serviceSuccess(await environment.clock.now(context))
   )
 }

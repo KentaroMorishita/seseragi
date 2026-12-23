@@ -19,6 +19,7 @@ import {
   unit,
   withResourceAcquisition,
   yieldNow,
+  shareTurn,
 } from "./effect"
 import type { Iterator as SeseragiIterator } from "./iterator"
 import { type Either, Left, type Maybe, Right } from "./sum"
@@ -1172,6 +1173,7 @@ async function openBranch<Environment, Failure, Value>(
   // when the parent is cancelled, the branch settles in the native order,
   // like a branch its consumer stops.
   const execution = createEffectExecution()
+  shareTurn(context, execution.context)
   let cancel = (): Promise<void> => execution.cancel()
   const detachCancel = context.onCancel(() => cancel())
   let forget = (): void => undefined

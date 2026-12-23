@@ -5,6 +5,7 @@ import {
   fail,
   fromEither,
   type Unit,
+  passCheckpoint,
 } from "./effect"
 import { type Either, Just, Left, type Maybe, Nothing, Right } from "./sum"
 
@@ -280,7 +281,10 @@ export function offer<Value>(
         reject(new EffectCancellation())
       })
       if (waiter.active) pushWaiter(state.offerers, waiter)
-    }).then((result) => fromEither(result)(environment, activeContext))
+    }).then((result) => {
+      passCheckpoint(activeContext)
+      return fromEither(result)(environment, activeContext)
+    })
   }
 }
 
@@ -322,12 +326,13 @@ export function take<Value>(
         reject(new EffectCancellation())
       })
       if (waiter.active) pushWaiter(state.takers, waiter)
-    }).then((result) =>
-      (fromEither(result) as Effect<unknown, QueueClosed, Value>)(
+    }).then((result) => {
+      passCheckpoint(activeContext)
+      return (fromEither(result) as Effect<unknown, QueueClosed, Value>)(
         environment,
         activeContext
       )
-    )
+    })
   }
 }
 

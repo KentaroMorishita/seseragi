@@ -14,6 +14,7 @@ import {
   run,
   type Unit,
   unit,
+  passVirtualSleep,
 } from "./effect"
 import type { LogEvent, Logger } from "./logger-service"
 import { renderLogEvent } from "./logger-service"
@@ -551,6 +552,7 @@ export function testEnvironment(
     async sleep(duration, context) {
       if (context.cancelled) return unit
       instant += durationNanoseconds(duration)
+      passVirtualSleep(context)
       return unit
     },
   })
