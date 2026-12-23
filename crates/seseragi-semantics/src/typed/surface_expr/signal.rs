@@ -6,6 +6,13 @@ use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 
+/// A signal operation with the identity of its Task type, which a `do` block
+/// that ends with it takes its success from.
+fn valid_task(context: &PureExpressionContext<'_>, call: TypedExpr) -> SurfaceExpressionAnalysis {
+    let task = context.semantic_value_from_typed_type(&inferred_type_from_expr(&call));
+    SurfaceExpressionAnalysis::valid_with_semantic_type(call, task.key)
+}
+
 pub(super) fn type_read(
     operand: &SurfaceExpr,
     span: ByteSpan,
@@ -15,26 +22,31 @@ pub(super) fn type_read(
     let operand = type_surface_expression(operand, &context.without_expected());
     let actual = inferred_type_from_expr(&operand.value);
     let call = crate::standard::standard_signal_read_call(&actual);
-    let mut result = SurfaceExpressionAnalysis::valid(TypedExpr::Call {
-        callee_signature: None,
-        callee: call
-            .as_ref()
-            .map(|call| call.canonical)
-            .unwrap_or_else(|| crate::standard::standard_signal_read_recovery_call().canonical)
-            .to_owned(),
-        arguments: vec![operand.value.clone()],
-        evidence: Vec::new(),
-        deferred_evidence_parameters: Vec::new(),
-        deferred_evidence_type_constructor_parameters: Vec::new(),
-        evidence_argument_index: None,
-        trait_dispatch: None,
-        type_ref: crate::standard::signal_task_with_failure(
-            call.map(|call| call.result)
-                .unwrap_or_else(|| crate::standard::standard_signal_read_recovery_call().result),
-            &context.prelude_never(),
-        ),
-        origin: span,
-    });
+    let task = crate::standard::signal_task_with_failure(
+        call.as_ref()
+            .map(|call| call.result.clone())
+            .unwrap_or_else(|| crate::standard::standard_signal_read_recovery_call().result),
+        &context.prelude_never(),
+    );
+    let mut result = valid_task(
+        context,
+        TypedExpr::Call {
+            callee_signature: None,
+            callee: call
+                .as_ref()
+                .map(|call| call.canonical)
+                .unwrap_or_else(|| crate::standard::standard_signal_read_recovery_call().canonical)
+                .to_owned(),
+            arguments: vec![operand.value.clone()],
+            evidence: Vec::new(),
+            deferred_evidence_parameters: Vec::new(),
+            deferred_evidence_type_constructor_parameters: Vec::new(),
+            evidence_argument_index: None,
+            trait_dispatch: None,
+            type_ref: task,
+            origin: span,
+        },
+    );
     result.merge_issues_from(operand);
     if actual != TypedType::Hole && crate::standard::standard_signal_read_call(&actual).is_none() {
         result.pure_call_issue = result.pure_call_issue.or(Some(PureCallIssue::operand(
@@ -86,18 +98,21 @@ pub(super) fn type_assignment(
             *success = context.resolution.owned_primitive(success.clone());
         }
     }
-    let mut result = SurfaceExpressionAnalysis::valid(TypedExpr::Call {
-        callee_signature: None,
-        callee: call.0.to_owned(),
-        arguments: vec![value.value.clone(), target.value.clone()],
-        evidence: Vec::new(),
-        deferred_evidence_parameters: Vec::new(),
-        deferred_evidence_type_constructor_parameters: Vec::new(),
-        evidence_argument_index: None,
-        trait_dispatch: None,
-        type_ref: task,
-        origin: span,
-    });
+    let mut result = valid_task(
+        context,
+        TypedExpr::Call {
+            callee_signature: None,
+            callee: call.0.to_owned(),
+            arguments: vec![value.value.clone(), target.value.clone()],
+            evidence: Vec::new(),
+            deferred_evidence_parameters: Vec::new(),
+            deferred_evidence_type_constructor_parameters: Vec::new(),
+            evidence_argument_index: None,
+            trait_dispatch: None,
+            type_ref: task,
+            origin: span,
+        },
+    );
     result.merge_issues_from(target);
     result.merge_issues_from(value);
 
