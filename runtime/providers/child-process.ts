@@ -294,6 +294,9 @@ function start(
   }
   child.once("close", settle)
   child.once("error", settle)
+  // A pipe can break between two writes or while the child is stopped. The
+  // next write reports it, and an unheard error would end the program.
+  child.stdin?.on("error", () => undefined)
   return state
 }
 
@@ -392,6 +395,16 @@ function writeChunk(
     const cleanup = (): void => {
       child.stdin.off("error", onError)
       child.stdin.off("drain", onDrain)
+    }
+    // A broken pipe tells later writes nothing. If the child has ended, its exit
+    // is the last event and the input is not a failure.
+    if (
+      child.stdin.errored &&
+      child.exitCode === null &&
+      child.signalCode === null
+    ) {
+      reject(new InputFailure(errorMessage(child.stdin.errored)))
+      return
     }
     child.stdin.once("error", onError)
     const accepted = child.stdin.write(new Uint8Array(input))

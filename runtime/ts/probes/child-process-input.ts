@@ -1,0 +1,86 @@
+// Runs children whose input breaks, on the real provider of the host.
+import { fromUint8Array } from "../src/bytes"
+import {
+  addArguments,
+  type ChildInput,
+  command,
+  runStreaming,
+  SearchPath,
+  WriteChildStdin,
+} from "../src/child-process"
+import { type EffectContext, fail, run } from "../src/effect"
+import { createProviderChildProcesses } from "../src/provider-child-process"
+import { ProviderPackageLoader } from "../src/provider-package"
+import { fromPull, runCollect } from "../src/stream"
+
+const target = process.argv[2] as "bun-process" | "node-process"
+const { provider: entry } = await (target === "bun-process"
+  ? import("../../providers/bun/child-process")
+  : import("../../providers/node/child-process"))
+const provider = `seseragi/runtime-${target === "bun-process" ? "bun" : "node"}#child-process`
+const loader = new ProviderPackageLoader(target, [
+  {
+    provider,
+    service: "std/child-process::ChildProcesses",
+    target,
+    module: "probe",
+    exportName: "provider",
+    loadMode: "lazy",
+    importModule: async () => ({ provider: entry }),
+  },
+])
+const childProcesses = createProviderChildProcesses(await loader.load(provider))
+
+async function collect(
+  executable: string,
+  arguments_: string[],
+  next: (index: number, context: EffectContext) => Promise<ChildInput | null>
+) {
+  const base = command(SearchPath(executable))
+  if (base.tag === "Left") throw new Error("invalid command")
+  const configured = addArguments(arguments_, base.value)
+  if (configured.tag === "Left") throw new Error("invalid arguments")
+  let index = 0
+  const input = fromPull(async () => ({
+    async pull(context: EffectContext) {
+      const value = await next(index++, context)
+      return value === null
+        ? { done: true as const, value: undefined }
+        : { done: false as const, value }
+    },
+    close() {},
+  }))
+  const result = await run(
+    runCollect(runStreaming(input as never, configured.value)),
+    { childProcesses } as never
+  )
+  if (result.kind === "failure") return result
+  return (result.value as { tag: string; value: unknown }[]).at(-1)
+}
+
+const write = (length: number) =>
+  WriteChildStdin(fromUint8Array(new Uint8Array(length).fill(97)))
+const pause = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+const failed: unknown[] = []
+for (let round = 0; round < 10; round += 1) {
+  failed.push(
+    await collect("cat", [], async (index, context) =>
+      index === 0
+        ? write(1)
+        : ((await fail("boom")(undefined, context)) as never)
+    )
+  )
+}
+// The child closes its input and stays alive.
+const closed = await collect("sh", ["-c", "exec 0<&-; exec sleep 5"], async () => {
+  await pause()
+  return write(200_000)
+})
+// The child ends before its input does.
+const ended = await collect("sh", ["-c", "exit 3"], async () => {
+  await pause()
+  return write(1)
+})
+await loader.shutdown()
+console.log(JSON.stringify({ failed, closed, ended }))
