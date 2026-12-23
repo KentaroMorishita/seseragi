@@ -131,8 +131,8 @@ const COMMANDS: &[CommandHelp] = &[
         name: "build",
         summary: "Compile a program into an output directory",
         usage: &[
-            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
-            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
@@ -143,9 +143,14 @@ const COMMANDS: &[CommandHelp] = &[
             ),
             PROFILE,
             option_default(
-                "--emit javascript|declarations|interface|none",
-                "What to write; none only checks (not for native and wasm). declarations and interface describe the functions run.exports selects, as host-embedding.d.ts (types only, no code to run) or host-embedding.json; they need a package.",
+                "--emit javascript|embedding|declarations|interface|none",
+                "What to write; none only checks (not for native and wasm). The others need a package and write the functions run.exports selects: embedding as host-embedding.js, whose create makes a runtime that a JavaScript host calls them through; declarations as host-embedding.d.ts (types only); interface as host-embedding.json.",
                 "javascript",
+            ),
+            option_default(
+                "--host-target bun-process|node-process",
+                "What runs the output of --emit embedding. It decides the providers. Until the official providers can be made more than once, only one runtime at a time can use the same one.",
+                "bun-process",
             ),
             option_default(
                 "--source-map emit|omit",

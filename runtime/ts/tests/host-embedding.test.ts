@@ -230,7 +230,7 @@ describe("Host Embedding runtime API (#1558)", () => {
         bindings: { label: { label: "ignored" } },
         exports: {},
       })
-    ).rejects.toThrow("provider bindings require factoryExportName")
+    ).rejects.toThrow("host binding is not accepted: label")
   })
 
   test("gives each field its own instance of one provider", async () => {

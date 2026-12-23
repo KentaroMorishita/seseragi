@@ -394,34 +394,7 @@ pub fn build_local_project_with_programs(
     publish_build(output_directory, |staging| {
         stage_project_modules(&project.compiled, staging)?;
         stage_foreign_host_directories(&project.foreign_host_directories, staging)?;
-        let mut modules = Vec::with_capacity(project.compiled.order.len());
-        for module_id in &project.compiled.order {
-            let module = project
-                .compiled
-                .modules
-                .get(module_id)
-                .ok_or_else(|| format!("compiled package omitted {module_id}"))?;
-            let typescript = canonical_output_path(&module.generated.metadata.outputs.typescript)?;
-            let source_map =
-                canonical_source_map_path(&module.generated.metadata.outputs.source_map)?;
-            let metadata = module_metadata_path(&typescript)?;
-            write_json(
-                &staging.join(&source_map),
-                "project module source map",
-                &module.generated.source_map,
-            )?;
-            write_json(
-                &staging.join(&metadata),
-                "project generated module metadata",
-                &module.generated.metadata,
-            )?;
-            modules.push(ProjectBuildModule {
-                module: module_id.clone(),
-                typescript: path_string(&typescript),
-                source_map: path_string(&source_map),
-                metadata: path_string(&metadata),
-            });
-        }
+        let modules = stage_local_modules(project, staging)?;
         crate::stage_typescript_package(staging)?;
         let program_manifest = crate::program_assets::stage(staging, programs)?;
         if let Some(entry) = &process_entry {
@@ -498,6 +471,50 @@ pub fn build_local_project_with_programs(
             program_manifest,
         )
     })
+}
+
+/// Writes the source map and the metadata of each module and lists them.
+pub(super) fn stage_local_modules(
+    project: &CompiledLocalProject,
+    staging: &Path,
+) -> Result<Vec<ProjectBuildModule>, String> {
+    let mut modules = Vec::with_capacity(project.compiled.order.len());
+    for module_id in &project.compiled.order {
+        let module = project
+            .compiled
+            .modules
+            .get(module_id)
+            .ok_or_else(|| format!("compiled package omitted {module_id}"))?;
+        let typescript = canonical_output_path(&module.generated.metadata.outputs.typescript)?;
+        let source_map = canonical_source_map_path(&module.generated.metadata.outputs.source_map)?;
+        let metadata = module_metadata_path(&typescript)?;
+        write_json(
+            &staging.join(&source_map),
+            "project module source map",
+            &module.generated.source_map,
+        )?;
+        write_json(
+            &staging.join(&metadata),
+            "project generated module metadata",
+            &module.generated.metadata,
+        )?;
+        modules.push(ProjectBuildModule {
+            module: module_id.clone(),
+            typescript: path_string(&typescript),
+            source_map: path_string(&source_map),
+            metadata: path_string(&metadata),
+        });
+    }
+    Ok(modules)
+}
+
+/// Writes the marker that lets a later build replace this output.
+pub(super) fn prepare_marker(staging: &Path, marker: &serde_json::Value) -> Result<(), String> {
+    write_json(
+        &staging.join(BUILD_MARKER_NAME),
+        "build ownership marker",
+        marker,
+    )
 }
 
 fn finish_web_build(
@@ -643,7 +660,7 @@ struct ProjectBuildMarker<'entry> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ProjectBuildModule {
+pub(super) struct ProjectBuildModule {
     module: String,
     typescript: String,
     source_map: String,
@@ -672,7 +689,7 @@ struct BuildOwnership {
     target: Option<String>,
 }
 
-fn publish_build(
+pub(super) fn publish_build(
     output_directory: &Path,
     stage: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), BuildError> {
@@ -859,6 +876,9 @@ fn is_managed_build(output_directory: &Path) -> bool {
                         && ownership.runtime == "bundled"
                         && ownership.target.as_deref() == Some("process")
                         && matches!(ownership.kind.as_str(), "single-file" | "local-project"))
+                    || (ownership.entry == super::host_embedding::HOST_ENTRY
+                        && ownership.runtime == "node_modules/@seseragi/runtime"
+                        && ownership.kind == "host-embedding")
                     || (ownership.entry == "assets/app.js"
                         && ownership.runtime == "bundled"
                         && ownership.target.as_deref() == Some("web")
@@ -1110,7 +1130,7 @@ fn optimize_application(
 
 // Native Node cannot strip TypeScript under node_modules. Emit one shared
 // runtime module graph and retain generated module locations for foreign ABI.
-fn stage_process_javascript(
+pub(super) fn stage_process_javascript(
     staging: &Path,
     generated_paths: &[String],
     emit_maps: bool,
@@ -1265,7 +1285,7 @@ fn bundle_program(
     write_json(&metadata_path, "bundle evidence", &metadata)?;
     Ok(())
 }
-fn remove_compiler_maps(staging: &Path) -> Result<(), String> {
+pub(super) fn remove_compiler_maps(staging: &Path) -> Result<(), String> {
     fn remove(directory: &Path) -> Result<(), String> {
         if !directory.exists() {
             return Ok(());

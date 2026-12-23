@@ -41,6 +41,15 @@ pub enum HostService {
 }
 
 impl HostService {
+    /// The service with this canonical type name, such as `std/clock::Clock`.
+    pub fn from_canonical(name: &str) -> Option<Self> {
+        let stable = seseragi_driver::stable_external_service_identity(name);
+        HOST_SERVICES
+            .iter()
+            .find(|spec| spec.canonical == name || spec.canonical == stable)
+            .map(|spec| spec.service)
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::Console => "console",

@@ -205,6 +205,10 @@
       "types": "./src/provider.ts",
       "default": "./src/provider.ts"
     },
+    "./host-embedding": {
+      "types": "./src/host-embedding.ts",
+      "default": "./src/host-embedding.ts"
+    },
     "./provider-package": {
       "types": "./src/provider-package.ts",
       "default": "./src/provider-package.ts"

@@ -567,6 +567,7 @@ const RESERVED: &[&str] = &[
     "AbortSignal",
     "HostDecimal",
     "HostInvokeOptions",
+    "HostInvokeError",
     "HostInvokeResult",
     "HostList",
     "HostRuntime",
@@ -586,11 +587,148 @@ const RESULT_TYPES: &str = r#"export type HostInvokeResult<Failure, Success> =
 export type HostInvokeOptions = Readonly<{ signal?: AbortSignal }>
 
 export type HostRuntimeCreateOptions = Readonly<{
-  bindings?: Record<string, unknown>
+  bindings?: Readonly<Record<string, never>>
 }>
+
+export interface HostInvokeError extends Error {
+  readonly code: "closed" | "unknown-function" | "invalid-input"
+}
 "#;
 
+/// One field of the environment that the selected functions share.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HostEnvironmentField {
+    pub field: String,
+    /// The canonical name of the service type.
+    pub service: String,
+    /// The name of the first function that needs it, as the host sees it.
+    pub function: String,
+    pub origin: crate::SourceSpan,
+}
+
 impl HostInterface {
+    /// The environment of all functions together, ordered by field name
+    /// (spec 15.63).
+    pub fn environment(&self) -> Result<Vec<HostEnvironmentField>, RustBackendError> {
+        let mut fields = BTreeMap::<String, HostEnvironmentField>::new();
+        for function in &self.functions {
+            let error = |message: String| {
+                let mut error = project::at(&message, &function.origin, &self.module);
+                error.code = SELECTION_ERROR.to_owned();
+                error
+            };
+            let HostType::Record {
+                closed: true,
+                fields: required,
+            } = &function.environment
+            else {
+                return Err(error(format!(
+                    "the environment of `{}` is not a closed record",
+                    function.name
+                )));
+            };
+            for field in required {
+                let service = match &field.ty {
+                    HostType::Named { name, arguments }
+                        if arguments.is_empty() && !field.optional =>
+                    {
+                        name
+                    }
+                    _ => {
+                        return Err(error(format!(
+                            "the environment field `{}` of `{}` is not a service",
+                            field.name, function.name
+                        )))
+                    }
+                };
+                match fields.get(&field.name) {
+                    Some(known) if &known.service != service => {
+                        return Err(error(format!(
+                            "the environment field `{}` is `{}` in `{}` and `{service}` in `{}`; the functions of one Host Embedding share their environment",
+                            field.name, known.service, known.function, function.name
+                        )))
+                    }
+                    Some(_) => {}
+                    None => {
+                        fields.insert(
+                            field.name.clone(),
+                            HostEnvironmentField {
+                                field: field.name.clone(),
+                                service: service.clone(),
+                                function: function.name.clone(),
+                                origin: function.origin.clone(),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        Ok(fields.into_values().collect())
+    }
+
+    /// The JavaScript table of the functions for `createHostRuntime`: how
+    /// their values are converted and how they are called. The program's
+    /// entry module is in scope as `application`, and `succeed` is the
+    /// runtime's. `erased_newtypes` says that the program holds the payload
+    /// of a newtype alone. Call [`Self::declarations`] first, which reports
+    /// the types that have no TypeScript form.
+    pub fn export_table(
+        &self,
+        exports: &[HostExportSelection],
+        erased_newtypes: bool,
+    ) -> Result<HostExportTable, RustBackendError> {
+        let types = self.declared_types();
+        let shapes = Shapes {
+            names: types
+                .iter()
+                .enumerate()
+                .map(|(index, ty)| (ty.name.as_str(), index))
+                .collect(),
+            erased_newtypes,
+        };
+        let mut definitions = String::new();
+        for (index, ty) in types.iter().enumerate() {
+            definitions.push_str(&shapes.definition(index, ty)?);
+        }
+        let mut functions = String::from("{\n");
+        for (function, export) in self.functions.iter().zip(exports) {
+            let scope = shape_scope(&function.type_parameters);
+            let parameters = function
+                .parameters
+                .iter()
+                .map(|parameter| shapes.shape(&parameter.ty, &scope))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(", ");
+            let names = (0..function.parameters.len())
+                .map(|index| format!("input{index}"))
+                .collect::<Vec<_>>();
+            let target = export.binding.as_ref().unwrap_or(&export.function);
+            let applied = if names.is_empty() {
+                "(undefined)".to_owned()
+            } else {
+                names.iter().map(|name| format!("({name})")).collect()
+            };
+            let call = format!("application[{}]{applied}", quoted(target));
+            let call = if function.effect {
+                call
+            } else {
+                format!("succeed({call})")
+            };
+            functions.push_str(&format!(
+                "    [{}]: {{\n      parameters: [{parameters}],\n      failure: {},\n      success: {},\n      call: ({}) => {call},\n    }},\n",
+                quoted(&function.name),
+                shapes.shape(&function.failure, &scope)?,
+                shapes.shape(&function.success, &scope)?,
+                names.join(", "),
+            ));
+        }
+        functions.push_str("  }");
+        Ok(HostExportTable {
+            definitions,
+            functions,
+        })
+    }
+
     /// The interface as JSON, with Seseragi types.
     pub fn to_json(&self) -> String {
         let mut json = serde_json::to_string_pretty(self).expect("the interface is plain data");
@@ -699,6 +837,205 @@ impl HostInterface {
         output.push_str("  close(): Promise<void>\n}\n\nexport declare function create(options?: HostRuntimeCreateOptions): Promise<HostRuntime>\n");
         Ok(output)
     }
+}
+
+/// JavaScript source, see [`HostInterface::export_table`].
+#[derive(Clone, Debug)]
+pub struct HostExportTable {
+    /// Statements that define the shapes of the named types.
+    pub definitions: String,
+    /// The object literal of the functions.
+    pub functions: String,
+}
+
+/// Writes types as the `HostValueShape` of `runtime/ts/src/host-value.ts`.
+/// It follows [`Writer`], which writes the TypeScript type of the same value.
+struct Shapes<'a> {
+    names: BTreeMap<&'a str, usize>,
+    erased_newtypes: bool,
+}
+
+/// The JavaScript expression of each type parameter in scope.
+type ShapeScope = BTreeMap<String, String>;
+
+/// A generic function does not know its type arguments at run time (7.14).
+fn shape_scope(parameters: &[HostTypeParameter]) -> ShapeScope {
+    parameters
+        .iter()
+        .map(|parameter| (parameter.name.clone(), primitive("parameter")))
+        .collect()
+}
+
+fn primitive(kind: &str) -> String {
+    format!("{{ kind: \"{kind}\" }}")
+}
+
+fn adt(variants: &[(&str, Option<String>)]) -> String {
+    let variants = variants
+        .iter()
+        .map(|(name, payload)| {
+            format!(
+                "[{}]: {}",
+                quoted(name),
+                payload.as_deref().unwrap_or("null")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{{ kind: \"adt\", variants: {{ {variants} }} }}")
+}
+
+impl Shapes<'_> {
+    /// `const shapeN = (type arguments) => shape`. The shape is lazy, so a
+    /// type can refer to itself and to a later one.
+    fn definition(
+        &self,
+        index: usize,
+        ty: &HostTypeDefinition,
+    ) -> Result<String, RustBackendError> {
+        let scope = ty
+            .type_parameters
+            .iter()
+            .enumerate()
+            .map(|(index, parameter)| (parameter.name.clone(), format!("type{index}")))
+            .collect::<ShapeScope>();
+        let parameters = (0..ty.type_parameters.len())
+            .map(|index| format!("type{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let shape = match &ty.shape {
+            HostShape::Opaque => opaque(&ty.name),
+            HostShape::Struct { fields } => format!(
+                "{{ kind: \"struct\", type: {}, fields: {} }}",
+                quoted(&ty.name),
+                self.fields(fields, &scope)?
+            ),
+            HostShape::Newtype { variants } if variants.len() == 1 => {
+                let variant = &variants[0];
+                format!(
+                    "{{ kind: \"newtype\", tag: {}, payload: {}, erased: {} }}",
+                    quoted(&variant.name),
+                    match &variant.payload {
+                        Some(payload) => self.shape(payload, &scope)?,
+                        None => primitive("unit"),
+                    },
+                    self.erased_newtypes
+                )
+            }
+            HostShape::Adt { variants } | HostShape::Newtype { variants } => adt(&variants
+                .iter()
+                .map(|variant| {
+                    Ok((
+                        variant.name.as_str(),
+                        variant
+                            .payload
+                            .as_ref()
+                            .map(|payload| self.shape(payload, &scope))
+                            .transpose()?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, RustBackendError>>()?),
+        };
+        Ok(format!(
+            "const shape{index} = ({parameters}) => ({{ kind: \"lazy\", shape: () => ({shape}) }})\n"
+        ))
+    }
+
+    fn fields(&self, fields: &[HostField], scope: &ShapeScope) -> Result<String, RustBackendError> {
+        let fields = fields
+            .iter()
+            .map(|field| {
+                Ok(format!(
+                    "{{ name: {}, {}shape: {} }}",
+                    quoted(&field.name),
+                    if field.optional {
+                        "optional: true, "
+                    } else {
+                        ""
+                    },
+                    self.shape(&field.ty, scope)?
+                ))
+            })
+            .collect::<Result<Vec<_>, RustBackendError>>()?
+            .join(", ");
+        Ok(format!("[{fields}]"))
+    }
+
+    fn shape(&self, ty: &HostType, scope: &ShapeScope) -> Result<String, RustBackendError> {
+        let unsupported = |what: &str| {
+            coded(
+                DECLARATION_ERROR,
+                format!("{what} has no form at the host boundary"),
+            )
+        };
+        Ok(match ty {
+            HostType::Parameter { name, .. } => scope
+                .get(name)
+                .cloned()
+                .ok_or_else(|| unsupported("a type parameter"))?,
+            HostType::Tuple { elements } => format!(
+                "{{ kind: \"tuple\", elements: [{}] }}",
+                elements
+                    .iter()
+                    .map(|element| self.shape(element, scope))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .join(", ")
+            ),
+            HostType::Record { fields, .. } => format!(
+                "{{ kind: \"record\", fields: {} }}",
+                self.fields(fields, scope)?
+            ),
+            HostType::Named { name, arguments } => {
+                let arguments = arguments
+                    .iter()
+                    .map(|argument| self.shape(argument, scope))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if let Some(index) = self.names.get(name.as_str()) {
+                    return Ok(format!("shape{index}({})", arguments.join(", ")));
+                }
+                match (name.as_str(), arguments.as_slice()) {
+                    ("std/prelude::Unit", []) => primitive("unit"),
+                    ("std/prelude::Never", []) => primitive("never"),
+                    ("std/prelude::Bool", []) => primitive("bool"),
+                    ("std/prelude::Int", []) => primitive("int"),
+                    ("std/prelude::Float", []) => primitive("float"),
+                    ("std/prelude::String", []) => primitive("string"),
+                    ("std/prelude::Char", []) => primitive("char"),
+                    ("std/big-int::BigInt", []) => primitive("bigint"),
+                    ("std/decimal::Decimal", []) => opaque(name),
+                    ("std/prelude::Array", [element]) => {
+                        format!("{{ kind: \"array\", element: {element} }}")
+                    }
+                    ("std/prelude::List", [element]) => {
+                        format!("{{ kind: \"list\", element: {element} }}")
+                    }
+                    ("std/prelude::Maybe", [value]) => {
+                        adt(&[("Nothing", None), ("Just", Some(value.clone()))])
+                    }
+                    ("std/prelude::Either", [left, right]) => adt(&[
+                        ("Left", Some(left.clone())),
+                        ("Right", Some(right.clone())),
+                    ]),
+                    ("std/prelude::Ordering", []) => {
+                        adt(&[("Less", None), ("Equal", None), ("Greater", None)])
+                    }
+                    ("std/prelude::ConsoleError", []) => format!(
+                        "{{ kind: \"record\", fields: [{{ name: \"kind\", shape: {0} }}, {{ name: \"message\", shape: {0} }}] }}",
+                        primitive("string")
+                    ),
+                    _ => return Err(unsupported(&format!("the type `{name}`"))),
+                }
+            }
+            HostType::Function { .. }
+            | HostType::RequirementMerge { .. }
+            | HostType::TypeFunction { .. }
+            | HostType::TypeFunctionParameter { .. } => return Err(unsupported("this type")),
+        })
+    }
+}
+
+fn opaque(name: &str) -> String {
+    format!("{{ kind: \"opaque\", type: {} }}", quoted(name))
 }
 
 struct Writer<'a> {

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::diagnostics::{render_diagnostics, DiagnosticDocument};
-use crate::host_embedding::HostOutput;
+use crate::host_embedding::{HostOutput, HostTarget};
 use crate::local_project::compatible_targets;
 use crate::target::Target;
 use seseragi_driver::{compile_module, CompileInput};
@@ -34,7 +34,11 @@ impl Emit {
             "none" => Ok(Self::None),
             "declarations" => Ok(Self::Host(HostOutput::Declarations)),
             "interface" => Ok(Self::Host(HostOutput::Interface)),
-            _ => Err("--emit requires javascript, declarations, interface, or none".to_owned()),
+            "embedding" => Ok(Self::Host(HostOutput::Embedding(HostTarget::Bun))),
+            _ => Err(
+                "--emit requires javascript, embedding, declarations, interface, or none"
+                    .to_owned(),
+            ),
         }
     }
 }
@@ -48,6 +52,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     let mut diagnostic_format = None;
     let mut deny_warnings = false;
     let mut emit = None;
+    let mut host_target = None;
     let mut index = 0;
     while index < arguments.len() {
         match arguments[index].as_str() {
@@ -75,6 +80,17 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
                 index += 1;
                 emit = Some(Emit::parse(
                     arguments.get(index).ok_or("--emit requires a value")?,
+                )?);
+            }
+            "--host-target" => {
+                if host_target.is_some() {
+                    return Err("--host-target may only be specified once".to_owned());
+                }
+                index += 1;
+                host_target = Some(HostTarget::parse(
+                    arguments
+                        .get(index)
+                        .ok_or("--host-target requires a value")?,
                 )?);
             }
             "--source-map" => {
@@ -125,6 +141,12 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         index += 1;
     }
     let path = path.ok_or_else(|| "build requires a source file or package path".to_owned())?;
+    if let Some(host_target) = host_target {
+        let Some(Emit::Host(HostOutput::Embedding(selected))) = &mut emit else {
+            return Err("--host-target requires --emit embedding".to_owned());
+        };
+        *selected = host_target;
+    }
     let reporting = Reporting {
         format: diagnostic_format.unwrap_or(DiagnosticFormat::Text),
         deny_warnings,
@@ -182,6 +204,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
             profile,
             reporting.format,
             reporting.deny_warnings,
+            source_map,
             output,
         );
     }

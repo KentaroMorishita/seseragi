@@ -674,6 +674,7 @@ provider の生成・寿命・所有の規則は 15.63 節で定めます。
 未対応の組み合わせは 11.10 と同じく実行前に拒否し、別の組み合わせへ fallback しません。
 最初の実装が受け付けるのは TypeScript backend の `node-process` と `bun-process` の `Embedded` だけです。
 browser・Workers・native は各 adapter の実装後に受け付けます。
+Host Target はビルド時に一つ選びます。provider は、選んだ target のものだけを使います。
 
 ### 公開 API と公開関数の選び方
 
@@ -700,6 +701,37 @@ Runtime の内部は公開せず、型付き wrapper と不透明なハンドル
 tuple のラベルは説明用です。引数の対応は位置で決まります。
 関数が返す関数は引数に数えません。
 
+### 実行できる出力
+
+`seseragi build --emit embedding` は、ホストが import して使う JavaScript の一式を出力します（12.19）。`main` は不要です。
+
+```js
+import { create } from "./dist/host-embedding.js"
+
+const runtime = await create()
+const result = await runtime.invoke("add", [1, 2])
+if (result.kind === "success") console.log(result.value)
+await runtime.close()
+```
+
+- 入口は `host-embedding.js` です。同じ場所に `host-embedding.d.ts` も出します。
+- `--host-target` で `bun-process` か `node-process` を選びます。既定は `bun-process` です。選んだ target は `.seseragi-build.json` の `hostTarget` に記録します。
+- import しただけでは何も起動しません。program の module は `create` が読み込みます。signal handler を登録せず、終了コードも変えません。
+- environment は、公開関数が必要とする field の和です。`create` は field 名の順に service を作り、`close` は逆順に解放します。
+- Binding は、まだ受け取りません。`bindings` に項目があれば、`create` が provider を作る前に失敗します。message には項目名だけを載せます。
+
+次の場合はビルドを止め、何も書きません。診断は、該当する公開関数と field を示します。
+
+| 場合 | code |
+| --- | --- |
+| 同じ field 名の service が、公開関数によって違う | `SES-K0101` |
+| 同時に一つしか作れない provider を、二つの field が使う | `SES-K0101` |
+| 選んだ target に、対応する provider がない | `SES-K0201` |
+| ホストに渡せない service を使う。標準入力（process に一つしかない）、browser の service、利用者が定義した型が当たる | `SES-K0203` |
+
+公式の provider は、まだ factory を持ちません。同じ公式 provider を使う Runtime は、同時に一つだけ作れます（15.63）。
+`Console`、`Logger`、`Process` はホストの process と共有し、`close` でも閉じません。
+
 ### 宣言と一覧の出力
 
 `seseragi build --emit declarations` と `--emit interface` は、公開関数の型だけを出力します（12.19）。
@@ -707,12 +739,12 @@ tuple のラベルは説明用です。引数の対応は位置で決まりま�
 
 **`declarations`** は、TypeScript の宣言を `host-embedding.d.ts` へ書きます。
 
-- `create`、公開関数ごとの `invoke`、`close` と、公開関数が参照する型を宣言します。実行できる wrapper はまだ生成しません。
+- `create`、公開関数ごとの `invoke`、`close` と、公開関数が参照する型を宣言します。`embedding` が出す宣言と同じです。
 - environment は宣言に現れません。environment だけが参照する型は書かず、TypeScript に写像できなくても止めません。
 - struct と opaque 型には、7.12 の非公開 brand を付けます。newtype は、profile によらず `tag` を一つ持つ ADT として書きます。
 - generic 関数は 7.14 のとおり TypeScript の generic にします。引数に現れない型 parameter があれば、型引数を選ぶ必要があります。
 - 型を TypeScript に写像できない公開関数があれば `SES-F0104` で止め、何も書きません。関数の値、open record、引数の中の `Effect`、高階の型 parameter、写像を定めていない標準 library の型が当たります。
-- Binding の型は未確定です。今は `Record<string, unknown>` と書きますが、後の版で必要な項目だけを受け取る型に狭めます。
+- Binding はまだ受け取らないので、型は `Readonly<Record<string, never>>` です。
 
 **`interface`** は、公開関数の一覧を、7.12 の写像を通す前の Seseragi の型で `host-embedding.json` へ書きます。
 型検査か `run.exports` の選択に失敗したときだけ止めます。TypeScript に写像できない型があっても出力します。

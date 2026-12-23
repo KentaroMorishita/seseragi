@@ -66,6 +66,23 @@ pub fn resolve_core_local_project_providers(
     crate::resolve_main_service_providers(typed_hir, &input, &configuration)
 }
 
+/// Resolves the providers of a Host Embedding's environment fields, in the
+/// order of `requirements`. See the error of each requirement by its index.
+#[allow(clippy::type_complexity)]
+pub fn resolve_host_service_providers(
+    project: &LoadedLocalProject,
+    requirements: &[seseragi_provider::ServiceRequirement],
+    configuration: &ProjectProviderConfiguration,
+) -> Result<
+    Vec<Option<crate::ProviderSelectionMetadata>>,
+    (Option<usize>, crate::ProjectProviderDiagnostic),
+> {
+    let inputs = local_project_inputs(project, seseragi_project::BuildProfile::Development)
+        .map(|input| (input.module_id.clone(), input))
+        .collect::<BTreeMap<_, _>>();
+    crate::provider_plan::plan_host_requirements(&inputs, requirements, configuration)
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ForeignHostDirectory {
     pub package_root: PathBuf,

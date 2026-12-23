@@ -16,6 +16,24 @@ const BUN_HTTP_SERVER_MANIFEST: &str = include_str!(
 const BUN_CLOCK_MANIFEST: &str = include_str!(
     "../../../examples/spec/artifacts/provider-manifest-schema-1/bun-clock/provider.json"
 );
+const NODE_CHILD_PROCESS_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/node-child-process/provider.json"
+);
+const NODE_FILESYSTEM_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/node-filesystem/provider.json"
+);
+const NODE_HTTP_CLIENT_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/node-http-client/provider.json"
+);
+const NODE_HTTP_SERVER_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/node-http-server/provider.json"
+);
+const NODE_WEBSOCKET_CLIENT_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/node-websocket-client/provider.json"
+);
+const NODE_WEBSOCKET_SERVER_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/node-websocket-server/provider.json"
+);
 const CLOCK_CONTRACT: &str =
     include_str!("../../../examples/spec/artifacts/provider-contract-schema-1/clock/contract.json");
 const TIMEZONES_CONTRACT: &str = include_str!(
@@ -217,6 +235,59 @@ pub fn bun_process_provider_configuration() -> Result<ProjectProviderConfigurati
             ("entropy", ENTROPY_CONTRACT, BUN_ENTROPY_MANIFEST),
         ],
     )
+}
+
+/// Returns the toolchain-owned provider catalog for a Host Embedding that
+/// Node runs (spec 11.14). It has the services with a Node provider; the
+/// Contracts of the others are known, so that a missing provider is reported
+/// as such.
+pub fn node_process_provider_configuration() -> Result<ProjectProviderConfiguration, String> {
+    let mut configuration = provider_configuration(
+        "node-process",
+        "node",
+        [
+            (
+                "child-process",
+                CHILD_PROCESS_CONTRACT,
+                NODE_CHILD_PROCESS_MANIFEST,
+            ),
+            ("filesystem", FILESYSTEM_CONTRACT, NODE_FILESYSTEM_MANIFEST),
+            (
+                "http-client",
+                HTTP_CLIENT_CONTRACT,
+                NODE_HTTP_CLIENT_MANIFEST,
+            ),
+            (
+                "http-server",
+                HTTP_SERVER_CONTRACT,
+                NODE_HTTP_SERVER_MANIFEST,
+            ),
+            (
+                "websocket-client",
+                WEBSOCKET_CLIENT_CONTRACT,
+                NODE_WEBSOCKET_CLIENT_MANIFEST,
+            ),
+            (
+                "websocket-server",
+                WEBSOCKET_SERVER_CONTRACT,
+                NODE_WEBSOCKET_SERVER_MANIFEST,
+            ),
+            ("postgres", POSTGRES_CONTRACT, POSTGRES_PG_MANIFEST),
+        ],
+    )?;
+    for contract in [
+        CLOCK_CONTRACT,
+        TIMEZONES_CONTRACT,
+        RANDOM_CONTRACT,
+        ENTROPY_CONTRACT,
+        SQLITE_CONTRACT,
+    ] {
+        configuration.contracts.push(
+            ProviderContract::from_json(contract)
+                .map_err(|error| format!("invalid built-in contract: {error}"))?,
+        );
+    }
+    Ok(configuration)
 }
 
 /// The Contract artifact of a service in the native catalog, as published,

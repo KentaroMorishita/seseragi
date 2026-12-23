@@ -1,4 +1,4 @@
-//! `build --emit declarations|interface` (spec 11.14, 12.19).
+//! `build --emit embedding|declarations|interface` (spec 11.14, 12.19).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -317,4 +317,248 @@ fn rejected_selections_report_a_diagnostic_and_write_nothing() {
     let report: serde_json::Value = serde_json::from_slice(&json.stderr).unwrap();
     let diagnostic = &report["diagnostics"][0]["diagnostics"]["diagnostics"][0];
     assert_eq!(diagnostic["code"], "SES-F0104");
+}
+
+/// Runs `script` as a host of the output in `root/dist`.
+fn host(root: &Path, runtime: &str, script: &str) -> Output {
+    fs::write(root.join("host.mjs"), script).unwrap();
+    Command::new(runtime)
+        .arg("host.mjs")
+        .current_dir(root)
+        .output()
+        .unwrap()
+}
+
+const EMBEDDED: &str = r#"import { create } from "./dist/host-embedding.js"
+
+const show = (value) =>
+  console.log(JSON.stringify(value, (_, item) => typeof item === "bigint" ? `${item}n` : item))
+const runtime = await create({ bindings: {} })
+const other = await create()
+show(await runtime.invoke("add", [1, 2]))
+show(await runtime.invoke("now", []))
+show(await runtime.invoke("greet", ["Ada"]))
+show(await runtime.invoke("first", ["a", { tag: "Empty" }]))
+show(await runtime.invoke("sameColor", [{ tag: "Custom", value: "x" }, { tag: "Custom", value: "x" }]))
+show(await runtime.invoke("tree", [{ tag: "Node", value: [{ tag: "Leaf" }, 1, { tag: "Leaf" }] }]))
+show(await runtime.invoke("keep", [{ tag: "UserId", value: 7 }]))
+show(await runtime.invoke("named", [[1, "a"]]))
+show(await runtime.invoke("ready", [true]))
+show(await runtime.invoke("ticketId", [(await runtime.invoke("ticket", [9])).value]))
+show(await runtime.invoke("fail", [-1]))
+const rejected = (invocation) => invocation.then(() => "accepted", (error) => `${error.code}: ${error.message}`)
+show(await rejected(runtime.invoke("ticketId", [{ id: 9 }])))
+show(await rejected(runtime.invoke("add", [1, "2"])))
+show(await rejected(runtime.invoke("hidden", [1])))
+await runtime.close()
+show(await rejected(runtime.invoke("add", [1, 2])))
+show(await other.invoke("add", [3, 4]))
+await other.close()
+show(await create({ bindings: { console: "secret" } }).catch((error) => error.message))
+"#;
+
+const EMBEDDED_OUTPUT: &str = r#"{"kind":"success","value":3}
+{"kind":"success","value":1}
+Ada
+{"kind":"success"}
+{"kind":"success","value":{"tag":"Just","value":"a"}}
+{"kind":"success","value":true}
+{"kind":"success","value":{"tag":"Node","value":[{"tag":"Leaf"},1,{"tag":"Leaf"}]}}
+{"kind":"success","value":{"tag":"Right","value":{"tag":"UserId","value":7}}}
+{"kind":"success","value":[1,"a"]}
+{"kind":"success","value":true}
+{"kind":"success","value":9}
+{"kind":"failure","error":"negative"}
+"invalid-input: input[0] must be a fixture/host@0.0.0::model::Ticket that the program returned"
+"invalid-input: input[1] must be a safe integer"
+"unknown-function: unknown host export: hidden"
+"closed: host runtime is closed"
+{"kind":"success","value":7}
+"host binding is not accepted: console"
+"#;
+
+/// A program with the functions `EMBEDDED` calls.
+fn embedded_package(root: &Path) {
+    package(root, r#"exports = ["add"]"#);
+    let model = format!("{MODEL}\npub fn ticketNumber ticket: Ticket -> Int = ticket.id\n");
+    fs::write(root.join("src/model.ssrg"), model).unwrap();
+    let api = API.replace("newTicket }", "newTicket, ticketNumber }")
+        + r#"
+pub fn ticketId ticket: Ticket -> Int = ticketNumber ticket
+
+pub effect fn fail value: Int -> Int fails String =
+  if value < 0 then effects.fail "negative" else effects.succeed value
+"#;
+    fs::write(
+        root.join("src/api.ssrg"),
+        format!("import * as effects from \"std/effect\"\n{api}"),
+    )
+    .unwrap();
+    let manifest = fs::read_to_string(root.join("seseragi.toml")).unwrap();
+    fs::write(
+        root.join("seseragi.toml"),
+        manifest.replace(
+            r#"exports = ["add"]"#,
+            r#"exports = ["add", "now", "greet", "first", "sameColor=same<Color>", "tree", "keep", "ticket", "ticketId", "named", "ready", "fail"]"#,
+        ),
+    )
+    .unwrap();
+    let locked = seseragi(root, &["lock", "update", "."]);
+    assert!(locked.status.success(), "{locked:?}");
+}
+
+#[test]
+fn a_host_calls_the_exported_functions() {
+    for (runtime, target, profile) in [
+        ("bun", "bun-process", "development"),
+        ("bun", "bun-process", "release"),
+        ("node", "node-process", "development"),
+        ("node", "node-process", "release"),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        embedded_package(root);
+        let built = emit(
+            root,
+            "embedding",
+            &["--host-target", target, "--profile", profile],
+        );
+        assert_eq!(built.status.code(), Some(0), "{built:?}");
+        let ran = host(root, runtime, EMBEDDED);
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            EMBEDDED_OUTPUT,
+            "{target} {profile}: {}",
+            stderr(&ran)
+        );
+        assert_eq!(ran.status.code(), Some(0));
+        // A later build replaces the output.
+        let again = emit(root, "embedding", &["--host-target", target]);
+        assert_eq!(again.status.code(), Some(0), "{again:?}");
+    }
+}
+
+/// A package whose only module is `source`, with the given exports.
+fn single(root: &Path, exports: &str, source: &str) {
+    package(root, &format!("exports = {exports}"));
+    fs::write(root.join("src/api.ssrg"), source).unwrap();
+    let locked = seseragi(root, &["lock", "update", "."]);
+    assert!(locked.status.success(), "{locked:?}");
+}
+
+const CLOCK: &str = r#"import { Clock, sleep } from "std/clock"
+import * as time from "std/time"
+import * as effects from "std/effect"
+
+pub effect fn wait -> String with clock: Clock fails String = do {
+  short <- time.milliseconds 5 |> effects.fromEither |> effects.mapError (\_ -> "duration")
+  sleep short
+  effects.succeed "waited"
+}
+"#;
+
+#[test]
+fn a_service_comes_from_the_provider_of_the_host_target() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    single(root, r#"["wait"]"#, CLOCK);
+    let built = emit(root, "embedding", &[]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    let ran = host(
+        root,
+        "bun",
+        r#"import { create } from "./dist/host-embedding.js"
+const runtime = await create()
+console.log(JSON.stringify(await runtime.invoke("wait", [])))
+console.log(await create().catch((error) => error.message))
+await runtime.close()
+const next = await create()
+console.log((await next.invoke("wait", [])).kind)
+await next.close()
+"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "{\"kind\":\"success\",\"value\":\"waited\"}\nprovider singleton is already owned: seseragi/runtime-bun#clock\nsuccess\n",
+        "{}",
+        stderr(&ran)
+    );
+
+    let before = fs::read(root.join("dist/host-embedding.js")).unwrap();
+    let refused = emit(root, "embedding", &["--host-target", "node-process"]);
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    let message = stderr(&refused);
+    assert!(message.contains("SES-K0201"), "{message}");
+    assert!(
+        message.contains("`wait` needs the environment field `clock`"),
+        "{message}"
+    );
+    assert_eq!(
+        fs::read(root.join("dist/host-embedding.js")).unwrap(),
+        before
+    );
+}
+
+#[test]
+fn an_environment_that_a_host_cannot_have_is_refused() {
+    let cases = [
+        (
+            r#"["ask"]"#,
+            "import { Stdin } from \"std/stdin\"\n\npub effect fn ask -> Int with stdin: Stdin = succeed 1\n",
+            "SES-K0203",
+            "standard input belongs to the whole process",
+        ),
+        (
+            r#"["ask"]"#,
+            "pub struct Greeter { greet: String -> String }\n\npub effect fn ask name: String -> String with greeter: Greeter = succeed name\n",
+            "SES-K0203",
+            "is not a service that a host adapter provides",
+        ),
+        (
+            r#"["one", "two"]"#,
+            "import { Clock } from \"std/clock\"\n\npub effect fn one -> Int with clock: Clock = succeed 1\n\npub effect fn two -> Int with other: Clock = succeed 2\n",
+            "SES-K0101",
+            "has one instance at a time and already gives `clock` of `one`",
+        ),
+        (
+            r#"["one", "two"]"#,
+            "import { Clock } from \"std/clock\"\n\npub effect fn one -> Int with service: Clock = succeed 1\n\npub effect fn two -> Int with service: Console = succeed 2\n",
+            "SES-K0101",
+            "the environment field `service` is `std/clock::Clock` in `one`",
+        ),
+    ];
+    for (exports, source, code, reason) in cases {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        single(root, exports, source);
+        let refused = emit(root, "embedding", &[]);
+        let message = stderr(&refused);
+        assert_eq!(refused.status.code(), Some(2), "{message}");
+        assert!(
+            message.contains(code) && message.contains(reason),
+            "{message}"
+        );
+        assert!(!root.join("dist").exists());
+    }
+}
+
+#[test]
+fn the_host_target_needs_an_embedding() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    package(root, r#"exports = ["add"]"#);
+    for (options, reason) in [
+        (
+            ["--emit", "interface", "--host-target", "bun-process"],
+            "requires --emit embedding",
+        ),
+        (
+            ["--emit", "embedding", "--host-target", "browser"],
+            "requires bun-process or node-process",
+        ),
+    ] {
+        let refused = seseragi(root, &[&["build", "."][..], &options].concat());
+        assert_eq!(refused.status.code(), Some(2));
+        assert!(stderr(&refused).contains(reason), "{refused:?}");
+    }
 }

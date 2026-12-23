@@ -327,9 +327,7 @@ function validateServices(
       throw new TypeError(`unknown host binding: ${field}`)
     }
     if (service.provider?.factoryExportName === undefined) {
-      throw new TypeError(
-        `provider bindings require factoryExportName: ${field}`
-      )
+      throw new TypeError(`host binding is not accepted: ${field}`)
     }
   }
 }

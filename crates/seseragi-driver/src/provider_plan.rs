@@ -114,9 +114,58 @@ fn plan_entry_providers(
             main_origin(typed_hir).map(|span| trace(input, span)),
         )
     })?;
-    let traced = trace_main_requirements(input, &requirements);
+    plan_requirements(
+        &requirements,
+        trace_main_requirements(input, &requirements),
+        configuration,
+    )
+}
 
-    if let Err(mismatch) = validate_provider_target(&requirements, &configuration.context.target) {
+/// Resolves the provider of each requirement of a Host Embedding, whose
+/// environment is that of its exported functions and not of `main`
+/// (spec 15.63). A requirement the runtime itself provides gives `None`. The
+/// error has the index of its requirement; one without an index is about a
+/// module that the target does not have.
+pub(crate) fn plan_host_requirements(
+    inputs: &BTreeMap<String, ProjectModuleInput>,
+    requirements: &[seseragi_provider::ServiceRequirement],
+    configuration: &ProjectProviderConfiguration,
+) -> Result<
+    Vec<Option<seseragi_provider::ProviderSelectionMetadata>>,
+    (Option<usize>, ProjectProviderDiagnostic),
+> {
+    validate_standard_module_targets(inputs, configuration).map_err(|error| (None, error))?;
+    requirements
+        .iter()
+        .enumerate()
+        .map(|(index, requirement)| {
+            let required = RequiredService {
+                requirement: requirement.clone(),
+                contract_version: ContractVersion { major: 1, minor: 0 },
+                traces: Vec::new(),
+            };
+            plan_requirements(
+                std::slice::from_ref(requirement),
+                vec![required],
+                configuration,
+            )
+            .map(|resolution| {
+                resolution
+                    .selected
+                    .into_iter()
+                    .find(|selected| selected.field == requirement.field)
+            })
+            .map_err(|error| (Some(index), error))
+        })
+        .collect()
+}
+
+fn plan_requirements(
+    requirements: &[seseragi_provider::ServiceRequirement],
+    traced: Vec<RequiredService>,
+    configuration: &ProjectProviderConfiguration,
+) -> Result<ProviderResolution, ProjectProviderDiagnostic> {
+    if let Err(mismatch) = validate_provider_target(requirements, &configuration.context.target) {
         let missing = mismatch.missing.first().cloned();
         let trace = missing.as_ref().and_then(|service| {
             traced
@@ -151,7 +200,13 @@ fn plan_entry_providers(
         return Err(compatibility_diagnostic(error));
     }
 
-    let contracts = index_contracts(configuration, input)?;
+    let contracts = index_contracts(
+        configuration,
+        traced
+            .first()
+            .and_then(|required| required.traces.first())
+            .cloned(),
+    )?;
     let mut required = Vec::new();
     for mut requirement in traced {
         if is_builtin_service(&requirement.requirement.service) {
@@ -242,10 +297,10 @@ fn standard_target_family(target: &str) -> &str {
     }
 }
 
-fn index_contracts<'a>(
-    configuration: &'a ProjectProviderConfiguration,
-    input: &ProjectModuleInput,
-) -> Result<BTreeMap<&'a str, &'a ProviderContract>, ProjectProviderDiagnostic> {
+fn index_contracts(
+    configuration: &ProjectProviderConfiguration,
+    place: Option<RequirementTrace>,
+) -> Result<BTreeMap<&str, &ProviderContract>, ProjectProviderDiagnostic> {
     let mut contracts = BTreeMap::new();
     for contract in &configuration.contracts {
         if contracts
@@ -258,7 +313,7 @@ fn index_contracts<'a>(
                     "duplicate Provider Contract identity `{}`",
                     contract.identity
                 ),
-                main_span(input).map(|span| trace(input, span)),
+                place,
             ));
         }
     }

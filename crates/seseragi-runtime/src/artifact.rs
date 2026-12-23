@@ -233,6 +233,8 @@ pub(crate) fn write_manifest_with_programs<'a>(
         .collect::<Vec<_>>();
     let executable = if target == crate::BuildTarget::Web {
         "assets/app.js"
+    } else if directory.join(crate::process::HOST_ENTRY).is_file() {
+        crate::process::HOST_ENTRY
     } else if directory.join("entry.js").is_file() {
         "entry.js"
     } else {

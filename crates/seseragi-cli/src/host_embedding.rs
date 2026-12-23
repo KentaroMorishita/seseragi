@@ -1,6 +1,6 @@
-//! `build --emit declarations|interface` (spec 11.14, 12.19): writes the
-//! functions `run.exports` selects, as TypeScript declarations or as JSON.
-//! Neither output holds JavaScript.
+//! `build --emit embedding|declarations|interface` (spec 11.14, 12.19): writes
+//! the functions `run.exports` selects, as JavaScript a host can import, as
+//! TypeScript declarations or as JSON. Only `embedding` holds JavaScript.
 
 use crate::diagnostics::{render_diagnostics, DiagnosticDocument};
 use crate::experimental::{check_project_entry, program_wasm, target_diagnostic};
@@ -11,13 +11,39 @@ use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HostOutput {
+    Embedding(HostTarget),
     Declarations,
     Interface,
+}
+
+/// The host that runs an embedding. Its providers are chosen at build time.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HostTarget {
+    Bun,
+    Node,
+}
+
+impl HostTarget {
+    pub(crate) fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "bun-process" => Ok(Self::Bun),
+            "node-process" => Ok(Self::Node),
+            _ => Err("--host-target requires bun-process or node-process".to_owned()),
+        }
+    }
+
+    fn providers(self) -> Result<seseragi_driver::ProjectProviderConfiguration, String> {
+        match self {
+            Self::Bun => seseragi_runtime::bun_process_provider_configuration(),
+            Self::Node => seseragi_runtime::node_process_provider_configuration(),
+        }
+    }
 }
 
 impl HostOutput {
     fn file_name(self) -> &'static str {
         match self {
+            Self::Embedding(_) => "host-embedding.js",
             Self::Declarations => "host-embedding.d.ts",
             Self::Interface => "host-embedding.json",
         }
@@ -31,10 +57,11 @@ pub(crate) fn build(
     profile: Option<BuildProfile>,
     format: DiagnosticFormat,
     deny_warnings: bool,
+    source_map: Option<seseragi_runtime::artifact::SourceMapPolicy>,
     output: HostOutput,
 ) -> Result<i32, String> {
     let root = crate::local_project::containing_package(path).ok_or(
-        "--emit declarations and interface build a package; set run.entry and run.exports in its seseragi.toml",
+        "--emit embedding, declarations and interface build a package; set run.entry and run.exports in its seseragi.toml",
     )?;
     let manifest_path = root.join("seseragi.toml");
     let source = std::fs::read_to_string(&manifest_path)
@@ -47,7 +74,7 @@ pub(crate) fn build(
         .filter(|run| !run.exports.is_empty())
         .ok_or_else(|| {
             format!(
-                "{}: --emit declarations and interface write the functions run.exports selects; add run.exports",
+                "{}: --emit embedding, declarations and interface write the functions run.exports selects; add run.exports",
                 manifest_path.display()
             )
         })?;
@@ -60,17 +87,18 @@ pub(crate) fn build(
     };
     if web {
         return Err(
-            "--emit declarations and interface are not supported by the web target; use --target process"
+            "--emit embedding, declarations and interface are not supported by the web target; use --target process"
                 .to_owned(),
         );
     }
     let selection = program_wasm::selection(&run.exports)?;
+    let build_profile = profile.or(manifest.build_profile).unwrap_or_default();
     let bindings = std::cell::RefCell::new(None::<program_wasm::Bindings>);
     let Some((project, result)) = check_project_entry(
         &root.to_string_lossy(),
         Some(&run.entry),
         ProjectCommand::Build,
-        profile.or(manifest.build_profile).unwrap_or_default(),
+        build_profile,
         &|entry| {
             let bound = selection.bind(entry, "Host Embedding");
             let extension = bound.extension.clone();
@@ -117,15 +145,54 @@ pub(crate) fn build(
         .iter()
         .map(|id| &checked.compiled.modules[id].core_ir)
         .collect::<Vec<_>>();
-    let content = seseragi_backend_rust::host_interface(&modules, &checked.entry_module, &exports)
-        .and_then(|interface| match output {
-            HostOutput::Declarations => interface.declarations(),
-            HostOutput::Interface => Ok(interface.to_json()),
-        });
+    let interface =
+        match seseragi_backend_rust::host_interface(&modules, &checked.entry_module, &exports) {
+            Ok(interface) => interface,
+            Err(error) => return report_error(&error, &project, &manifest_path, format),
+        };
+    let content = match output {
+        HostOutput::Interface => Ok(interface.to_json()),
+        HostOutput::Embedding(_) | HostOutput::Declarations => interface.declarations(),
+    };
     let content = match content {
         Ok(content) => content,
         Err(error) => return report_error(&error, &project, &manifest_path, format),
     };
+    if let HostOutput::Embedding(target) = output {
+        let embedding = match embedding(
+            &project,
+            &interface,
+            &exports,
+            &checked.entry_module,
+            build_profile,
+            target,
+            content,
+        )? {
+            Ok(embedding) => embedding,
+            Err(error) => return report_error(&error, &project, &manifest_path, format),
+        };
+        if warned && deny_warnings {
+            return Ok(1);
+        }
+        let result =
+            seseragi_driver::compile_local_project_with_profile(&project, Some(build_profile));
+        let Some(compiled) = crate::local_project::render_compile_result(&project, result, format)?
+        else {
+            return Ok(2);
+        };
+        seseragi_runtime::build_host_embedding(
+            &compiled,
+            output_directory,
+            &embedding,
+            seseragi_runtime::artifact::ArtifactOptions {
+                source_map,
+                minify: None,
+            },
+        )
+        .map_err(|error| error.to_string())?;
+        println!("Built {} -> {}", path.display(), output_directory.display());
+        return Ok(0);
+    }
     if warned && deny_warnings {
         return Ok(1);
     }
@@ -134,6 +201,122 @@ pub(crate) fn build(
         .map_err(|error| format!("failed to write {}: {error}", destination.display()))?;
     println!("Built {} -> {}", path.display(), destination.display());
     Ok(0)
+}
+
+/// Selects the service and the provider of each environment field and writes
+/// the table of the functions. The inner error is about the program.
+fn embedding(
+    project: &LoadedLocalProject,
+    interface: &seseragi_backend_rust::HostInterface,
+    exports: &[HostExportSelection],
+    entry_module: &str,
+    profile: BuildProfile,
+    target: HostTarget,
+    declarations: String,
+) -> Result<Result<seseragi_runtime::HostEmbedding, RustBackendError>, String> {
+    let environment = match interface.environment() {
+        Ok(environment) => environment,
+        Err(error) => return Ok(Err(error)),
+    };
+    let problem =
+        |field: &seseragi_backend_rust::HostEnvironmentField, code: &str, message: String| {
+            let mut error = RustBackendError::from(format!(
+                "`{}` needs the environment field `{}`: {message}",
+                field.function, field.field
+            ));
+            error.code = code.to_owned();
+            error.origin = Some(field.origin.clone());
+            error.module = Some(entry_module.to_owned());
+            error
+        };
+    let mut fields = Vec::new();
+    for field in &environment {
+        let service = seseragi_runtime::HostService::from_canonical(&field.service);
+        let reason = match service {
+            Some(service) => match seseragi_runtime::host_embedding_service(service) {
+                Ok(()) => {
+                    fields.push(seseragi_runtime::HostEmbeddingField {
+                        field: field.field.clone(),
+                        service,
+                        provider: None,
+                    });
+                    continue;
+                }
+                Err(reason) => reason,
+            },
+            None => "it is not a service that a host adapter provides",
+        };
+        return Ok(Err(problem(
+            field,
+            "SES-K0203",
+            format!(
+                "a Host Embedding cannot provide `{}`, because {reason}",
+                field.service
+            ),
+        )));
+    }
+    let requirements = environment
+        .iter()
+        .map(|field| seseragi_driver::ServiceRequirement {
+            field: field.field.clone(),
+            service: field.service.clone(),
+        })
+        .collect::<Vec<_>>();
+    let configuration = target.providers()?;
+    let providers = match seseragi_driver::resolve_host_service_providers(
+        project,
+        &requirements,
+        &configuration,
+    ) {
+        Ok(providers) => providers,
+        Err((Some(index), diagnostic)) => {
+            return Ok(Err(problem(
+                &environment[index],
+                &diagnostic.code,
+                diagnostic.message,
+            )))
+        }
+        Err((None, diagnostic)) => {
+            return Err(format!("{}: {}", diagnostic.code, diagnostic.message))
+        }
+    };
+    for (index, provider) in providers.iter().enumerate() {
+        // A provider without a factory has one instance at a time (15.63).
+        let shared = provider.as_ref().and_then(|provider| {
+            providers[..index].iter().position(|earlier| {
+                earlier
+                    .as_ref()
+                    .is_some_and(|earlier| earlier.provider == provider.provider)
+            })
+        });
+        if let (Some(earlier), Some(provider)) = (shared, provider) {
+            let field = &environment[index];
+            return Ok(Err(problem(
+                field,
+                "SES-K0101",
+                format!(
+                    "the provider `{}` has one instance at a time and already gives `{}` of `{}`; use one field name for the service",
+                    provider.provider, environment[earlier].field, environment[earlier].function
+                ),
+            )));
+        }
+    }
+    for (field, provider) in fields.iter_mut().zip(providers) {
+        field.provider = provider;
+    }
+    Ok(interface
+        .export_table(exports, profile == BuildProfile::Release)
+        .map(|table| seseragi_runtime::HostEmbedding {
+            target: configuration.context.target.clone(),
+            fields,
+            definitions: table.definitions,
+            functions: table.functions,
+            declarations,
+            bindings: exports
+                .iter()
+                .filter_map(|export| export.binding.clone())
+                .collect(),
+        }))
 }
 
 /// Prints the diagnostics kept for the root package's modules and says
