@@ -702,13 +702,17 @@ impl HostInterface {
             let names = (0..function.parameters.len())
                 .map(|index| format!("input{index}"))
                 .collect::<Vec<_>>();
-            let target = export.binding.as_ref().unwrap_or(&export.function);
+            // A binding is already a generated name.
+            let target = export
+                .binding
+                .clone()
+                .unwrap_or_else(|| seseragi_lowering::typescript_export_name(&export.function));
             let applied = if names.is_empty() {
                 "(undefined)".to_owned()
             } else {
                 names.iter().map(|name| format!("({name})")).collect()
             };
-            let call = format!("application[{}]{applied}", quoted(target));
+            let call = format!("application[{}]{applied}", quoted(&target));
             let call = if function.effect {
                 call
             } else {

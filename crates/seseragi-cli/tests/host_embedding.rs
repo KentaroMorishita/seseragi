@@ -562,3 +562,35 @@ fn the_host_target_needs_an_embedding() {
         assert!(stderr(&refused).contains(reason), "{refused:?}");
     }
 }
+
+/// Names that JavaScript does not allow are written differently in the
+/// generated module; the host keeps the Seseragi name.
+#[test]
+fn a_host_calls_functions_whose_names_javascript_reserves() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    single(
+        root,
+        r#"["delete", "next'"]"#,
+        "pub fn delete x: Int -> Int = x + 1\n\npub fn next' x: Int -> Int = x + 2\n",
+    );
+    let built = emit(root, "embedding", &[]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    let ran = host(
+        root,
+        "bun",
+        r#"import { create } from "./dist/host-embedding.js"
+const runtime = await create()
+for (const name of ["delete", "next'"]) {
+  console.log(JSON.stringify(await runtime.invoke(name, [1])))
+}
+await runtime.close()
+"#,
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "{\"kind\":\"success\",\"value\":2}\n{\"kind\":\"success\",\"value\":3}\n",
+        "{}",
+        stderr(&ran)
+    );
+}
