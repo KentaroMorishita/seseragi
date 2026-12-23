@@ -594,7 +594,8 @@ pub extern "C" fn ssrg_poll(quantum: u32) -> u32 {
         }
         for _ in 0..quantum {
             match run.machine.turn() {
-                NativeTurn::Runnable => {
+                // One Fiber runs here, so a checkpoint has no tie to decide.
+                NativeTurn::Runnable | NativeTurn::Checkpoint => {
                     if let Some(mut request) =
                         PROGRAM_HOST_PENDING.with(|pending| pending.borrow_mut().take())
                     {
