@@ -195,6 +195,7 @@ fn finish_resolved_module(
         symbols: resolver.symbols,
         references: resolver.references,
         issues: resolver.issues,
+        field_shorthands: resolver.field_shorthands,
     }
 }
 
@@ -262,6 +263,7 @@ pub(super) struct Resolver {
     opaque_imports: std::collections::BTreeSet<String>,
     namespace_deprecations: Vec<crate::ResolvedNamespaceDeprecation>,
     operator_deprecations: Vec<seseragi_syntax::InterfaceOperatorDeprecation>,
+    field_shorthands: Vec<crate::FieldShorthand>,
 }
 
 impl Resolver {
@@ -289,6 +291,15 @@ impl Resolver {
             opaque_imports: std::collections::BTreeSet::new(),
             namespace_deprecations: Vec::new(),
             operator_deprecations: Vec::new(),
+            field_shorthands: Vec::new(),
+        }
+    }
+
+    /// Records a field whose value or pattern is its own name.
+    fn note_field(&mut self, name: ByteSpan, value: ByteSpan, field: ByteSpan) {
+        if name == value {
+            self.field_shorthands
+                .push(crate::FieldShorthand { name, field });
         }
     }
 

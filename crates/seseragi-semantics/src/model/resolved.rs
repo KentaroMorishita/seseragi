@@ -41,6 +41,18 @@ pub struct ResolvedModule {
     pub symbols: Vec<ResolvedSymbol>,
     pub references: Vec<ResolvedReference>,
     pub issues: Vec<ResolveIssue>,
+    /// Record fields written as a name alone. Editor queries use them; they are
+    /// not part of the artifact.
+    #[serde(skip)]
+    pub field_shorthands: Vec<FieldShorthand>,
+}
+
+/// A record field that takes its value from, or binds, a variable of the same
+/// name: `size` in `{ size, }`, `size?` in the pattern `{ size? }`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FieldShorthand {
+    pub name: seseragi_syntax::ByteSpan,
+    pub field: seseragi_syntax::ByteSpan,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

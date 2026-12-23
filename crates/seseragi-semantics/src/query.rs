@@ -16,6 +16,11 @@ use std::collections::{BTreeMap, BTreeSet};
 mod completion;
 mod deprecation;
 mod lint;
+mod name_ranges;
+mod outline;
+mod rename;
+
+pub use outline::AnalysisOutlineItem;
 
 use completion::collect_completion_contexts;
 
@@ -207,6 +212,8 @@ pub struct AnalysisDocument {
     /// has only one of those places as its `definition`.
     #[serde(skip)]
     import_origins: Vec<(u32, ByteSpan)>,
+    #[serde(skip)]
+    field_shorthands: Vec<crate::FieldShorthand>,
 }
 
 impl AnalysisDocument {
@@ -432,35 +439,6 @@ impl AnalysisDocument {
             .filter_map(|(symbol, _)| self.symbols.get(*symbol as usize))
     }
 
-    pub fn rename_conflict(
-        &self,
-        identity: &str,
-        namespace: &str,
-        new_name: &str,
-    ) -> Option<&AnalysisSymbol> {
-        let targets = self
-            .symbols
-            .iter()
-            .filter(|symbol| symbol.identity == identity && symbol.namespace == namespace)
-            .map(|symbol| {
-                (
-                    symbol.namespace.as_str(),
-                    symbol.scope,
-                    symbol.member_owner.as_deref(),
-                )
-            })
-            .collect::<BTreeSet<_>>();
-        self.symbols.iter().find(|symbol| {
-            (symbol.identity != identity || symbol.namespace != namespace)
-                && symbol.name == new_name
-                && targets.contains(&(
-                    symbol.namespace.as_str(),
-                    symbol.scope,
-                    symbol.member_owner.as_deref(),
-                ))
-        })
-    }
-
     pub fn workspace_symbols(&self) -> Vec<&AnalysisSymbol> {
         let module_prefix = format!("{}::", self.module);
         self.symbols
@@ -569,6 +547,8 @@ pub fn analysis_document_with_source(
         .iter()
         .map(|import| (import.symbol.0, import.origin))
         .collect();
+    let name_ranges = name_ranges::NameRanges::new(&resolved, source);
+    let type_parameter_names = name_ranges.type_parameters(&resolved);
     let mut symbols = resolved
         .symbols
         .iter()
@@ -598,7 +578,9 @@ pub fn analysis_document_with_source(
                 module: module_from_identity(&identity, &resolved.module),
                 namespace: namespace_name(symbol.namespace).to_owned(),
                 kind: kind_name(symbol.kind).to_owned(),
-                definition: if symbol.origin.end > symbol.origin.start {
+                definition: if let Some(name) = type_parameter_names.get(&symbol.id) {
+                    *name
+                } else if symbol.origin.end > symbol.origin.start {
                     symbol.origin
                 } else {
                     import_definitions
@@ -645,9 +627,13 @@ pub fn analysis_document_with_source(
         .iter()
         .filter(|symbol| symbol.origin.end > symbol.origin.start)
         .map(|symbol| AnalysisSymbolOccurrence {
-            range: symbol.origin,
+            range: type_parameter_names
+                .get(&symbol.id)
+                .copied()
+                .unwrap_or(symbol.origin),
             symbol: symbol.id.0,
         })
+        .filter(|occurrence| occurrence.range.end > occurrence.range.start)
         .collect::<Vec<_>>();
     let namespace_uses = deprecation::namespaces::uses(&resolved, source);
     deprecation::namespaces::project(
@@ -658,7 +644,7 @@ pub fn analysis_document_with_source(
     );
     symbol_occurrences.extend(resolved.references.iter().filter_map(|reference| {
         reference.target.map(|target| AnalysisSymbolOccurrence {
-            range: reference.origin,
+            range: name_ranges.reference(reference.namespace, reference.origin),
             symbol: target.0,
         })
     }));
@@ -770,6 +756,7 @@ pub fn analysis_document_with_source(
         nominal_bindings,
         standard_library: catalog,
         scopes: resolved.scopes,
+        field_shorthands: resolved.field_shorthands,
     }
 }
 
@@ -793,6 +780,7 @@ pub fn diagnostics_only_analysis(
         scopes: Vec::new(),
         lint_facts: Vec::new(),
         import_origins: Vec::new(),
+        field_shorthands: Vec::new(),
     }
 }
 

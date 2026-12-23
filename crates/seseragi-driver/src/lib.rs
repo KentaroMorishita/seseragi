@@ -80,11 +80,11 @@ pub use seseragi_provider::{
 };
 pub use seseragi_semantics::{
     AnalysisCallable, AnalysisCallableOccurrence, AnalysisCompletionContext,
-    AnalysisCompletionField, AnalysisDocument, AnalysisParameter, AnalysisReferenceItem,
-    AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence, TypeCallableDocument,
-    TypeCallableParameterDocument, TypeConstraintDocument, TypeDocument, TypeDocumentField,
-    TypeParameterDocument, TypeRenderLayout, TypeRenderMarkup, TypeRenderOptions,
-    TypeSchemeDocument,
+    AnalysisCompletionField, AnalysisDocument, AnalysisOutlineItem, AnalysisParameter,
+    AnalysisReferenceItem, AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence,
+    TypeCallableDocument, TypeCallableParameterDocument, TypeConstraintDocument, TypeDocument,
+    TypeDocumentField, TypeParameterDocument, TypeRenderLayout, TypeRenderMarkup,
+    TypeRenderOptions, TypeSchemeDocument,
 };
 
 pub use seseragi_project::BuildProfile;

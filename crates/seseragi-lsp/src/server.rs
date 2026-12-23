@@ -58,6 +58,7 @@ impl From<LineIndexError> for ServerError {
 struct State {
     encoding: Option<PositionEncoding>,
     hover_markup: MarkupKind,
+    hierarchical_symbols: bool,
     completion_markup: MarkupKind,
     signature_markup: MarkupKind,
     workspace_folders: Vec<std::path::PathBuf>,
@@ -107,6 +108,11 @@ impl State {
                 let encoding =
                     negotiate_position_encoding(&params.capabilities.general.position_encodings);
                 self.encoding = Some(encoding);
+                self.hierarchical_symbols = params
+                    .capabilities
+                    .text_document
+                    .document_symbol
+                    .hierarchical_document_symbol_support;
                 self.hover_markup =
                     MarkupKind::negotiate(&params.capabilities.text_document.hover.content_format);
                 self.completion_markup = MarkupKind::negotiate(
@@ -361,10 +367,14 @@ impl State {
                         self.documents
                             .get(&params.text_document.uri)
                             .map(|document| {
+                                let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
+                                if self.hierarchical_symbols {
+                                    return features::document_outline(document, encoding);
+                                }
                                 features::document_symbols(
                                     document,
                                     &params.text_document.uri,
-                                    self.encoding.unwrap_or(PositionEncoding::Utf16),
+                                    encoding,
                                 )
                             })
                     })
@@ -1005,8 +1015,10 @@ impl State {
             let edits = spans
                 .into_iter()
                 .filter_map(|span| {
+                    let (span, text) =
+                        features::rename_edit(candidate, span, &symbol.name, &params.new_name);
                     features::range_json(&candidate.source, span.start, span.end, encoding)
-                        .map(|range| json!({"range": range, "newText": params.new_name}))
+                        .map(|range| json!({"range": range, "newText": text}))
                 })
                 .collect::<Vec<_>>();
             if edits.is_empty() {
