@@ -661,3 +661,22 @@ console.log(await api.later(fail, 3).catch((error) => error === own))
         "1.0,2.0 true 4\n2,3\nHostValueError: make arguments[0] result must be a boolean\nHostValueError: arguments[0] must be a function\ntrue\n{\"tag\":\"Right\",\"value\":6}\ntrue\n"
     );
 }
+
+/// A type parameter takes another name when a dictionary has its name.
+#[test]
+fn a_dictionary_can_have_the_name_of_a_type_parameter() {
+    let package = package(
+        "dictionary-name",
+        "[exports]\n\".\" = \"api\"\n\n[tool.typescript-abi.traits.\"std/prelude::Eq\"]\nname = \"A\"\nmethods = { eq = \"equals\" }\n",
+        &[(
+            "api.ssrg",
+            "pub fn same<A> left: A -> right: A -> Bool\nwhere Eq<A> =\n  left == right\n",
+        )],
+    );
+    success(&seseragi(&package.0, &["build", ".", "--out-dir", "dist"]));
+    let output = call(
+        &package,
+        "import { same, type A } from \"./dist/api.js\"\nconst eq: A<number> = { equals: (left, right) => left === right }\nconsole.log(same(eq, 1, 1))\n",
+    );
+    assert_eq!(output, "true\n");
+}

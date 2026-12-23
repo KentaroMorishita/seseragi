@@ -1054,6 +1054,8 @@ struct Writer<'a> {
     uses_decimal: bool,
     /// Writes arrays as 7.14 does: `readonly A[]`.
     short_arrays: bool,
+    /// The names of the trait dictionaries, which a type parameter must not hide.
+    dictionaries: BTreeSet<String>,
 }
 
 /// TypeScript names of the type parameters in scope.
@@ -1086,6 +1088,7 @@ impl<'a> Writer<'a> {
             uses_list: false,
             uses_decimal: false,
             short_arrays: false,
+            dictionaries: BTreeSet::new(),
         }
     }
 
@@ -1106,6 +1109,7 @@ impl<'a> Writer<'a> {
             .iter()
             .map(|name| (*name).to_owned())
             .chain(self.names.values().map(|(name, _)| name.clone()))
+            .chain(self.dictionaries.iter().cloned())
             .collect();
         parameters
             .iter()

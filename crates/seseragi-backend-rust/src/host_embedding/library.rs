@@ -285,6 +285,11 @@ impl Library {
         let declared = all.declared_types();
         let mut writer = Writer::new(&declared);
         writer.short_arrays = true;
+        writer.dictionaries = self
+            .dictionaries
+            .iter()
+            .map(|dictionary| dictionary.name.clone())
+            .collect();
         for dictionary in &self.dictionaries {
             if writer
                 .names
