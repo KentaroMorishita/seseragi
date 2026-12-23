@@ -51,7 +51,7 @@ const label = (
 ): HostServiceField => ({
   field,
   provider,
-  acceptsBindings: true,
+  binding: { methods: [] },
   open: (loaded) => ({ service: loaded?.entry }),
 })
 
@@ -185,13 +185,13 @@ describe("Host Embedding runtime API (#1558)", () => {
     }
     const runtimeA = await createHostRuntime({
       target: "node-process",
-      services: [label(selection)],
+      services: [{ ...label(selection), binding: undefined }],
       exports,
     })
     await expect(
       createHostRuntime({
         target: "node-process",
-        services: [label(selection)],
+        services: [{ ...label(selection), binding: undefined }],
         exports,
       })
     ).rejects.toThrow("provider singleton is already owned")
@@ -203,7 +203,7 @@ describe("Host Embedding runtime API (#1558)", () => {
 
     const runtimeB = await createHostRuntime({
       target: "node-process",
-      services: [label(selection)],
+      services: [{ ...label(selection), binding: undefined }],
       exports,
     })
     expect(await runtimeB.invoke("read", [])).toEqual({
@@ -252,12 +252,57 @@ describe("Host Embedding runtime API (#1558)", () => {
     }
     const refused = createHostRuntime({
       target: "node-process",
-      services: [{ ...label(selection), acceptsBindings: false }],
+      services: [{ ...label(selection), binding: undefined }],
       bindings: { label: { label: "secret" } },
       exports: {},
     })
     await expect(refused).rejects.toThrow("host binding is not accepted: label")
     expect(created).toEqual([])
+  })
+
+  test("refuses a missing or wrong binding before the provider loads", async () => {
+    let loads = 0
+    let calls = 0
+    const selection = {
+      provider: "acme/label#label",
+      service: "acme/label::Label",
+      target: "node-process" as const,
+      module: "acme/label",
+      exportName: "provider",
+      factoryExportName: "createProvider",
+      loadMode: "eager" as const,
+      importModule: async () => {
+        loads += 1
+        return makeLabelModule([])
+      },
+    }
+    const create = (bindings?: Record<string, unknown>) =>
+      createHostRuntime({
+        target: "node-process",
+        services: [
+          { ...label(selection), binding: { methods: ["prepare", "batch"] } },
+        ],
+        exports: {},
+        ...(bindings === undefined ? {} : { bindings }),
+      })
+    await expect(create()).rejects.toThrow("host binding is missing: label")
+    const prepare = () => {
+      calls += 1
+    }
+    const unreadable = {
+      prepare,
+      get batch() {
+        throw new Error("secret")
+      },
+    }
+    for (const value of [null, "secret", { prepare }, unreadable]) {
+      const error = await create({ label: value }).catch((cause) => cause)
+      expect(error.message).toBe("host binding has the wrong type: label")
+    }
+    expect(loads).toBe(0)
+    const runtime = await create({ label: { prepare, batch: prepare } })
+    await runtime.close()
+    expect([loads, calls]).toEqual([1, 0])
   })
 
   test("gives each field its own instance of one provider", async () => {

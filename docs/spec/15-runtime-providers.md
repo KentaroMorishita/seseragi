@@ -1626,4 +1626,8 @@ manifest が `Invocation` 寿命を許可した provider だけを Invocation �
 
 - v1 の entry（TypeScript の固定 object、Rust の引数なし `fn() -> Provider`）は変更せず、Binding なしの `Runtime` 寿命として残します。この entry のみを持つ provider は同時に一つの Runtime に限り、二つ目の `create` は既存の singleton 拒否と同じ種類の失敗にします。
 - factory は v1 の entry を置き換えず、追加の export として定義します。Binding を渡す Host Embedding はこの export を持つ provider のみをロードし、無い場合は読み込み時に失敗させます（v1 の entry を factory と読み替えません）。Bun と Node で動く公式の provider は、Binding を受け取らない factory を `createProvider` という名前で export します。この追加では呼び出し ABI の major を上げません。
+- Binding を受け取る provider は、manifest に `"binding": { "kind": "cloudflare-d1" }` のように種類を書きます。省略した provider は Binding を受け取りません。
+  - `kind` は決まった値だけを受け付けます。今あるのは `cloudflare-d1` だけで、`targets` は `workers` だけにします。知らない `kind` と、合わない `targets` は拒否します。
+  - `schema` は 1 のままです。`binding` を知らない古いコンパイラーは、知らない項目としてこの manifest を拒否します。
+  - `create` は provider を読み込む前に、Binding の不足、余分な項目、必要な method の有無を調べます。method は呼び出しません。
 - Rust の終了フックは既存の `Provider` に必須メソッドとして追加せず、無い場合は解放処理なしとして扱う追加のフックにします。native の Host Embedding 実装時に呼び出します。
