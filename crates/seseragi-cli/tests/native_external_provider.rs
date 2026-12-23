@@ -461,6 +461,48 @@ fn a_provider_builds_with_the_crates_it_vendors() {
 }
 
 #[test]
+fn an_external_provider_and_the_toolchain_http_client_share_a_build() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture(scratch.path());
+    vendor_step(&package);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    // A server without TLS.
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let (mut peer, _) = listener.accept().unwrap();
+        let _ = peer.read(&mut [0; 1024]);
+        let _ = peer.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+    });
+    let source = r#"import * as clock from "std/clock"
+import { Clock } from "std/clock"
+import * as effects from "std/effect"
+import * as http from "std/http"
+import * as time from "std/time"
+
+fn result response: Either<http.HttpError, http.Response> -> String = match response {
+  Left (http.HttpTlsFailure _) -> "HttpTlsFailure"
+  _ -> "unexpected response"
+}
+
+pub effect fn main -> Unit with Clock, Console, { httpClient: http.HttpClient } fails String = do {
+  clock.sleep (time.zeroDuration ())
+  url <- http.parseUrl "https://ADDRESS/" |> effects.fromEither |> effects.mapError show
+  response <- effects.attempt (http.sendEmpty (http.defaultBodyLimit ()) (http.request http.get url))
+  println (result response) |> effects.mapError show
+}
+"#;
+    fs::write(
+        package.join("src/main.ssrg"),
+        source.replace("ADDRESS", &address.to_string()),
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    assert_eq!(run(&package), "HttpTlsFailure\n");
+}
+
+#[test]
 fn vendored_crates_are_checked_before_cargo_runs() {
     let provider = |package: &Path| package.join(PROVIDER);
     let edit = |path: PathBuf, from: &str, to: &str| {

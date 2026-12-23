@@ -77,7 +77,9 @@ try {
   }
   await run(["cargo", "vendor", "--versioned-dirs", "vendor"], directory)
   const vendor = join(directory, "vendor")
-  const files = (await readdir(vendor, { recursive: true, withFileTypes: true }))
+  const files = (
+    await readdir(vendor, { recursive: true, withFileTypes: true })
+  )
     .filter((entry) => entry.isFile())
     .map((entry) =>
       join(entry.parentPath, entry.name)
