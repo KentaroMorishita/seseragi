@@ -2,7 +2,7 @@
 //! one wrapper module and one declaration file for each exported module.
 
 use super::*;
-use seseragi_lowering::CoreFunction;
+use seseragi_lowering::{CoreForeignMember, CoreFunction};
 
 /// The declarations several modules share. Two files that each declared a
 /// type would brand it twice, and its values would not fit each other.
@@ -118,6 +118,20 @@ fn public_functions<'a>(
             "only functions are exported; make it a function that takes Unit",
         ));
     }
+    for foreign in module
+        .foreign_modules
+        .iter()
+        .filter(|foreign| foreign.visibility == public)
+    {
+        if let Some((name, origin)) = foreign_value(&foreign.members) {
+            return Err(unsupported(
+                module,
+                origin,
+                name,
+                "it is a foreign value; call it from a public function",
+            ));
+        }
+    }
     for import in module.module_dependencies.iter().flat_map(|d| &d.imports) {
         let Some(name) = import.reexported_as.as_deref() else {
             continue;
@@ -150,6 +164,16 @@ fn public_functions<'a>(
         }
     }
     Ok(functions)
+}
+
+/// The first function or value of a foreign block. Its types need no wrapper.
+fn foreign_value(members: &[CoreForeignMember]) -> Option<(&str, &crate::SourceSpan)> {
+    members.iter().find_map(|member| match member {
+        CoreForeignMember::Function { name, origin, .. }
+        | CoreForeignMember::Value { name, origin, .. } => Some((name.as_str(), origin)),
+        CoreForeignMember::Namespace { members, .. } => foreign_value(members),
+        CoreForeignMember::OpaqueType { .. } => None,
+    })
 }
 
 fn exported_function(

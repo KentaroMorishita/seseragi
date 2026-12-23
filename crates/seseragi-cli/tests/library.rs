@@ -26,6 +26,25 @@ fn package(name: &str, manifest: &str, files: &[(&str, &str)]) -> Package {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, source).unwrap();
     }
+    if files.iter().any(|(_, source)| source.contains("foreign ")) {
+        let host = root.join("host");
+        fs::create_dir_all(&host).unwrap();
+        fs::write(host.join("api.mjs"), "export {}\n").unwrap();
+        fs::write(
+            host.join("package.json"),
+            "{\"name\":\"host\",\"type\":\"module\"}\n",
+        )
+        .unwrap();
+        fs::write(
+            host.join("bun.lock"),
+            "{\"lockfileVersion\":1,\"packages\":{}}\n",
+        )
+        .unwrap();
+        let manifest = root.join("seseragi.toml");
+        let mut text = fs::read_to_string(&manifest).unwrap();
+        text.push_str("\n[foreign.typescript]\nresolver = \"node\"\nmanifest = \"host/package.json\"\nlockfile = \"host/bun.lock\"\n");
+        fs::write(manifest, text).unwrap();
+    }
     let package = Package(root);
     success(&seseragi(&package.0, &["lock", "update", "."]));
     package
@@ -189,6 +208,23 @@ fn a_facade_exports_the_functions_of_other_modules() {
 }
 
 #[test]
+fn a_public_foreign_block_with_only_types_is_allowed() {
+    let package = package(
+        "foreign-types",
+        "[exports]\n\".\" = \"api\"\n",
+        &[
+            ("api.ssrg", "pub foreign \"typescript\" from \"../host/api.mjs\" {\n  opaque type Handle\n}\npub fn one _unit: Unit -> Int = 1\n"),
+        ],
+    );
+    success(&seseragi(&package.0, &["build", ".", "--out-dir", "dist"]));
+    let output = call(
+        &package,
+        "import { one } from \"./dist/api.js\"\nconsole.log(one())\n",
+    );
+    assert_eq!(output, "1\n");
+}
+
+#[test]
 fn unsupported_public_functions_stop_the_build() {
     for (name, source, reason, primary) in [
         (
@@ -212,6 +248,8 @@ fn unsupported_public_functions_stop_the_build() {
         ("operator", "pub operator infixl 6 <+> left: Int -> right: Int -> Int = left + right\npub fn one _unit: Unit -> Int = 1\n", "operator has no name", ":1:"),
         ("value", "pub let size: Int = 1\n", "only functions are exported", ":1:"),
         ("standard", "pub import { fromInt } from \"std/float\"\n", "package's modules", ":1:"),
+        ("foreign", "pub foreign \"typescript\" from \"../host/api.mjs\" {\n  opaque type Handle\n  task fn open name: String -> Handle\n}\n", "foreign value", ":3:"),
+        ("foreign-namespace", "pub foreign \"typescript\" from \"../host/api.mjs\" {\n  namespace files = \"Files\" {\n    task fn open name: String -> String\n  }\n}\n", "foreign value", ":3:"),
         (
             "inference",
             "pub fn none<A> _unit: Unit -> Maybe<A> = Nothing\n",

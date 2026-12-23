@@ -418,6 +418,7 @@ add(1, 2) // 3
 - 演算子
 - `pub let` の値
 - `pub import * as` で名前空間ごと再公開した値
+- `pub foreign` の関数と値。型だけの block は止めません
 - 標準ライブラリや foreign の値の再公開
 
 ## 7.13 ABI安定性
