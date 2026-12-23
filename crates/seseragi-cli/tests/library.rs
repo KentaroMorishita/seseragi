@@ -163,6 +163,31 @@ fn modules_share_the_types_they_pass_to_each_other() {
     }
 }
 
+/// `lib` only gathers other modules, and `a` imports a part of `b`.
+#[test]
+fn a_facade_exports_the_functions_of_other_modules() {
+    let package = package(
+        "facade",
+        "[exports]\n\".\" = \"lib\"\n\"a\" = \"a\"\n\"b\" = \"b\"\n",
+        &[
+            ("lib.ssrg", "pub import { User, make as makeUser } from \"./b\"\npub import { double } from \"./a\"\npub fn name user: User -> String = user.name\n"),
+            ("a.ssrg", "import { one } from \"./b\"\npub fn double value: Int -> Int = value * 2 * one ()\n"),
+            ("b.ssrg", "pub struct User { name: String }\npub fn make name: String -> User = User { name: name }\npub fn one _unit: Unit -> Int = 1\nimpl User {\n  pub fn shout self: User -> String = self.name\n}\n"),
+        ],
+    );
+    for profile in ["development", "release"] {
+        success(&seseragi(
+            &package.0,
+            &["build", ".", "--profile", profile, "--out-dir", "dist"],
+        ));
+        let output = call(
+            &package,
+            "import * as lib from \"./dist/lib.js\"\nimport { make, one } from \"./dist/b.js\"\nconst user: lib.User = make(\"Mio\")\nconsole.log(lib.name(user), lib.name(lib.makeUser(\"Rin\")), lib.double(2), one(), Object.keys(lib).join())\n",
+        );
+        assert_eq!(output, "Mio Rin 4 1 double,makeUser,name\n", "{profile}");
+    }
+}
+
 #[test]
 fn unsupported_public_functions_stop_the_build() {
     for (name, source, reason, primary) in [
@@ -184,6 +209,9 @@ fn unsupported_public_functions_stop_the_build() {
             "function value",
             ":1:",
         ),
+        ("operator", "pub operator infixl 6 <+> left: Int -> right: Int -> Int = left + right\npub fn one _unit: Unit -> Int = 1\n", "operator has no name", ":1:"),
+        ("value", "pub let size: Int = 1\n", "only functions are exported", ":1:"),
+        ("standard", "pub import { fromInt } from \"std/float\"\n", "package's modules", ":1:"),
         (
             "inference",
             "pub fn none<A> _unit: Unit -> Maybe<A> = Nothing\n",
@@ -241,13 +269,18 @@ fn a_name_the_package_already_writes_stops_the_build() {
             ("other.ssrg", "pub fn one _unit: Unit -> Int = 1\n"),
         ],
     );
-    let output = seseragi(&package.0, &["build", ".", "--out-dir", "dist"]);
-    let error = String::from_utf8_lossy(&output.stderr).into_owned();
-    assert!(
-        !output.status.success() && error.contains("library-types.d.ts"),
-        "{error}"
-    );
-    assert!(!package.0.join("dist").exists());
+    for emit in ["library", "declarations"] {
+        let output = seseragi(
+            &package.0,
+            &["build", ".", "--emit", emit, "--out-dir", "dist"],
+        );
+        let error = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(
+            !output.status.success() && error.contains("library-types.d.ts"),
+            "{error}"
+        );
+        assert!(!package.0.join("dist").exists(), "{emit}");
+    }
 }
 
 #[test]

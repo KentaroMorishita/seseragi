@@ -2,6 +2,7 @@
 //! one wrapper module and one declaration file for each exported module.
 
 use super::*;
+use seseragi_lowering::CoreFunction;
 
 /// The declarations several modules share. Two files that each declared a
 /// type would brand it twice, and its values would not fit each other.
@@ -57,46 +58,11 @@ pub fn library(
             let module = modules
                 .iter()
                 .find(|module| module.module == *name)
-                .ok_or_else(|| {
-                    coded(SELECTION_ERROR, format!("the module `{name}` is missing"))
-                })?;
-            let prefix = format!("{name}::");
-            let functions = module
-                .functions
-                .iter()
-                .filter(|function| function.visibility == seseragi_syntax::Visibility::Public)
-                .filter_map(|function| {
-                    let name = function.symbol.strip_prefix(&prefix)?;
-                    (!name.contains("::")).then_some((name, function))
-                })
-                .map(|(name, function)| {
-                    if !function.constraints.is_empty() {
-                        let origin = constraint(&module.module, name);
-                        return Err(unsupported(
-                            module,
-                            origin.as_ref().unwrap_or(&function.origin),
-                            name,
-                            "it has a trait constraint, and a TypeScript caller has no instance to pass",
-                        ));
-                    }
-                    let function = reader.function(
-                        module,
-                        &HostExportSelection {
-                            name: name.to_owned(),
-                            function: name.to_owned(),
-                            binding: None,
-                        },
-                    )?;
-                    if !matches!(&function.environment, HostType::Record { closed: true, fields } if fields.is_empty())
-                    {
-                        return Err(unsupported(
-                            module,
-                            &function.origin,
-                            name,
-                            "its environment is not empty; provide the services in a public wrapper",
-                        ));
-                    }
-                    Ok(function)
+                .ok_or_else(|| coded(SELECTION_ERROR, format!("the module `{name}` is missing")))?;
+            let functions = public_functions(modules, module)?
+                .into_iter()
+                .map(|(name, owner, function)| {
+                    exported_function(&mut reader, constraint, name, owner, function)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(LibraryModule {
@@ -109,6 +75,122 @@ pub fn library(
         modules,
         types: reader.definitions.into_values().flatten().collect(),
     })
+}
+
+/// The public name of a function, the module that declares it and itself.
+type PublicFunction<'a> = (&'a str, &'a CoreModule, &'a CoreFunction);
+
+/// What `module` exports as a value (spec 6.7): its own functions and the ones
+/// it re-exports. A value that has no wrapper stops the build, so that it is
+/// not missing silently. Methods belong to a type and are left out.
+fn public_functions<'a>(
+    modules: &[&'a CoreModule],
+    module: &'a CoreModule,
+) -> Result<Vec<PublicFunction<'a>>, RustBackendError> {
+    let public = seseragi_syntax::Visibility::Public;
+    let prefix = format!("{}::", module.module);
+    let mut functions = Vec::new();
+    for function in module.functions.iter().filter(|f| f.visibility == public) {
+        let Some(name) = function.symbol.strip_prefix(&prefix) else {
+            continue;
+        };
+        if name.starts_with("operator(") {
+            return Err(unsupported(
+                module,
+                &function.origin,
+                name,
+                "an operator has no name in TypeScript; make it private or export a function",
+            ));
+        }
+        if !name.contains("::") {
+            functions.push((name, module, function));
+        }
+    }
+    for binding in module.bindings.iter().filter(|b| b.visibility == public) {
+        let name = binding
+            .symbol
+            .strip_prefix(&prefix)
+            .unwrap_or(&binding.symbol);
+        return Err(unsupported(
+            module,
+            &binding.origin,
+            name,
+            "only functions are exported; make it a function that takes Unit",
+        ));
+    }
+    for import in module.module_dependencies.iter().flat_map(|d| &d.imports) {
+        let Some(name) = import.reexported_as.as_deref() else {
+            continue;
+        };
+        // Types are declared where a function uses them, and a constructor
+        // is written as an object.
+        let last = name.rsplit('.').next().unwrap_or(name);
+        if import.namespace == "type"
+            || import.namespace == "trait"
+            || last.starts_with(char::is_uppercase)
+        {
+            continue;
+        }
+        let stop = |reason| Err(unsupported(module, &import.origin, name, reason));
+        if name.contains('.') {
+            return stop("it is re-exported with its module; re-export the function by name");
+        }
+        let owner = modules.iter().find_map(|owner| {
+            let function = owner
+                .functions
+                .iter()
+                .find(|function| function.symbol == import.canonical)?;
+            Some((*owner, function))
+        });
+        match owner {
+            Some((owner, function)) if import.namespace == "value" => {
+                functions.push((name, owner, function));
+            }
+            _ => return stop("only functions of the package's modules are re-exported"),
+        }
+    }
+    Ok(functions)
+}
+
+fn exported_function(
+    reader: &mut Reader<'_>,
+    constraint: &dyn Fn(&str, &str) -> Option<crate::SourceSpan>,
+    name: &str,
+    module: &CoreModule,
+    function: &CoreFunction,
+) -> Result<HostFunction, RustBackendError> {
+    let declared = function
+        .symbol
+        .strip_prefix(&module.module)
+        .and_then(|name| name.strip_prefix("::"))
+        .unwrap_or(&function.symbol);
+    if !function.constraints.is_empty() {
+        let origin = constraint(&module.module, declared);
+        return Err(unsupported(
+            module,
+            origin.as_ref().unwrap_or(&function.origin),
+            name,
+            "it has a trait constraint, and a TypeScript caller has no instance to pass",
+        ));
+    }
+    let function = reader.function(
+        module,
+        &HostExportSelection {
+            name: name.to_owned(),
+            function: declared.to_owned(),
+            binding: None,
+        },
+    )?;
+    if !matches!(&function.environment, HostType::Record { closed: true, fields } if fields.is_empty())
+    {
+        return Err(unsupported(
+            module,
+            &function.origin,
+            name,
+            "its environment is not empty; provide the services in a public wrapper",
+        ));
+    }
+    Ok(function)
 }
 
 fn unsupported(
@@ -279,7 +361,7 @@ impl HostInterface {
                 quoted(&function.name),
                 shapes.shape(&function.success, &scope)?,
                 names.join(", "),
-                quoted(&seseragi_lowering::typescript_export_name(&function.function)),
+                quoted(&seseragi_lowering::typescript_export_name(&function.name)),
             ));
             // A local name could be one of the names above or reserved.
             exports.push(format!("export{index} as {}", export_name(&function.name)));

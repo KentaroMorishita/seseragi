@@ -86,7 +86,11 @@ pub(crate) fn build(
             let project = projects
                 .iter()
                 .zip(&entries)
-                .find(|(_, entry)| Some(*entry) == error.module.as_ref())
+                .find(|((_, project), _)| {
+                    project.modules().any(|(identity, _)| {
+                        Some(seseragi_project::logical_module_id(identity)) == error.module
+                    })
+                })
                 .map_or(&projects[0].1, |((_, project), _)| project);
             return report_error(&error, project, &manifest_path, options.format);
         }
@@ -111,6 +115,15 @@ pub(crate) fn build(
             .map(|types| (seseragi_backend_rust::LIBRARY_TYPES.to_owned(), types)),
         application: seseragi_backend_rust::APPLICATION.to_owned(),
     };
+    if let Some((types, _)) = &library.types {
+        if let Some(module) = library.modules.iter().find(|module| module.path == *types) {
+            return Err(format!(
+                "{}: the exported module `{}` is also written as {types}.d.ts, the shared types; rename it",
+                manifest_path.display(),
+                module.path
+            ));
+        }
+    }
     if options.declarations_only {
         let mut outputs = library
             .modules
