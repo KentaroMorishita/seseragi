@@ -3,7 +3,8 @@ use seseragi_driver::{
     LinkedCompileError, ProjectCompileError,
 };
 use seseragi_project::{
-    select_project_target, LocalProjectLoadError, ProjectCommand, ProjectTarget,
+    select_project_target, LocalProjectLoadError, LockError, ProjectCommand, ProjectTarget,
+    SourceDiagnostics,
 };
 use seseragi_runtime::{
     project_main_contract, validate_target, DiagnosticFormat, ExecutionTarget, ProcessRunOptions,
@@ -281,7 +282,13 @@ fn compile_path_inner(
     } else {
         seseragi_project::read_and_validate_lockfile(path).map(Some)
     };
-    let lockfile = lockfile.map_err(|error| format!("{}: {error}", error.code()))?;
+    let lockfile = match lockfile {
+        Ok(lockfile) => lockfile,
+        Err(error) => {
+            report_lock_error(&error, diagnostic_format)?;
+            return Ok(LocalProjectCompilation::Diagnostics);
+        }
+    };
     let project = match seseragi_project::load_local_project(path) {
         Ok(project) => project,
         Err(error) => {
@@ -524,6 +531,25 @@ pub(crate) fn report_load_error(
     let Some(diagnostics) = error.diagnostics() else {
         return Err(format!("{}: {error}", error.code()));
     };
+    print_source_diagnostics(diagnostics, diagnostic_format)
+}
+
+/// Prints the diagnostics of a package whose lock file could not be checked.
+/// An error that points at no source position is returned as a message.
+pub(crate) fn report_lock_error(
+    error: &LockError,
+    diagnostic_format: DiagnosticFormat,
+) -> Result<(), String> {
+    let Some(diagnostics) = error.diagnostics() else {
+        return Err(format!("{}: {error}", error.code()));
+    };
+    print_source_diagnostics(diagnostics, diagnostic_format)
+}
+
+fn print_source_diagnostics(
+    diagnostics: &SourceDiagnostics,
+    diagnostic_format: DiagnosticFormat,
+) -> Result<(), String> {
     let document = DiagnosticDocument {
         path: &diagnostics.artifact.source,
         source: &diagnostics.source,

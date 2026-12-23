@@ -503,12 +503,15 @@ pub(crate) fn check_project_entry(
     relocate: Relocate<'_>,
     format: seseragi_runtime::DiagnosticFormat,
 ) -> Result<Option<EntryCheck>, String> {
-    if command == seseragi_project::ProjectCommand::Dev {
+    let lockfile = if command == seseragi_project::ProjectCommand::Dev {
         seseragi_project::read_and_validate_development_lockfile(path)
     } else {
         seseragi_project::read_and_validate_lockfile(path)
+    };
+    if let Err(error) = lockfile {
+        crate::local_project::report_lock_error(&error, format)?;
+        return Ok(None);
     }
-    .map_err(|error| format!("{}: {error}", error.code()))?;
     let loaded = match module {
         Some(module) => seseragi_project::load_local_project_module(path, module),
         None => seseragi_project::load_local_project(path),

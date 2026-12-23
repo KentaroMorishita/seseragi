@@ -1,9 +1,6 @@
 use super::{module_label, LocalProjectLoadError, SourceDiagnostics};
 use crate::{import_specifier_range, LoadedModule, ModuleIdentity};
-use seseragi_syntax::{
-    parse_unlinked_module_interface, ByteRange, Diagnostic, DiagnosticArtifact, DiagnosticSeverity,
-    RelatedDiagnostic,
-};
+use seseragi_syntax::{parse_unlinked_module_interface, ByteRange};
 use std::collections::BTreeMap;
 
 /// Reports modules that import each other at the import that closes the
@@ -24,29 +21,14 @@ pub(super) fn import_cycle<'a>(
             .map_or(ByteRange { start: 0, end: 0 }, |import| {
                 import_specifier_range(loaded.source(), import.span)
             });
-    let diagnostics = SourceDiagnostics {
-        source: loaded.source().to_owned(),
-        artifact: DiagnosticArtifact {
-            schema: 1,
-            source: source_name,
-            position_encoding: "utf-8".to_owned(),
-            diagnostics: vec![Diagnostic {
-                id: "d1".to_owned(),
-                code: "SES-N0103".to_owned(),
-                severity: DiagnosticSeverity::Error,
-                message_key: "module.import-cycle".to_owned(),
-                primary,
-                related: vec![RelatedDiagnostic {
-                    source: None,
-                    message: format!("this import closes the cycle {}", cycle_path(&modules)),
-                    primary,
-                }],
-                fixes: Vec::new(),
-                type_difference: None,
-                inference_conflict: None,
-            }],
-        },
-    };
+    let diagnostics = SourceDiagnostics::error(
+        loaded.source_path(),
+        loaded.source(),
+        primary,
+        "SES-N0103",
+        "module.import-cycle",
+        format!("this import closes the cycle {}", cycle_path(&modules)),
+    );
     LocalProjectLoadError::ImportCycle {
         modules,
         diagnostics: Box::new(diagnostics),
