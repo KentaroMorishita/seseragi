@@ -1,6 +1,9 @@
 use std::fs;
 use std::path::Path;
 
+/// The code of a missing or stale lockfile.
+const STALE: &str = "SES-K0102";
+
 pub(crate) fn lock(arguments: &[String]) -> Result<i32, String> {
     let path = match arguments {
         [command] if command == "update" => Path::new("."),
@@ -11,6 +14,36 @@ pub(crate) fn lock(arguments: &[String]) -> Result<i32, String> {
     write(path, &lockfile)?;
     println!("Updated {}", path.join("seseragi.lock").display());
     Ok(0)
+}
+
+/// `--locked` (12.19): whether the lockfile of the package around `path` is
+/// current. A missing or stale one is reported and never updated, and the
+/// command exits with status 1. A build always checks the lockfile; this
+/// check runs before it, so that the outcome has a status of its own.
+pub(crate) fn is_current(path: &Path) -> Result<bool, String> {
+    let package = crate::local_project::containing_package(path)
+        .or_else(|| path.is_dir().then(|| path.to_owned()))
+        .ok_or("--locked requires a package")?;
+    match seseragi_project::read_and_validate_lockfile(&package) {
+        Ok(_) => Ok(true),
+        Err(error) if error.code() == STALE => {
+            eprintln!("seseragi: {STALE}: {error}");
+            Ok(false)
+        }
+        Err(error) => Err(format!("{}: {error}", error.code())),
+    }
+}
+
+/// With `--locked`, turns a stale provider selection, which only compiling
+/// finds, into exit status 1. Nothing is written before that check.
+pub(crate) fn stale_status(locked: bool, outcome: Result<i32, String>) -> Result<i32, String> {
+    match outcome {
+        Err(error) if locked && error.starts_with(STALE) => {
+            eprintln!("seseragi: {error}");
+            Ok(1)
+        }
+        outcome => outcome,
+    }
 }
 
 pub(crate) fn resolved_lockfile(path: &Path) -> Result<seseragi_project::Lockfile, String> {
