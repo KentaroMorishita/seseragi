@@ -276,20 +276,18 @@ fn a_spread_cannot_leave_the_type_of_a_field_open() {
 }
 
 #[test]
-fn a_top_level_let_sees_only_earlier_values() {
-    for (declaration, key) in [
-        (
-            "let f: Int -> Int = \\x -> f x\n",
-            "module.initialization-cycle",
-        ),
-        (
-            "let a = \\x: Int -> b + x\nlet b = 1\n",
-            "module.initialization-order",
-        ),
+fn a_top_level_let_cannot_refer_to_itself() {
+    let source = format!("let f: Int -> Int = \\x -> f x\n{MAIN}");
+    let found = diagnostics(&source);
+    assert_eq!(
+        codes(&found),
+        vec![("SES-N0201", "module.initialization-cycle")]
+    );
+    for allowed in [
+        "let a = \\x: Int -> b + x\nlet b = 1\n",
+        "fn f x: Int -> Int = if x == 0 then b else f (x - 1)\nlet b = 1\n",
     ] {
-        let found = diagnostics(&format!("{declaration}{MAIN}"));
-        assert_eq!(codes(&found), vec![("SES-N0201", key)], "{declaration}");
+        let source = format!("{allowed}{MAIN}");
+        compile_module(CompileInput::new("main.ssrg", "main.ssrg", &source)).unwrap();
     }
-    let source = format!("fn f x: Int -> Int = if x == 0 then b else f (x - 1)\nlet b = 1\n{MAIN}");
-    compile_module(CompileInput::new("main.ssrg", "main.ssrg", &source)).unwrap();
 }

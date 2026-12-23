@@ -984,11 +984,22 @@ pub(super) fn type_surface_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    let mut analysis = if context.resolution.primitive_named_parameters().is_empty() {
-        type_surface_expression_inner(expression, context)
-    } else {
-        type_owned_expression(expression, context)
-    };
+    if hidden_fields::may_show_new_field(context.expected()) {
+        return type_with_shown_fields(expression, context);
+    }
+    if context.resolution.primitive_named_parameters().is_empty() {
+        return type_surface_expression_inner(expression, context);
+    }
+    type_owned_expression(expression, context)
+}
+
+/// Kept out of `type_surface_expression`, as `type_owned_expression` is.
+#[inline(never)]
+fn type_with_shown_fields(
+    expression: &SurfaceExpr,
+    context: &PureExpressionContext<'_>,
+) -> SurfaceExpressionAnalysis {
+    let mut analysis = type_owned_expression(expression, context);
     hidden_fields::drop_hidden_fields(&mut analysis, context.expected());
     analysis
 }

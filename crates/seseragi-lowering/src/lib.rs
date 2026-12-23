@@ -302,9 +302,9 @@ mod tests {
             lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
         let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
         assert!(
-            bundle
-                .typescript
-                .contains("({ ...base, \"label\": label } as const)"),
+            bundle.typescript.contains(
+                "\"name\": $ssrg_record[\"name\"] }))(base), \"label\": label } as const)"
+            ),
             "{}",
             bundle.typescript
         );

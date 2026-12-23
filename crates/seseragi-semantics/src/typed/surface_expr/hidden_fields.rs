@@ -50,6 +50,26 @@ pub(super) fn drop_hidden_fields(
     analysis.semantic_type = expected.key.clone();
 }
 
+/// Whether some value could show a new field when it takes the `expected` type.
+/// Most expected types hold no such record, and then nothing else is checked.
+pub(super) fn may_show_new_field(expected: Option<&SemanticValueType>) -> bool {
+    /// `read` is whether the program reads this part of the value, rather than
+    /// passes it to the value.
+    fn holds_record(expected: &TypedType, read: bool) -> bool {
+        match expected {
+            TypedType::Record { fields, .. } => !read || fields.iter().any(|field| field.optional),
+            TypedType::Function { parameter, result } => {
+                holds_record(parameter, !read) || holds_record(result, read)
+            }
+            TypedType::Tuple { elements } => {
+                elements.iter().any(|element| holds_record(element, read))
+            }
+            _ => false,
+        }
+    }
+    expected.is_some_and(|expected| holds_record(&expected.type_ref, true))
+}
+
 /// Whether reading a value of type `actual` as `expected` can find a field
 /// that `actual` does not mention.
 fn shows_new_field(expected: &TypedType, actual: &TypedType) -> bool {
