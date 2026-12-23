@@ -1,5 +1,5 @@
 echo: Http1_1 200 [x-request=POST length=5, x-multi=a, x-multi=b] hello [x-end=yes]
-InvalidHeaderValue { name: "x-mark", offset: 0 }
+InvalidHeaderValue { name: x-mark, offset: 0 }
 empty: Http1_1 200 [x-request=POST length=0 x-mark=é, x-multi=a, x-multi=b]  [x-end=yes]
 stream: [informational 103][started [POST length=unknown]][one][two][trailers [x-end=yes]]
 bytes: [informational 103][started [POST length=3]][all][trailers [x-end=yes]]

@@ -16,4 +16,4 @@ ProcessError unit: CurrentDirectoryUnavailable True False
 ChildExitStatus code: ChildExited 0 True False
 ChildExitStatus signal: ChildSignaled Terminate True False
 [Interrupt, User1]
-ChildExitStatus host: ChildHostTerminated "gone" True False
+ChildExitStatus host: ChildHostTerminated gone True False

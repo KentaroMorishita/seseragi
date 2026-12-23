@@ -105,6 +105,7 @@ fn main() {
                                 "std/fs::FileSystemError"
                             },
                             &error,
+                            false,
                         ),
                         _ => panic!("unexpected defect or cancellation"),
                     };

@@ -94,8 +94,7 @@ fn programs(source: &Path, scratch: &Path) -> Vec<Program> {
 
 fn error(operation: &str, path: &str, kind: &str) -> String {
     format!(
-        "FileSystemError {{ operation: {operation}, path: {}, otherPath: Nothing, kind: {kind} }}",
-        serde_json::to_string(path).unwrap()
+        "FileSystemError {{ operation: {operation}, path: {path}, otherPath: Nothing, kind: {kind} }}"
     )
 }
 fn ints(bytes: &[u8]) -> String {
@@ -405,7 +404,7 @@ fn binary_and_chunked_files_match_ts_for_data_modes_errors_and_demand_boundaries
                 error(
                     "ReadFile",
                     "binary",
-                    "OtherFileSystemError \"FILESYSTEM_ERROR\""
+                    "OtherFileSystemError FILESYSTEM_ERROR"
                 )
             )),
             "{} / allocation boundary",
