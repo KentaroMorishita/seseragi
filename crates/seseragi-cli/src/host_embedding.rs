@@ -217,10 +217,15 @@ fn embedding(
     target: HostTarget,
     declarations: String,
 ) -> Result<Result<seseragi_runtime::HostEmbedding, RustBackendError>, String> {
-    let environment = match interface.environment() {
+    let mut environment = match interface.environment() {
         Ok(environment) => environment,
         Err(error) => return Ok(Err(error)),
     };
+    // A package's service carries its version here, and provider selection
+    // knows it without one.
+    for field in &mut environment {
+        field.service = seseragi_driver::stable_external_service_identity(&field.service);
+    }
     let problem =
         |field: &seseragi_backend_rust::HostEnvironmentField, code: &str, message: String| {
             let mut error = RustBackendError::from(format!(

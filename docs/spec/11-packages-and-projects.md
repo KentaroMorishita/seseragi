@@ -754,7 +754,7 @@ export default {
 ```
 
 - Runtime はリクエストごとに作り、そのリクエストの中で閉じます。module の変数に残して、別のリクエストで使い回してはいけません。Workers は、あるリクエストで開いた接続や待ち時間を、別のリクエストから使うことを認めていません。
-- 使える service は `Console`、`Logger`、`Clock`、`TimeZones`、`Random`、`Entropy`、`HttpClient`、`WebSocketClient` です。`Process` と標準入力は `SES-K0203`、そのほかの provider は `SES-K0201` で、ビルドを止めます。
+- 使える service は `Console`、`Logger`、`Clock`、`TimeZones`、`Random`、`Entropy`、`HttpClient`、`WebSocketClient` と、公式 package の `D1`（19 章）です。`Process` と標準入力は `SES-K0203`、そのほかの provider は `SES-K0201` で、ビルドを止めます。
 - `Console` と `Logger` は、ホストの `console` へ1行ずつ書きます。標準出力がないので、改行のない文字列は、改行が来るか、`flush` か `close` を呼ぶまで残します。エラー出力と `Logger` は `console.error` を使います。
 - Workers は、計算だけをしている間は時刻を進めないことがあります。`Clock` で測れるのは、`sleep` や通信を待った時間です。
 
@@ -766,11 +766,11 @@ export default {
 **`declarations`** は、TypeScript の宣言を `host-embedding.d.ts` へ書きます。
 
 - `create`、公開関数ごとの `invoke`、`close` と、公開関数が参照する型を宣言します。`embedding` が出す宣言と同じです。
-- environment は宣言に現れません。environment だけが参照する型は書かず、TypeScript に写像できなくても止めません。
+- environment は、Binding を除いて宣言に現れません。environment だけが参照する型は書かず、TypeScript に写像できなくても止めません。
 - struct と opaque 型には、7.12 の非公開 brand を付けます。newtype は、profile によらず `tag` を一つ持つ ADT として書きます。
 - generic 関数は 7.14 のとおり TypeScript の generic にします。引数に現れない型 parameter があれば、型引数を選ぶ必要があります。
 - 型を TypeScript に写像できない公開関数があれば `SES-F0104` で止め、何も書きません。関数の値、open record、引数の中の `Effect`、高階の型 parameter、写像を定めていない標準 library の型が当たります。
-- Binding はまだ受け取らないので、型は `Readonly<Record<string, never>>` です。
+- `create` の `bindings` は、`D1` を使う field があるときだけ必須で、その field 名を持ちます。型は `HostD1Database` です。Cloudflare の `D1Database` を、変換せずに渡せます。`D1` を使う field がなければ、型は `Readonly<Record<string, never>>` です。
 
 **`interface`** は、公開関数の一覧を、7.12 の写像を通す前の Seseragi の型で `host-embedding.json` へ書きます。
 型検査か `run.exports` の選択に失敗したときだけ止めます。TypeScript に写像できない型があっても出力します。

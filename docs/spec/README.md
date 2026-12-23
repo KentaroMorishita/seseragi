@@ -24,7 +24,8 @@ Seseragiが保証する意味を記述します。
 17. [PostgreSQL application package](./16-postgresql-package.md)
 18. [SQLite application package](./17-sqlite-package.md)
 19. [外部型意味論の共通境界](./18-semantic-interop.md)
-20. [Appendix A: 文法要約](./grammar.md)
+20. [D1 package](./19-d1-package.md)
+21. [Appendix A: 文法要約](./grammar.md)
 
 ## feature map
 

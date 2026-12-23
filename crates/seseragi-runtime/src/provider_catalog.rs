@@ -111,6 +111,11 @@ const POSTGRES_PG_MANIFEST: &str = include_str!(
 const SQLITE_CONTRACT: &str = include_str!(
     "../../../examples/spec/artifacts/provider-contract-schema-1/sqlite/contract.json"
 );
+const D1_CONTRACT: &str =
+    include_str!("../../../examples/spec/artifacts/provider-contract-schema-1/d1/contract.json");
+const WORKERS_D1_MANIFEST: &str = include_str!(
+    "../../../examples/spec/artifacts/provider-manifest-schema-1/workers-d1/provider.json"
+);
 const SQLITE_BUN_MANIFEST: &str = include_str!(
     "../../../examples/spec/artifacts/provider-manifest-schema-1/sqlite-bun/provider.json"
 );
@@ -327,6 +332,7 @@ pub fn workers_provider_configuration() -> Result<ProjectProviderConfiguration, 
             ),
             ("random", RANDOM_CONTRACT, WORKERS_RANDOM_MANIFEST),
             ("entropy", ENTROPY_CONTRACT, WORKERS_ENTROPY_MANIFEST),
+            ("d1", D1_CONTRACT, WORKERS_D1_MANIFEST),
         ],
     )?;
     know_contracts(

@@ -116,6 +116,7 @@ fn service_source(
         ),
         HostService::Postgres => ("provider-postgres", "createProviderPostgres", Provided),
         HostService::Sqlite => ("provider-sqlite", "createProviderSqlite", Provided),
+        HostService::D1 => ("provider-d1", "createProviderD1", Provided),
         HostService::Stdin | HostService::Dom | HostService::Navigation | HostService::Storage => {
             return None
         }
@@ -148,6 +149,10 @@ fn host_entry_source(embedding: &HostEmbedding, entry_module: &str) -> Result<St
                 let provider = field.provider.as_ref().ok_or_else(|| {
                     format!("the environment field `{}` has no provider", field.field)
                 })?;
+                if field.service == HostService::D1 {
+                    // What `HostD1Database` of the declarations has.
+                    services.push_str("        binding: { methods: [\"prepare\", \"batch\"] },\n");
+                }
                 // A bundler turns the module into an object of getters; the
                 // runtime reads the export only as a value.
                 services.push_str(&format!(

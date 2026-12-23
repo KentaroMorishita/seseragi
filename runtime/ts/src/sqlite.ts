@@ -112,7 +112,7 @@ export type Sqlite = Readonly<{
 }>
 export type SqliteEnvironment = Readonly<{ sqlite: Sqlite }>
 
-type DecodeResult<Value> =
+export type DecodeResult<Value> =
   | Readonly<{ tag: "DecodeFailure"; value: SqliteRowDecodeError }>
   | Readonly<{ tag: "Decoded"; value: Value }>
 type SqliteDecoderFunction<Value> = (row: SqliteRow) => DecodeResult<Value>
@@ -363,7 +363,7 @@ function decodeQueryResult<Value>(
   }
 }
 
-function decodeRows<Value>(
+export function decodeRows<Value>(
   rows: ReadonlyArray<SqliteRow>,
   decoder: SqliteDecoder<Value>
 ): DecodeResult<ReadonlyArray<Value>> {

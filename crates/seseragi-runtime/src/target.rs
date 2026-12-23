@@ -123,6 +123,7 @@ fn service_identity(service: HostService) -> &'static str {
         HostService::WebSocketServer => "std/websocket/server::WebSocketServer",
         HostService::Postgres => "seseragi/postgres::Postgres",
         HostService::Sqlite => "seseragi/sqlite::Sqlite",
+        HostService::D1 => "seseragi/d1::D1",
     }
 }
 
@@ -147,6 +148,7 @@ fn host_service(identity: &str) -> Option<HostService> {
         "std/websocket/server::WebSocketServer" => Some(HostService::WebSocketServer),
         "seseragi/postgres::Postgres" => Some(HostService::Postgres),
         "seseragi/sqlite::Sqlite" => Some(HostService::Sqlite),
+        "seseragi/d1::D1" => Some(HostService::D1),
         _ => None,
     }
 }
