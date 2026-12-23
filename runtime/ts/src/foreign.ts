@@ -6,6 +6,7 @@ import {
 import {
   awaitEffectValue,
   type Effect,
+  EffectCancellation,
   type EffectContext,
   fail,
   isEffectCancellation,
@@ -566,20 +567,23 @@ export function invokeForeignRegistration<Success>(
     let token = result
     if (isPromiseLike(result)) {
       const pending = Promise.resolve(result)
-      let abandoned: Promise<void> | undefined
+      const cleanup: { started?: Promise<void> } = {}
       const abandon = (): Promise<void> => {
         scope.releaseAll()
         // A rejection means that the host did not register anything.
-        abandoned ??= pending.then(
+        cleanup.started ??= pending.then(
           (late) => releaseToken(late),
           () => undefined
         )
-        return abandoned
+        return cleanup.started
       }
       // The execution's cancellation waits for this cleanup.
       const unregister = context?.onCancel(abandon)
       try {
         token = await awaitTask(pending, context)
+        // A cancellation between the host's answer and this line already
+        // releases the registration, so it must not reach the program.
+        if (cleanup.started !== undefined) throw new EffectCancellation()
       } catch (cause) {
         if (isEffectCancellation(cause)) {
           await abandon()

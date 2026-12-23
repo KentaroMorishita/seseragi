@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { createEffectExecution, isEffectCancellation, run } from "../src/effect"
+import {
+  bracket,
+  createEffectExecution,
+  isEffectCancellation,
+  recover,
+  run,
+  succeed,
+} from "../src/effect"
 import {
   CallbackReleasedError,
   createForeignTaskModule,
@@ -151,6 +158,43 @@ describe("retained callback registrations (#1695)", () => {
     expect(isEffectCancellation(await observed)).toBe(true)
     expect(disposed).toBe(1)
     await execution.close()
+  })
+
+  test("a cancellation right after the host's answer releases once", async () => {
+    for (let turns = 0; turns < 6; turns += 1) {
+      let disposed = 0
+      const execution = createEffectExecution()
+      let cancelled: Promise<void> | undefined
+      const host = {
+        on() {
+          const answer = Promise.resolve(() => {
+            disposed += 1
+          })
+          let moment: Promise<unknown> = answer
+          for (let turn = 0; turn < turns; turn += 1) {
+            moment = moment.then(() => undefined)
+          }
+          void moment.then(() => {
+            cancelled = execution.cancel()
+          })
+          return answer
+        },
+      }
+      const program = bracket(
+        register(host, { kind: "disposer" }),
+        () => succeed(undefined),
+        (registration) => () =>
+          recover(
+            (_error: unknown) => succeed(undefined),
+            releaseForeignRegistration(registration, "off")
+          )
+      )
+      await run(program, {}, execution.context).catch(() => undefined)
+      while (cancelled === undefined) await Promise.resolve()
+      await cancelled
+      await execution.close()
+      expect(disposed).toBe(1)
+    }
   })
 
   test("a registration crosses back as the host's own value", async () => {

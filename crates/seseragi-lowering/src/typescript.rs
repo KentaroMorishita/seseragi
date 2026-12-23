@@ -1644,14 +1644,21 @@ fn foreign_codec_with_parameters(
 fn foreign_opaque_type_names(
     modules: &[crate::CoreForeignModule],
 ) -> std::collections::BTreeSet<String> {
-    fn collect(members: &[CoreForeignMember], names: &mut std::collections::BTreeSet<String>) {
+    // A reference to a type of a namespace is written with its path.
+    fn collect(
+        members: &[CoreForeignMember],
+        path: &str,
+        names: &mut std::collections::BTreeSet<String>,
+    ) {
         for member in members {
             match member {
                 CoreForeignMember::OpaqueType { name, symbol, .. } => {
-                    names.insert(name.clone());
+                    names.insert(format!("{path}{name}"));
                     names.insert(symbol.clone());
                 }
-                CoreForeignMember::Namespace { members, .. } => collect(members, names),
+                CoreForeignMember::Namespace { name, members, .. } => {
+                    collect(members, &format!("{path}{name}."), names)
+                }
                 CoreForeignMember::Function { .. } | CoreForeignMember::Value { .. } => {}
             }
         }
@@ -1659,7 +1666,7 @@ fn foreign_opaque_type_names(
 
     let mut names = std::collections::BTreeSet::new();
     for module in modules {
-        collect(&module.members, &mut names);
+        collect(&module.members, "", &mut names);
     }
     names
 }

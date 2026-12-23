@@ -628,11 +628,10 @@ fn claim_local(
     false
 }
 
-fn binding_type_name(context: &RenderContext<'_>, target: &str) -> String {
-    let symbol = &context.graph.symbols[target];
+/// The local names of a namespace path, outermost first.
+fn namespace_locals(context: &RenderContext<'_>, segments: &[&str]) -> Vec<String> {
     let mut parts = Vec::new();
-    let segments = target.split('.').collect::<Vec<_>>();
-    for count in 1..segments.len() {
+    for count in 1..=segments.len() {
         let prefix = segments[..count].join(".");
         if let Some(local) = configured_local(context, &prefix) {
             parts.push(local);
@@ -654,6 +653,13 @@ fn binding_type_name(context: &RenderContext<'_>, target: &str) -> String {
             ));
         }
     }
+    parts
+}
+
+fn binding_type_name(context: &RenderContext<'_>, target: &str) -> String {
+    let symbol = &context.graph.symbols[target];
+    let segments = target.split('.').collect::<Vec<_>>();
+    let mut parts = namespace_locals(context, &segments[..segments.len() - 1]);
     let original = segments[..segments.len() - 1]
         .iter()
         .copied()
@@ -2258,6 +2264,24 @@ fn render_function(
             }
         }
         let override_type = config.parameters.get(&parameter.name);
+        let kept_callback = config
+            .callbacks
+            .get(&parameter.name)
+            .is_some_and(|callback| callback.lifetime != CallbackLifetime::DuringCall);
+        if kept_callback && override_type.is_some() {
+            context.diagnostics.push(diagnostic(
+                "SES-F0102",
+                DiagnosticSeverity::Error,
+                format!(
+                    "parameter `{}` cannot have both a `parameters` type and a kept callback's `callbacks` setting",
+                    parameter.name
+                ),
+                context.file,
+                function.span,
+                Some(public_path),
+            ));
+            return None;
+        }
         let mut rendered = if let Some(override_type) = override_type {
             validate_override(
                 &override_type.type_name,
@@ -2275,21 +2299,17 @@ fn render_function(
                 &public_path,
             )?
         };
-        if parameter.optional && !override_type.is_some_and(|policy| policy.required) {
+        // A kept callback is always passed: its lifetime needs a function type.
+        if parameter.optional
+            && !kept_callback
+            && !override_type.is_some_and(|policy| policy.required)
+        {
             rendered = format!("Js.UndefinedOr<{rendered}>");
         }
         let rest = if parameter.rest { "..." } else { "" };
-        // The generated type is a function only when the setting applied.
         let lifetime = config
             .callbacks
             .get(&parameter.name)
-            .filter(|_| {
-                override_type.is_none()
-                    && matches!(
-                        context.graph.types[&parameter.type_ref],
-                        SemanticType::Callable { .. }
-                    )
-            })
             .map_or("", |callback| match callback.lifetime {
                 CallbackLifetime::DuringCall => "",
                 CallbackLifetime::UntilSettled => "until-settled ",
@@ -2324,10 +2344,18 @@ fn render_function(
     } else {
         mode
     };
-    let registration = render_registration(function, &local, mode, config, context, &public_path)?;
+    let registration = render_registration(
+        function,
+        &local,
+        mode,
+        config,
+        context,
+        namespace,
+        &public_path,
+    )?;
     let result = registration
         .as_ref()
-        .map_or(result, |registration| registration.type_name.clone());
+        .map_or(result, |registration| registration.type_ref.clone());
     let generics = if type_names.is_empty() {
         String::new()
     } else {
@@ -2398,7 +2426,7 @@ fn render_function(
     let release_signature = format!(
         "task fn {} registration: {} -> Unit = release {}{}",
         registration.release_name,
-        registration.type_name,
+        registration.type_ref,
         context.symbols.last()?.local_name,
         registration.host,
     );
@@ -2437,6 +2465,8 @@ fn render_function(
 /// The declarations that go with a `retained` callback (8.16).
 struct Registration {
     type_name: String,
+    /// `type_name` as the members of its namespace write it.
+    type_ref: String,
     release_name: String,
     /// What follows `= release name`.
     host: String,
@@ -2450,6 +2480,7 @@ fn render_registration(
     mode: Evaluation,
     config: &SymbolConfig,
     context: &mut RenderContext<'_>,
+    namespace: &[String],
     public_path: &str,
 ) -> Option<Option<Registration>> {
     let releases = function
@@ -2490,8 +2521,13 @@ fn render_registration(
     if let Some(first) = capitalized.get_mut(..1) {
         first.make_ascii_uppercase();
     }
+    let type_name = format!("{capitalized}Registration");
+    let segments = namespace.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut path = namespace_locals(context, &segments);
+    path.push(type_name.clone());
     Some(Some(Registration {
-        type_name: format!("{capitalized}Registration"),
+        type_name,
+        type_ref: path.join("."),
         release_name: format!("release{capitalized}"),
         host: match release.split_once(':') {
             Some((kind, name)) => format!(" {kind} {name:?}"),

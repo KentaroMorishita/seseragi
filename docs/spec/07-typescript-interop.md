@@ -360,7 +360,8 @@ foreign "typescript" from "./events.mjs" {
 - 寿命はforeign functionの引数にだけ書けます。型の一部ではなく、一般の関数型には付きません。
 - 寿命を書けるのは関数型の引数だけです。`until-settled` と `retained` は `task` にだけ書けます。
 - `retained` を持つtaskの戻り値は登録です。同じblockまたはnamespaceで宣言した、型parameterのない
-  `opaque type` にします。ほかのmemberが同じ型を返すことはできません。
+  `opaque type` にします。同じmoduleのforeign blockでは、hostがその型の値をprogramへ渡すところを、ほかに
+  作れません。戻り値、`value`、callbackの引数と、それらの中にある `Array` やrecordなどを調べます。
 - `retained` を持つtaskには、同じblockまたはnamespaceに解除Taskがちょうど1つ必要です。解除Taskは登録を
   1つ受け取り、`Unit` を返します。
 
@@ -379,6 +380,9 @@ foreign "typescript" from "./events.mjs" {
 
 期間を過ぎた呼び出しは、Seseragiの関数を実行せずに `CallbackReleasedError` になります。callbackの戻り型が
 `Js.Promise` なら同じerrorでrejectし、それ以外ではthrowします。
+
+別のmoduleの宣言や型parameterを通ってhostから戻った値は、型が同じでも登録ではありません。解除Taskに渡すと
+hostを呼ばずに失敗し、`Js.Error` になります。
 
 登録するtaskがhostの応答を待つ間にcancelされた場合は、すぐにcallbackを呼べなくします。hostが登録を
 終えたら解除し、それからcancelを完了します。登録が済んだ後の解除は、`Effect.bracket` などのresource APIで

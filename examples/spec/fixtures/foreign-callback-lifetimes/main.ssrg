@@ -15,6 +15,12 @@ foreign "typescript" from "./host.mjs" {
   task fn emit text: String -> String
   task fn each visit: until-settled (String -> String) -> String
   task fn late -> String
+  namespace events {
+    opaque type TapRegistration
+    task fn tap listener: retained (String -> String) -> events.TapRegistration
+    task fn untap registration: events.TapRegistration -> Unit =
+      release tap function "off"
+  }
 }
 
 type AppError deriving Show =
@@ -43,4 +49,8 @@ pub effect fn main -> Unit with Console fails AppError = do {
   say visited
   after <- late () |> effects.mapError HostFailure
   say after
+  tapped <- events.tap (\text -> `tap ${text}`) |> effects.mapError HostFailure
+  fourth <- emit "4" |> effects.mapError HostFailure
+  say fourth
+  events.untap tapped |> effects.mapError HostFailure
 }

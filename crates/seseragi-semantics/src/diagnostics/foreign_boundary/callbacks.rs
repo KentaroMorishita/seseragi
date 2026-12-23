@@ -16,9 +16,11 @@ struct Registering<'a> {
 }
 
 /// Checks the functions of one block or namespace: a registration and its
-/// release Task are always written side by side.
+/// release Task are always written side by side. `blocks` are the members of
+/// every block of the module, where another member may yield a registration.
 pub(super) fn check(
     members: &[SurfaceForeignMember],
+    blocks: &[&[SurfaceForeignMember]],
     resolution: &TypedResolution<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
@@ -70,7 +72,7 @@ pub(super) fn check(
                 }
             }
             SurfaceForeignMember::Namespace { members, .. } => {
-                check(members, resolution, diagnostics)
+                check(members, blocks, resolution, diagnostics)
             }
             SurfaceForeignMember::OpaqueType { .. } | SurfaceForeignMember::Value { .. } => {}
         }
@@ -107,12 +109,15 @@ pub(super) fn check(
                 registration.span,
                 format!("{} registers a retained callback", registration.name),
             ));
-        } else if let Some(other) = other_producer(members, registration.name, &token, resolution) {
+        } else if let Some(other) = blocks
+            .iter()
+            .find_map(|members| other_producer(members, registration.span, &token, resolution))
+        {
             diagnostics.push(error(
                 "foreign.registration-type",
                 type_ref_span(registration.return_type),
                 other,
-                "this function returns the same type".to_owned(),
+                "the host can also pass this type to the program here".to_owned(),
             ));
         }
     }
@@ -172,27 +177,75 @@ fn is_opaque(members: &[SurfaceForeignMember], type_ref: &TypedType) -> bool {
         })
 }
 
-/// Another function or value that yields the registration type. Its result
-/// would have no release.
+/// Another place where the host passes the registration type to the program:
+/// such a value would have no release.
 fn other_producer(
     members: &[SurfaceForeignMember],
-    registering: &str,
+    registering: ByteSpan,
     token: &TypedType,
     resolution: &TypedResolution<'_>,
 ) -> Option<ByteSpan> {
-    members.iter().find_map(|member| {
-        let (type_ref, span) = match member {
-            SurfaceForeignMember::Function {
-                name,
-                return_type,
-                span,
-                ..
-            } if name != registering => (return_type, span),
-            SurfaceForeignMember::Value { type_ref, span, .. } => (type_ref, span),
-            _ => return None,
-        };
-        (resolution.semantic_value_from_type_ref(type_ref).type_ref == *token).then_some(*span)
+    let typed = |type_ref: &TypeRef| resolution.semantic_value_from_type_ref(type_ref).type_ref;
+    members.iter().find_map(|member| match member {
+        SurfaceForeignMember::Function {
+            parameters,
+            return_type,
+            span,
+            ..
+        } => {
+            let returned = *span != registering && passes(&typed(return_type), token, true);
+            (returned
+                || parameters
+                    .iter()
+                    .any(|parameter| passes(&typed(&parameter.type_ref), token, false)))
+            .then_some(*span)
+        }
+        SurfaceForeignMember::Value { type_ref, span, .. } => {
+            passes(&typed(type_ref), token, true).then_some(*span)
+        }
+        SurfaceForeignMember::Namespace { members, .. } => {
+            other_producer(members, registering, token, resolution)
+        }
+        SurfaceForeignMember::OpaqueType { .. } => None,
     })
+}
+
+/// Whether a value of `type_ref` lets the host pass `token` to the program.
+/// `from_host` says which side the value comes from; the parameter of a
+/// function goes the other way.
+fn passes(type_ref: &TypedType, token: &TypedType, from_host: bool) -> bool {
+    if type_ref == token {
+        return from_host;
+    }
+    match type_ref {
+        TypedType::Named { name, arguments }
+        | TypedType::ExternalNamed {
+            canonical: name,
+            arguments,
+            ..
+        } => {
+            if name.ends_with("Js.Callback") {
+                return arguments.iter().enumerate().any(|(index, argument)| {
+                    passes(argument, token, from_host == (index + 1 == arguments.len()))
+                });
+            }
+            // The host can add elements to an array that the program shares.
+            let shared = name.ends_with("Js.MutableArray");
+            arguments.iter().any(|argument| {
+                passes(argument, token, from_host) || shared && passes(argument, token, true)
+            })
+        }
+        TypedType::Record { fields, .. } => fields
+            .iter()
+            .any(|field| passes(&field.type_ref, token, from_host)),
+        TypedType::Tuple { elements } => elements
+            .iter()
+            .any(|element| passes(element, token, from_host)),
+        TypedType::Function { parameter, result } => {
+            passes(parameter, token, !from_host) || passes(result, token, from_host)
+        }
+        _ => false,
+    }
 }
 
 fn is_unit(type_ref: &TypedType) -> bool {
@@ -250,6 +303,24 @@ mod tests {
     }
 
     #[test]
+    fn a_registration_may_go_back_to_the_host() {
+        let inner = "  namespace inner {\n    opaque type S\n    task fn on listener: retained (String -> Unit) -> inner.S\n    task fn off registration: inner.S -> Unit = release on\n  }\n";
+        for member in [
+            "  task fn describe registration: R -> String\n",
+            "  task fn every registrations: Array<R> -> Unit\n",
+            "  task fn ask choose: (String -> R) -> Unit\n",
+            "  task fn raw choose: Js.Callback<String, R> -> Unit\n",
+            inner,
+        ] {
+            assert_eq!(
+                keys(&format!("{ON}{OFF}{member}")),
+                Vec::<String>::new(),
+                "{member}"
+            );
+        }
+    }
+
+    #[test]
     fn reports_each_broken_rule() {
         for (members, expected) in [
             (ON.to_owned(), "foreign.retained-without-release"),
@@ -267,6 +338,38 @@ mod tests {
             ),
             (
                 format!("{ON}{OFF}  task fn other -> R\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}  namespace inner {{\n    task fn other -> R\n  }}\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}}}\nforeign \"typescript\" from \"./other.mjs\" {{\n  task fn other -> R\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}  task fn all -> Array<R>\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}  task fn maybe -> Js.NullOr<R>\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}  task fn record -> {{ last: R }}\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}  task fn give use: (R -> Unit) -> Unit\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}  task fn raw use: Js.Callback<R, Unit> -> Unit\n"),
+                "foreign.registration-type",
+            ),
+            (
+                format!("{ON}{OFF}  task fn fill into: Js.MutableArray<R> -> Unit\n"),
                 "foreign.registration-type",
             ),
             (

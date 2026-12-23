@@ -635,7 +635,8 @@ fn callback_lifetimes_are_written_with_their_release_tasks() {
         callback("visit", "step", "until-settled", ""),
         callback("watch", "listener", "retained", "return-disposer"),
     );
-    let result = convert(WATCHER, &settings, None);
+    let declaration = WATCHER.replace("watch(listener:", "watch(listener?:");
+    let result = convert(&declaration, &settings, None);
     let source = source_of(&result);
     let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
     for expected in [
@@ -677,6 +678,14 @@ fn a_release_setting_must_fit_the_registering_function() {
         ),
         (
             WATCHER,
+            format!(
+                "[entries.api.symbols.\"open\".parameters.\"listener\"]\ntype = 'Js.Unknown'\n{}",
+                callback("open", "listener", "retained", "function:close")
+            ),
+            "cannot have both a `parameters` type",
+        ),
+        (
+            WATCHER,
             callback("open", "listener", "retained", "off"),
             "unknown `release` setting `off`",
         ),
@@ -715,5 +724,21 @@ fn a_kept_promise_callback_returns_a_promise_to_the_host() {
         let source = source_of(&result);
         let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(flat.contains(expected), "{lifetime}\n{source}");
+    }
+}
+
+#[test]
+fn a_registration_in_a_namespace_is_written_with_its_path() {
+    let declaration = "export declare namespace events {\n  function watch(listener: (event: string) => void): () => void;\n}\n";
+    let settings = callback("events.watch", "listener", "retained", "return-disposer");
+    let result = convert(declaration, &format!("{TASK}{settings}"), None);
+    let source = source_of(&result);
+    let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    for expected in [
+        "opaque type WatchRegistration",
+        "-> events.WatchRegistration",
+        "releaseWatch registration: events.WatchRegistration -> Unit = release watch",
+    ] {
+        assert!(flat.contains(expected), "{expected}\n{source}");
     }
 }

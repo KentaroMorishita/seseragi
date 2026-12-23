@@ -574,7 +574,7 @@ impl Diagnostic {
                 "Add a release Task beside it, as in `task fn releaseOn registration: OnRegistration -> Unit = release on`."
             }
             "foreign.registration-type" => {
-                "Return an `opaque type` without type parameters, declared in the same block, that no other member returns."
+                "Return an `opaque type` without type parameters, declared in the same block, and do not let the host pass it to the program anywhere else."
             }
             "foreign.release-duplicate" => "Remove one of them.",
             "foreign.release-target" => {

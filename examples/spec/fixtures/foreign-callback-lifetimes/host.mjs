@@ -41,3 +41,13 @@ export async function each(visit) {
 export function late() {
   return callLate(settled, "c")
 }
+
+export const events = {
+  tap(listener) {
+    kept = listener
+    return 9
+  },
+  off(id) {
+    console.log(`host: off ${id}`)
+  },
+}

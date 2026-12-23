@@ -6,3 +6,5 @@ open 3
 host: close 7
 <a><b>
 CallbackReleasedError
+tap 4
+host: off 9
