@@ -2,6 +2,7 @@
 //! rustc validates generated implementation code, not Seseragi source types.
 mod clock_provider;
 mod emit;
+mod host_embedding;
 pub mod native_runtime;
 mod program_wasm;
 mod program_wasm_effect;
@@ -15,6 +16,7 @@ pub use clock_provider::{
     NATIVE_PROCESS_TARGET, POSTGRES_SERVICE, RANDOM_SERVICE, RUST_ABI_MAJOR, RUST_BACKEND_FAMILY,
     SQLITE_SERVICE, TIMEZONES_SERVICE, WEBSOCKET_CLIENT_SERVICE, WEBSOCKET_SERVER_SERVICE,
 };
+pub use host_embedding::{host_interface, HostExportSelection, HostInterface};
 pub use program_wasm::{
     emit_program_wasm, emit_program_wasm_with_options, emit_program_wasm_with_sources,
     ProgramCodec, ProgramField, ProgramVariant, ProgramWasmArtifact, ProgramWasmExport,
