@@ -210,6 +210,34 @@ mod tests {
     }
 
     #[test]
+    fn keeps_callback_lifetimes_readable() {
+        let source = concat!(
+            "foreign \"typescript\" from \"./host.mjs\" {\n",
+            "  opaque type OnRegistration\n",
+            "  task fn on listener: retained (String -> Unit) -> OnRegistration\n",
+            "  task fn off registration: OnRegistration -> Unit = release on method \"off\"\n",
+            "  task fn each visit: until-settled (String -> Unit) -> Unit\n",
+            "  pure fn once visit: during-call (String -> Unit) -> Unit\n",
+            "}\n",
+        );
+        for width in [40, 88] {
+            let formatted = format_with_width(source, width).text;
+            assert_eq!(format_with_width(&formatted, width).text, formatted);
+            assert!(formatted.contains("until-settled (") && formatted.contains("during-call ("));
+            assert!(
+                seseragi_syntax::parse_diagnostics("lifetime.ssrg", &formatted)
+                    .diagnostics
+                    .is_empty(),
+                "{formatted}"
+            );
+        }
+        assert_eq!(
+            format("let rest = until-settled\n").text,
+            "let rest = until - settled\n"
+        );
+    }
+
+    #[test]
     fn preserves_list_cons_and_type_annotation_spacing() {
         let source = "pub let values:List<Int> =1:2:3:`[]\n";
         for width in [20, 88] {

@@ -30,7 +30,9 @@ pub use resolution::{
     ProviderResolutionError, ProviderSelectionMetadata, ProviderSelectionSource, RequiredService,
     RequirementTrace, ResolvedHostPackage,
 };
-pub use target::{is_builtin_service, validate_provider_target, ProviderTargetMismatch};
+pub use target::{
+    builtin_services, is_builtin_service, validate_provider_target, ProviderTargetMismatch,
+};
 
 const BACKEND_NAMESPACES: &[&str] = &[
     "browser",

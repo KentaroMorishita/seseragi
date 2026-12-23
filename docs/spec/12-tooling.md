@@ -715,7 +715,11 @@ commands: command name順のarray
     stability: Stable | Experimental
 ```
 
-`run`と`build`の`--target`は`process | web | native`、`dev`は`web | native`を受け付けます。
+`commands`には、そのversionのCLIが実際に受け付けるoptionだけを載せます。targetとの組み合わせで後から拒否するoptionは載せ、
+未知optionとして拒否するものは載せません。`flags`は同じ意味で使えるすべての綴りです。
+
+`--target`の値はcommandごとに違います。`run`は`process | native`、`build`は`process | web | wasm | native`、
+`dev`は`web | wasm | native`を受け付けます。
 `run --target native`は生成した実行ファイルを起動し、標準入出力と終了コードを引き継ぎます。
 `build --target native`は既定で`dist/program`（Windowsでは`program.exe`）を生成し、
 `--out-dir`で出力先を変更できます。生成したRustソースと実行情報も同じディレクトリへ置きます。
@@ -727,7 +731,7 @@ nativeでは`run`のプロセス実行設定とJSON診断、`build`の`--source-
 `process`と`native`は同じ値を渡します。
 
 schema 1でstableなcompiler共通optionは `target`、`profile` (`development | release`)、
-`diagnostic-format` (`text | json`)、`deny-warnings`、`locked` です。`locked` は lockfile が欠落・古い・manifest と不一致な場合に更新せず終了コード 1 で止めます。buildはさらに `emit`
+`diagnostic-format` (`text | json`)、`deny-warnings`、`locked` です。`locked` は `run` と `build` にあり、lockfile が欠落・古い・manifest と不一致な場合に更新せず、出力も実行もせずに終了コード 1 で止めます。package に属さない source file では使えず、exit code 2 です。buildはさらに `emit`
 (`javascript | embedding | declarations | interface | none`) を持ちます。`javascript` は通常の JS 出力、`none` は検査のみで成果物を出しません。`embedding` は Host Embedding の実行できる JavaScript 一式、`declarations` はその TypeScript 宣言、`interface` は Host Embedding の公開関数の一覧（JSON）だけを出します（11.14）。この三つは `run.exports` を持つ package で使い、web target では exit code 2 とします。`host-target` (`bun-process | node-process`) は `embedding` を実行するホストを選び、ほかの `emit` と併用すると exit code 2 とします。native と wasm の target は `emit` を受け付けません。formatは `check`、`stdin-file`、
 `range-start-byte`、`range-end-byte`、`diagnostic-format` を持ちます。rangeは両端を同時に指定し、
 0-based end-exclusive UTF-8 byteです。CLI / manifestにはformatterのindent、line width、quote、trailing commaを
@@ -752,10 +756,22 @@ services: canonical service name順のarray
 features: stable feature idからBoolまたはclosed Stringへのobject
 ```
 
+TARGETは`process`、`web`、`native`です。`adapterVersion`と`runtimeVersion`は、どちらもtoolchainのversionです。
+hostに入っているBunやbrowserのversionは調べません。`runtimeFamily`は、`process`と`web`が`javascript`、`native`が
+`native`です。
+
 標準service nameは少なくとも `childProcesses`、`clock`、`console`、`entropy`、`fileSystem`、`http`、
 `logger`、`process`、`random`、`stdin`、`webDom` です。detailsはserviceごとのJSON objectで、processならsignalsと
 gracefulShutdown、fileSystemならatomicReplaceとsymlink、httpClientならstreaming、webDomならhydration、
-runtimeならthreadsを表せます。標準feature idは `foreign.pure-load`、`foreign.task-load`、
+runtimeならthreadsを表せます。`http`はHttpClientです。HttpServer、WebSocket、TimeZones、Navigation、Storage、
+Postgres、Sqliteも、それぞれ`httpServer`、`webSocketClient`、`webSocketServer`、`timeZones`、`navigation`、`storage`、
+`postgres`、`sqlite`の名前で答えます。
+
+toolchainが提供するserviceは`Required`です。Contractだけがあり、依存packageのproviderを選ぶ必要があるserviceは
+`Optional`です。`foreign.pure-load`と`foreign.task-load`は、foreign "typescript"のhost moduleを読み込めるかを表します。
+`runtime.wasm`は、`web.programs`のprogram WASMを実行できるかを表します。
+
+標準feature idは `foreign.pure-load`、`foreign.task-load`、
 `source-map.cross-language`、`runtime.threads`、`runtime.wasm` です。未知fieldは無視し、schema major不一致は
 拒否します。array順とobject key順はUTF-8 byteの辞書順で、同じadapter metadataからbyte単位で同じJSONを返します。
 

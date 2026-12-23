@@ -283,3 +283,21 @@ fn a_host_typescript_file_named_main_cannot_overwrite_the_generated_main() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+// A host may call a `retained` callback until its release Task runs, and an
+// `until-settled` one until the task settles (spec 7.11).
+#[test]
+fn callback_lifetimes_end_where_the_declaration_says() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/spec/fixtures/foreign-callback-lifetimes");
+    let root = temporary();
+    for name in ["main.ssrg", "host.mjs"] {
+        fs::copy(fixture.join(name), root.join(name)).unwrap();
+    }
+    let main = root.join("main.ssrg");
+    let expected = fs::read_to_string(fixture.join("expected.stdout")).unwrap();
+    let run = cli(&["run", main.to_str().unwrap()], &root);
+    success(&run);
+    assert_eq!(String::from_utf8_lossy(&run.stdout), expected);
+    success(&cli(&["format", "--check", main.to_str().unwrap()], &root));
+}
