@@ -1,6 +1,9 @@
+import { defectWithSuppressed } from "./cleanup-defect"
 import {
   createEffectExecution,
   type Effect,
+  type EffectContext,
+  type EffectExecution,
   isEffectCancellation,
   run,
   throwIfCancelled,
@@ -11,6 +14,7 @@ import {
   hostInput,
   hostOutput,
 } from "./host-value"
+import { providerOperationsSettled } from "./provider"
 import {
   type LoadedProviderEntry,
   type ProviderModuleSelection,
@@ -159,70 +163,34 @@ export async function createHostRuntime(
 
     const id = Symbol("host-invocation")
     const execution = createEffectExecution()
-    const onExternalAbort = (): void => {
-      execution.cancel()
+    // `release` waits for the cancellation and reports its failure.
+    const cancel = (): void => {
+      void execution.cancel().catch(() => undefined)
     }
-    if (options?.signal !== undefined) {
-      if (options.signal.aborted) {
-        execution.cancel()
-      } else {
-        options.signal.addEventListener("abort", onExternalAbort, {
-          once: true,
-        })
-      }
-    }
+    if (options?.signal?.aborted) cancel()
+    else options?.signal?.addEventListener("abort", cancel, { once: true })
 
     let markSettled!: () => void
     const settled = new Promise<void>((resolve) => {
       markSettled = resolve
     })
-    active.set(id, { cancel: () => execution.cancel(), settled })
+    active.set(id, { cancel, settled })
 
+    const outcome = await runExport<Failure, Success>(
+      exported,
+      values,
+      environment,
+      execution.context
+    )
+    options?.signal?.removeEventListener("abort", cancel)
     try {
-      const effect = exported.call(...(values as ReadonlyArray<never>))
-      const result = await run(
-        (services: Record<string, unknown>) => {
-          try {
-            return effect(services, execution.context)
-          } catch (error) {
-            // A cancellation during the call came before this throw.
-            throwIfCancelled(execution.context)
-            throw error
-          }
-        },
-        environment,
-        execution.context
-      )
-      // A value that does not have its declared type is a defect: the
-      // function already ran (spec 15.26).
-      if (result.kind === "success") {
-        return {
-          kind: "success",
-          value: hostOutput(
-            exported.success,
-            result.value,
-            "result"
-          ) as Success,
-        }
-      }
-      return {
-        kind: "failure",
-        error: hostOutput(exported.failure, result.error, "error") as Failure,
-      }
-    } catch (error) {
-      // `run` decided which came first (spec 15.27); do not ask again.
-      if (isEffectCancellation(error)) {
-        return { kind: "cancelled" }
-      }
-      return { kind: "defect", defect: error }
+      await release(execution)
+      return outcome
+    } catch (cleanupDefect) {
+      return { kind: "defect", defect: withOutcome(cleanupDefect, outcome) }
     } finally {
-      options?.signal?.removeEventListener("abort", onExternalAbort)
-      try {
-        await execution.close()
-      } finally {
-        active.delete(id)
-        markSettled()
-      }
+      active.delete(id)
+      markSettled()
     }
   }
 
@@ -245,6 +213,66 @@ export async function createHostRuntime(
   }
 
   return Object.freeze({ invoke, close })
+}
+
+async function runExport<Failure, Success>(
+  exported: HostExport,
+  values: ReadonlyArray<unknown>,
+  environment: Record<string, unknown>,
+  context: EffectContext
+): Promise<HostInvokeResult<Failure, Success>> {
+  try {
+    const result = await run(
+      (services: Record<string, unknown>) => {
+        try {
+          // A pure function does its work in `call`.
+          const effect = exported.call(...(values as ReadonlyArray<never>))
+          return effect(services, context)
+        } catch (error) {
+          // A cancellation during the call came before this throw.
+          throwIfCancelled(context)
+          throw error
+        }
+      },
+      environment,
+      context
+    )
+    // A value that does not have its declared type is a defect: the
+    // function already ran (spec 15.26).
+    if (result.kind === "success") {
+      return {
+        kind: "success",
+        value: hostOutput(exported.success, result.value, "result") as Success,
+      }
+    }
+    return {
+      kind: "failure",
+      error: hostOutput(exported.failure, result.error, "error") as Failure,
+    }
+  } catch (error) {
+    // `run` decided which came first (spec 15.27); do not ask again.
+    if (isEffectCancellation(error)) return { kind: "cancelled" }
+    return { kind: "defect", defect: error }
+  }
+}
+
+/** Runs the finalizers of an invocation, and its cancellation if any. */
+async function release(execution: EffectExecution): Promise<void> {
+  if (!execution.context.cancelled) await execution.close()
+  // `close` of the runtime can also cancel while the finalizers run.
+  if (execution.context.cancelled) await execution.cancel()
+}
+
+/** Keeps the outcome that a cleanup defect replaces (spec 15.29). */
+function withOutcome(
+  cleanupDefect: unknown,
+  outcome: HostInvokeResult<unknown, unknown>
+): unknown {
+  return defectWithSuppressed(
+    outcome.kind === "defect"
+      ? [outcome.defect, cleanupDefect]
+      : [cleanupDefect, outcome]
+  )
 }
 
 function checkedInput(
@@ -332,6 +360,10 @@ async function openService(
   const opened = await service.open(loaded)
   if (opened.close !== undefined) {
     releases.push({ selection, run: opened.close })
+  }
+  if (loaded !== undefined) {
+    const { entry } = loaded
+    releases.push({ selection, run: () => providerOperationsSettled(entry) })
   }
   return opened.service
 }

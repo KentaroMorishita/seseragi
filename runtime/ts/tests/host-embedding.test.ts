@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test"
-import { die, fail, succeed } from "../src/effect"
+import { die, fail, registerResourceFinalizer, succeed } from "../src/effect"
 import {
   createHostRuntime,
   type HostExport,
   HostInvokeError,
   type HostServiceField,
 } from "../src/host-embedding"
-import { providerRuntimeAbi } from "../src/provider"
+import {
+  invokeProviderOperation,
+  ProviderCodecRegistry,
+  providerRuntimeAbi,
+} from "../src/provider"
 import {
   defineProviderFactory,
   defineProviderPackage,
@@ -432,6 +436,164 @@ describe("Host Embedding runtime API (#1558)", () => {
     // The result is not a safe integer: a defect, since the function ran.
     const outcome = await runtime.invoke("add", [Number.MAX_SAFE_INTEGER, 1])
     expect(outcome.kind).toBe("defect")
+    await runtime.close()
+  })
+
+  test("keeps a cancellation that comes before the function throws", async () => {
+    const controller = new AbortController()
+    let calls = 0
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [],
+      exports: {
+        boom: exported(() => {
+          calls += 1
+          controller.abort()
+          throw new Error("exploded")
+        }),
+      },
+    })
+    const signal = controller.signal
+    expect(await runtime.invoke("boom", [], { signal })).toEqual({
+      kind: "cancelled",
+    })
+    expect(await runtime.invoke("boom", [], { signal })).toEqual({
+      kind: "cancelled",
+    })
+    expect(calls).toBe(1)
+    await runtime.close()
+  })
+
+  test("closes a service after the cleanup of a cancelled call", async () => {
+    const log: Array<string> = []
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [
+        {
+          field: "a",
+          open: () => ({
+            service: 1,
+            close: () => {
+              log.push("service closed")
+            },
+          }),
+        },
+      ],
+      exports: {
+        wait: exported(() => (_env, context) => {
+          context.onCancel(async () => {
+            await Bun.sleep(20)
+            log.push("cleanup done")
+          })
+          return new Promise(() => {})
+        }),
+      },
+    })
+    const pending = runtime.invoke("wait", [])
+    await runtime.close()
+    expect(await pending).toEqual({ kind: "cancelled" })
+    expect(log).toEqual(["cleanup done", "service closed"])
+  })
+
+  test("shuts a provider down after its operations complete", async () => {
+    const log: Array<string> = []
+    const base = {
+      abi: providerRuntimeAbi,
+      provider: "acme/slow#slow",
+      service: "acme/slow::Slow",
+      targets: ["node-process"],
+    } as const
+    const unit = { kind: "unit" } as const
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [
+        {
+          field: "slow",
+          provider: {
+            provider: base.provider,
+            service: base.service,
+            target: "node-process",
+            module: "acme/slow",
+            exportName: "provider",
+            loadMode: "eager",
+            importModule: async () => ({
+              provider: defineProviderPackage({
+                ...base,
+                operations: {
+                  work: async () => {
+                    await Bun.sleep(20)
+                    log.push("operation done")
+                    return { kind: "success", value: undefined }
+                  },
+                },
+                shutdown: async () => {
+                  log.push("shutdown")
+                },
+              }),
+            }),
+          },
+          open: (loaded) => ({ service: loaded?.entry }),
+        },
+      ],
+      exports: {
+        work: exported(() => async (env, context) => {
+          await invokeProviderOperation({
+            provider: base.provider,
+            service: base.service,
+            entry: env.slow as never,
+            operation: {
+              identity: "acme/slow::Slow#work",
+              kind: "one-shot",
+              input: unit,
+              success: unit,
+              failure: { kind: "never" },
+            },
+            input: undefined,
+            codecs: new ProviderCodecRegistry([]),
+            context,
+          })
+        }),
+      },
+    })
+    const pending = runtime.invoke("work", [])
+    await Promise.resolve()
+    await runtime.close()
+    expect(await pending).toEqual({ kind: "cancelled" })
+    expect(log).toEqual(["operation done", "shutdown"])
+  })
+
+  test("reports a failed finalizer as a defect that keeps the outcome", async () => {
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [],
+      exports: {
+        ok: exported(() => (_env, context) => {
+          registerResourceFinalizer(context, () => {
+            throw new Error("release")
+          })
+          return 1
+        }),
+        bad: exported(() => (_env, context) => {
+          registerResourceFinalizer(context, () => {
+            throw new Error("release")
+          })
+          throw new Error("use")
+        }),
+      },
+    })
+    const ok = await runtime.invoke("ok", [])
+    expect(ok).toMatchObject({
+      kind: "defect",
+      defect: {
+        message: "release",
+        suppressed: [{ kind: "success", value: 1 }],
+      },
+    })
+    const bad = await runtime.invoke("bad", [])
+    expect(bad).toMatchObject({
+      kind: "defect",
+      defect: { message: "use", suppressed: [{ message: "release" }] },
+    })
     await runtime.close()
   })
 })
