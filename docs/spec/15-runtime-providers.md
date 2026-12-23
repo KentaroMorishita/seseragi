@@ -899,12 +899,11 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
   落ち着くまで待つ）
 - root packageの直接dependencyのRust providerを、`std/clock::Clock`、`std/entropy::Entropy`、`std/random::Random`、
   `std/child-process::ChildProcesses`、`std/fs::FileSystem`、`std/time::TimeZones`、
-  `std/websocket::WebSocketClient`、`std/http/server::HttpServer`、`std/websocket/server::WebSocketServer`について
+  `std/http::HttpClient`、`std/websocket::WebSocketClient`、`std/http/server::HttpServer`、
+  `std/websocket/server::WebSocketServer`、`seseragi/sqlite::Sqlite`、`seseragi/postgres::Postgres`について
   候補にし、そのcrateをbuildへつなぎ、`main`の前に登録してContractと照合し、各operationをbridge経由で
   呼ぶこと
 - providerのcrateがvendorしたcrates.ioのcrate（15.61）を、Cargoの前に検査し、一つのsource replacementでbuildすること
-
-ほかのserviceのRust providerと、`HttpClient#exchange`の呼び出しは、まだ実装していません。
 
 外部のChildProcesses providerの`runStreaming`は、`Attachment`を受け取るsubscriptionです（15.59）。
 
@@ -919,11 +918,27 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
   providerは、childをreapしてから`unsubscribe`から戻ります（10章）。
 - 登録、demand、unsubscribeはschedulerのthreadの外で呼ぶので、providerが待っても他のFiberは進みます。
 
+外部のHttpClient providerでは、`std/http.sendBytes`、`sendEmpty`、`exchange`のどれも`exchange`のsubscriptionを
+使います（15.47）。`HttpClient#send`は呼びません。送信本文は`Attachment`で渡し、入力、demand、取り消し、後始末の
+規則は`runStreaming`と同じです。HTTPでは、次の規則が加わります。
+
+- 本文は、1〜65,536 byteの`Bytes`に分けて渡します。空のchunkは渡しません。
+- `Content-Length`のheaderは、runtimeが検査します。形が正しくなければ、providerを呼ばずに`HttpProtocolFailure`で
+  失敗します。本文の終わりで長さが違えば`HttpRequestLengthMismatch`で、providerは入力の失敗を受け取ります。
+- `HttpError`で終わったときに本文が先に失敗していれば、providerが返した`HttpError`の種類によらず、本文の失敗で
+  終わります。本文の失敗を受け取ったproviderは、connectionを閉じて`Sink::failure`を呼びます。
+- 本文より先に最終responseが届いたproviderは、`Attachment::close`を呼んで本文を取り消し、responseを最後まで
+  渡します。
+- `sendBytes`と`sendEmpty`の本文の上限は、chunkを保持する前にruntimeが検査します。超えればsubscriptionを
+  unsubscribeします。
+- providerは、connectionを閉じるかpoolへ戻してから`unsubscribe`から戻ります（10章）。
+- providerはcontent codingをdecodeしません。`sendBytes`と`sendEmpty`は、組み込みのclientと同じく、
+  圧縮されたresponseの本文を`HttpProtocolFailure`にします。
+
 現在のネイティブの既定実装は `http://` と `ws://` に対応しています。`https://` では
 `HttpTlsFailure`、`wss://` では `WebSocketConnectionFailed` を返し、暗号化せずに接続を試みることはありません。
-15.55 の公式プロバイダーへの切り替えには、`HttpClient#exchange` の送信本文を渡す `Attachment` と、
-`ClientRequest`、`ClientStreamRequest`、`ClientResponse`、`HttpError`、`HttpEvent` の値の表現を
-Rust ABI の成果物（15.57）に定め、実装する必要があります。
+15.55 の公式プロバイダーへの切り替えは、まだ実装していません。外部の HttpClient provider は `https://` の URL も
+受け取るので、TLS を自分で扱えます。
 
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
 `protocol`で選ばれたsubprotocolを読みます。`sendText`と`sendBytes`は`send`、`closeConnection`とscopeの終わりの
@@ -1255,6 +1270,9 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 | `std/child-process::StreamingFailure` | `runStreaming`の失敗。`input`の`value`は、`Attachment`が返した入力の失敗の`Handle`そのもの。`child`の`value`は`ChildProcessError`（15.59） |
 | `std/time::TimeZoneError` | `UnknownTimeZone`と`TimeZoneDatabaseUnavailable`の`value`は`String`。`TimeZoneDatabaseVersionMismatch`の`value`は`required`と`actual`の二つの`String`を持つ`Record` |
 | `std/websocket::WebSocketError` | 10章のconstructorと同じ`tag`。`value`はmessageの`String` |
+| `std/http::HttpVersion` | `HttpVersionUnknown`、`Http1_0`、`Http1_1`、`Http2`、`Http3`。`value`は`Unit` |
+| `std/http::HttpError` | `HttpDnsFailure`、`HttpConnectionFailure`、`HttpTlsFailure`、`HttpProtocolFailure`、`HttpRequestBodyFailure`の`value`はmessageの`String`。`HttpRequestLengthMismatch`は`declared`と`actual`（0以上の`Int`）の`Record`。`HttpResponseBodyLimitExceeded`は`limitBytes`（正の`Int`）の`Record`。`HttpClientUnavailable`は`Unit`。送信本文の失敗で終わるときは、`HttpRequestBodyFailure`の`value`を`Attachment`から受け取った`Handle`にします（15.59） |
+| `std/http::HttpEvent` | `InformationalResponse`と`ResponseStarted`の`value`は、`version`（`HttpVersion`）、`status`（100〜999の`Int`）、`headers`の`Record`。`ResponseBodyChunk`の`value`は1〜65,536 byteの`Bytes`。`ResponseTrailers`の`value`は`headers` |
 | `std/websocket::WebSocketEvent` | `TextMessage`の`value`は`String`、`BytesMessage`の`value`は`Bytes`、`RemoteClosed`の`value`は`code`（`Int`）、`reason`（`String`）、`wasClean`（`Bool`）の`Record`。`send`の`message`も同じcodecで、`TextMessage`か`BytesMessage`です |
 | `std/fs::FileError` | `FileAccessFailed`の`value`は、`operation`（ContractのFileSystemのoperation名）、`code`（`ENOENT`などのcode）、`message`の三つの`String`を持つ`Record` |
 
@@ -1267,6 +1285,16 @@ fieldの欠けや余り、範囲外の値は、boundaryの違反です。
 
 `std/websocket::ConnectRequest`は、`url`（`String`）、`protocols`（`String`の`Array`）、`receiveBuffer`（正の`Int`）の
 `Record`です。`ConnectionHandle`は`Handle`です。
+
+`std/http::ClientStreamRequest`は、`method`、`url`（絶対URLの`String`）、`headers`、`hasKnownLength`（`Bool`）、
+`knownLength`（`Int`）の`Record`です。`hasKnownLength`は、本文を読む前に長さが分かるかを表し、`false`なら
+`knownLength`は0です。長さが分かる本文は、`Content-Length`を付けて送れます。
+
+`std/http::ClientRequest`は、`method`、`url`、`headers`、`body`（`Bytes`）の`Record`です。`ClientResponse`は、
+`status`（`Int`）、`headers`、`body`（`Bytes`）の`Record`です。この二つは`HttpClient#send`の値です。
+
+HTTP clientの値の`headers`は、下のserverの`headers`と同じ形です。headerの名前と値がHTTPで使えない文字を含めば、
+boundaryの違反です。長すぎる`ResponseBodyChunk`だけは、`HttpProtocolFailure`になります。
 
 `std/http/server::ListenRequest`は、handlerを除いた`hostname`と`port`（`Int`）の`Record`です。`hostname`は、
 名前の`String`の`Just`か、`Unit`の`Nothing`という`Variant`です。handlerは、`listen`の呼び出しに貸すcallbackです
@@ -1430,7 +1458,8 @@ tokenのRustの`Drop`は、Contractのreleaseの代わりになりません。br
   - providerは、入力の失敗で操作を終えるとき、受け取った`Handle`を、そのcodecが定める入力側の`Variant`に入れて
     `Sink::failure`へ渡します。
   - codecは、`Handle`がその実行の入力の失敗であることを確かめ、保持していた値を操作の失敗型の入力側へ入れます。
-    `runStreaming`では、`input`が`Left`、`child`が`Right`です。
+    `runStreaming`では、`input`が`Left`、`child`が`Right`です。`HttpClient#exchange`では、`Handle`を持つ
+    `HttpRequestBodyFailure`が入力側です。
   - 入力が失敗していないのに入力側の`Variant`を返す、または別の値を入れることは、boundaryの違反です。
   - runtimeは、入力の失敗だけでは操作を終えません。操作の終わりは、providerが後始末を済ませてから決めます。
 

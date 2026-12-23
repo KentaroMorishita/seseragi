@@ -17,6 +17,7 @@ use process::{bounded, successful};
 const FIXTURE: &str = "examples/spec/fixtures/rust-foreign-bridges/text-tools";
 const HANDLES: &str = "examples/spec/fixtures/rust-foreign-bridges/counters";
 const CALLBACKS: &str = "examples/spec/fixtures/rust-foreign-bridges/callbacks";
+const REGISTRATIONS: &str = "examples/spec/fixtures/rust-foreign-bridges/registrations";
 
 fn cli() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_seseragi"));
@@ -466,4 +467,101 @@ fn a_defect_in_a_callback_is_the_defect_of_its_call() {
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(stderr.contains("Int overflow"), "{stderr}");
     assert!(!stderr.contains("a callback was aborted"), "{stderr}");
+}
+
+// The host keeps callbacks until a task completes or until the program
+// releases a registration, also when a cancellation ends the registering
+// call before the host answered it.
+#[test]
+fn kept_callbacks_run_through_the_native_bridge() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), REGISTRATIONS);
+    assert_eq!(
+        run_native(&package),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+#[test]
+fn the_typescript_target_keeps_the_same_callbacks() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), REGISTRATIONS);
+    lock(&package);
+    let run = successful(bounded(cli().arg("run").arg(&package), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+}
+
+// A defect in a `retained` callback ends only the host's invocation: the
+// host answers "closed" for it on both targets, and the program goes on.
+#[test]
+fn a_defect_in_a_retained_callback_goes_to_the_host() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), REGISTRATIONS);
+    edit(
+        &package.join("src/main.ssrg"),
+        "`first(${text})`",
+        "show (9007199254740991 + 1)",
+    );
+    let expected = fs::read_to_string(package.join("expected.stdout"))
+        .unwrap()
+        .replace("first(1)", "closed")
+        .replace("first(2)", "closed");
+    lock(&package);
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), expected);
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("Int overflow"), "{stderr}");
+    let run = successful(bounded(cli().arg("run").arg(&package), &package));
+    assert_eq!(String::from_utf8_lossy(&run.stdout), expected);
+}
+
+// The program needs the release operation even when it never runs the
+// release Task: a cancelled registration is released with it.
+#[test]
+fn a_bridge_without_the_release_operation_stops_the_program() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), REGISTRATIONS);
+    edit(
+        &package.join("native/src/lib.rs"),
+        ".one_shot(\"offSlowly\", release)",
+        "",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("offSlowly"), "{stderr}");
+}
+
+// A defect in another callback of the registering call keeps the
+// registration from the program, so the call releases it before it ends.
+#[test]
+fn a_defect_while_registering_releases_the_registration() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), REGISTRATIONS);
+    let main = package.join("src/main.ssrg");
+    edit(&main, "`now(${text})`", "show (9007199254740991 + 1)");
+    edit(
+        &main,
+        "  mixed <- host $ onMixed",
+        "  mixed <- effects.ensuring (reportCount ()) $ host $ onMixed",
+    );
+    edit(
+        &main,
+        "pub effect fn main",
+        "effect fn reportCount -> Unit with Console = do {\n  left <- count () |> effects.recover (\\_ -> effects.succeed 99)\n  println `left ${left}` |> effects.recover (\\_ -> effects.succeed ())\n}\n\npub effect fn main",
+    );
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(70), "{run:?}");
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(stdout.ends_with("scoped(4)\nleft 0\n"), "{stdout}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.contains("Int overflow"), "{stderr}");
 }

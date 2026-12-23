@@ -18,6 +18,7 @@ const SUPPORTED_SERVICES: &[&str] = &[
     "std/child-process::ChildProcesses",
     "std/fs::FileSystem",
     "std/time::TimeZones",
+    "std/http::HttpClient",
     "std/websocket::WebSocketClient",
     "std/http/server::HttpServer",
     "std/websocket/server::WebSocketServer",

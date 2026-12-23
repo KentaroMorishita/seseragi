@@ -35,7 +35,7 @@ static NATIVE_EXTERNAL_CHILD_PROCESSES: std::sync::OnceLock<NativeExternalStart>
 /// program calls it once, before `main` runs. The task receives the
 /// operation name and the command; `runCaptured` adds its input bytes and
 /// capture limit as an `Int`. `runStreaming` makes the calls that
-/// `native_child_external_stream` describes.
+/// `native_attached_stream` describes.
 pub fn native_use_external_child_processes(start: NativeExternalStart) {
     let _ = NATIVE_EXTERNAL_CHILD_PROCESSES.set(start);
 }
@@ -450,185 +450,14 @@ fn native_child_stream(input: V, command: V) -> V {
     })
 }
 
-// One call of a `runStreaming` session to the external provider's glue.
-fn native_child_external(name: &str, arguments: Vec<V>) -> V {
-    let start = NATIVE_EXTERNAL_CHILD_PROCESSES
-        .get()
-        .expect("Rust ABI: an external ChildProcesses session without its provider");
-    let mut captures = vec![V::text(name)];
-    captures.extend(arguments);
-    native_external_effect(*start, captures)
-}
-// Pulls the input Stream each time the provider asks for an item.
-fn native_child_external_pump(cursor: V, session: V) -> V {
-    native_stream_defer(vec![cursor, session], |c, _| {
-        V::bind(
-            native_child_external("nextInput", vec![c[1].clone()]),
-            V::fun(c.to_vec(), |c, requested| {
-                if !requested.boolean() {
-                    return stream_pure(V::Unit);
-                }
-                V::bind(
-                    stream_pull(&c[0]),
-                    V::fun(c.to_vec(), |c, item| {
-                        if item.tagged("std/prelude::Nothing") {
-                            return native_child_external("finishInput", vec![c[1].clone()]);
-                        }
-                        V::bind(
-                            native_child_external("sendInput", vec![c[1].clone(), item.payload()]),
-                            V::fun(c.to_vec(), |c, _| {
-                                native_child_external_pump(c[0].clone(), c[1].clone())
-                            }),
-                        )
-                    }),
-                )
-            }),
-        )
-    })
-}
-// The Fiber that feeds the provider. The input Stream is cancelled as soon as
-// the provider or the bridge closes the attachment. A failure stays in
-// `error`: its type is the application's, so the provider gets only an opaque
-// handle for it. However the Fiber ends, `endInput` tells the event pull.
-fn native_child_external_feed(cursor: V, session: V, error: V) -> V {
-    let pump = V::effect(
-        Instruction::Recover,
-        vec![
-            V::fun(vec![session.clone(), error], |c, error| {
-                c[1].write_reference(error);
-                native_child_external("failInput", vec![c[0].clone()])
-            }),
-            native_child_external_pump(cursor.clone(), session.clone()),
-        ],
-    );
-    let closed = native_child_external("inputClosed", vec![session.clone()]);
-    let feed = native_effect_then(
-        native_race(pump, closed),
-        native_stream_defer(vec![cursor], |c, _| stream_close(&c[0])),
-    );
-    V::effect(
-        Instruction::Scoped,
-        vec![native_effect_then(
-            V::effect(
-                Instruction::AcquireRelease,
-                vec![
-                    stream_pure(V::Unit),
-                    V::fun(vec![session], |c, _| {
-                        native_child_external("endInput", vec![c[0].clone()])
-                    }),
-                ],
-            ),
-            feed,
-        )],
-    )
-}
-// The next event. The provider's glue answers with a Stream step, or with
-// `Bool` when the provider ended with the input's failure, or with `Unit`
-// once when the feeding Fiber ends, whose defect then ends the Stream.
-fn native_child_external_pull(session: V, error: V, fiber: V) -> V {
-    V::bind(
-        native_child_external("pullEvent", vec![session.clone()]),
-        V::fun(vec![session, error, fiber], |c, step| match step {
-            V::Unit => V::bind(
-                V::effect(
-                    Instruction::Concurrent(ConcurrentOperation::AwaitFiber),
-                    vec![c[2].clone()],
-                ),
-                V::fun(c.to_vec(), |c, _| {
-                    native_child_external_pull(c[0].clone(), c[1].clone(), c[2].clone())
-                }),
-            ),
-            V::Bool(_) => V::leaf(vec![c[1].clone()], |c, _| {
-                Err(NativeExit::failure(native_left(c[0].read_reference())))
-            }),
-            step => stream_pure(step),
-        }),
-    )
-}
-fn native_child_external_cursor(input: V, session: V, error: V, fiber: V) -> V {
-    let pull = V::fun(vec![session.clone(), error, fiber.clone()], |c, _| {
-        native_child_external_pull(c[0].clone(), c[1].clone(), c[2].clone())
-    });
-    let close = V::fun(vec![input, session, fiber], |c, _| {
-        native_effect_then(
-            native_child_external("closeStreaming", vec![c[1].clone()]),
-            native_effect_then(
-                V::effect(
-                    Instruction::Concurrent(ConcurrentOperation::Interrupt),
-                    vec![c[2].clone()],
-                ),
-                native_stream_defer(vec![c[0].clone()], |c, _| stream_close(&c[0])),
-            ),
-        )
-    });
-    stream_cursor(pull, close)
-}
-// `runStreaming` through an external provider. A session holds the
-// subscription and the input's hand-over. The input feeds before the
-// registration, because a provider may pull from its handler.
+// `runStreaming` through an external provider: `Left` for a failure of the
+// input and `Right` for one of the child, which the glue already wraps.
 fn native_child_external_stream(input: V, command: V) -> V {
-    V::fun(vec![input, command], |c, _| {
-        let opened = V::effect(
-            Instruction::MapError,
-            vec![
-                V::fun(vec![], |_, error| native_left(error)),
-                stream_open(&c[0]),
-            ],
-        );
-        let input = V::effect(
-            Instruction::AcquireRelease,
-            vec![opened, V::fun(vec![], |_, cursor| stream_close(&cursor))],
-        );
-        V::bind(
-            input,
-            V::fun(vec![c[1].clone()], |c, input| {
-                let session = V::effect(
-                    Instruction::AcquireRelease,
-                    vec![
-                        native_child_external("startStreaming", vec![]),
-                        V::fun(vec![], |_, session| {
-                            native_child_external("closeStreaming", vec![session])
-                        }),
-                    ],
-                );
-                V::bind(
-                    session,
-                    V::fun(vec![c[0].clone(), input], |c, session| {
-                        let error = stream_cell(V::Unit);
-                        let feed = native_child_external_feed(
-                            c[1].clone(),
-                            session.clone(),
-                            error.clone(),
-                        );
-                        V::bind(
-                            V::effect(
-                                Instruction::Concurrent(ConcurrentOperation::Fork),
-                                vec![feed],
-                            ),
-                            V::fun(
-                                vec![c[0].clone(), c[1].clone(), session, error],
-                                |c, fiber| {
-                                    let cursor = native_child_external_cursor(
-                                        c[1].clone(),
-                                        c[2].clone(),
-                                        c[3].clone(),
-                                        fiber,
-                                    );
-                                    V::bind(
-                                        native_child_external(
-                                            "openStreaming",
-                                            vec![c[2].clone(), c[0].clone()],
-                                        ),
-                                        V::fun(vec![cursor], |c, _| stream_pure(c[0].clone())),
-                                    )
-                                },
-                            ),
-                        )
-                    }),
-                )
-            }),
-        )
-    })
+    let input = native_stream_operation(
+        "std/stream::mapError",
+        vec![V::fun(vec![], |_, error| native_left(error)), input],
+    );
+    native_attached_stream("std/child-process::ChildProcesses", input, command, V::Unit)
 }
 
 #[cfg(test)]

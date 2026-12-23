@@ -84,11 +84,12 @@ mod __ssrg_provider_bridge {
             decode: Decode,
             waker: NativeWaker,
         ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
-            self.start_with(operation, input, decode, waker, None, Box::new(|| {}))
+            self.start_with(operation, input, decode, waker, None, Box::new(|| {}), |_| {})
         }
 
         /// Starts a call like `start`, lending `callback` to the handler;
-        /// `returned` runs on the worker once the handler returned.
+        /// `returned` runs on the worker once the handler returned, and
+        /// `prepared` gets the call before the handler starts.
         #[allow(dead_code)]
         pub fn start_lending(
             &'static self,
@@ -98,10 +99,12 @@ mod __ssrg_provider_bridge {
             waker: NativeWaker,
             callback: seseragi_provider_abi::Callback,
             returned: Box<dyn FnOnce() + Send>,
+            prepared: impl FnOnce(&std::sync::Arc<PendingCall>),
         ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
-            self.start_with(operation, input, decode, waker, Some(callback), returned)
+            self.start_with(operation, input, decode, waker, Some(callback), returned, prepared)
         }
 
+        #[allow(clippy::too_many_arguments)]
         fn start_with(
             &'static self,
             operation: &'static str,
@@ -110,6 +113,7 @@ mod __ssrg_provider_bridge {
             waker: NativeWaker,
             callback: Option<seseragi_provider_abi::Callback>,
             returned: Box<dyn FnOnce() + Send>,
+            prepared: impl FnOnce(&std::sync::Arc<PendingCall>),
         ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
             let provider = self
                 .provider
@@ -122,6 +126,8 @@ mod __ssrg_provider_bridge {
                 Some(callback) => runner.with_callback(callback),
                 None => runner,
             };
+            let pending = std::sync::Arc::new(pending);
+            prepared(&pending);
             std::thread::Builder::new()
                 .name("seseragi-provider".into())
                 .spawn(move || {
@@ -132,7 +138,7 @@ mod __ssrg_provider_bridge {
             Ok(Box::new(Task {
                 external: self,
                 operation,
-                pending: std::sync::Arc::new(pending),
+                pending,
                 outcome: None,
                 decode: Some(decode),
             }))

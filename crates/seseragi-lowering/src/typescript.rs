@@ -176,6 +176,13 @@ pub struct TypeScriptForeignMember {
     /// The last parameter's elements are spread into the host call.
     #[serde(default, skip_serializing_if = "is_false")]
     pub rest_parameter: bool,
+    /// Set on a function with a `retained` callback: how its release Task
+    /// ends the registration (spec 7.11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registration: Option<seseragi_syntax::ForeignReleaseHost>,
+    /// A release Task, which calls no host export itself.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub release: bool,
     pub return_type: TypeScriptType,
     pub return_codec: String,
     pub origin: SourceSpan,
@@ -1281,6 +1288,8 @@ fn lower_foreign_members(
                 host_name,
                 parameters,
                 rest_parameter,
+                callback_lifetimes,
+                release,
                 return_type,
                 origin,
                 ..
@@ -1309,15 +1318,38 @@ fn lower_foreign_members(
                             .collect::<Lowered<Vec<_>>>()?,
                         parameter_codecs: parameters
                             .iter()
-                            .map(|parameter| {
-                                foreign_codec_with_parameters(
-                                    &parameter.type_ref,
-                                    foreign_opaque_names,
-                                    type_parameters,
-                                )
+                            .enumerate()
+                            .map(|(index, parameter)| {
+                                let lifetime = callback_lifetimes
+                                    .iter()
+                                    .find(|written| written.parameter == index)
+                                    .map(|written| written.lifetime);
+                                match (&parameter.type_ref, lifetime) {
+                                    (crate::CoreType::Function { .. }, Some(lifetime)) => {
+                                        foreign_callback_codec(
+                                            &parameter.type_ref,
+                                            Some((lifetime, &parameter.id)),
+                                            foreign_opaque_names,
+                                            type_parameters,
+                                        )
+                                    }
+                                    (type_ref, _) => foreign_codec_with_parameters(
+                                        type_ref,
+                                        foreign_opaque_names,
+                                        type_parameters,
+                                    ),
+                                }
                             })
                             .collect(),
                         rest_parameter: *rest_parameter,
+                        registration: callback_lifetimes
+                            .iter()
+                            .any(|written| {
+                                written.lifetime == seseragi_syntax::CallbackLifetime::Retained
+                            })
+                            .then(|| registration_release(members, name))
+                            .flatten(),
+                        release: release.is_some(),
                         return_type: types::type_ref_from_core_type(return_type, &scoped_types)?,
                         return_codec: foreign_codec_with_parameters(
                             return_type,
@@ -1571,22 +1603,7 @@ fn foreign_codec_with_parameters(
             "{ rawCallback: true }".to_owned()
         }
         crate::CoreType::Function { .. } => {
-            let (parameters, result) = foreign_callback_signature(type_ref);
-            format!(
-                "{{ callback: {{ parameters: [{}], result: {} }} }}",
-                parameters
-                    .iter()
-                    .map(|parameter| {
-                        foreign_codec_with_parameters(
-                            parameter,
-                            foreign_opaque_names,
-                            type_parameters,
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                foreign_codec_with_parameters(result, foreign_opaque_names, type_parameters)
-            )
+            foreign_callback_codec(type_ref, None, foreign_opaque_names, type_parameters)
         }
         crate::CoreType::Tuple { elements } => format!(
             "{{ tuple: [{}] }}",
@@ -1627,14 +1644,21 @@ fn foreign_codec_with_parameters(
 fn foreign_opaque_type_names(
     modules: &[crate::CoreForeignModule],
 ) -> std::collections::BTreeSet<String> {
-    fn collect(members: &[CoreForeignMember], names: &mut std::collections::BTreeSet<String>) {
+    // A reference to a type of a namespace is written with its path.
+    fn collect(
+        members: &[CoreForeignMember],
+        path: &str,
+        names: &mut std::collections::BTreeSet<String>,
+    ) {
         for member in members {
             match member {
                 CoreForeignMember::OpaqueType { name, symbol, .. } => {
-                    names.insert(name.clone());
+                    names.insert(format!("{path}{name}"));
                     names.insert(symbol.clone());
                 }
-                CoreForeignMember::Namespace { members, .. } => collect(members, names),
+                CoreForeignMember::Namespace { name, members, .. } => {
+                    collect(members, &format!("{path}{name}."), names)
+                }
                 CoreForeignMember::Function { .. } | CoreForeignMember::Value { .. } => {}
             }
         }
@@ -1642,7 +1666,7 @@ fn foreign_opaque_type_names(
 
     let mut names = std::collections::BTreeSet::new();
     for module in modules {
-        collect(&module.members, &mut names);
+        collect(&module.members, "", &mut names);
     }
     names
 }
@@ -1710,6 +1734,56 @@ fn lower_foreign_opaque_type(
         brand: format!("__ssrg$foreign$brand${}", local_name(name)),
         name: local,
         origin: origin.clone(),
+    })
+}
+
+/// The codec of a callback. A written lifetime also names the parameter, for
+/// the error of a call after the release.
+fn foreign_callback_codec(
+    type_ref: &crate::CoreType,
+    lifetime: Option<(seseragi_syntax::CallbackLifetime, &str)>,
+    foreign_opaque_names: &std::collections::BTreeSet<String>,
+    type_parameters: &[TypeParameter],
+) -> String {
+    let codec = |type_ref: &crate::CoreType| {
+        foreign_codec_with_parameters(type_ref, foreign_opaque_names, type_parameters)
+    };
+    let (parameters, result) = foreign_callback_signature(type_ref);
+    let result = codec(result);
+    let mut fields = format!(
+        "parameters: [{}], result: {result}",
+        parameters
+            .iter()
+            .map(|parameter| codec(parameter))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    if let Some((lifetime, parameter)) = lifetime {
+        fields.push_str(&format!(
+            ", lifetime: {:?}, parameter: {parameter:?}",
+            lifetime.keyword()
+        ));
+    }
+    // A released callback that returns a promise rejects instead of throwing
+    // (spec 8.16).
+    if result.starts_with("{ promise:") {
+        fields.push_str(", invocation: \"promise\"");
+    }
+    format!("{{ callback: {{ {fields} }} }}")
+}
+
+/// How the release Task of the registering function `name` ends the
+/// registration. Both are members of the same block or namespace.
+fn registration_release(
+    members: &[CoreForeignMember],
+    name: &str,
+) -> Option<seseragi_syntax::ForeignReleaseHost> {
+    members.iter().find_map(|member| match member {
+        CoreForeignMember::Function {
+            release: Some(release),
+            ..
+        } if release.registration == name => Some(release.host.clone()),
+        _ => None,
     })
 }
 
