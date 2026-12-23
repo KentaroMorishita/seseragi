@@ -1,4 +1,18 @@
 {
   "lockfileVersion": 1,
-  "packages": {}
+  "workspaces": {
+    "": {
+      "name": "foreign-web-load-host",
+      "dependencies": {
+        "foreign-web-host-value": "1.0.0"
+      }
+    }
+  },
+  "packages": {
+    "foreign-web-host-value": [
+      "foreign-web-host-value@1.0.0",
+      "",
+      {}
+    ]
+  }
 }

@@ -111,17 +111,19 @@ fn resolve_for_target(
         "foreign TypeScript manifest must have a package-relative parent".to_owned()
     })?;
     validate_declared_host_input(&package_root, &manifest_path, "manifest")?;
-    validate_declared_host_input(
-        &package_root,
-        &package_root.join(configuration.lockfile.as_str()),
-        "lockfile",
-    )?;
+    let lockfile_path = package_root.join(configuration.lockfile.as_str());
+    validate_declared_host_input(&package_root, &lockfile_path, "lockfile")?;
 
     let (package_name, subpath) = split_bare_specifier(specifier)?;
     // A host dependency can have its own installed dependency version. Follow
     // the importing file's Node package ancestry before the configured host
     // root fallback, instead of resolving every import from the same root.
     let mut candidates = Vec::new();
+    // What a host package imports is its own dependency, not the package's.
+    let direct = !importer_directory.as_ref().is_some_and(|path| {
+        path.components()
+            .any(|component| component.as_os_str() == "node_modules")
+    });
     if let Some(mut directory) = importer_directory.filter(|path| path.starts_with(&package_root)) {
         loop {
             candidates.push(directory.join("node_modules").join(&package_name));
@@ -148,6 +150,15 @@ fn resolve_for_target(
     )
     .map_err(|error| error.reason)?;
     let version = &selected.version;
+    if direct {
+        validate_locked_package(
+            &lockfile_path,
+            &manifest_path,
+            &package_name,
+            &package_json_source,
+            version,
+        )?;
+    }
     let target_path = &selected.path;
     let source = resolve_module_file(&dependency_root.join(target_path.trim_start_matches("./")))?;
     if !source.starts_with(&dependency_root) {
@@ -204,6 +215,42 @@ fn resolved(
         content_digest: format!("sha256:{:x}", Sha256::digest(bytes)),
         package_manifest,
     })
+}
+
+fn validate_locked_package(
+    lockfile: &Path,
+    manifest: &Path,
+    import: &str,
+    installed_manifest: &str,
+    version: &str,
+) -> Result<(), String> {
+    let read = |path: &Path| {
+        fs::read_to_string(path)
+            .map_err(|error| format!("failed to read `{}`: {error}", path.display()))
+    };
+    let member = manifest
+        .parent()
+        .zip(lockfile.parent())
+        .and_then(|(manifest, lockfile)| manifest.strip_prefix(lockfile).ok())
+        .map(portable_path)
+        .transpose()?
+        .unwrap_or_default();
+    let installed = serde_json::from_str::<serde_json::Value>(installed_manifest)
+        .map_err(|error| format!("installed package.json of `{import}` is not valid: {error}"))?;
+    crate::host_lockfile::validate_host_lockfile(
+        lockfile,
+        &read(lockfile)?,
+        &read(manifest)?,
+        &member,
+        &crate::host_lockfile::InstalledPackage {
+            import,
+            name: installed
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(import),
+            version,
+        },
+    )
 }
 
 fn validate_declared_host_input(root: &Path, path: &Path, kind: &str) -> Result<(), String> {

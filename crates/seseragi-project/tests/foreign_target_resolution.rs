@@ -100,9 +100,12 @@ fn native_fixture() -> TempProject {
     project.write("seseragi.toml","[package]\nname=\"fixture/host-parity\"\nversion=\"1.0.0\"\nlanguage=\"^0.1.0\"\n[run]\nentry=\"main\"\n[foreign.typescript]\nresolver=\"node\"\nmanifest=\"host/package.json\"\nlockfile=\"host/bun.lock\"\n");
     project.write(
         "host/package.json",
-        "{\"name\":\"host-parity\",\"version\":\"1.0.0\"}",
+        r#"{"name":"host-parity","version":"1.0.0","dependencies":{"api":"1.2.3"}}"#,
     );
-    project.write("host/bun.lock", "{}");
+    project.write(
+        "host/bun.lock",
+        r#"{"workspaces":{"":{"dependencies":{"api":"1.2.3"}}},"packages":{"api":["api@1.2.3"]}}"#,
+    );
     project.write("src/main.ssrg","foreign \"typescript\" from \"api\" {\n pure fn label value: String -> String\n}\npub fn main -> Unit = ()\n");
     project.write(
         "host/node_modules/api/package.json",
@@ -131,9 +134,12 @@ fn nested_package_versions_and_exports_match_node_and_browser_snapshots() {
             ("seseragi.toml".into(), manifest.into()),
             (
                 "host/package.json".into(),
-                r#"{"name":"nested-host","version":"1.0.0"}"#.into(),
+                r#"{"name":"nested-host","version":"1.0.0","dependencies":{"outer":"1.0.0"}}"#.into(),
             ),
-            ("host/bun.lock".into(), "{}".into()),
+            (
+                "host/bun.lock".into(),
+                r#"{"workspaces":{"":{"dependencies":{"outer":"1.0.0"}}},"packages":{"outer":["outer@1.0.0"]}}"#.into(),
+            ),
             (
                 "host/node_modules/outer/package.json".into(),
                 r#"{"name":"outer","version":"1.0.0","type":"module","exports":"./index.js"}"#

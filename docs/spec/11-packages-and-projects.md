@@ -310,6 +310,17 @@ bindings = "seseragi.bindings.toml"
 foreign blockのbare specifierだけをこのresolverへ渡します。
 
 host lockfileがない、manifestと不一致、同じspecifierが複数の実体へ解決される場合はbuild errorです。
+
+`foreign` blockが裸のspecifierで使うhost packageについて、`bun.lock`と`package-lock.json`は中身も調べます。
+次のどれかならbuild errorです。
+
+- lockfileの構文が壊れている。
+- host manifestの依存とlockfileの、どちらか一方にでも載っていない。
+- lockfileに写された要求が、host manifestの要求と違う。
+- lockfileの名前と版が、インストールされたpackageと違う。directoryやgitのように版が決まらない依存では比べない。
+
+版が要求の範囲に入るかは、host package managerに任せます。ほかの形式のlockfileは、有無だけを調べます。
+
 foreign moduleのexact identityとdeclaration digestも `seseragi.lock` へ記録します。これにより
 `.d.ts` binding生成時とbuild時が同じhost moduleを参照していることを検証できます。
 
