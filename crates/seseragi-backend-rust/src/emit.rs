@@ -376,6 +376,7 @@ fn emit_body(
                 "websocket-client",
                 "websocket",
             ),
+            (crate::HTTP_CLIENT_SERVICE, "http-client", "http_client"),
             (crate::HTTP_SERVER_SERVICE, "http-server", "http_server"),
             (
                 crate::WEBSOCKET_SERVER_SERVICE,

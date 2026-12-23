@@ -1,0 +1,361 @@
+    // The Stream of a subscription with an input Stream (spec 15.59), for
+    // the calls the runtime's `native_attached_stream` makes. A service's
+    // glue module includes it after its `EXTERNAL`, the operation `STREAM`
+    // and the codecs `request`, `input_item`, `event`, `failure` and
+    // `operation_failure`.
+
+    /// Hands the application's input from the scheduler to the provider's
+    /// thread, one item for each `Attachment::next`.
+    #[derive(Default)]
+    struct Input {
+        state: Mutex<InputState>,
+        ready: Condvar,
+    }
+
+    #[derive(Default)]
+    struct InputState {
+        /// The provider waits for an item.
+        requested: bool,
+        item: Option<AttachmentItem>,
+        closed: bool,
+        /// Wakes the scheduler, whose Fibers wait for a request or the close.
+        waker: Option<NativeWaker>,
+    }
+
+    impl Input {
+        fn next(&self) -> AttachmentItem {
+            let mut state = self.state.lock().unwrap();
+            if state.closed {
+                return AttachmentItem::End;
+            }
+            state.requested = true;
+            if let Some(waker) = &state.waker {
+                waker.wake();
+            }
+            loop {
+                if let Some(item) = state.item.take() {
+                    return item;
+                }
+                if state.closed {
+                    return AttachmentItem::End;
+                }
+                state = self.ready.wait(state).unwrap();
+            }
+        }
+
+        fn send(&self, item: AttachmentItem) {
+            let mut state = self.state.lock().unwrap();
+            state.requested = false;
+            state.item = Some(item);
+            self.ready.notify_all();
+        }
+
+        fn close(&self) {
+            let mut state = self.state.lock().unwrap();
+            state.closed = true;
+            self.ready.notify_all();
+            if let Some(waker) = &state.waker {
+                waker.wake();
+            }
+        }
+    }
+
+    struct Source(Arc<Input>);
+
+    impl AttachmentSource for Source {
+        fn next(&mut self) -> AttachmentItem {
+            self.0.next()
+        }
+
+        fn close(&mut self) {
+            self.0.close();
+        }
+    }
+
+    /// The input's failure as the provider sees it. The application's value
+    /// stays in the runtime; the provider returns this handle to end with it.
+    struct InputFailure(i64);
+
+    /// One run of the Stream.
+    #[derive(Default)]
+    struct Session {
+        input: Arc<Input>,
+        input_failed: bool,
+        /// The Fiber that feeds the input ended and no pull reported it yet.
+        input_ended: bool,
+        subscription: Option<(Arc<Subscription>, Demand)>,
+        /// A value was demanded and has not arrived. A cancelled pull leaves
+        /// it to the next one.
+        demanded: bool,
+        end: Option<End>,
+    }
+
+    /// How a Stream ended; a later pull gets the same outcome.
+    enum End {
+        Done,
+        Input,
+        /// A failure of the operation, as the provider sent it.
+        Failure(Value),
+        Defect(String),
+    }
+
+    impl End {
+        fn outcome(&self) -> NativeOutcome {
+            match self {
+                End::Done => Ok(V::adt("std/prelude::Nothing", V::Unit)),
+                End::Input => Ok(V::Bool(true)),
+                End::Failure(value) => Err(match operation_failure(value) {
+                    Ok(failure) => NativeExit::failure(failure),
+                    Err(message) => EXTERNAL.defect(STREAM, "result", message),
+                }),
+                End::Defect(message) => Err(NativeExit::defects(vec![message.clone()])),
+            }
+        }
+    }
+
+    /// The sessions by the number the program holds.
+    static SESSIONS: Mutex<(i64, BTreeMap<i64, Session>)> = Mutex::new((0, BTreeMap::new()));
+
+    /// The session's input, or a closed one after the session closed.
+    fn input_of(id: i64) -> Arc<Input> {
+        match SESSIONS.lock().unwrap().1.get(&id) {
+            Some(session) => Arc::clone(&session.input),
+            None => {
+                let input = Input::default();
+                input.close();
+                Arc::new(input)
+            }
+        }
+    }
+
+    /// The defect that ends the Stream after an answer outside the Contract.
+    fn outside(message: impl std::fmt::Display) -> End {
+        End::Defect(EXTERNAL.message(STREAM, "result", message))
+    }
+
+    /// Whether `value` is the handle the attachment gave for the failure of
+    /// this session's input.
+    fn is_input_failure(id: i64, input_failed: bool, value: &Value) -> bool {
+        match value {
+            Value::Handle(token) => {
+                input_failed && token.get::<InputFailure>().is_some_and(|failure| failure.0 == id)
+            }
+            _ => false,
+        }
+    }
+
+    /// Waits for the provider's next request, answered with `true`, or for
+    /// the close, answered with `false`.
+    struct InputWait {
+        input: Arc<Input>,
+        /// Only the close ends the wait.
+        close_only: bool,
+        waker: NativeWaker,
+        cancelled: bool,
+    }
+
+    impl NativeExternalTask for InputWait {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            if self.cancelled {
+                return Some(Err(NativeExit::Cancelled));
+            }
+            let mut state = self.input.state.lock().unwrap();
+            if state.closed {
+                return Some(Ok(V::Bool(false)));
+            }
+            if state.requested && !self.close_only {
+                return Some(Ok(V::Bool(true)));
+            }
+            state.waker = Some(self.waker.clone());
+            None
+        }
+
+        fn cancel(&mut self) {
+            self.cancelled = true;
+        }
+    }
+
+    /// The registration on a worker. The handler may wait for input, so a
+    /// cancellation closes the attachment and then waits for the handler.
+    struct Opening {
+        input: Arc<Input>,
+        worker: Box<dyn NativeExternalTask>,
+    }
+
+    impl NativeExternalTask for Opening {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            self.worker.poll()
+        }
+
+        fn cancel(&mut self) {
+            self.input.close();
+            self.worker.cancel();
+        }
+    }
+
+    /// One pull of the events, which demands one value.
+    struct Pull {
+        session: i64,
+        waker: NativeWaker,
+        waking: bool,
+        cancelled: bool,
+    }
+
+    impl NativeExternalTask for Pull {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            if self.cancelled {
+                return Some(Err(NativeExit::Cancelled));
+            }
+            let mut sessions = SESSIONS.lock().unwrap();
+            let Some(session) = sessions.1.get_mut(&self.session) else {
+                return Some(End::Done.outcome());
+            };
+            // Reported before the events that follow it, so a defect of the
+            // input is not taken for the input's end.
+            if std::mem::take(&mut session.input_ended) {
+                return Some(Ok(V::Unit));
+            }
+            if let Some(end) = &session.end {
+                return Some(end.outcome());
+            }
+            let Some((subscription, (demand, _))) = &session.subscription else {
+                return Some(Err(EXTERNAL.defect(STREAM, "call", "the subscription is not open")));
+            };
+            if !self.waking {
+                self.waking = true;
+                let waker = self.waker.clone();
+                subscription.set_waker(move || waker.wake());
+            }
+            if !session.demanded {
+                session.demanded = true;
+                let _ = demand.send(1);
+            }
+            let end = match subscription.try_next()? {
+                SubscriptionEvent::Next(value) => {
+                    session.demanded = false;
+                    match event(&value) {
+                        Ok(event) => return Some(Ok(V::adt("std/prelude::Just", event))),
+                        Err(end) => end,
+                    }
+                }
+                SubscriptionEvent::Complete => End::Done,
+                SubscriptionEvent::Failure(value) => {
+                    failure(self.session, session.input_failed, value)
+                }
+                SubscriptionEvent::Defect(error) => {
+                    End::Defect(EXTERNAL.message(STREAM, "result", error.message()))
+                }
+            };
+            let outcome = end.outcome();
+            session.end = Some(end);
+            Some(outcome)
+        }
+
+        fn cancel(&mut self) {
+            self.cancelled = true;
+        }
+    }
+
+    /// The calls of a session, which the runtime makes from
+    /// the Stream and from the Fiber that feeds the input.
+    fn session_call(
+        name: &str,
+        arguments: &[V],
+        waker: NativeWaker,
+    ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        match (name, arguments) {
+            ("startSession", []) => {
+                let mut sessions = SESSIONS.lock().unwrap();
+                sessions.0 += 1;
+                let id = sessions.0;
+                sessions.1.insert(id, Session::default());
+                ready(Ok(V::Int(id)))
+            }
+            ("openSession", [V::Int(id), opening]) => {
+                let id = *id;
+                let request = request(opening)
+                    .map_err(|message| EXTERNAL.defect(STREAM, "input", message))?;
+                let input = input_of(id);
+                let stop = Arc::clone(&input);
+                let attachment =
+                    Attachment::from_source_with_stop(Source(Arc::clone(&input)), move || stop.close());
+                let worker = spawn_worker(
+                    move |_| {
+                        let subscription =
+                            Arc::new(EXTERNAL.subscribe_attached(STREAM, request, attachment)?);
+                        let demand = EXTERNAL.start_demand(STREAM, &subscription)?;
+                        Ok((subscription, demand))
+                    },
+                    move |opened: Result<_, String>| {
+                        let opened = opened.map_err(|message| NativeExit::defects(vec![message]))?;
+                        if let Some(session) = SESSIONS.lock().unwrap().1.get_mut(&id) {
+                            session.subscription = Some(opened);
+                        }
+                        Ok(V::Unit)
+                    },
+                    waker,
+                )?;
+                Ok(Box::new(Opening { input, worker }))
+            }
+            ("nextInput" | "inputClosed", [V::Int(id)]) => Ok(Box::new(InputWait {
+                input: input_of(*id),
+                close_only: name == "inputClosed",
+                waker,
+                cancelled: false,
+            })),
+            ("sendInput", [V::Int(id), item]) => {
+                let item = input_item(item)
+                    .map_err(|message| EXTERNAL.defect(STREAM, "input", message))?;
+                input_of(*id).send(AttachmentItem::Value(item));
+                ready(Ok(V::Unit))
+            }
+            ("failInput", [V::Int(id)]) => {
+                if let Some(session) = SESSIONS.lock().unwrap().1.get_mut(id) {
+                    session.input_failed = true;
+                    let failure = Value::Handle(HandleToken::new(InputFailure(*id)));
+                    session.input.send(AttachmentItem::Failure(failure));
+                }
+                ready(Ok(V::Unit))
+            }
+            ("finishInput", [V::Int(id)]) => {
+                input_of(*id).close();
+                ready(Ok(V::Unit))
+            }
+            ("endInput", [V::Int(id)]) => {
+                if let Some(session) = SESSIONS.lock().unwrap().1.get_mut(id) {
+                    session.input_ended = true;
+                    session.input.close();
+                }
+                ready(Ok(V::Unit))
+            }
+            ("pullEvent", [V::Int(id)]) => Ok(Box::new(Pull {
+                session: *id,
+                waker,
+                waking: false,
+                cancelled: false,
+            })),
+            ("closeSession", [V::Int(id)]) => {
+                let session = SESSIONS.lock().unwrap().1.remove(id);
+                let Some(session) = session else {
+                    return ready(Ok(V::Unit));
+                };
+                session.input.close();
+                let Some((subscription, demand)) = session.subscription else {
+                    return ready(Ok(V::Unit));
+                };
+                spawn_worker(
+                    move |_| EXTERNAL.stop(STREAM, &subscription, Some(demand)),
+                    |defects| {
+                        if defects.is_empty() {
+                            Ok(V::Unit)
+                        } else {
+                            Err(NativeExit::defects(defects))
+                        }
+                    },
+                    waker,
+                )
+            }
+            (name, _) => Err(EXTERNAL.defect("call", "input", format!("unsupported operation {name}"))),
+        }
+    }
+}

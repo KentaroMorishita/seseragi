@@ -20,6 +20,7 @@ pub const RANDOM_SERVICE: &str = "std/random::Random";
 pub const CHILD_PROCESSES_SERVICE: &str = "std/child-process::ChildProcesses";
 pub const FILESYSTEM_SERVICE: &str = "std/fs::FileSystem";
 pub const TIMEZONES_SERVICE: &str = "std/time::TimeZones";
+pub const HTTP_CLIENT_SERVICE: &str = "std/http::HttpClient";
 pub const WEBSOCKET_CLIENT_SERVICE: &str = "std/websocket::WebSocketClient";
 pub const HTTP_SERVER_SERVICE: &str = "std/http/server::HttpServer";
 pub const WEBSOCKET_SERVER_SERVICE: &str = "std/websocket/server::WebSocketServer";
@@ -80,7 +81,8 @@ pub struct RustTargetOptions {
     pub clock_selection_origin: NativeProviderSelectionOrigin,
     /// External providers of `std/entropy::Entropy`, `std/random::Random`,
     /// `std/child-process::ChildProcesses`, `std/fs::FileSystem`,
-    /// `std/time::TimeZones`, `std/websocket::WebSocketClient`,
+    /// `std/time::TimeZones`, `std/http::HttpClient`,
+    /// `std/websocket::WebSocketClient`,
     /// `std/http/server::HttpServer`, and
     /// `std/websocket/server::WebSocketServer`, keyed by service; the others
     /// use the built-in hosts.
@@ -211,7 +213,18 @@ pub(crate) fn external_service_glue(
     match service {
         ENTROPY_SERVICE => fill(include_str!("entropy_provider_glue.rs.in"), external, &[]),
         CHILD_PROCESSES_SERVICE => fill(
-            include_str!("child_process_provider_glue.rs.in"),
+            concat!(
+                include_str!("child_process_provider_glue.rs.in"),
+                include_str!("attached_stream_glue.rs.in")
+            ),
+            external,
+            used,
+        ),
+        HTTP_CLIENT_SERVICE => fill(
+            concat!(
+                include_str!("http_client_provider_glue.rs.in"),
+                include_str!("attached_stream_glue.rs.in")
+            ),
             external,
             used,
         ),

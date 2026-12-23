@@ -186,14 +186,14 @@ fn a_rust_provider_of_another_service_is_not_called_yet() {
     let artifact = package.join("vendor/fixed-clock/providers/clock.json");
     let text = fs::read_to_string(&artifact)
         .unwrap()
-        .replace("\"std/clock::Clock\"", "\"std/http::HttpClient\"");
+        .replace("\"std/clock::Clock\"", "\"acceptance/other::Other\"");
     fs::write(&artifact, text).unwrap();
     lock(&package);
     let built = build(&package);
     assert_eq!(built.status.code(), Some(2), "{built:?}");
     let stderr = String::from_utf8_lossy(&built.stderr);
     assert!(
-        stderr.contains("SES-RUST-0001") && stderr.contains("std/http::HttpClient"),
+        stderr.contains("SES-RUST-0001") && stderr.contains("acceptance/other::Other"),
         "{stderr}"
     );
 }
@@ -888,6 +888,239 @@ pub effect fn main -> Unit with Console, ChildProcesses fails String = do {
         &[],
     );
     assert!(stderr.to_lowercase().contains("zero"), "{stderr}");
+}
+
+const CLIENT_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-http-client";
+const CLIENT_PROVIDER: &str = "vendor/memory-http/native/http/src/lib.rs";
+
+#[test]
+fn an_http_client_provider_runs_through_the_abi() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_at(scratch.path(), CLIENT_FIXTURE);
+    lock(&package);
+    let locked = fs::read_to_string(package.join("seseragi.lock")).unwrap();
+    assert!(
+        locked.contains("acceptance/memory-http#http-client"),
+        "{locked}"
+    );
+    successful(build(&package));
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        fs::read_to_string(package.join("expected.stdout")).unwrap()
+    );
+    // Every exchange that reached the provider released it.
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(stderr.matches("exchange closed").count(), 12, "{stderr}");
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
+    let receipt = metadata["providers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|receipt| receipt["service"] == "std/http::HttpClient")
+        .unwrap();
+    assert_eq!(receipt["provider"], "acceptance/memory-http#http-client");
+}
+
+const CLIENT_HEAD: &str = r#"import * as bytes from "std/bytes"
+import * as http from "std/http"
+import { HttpClient } from "std/http"
+import { Clock } from "std/clock"
+import * as clock from "std/clock"
+import * as deferred from "std/deferred"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+import * as time from "std/time"
+
+fn millis value: Int -> time.Duration = match time.milliseconds value {
+  Right duration -> duration
+  Left _ -> time.zeroDuration ()
+}
+
+effect fn say line: String -> Unit with Console fails String =
+  println line |> effects.mapError show
+
+effect fn request path: String -> http.Request fails String = do {
+  url <- http.parseUrl ("https://memory.test/" + path) |> effects.fromEither |> effects.mapError show
+  effects.succeed (http.request http.post url)
+}
+
+fn failed<E> error: Either<E, http.HttpError> -> String = match error {
+  Left _ -> "body failed"
+  Right failure -> http.errorMessage failure
+}
+
+fn step state: String -> event: http.HttpEvent -> String = match event {
+  http.ResponseBodyChunk chunk -> state + "[" + text.decodeUtf8Lossy chunk + "]"
+  _ -> state + "[event]"
+}
+"#;
+
+/// The HTTP client fixture with another program and an edited provider.
+fn client_package(root: &Path, main: &str, edits: &[(&str, &str)]) -> PathBuf {
+    let package = fixture_at(root, CLIENT_FIXTURE);
+    fs::write(
+        package.join("src/main.ssrg"),
+        format!("{CLIENT_HEAD}{main}"),
+    )
+    .unwrap();
+    let library = package.join(CLIENT_PROVIDER);
+    let mut text = fs::read_to_string(&library).unwrap();
+    for (from, to) in edits {
+        assert!(text.contains(from), "{from}");
+        text = text.replace(from, to);
+    }
+    fs::write(&library, text).unwrap();
+    lock(&package);
+    successful(build(&package));
+    package
+}
+
+#[test]
+fn an_early_response_and_a_timeout_cancel_the_request_body() {
+    let scratch = tempfile::tempdir().unwrap();
+    // The second chunk never comes, so its pull runs when the provider
+    // answers early, and when the timeout ends an exchange that waits.
+    let package = client_package(
+        scratch.path(),
+        r#"
+effect fn ignored _error: ConsoleError -> Unit = effects.succeed ()
+effect fn cancelled -> Unit with Console = println "body cancelled" |> effects.recover ignored
+
+effect fn stuck -> bytes.Bytes with Clock, Console = effects.onCancel (cancelled ()) (do {
+  _slept <- clock.sleep (millis 600000)
+  effects.succeed (text.encodeUtf8 "late")
+})
+
+fn body -> http.Body<{clock: Clock, console: Console}, Never> =
+  http.streamBody (streams.concat (streams.fromEffect (stuck ())) (streams.fromArray [text.encodeUtf8 "one"]))
+
+pub effect fn main -> Unit with Console, Clock, HttpClient fails String = do {
+  early <- request "early"
+  answered <- streams.runFold "" step (http.exchange (body ()) early) |> effects.mapError failed
+  say answered
+  echo <- request "echo"
+  waiting <- effects.timeout (millis 300) (streams.runFold "" step (http.exchange (body ()) echo) |> effects.mapError failed)
+  say (match waiting { Just _ -> "answered"; Nothing -> "timed out" })
+}
+"#,
+        &[],
+    );
+    let run = successful(bounded(&mut Command::new(program(&package)), &package));
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "body cancelled\n[event][early]\nbody cancelled\ntimed out\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(stderr.matches("exchange closed").count(), 2, "{stderr}");
+}
+
+const PLAIN_SEND: &str = r#"
+pub effect fn main -> Unit with Console, HttpClient fails String = do {
+  say "started"
+  echo <- request "echo"
+  response <- http.sendBytes (http.defaultBodyLimit ()) (text.encodeUtf8 "hi") echo |> effects.mapError http.errorMessage
+  say (text.decodeUtf8Lossy response.body)
+}
+"#;
+
+#[test]
+fn an_http_client_provider_without_an_attachment_stops_before_main() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = client_package(
+        scratch.path(),
+        PLAIN_SEND,
+        &[(
+            ".subscription_with_attachment(\"exchange\", exchange)",
+            ".subscription(\"exchange\", |request, sink| exchange(request, Attachment::empty(), sink))",
+        )],
+    );
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(run.status.code(), Some(2), "{run:?}");
+    assert!(run.stdout.is_empty(), "{run:?}");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(
+        stderr.contains("operation exchange is registered without its input stream"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_http_answer_outside_the_contract_ends_the_exchange() {
+    for (from, to, message) in [
+        (
+            "(\"status\", Value::Int(status))",
+            "(\"status\", Value::Int(status * 100))",
+            "exchange (result): expected an HTTP status from 100 to 999",
+        ),
+        (
+            "Value::Bytes(bytes.to_vec())",
+            "Value::Bytes({ let _ = bytes; Vec::new() })",
+            "exchange (result): expected a non-empty Bytes chunk",
+        ),
+        // A chunk that is too long is a failure of the exchange, not a defect.
+        (
+            "Value::Bytes(bytes.to_vec())",
+            "Value::Bytes({ let _ = bytes; vec![0; 65_537] })",
+            "HttpProtocolFailure: response body chunk size is invalid",
+        ),
+        // The body did not fail, so no failure of it can end the exchange.
+        (
+            "AttachmentItem::End => break,",
+            "AttachmentItem::End => {\n                let own = seseragi_provider_abi::HandleToken::new(0_i64);\n                sink.failure(Value::variant(\"HttpRequestBodyFailure\", Value::Handle(own)));\n                return;\n            }",
+            "exchange (result): expected the failure the request body reported",
+        ),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let package = client_package(scratch.path(), PLAIN_SEND, &[(from, to)]);
+        let run = bounded(&mut Command::new(program(&package)), &package);
+        assert!(!run.status.success(), "{run:?}");
+        assert_eq!(String::from_utf8_lossy(&run.stdout), "started\n");
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(stderr.contains(message), "{message}: {stderr}");
+        assert!(stderr.contains("exchange closed"), "{stderr}");
+    }
+}
+
+#[test]
+fn a_request_body_that_dies_or_is_cancelled_is_not_its_end() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = client_package(
+        scratch.path(),
+        r#"
+effect fn joined -> bytes.Bytes = do {
+  never <- deferred.make<Never, bytes.Bytes> ()
+  worker <- effects.fork (deferred.await never)
+  effects.interrupt worker
+  effects.join worker
+}
+
+fn divide value: Int -> bytes.Bytes = text.encodeUtf8 (show (1 / value))
+
+pub effect fn main -> Unit with Console, HttpClient fails String = do {
+  echo <- request "echo"
+  let cancelled: http.Body<{}, Never> = http.streamBody (streams.fromEffect (joined ()))
+  result <- effects.attempt (streams.runFold "" step (http.exchange cancelled echo))
+  say (match result { Right events -> events; Left error -> failed error })
+  let dying: http.Body<{}, Never> = http.streamBody (streams.map divide (streams.fromArray [1, 0]))
+  events <- streams.runFold "" step (http.exchange dying echo) |> effects.mapError failed
+  say events
+}
+"#,
+        &[],
+    );
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert!(!run.status.success(), "{run:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "HttpRequestBodyFailure: request body was cancelled\n"
+    );
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(stderr.to_lowercase().contains("zero"), "{stderr}");
+    assert!(!stderr.contains("suppressed"), "{stderr}");
+    assert_eq!(stderr.matches("exchange closed").count(), 2, "{stderr}");
 }
 
 const FS_FIXTURE: &str = "examples/spec/fixtures/rust-provider-projects/memory-filesystem";

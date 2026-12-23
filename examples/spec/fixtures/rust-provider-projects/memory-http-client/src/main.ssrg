@@ -1,0 +1,114 @@
+// std/http through a dependency's Rust provider: the request as the provider
+// sees it, both ways to send a body, the events of an exchange, and which
+// failure an exchange ends with.
+import * as http from "std/http"
+import * as bytes from "std/bytes"
+import { HttpClient } from "std/http"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+
+effect fn say line: String -> Unit with Console fails String =
+  println line
+  |> effects.mapError show
+
+effect fn request path: String -> http.Request fails String = do {
+  url <- http.parseUrl ("https://memory.test/" + path)
+    |> effects.fromEither
+    |> effects.mapError show
+  effects.succeed (http.request http.post url)
+}
+
+effect fn header name: String -> value: String -> request: http.Request -> http.Request
+fails String =
+  http.withRequestHeader name value request
+  |> effects.fromEither
+  |> effects.mapError show
+
+fn headerText headers: http.Headers -> String = show (
+  map (\entry: (String, String) -> match entry { (name, value) -> name + "=" + value })
+    (http.headerEntries headers)
+)
+
+fn described result: Either<http.HttpError, http.Response> -> String = match result {
+  Right response -> {
+    let head = response.head
+    show head.version + " " + show (http.statusCode head.status) + " " + headerText head.headers + " " + text.decodeUtf8Lossy response.body + " " + headerText response.trailers
+  }
+  Left error -> http.errorMessage error
+}
+
+fn step state: String -> event: http.HttpEvent -> String = state + (match event {
+    http.InformationalResponse head -> "[informational " + show (http.statusCode head.status) + "]"
+    http.ResponseStarted head -> "[started " + show (http.headerValues "x-request" head.headers) + "]"
+    http.ResponseBodyChunk chunk -> "[" + text.decodeUtf8Lossy chunk + "]"
+    http.ResponseTrailers headers -> "[trailers " + headerText headers + "]"
+  }
+)
+
+fn exchanged result: Either<Either<String, http.HttpError>, String> -> String =
+  match result {
+    Right events -> events
+    Left (Left error) -> "body failed " + error
+    Left (Right error) -> http.errorMessage error
+  }
+
+effect fn send path: String -> limit: http.HttpBodyLimit -> Unit
+with Console, HttpClient
+fails String =
+  do {
+    target <- request path
+    result <- effects.attempt (http.sendBytes limit (text.encodeUtf8 "hello") target)
+    say (path + ": " + described result)
+  }
+
+effect fn exchange label: String -> target: http.Request -> body: http.Body<{}, String>
+  -> Unit
+with Console, HttpClient
+fails String =
+  do {
+    result <- effects.attempt (streams.runFold "" step (http.exchange body target))
+    say (label + ": " + exchanged result)
+  }
+
+effect fn boom -> bytes.Bytes fails String = effects.fail "boom"
+
+fn parts -> streams.Stream<{}, String, bytes.Bytes> = streams.fromArray [
+  text.encodeUtf8 "one",
+  text.encodeUtf8 "",
+  text.encodeUtf8 "two"
+]
+
+fn broken -> http.Body<{}, String> =
+  http.streamBody (streams.concat (streams.fromEffect (boom ())) (parts ()))
+
+pub effect fn main -> Unit with Console, HttpClient fails String = do {
+  let limit = http.defaultBodyLimit ()
+  send "echo" limit
+  echo <- request "echo"
+  marked <- header "x-mark" "雪" echo |> effects.attempt
+  say (show (match marked { Left error -> error; Right _ -> "accepted" }))
+  empty <- header "X-Mark" "é" echo
+  sent <- effects.attempt (http.sendEmpty limit empty)
+  say ("empty: " + described sent)
+  exchange "stream" echo (http.streamBody (parts ()))
+  exchange "bytes" echo (http.bytesBody (text.encodeUtf8 "all"))
+  exchange "broken" echo (broken ())
+  reset <- request "reset"
+  exchange "reset" reset (broken ())
+  short <- header "content-length" "7" echo
+  exchange "short" short (http.streamBody (parts ()))
+  invalid <- header "content-length" "x" echo
+  exchange "invalid" invalid (http.streamBody (parts ()))
+  mismatch <- effects.attempt (http.sendEmpty limit short)
+  say ("mismatch: " + described mismatch)
+  small <- http.bodyLimit 25 |> effects.fromEither |> effects.mapError show
+  send "endless" small
+  send "refused" limit
+  send "headless" limit
+  send "gzip" limit
+  endless <- request "endless"
+  let nothing: http.Body<{}, String> = http.emptyBody ()
+  taken <- effects.attempt (streams.runFold "" step (streams.take 2 (http.exchange nothing endless)))
+  say ("taken: " + exchanged taken)
+}

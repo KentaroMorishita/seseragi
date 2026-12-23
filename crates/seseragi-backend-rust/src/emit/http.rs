@@ -479,6 +479,11 @@ impl Backend<'_> {
         ) {
             self.capabilities.insert("effect-sync".into());
             self.capabilities.insert("http-client".into());
+            // All three collect or expose the events of `exchange`.
+            self.provider_operations
+                .entry(crate::HTTP_CLIENT_SERVICE)
+                .or_default()
+                .extend(["exchange"]);
         }
         let names: Vec<_> = (0..parameters.len())
             .map(|i| format!("\0http_argument_{i}"))
