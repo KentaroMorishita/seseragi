@@ -3,8 +3,8 @@ import {
   type ChildEvent,
   type ChildExitStatus,
   type ChildInput,
-  type ChildProcesses,
   type ChildProcessError,
+  type ChildProcesses,
   ChildStderr,
   ChildStderrChunk,
   ChildStdout,
@@ -12,7 +12,13 @@ import {
   type ProviderCapturedProcess,
   type ProviderCommand,
 } from "./child-process"
-import { fail, mapError, type Effect, type EffectContext } from "./effect"
+import {
+  type Effect,
+  EffectCancellation,
+  type EffectContext,
+  fail,
+  mapError,
+} from "./effect"
 import { pathFromProvider } from "./path"
 import type { ProcessSignal } from "./process"
 import {
@@ -129,6 +135,8 @@ export function createProviderChildProcesses(
         Failure,
         StreamCursor<ChildInput>
       >)(environment, context)
+      let inputDefect: Readonly<{ cause: unknown }> | undefined
+      let inputStopped = false
       const source = openProviderSubscription({
         provider: loaded.provider,
         service: loaded.service,
@@ -149,9 +157,22 @@ export function createProviderChildProcesses(
                   : Object.freeze({
                       kind: "result" as const,
                       value: result.value,
-                    })
+                    }),
+              (cause: unknown) => {
+                // The provider only sees a rejected pull, so a defect is kept
+                // to end the run. An input cancelled from inside stays a
+                // failure, and what a stopped input still raises does not
+                // matter.
+                if (!inputStopped && !(cause instanceof EffectCancellation)) {
+                  inputDefect ??= { cause }
+                }
+                throw cause
+              }
             ),
-          close: inputCursor.close,
+          close: () => {
+            inputStopped = true
+            return inputCursor.close()
+          },
         }),
       })
       let closing: Promise<void> | undefined
@@ -173,6 +194,7 @@ export function createProviderChildProcesses(
           try {
             return (await source.pull(context)) as IteratorResult<ChildEvent>
           } catch (error) {
+            if (inputDefect !== undefined) throw inputDefect.cause
             if (
               typeof error === "object" &&
               error !== null &&
@@ -405,7 +427,11 @@ function validateStreamingFailure(
   if (typeof value !== "object" || value === null) {
     return Right(validateError(value))
   }
-  const failure = readClosedRecord(value, ["kind", "error"], "streaming failure")
+  const failure = readClosedRecord(
+    value,
+    ["kind", "error"],
+    "streaming failure"
+  )
   if (failure.kind === "input") {
     return Left(failure.error)
   }
@@ -483,7 +509,11 @@ function validateError(value: unknown): ChildProcessError {
         ["channel", "detail"],
         "child failure"
       )
-      const channel = readClosedRecord(payload.channel, ["tag"], "child failure")
+      const channel = readClosedRecord(
+        payload.channel,
+        ["tag"],
+        "child failure"
+      )
       if (
         typeof payload.detail !== "string" ||
         (channel.tag !== "ChildStdout" && channel.tag !== "ChildStderr")
@@ -504,7 +534,11 @@ function validateError(value: unknown): ChildProcessError {
         ["channel", "limitBytes"],
         "child failure"
       )
-      const channel = readClosedRecord(payload.channel, ["tag"], "child failure")
+      const channel = readClosedRecord(
+        payload.channel,
+        ["tag"],
+        "child failure"
+      )
       if (
         typeof payload.limitBytes !== "number" ||
         !Number.isSafeInteger(payload.limitBytes) ||

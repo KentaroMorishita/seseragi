@@ -151,9 +151,16 @@ mod child_process_host_tests {
             };
             error.value
         };
-        // Data written after the child stopped is not delivered.
-        let error = failure(&mut input(late()));
-        assert!(error.tagged("std/child-process::ChildInputFailed"));
+        // Data written after the child stopped is not delivered. The write waits
+        // for the stream to stop its input, and is not a failure.
+        let mut undelivered = input(late());
+        let start = std::time::Instant::now();
+        while start.elapsed() < NATIVE_CHILD_EXIT_NEWS * 2 {
+            assert!(undelivered.poll().is_none());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        undelivered.cancelled = true;
+        assert!(matches!(poll(&mut undelivered), Err(NativeExit::Cancelled)));
         // The input stream may still end after the child stopped.
         assert!(poll(&mut input(V::adt(
             "std/child-process::CloseChildStdin",
@@ -162,5 +169,61 @@ mod child_process_host_tests {
         .is_ok());
         let error = failure(&mut input(late()));
         assert!(error.tagged("std/child-process::ChildInputAfterClose"));
+    }
+    #[test]
+    fn a_write_that_breaks_fails_only_while_the_child_runs() {
+        let start = |script: &str| {
+            let resource = NativeChildResource::start(&command(script), false)
+                .unwrap_or_else(|_| panic!("spawn failed"));
+            V::ChildProcess(Shared::new(resource))
+        };
+        let write = |child: &V| {
+            // More than a pipe holds, so the write is still going when it breaks.
+            let event = V::adt(
+                "std/child-process::WriteChildStdin",
+                V::Bytes(Shared::new(vec![b'a'; 300_000])),
+            );
+            NativeChildTask::start(NativeChildOperation::Input, vec![child.clone(), event])
+                .unwrap_or_else(|_| panic!("task failed"))
+        };
+        let child = start("exec 0<&-; exec sleep 5");
+        let Err(NativeExit::Failure(error)) = poll(&mut write(&child)) else {
+            panic!("expected an input failure")
+        };
+        assert!(error.value.tagged("std/child-process::ChildInputFailed"));
+
+        let child = start("exit 3");
+        let mut task = write(&child);
+        let start = std::time::Instant::now();
+        while start.elapsed() < NATIVE_CHILD_EXIT_NEWS * 2 {
+            assert!(task.poll().is_none());
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let state = child.child_process().0.borrow();
+        assert_eq!(state.status.unwrap().code(), Some(3));
+    }
+    #[test]
+    fn a_captured_child_may_leave_its_input_unread() {
+        let mut context = NativeContext::default();
+        let input = || V::Bytes(Shared::new(vec![b'a'; 300_000]));
+        for _ in 0..10 {
+            let result = context
+                .root(native_child_run(
+                    command("head -c 1; exit 3"),
+                    input(),
+                    V::Int(4),
+                ))
+                .unwrap_or_else(|_| panic!("capture failed"));
+            assert_eq!(native_bytes(&result.field("stdout")), b"a");
+            assert_eq!(native_child_int(&result.field("status").payload()), 3);
+        }
+        let Err(NativeExit::Failure(error)) = context.root(native_child_run(
+            command("exec 0<&-; exec sleep 5"),
+            input(),
+            V::Int(4),
+        )) else {
+            panic!("expected an input failure")
+        };
+        assert!(error.value.tagged("std/child-process::ChildInputFailed"));
     }
 }

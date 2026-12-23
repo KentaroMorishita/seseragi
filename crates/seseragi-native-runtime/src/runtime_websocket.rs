@@ -943,7 +943,7 @@ fn native_ws_connect(options: &V) -> Result<NativeWebSocketWait, NativeOutcome> 
         Some(rest) => format!("https://{rest}"),
         None => format!("http://{}", href.strip_prefix("ws://").unwrap_or(&href)),
     };
-    let Ok(target) = native_http_target(&as_http) else {
+    let Some(target) = native_http_target(&as_http) else {
         return invalid("WebSocket URL is invalid");
     };
     let mut nonce = [0u8; 16];

@@ -1,0 +1,11 @@
+[package]
+name = "seseragi-native-clients"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+seseragi-provider-abi = "1"
+rustls = { version = "=0.23.49", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "=0.4.6"
+webpki-roots = "=1.0.12"

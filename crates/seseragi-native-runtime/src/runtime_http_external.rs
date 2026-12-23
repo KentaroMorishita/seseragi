@@ -12,6 +12,19 @@ pub fn native_use_external_http_client(start: NativeExternalStart) {
     let _ = NATIVE_EXTERNAL_HTTP_CLIENT.set(start);
 }
 
+fn native_http_body(stream: V, length: i64) -> V {
+    native_http_value(
+        "std/http::Body",
+        native_http_record(vec![("stream", stream), ("length", V::Int(length))]),
+    )
+}
+
+fn native_http_fail(error: V) -> V {
+    V::leaf(vec![error], |captures, _| {
+        Err(NativeExit::failure(captures[0].clone()))
+    })
+}
+
 /// A request as an external provider receives it (spec 15.57).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeProviderHttpRequest {
@@ -350,5 +363,20 @@ mod http_external_tests {
         ] {
             assert!(refused.is_err());
         }
+    }
+
+    // A defect lets the program close its scopes; a panic would not.
+    #[test]
+    fn a_call_without_a_provider_is_a_defect() {
+        let call = native_attached_call(
+            &V::text("std/http::HttpClient"),
+            "openSession",
+            vec![V::Unit],
+        );
+        assert!(matches!(
+            NativeContext::default().root(call),
+            Err(NativeExit::Defect(ref errors))
+                if errors == &["Rust ABI: no provider serves std/http::HttpClient"]
+        ));
     }
 }
