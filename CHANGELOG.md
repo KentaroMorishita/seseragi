@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.83.6] - 2026-12-23
+
+### Added
+
+- A `foreign` declaration can state how long the host keeps a callback: `until-settled` until the task completes, and `retained` until a release Task written `= release name` ends the registration. Both work on the TypeScript and native targets. Cancelling a registration that is still in progress releases it (#1695).
+- `seseragi dts convert` writes the lifetimes, the registration type and the release Task from the `callbacks` settings. `function:<export>` names a function of the same namespace by its full path (#1695).
+
+### Fixed
+
+- Opaque types declared in a `foreign` namespace are accepted in the declarations of that block (#1695).
+- Native programs can use the values of `foreign` opaque types as results of Effect operations such as `attempt`, `bracket` and `timeout` (#1695).
+
 ## [0.83.5] - 2026-12-23
 
 ### Added

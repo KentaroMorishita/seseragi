@@ -1863,6 +1863,9 @@ fn needs_space(previous: usize, current: usize, tokens: &[Token], angles: &HashS
     if is_operator(left.kind) && is_operator(right.kind) && left.end == right.start {
         return false;
     }
+    if in_callback_lifetime(previous, current, tokens) {
+        return false;
+    }
     if right.kind == TokenKind::TriviaComment {
         return true;
     }
@@ -1916,6 +1919,33 @@ fn needs_space(previous: usize, current: usize, tokens: &[Token], angles: &HashS
         return true;
     }
     true
+}
+
+/// Whether both tokens belong to `during-call` or `until-settled` in front of
+/// a foreign parameter's type. The keyword is read only without spaces.
+fn in_callback_lifetime(previous: usize, current: usize, tokens: &[Token]) -> bool {
+    if current != previous + 1 {
+        return false;
+    }
+    let first = if tokens[current].raw == "-" {
+        Some(previous)
+    } else {
+        previous.checked_sub(1)
+    };
+    let Some(first) = first else {
+        return false;
+    };
+    let Some([word, dash, last]) = tokens.get(first..first + 3) else {
+        return false;
+    };
+    matches!(
+        (word.raw.as_str(), dash.raw.as_str(), last.raw.as_str()),
+        ("during", "-", "call") | ("until", "-", "settled")
+    ) && tokens[..first]
+        .iter()
+        .rev()
+        .find(|token| !is_trivia(token.kind))
+        .is_some_and(|token| token.kind == TokenKind::PunctuationColon)
 }
 
 fn is_prefix_operator(

@@ -9,6 +9,8 @@
 //! not reported, because it may be an opaque type of that module's foreign
 //! block.
 
+mod callbacks;
+
 use std::collections::BTreeSet;
 
 use seseragi_syntax::{
@@ -27,18 +29,27 @@ pub(super) fn collect_foreign_boundary_diagnostics(
 ) {
     let mut opaque = BTreeSet::new();
     for module in &resolved.foreign_modules {
-        collect_opaque_names(&module.members, resolution, &mut opaque);
+        collect_opaque_names(&module.members, "", resolution, &mut opaque);
     }
+    let blocks = resolved
+        .foreign_modules
+        .iter()
+        .map(|module| module.members.as_slice())
+        .collect::<Vec<_>>();
     for module in &resolved.foreign_modules {
         if module.language != "typescript" {
             continue;
         }
         check_members(&module.members, resolution, &opaque, diagnostics);
+        callbacks::check(&module.members, &blocks, resolution, diagnostics);
     }
 }
 
+/// `path` is the namespace path that a reference to the type is written with,
+/// such as `events.` for `events.Token`.
 fn collect_opaque_names(
     members: &[SurfaceForeignMember],
+    path: &str,
     resolution: &TypedResolution<'_>,
     names: &mut BTreeSet<String>,
 ) {
@@ -47,7 +58,7 @@ fn collect_opaque_names(
             SurfaceForeignMember::OpaqueType {
                 name, name_span, ..
             } => {
-                names.insert(name.clone());
+                names.insert(format!("{path}{name}"));
                 if let Some(canonical) = resolution
                     .declaration_symbol(*name_span, crate::SymbolKind::Type)
                     .and_then(|symbol| symbol.canonical.clone())
@@ -55,8 +66,8 @@ fn collect_opaque_names(
                     names.insert(canonical);
                 }
             }
-            SurfaceForeignMember::Namespace { members, .. } => {
-                collect_opaque_names(members, resolution, names)
+            SurfaceForeignMember::Namespace { name, members, .. } => {
+                collect_opaque_names(members, &format!("{path}{name}."), resolution, names)
             }
             SurfaceForeignMember::Function { .. } | SurfaceForeignMember::Value { .. } => {}
         }
