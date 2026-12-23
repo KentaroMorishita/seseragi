@@ -80,7 +80,13 @@
     #[derive(Default)]
     struct Session {
         input: Arc<Input>,
+        /// What the provider pulls the input from, once the session opened.
+        attachment: Option<Attachment>,
         input_failed: bool,
+        /// The input reached its own end.
+        input_finished: bool,
+        /// The input was ended before its own end.
+        input_cut: bool,
         /// The Fiber that feeds the input ended and no pull reported it yet.
         input_ended: bool,
         subscription: Option<(Arc<Subscription>, Demand)>,
@@ -88,6 +94,18 @@
         /// it to the next one.
         demanded: bool,
         end: Option<End>,
+    }
+
+    impl Session {
+        /// Ends the input before its own end. Closing the attachment tells the
+        /// provider that the `End` it gets is not the end of the input.
+        fn cut_input(&mut self) {
+            self.input_cut = true;
+            match &self.attachment {
+                Some(attachment) => attachment.close(),
+                None => self.input.close(),
+            }
+        }
     }
 
     /// How a Stream ended; a later pull gets the same outcome.
@@ -178,7 +196,7 @@
     /// The registration on a worker. The handler may wait for input, so a
     /// cancellation closes the attachment and then waits for the handler.
     struct Opening {
-        input: Arc<Input>,
+        attachment: Attachment,
         worker: Box<dyn NativeExternalTask>,
     }
 
@@ -188,7 +206,7 @@
         }
 
         fn cancel(&mut self) {
-            self.input.close();
+            self.attachment.close();
             self.worker.cancel();
         }
     }
@@ -280,7 +298,14 @@
                 let input = input_of(id);
                 let stop = Arc::clone(&input);
                 let attachment =
-                    Attachment::from_source_with_stop(Source(Arc::clone(&input)), move || stop.close());
+                    Attachment::from_source_with_stop(Source(input), move || stop.close());
+                match SESSIONS.lock().unwrap().1.get_mut(&id) {
+                    Some(session) if !session.input_cut => {
+                        session.attachment = Some(attachment.clone());
+                    }
+                    _ => attachment.close(),
+                }
+                let opening = attachment.clone();
                 let worker = spawn_worker(
                     move |_| {
                         let subscription =
@@ -297,7 +322,7 @@
                     },
                     waker,
                 )?;
-                Ok(Box::new(Opening { input, worker }))
+                Ok(Box::new(Opening { attachment: opening, worker }))
             }
             ("nextInput" | "inputClosed", [V::Int(id)]) => Ok(Box::new(InputWait {
                 input: input_of(*id),
@@ -320,13 +345,21 @@
                 ready(Ok(V::Unit))
             }
             ("finishInput", [V::Int(id)]) => {
-                input_of(*id).close();
+                if let Some(session) = SESSIONS.lock().unwrap().1.get_mut(id) {
+                    session.input_finished = true;
+                    session.input.close();
+                }
                 ready(Ok(V::Unit))
             }
             ("endInput", [V::Int(id)]) => {
                 if let Some(session) = SESSIONS.lock().unwrap().1.get_mut(id) {
                     session.input_ended = true;
-                    session.input.close();
+                    // The provider may still have to take a reported failure.
+                    if session.input_finished || session.input_failed {
+                        session.input.close();
+                    } else {
+                        session.cut_input();
+                    }
                 }
                 ready(Ok(V::Unit))
             }
@@ -338,10 +371,10 @@
             })),
             ("closeSession", [V::Int(id)]) => {
                 let session = SESSIONS.lock().unwrap().1.remove(id);
-                let Some(session) = session else {
+                let Some(mut session) = session else {
                     return ready(Ok(V::Unit));
                 };
-                session.input.close();
+                session.cut_input();
                 let Some((subscription, demand)) = session.subscription else {
                     return ready(Ok(V::Unit));
                 };

@@ -399,6 +399,7 @@ impl NativeScheduler {
             .retain(|id| tasks.get(id).is_some_and(|task| task.has_host_wait()));
         self.poll_process_signals();
         self.poll_files();
+        native_run_host_service();
         self.poll_external();
         self.poll_http_server();
         self.poll_websocket();

@@ -64,8 +64,8 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 `foreign` で宣言した関数を使うには、`seseragi.toml` の `[foreign.native]` に橋渡しをする Rust クレートを指定します。
 使うメンバーに橋渡しの設定がなければ、ビルド時にエラーになります。
 
-ホストのオブジェクトはハンドルを通して操作できます。コールバックを呼べるのは、橋渡しをする関数が戻るまでです。
-呼び出し後もホストがコールバックを保持する場合（`until-settled`・`retained`）の扱いは[検討中です（#1695）](https://github.com/KentaroMorishita/seseragi/issues/1695)。
+ホストのオブジェクトはハンドルを通して操作できます。コールバックを呼べるのは、宣言した寿命が続く間です。
+呼び出し後もホストがコールバックを保持する宣言（`until-settled`・`retained`）も使えます。
 詳しくは[仕様 7.16](./spec/07-typescript-interop.md#716-native-ターゲットの-foreign)と[外部関数の試験例](../crates/seseragi-cli/tests/native_foreign_bridge.rs)を参照してください。
 
 ### 公式サンプルの状況

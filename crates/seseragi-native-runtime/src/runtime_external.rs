@@ -35,6 +35,37 @@ pub trait NativeExternalTask {
     fn cancel(&mut self);
 }
 
+thread_local! {
+    static HOST_SERVICE: std::cell::Cell<Option<fn()>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `service` on this thread each time the scheduler takes a turn, for
+/// work that outlives the task that started it, such as the invocations of a
+/// callback the host keeps (spec 7.11). A [`NativeWaker`] wakes an idle
+/// scheduler for it. `service` must not block.
+pub fn native_host_service(service: fn()) {
+    HOST_SERVICE.with(|slot| slot.set(Some(service)));
+}
+
+fn native_run_host_service() {
+    if let Some(service) = HOST_SERVICE.with(std::cell::Cell::get) {
+        service();
+    }
+}
+
+/// The message of a defect that a function of the program raised, for code
+/// that reports it instead of raising it again.
+pub fn native_defect_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    match native_panic(payload) {
+        NativeExit::Defect(causes) => causes
+            .into_iter()
+            .map(|cause| cause.value)
+            .collect::<Vec<_>>()
+            .join("; "),
+        NativeExit::Failure(_) | NativeExit::Cancelled => "native host panic".into(),
+    }
+}
+
 /// Starts an external task from the effect's captures. A start that fails
 /// ends the effect with that exit instead.
 pub type NativeExternalStart =

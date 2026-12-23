@@ -165,6 +165,34 @@ fn https_exchanges_succeed_over_tls_1_2_and_1_3() {
     }
 }
 
+/// Each write becomes a full record and a short one, so one read from the
+/// socket can end one record and hold the whole next one.
+#[test]
+fn records_of_mixed_sizes_are_read_whole() {
+    const WRITE: usize = 17_000;
+    const WRITES: usize = 60;
+    for version in [&TLS12, &TLS13] {
+        let port = tls_server(LOCALHOST, version, |mut peer| {
+            read_head(&mut peer);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n",
+                WRITE * WRITES
+            );
+            peer.write_all(head.as_bytes()).unwrap();
+            for index in 0..WRITES {
+                // The client may already have failed and gone away.
+                if peer.write_all(&[index as u8; WRITE]).is_err() {
+                    return;
+                }
+            }
+        });
+        let provider = exchange::provider(test_roots);
+        let received = get(&provider, &format!("https://localhost:{port}/")).unwrap();
+        let expected: Vec<u8> = (0..WRITES).flat_map(|index| [index as u8; WRITE]).collect();
+        assert!(received == expected, "{} bytes", received.len());
+    }
+}
+
 #[test]
 fn untrusted_certificates_fail_before_the_request_is_sent() {
     for (certificate, provider) in [
@@ -279,6 +307,76 @@ fn an_early_response_is_read_while_the_body_waits() {
         input,
     );
     assert_eq!(collect(&subscription).unwrap(), b"big");
+}
+
+/// A chunked body that sends one chunk and then waits until it is closed. The
+/// wait after `stop` lets the writer run before the connection is shut down.
+fn interrupted_body() -> Attachment {
+    struct Interrupted(Option<AttachmentItem>, mpsc::Receiver<()>);
+    impl AttachmentSource for Interrupted {
+        fn next(&mut self) -> AttachmentItem {
+            self.0.take().unwrap_or_else(|| {
+                let _ = self.1.recv();
+                AttachmentItem::End
+            })
+        }
+    }
+    let (stop, stopped) = mpsc::channel();
+    Attachment::from_source_with_stop(Interrupted(Some(bytes(b"part")), stopped), move || {
+        let _ = stop.send(());
+        std::thread::sleep(Duration::from_millis(50));
+    })
+}
+
+/// Everything the client still sends, up to the end of the connection.
+fn rest(peer: &mut Peer) -> Vec<u8> {
+    let mut received = Vec::new();
+    let _ = peer.read_to_end(&mut received);
+    received
+}
+
+#[test]
+fn a_body_cut_by_the_final_response_does_not_look_complete() {
+    let (send, received) = mpsc::channel();
+    let port = tls_server(LOCALHOST, rustls::DEFAULT_VERSIONS, move |mut peer| {
+        read_head(&mut peer);
+        let mut first = [0; 9];
+        peer.read_exact(&mut first).unwrap();
+        assert_eq!(&first, b"4\r\npart\r\n");
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
+            .unwrap();
+        send.send(rest(&mut peer)).unwrap();
+    });
+    let url = format!("https://localhost:{port}/");
+    let subscription = open(
+        &exchange::provider(test_roots),
+        request("POST", &url, None),
+        interrupted_body(),
+    );
+    assert_eq!(collect(&subscription).unwrap(), b"ok");
+    assert_eq!(received.recv_timeout(WAIT).unwrap(), b"");
+}
+
+#[test]
+fn a_cancelled_body_does_not_look_complete() {
+    let (started, start) = mpsc::channel();
+    let (send, received) = mpsc::channel();
+    let port = tls_server(LOCALHOST, rustls::DEFAULT_VERSIONS, move |mut peer| {
+        read_head(&mut peer);
+        let mut first = [0; 9];
+        peer.read_exact(&mut first).unwrap();
+        started.send(()).unwrap();
+        send.send(rest(&mut peer)).unwrap();
+    });
+    let url = format!("https://localhost:{port}/");
+    let subscription = open(
+        &exchange::provider(test_roots),
+        request("POST", &url, None),
+        interrupted_body(),
+    );
+    start.recv_timeout(WAIT).unwrap();
+    subscription.unsubscribe().unwrap();
+    assert_eq!(received.recv_timeout(WAIT).unwrap(), b"");
 }
 
 #[test]
