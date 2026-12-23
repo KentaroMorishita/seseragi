@@ -23,8 +23,8 @@ pub use cst::{parse_cst, parse_cst_from_tokens, CstArtifact, CstError, CstMissin
 pub use diagnostics::{
     order_by_source_position, parse_diagnostics, ByteRange, Diagnostic, DiagnosticArtifact,
     DiagnosticEdit, DiagnosticFix, DiagnosticSeverity, InferenceConflict, InferenceConstraint,
-    LintEvidence, RelatedDiagnostic, TypeDifference, TypeDifferenceEntry, TypeDifferenceKind,
-    TypeDifferencePathSegment,
+    InferenceTraceNode, LintEvidence, RelatedDiagnostic, TypeDifference, TypeDifferenceEntry,
+    TypeDifferenceKind, TypeDifferencePathSegment,
 };
 pub use documentation::{
     extract_document_comments, extract_document_tests, DocumentComment, DocumentComments,

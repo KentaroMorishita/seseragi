@@ -1,4 +1,6 @@
-use crate::model::{CodeActionParams, MarkupKind, Position, TextDocumentPositionParams};
+use crate::model::{
+    CodeActionParams, ExplainDiagnosticArgument, MarkupKind, Position, TextDocumentPositionParams,
+};
 use serde_json::{json, Value};
 use seseragi_driver::{
     analyze_module, format_module, AnalysisCompletionContext, AnalysisDocument,
@@ -7,6 +9,9 @@ use seseragi_driver::{
 use seseragi_source::{EncodedPosition, LineIndex, PositionEncoding};
 use seseragi_syntax::{is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, TokenKind};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Returns the explanation of a type mismatch; it changes nothing.
+pub(crate) const EXPLAIN_DIAGNOSTIC: &str = "seseragi.explainDiagnostic";
 
 pub(crate) const SEMANTIC_TOKEN_TYPES: [&str; 22] = [
     "namespace",
@@ -727,8 +732,63 @@ pub(crate) fn code_actions(
                 "edit": {"changes": changes},
             }));
         }
+        if diagnostic.inference_conflict.is_some() {
+            actions.push(json!({
+                "title": "Explain the type mismatch",
+                "kind": "quickfix",
+                "command": {
+                    "title": "Explain the type mismatch",
+                    "command": EXPLAIN_DIAGNOSTIC,
+                    "arguments": [{
+                        "uri": params.text_document.uri,
+                        "version": document.version,
+                        "id": diagnostic.id,
+                    }],
+                },
+            }));
+        }
     }
     Value::Array(actions)
+}
+
+/// The constraints that type checking saved for a diagnostic (spec 12.14).
+pub(crate) fn explain_diagnostic(
+    document: &DocumentState,
+    argument: &ExplainDiagnosticArgument,
+    encoding: PositionEncoding,
+) -> Result<Value, String> {
+    let ExplainDiagnosticArgument { uri, id, .. } = argument;
+    let diagnostic = document
+        .analysis
+        .diagnostics
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.id == *id)
+        .ok_or_else(|| format!("unknown diagnostic ID `{id}`"))?;
+    let conflict = diagnostic
+        .inference_conflict
+        .as_ref()
+        .ok_or_else(|| format!("no saved inference explanation for `{id}`"))?;
+    let mut text = format!("explain {id} ({uri})\n");
+    let mut nodes = Vec::new();
+    for node in conflict.trace(id) {
+        let range = encoded_range(&document.source, node.span.start, node.span.end, encoding)
+            .ok_or_else(|| format!("no source range for `{}`", node.id))?;
+        // Editors show lines and columns from one.
+        text.push_str(&node.render(&format!(
+            "{}:{}",
+            range.start.line + 1,
+            range.start.character + 1
+        )));
+        nodes.push(json!({
+            "id": node.id,
+            "rule": node.rule,
+            "range": range_json(&document.source, node.span.start, node.span.end, encoding),
+            "inputTypes": node.inputs,
+            "outputType": node.output,
+        }));
+    }
+    Ok(json!({"id": id, "uri": uri, "nodes": nodes, "text": text}))
 }
 
 pub(crate) fn document_formatting(document: &DocumentState, encoding: PositionEncoding) -> Value {
