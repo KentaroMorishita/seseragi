@@ -33,7 +33,7 @@ test.skipIf(process.platform === "win32")(
       })
       for (const { exitCode, stderr, stdout } of await Promise.all(runs)) {
         expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
-        const { failed, closed, ended, stopped } = JSON.parse(stdout)
+        const { failed, closed, ended, raced, stopped } = JSON.parse(stdout)
         expect(failed).toEqual(
           Array(10).fill({
             kind: "failure",
@@ -44,10 +44,12 @@ test.skipIf(process.platform === "win32")(
           kind: "failure",
           error: { tag: "Right", value: { tag: "ChildInputFailed" } },
         })
-        expect(ended).toEqual({
+        const exit = {
           tag: "ChildExitedWith",
           value: { tag: "ChildExited", value: 3 },
-        })
+        }
+        expect(ended).toEqual(exit)
+        expect(raced).toEqual(Array(20).fill(exit))
         // The first two stop at once, the last two after the 300 ms grace.
         expect(stopped).toHaveLength(4)
         for (const elapsed of stopped) expect(elapsed).toBeLessThan(4_000)

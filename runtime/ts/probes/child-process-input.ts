@@ -11,6 +11,7 @@ import {
   terminationGrace,
   WriteChildStdin,
 } from "../src/child-process"
+import { type Duration, milliseconds } from "../src/clock"
 import {
   createEffectExecution,
   type EffectContext,
@@ -20,7 +21,6 @@ import {
 import { createProviderChildProcesses } from "../src/provider-child-process"
 import { ProviderPackageLoader } from "../src/provider-package"
 import { empty, fromPull, runCollect } from "../src/stream"
-import { type Duration, milliseconds } from "../src/clock"
 
 const target = process.argv[2] as "bun-process" | "node-process"
 const { provider: entry } = await (target === "bun-process"
@@ -125,5 +125,17 @@ for (const script of ["sleep 8; true", "trap '' TERM; sleep 8; true"]) {
     stopped.push(performance.now() - started)
   }
 }
+// The pipe breaks under a write before the host reports the exit.
+const raced: unknown[] = []
+for (const length of [16, 300_000]) {
+  for (let round = 0; round < 10; round += 1) {
+    raced.push(
+      await collect("sh", ["-c", "exit 3"], async (index) => {
+        if (index % 100 === 99) await pause()
+        return write(length)
+      })
+    )
+  }
+}
 await loader.shutdown()
-console.log(JSON.stringify({ failed, closed, ended, stopped }))
+console.log(JSON.stringify({ failed, closed, ended, raced, stopped }))
