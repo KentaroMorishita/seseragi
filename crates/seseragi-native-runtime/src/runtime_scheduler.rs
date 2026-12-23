@@ -30,6 +30,8 @@ enum ConcurrentOperation {
     QueueClose,
     // Offers to a buffer that does not wait for space; see `offer_bounded`.
     QueueOfferBounded,
+    // Whether such a buffer has no space for another value.
+    QueueFull,
     SemaphoreMake,
     SemaphoreAcquire,
     SemaphoreRelease,
@@ -42,6 +44,9 @@ enum ConcurrentOperation {
     // Whether a Fiber ends in the turn another one ended in, or an earlier
     // one. Waits while the Fiber is still in that turn.
     EndsInTurn,
+    // Enters the turn in the first capture, unless it is Unit, and returns the
+    // turn the Fiber is in.
+    Turn,
     // Removes a finished Fiber from the caller's scopes, so a long-lived
     // stream that forks a timer per value does not keep every one. Not a
     // source operation.
@@ -1144,6 +1149,7 @@ impl NativeScheduler {
             | ConcurrentOperation::QueueSize
             | ConcurrentOperation::QueueClose
             | ConcurrentOperation::QueueOfferBounded
+            | ConcurrentOperation::QueueFull
             | ConcurrentOperation::SemaphoreMake
             | ConcurrentOperation::SemaphoreAcquire
             | ConcurrentOperation::SemaphoreRelease
@@ -1248,6 +1254,17 @@ impl NativeScheduler {
                 task.waiting = Some(NativeWait::EndsInTurn(c[0].clone(), limit, 0));
                 self.deciding.push(id);
                 return;
+            }
+            ConcurrentOperation::Turn => {
+                let fiber = task.handle.fiber();
+                if let V::Int(turn) = c[0] {
+                    fiber.enter_turn(if turn == i64::MAX {
+                        VIRTUAL_TURN
+                    } else {
+                        turn as u64
+                    });
+                }
+                Ok(V::Int(fiber.turn.get().min(i64::MAX as u64) as i64))
             }
             ConcurrentOperation::PollDeferred => Ok(native_maybe(
                 c[0].deferred().result.borrow().clone().map(native_either),

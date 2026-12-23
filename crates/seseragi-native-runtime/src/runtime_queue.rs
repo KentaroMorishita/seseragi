@@ -393,17 +393,28 @@ impl NativeScheduler {
                     self.take_taker(queue, value);
                     return Some(Ok(V::Bool(false)));
                 }
-                let full = state.buffer.borrow().len() as i64 >= *capacity;
+                let full = buffered_values(&state.buffer.borrow()) >= *capacity;
                 if full && *mode == 1 {
-                    state.buffer.borrow_mut().pop_front();
+                    let mut buffer = state.buffer.borrow_mut();
+                    let oldest = branch_notices(&buffer);
+                    buffer.remove(oldest);
                 }
                 if full && *mode == 3 {
-                    state.buffer.borrow_mut().clear();
+                    let mut buffer = state.buffer.borrow_mut();
+                    let notices = branch_notices(&buffer);
+                    buffer.truncate(notices);
                 }
                 if !full || *mode == 1 {
                     state.buffer.borrow_mut().push_back(value);
                 }
                 Ok(V::Bool(full))
+            }
+            ConcurrentOperation::QueueFull => {
+                let V::Int(capacity) = &c[1] else {
+                    panic!("Rust ABI: buffer capacity")
+                };
+                let waiting = buffered_values(&c[0].queue().buffer.borrow());
+                Ok(V::Bool(waiting >= *capacity))
             }
             ConcurrentOperation::QueueClose => {
                 if !c[0].queue().closed.replace(true) {
@@ -444,6 +455,21 @@ impl NativeScheduler {
             _ => unreachable!("native synchronization operation"),
         })
     }
+}
+
+// A branch's notice that it opened its source is the first message of the
+// buffer's Queue. It takes no space and is never dropped. Returns how many
+// messages at the front are such a notice.
+fn branch_notices(buffer: &std::collections::VecDeque<V>) -> usize {
+    let opened = matches!(
+        buffer.front(),
+        Some(V::Tuple(message))
+            if message.get().len() == 3 && message.get()[1].tagged(BRANCH_OPENED)
+    );
+    usize::from(opened)
+}
+fn buffered_values(buffer: &std::collections::VecDeque<V>) -> i64 {
+    (buffer.len() - branch_notices(buffer)) as i64
 }
 
 #[cfg(test)]

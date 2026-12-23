@@ -1,0 +1,96 @@
+DropLatest after 0 yields
+got 1
+got 2
+got 3
+got 4
+got 5
+got 6
+ended
+DropLatest after 4 yields
+got 1
+got 2
+got 3
+ended
+DropOldest after 0 yields
+got 1
+got 2
+got 3
+got 4
+got 5
+got 6
+ended
+DropOldest after 4 yields
+got 1
+got 5
+got 6
+ended
+endless DropLatest
+got 1
+got 2
+got 3
+ended
+endless DropOldest
+got 1
+got 2
+got 3
+ended
+failing 2 after 0 yields
+got 1
+got 2
+got 3
+got 4
+ended
+failing 2 after 4 yields
+got 1
+failed BufferOverflow 2
+failing 4 after 4 yields
+got 1
+got 2
+got 3
+got 4
+ended
+endless left
+got 0
+got 100
+got 1
+got 200
+got 2
+got 3
+ended
+endless right
+got 100
+got 0
+got 200
+got 1
+got 2
+got 3
+ended
+one turn
+[1, 2, 100]
+ended
+one turn
+[100, 1, 2]
+ended
+later left
+got 100
+got 1
+got 200
+ended
+later right
+got 100
+got 1
+got 200
+ended
+left fails
+got 1
+failed left
+right fails
+got 1
+got 100
+failed right
+both fail
+failed left
+later failure
+got 100
+got 1
+failed left

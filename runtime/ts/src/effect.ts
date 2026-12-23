@@ -223,6 +223,37 @@ export function shareTurn(parent: EffectContext, child: EffectContext): void {
   turns.set(child.signal, turnOf(parent))
 }
 
+/** Internal: a branch of a Fiber's work keeps a turn of its own. */
+export function forkTurn(parent: EffectContext, child: EffectContext): void {
+  turns.set(child.signal, startedTurn(turnOf(parent)))
+}
+
+// The turn of work that starts in `parent`.
+function startedTurn(parent: Turn): Turn {
+  return {
+    id: parent.id === virtualTurn ? latestTurn : parent.id,
+    interrupting: new Set(),
+    draining: 0,
+    parent,
+  }
+}
+
+/** Internal: the number of the turn that the Fiber is in. */
+export function currentTurn(context: EffectContext): number {
+  return turnOf(context).id
+}
+
+/** Internal: enters the turn that something the Fiber took arrived in. */
+export function enterTurn(context: EffectContext, id: number): void {
+  const turn = turnOf(context)
+  turn.id = Math.max(turn.id, id)
+}
+
+/** Internal: enters the turn of a consumer that asks for a value. */
+export function enterDemand(context: EffectContext, id: number): void {
+  enterTurn(context, id === virtualTurn ? latestTurn : id)
+}
+
 function turnAndParents(turn: Turn): readonly Turn[] {
   const found = [turn]
   for (let next = turn.parent; next !== undefined; next = next.parent) {
@@ -1184,6 +1215,21 @@ async function endsInTurn(
   return state.ended && turnWithin(state.turn, limit)
 }
 
+/**
+ * Internal: lets the work that this turn can still do run, until `settled` or
+ * until no Effect takes a step. It never waits for a later turn.
+ */
+export async function settleTurn(settled: () => boolean): Promise<void> {
+  let steps = effectSteps
+  let idle = 0
+  for (let spent = 0; spent < turnBudget && !settled(); spent += 1) {
+    await undefined
+    idle = effectSteps === steps ? idle + 1 : 0
+    steps = effectSteps
+    if (idle >= 64) return
+  }
+}
+
 function spawnFiber<Environment, Failure, Success>(
   effect: Effect<Environment, Failure, Success>,
   environment: Environment,
@@ -1191,14 +1237,7 @@ function spawnFiber<Environment, Failure, Success>(
 ): Fiber<Failure, Success> {
   throwIfCancelled(context)
   const execution = createEffectExecution(context)
-  const parent = turnOf(context)
-  // It starts in the turn of the Fiber that starts it.
-  const turn: Turn = {
-    id: parent.id === virtualTurn ? latestTurn : parent.id,
-    interrupting: new Set(),
-    draining: 0,
-    parent,
-  }
+  const turn = startedTurn(turnOf(context))
   turns.set(execution.context.signal, turn)
   let resolveCompletion = (_exit: FiberExit<Failure, Success>): void =>
     undefined
