@@ -14,14 +14,14 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{mpsc, Arc, OnceLock};
 use std::time::Duration;
 
-const LOCALHOST: &[u8] = include_bytes!("testdata/localhost.pem");
-const OTHER: &[u8] = include_bytes!("testdata/other.pem");
-const EXPIRED: &[u8] = include_bytes!("testdata/expired.pem");
-static TLS12: [&rustls::SupportedProtocolVersion; 1] = [&rustls::version::TLS12];
-static TLS13: [&rustls::SupportedProtocolVersion; 1] = [&rustls::version::TLS13];
-const WAIT: Duration = Duration::from_secs(10);
+pub(crate) const LOCALHOST: &[u8] = include_bytes!("testdata/localhost.pem");
+pub(crate) const OTHER: &[u8] = include_bytes!("testdata/other.pem");
+pub(crate) const EXPIRED: &[u8] = include_bytes!("testdata/expired.pem");
+pub(crate) static TLS12: [&rustls::SupportedProtocolVersion; 1] = [&rustls::version::TLS12];
+pub(crate) static TLS13: [&rustls::SupportedProtocolVersion; 1] = [&rustls::version::TLS13];
+pub(crate) const WAIT: Duration = Duration::from_secs(10);
 
-fn test_roots() -> Arc<ClientConfig> {
+pub(crate) fn test_roots() -> Arc<ClientConfig> {
     static CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
     CONFIG
         .get_or_init(|| {
@@ -33,10 +33,10 @@ fn test_roots() -> Arc<ClientConfig> {
         .clone()
 }
 
-type Peer = StreamOwned<ServerConnection, TcpStream>;
+pub(crate) type Peer = StreamOwned<ServerConnection, TcpStream>;
 
 /// Accepts one connection and hands it to `serve` over TLS.
-fn tls_server(
+pub(crate) fn tls_server(
     certificate: &'static [u8],
     versions: &'static [&'static rustls::SupportedProtocolVersion],
     serve: impl FnOnce(Peer) + Send + 'static,
@@ -64,7 +64,7 @@ fn tls_server(
     port
 }
 
-fn read_head(peer: &mut impl Read) -> String {
+pub(crate) fn read_head(peer: &mut impl Read) -> String {
     let mut head = Vec::new();
     let mut byte = [0];
     while !head.ends_with(b"\r\n\r\n") {
@@ -75,7 +75,7 @@ fn read_head(peer: &mut impl Read) -> String {
 }
 
 /// Reads until the client closes the connection; `true` if it did in time.
-fn closed(peer: &mut Peer) -> bool {
+pub(crate) fn closed(peer: &mut Peer) -> bool {
     let mut buffer = [0; 1024];
     loop {
         match peer.sock.read(&mut buffer) {
@@ -338,9 +338,9 @@ fn unsubscribing_releases_the_connection() {
 #[test]
 fn urls_name_their_host_port_and_path() {
     let parts = |url| {
-        let target = exchange::target(url).unwrap();
+        let target = transport::target(url).unwrap();
         (
-            target.https,
+            target.tls,
             target.host,
             target.port,
             target.authority,
@@ -364,5 +364,9 @@ fn urls_name_their_host_port_and_path() {
         parts("http://[::1]:81/x#y"),
         expected(false, "::1", 81, "[::1]:81", "/x")
     );
-    assert!(exchange::target("ftp://a.example").is_none());
+    assert_eq!(
+        parts("wss://a.example/x"),
+        expected(true, "a.example", 443, "a.example", "/x")
+    );
+    assert!(transport::target("ftp://a.example").is_none());
 }

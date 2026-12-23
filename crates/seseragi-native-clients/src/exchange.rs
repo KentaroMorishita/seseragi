@@ -1,14 +1,12 @@
 use crate::http1::{read_events, Event, ReadError, CHUNK_BYTES};
-use crate::transport::{self, Transport};
+use crate::transport::{self, Line, OpenError, Target, Transport};
 use rustls::ClientConfig;
 use seseragi_provider_abi::{
     Attachment, AttachmentItem, Provider, ProviderError, Registration, Sink, Value,
 };
 use std::io::{BufReader, Write};
-use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex};
 
 pub fn http_client_provider() -> Provider {
     provider(transport::bundled_roots)
@@ -25,13 +23,12 @@ pub(crate) fn provider(config: fn() -> Arc<ClientConfig>) -> Provider {
 struct Control {
     demand: Mutex<u64>,
     changed: Condvar,
-    stopped: AtomicBool,
-    connection: Mutex<Option<TcpStream>>,
+    line: Arc<Line>,
 }
 
 impl Control {
     fn stopped(&self) -> bool {
-        self.stopped.load(Ordering::Acquire)
+        self.line.stopped()
     }
 
     /// Waits until the consumer asks for an event; `false` once it stopped.
@@ -53,33 +50,9 @@ impl Control {
     fn stop(&self) {
         {
             let _demand = self.demand.lock().unwrap();
-            self.stopped.store(true, Ordering::Release);
+            self.line.stop();
         }
         self.changed.notify_all();
-        self.disconnect();
-    }
-
-    /// Keeps the connection for `stop`, or refuses it when that came first.
-    fn connected(&self, stream: &TcpStream) -> Result<(), Failure> {
-        let shared = stream.try_clone().map_err(Failure::connection)?;
-        *self.connection.lock().unwrap() = Some(shared);
-        if self.stopped() {
-            self.disconnect();
-            return Err(Failure::Stopped);
-        }
-        Ok(())
-    }
-
-    fn disconnect(&self) {
-        if let Some(stream) = self.connection.lock().unwrap().as_ref() {
-            transport::shut_down(stream);
-        }
-    }
-
-    fn stop_writing(&self) {
-        if let Some(stream) = self.connection.lock().unwrap().as_ref() {
-            let _ = stream.shutdown(Shutdown::Write);
-        }
     }
 }
 
@@ -102,14 +75,6 @@ struct Request {
     headers: Vec<(String, String)>,
     known_length: Option<i64>,
     target: Target,
-}
-
-pub(crate) struct Target {
-    pub(crate) https: bool,
-    pub(crate) host: String,
-    pub(crate) port: u16,
-    pub(crate) authority: String,
-    pub(crate) path: String,
 }
 
 fn start(
@@ -146,7 +111,7 @@ fn run(
 ) {
     let mut input = None;
     let result = exchange(request, body, sink, control, config, &mut input);
-    control.disconnect();
+    control.line.disconnect();
     body.close();
     // The body's own failure decides the result over a broken connection.
     let failed = input.and_then(|writer| writer.join().ok().flatten());
@@ -173,21 +138,13 @@ fn exchange(
     input: &mut Option<Writer>,
 ) -> Result<(), Failure> {
     let request = read_request(request)?;
-    let stream = connect(&request.target, control)?;
-    // Each write is a whole record or frame, so waiting to join them only
-    // delays it.
-    let _ = stream.set_nodelay(true);
-    control.connected(&stream)?;
-    let opened = if request.target.https {
-        transport::tls(&stream, &request.target.host, config)
-            .map_err(|message| Failure::Http("HttpTlsFailure", message))
-    } else {
-        transport::plain(&stream).map_err(Failure::connection)
-    };
-    let Transport { reader, mut writer } = match opened {
-        Err(_) if control.stopped() => return Err(Failure::Stopped),
-        opened => opened?,
-    };
+    let opened = control.line.open(&request.target, config);
+    let Transport { reader, mut writer } = opened.map_err(|error| match error {
+        OpenError::Stopped => Failure::Stopped,
+        OpenError::Dns(message) => Failure::Http("HttpDnsFailure", message),
+        OpenError::Connection(message) => Failure::connection(message),
+        OpenError::Tls(message) => Failure::Http("HttpTlsFailure", message),
+    })?;
     let (head, chunked) = request_head(&request);
     let written = Arc::new(AtomicBool::new(false));
     // The request is sent on its own thread, so a final response that arrives
@@ -199,7 +156,7 @@ fn exchange(
             .spawn(move || {
                 let failed = send(&mut writer, &head, &body, chunked, &written);
                 if failed.is_some() {
-                    control.disconnect();
+                    control.line.disconnect();
                 }
                 failed
             })
@@ -214,7 +171,7 @@ fn exchange(
         &mut || {
             if !written.load(Ordering::Acquire) {
                 body.close();
-                control.stop_writing();
+                control.line.stop_writing();
             }
         },
         &mut |event| {
@@ -323,88 +280,9 @@ fn read_request(value: &Value) -> Result<Request, Failure> {
         method: text(value.field("method"))?,
         headers,
         known_length,
-        target: target(&text(value.field("url"))?)
+        target: transport::target(&text(value.field("url"))?)
             .ok_or_else(|| Failure::Http("HttpProtocolFailure", "invalid HTTP URL".into()))?,
     })
-}
-
-pub(crate) fn target(url: &str) -> Option<Target> {
-    let (https, default_port, rest) = match url.strip_prefix("https://") {
-        Some(rest) => (true, 443, rest),
-        None => (false, 80, url.strip_prefix("http://")?),
-    };
-    // `parseUrl` rejects every fragment; a fragment is never sent.
-    let rest = rest.split('#').next().unwrap_or("");
-    let end = rest.find(['/', '?']).unwrap_or(rest.len());
-    let (authority, path) = rest.split_at(end);
-    let (host, port) = match authority.strip_prefix('[') {
-        Some(rest) => {
-            let (host, port) = rest.split_once(']')?;
-            (host, port.strip_prefix(':'))
-        }
-        None => match authority.rsplit_once(':') {
-            Some((host, port)) => (host, Some(port)),
-            None => (authority, None),
-        },
-    };
-    Some(Target {
-        https,
-        host: host.into(),
-        port: port
-            .and_then(|port| port.parse().ok())
-            .unwrap_or(default_port),
-        authority: authority.into(),
-        path: if path.starts_with('/') {
-            path.into()
-        } else {
-            format!("/{path}")
-        },
-    })
-}
-
-/// Connects on another thread, since name resolution and connecting block in
-/// the OS. After a stop no further attempt starts, and a connection that
-/// still opens is dropped unused.
-fn connect(target: &Target, control: &Arc<Control>) -> Result<TcpStream, Failure> {
-    let (connected, connecting) = mpsc::channel();
-    let (host, port, connector) = (target.host.clone(), target.port, control.clone());
-    std::thread::spawn(move || {
-        let attempt = || {
-            let dns = |message| Failure::Http("HttpDnsFailure", message);
-            let addresses = (host.as_str(), port)
-                .to_socket_addrs()
-                .map_err(|error| dns(error.to_string()))?;
-            let mut last = None;
-            for address in addresses {
-                if connector.stopped() {
-                    return Err(Failure::Stopped);
-                }
-                match TcpStream::connect(address) {
-                    Ok(stream) => return Ok(stream),
-                    Err(error) => last = Some(error),
-                }
-            }
-            Err(match last {
-                Some(error) => Failure::connection(error),
-                None => dns(format!("no address for {host}")),
-            })
-        };
-        let _ = connected.send(attempt());
-    });
-    loop {
-        if control.stopped() {
-            return Err(Failure::Stopped);
-        }
-        match connecting.recv_timeout(Duration::from_millis(20)) {
-            Ok(result) => return result,
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(Failure::connection(
-                    "connection attempt ended without a result",
-                ))
-            }
-        }
-    }
 }
 
 fn header_values(headers: Vec<(String, String)>) -> Value {

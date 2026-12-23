@@ -309,8 +309,9 @@ pub(crate) fn target_options(
     let clock_provider = provider
         .map(|identity| explicit.clock_provider(identity))
         .transpose()?;
-    // Entropy, Random, ChildProcesses, FileSystem, TimeZones, HttpClient, WebSocketClient, HttpServer, and WebSocketServer use their built-in hosts unless resolution or an
-    // explicit selection names a dependency's Rust provider.
+    // HttpClient and WebSocketClient use the toolchain's client crate, and the
+    // other services their built-in hosts, unless resolution or an explicit
+    // selection names a dependency's Rust provider.
     let mut external_providers = BTreeMap::new();
     for service in [
         seseragi_backend_rust::ENTROPY_SERVICE,
@@ -335,16 +336,13 @@ pub(crate) fn target_options(
         };
         let Some(identity) = resolved
             .or_else(|| explicit.providers.get(service).map(String::as_str))
-            // The toolchain's HTTP client is a provider crate too.
-            .or_else(|| {
-                (service == seseragi_backend_rust::HTTP_CLIENT_SERVICE)
-                    .then_some(super::native_clients::IDENTITY)
-            })
+            // The toolchain's clients are providers of a crate too.
+            .or_else(|| super::native_clients::default_identity(service))
         else {
             continue;
         };
-        if identity == super::native_clients::IDENTITY {
-            external_providers.insert(service.to_owned(), super::native_clients::binding());
+        if let Some(client) = super::native_clients::binding(identity) {
+            external_providers.insert(service.to_owned(), client);
         } else if let Some(external) = explicit.external_binding(identity)? {
             external_providers.insert(service.to_owned(), external);
         }
@@ -355,23 +353,6 @@ pub(crate) fn target_options(
         external_providers,
         ..RustTargetOptions::default()
     })
-}
-
-/// Whether the program links the toolchain's HTTP client: it uses
-/// `HttpClient` and no other provider is selected.
-pub(crate) fn uses_toolchain_http_client(
-    artifact: &seseragi_backend_rust::RustArtifact,
-    options: &RustTargetOptions,
-) -> bool {
-    artifact
-        .metadata
-        .capabilities
-        .iter()
-        .any(|capability| capability == "http-client")
-        && options
-            .external_providers
-            .get(seseragi_backend_rust::HTTP_CLIENT_SERVICE)
-            .is_some_and(|provider| provider.identity == super::native_clients::IDENTITY)
 }
 
 /// Resolves the providers of `main` when the build's entry is an effectful

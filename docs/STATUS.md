@@ -44,7 +44,7 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 - 言語機能（M1）: 公式サンプルが使う機能すべて
 - CLI ツールに要るもの（M2）: ファイル・プロセス・テキスト・正規表現・日時・テストなど
 - 並行処理（M3）: Fiber と Deferred、Effect の race・parallel・並行 traverse、Effect の service と provide、`std/queue`、`std/semaphore`、Stream の作成・変換・終端操作と zip・merge・buffer
-- HTTP（M3）: `std/http` のクライアントと multipart、`std/http/server` のサーバー（listen・serveOnce・close、Stream で返すレスポンス）、`std/sse` の Server-Sent Events（イベントの組み立てと符号化、HTTP のイベントからの読み取り、Stream で返すレスポンス）、`std/websocket` のクライアント（ws の接続、テキストとバイト列の送受信、サブプロトコル、close）、`std/websocket/server` のサーバー（listen・closeServer）
+- HTTP（M3）: `std/http` のクライアントと multipart、`std/http/server` のサーバー（listen・serveOnce・close、Stream で返すレスポンス）、`std/sse` の Server-Sent Events（イベントの組み立てと符号化、HTTP のイベントからの読み取り、Stream で返すレスポンス）、`std/websocket` のクライアント（ws と wss の接続、テキストとバイト列の送受信、サブプロトコル、close）、`std/websocket/server` のサーバー（listen・closeServer）
 
 ### 外部の Rust 実装とデータベース
 
@@ -56,7 +56,7 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 - 子プロセスの `runCaptured`、`runInherited`、`runStreaming` は、外部実装でも使えます。外部実装が `runStreaming` の入力ストリームに対応していなければ、`main` の前に終了コード 2 で止まります。
 - HTTP クライアントの `sendBytes`、`sendEmpty`、`exchange` も、外部実装で使えます。`https://` の URL も外部実装へ渡ります。
 
-既定の `HttpClient` は、ツールチェーンに同梱した公式プロバイダーで `https://` に対応しています。同梱した認証局だけを信頼し、OS の証明書ストアは参照しません。既定の `WebSocketClient` は `wss://` に未対応です（[#2056](https://github.com/KentaroMorishita/seseragi/issues/2056)）。
+既定の `HttpClient` と `WebSocketClient` は、ツールチェーンに同梱した公式プロバイダーで `https://` と `wss://` に対応しています。同梱した認証局だけを信頼し、OS の証明書ストアは参照しません。
 
 ### 外部関数とコールバック
 

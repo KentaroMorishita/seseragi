@@ -95,7 +95,7 @@ fn http_values_match_bun_node_and_native() {
 }
 
 #[test]
-fn https_never_falls_back_to_plain_http_and_wss_is_rejected() {
+fn https_and_wss_never_fall_back_to_plain_connections() {
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path();
     let input = directory.join("client.ssrg");
@@ -103,7 +103,7 @@ fn https_never_falls_back_to_plain_http_and_wss_is_rejected() {
     let address = listener.local_addr().unwrap();
     // A server without TLS: it records how each client greets it.
     let server = std::thread::spawn(move || {
-        (0..3)
+        (0..4)
             .map(|_| {
                 use std::io::{Read, Write};
                 let (mut peer, _) = listener.accept().unwrap();
@@ -159,8 +159,8 @@ pub effect fn main -> Unit with Console, { httpClient: http.HttpClient, webSocke
         output.stdout,
         b"HttpTlsFailure\nHttpTlsFailure\nHttpTlsFailure\nWebSocketConnectionFailed\n"
     );
-    // Every connection starts with a TLS handshake record, and `wss` opens none.
-    assert_eq!(server.join().unwrap(), [0x16; 3]);
+    // Every connection starts with a TLS handshake record.
+    assert_eq!(server.join().unwrap(), [0x16; 4]);
 }
 
 fn serve() -> String {
