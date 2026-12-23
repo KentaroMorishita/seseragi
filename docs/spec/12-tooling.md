@@ -402,6 +402,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-K0102 | Error    | lockfileが欠落またはmanifestと不一致        |
 | SES-K0103 | Error    | 未宣言の直接dependencyをimport              |
 | SES-K0104 | Error    | dependency package identityが宣言と不一致   |
+| SES-K0105 | Warning  | releaseのbuildで`hash_seed`を固定           |
 | SES-K0200 | Error    | provider catalogが不正                       |
 | SES-K0201 | Error    | required serviceのproviderが存在しない       |
 | SES-K0202 | Error    | compatible providerが複数あり選択不能        |

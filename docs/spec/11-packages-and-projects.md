@@ -68,7 +68,7 @@ test hostはsignal入力とmonotonic timeを決定的に制御できなければ
 
 `hash_seed` は `"entropy"` またはsigned 64-bit integerで、省略時は `"entropy"` です。entropy modeは
 hostのsecure entropyを要求します。integerは同じHash implementationで内部bucket配置を再現するための
-test・benchmark用設定で、production packageでの使用はtool warningの対象です。seedはMap / Setの反復順や
+test・benchmark用設定で、`release` profileの`build`で使うと警告（`SES-K0105`）の対象です。seedはMap / Setの反復順や
 serialized dataを変えないため、通常testは固定seedへ依存してはなりません。
 
 signalを持たないtargetで `forward` を選ぶこと、またはsignal / graceful shutdown capabilityを持たない
@@ -199,6 +199,7 @@ import { User } from "acme/http/model/user"
 export key `.` はpackage root、それ以外はmodule pathと同じ正規化規則を使います。export targetは
 source root内のmoduleだけに限ります。directory、test module、generated bindingを直接export
 できません。generated bindingを公開APIに使う場合は、source rootに手書きadapterを置きます。
+targetのmoduleがない場合や、fileとcaseが違う場合はmanifest errorです。
 
 export mapにないpackage内部pathは、fileが存在しても外部packageからimportできません。
 同じtargetを複数keyで公開することはできますが、module identityは一つです。

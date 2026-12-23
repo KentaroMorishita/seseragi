@@ -330,6 +330,7 @@ impl Diagnostic {
                 "Import of a package that is not a dependency".to_owned()
             }
             "package.manifest-invalid" => "Invalid package manifest".to_owned(),
+            "package.fixed-hash-seed" => "Release build uses a fixed hash seed".to_owned(),
             "module.initialization-order" => {
                 "Top-level initializer reads a value before it is initialized".to_owned()
             }
@@ -472,6 +473,9 @@ impl Diagnostic {
             }
             "package.dependency-undeclared" => {
                 "Add the package to `[dependencies]` in `seseragi.toml`, or fix the import."
+            }
+            "package.fixed-hash-seed" => {
+                "Remove `hash_seed`, or set it to \"entropy\"."
             }
             "module.import-cycle" => {
                 "Move what the modules share into another module that imports none of them."
