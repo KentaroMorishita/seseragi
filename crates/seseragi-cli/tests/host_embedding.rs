@@ -1,0 +1,320 @@
+//! `build --emit declarations|interface` (spec 11.14, 12.19).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+const MODEL: &str = r#"pub type Color deriving Eq =
+  | Red
+  | Custom String
+
+pub type Tree<A> =
+  | Leaf
+  | Node (Tree<A>, A, Tree<A>)
+
+pub struct Point { x: Int, y: Float }
+
+pub opaque struct Ticket { id: Int }
+
+pub newtype UserId = Int
+
+pub struct Greeter { greet: String -> String }
+
+pub struct ReadonlyArray { size: Int }
+
+pub fn newTicket id: Int -> Ticket = Ticket { id: id }
+"#;
+
+const API: &str = r#"import { Color, Tree, Point, Ticket, UserId, Greeter, ReadonlyArray, newTicket } from "./model"
+
+alias Name = String
+
+pub fn add x: Int -> y: Int -> Int = x + y
+
+pub fn now -> Int = 1
+
+pub effect fn greet name: Name = println name
+
+pub fn first<A> fallback: A -> values: List<A> -> Maybe<A> = Just fallback
+
+pub fn paint color: Color -> point: Point -> { point: Point, name: Name } = { point: point, name: "a" }
+
+pub fn same<A> left: A -> right: A -> Bool
+where Eq<A> = left == right
+
+pub fn tree value: Tree<Int> -> Tree<Int> = value
+
+pub fn keep id: UserId -> Either<String, UserId> = Right id
+
+pub fn ticket id: Int -> Ticket = newTicket id
+
+pub fn named pair: (Int, String) -> (Int, String) = pair
+
+pub fn ready value: Bool -> Task<Bool> = succeed value
+
+pub fn twice change: (Int -> Int) -> value: Int -> Int = change (change value)
+
+pub effect fn ask name: String -> String with greeter: Greeter = succeed name
+
+pub fn sizes value: ReadonlyArray -> Array<Int> = [value.size]
+
+fn hidden value: Int -> Int = value
+"#;
+
+const EXPORTS: &str = r#"["add", "now", "greet", "first", "paint", "sameColor=same<Color>", "tree", "keep", "ticket", "named", "ready", "ask", "sizes"]"#;
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+fn seseragi(directory: &Path, arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_seseragi"))
+        .args(arguments)
+        .current_dir(directory)
+        .output()
+        .unwrap()
+}
+
+/// A package that has no `main`; `run` is the rest of its `[run]` table.
+fn package(root: &Path, run: &str) {
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(
+        root.join("seseragi.toml"),
+        format!("[package]\nname = \"fixture/host\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[run]\nentry = \"api\"\n{run}\n"),
+    )
+    .unwrap();
+    fs::write(root.join("src/model.ssrg"), MODEL).unwrap();
+    fs::write(root.join("src/api.ssrg"), API).unwrap();
+    let locked = seseragi(root, &["lock", "update", "."]);
+    assert!(locked.status.success(), "{locked:?}");
+}
+
+fn emit(root: &Path, value: &str, options: &[&str]) -> Output {
+    seseragi(
+        root,
+        &[&["build", ".", "--emit", value][..], options].concat(),
+    )
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+#[test]
+fn declarations_type_check_against_correct_and_incorrect_hosts() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    package(root, &format!("exports = {EXPORTS}"));
+    let built = emit(root, "declarations", &[]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    assert_eq!(
+        fs::read_dir(root.join("dist")).unwrap().count(),
+        1,
+        "only the declarations are written"
+    );
+
+    let declarations = fs::read_to_string(root.join("dist/host-embedding.d.ts")).unwrap();
+    assert!(
+        !declarations.contains("Greeter"),
+        "the environment is not declared: {declarations}"
+    );
+
+    // `@ts-expect-error` is itself an error when the next line type checks.
+    fs::write(
+        root.join("host.ts"),
+        r#"import { create, type Point, type ReadonlyArray_2, type Tree } from "./dist/host-embedding"
+// @ts-expect-error a brand is not exported
+import { hostBrand1 } from "./dist/host-embedding"
+
+const runtime = await create({ bindings: {} })
+const sum = await runtime.invoke("add", [1, 2])
+if (sum.kind === "success") sum.value satisfies number
+if (sum.kind === "failure") sum.error satisfies never
+await runtime.invoke("now", [])
+const greeted = await runtime.invoke("greet", ["a"], { signal: new AbortController().signal })
+if (greeted.kind === "failure") greeted.error.message satisfies string
+const first = await runtime.invoke("first", ["a", { tag: "Empty" }])
+if (first.kind === "success" && first.value.tag === "Just") first.value.value satisfies string
+await runtime.invoke("sameColor", [{ tag: "Red" }, { tag: "Custom", value: "blue" }])
+const tree: Tree<number> = { tag: "Node", value: [{ tag: "Leaf" }, 1, { tag: "Leaf" }] }
+await runtime.invoke("tree", [tree])
+await runtime.invoke("keep", [{ tag: "UserId", value: 1 }])
+await runtime.invoke("named", [[1, "a"]])
+const ready = await runtime.invoke("ready", [true])
+if (ready.kind === "success") ready.value satisfies boolean
+const asked = await runtime.invoke("ask", ["a"])
+if (asked.kind === "success") asked.value satisfies string
+const sizes = await runtime.invoke("sizes", [null as unknown as ReadonlyArray_2])
+if (sizes.kind === "success") sizes.value satisfies readonly number[]
+await runtime.close()
+
+// @ts-expect-error the second argument is missing
+await runtime.invoke("add", [1])
+// @ts-expect-error a function of Unit takes no argument
+await runtime.invoke("now", [undefined])
+// @ts-expect-error the tuple is one argument
+await runtime.invoke("named", [1, "a"])
+// @ts-expect-error not exported
+await runtime.invoke("same", [1, 1])
+// @ts-expect-error a struct is nominal
+const point: Point = { x: 1, y: 2 }
+const ticket = await runtime.invoke("ticket", [1])
+// @ts-expect-error an opaque type hides its fields
+if (ticket.kind === "success") ticket.value.id
+"#,
+    )
+    .unwrap();
+    let checked = Command::new("bun")
+        .arg(repository().join("node_modules/typescript/bin/tsc"))
+        .args([
+            "--noEmit",
+            "--strict",
+            "--exactOptionalPropertyTypes",
+            "--target",
+            "es2022",
+            "--module",
+            "esnext",
+            "--moduleResolution",
+            "bundler",
+            "--lib",
+            "es2022,dom",
+            "host.ts",
+        ])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(
+        checked.status.success(),
+        "{}\n{declarations}",
+        String::from_utf8_lossy(&checked.stdout)
+    );
+}
+
+/// The runtime's `renderHostEmbeddingDeclaration` writes the same API.
+#[test]
+fn declarations_match_the_runtime_declaration_helper() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    package(root, r#"exports = ["add", "now"]"#);
+    let built = emit(root, "declarations", &[]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    let helper = repository().join("runtime/ts/src/host-embedding-dts.ts");
+    let script = format!(
+        r#"import {{ renderHostEmbeddingDeclaration }} from {helper:?}
+process.stdout.write(renderHostEmbeddingDeclaration({{ exports: [
+  {{ name: "add", inputType: "readonly [x: number, y: number]", failureType: "never", successType: "number" }},
+  {{ name: "now", inputType: "readonly []", failureType: "never", successType: "number" }},
+] }}))"#
+    );
+    let rendered = Command::new("bun").args(["-e", &script]).output().unwrap();
+    assert!(rendered.status.success(), "{rendered:?}");
+    let body = |text: &str| {
+        text.split_once("export type HostInvokeResult")
+            .unwrap()
+            .1
+            .to_owned()
+    };
+    assert_eq!(
+        body(&fs::read_to_string(root.join("dist/host-embedding.d.ts")).unwrap()),
+        body(&String::from_utf8(rendered.stdout).unwrap())
+    );
+}
+
+#[test]
+fn interface_lists_seseragi_types_and_is_reproducible() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut outputs = Vec::new();
+    for name in ["one", "two"] {
+        let root = directory.path().join(name);
+        package(
+            &root,
+            r#"exports = ["greet", "first", "twice", "ticket", "paint", "sameColor=same<Color>"]"#,
+        );
+        let built = emit(&root, "interface", &[]);
+        assert_eq!(built.status.code(), Some(0), "{built:?}");
+        assert_eq!(fs::read_dir(root.join("dist")).unwrap().count(), 1);
+        outputs.push(fs::read_to_string(root.join("dist/host-embedding.json")).unwrap());
+    }
+    assert_eq!(
+        outputs[0], outputs[1],
+        "the bytes do not depend on the path"
+    );
+
+    let interface: serde_json::Value = serde_json::from_str(&outputs[0]).unwrap();
+    assert_eq!(interface["schema"], 1);
+    assert_eq!(interface["kind"], "host-embedding-interface");
+    let functions = interface["functions"].as_array().unwrap();
+    let names = functions
+        .iter()
+        .map(|function| function["name"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        ["greet", "first", "twice", "ticket", "paint", "sameColor"]
+    );
+    let greet = &functions[0];
+    assert_eq!(greet["effect"], true);
+    assert_eq!(greet["parameters"][0]["name"], "name");
+    assert_eq!(
+        greet["parameters"][0]["type"]["name"],
+        "std/prelude::String"
+    );
+    assert_eq!(greet["environment"]["fields"][0]["name"], "console");
+    assert_eq!(greet["failure"]["name"], "std/prelude::ConsoleError");
+    assert_eq!(functions[1]["typeParameters"][0]["name"], "A");
+    // TypeScript has no form for this type, and the interface needs none.
+    assert_eq!(functions[2]["parameters"][0]["type"]["kind"], "function");
+    assert_eq!(functions[5]["function"], "same");
+
+    let types = interface["types"].as_array().unwrap();
+    let kinds = types
+        .iter()
+        .map(|ty| {
+            let name = ty["name"].as_str().unwrap().rsplit("::").next().unwrap();
+            (name, ty["kind"].as_str().unwrap())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        kinds,
+        [("Color", "adt"), ("Point", "struct"), ("Ticket", "opaque")]
+    );
+    assert!(types[2].get("fields").is_none(), "{:?}", types[2]);
+}
+
+#[test]
+fn rejected_selections_report_a_diagnostic_and_write_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    for (index, (value, run, code)) in [
+        ("declarations", r#"exports = ["add", "twice"]"#, "SES-F0104"),
+        ("declarations", r#"exports = ["same"]"#, "SES-K0101"),
+        ("interface", r#"exports = ["same"]"#, "SES-K0101"),
+        ("interface", r#"exports = ["hidden"]"#, "SES-K0101"),
+        ("interface", r#"exports = ["missing"]"#, "SES-K0101"),
+        ("interface", r#"exports = ["same<Point>"]"#, "error[SES-"),
+        ("interface", "", "add run.exports"),
+        (
+            "interface",
+            "target = \"web\"\nexports = [\"add\"]",
+            "not supported by the web target",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let root = directory.path().join(index.to_string());
+        package(&root, run);
+        let rejected = emit(&root, value, &[]);
+        assert_eq!(rejected.status.code(), Some(2), "{run}: {rejected:?}");
+        assert!(stderr(&rejected).contains(code), "{run}: {rejected:?}");
+        assert!(!root.join("dist").exists(), "{run}");
+    }
+
+    let root = directory.path().join("0");
+    let json = emit(&root, "declarations", &["--diagnostic-format", "json"]);
+    let report: serde_json::Value = serde_json::from_slice(&json.stderr).unwrap();
+    let diagnostic = &report["diagnostics"][0]["diagnostics"]["diagnostics"][0];
+    assert_eq!(diagnostic["code"], "SES-F0104");
+}
