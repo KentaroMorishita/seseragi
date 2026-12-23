@@ -323,6 +323,18 @@ release情報がないretained callbackを通常function型に変換しません
 CallbackReleasedErrorをthrowし、promise invocationは同errorでrejectします。Seseragi user codeを実行したり黙って
 無視したりしません。
 
+生成する宣言は7.11の書き方に従います。登録Taskの名前が `watch` なら、登録型は `WatchRegistration`、解除Taskは
+`releaseWatch` です。これらがほかの生成名と重なる場合はErrorです。1つのfunctionが複数のretained callbackを持つ
+場合、`release` の設定は同じでなければなりません。戻り値の型のmemberを解決できないとき、`method:<name>` は
+Errorです。登録Taskには `result` を設定できません。
+`until-settled` と `retained` のcallbackがPromiseLikeを返す場合、生成するcallbackの戻り型は `Js.Promise<A>` です。
+
+```seseragi
+opaque type WatchRegistration
+task fn watch listener: retained (String -> Unit) -> WatchRegistration
+task fn releaseWatch registration: WatchRegistration -> Unit = release watch
+```
+
 until-settledは元functionがPromiseLikeを返す場合だけ、invocation=promiseはcallback戻り型がPromiseLikeの場合だけ
 選べます。設定と`.d.ts` shapeが一致しなければunsafe castを生成せずconversion Errorです。
 

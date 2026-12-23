@@ -339,9 +339,53 @@ callbackを `(value, index, array)` で呼びますが、上の宣言では `val
 host が `callback()` のように引数なしで呼ぶ API には、host 側で `callback(undefined)` と渡すか、
 `Js.Callback` と手書き adapter を使ってください。
 
-hostがcallbackを保持する、複数回呼ぶ、非同期に呼ぶ、またはcallbackからTaskを実行する場合は
-`Js.Callback` とresource APIを使う手書きadapterが必要です。callback lifetime、解除操作、
-cancellationをforeign signatureから推測しません。
+callbackを呼べるのは、寿命を書かなければforeign functionが戻るまでです。hostがその後も呼ぶ場合は、
+引数の型の前に寿命を書きます。
+
+| 書き方 | callbackを呼べる期間 |
+| --- | --- |
+| なし、または `during-call` | foreign functionが戻るまで |
+| `until-settled` | `task` が返すPromiseLikeがsettleするまで |
+| `retained` | 解除Taskを実行するまで |
+
+```seseragi
+foreign "typescript" from "./events.mjs" {
+  opaque type OnRegistration
+  task fn on listener: retained (String -> Unit) -> OnRegistration
+  task fn off registration: OnRegistration -> Unit = release on method "unsubscribe"
+  task fn each visit: until-settled (String -> Unit) -> Unit
+}
+```
+
+- 寿命はforeign functionの引数にだけ書けます。型の一部ではなく、一般の関数型には付きません。
+- 寿命を書けるのは関数型の引数だけです。`until-settled` と `retained` は `task` にだけ書けます。
+- `retained` を持つtaskの戻り値は登録です。同じblockまたはnamespaceで宣言した、型parameterのない
+  `opaque type` にします。ほかのmemberが同じ型を返すことはできません。
+- `retained` を持つtaskには、同じblockまたはnamespaceに解除Taskがちょうど1つ必要です。解除Taskは登録を
+  1つ受け取り、`Unit` を返します。
+
+これらに反する宣言は `SES-F0001` です。
+
+解除Taskは `= release 登録するtaskの名前` と書きます。host側の解除方法はその後ろに書きます。
+
+| 書き方 | host側の解除 |
+| --- | --- |
+| `= release on` | 登録時にhostが返した関数を引数なしで呼ぶ |
+| `= release on method "off"` | 登録時にhostが返した値のmethod `off` を引数なしで呼ぶ |
+| `= release on function "off"` | host export `off` に、登録時にhostが返した値を渡す |
+
+解除Taskは、先にcallbackを呼べなくしてからhost側を解除します。2回目以降はhostを呼びません。1回目が
+失敗していれば、同じ失敗を返します。登録をほかのforeign functionへ渡すと、hostは自分が返した値を受け取ります。
+
+期間を過ぎた呼び出しは、Seseragiの関数を実行せずに `CallbackReleasedError` になります。callbackの戻り型が
+`Js.Promise` なら同じerrorでrejectし、それ以外ではthrowします。
+
+登録するtaskがhostの応答を待つ間にcancelされた場合は、すぐにcallbackを呼べなくします。hostが登録を
+終えたら解除し、それからcancelを完了します。登録が済んだ後の解除は、`Effect.bracket` などのresource APIで
+保証します。
+
+callbackからTaskを実行する場合は、`Js.Callback` とresource APIを使う手書きadapterが必要です。callbackの寿命、
+解除操作、cancellationをhostの型から推測しません。
 
 ## 7.12 TypeScriptからSeseragiを呼ぶ
 
@@ -525,6 +569,7 @@ namespace の中のメンバー、値のメンバーを program が使うと、�
 ### callback
 
 関数型の引数は、その呼び出しの間だけブリッジに貸す callback です（7.11、8.16 の `during-call`）。
+`until-settled`、`retained`、解除 Task を使う native ターゲットのビルドはエラーになります。
 
 - 引数の `Value::Array` で、callback の位置には、その呼び出しの callback の中での番号（0 から、`Value::Int`）が
   入ります。

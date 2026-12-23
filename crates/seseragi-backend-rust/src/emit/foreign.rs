@@ -217,6 +217,20 @@ impl Backend<'_> {
         let Some(bridge) = self.options.foreign_bridges.get(&key) else {
             return refuse("has no native bridge");
         };
+        let waits_for_bridge = block.members.iter().any(|member| {
+            matches!(member, CoreForeignMember::Function {
+                symbol: candidate, callback_lifetimes, release, ..
+            } if candidate == symbol
+                && (release.is_some()
+                    || callback_lifetimes.iter().any(|written| {
+                        written.lifetime != seseragi_syntax::CallbackLifetime::DuringCall
+                    })))
+        });
+        if waits_for_bridge {
+            return refuse(
+                "keeps a callback after the call; native bridges lend callbacks only for the call so far",
+            );
+        }
         let function = block.members.iter().find_map(|member| match member {
             CoreForeignMember::Function {
                 type_parameters,

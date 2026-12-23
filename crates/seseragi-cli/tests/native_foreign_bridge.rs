@@ -467,3 +467,21 @@ fn a_defect_in_a_callback_is_the_defect_of_its_call() {
     assert!(stderr.contains("Int overflow"), "{stderr}");
     assert!(!stderr.contains("a callback was aborted"), "{stderr}");
 }
+
+// A bridge cannot keep a callback yet. Lending it only for the call would
+// differ from the TypeScript target, so the build stops.
+#[test]
+fn a_callback_kept_after_the_call_is_refused() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), CALLBACKS);
+    edit(
+        &package.join("src/main.ssrg"),
+        "task fn mapTask callback: (",
+        "task fn mapTask callback: until-settled (",
+    );
+    let error = refused(&package);
+    assert!(
+        error.contains("`mapTask`") && error.contains("keeps a callback after the call"),
+        "{error}"
+    );
+}

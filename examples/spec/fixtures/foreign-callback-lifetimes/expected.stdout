@@ -1,0 +1,8 @@
+on 1
+host: unsubscribe
+CallbackReleasedError
+host: disposed
+open 3
+host: close 7
+<a><b>
+CallbackReleasedError

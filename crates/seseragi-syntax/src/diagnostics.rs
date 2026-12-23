@@ -136,6 +136,21 @@ impl Diagnostic {
                 "This type cannot cross the foreign boundary".to_owned()
             }
             "foreign.rest-parameter-not-array" => "A rest parameter takes an `Array`".to_owned(),
+            "foreign.callback-lifetime-not-function" => "Only a callback has a lifetime".to_owned(),
+            "foreign.callback-lifetime-requires-task" => {
+                "Only a `task` may keep a callback after it returns".to_owned()
+            }
+            "foreign.retained-without-release" => {
+                "A retained callback has no release Task".to_owned()
+            }
+            "foreign.registration-type" => "A registration needs its own opaque type".to_owned(),
+            "foreign.release-duplicate" => "This registration has two release Tasks".to_owned(),
+            "foreign.release-target" => {
+                "A release Task names a function with a retained callback".to_owned()
+            }
+            "foreign.release-signature" => {
+                "A release Task takes the registration and returns `Unit`".to_owned()
+            }
             "trait.instance-derived-and-explicit" => {
                 "This instance is both derived and written out".to_owned()
             }
@@ -548,6 +563,25 @@ impl Diagnostic {
             }
             "foreign.rest-parameter-not-array" => {
                 "Write the rest parameter's type as `Array<A>`, as in `...parts: Array<String>`; its elements are passed to the host function one by one."
+            }
+            "foreign.callback-lifetime-not-function" => {
+                "Write the lifetime before a function type, as in `listener: retained (String -> Unit)`."
+            }
+            "foreign.callback-lifetime-requires-task" => {
+                "Declare the function as `task fn`; a `pure fn` lends its callbacks only until it returns."
+            }
+            "foreign.retained-without-release" => {
+                "Add a release Task beside it, as in `task fn releaseOn registration: OnRegistration -> Unit = release on`."
+            }
+            "foreign.registration-type" => {
+                "Return an `opaque type` without type parameters, declared in the same block, that no other member returns."
+            }
+            "foreign.release-duplicate" => "Remove one of them.",
+            "foreign.release-target" => {
+                "Name a `task` in the same block or namespace that has a `retained` callback."
+            }
+            "foreign.release-signature" => {
+                "Write `task fn releaseOn registration: OnRegistration -> Unit = release on`, with the type that the registering function returns."
             }
             "foreign.boundary-type-unsupported" => {
                 "Use a type that crosses the boundary, such as a primitive, `Array`, a record, `Js.Unknown` or an opaque type of the foreign block, and convert in Seseragi code."

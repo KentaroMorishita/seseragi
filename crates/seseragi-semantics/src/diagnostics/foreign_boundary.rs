@@ -9,6 +9,8 @@
 //! not reported, because it may be an opaque type of that module's foreign
 //! block.
 
+mod callbacks;
+
 use std::collections::BTreeSet;
 
 use seseragi_syntax::{
@@ -34,6 +36,7 @@ pub(super) fn collect_foreign_boundary_diagnostics(
             continue;
         }
         check_members(&module.members, resolution, &opaque, diagnostics);
+        callbacks::check(&module.members, resolution, diagnostics);
     }
 }
 

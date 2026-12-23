@@ -66,7 +66,7 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 使うメンバーに橋渡しの設定がなければ、ビルド時にエラーになります。
 
 ホストのオブジェクトはハンドルを通して操作できます。コールバックを呼べるのは、橋渡しをする関数が戻るまでです。
-呼び出し後もホストがコールバックを保持する場合（`until-settled`・`retained`）の扱いは[検討中です（#1695）](https://github.com/KentaroMorishita/seseragi/issues/1695)。
+呼び出し後もホストがコールバックを保持する宣言（`until-settled`・`retained`）は、TypeScript ターゲットでだけ使えます。native ターゲットへの対応は[#1695](https://github.com/KentaroMorishita/seseragi/issues/1695)で進めています。
 詳しくは[仕様 7.16](./spec/07-typescript-interop.md#716-native-ターゲットの-foreign)と[外部関数の試験例](../crates/seseragi-cli/tests/native_foreign_bridge.rs)を参照してください。
 
 ### 公式サンプルの状況

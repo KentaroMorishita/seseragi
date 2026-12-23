@@ -953,9 +953,9 @@ fn render_scope(
                     .is_some_and(|config| config.local.is_some() || !config.overloads.is_empty());
                 let generated = context.symbols[first..]
                     .iter()
-                    .filter(|generated| generated.kind == "function")
                     .map(|generated| {
                         (
+                            generated.kind.clone(),
                             generated.local_name.clone(),
                             Span {
                                 start: generated.source.start,
@@ -964,13 +964,20 @@ fn render_scope(
                         )
                     })
                     .collect::<Vec<_>>();
-                for (local, span) in generated {
+                for (kind, local, span) in generated {
+                    // A name derived for a registration never replaces a
+                    // declared one, so it is claimed like a configured name.
+                    let names = if kind == "registration-type" {
+                        &mut type_names
+                    } else {
+                        &mut value_names
+                    };
                     claim_local(
                         context,
-                        &mut value_names,
+                        names,
                         &public_path,
                         &local,
-                        configured,
+                        configured || kind != "function",
                         span,
                     );
                 }
@@ -2272,7 +2279,23 @@ fn render_function(
             rendered = format!("Js.UndefinedOr<{rendered}>");
         }
         let rest = if parameter.rest { "..." } else { "" };
-        parameters.push(format!("{rest}{}: {rendered}", parameter.name));
+        // The generated type is a function only when the setting applied.
+        let lifetime = config
+            .callbacks
+            .get(&parameter.name)
+            .filter(|_| {
+                override_type.is_none()
+                    && matches!(
+                        context.graph.types[&parameter.type_ref],
+                        SemanticType::Callable { .. }
+                    )
+            })
+            .map_or("", |callback| match callback.lifetime {
+                CallbackLifetime::DuringCall => "",
+                CallbackLifetime::UntilSettled => "until-settled ",
+                CallbackLifetime::Retained => "retained ",
+            });
+        parameters.push(format!("{rest}{}: {lifetime}{rendered}", parameter.name));
     }
     let result_ref = promise_inner(context.graph, function.result).unwrap_or(function.result);
     let result = if let Some(override_type) = &config.result {
@@ -2301,6 +2324,10 @@ fn render_function(
     } else {
         mode
     };
+    let registration = render_registration(function, &local, mode, config, context, &public_path)?;
+    let result = registration
+        .as_ref()
+        .map_or(result, |registration| registration.type_name.clone());
     let generics = if type_names.is_empty() {
         String::new()
     } else {
@@ -2350,7 +2377,251 @@ fn render_function(
         },
         deprecations: function.deprecations.clone(),
     });
-    Some(line)
+    let Some(registration) = registration else {
+        return Some(line);
+    };
+    let identity = |suffix: &str, namespace_name: &str| {
+        symbol_identity(
+            &context.entry.specifier,
+            &format!(
+                "{}#{suffix}",
+                symbol_path(namespace, &function.original_name)
+            ),
+            namespace_name,
+        )
+    };
+    let source = SourceSpan {
+        file: context.file.to_owned(),
+        start: function.span.start,
+        end: function.span.end,
+    };
+    let release_signature = format!(
+        "task fn {} registration: {} -> Unit = release {}{}",
+        registration.release_name,
+        registration.type_name,
+        context.symbols.last()?.local_name,
+        registration.host,
+    );
+    let type_symbol = GeneratedSymbol {
+        identity: identity("registration", "type"),
+        public_path: symbol_path(namespace, &function.public_name),
+        local_name: registration.type_name.clone(),
+        host_name: function.public_name.clone(),
+        kind: "registration-type".to_owned(),
+        signature: "opaque".to_owned(),
+        source: source.clone(),
+        default_type_arguments: None,
+        rule: "retained-callback-registration".to_owned(),
+        deprecations: vec![],
+    };
+    let release_symbol = GeneratedSymbol {
+        identity: identity("release", "value"),
+        public_path: symbol_path(namespace, &function.public_name),
+        local_name: registration.release_name,
+        host_name: function.public_name.clone(),
+        kind: "release-task".to_owned(),
+        signature: release_signature.clone(),
+        source,
+        default_type_arguments: None,
+        rule: "retained-callback-release".to_owned(),
+        deprecations: vec![],
+    };
+    context.symbols.push(type_symbol);
+    context.symbols.push(release_symbol);
+    Some(format!(
+        "{pad}opaque type {}\n{line}\n{pad}{release_signature}",
+        registration.type_name
+    ))
+}
+
+/// The declarations that go with a `retained` callback (8.16).
+struct Registration {
+    type_name: String,
+    release_name: String,
+    /// What follows `= release name`.
+    host: String,
+}
+
+/// `Some(None)` when no callback is retained, `None` after an Error.
+#[allow(clippy::option_option)]
+fn render_registration(
+    function: &Function,
+    local: &str,
+    mode: Evaluation,
+    config: &SymbolConfig,
+    context: &mut RenderContext<'_>,
+    public_path: &str,
+) -> Option<Option<Registration>> {
+    let releases = function
+        .parameters
+        .iter()
+        .filter_map(|parameter| config.callbacks.get(&parameter.name))
+        .filter(|callback| callback.lifetime == CallbackLifetime::Retained)
+        .filter_map(|callback| callback.release.as_deref())
+        .collect::<BTreeSet<_>>();
+    let Some(release) = releases.first().copied() else {
+        return Some(None);
+    };
+    let result = promise_inner(context.graph, function.result).unwrap_or(function.result);
+    let problem = if releases.len() > 1 {
+        Some("retained callbacks of one function must share one `release` setting".to_owned())
+    } else if mode == Evaluation::Pure {
+        Some("a pure function cannot retain a callback; use `mode = \"task\"`".to_owned())
+    } else if config.result.is_some() {
+        Some(
+            "`result` does not apply to a function with a retained callback; it returns the registration"
+                .to_owned(),
+        )
+    } else {
+        release_problem(context.graph, release, result)
+    };
+    if let Some(message) = problem {
+        context.diagnostics.push(diagnostic(
+            "SES-F0102",
+            DiagnosticSeverity::Error,
+            message,
+            context.file,
+            function.span,
+            Some(public_path.to_owned()),
+        ));
+        return None;
+    }
+    let mut capitalized = local.to_owned();
+    if let Some(first) = capitalized.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    Some(Some(Registration {
+        type_name: format!("{capitalized}Registration"),
+        release_name: format!("release{capitalized}"),
+        host: match release.split_once(':') {
+            Some((kind, name)) => format!(" {kind} {name:?}"),
+            None => String::new(),
+        },
+    }))
+}
+
+/// Why `release` cannot end a registration whose host value has type `result`.
+fn release_problem(graph: &SemanticGraph, release: &str, result: TypeId) -> Option<String> {
+    let only_optional = |parameters: &[seseragi_interop::CallParameter]| {
+        parameters
+            .iter()
+            .all(|parameter| parameter.optional || parameter.rest)
+    };
+    let signatures = |id: TypeId| callable_signatures(graph, id);
+    if release == "return-disposer" {
+        return (!signatures(result)
+            .iter()
+            .any(|parameters| only_optional(parameters)))
+        .then(|| {
+            "`release = \"return-disposer\"` requires a function without parameters as the only result"
+                .to_owned()
+        });
+    }
+    if let Some(name) = release.strip_prefix("method:") {
+        if has_unknown_members(graph, result) {
+            return Some(format!(
+                "cannot check `release = \"{release}\"`: the members of the result type are not resolved; bind it with a hand-written adapter"
+            ));
+        }
+        let member = member_type(graph, result, name, &mut BTreeSet::new());
+        return (!member.is_some_and(|member| {
+            signatures(member)
+                .iter()
+                .any(|parameters| only_optional(parameters))
+        }))
+        .then(|| {
+            format!("the result has no method `{name}` that can be called without arguments")
+        });
+    }
+    if let Some(name) = release.strip_prefix("function:") {
+        let takes_result = graph
+            .symbols
+            .get(name)
+            .filter(|symbol| symbol.kind == SymbolKind::Callable)
+            .is_some_and(|symbol| {
+                signatures(symbol.type_ref).iter().any(|parameters| {
+                    parameters.split_first().is_some_and(|(first, rest)| {
+                        graph.types[&first.type_ref] == graph.types[&result] && only_optional(rest)
+                    })
+                })
+            });
+        return (!takes_result)
+            .then(|| format!("export `{name}` does not take the result as its only argument"));
+    }
+    Some(format!(
+        "unknown `release` setting `{release}`; use `return-disposer`, `method:<name>` or `function:<export>`"
+    ))
+}
+
+fn callable_signatures(
+    graph: &SemanticGraph,
+    id: TypeId,
+) -> Vec<Vec<seseragi_interop::CallParameter>> {
+    let mut pending = vec![id];
+    let mut seen = BTreeSet::new();
+    let mut found = Vec::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        match &graph.types[&id] {
+            SemanticType::Callable { parameters, .. } => found.push(parameters.clone()),
+            SemanticType::Overload { signatures } => pending.extend(signatures),
+            SemanticType::Generic { body, .. } => pending.push(*body),
+            SemanticType::Reference { symbol } => {
+                pending.extend(graph.symbols.get(symbol).map(|symbol| symbol.type_ref));
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// Whether the graph does not say which members a type has, as for an
+/// interface with method declarations or a type of another module.
+fn has_unknown_members(graph: &SemanticGraph, mut id: TypeId) -> bool {
+    let mut seen = BTreeSet::new();
+    while seen.insert(id) {
+        match &graph.types[&id] {
+            SemanticType::Unresolved { .. } | SemanticType::Opaque { .. } => return true,
+            SemanticType::Generic { body, .. } => id = *body,
+            SemanticType::Apply { constructor, .. } => id = *constructor,
+            SemanticType::Reference { symbol } => match graph.symbols.get(symbol) {
+                Some(symbol) => id = symbol.type_ref,
+                None => return true,
+            },
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// The type of the required member `name` of an object type.
+fn member_type(
+    graph: &SemanticGraph,
+    id: TypeId,
+    name: &str,
+    seen: &mut BTreeSet<TypeId>,
+) -> Option<TypeId> {
+    if !seen.insert(id) {
+        return None;
+    }
+    match &graph.types[&id] {
+        SemanticType::Shape { fields, .. } => fields
+            .get(name)
+            .filter(|field| !field.optional)
+            .map(|field| field.type_ref),
+        SemanticType::Nominal { instance, .. } => member_type(graph, *instance, name, seen),
+        SemanticType::Generic { body, .. } => member_type(graph, *body, name, seen),
+        SemanticType::Apply { constructor, .. } => member_type(graph, *constructor, name, seen),
+        SemanticType::Reference { symbol } => {
+            member_type(graph, graph.symbols.get(symbol)?.type_ref, name, seen)
+        }
+        SemanticType::Intersection { members } => members
+            .iter()
+            .find_map(|member| member_type(graph, *member, name, seen)),
+        _ => None,
+    }
 }
 
 fn deprecation_clause(notices: &[seseragi_interop::SemanticDeprecation]) -> String {
@@ -2731,11 +3002,20 @@ fn render_type_node(
                     )
                 })
                 .collect::<Option<Vec<_>>>()?;
+            let returns_promise = is_promise(context.graph, result);
             let result = promise_inner(context.graph, result).unwrap_or(result);
             let result =
                 render_result(result, type_parameters, symbol, None, context, symbol_path)?;
-            if callback.is_some() {
-                let mut signature = result;
+            if let Some(callback) = callback {
+                // A host may use the result without `await`, and a released
+                // callback must reject. `during-call` keeps the type that
+                // earlier bindings have.
+                let mut signature =
+                    if returns_promise && callback.lifetime != CallbackLifetime::DuringCall {
+                        format!("Js.Promise<{result}>")
+                    } else {
+                        result
+                    };
                 for argument in args.into_iter().rev() {
                     signature = format!("{argument} -> {signature}");
                 }
