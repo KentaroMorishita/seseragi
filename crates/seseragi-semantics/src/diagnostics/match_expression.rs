@@ -100,6 +100,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
         MatchIssue::NonExhaustive {
             expression,
             missing,
+            more_missing,
         } => Diagnostic {
             type_difference: None,
             inference_conflict: None,
@@ -110,10 +111,18 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             primary: byte_range(*expression),
             related: vec![RelatedDiagnostic {
                 source: None,
-                message: format!("missing patterns: {}", missing.join(", ")),
+                message: format!(
+                    "missing patterns: {}{}",
+                    missing
+                        .iter()
+                        .map(|pattern| pattern.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    if *more_missing { ", and more" } else { "" }
+                ),
                 primary: byte_range(*expression),
             }],
-            fixes: Vec::new(),
+            fixes: super::match_arms::fixes(*expression, missing, *more_missing),
         },
         MatchIssue::Unreachable { arm } => Diagnostic {
             type_difference: None,

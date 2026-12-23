@@ -267,6 +267,49 @@ fn reports_a_missing_namespace_qualified_adt_pattern() {
 }
 
 #[test]
+fn a_missing_arm_uses_the_name_that_is_in_scope() {
+    for (imports, hand, rock, missing, titles) in [
+        (
+            "import * as domain from \"./domain\"",
+            "domain.Hand",
+            "domain.Rock",
+            "missing patterns: domain.Paper, domain.Scissors",
+            vec!["Add the missing arms", "Add a catch-all arm"],
+        ),
+        (
+            "import { Hand, Rock as R, Paper as P, Scissors as S } from \"./domain\"",
+            "Hand",
+            "R",
+            "missing patterns: P, S",
+            vec!["Add the missing arms", "Add a catch-all arm"],
+        ),
+        // Without an import there is no name to write in an arm.
+        (
+            "import { Hand, Rock } from \"./domain\"",
+            "Hand",
+            "Rock",
+            "missing patterns: Paper, Scissors",
+            vec!["Add a catch-all arm"],
+        ),
+    ] {
+        let main_source = format!(
+            "{imports}\n\npub fn render hand: {hand} -> String =\n  match hand {{\n    {rock} -> \"rock\"\n  }}\n"
+        );
+        let diagnostics = analyze(&main_source, HAND_SOURCE).unwrap_err().diagnostics;
+        assert_eq!(diagnostics.len(), 1, "{imports}");
+        assert_eq!(diagnostics[0].related[0].message, missing);
+        assert_eq!(
+            diagnostics[0]
+                .fixes
+                .iter()
+                .map(|fix| fix.title.as_str())
+                .collect::<Vec<_>>(),
+            titles
+        );
+    }
+}
+
+#[test]
 fn treats_named_and_namespace_qualified_constructor_patterns_as_the_same_arm() {
     for duplicate_arms in [
         "Rock -> \"named\"\n    domain.Rock -> \"qualified\"",

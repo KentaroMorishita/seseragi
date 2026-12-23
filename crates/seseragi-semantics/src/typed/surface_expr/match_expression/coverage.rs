@@ -1,5 +1,8 @@
-use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
-use crate::{SymbolId, TypedType};
+use std::cmp::Ordering;
+
+use crate::typed::pure_issues::MissingPattern;
+use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType, SemanticVariant};
+use crate::{SymbolId, SymbolKind, SymbolNamespace, TypedType};
 
 use super::super::pattern::{CoveragePattern, LiteralPattern};
 use super::super::{primitive_type_is, PureExpressionContext};
@@ -7,6 +10,8 @@ use super::super::{primitive_type_is, PureExpressionContext};
 // Bound source complexity, not the cardinality of a type's value domain.
 const MAX_STEPS: usize = 100_000;
 const MAX_DEPTH: usize = 256;
+// A longer list is cut, since nobody reads or fills in that many arms at once.
+const MAX_MISSING: usize = 32;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Constructor {
@@ -32,7 +37,10 @@ struct Signature {
 
 pub(super) struct CoverageResult {
     pub(super) unreachable: Vec<usize>,
-    pub(super) missing: Vec<String>,
+    /// In declaration order. Never empty when the match is not exhaustive.
+    pub(super) missing: Vec<MissingPattern>,
+    /// More patterns are missing than `missing` lists.
+    pub(super) more_missing: bool,
     pub(super) limited: bool,
 }
 
@@ -49,6 +57,7 @@ pub(super) fn analyze_coverage(
             return CoverageResult {
                 unreachable,
                 missing: Vec::new(),
+                more_missing: false,
                 limited: true,
             };
         };
@@ -70,32 +79,118 @@ pub(super) fn analyze_coverage(
                 return CoverageResult {
                     unreachable,
                     missing: Vec::new(),
+                    more_missing: false,
                     limited: true,
                 }
             }
         }
     }
-    match useful(
-        &matrix,
-        &[Pattern::Any],
-        std::slice::from_ref(value),
-        context,
-        &mut steps,
-        0,
-    ) {
-        Ok(witness) => CoverageResult {
+    match missing_patterns(matrix, value, context, &mut steps) {
+        Ok((missing, more_missing)) => CoverageResult {
             unreachable,
-            missing: witness
-                .map(|patterns| vec![render(&patterns[0], context)])
-                .unwrap_or_default(),
+            missing: missing
+                .iter()
+                .map(|pattern| missing_pattern(pattern, context))
+                .collect(),
+            more_missing,
             limited: false,
         },
         Err(()) => CoverageResult {
             unreachable,
             missing: Vec::new(),
+            more_missing: false,
             limited: true,
         },
     }
+}
+
+/// The patterns that together make the match exhaustive, and whether there
+/// are more. Each one found counts as an arm for the next search.
+fn missing_patterns(
+    mut matrix: Vec<Vec<Pattern>>,
+    value: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+    steps: &mut usize,
+) -> Result<(Vec<Pattern>, bool), ()> {
+    let mut missing = Vec::new();
+    let mut more = false;
+    loop {
+        let found = useful(
+            &matrix,
+            &[Pattern::Any],
+            std::slice::from_ref(value),
+            context,
+            steps,
+            0,
+        );
+        let mut witness = match found {
+            Ok(Some(mut witness)) => witness.remove(0),
+            Ok(None) => break,
+            Err(()) if missing.is_empty() => return Err(()),
+            Err(()) => {
+                more = true;
+                break;
+            }
+        };
+        if missing.len() == MAX_MISSING {
+            more = true;
+            break;
+        }
+        // Without an arm for any constructor, the first of them stands for all.
+        if witness == Pattern::Any {
+            let heads = signatures(value, context);
+            if let Some(head) = heads.first().filter(|head| {
+                !matches!(
+                    head.constructor,
+                    Constructor::Tuple | Constructor::Record(_)
+                )
+            }) {
+                witness = Pattern::Constructor(
+                    head.constructor.clone(),
+                    vec![Pattern::Any; head.fields.len()],
+                );
+            }
+        }
+        matrix.push(vec![witness.clone()]);
+        missing.push(witness);
+    }
+    missing.sort_by(|left, right| declaration_order(left, right, value, context));
+    Ok((missing, more))
+}
+
+/// Orders patterns by the declaration of their constructors, from the outside
+/// in and from left to right.
+fn declaration_order(
+    left: &Pattern,
+    right: &Pattern,
+    value: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> Ordering {
+    let (Pattern::Constructor(left, left_fields), Pattern::Constructor(right, right_fields)) =
+        (left, right)
+    else {
+        return Ordering::Equal;
+    };
+    let heads = signatures(value, context);
+    let position = |constructor: &Constructor| {
+        heads
+            .iter()
+            .position(|head| head.constructor == *constructor)
+    };
+    let (left, right) = (position(left), position(right));
+    if left != right {
+        return left.cmp(&right);
+    }
+    let Some(head) = left.map(|index| &heads[index]) else {
+        return Ordering::Equal;
+    };
+    left_fields
+        .iter()
+        .zip(right_fields)
+        .zip(&head.fields)
+        .map(|((left, right), field)| declaration_order(left, right, field, context))
+        .find(|order| order.is_ne())
+        .unwrap_or(Ordering::Equal)
 }
 
 // Constructor specialization consumes finite source-pattern structure. Recursive
@@ -452,13 +547,72 @@ fn normalize(
     ))
 }
 
-fn render(pattern: &Pattern, context: &PureExpressionContext<'_>) -> String {
+fn missing_pattern(pattern: &Pattern, context: &PureExpressionContext<'_>) -> MissingPattern {
+    let mut in_scope = true;
+    let text = render(pattern, context, &mut in_scope);
+    let subject = match pattern {
+        // `Blue _` is handled as `Blue`.
+        Pattern::Constructor(Constructor::Adt(_), fields)
+            if fields.iter().all(|field| *field == Pattern::Any) =>
+        {
+            text.trim_end_matches(" _").to_owned()
+        }
+        _ => text.clone(),
+    };
+    MissingPattern {
+        text,
+        subject,
+        in_scope,
+    }
+}
+
+/// The name that refers to a constructor in this module, such as `Red` or
+/// `colors.Red`. A type can be in scope without its constructors.
+fn constructor_name(
+    variant: &SemanticVariant,
+    context: &PureExpressionContext<'_>,
+) -> Option<String> {
+    let resolved = context.resolved();
+    let imports = || {
+        resolved.imports.iter().filter(|import| {
+            import.export.namespace == "value" && import.export.symbol == variant.canonical
+        })
+    };
+    if let Some(import) = imports().find(|import| import.in_scope) {
+        return Some(import.local_name.clone());
+    }
+    if imports().next().is_some() {
+        // `import * as colors` brings a member into scope when it is used.
+        return imports().find_map(|import| {
+            let members = format!("{}::*", import.module);
+            resolved
+                .symbols
+                .iter()
+                .find(|symbol| {
+                    symbol.kind == SymbolKind::ModuleImport
+                        && symbol.canonical.as_ref() == Some(&members)
+                })
+                .map(|symbol| format!("{}.{}", symbol.spelling, import.export.name))
+        });
+    }
+    // A name declared here can hide one of the prelude.
+    let hidden = resolved.symbols.iter().any(|symbol| {
+        symbol.namespace == SymbolNamespace::Value
+            && symbol.kind != SymbolKind::PatternBinding
+            && symbol.spelling == variant.spelling
+            && symbol.id != variant.constructor
+    });
+    (!hidden).then(|| variant.spelling.clone())
+}
+
+/// `in_scope` becomes `false` when a constructor has no name in this module.
+fn render(pattern: &Pattern, context: &PureExpressionContext<'_>, in_scope: &mut bool) -> String {
     let Pattern::Constructor(constructor, fields) = pattern else {
         return "_".to_owned();
     };
     let values = fields
         .iter()
-        .map(|field| render(field, context))
+        .map(|field| render(field, context, in_scope))
         .collect::<Vec<_>>();
     match constructor {
         Constructor::Literal(literal) => match literal {
@@ -474,13 +628,17 @@ fn render(pattern: &Pattern, context: &PureExpressionContext<'_>) -> String {
             LiteralPattern::Boolean(value) => if *value { "True" } else { "False" }.to_owned(),
         },
         Constructor::Adt(symbol) => {
-            let name = context
+            let variant = context
                 .semantic_types()
                 .constructor(*symbol)
-                .map(|(_, variant)| variant.spelling.as_str())
-                .unwrap_or("_");
+                .map(|(_, variant)| variant);
+            let name = variant.and_then(|variant| constructor_name(variant, context));
+            *in_scope &= name.is_some();
+            let name = name
+                .or_else(|| variant.map(|variant| variant.spelling.clone()))
+                .unwrap_or_else(|| "_".to_owned());
             if values.is_empty() {
-                name.to_owned()
+                name
             } else {
                 format!("{name} {}", values.join(" "))
             }
@@ -502,7 +660,7 @@ fn render(pattern: &Pattern, context: &PureExpressionContext<'_>) -> String {
             let mut elements = Vec::new();
             let mut tail = pattern;
             while let Pattern::Constructor(Constructor::Cons(_), fields) = tail {
-                elements.push(render(&fields[0], context));
+                elements.push(render(&fields[0], context, in_scope));
                 tail = &fields[1];
             }
             if *tail == Pattern::Any {
