@@ -625,7 +625,7 @@ fn load_checked_project_entry_with_profile(
                         .collect::<String>(),
                 )
             } else {
-                format!("project compiler rejected package: {:?}", error.error())
+                format!("project compiler rejected package: {}", error.error())
             }
         })?
     };

@@ -198,7 +198,7 @@ pub(crate) fn render_tool_compile_error(
                 return Ok(2);
             }
             Err(format!(
-                "{tool} compiler rejected package: {:?}",
+                "{tool} compiler rejected package: {}",
                 error.error()
             ))
         }

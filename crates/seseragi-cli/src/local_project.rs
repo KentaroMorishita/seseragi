@@ -353,7 +353,10 @@ fn compile_path_inner(
     preflight_foreign_runtime(&project, selection.target, diagnostic_format, programs)?;
     let (result, provider_target) = match selection.target {
         ProjectTarget::Process => {
-            let configuration = seseragi_runtime::bun_process_provider_configuration()?;
+            let configuration = with_root_selections(
+                seseragi_runtime::bun_process_provider_configuration()?,
+                &project,
+            );
             let provider_target = configuration.context.target.clone();
             let resolved =
                 compile_local_project_with_providers_and_profile(&project, configuration, profile);
@@ -378,7 +381,10 @@ fn compile_path_inner(
             (result, provider_target)
         }
         ProjectTarget::Web => {
-            let configuration = seseragi_runtime::browser_provider_configuration()?;
+            let configuration = with_root_selections(
+                seseragi_runtime::browser_provider_configuration()?,
+                &project,
+            );
             let provider_target = configuration.context.target.clone();
             (
                 compile_local_project_with_providers_and_profile(&project, configuration, profile),
@@ -487,6 +493,18 @@ pub(crate) fn compatible_targets(contract: &seseragi_runtime::MainContract) -> V
         .collect()
 }
 
+/// Adds the providers that the root manifest selects (spec 15.13).
+fn with_root_selections(
+    mut configuration: seseragi_driver::ProjectProviderConfiguration,
+    project: &seseragi_project::LoadedLocalProject,
+) -> seseragi_driver::ProjectProviderConfiguration {
+    let packages = project.packages();
+    if let Some(root) = packages.package(packages.root()) {
+        configuration.context.explicit = root.manifest().providers.clone();
+    }
+    configuration
+}
+
 /// Renders a provider resolution diagnostic (spec 15.14) as one error.
 pub(crate) fn render_provider_diagnostic(
     diagnostic: &seseragi_driver::ProjectProviderDiagnostic,
@@ -588,7 +606,7 @@ pub(crate) fn render_compile_result<T>(
                 return Err(render_provider_diagnostic(diagnostic));
             }
             Err(format!(
-                "project compiler rejected package: {:?}",
+                "project compiler rejected package: {}",
                 error.error()
             ))
         }
