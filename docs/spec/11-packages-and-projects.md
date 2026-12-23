@@ -800,6 +800,7 @@ Runtime とホストの境目は、次のとおりです。
 - `close` は 15.63 の順で終わらせます。後始末を最後まで行うには、ホストの `main` が終わる前に `close()` の結果を待ちます。Runtime を捨てたときも同じ順で終わらせますが、待ちません。
 - ホストのプロセスを終わらせず、signal handler を登録しません。
 - defect は Rust の panic hook に表示しません。最初の `create` は、いまの hook を包んだものに一度だけ替えます。Runtime の thread 以外の panic は、元の hook へそのまま渡します。
+- ホストの `Waker` が `wake` の中で panic しても、Runtime とほかの呼び出しは続きます。この panic は元の hook へ渡します。
 - `Process`、標準入力、signal を使う関数があれば、`SES-K0203` でビルドを止めます。HTTP の client、WebSocket の client、PostgreSQL、package が持つ native の provider と `foreign` のブリッジも、今はビルドを止めます。
 
 ### 宣言と一覧の出力

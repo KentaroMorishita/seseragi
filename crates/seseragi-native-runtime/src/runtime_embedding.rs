@@ -96,6 +96,18 @@ fn host_lock<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+// A waker is host code. Its panic goes to the host's hook and stops here, so
+// it never ends the runtime's thread and the other invocations with it.
+fn host_wake(waker: std::task::Waker) {
+    let quiet = HOST_THREAD.replace(false);
+    let woken = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| waker.wake()));
+    HOST_THREAD.set(quiet);
+    if let Err(payload) = woken {
+        // Dropping the payload could panic again.
+        std::mem::forget(payload);
+    }
+}
+
 impl<T> HostSlot<T> {
     fn new(value: Option<T>) -> std::sync::Arc<Self> {
         std::sync::Arc::new(Self {
@@ -112,7 +124,7 @@ impl<T> HostSlot<T> {
         };
         self.ready.notify_all();
         if let Some(waker) = waker {
-            waker.wake();
+            host_wake(waker);
         }
     }
 
