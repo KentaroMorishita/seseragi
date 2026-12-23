@@ -4,7 +4,7 @@
 use seseragi_syntax::{ByteSpan, InferenceConflict, InferenceConstraint};
 
 use super::type_labels::TypeScope;
-use crate::typed::{ExpectedBy, PatternConflict, PureCallIssue, TypeSource};
+use crate::typed::{ExpectedBy, PatternConflict, PureCallIssue, SavedConflict};
 use crate::{TypeRenderOptions, TypedType};
 
 /// One side of a conflict. More than one type means that any of them fits.
@@ -60,13 +60,17 @@ pub(super) fn conflict(
     }
 }
 
-fn source_rule(source: TypeSource) -> (String, ByteSpan) {
-    match source {
-        TypeSource::Annotation(span) => ("annotation".to_owned(), span),
-        TypeSource::Parameter { callee, index } => (format!("parameter {}", index + 1), callee),
-        TypeSource::Scrutinee(span) => ("scrutinee".to_owned(), span),
-        TypeSource::Value(span) => ("value".to_owned(), span),
-    }
+pub(super) fn saved_conflict(
+    origin: Option<&SavedConflict>,
+    scope: &TypeScope,
+) -> Option<InferenceConflict> {
+    let origin = origin?;
+    let (rule, span) = origin.expected.as_ref()?;
+    Some(conflict(
+        Side::new(rule.as_str(), *span, origin.explained.expected()),
+        Side::new(origin.actual.0, origin.actual.1, origin.explained.actual()),
+        scope,
+    ))
 }
 
 pub(super) fn pattern_conflict(
@@ -74,7 +78,7 @@ pub(super) fn pattern_conflict(
     origin: &PatternConflict,
     scope: &TypeScope,
 ) -> Option<InferenceConflict> {
-    let (rule, span) = source_rule(origin.source?);
+    let (rule, span) = origin.source?.rule();
     let rule = if origin.nested {
         format!("{rule} part")
     } else {
@@ -135,11 +139,7 @@ pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<
             ..
         } => (
             Side::new("annotation", origin.annotation, origin.explained.expected()),
-            Side::new(
-                if origin.literal { "literal" } else { "value" },
-                origin.value,
-                origin.explained.actual(),
-            ),
+            Side::new(origin.rule, origin.value, origin.explained.actual()),
         ),
         PureCallIssue::LambdaBodyTypeMismatch {
             body,
@@ -148,7 +148,7 @@ pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<
             ..
         } => {
             // The source gives the type of the whole function.
-            let (rule, span) = source_rule(*source);
+            let (rule, span) = source.rule();
             (
                 Side::new(format!("{rule} result"), span, explained.expected()),
                 Side::new("body", *body, explained.actual()),

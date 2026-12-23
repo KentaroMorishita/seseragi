@@ -1,4 +1,4 @@
-use crate::typed::pure_issues::{record_pattern_source, ArrayIssue, TypeSource};
+use crate::typed::pure_issues::{record_pattern_source, ArrayIssue, SavedConflict, TypeSource};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -144,6 +144,13 @@ fn type_comprehension(
                 {
                     match_issues.push(crate::typed::pure_issues::MatchIssue::GuardNotBool {
                         guard: condition.span(),
+                        conflict: Some(SavedConflict::bool_position(
+                            "guard",
+                            condition.span(),
+                            condition.span(),
+                            &actual,
+                            context.resolution,
+                        )),
                         actual,
                     });
                 }
@@ -184,7 +191,12 @@ fn type_comprehension(
                 element: element.span(),
                 index: 0,
                 expected: expected_element.type_ref.clone(),
-                actual: actual_element.type_ref,
+                conflict: Some(SavedConflict::element(
+                    element.span(),
+                    &expected_element,
+                    &actual_element,
+                )),
+                actual: actual_element.type_ref.clone(),
             }
         });
     let element_type = expected_element.type_ref.clone();

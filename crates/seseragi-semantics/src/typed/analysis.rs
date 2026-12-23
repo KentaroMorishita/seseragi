@@ -5,7 +5,7 @@ use super::effect_analysis::contracts::type_ref_span;
 use super::function_body::{function_body_issue, FunctionBodyIssue};
 use super::functions::typed_parameters_from_surface;
 use super::pure_issues::{
-    record_lambda_source, ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue,
+    record_expected_source, ArrayIssue, ConditionalIssue, MatchIssue, MonadDoIssue, PureCallIssue,
     RangeIssue, RecordIssue, TypeSource,
 };
 use super::semantic_types::{semantic_values_are_compatible, SemanticValueType};
@@ -48,8 +48,8 @@ pub(crate) fn analyze_pure_function(
         .with_evidence_parameters(scoped_evidence.to_vec())
         .with_expected(Some(resolution.semantic_value_from_type_ref(return_type)));
     let mut expression = analyze_resolved_expression(body, &context);
-    record_lambda_source(
-        &mut expression.pure_call_issue,
+    record_expected_source(
+        &mut expression,
         body,
         TypeSource::Annotation(type_ref_span(return_type)),
     );

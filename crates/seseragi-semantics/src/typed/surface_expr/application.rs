@@ -12,7 +12,7 @@ use crate::typed::functions::{
     reopen_widened_channels, substitute_type_parameters, widens_into, widens_services,
     InstantiatedApplication, ReopenedServices, TopLevelPureFunction,
 };
-use crate::typed::pure_issues::{record_lambda_source, ExpectedBy, PureCallIssue, TypeSource};
+use crate::typed::pure_issues::{record_expected_source, ExpectedBy, PureCallIssue, TypeSource};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -1594,8 +1594,8 @@ pub(crate) fn type_known_application_with_explicit(
         .map(|analysis| analysis.expect("every application argument is typed"))
         .collect::<Vec<_>>();
     for (index, (child, argument)) in child_analyses.iter_mut().zip(argument_nodes).enumerate() {
-        record_lambda_source(
-            &mut child.pure_call_issue,
+        record_expected_source(
+            child,
             argument,
             TypeSource::Parameter {
                 callee: callee_span,

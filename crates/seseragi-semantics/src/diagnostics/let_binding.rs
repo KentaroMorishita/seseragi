@@ -1,7 +1,7 @@
 use crate::typed::{
-    analyze_resolved_expression, inferred_type_from_expr, record_lambda_source,
-    record_pattern_source, semantic_values_are_compatible, type_ref_span, typed_type_contains_hole,
-    ExplainedTypes, PureExpressionContext, TypeSource, TypedResolution,
+    analyze_resolved_expression, binding_value_rule, inferred_type_from_expr,
+    record_expected_source, record_pattern_source, semantic_values_are_compatible, type_ref_span,
+    typed_type_contains_hole, ExplainedTypes, PureExpressionContext, TypeSource, TypedResolution,
 };
 use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic, SurfaceExpr,
@@ -34,7 +34,7 @@ pub(super) fn collect_let_binding_diagnostics(
     let source = annotation.map_or(TypeSource::Value(body.span()), |annotation| {
         TypeSource::Annotation(type_ref_span(annotation))
     });
-    record_lambda_source(&mut analysis.pure_call_issue, body, source);
+    record_expected_source(&mut analysis, body, source);
     if analysis.array_issue.is_some()
         || analysis.range_issue.is_some()
         || analysis.conditional_issue.is_some()
@@ -130,7 +130,7 @@ pub(super) fn collect_let_binding_diagnostics(
                 type_ref_span(annotation),
                 explained.expected(),
             ),
-            Side::new("value", body.span(), explained.actual()),
+            Side::new(binding_value_rule(body), body.span(), explained.actual()),
             scope,
         )),
         type_difference: type_difference(&expected, &actual, scope),

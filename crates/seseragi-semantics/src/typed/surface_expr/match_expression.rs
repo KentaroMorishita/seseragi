@@ -1,4 +1,4 @@
-use crate::typed::pure_issues::{record_pattern_source, MatchIssue, TypeSource};
+use crate::typed::pure_issues::{record_pattern_source, MatchIssue, SavedConflict, TypeSource};
 use crate::typed::semantic_types::{
     is_standard_never_value, semantic_values_have_same_identity, SemanticTypeKey, SemanticValueType,
 };
@@ -76,8 +76,16 @@ pub(crate) fn type_match_with(
             if !typed_type_contains_hole(&guard_type)
                 && !primitive_type_is(&guard_type, &guard.semantic_type, "Bool")
             {
+                let guard_span = arm.guard.as_ref().expect("guard analysis exists").span();
                 issues.push(MatchIssue::GuardNotBool {
-                    guard: arm.guard.as_ref().expect("guard analysis exists").span(),
+                    guard: guard_span,
+                    conflict: Some(SavedConflict::bool_position(
+                        "guard",
+                        guard_span,
+                        guard_span,
+                        &guard_type,
+                        context.resolution,
+                    )),
                     actual: guard_type,
                 });
             }
@@ -154,6 +162,18 @@ pub(crate) fn type_match_with(
                         actual_branch: arm.body.span(),
                         expected: expected_type.clone(),
                         actual: body_type.clone(),
+                        conflict: result_value.as_ref().map(|value| {
+                            let expected = SemanticValueType {
+                                type_ref: expected_type.clone(),
+                                key: value.key.clone(),
+                            };
+                            SavedConflict::new(
+                                ("branch", *expected_span),
+                                ("branch", arm.body.span()),
+                                &expected,
+                                &body_value,
+                            )
+                        }),
                     });
                 }
             } else {

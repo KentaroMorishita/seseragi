@@ -83,7 +83,7 @@ impl PureCallIssue {
 pub(crate) struct BindingConflict {
     pub(crate) annotation: ByteSpan,
     pub(crate) value: ByteSpan,
-    pub(crate) literal: bool,
+    pub(crate) rule: &'static str,
     pub(crate) explained: ExplainedTypes,
 }
 
@@ -95,6 +95,31 @@ pub(crate) enum TypeSource {
     Parameter { callee: ByteSpan, index: usize },
     Scrutinee(ByteSpan),
     Value(ByteSpan),
+}
+
+impl TypeSource {
+    pub(crate) fn rule(self) -> (String, ByteSpan) {
+        match self {
+            Self::Annotation(span) => ("annotation".to_owned(), span),
+            Self::Parameter { callee, index } => (format!("parameter {}", index + 1), callee),
+            Self::Scrutinee(span) => ("scrutinee".to_owned(), span),
+            Self::Value(span) => ("value".to_owned(), span),
+        }
+    }
+}
+
+/// The rule name of a bound value.
+pub(crate) fn binding_value_rule(value: &SurfaceExpr) -> &'static str {
+    match value {
+        SurfaceExpr::Grouped { value, .. } => binding_value_rule(value),
+        SurfaceExpr::Integer { .. }
+        | SurfaceExpr::Float { .. }
+        | SurfaceExpr::Char { .. }
+        | SurfaceExpr::String { .. }
+        | SurfaceExpr::Boolean { .. }
+        | SurfaceExpr::Unit { .. } => "literal",
+        _ => "value",
+    }
 }
 
 /// The type a pattern matches and the type of the value it is given.
@@ -137,11 +162,72 @@ pub(crate) fn record_pattern_source(
     }
 }
 
-/// Records what gave a lambda its type when `issue` is about the body of a
-/// lambda that `value` evaluates to.
+/// The two sides of a mismatch, each with the rule that required its type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SavedConflict {
+    /// Absent until the construct around the expression records it.
+    pub(crate) expected: Option<(String, ByteSpan)>,
+    pub(crate) actual: (&'static str, ByteSpan),
+    pub(crate) explained: ExplainedTypes,
+}
+
+impl SavedConflict {
+    #[inline(never)]
+    pub(crate) fn new(
+        (rule, span): (impl Into<String>, ByteSpan),
+        actual: (&'static str, ByteSpan),
+        expected_type: &SemanticValueType,
+        actual_type: &SemanticValueType,
+    ) -> Box<Self> {
+        Box::new(Self {
+            expected: Some((rule.into(), span)),
+            actual,
+            explained: ExplainedTypes::new(expected_type, actual_type),
+        })
+    }
+
+    /// An element whose type the construct around the collection requires.
+    #[inline(never)]
+    pub(crate) fn element(
+        element: ByteSpan,
+        expected_type: &SemanticValueType,
+        actual_type: &SemanticValueType,
+    ) -> Box<Self> {
+        Box::new(Self {
+            expected: None,
+            actual: ("element", element),
+            explained: ExplainedTypes::new(expected_type, actual_type),
+        })
+    }
+
+    /// A condition or guard, whose position requires `Bool`.
+    #[inline(never)]
+    pub(crate) fn bool_position(
+        rule: &'static str,
+        position: ByteSpan,
+        condition: ByteSpan,
+        actual: &TypedType,
+        resolution: &super::TypedResolution<'_>,
+    ) -> Box<Self> {
+        let expected = resolution.owned_primitive_value(TypedType::Named {
+            name: "Bool".to_owned(),
+            arguments: Vec::new(),
+        });
+        let actual = resolution.semantic_value_from_typed_type(actual);
+        Self::new(
+            (rule, position),
+            ("condition", condition),
+            &expected,
+            &actual,
+        )
+    }
+}
+
+/// Records what gave `value` its expected type, for a mismatch in the body of
+/// a lambda or in an element of a collection that `value` evaluates to.
 #[inline(never)]
-pub(crate) fn record_lambda_source(
-    issue: &mut Option<PureCallIssue>,
+pub(crate) fn record_expected_source(
+    analysis: &mut super::surface_expr::SurfaceExpressionAnalysis,
     value: &SurfaceExpr,
     source: TypeSource,
 ) {
@@ -149,34 +235,58 @@ pub(crate) fn record_lambda_source(
         body,
         expected_by: expected_by @ None,
         ..
-    }) = issue
+    }) = &mut analysis.pure_call_issue
     {
-        if evaluates_to_lambda_with(value, *body) {
+        if any_result(
+            value,
+            &|result| matches!(result, SurfaceExpr::Lambda { body: found, .. } if found.span() == *body),
+        ) {
             *expected_by = Some(source);
+        }
+    }
+    if let Some(ArrayIssue::ElementTypeMismatch {
+        element,
+        conflict: Some(conflict),
+        ..
+    }) = &mut analysis.array_issue
+    {
+        if conflict.expected.is_none() && any_result(value, &|result| has_element(result, *element))
+        {
+            let (rule, span) = source.rule();
+            conflict.expected = Some((format!("{rule} element"), span));
         }
     }
 }
 
-fn evaluates_to_lambda_with(value: &SurfaceExpr, lambda_body: ByteSpan) -> bool {
+fn has_element(value: &SurfaceExpr, element: ByteSpan) -> bool {
     match value {
-        SurfaceExpr::Lambda { body, .. } => {
-            body.span() == lambda_body || evaluates_to_lambda_with(body, lambda_body)
+        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
+            elements.iter().any(|found| found.span() == element)
         }
-        SurfaceExpr::Grouped { value, .. } => evaluates_to_lambda_with(value, lambda_body),
-        SurfaceExpr::Block { result, .. } => evaluates_to_lambda_with(result, lambda_body),
-        SurfaceExpr::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            evaluates_to_lambda_with(then_branch, lambda_body)
-                || evaluates_to_lambda_with(else_branch, lambda_body)
-        }
-        SurfaceExpr::Match { arms, .. } => arms
-            .iter()
-            .any(|arm| evaluates_to_lambda_with(&arm.body, lambda_body)),
+        SurfaceExpr::ArrayComprehension { element: found, .. }
+        | SurfaceExpr::ListComprehension { element: found, .. } => found.span() == element,
         _ => false,
     }
+}
+
+/// Whether `matches` holds for an expression that gives the result of `value`,
+/// or of a function that `value` evaluates to.
+fn any_result(value: &SurfaceExpr, matches: &impl Fn(&SurfaceExpr) -> bool) -> bool {
+    matches(value)
+        || match value {
+            SurfaceExpr::Lambda { body, .. } => any_result(body, matches),
+            SurfaceExpr::Grouped { value, .. } => any_result(value, matches),
+            SurfaceExpr::Block { result, .. } => any_result(result, matches),
+            SurfaceExpr::If {
+                then_branch,
+                else_branch,
+                ..
+            } => any_result(then_branch, matches) || any_result(else_branch, matches),
+            SurfaceExpr::Match { arms, .. } => {
+                arms.iter().any(|arm| any_result(&arm.body, matches))
+            }
+            _ => false,
+        }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -325,6 +435,7 @@ pub(crate) enum ArrayIssue {
         index: usize,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
 }
 
@@ -387,11 +498,13 @@ pub(crate) enum RecordIssue {
         name: String,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     StructSpreadType {
         spread: ByteSpan,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     StructSpreadPosition {
         spread: ByteSpan,
@@ -413,12 +526,14 @@ pub(crate) enum ConditionalIssue {
     ConditionNotBool {
         condition: ByteSpan,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     BranchTypeMismatch {
         then_branch: ByteSpan,
         else_branch: ByteSpan,
         then_type: TypedType,
         else_type: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
 }
 
@@ -436,12 +551,14 @@ pub(crate) enum MatchIssue {
     GuardNotBool {
         guard: ByteSpan,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     BranchTypeMismatch {
         expected_branch: ByteSpan,
         actual_branch: ByteSpan,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     NonExhaustive {
         expression: ByteSpan,

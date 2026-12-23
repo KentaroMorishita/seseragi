@@ -1,8 +1,8 @@
 use crate::typed::effect_analysis::contracts::type_ref_span;
 use crate::typed::explained::ExplainedTypes;
 use crate::typed::pure_issues::{
-    record_lambda_source, record_pattern_source, BindingConflict, MatchIssue, PatternConflict,
-    PureCallIssue, TypeSource,
+    binding_value_rule, record_expected_source, record_pattern_source, BindingConflict, MatchIssue,
+    PatternConflict, PureCallIssue, TypeSource,
 };
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
@@ -145,7 +145,7 @@ pub(crate) fn type_pattern_binding(
     let source = annotation.map_or(TypeSource::Value(value.span()), |annotation| {
         TypeSource::Annotation(type_ref_span(annotation))
     });
-    record_lambda_source(&mut expression.pure_call_issue, value, source);
+    record_expected_source(&mut expression, value, source);
     let actual = SemanticValueType {
         type_ref: application_argument_type_from_expr(&expression.value),
         key: expression.semantic_type.clone(),
@@ -164,15 +164,7 @@ pub(crate) fn type_pattern_binding(
                     Box::new(BindingConflict {
                         annotation: type_ref_span(annotation),
                         value: ungrouped.span(),
-                        literal: matches!(
-                            ungrouped,
-                            SurfaceExpr::Integer { .. }
-                                | SurfaceExpr::Float { .. }
-                                | SurfaceExpr::Char { .. }
-                                | SurfaceExpr::String { .. }
-                                | SurfaceExpr::Boolean { .. }
-                                | SurfaceExpr::Unit { .. }
-                        ),
+                        rule: binding_value_rule(ungrouped),
                         explained: ExplainedTypes::new(expected, &actual),
                     })
                 }),

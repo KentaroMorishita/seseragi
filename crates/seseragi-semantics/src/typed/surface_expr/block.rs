@@ -353,8 +353,8 @@ pub(crate) fn type_block_with(
                     analysis
                 } else {
                     let mut analysis = type_surface_expression(value, &context);
-                    crate::typed::record_lambda_source(
-                        &mut analysis.pure_call_issue,
+                    crate::typed::record_expected_source(
+                        &mut analysis,
                         value,
                         crate::typed::TypeSource::Annotation(type_ref_span(return_type)),
                     );

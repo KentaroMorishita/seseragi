@@ -591,7 +591,7 @@ fn explains_only_the_selected_saved_local_literal_conflict() {
     }
     fixture.write(
         "broken.ssrg",
-        "fn broken flag: Bool -> Int = if flag then 1 else \"a\"\n",
+        "let broken: Array<Array<Int>> = [[1], [\"a\"]]\n",
     );
     let output = fixture.run(&["--explain", "d1"], &path);
     let text = String::from_utf8(output.stderr).unwrap();
@@ -909,4 +909,92 @@ fn explains_pattern_conflicts() {
             false,
         );
     }
+}
+
+#[test]
+fn explains_condition_and_branch_conflicts() {
+    for (source, constraints) in [
+        (
+            "fn f n: Int -> Int = if n * 1 then 1 else 2\n",
+            [("if", "if", "Bool"), ("n * 1", "condition", "Int")],
+        ),
+        (
+            "fn f b: Bool -> Int = if b then 1 else \"a\"\n",
+            [
+                ("1", "then branch", "Int"),
+                ("\"a\"", "else branch", "String"),
+            ],
+        ),
+        (
+            "fn f n: Int -> Int = match n {\n  0 -> 7\n  _ -> \"a\"\n}\n",
+            [("7", "branch", "Int"), ("\"a\"", "branch", "String")],
+        ),
+    ] {
+        assert_explains(source, constraints, true);
+    }
+    for source in [
+        "fn f n: Int -> Int = match n {\n  m when m + 1 -> 1\n  _ -> 0\n}\n",
+        "fn f -> Array<Int> = [m | m <- [1, 2], m + 1]\n",
+    ] {
+        let start = source.find("m + 1").unwrap();
+        let end = start + "m + 1".len();
+        assert_eq!(
+            explanation(source),
+            format!(
+                "  d1.1 [{start}..{end}) guard: [] -> Bool\n  d1.2 [{start}..{end}) condition: [] -> Int\n  d1.3 [{start}..{end}) conflict(d1.1, d1.2): [Bool, Int] -> <unknown>\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn explains_element_and_field_conflicts() {
+    for (source, constraints) in [
+        (
+            "let xs = [1, \"a\"]\n",
+            [("1", "element 1", "Int"), ("\"a\"", "element", "String")],
+        ),
+        (
+            "let xs: List<Int> = `[1, \"a\"]\n",
+            [
+                ("List<Int>", "annotation element", "Int"),
+                ("\"a\"", "element", "String"),
+            ],
+        ),
+        (
+            "let xs: Array<String> = [x + 1 | x <- [1, 2]]\n",
+            [
+                ("Array<String>", "annotation element", "String"),
+                ("x + 1", "element", "Int"),
+            ],
+        ),
+        (
+            "let t = total [1, \"a\"]\n\nfn total xs: Array<Int> -> Int = 1\n",
+            [
+                ("total", "parameter 1 element", "Int"),
+                ("\"a\"", "element", "String"),
+            ],
+        ),
+        (
+            "let p = P { name: 1 }\n\nstruct P { name: String }\n",
+            [("P", "field name", "String"), ("1", "value", "Int")],
+        ),
+    ] {
+        assert_explains(source, constraints, true);
+    }
+
+    let text = explanation(
+        "struct P { name: String }\nstruct Q { name: String }\n\nfn f q: Q -> P = P { ...q, name: \"a\" }\n",
+    );
+    assert!(text.contains(") struct: [] -> P\n"), "{text}");
+    assert!(text.contains(") spread: [] -> Q\n"), "{text}");
+}
+
+#[test]
+fn a_literal_has_the_same_rule_in_a_top_level_let() {
+    assert_explains(
+        "let y: String = 42\n",
+        [("String", "annotation", "String"), ("42", "literal", "Int")],
+        true,
+    );
 }
