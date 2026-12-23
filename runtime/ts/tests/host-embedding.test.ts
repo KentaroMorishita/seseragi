@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { die, fail, succeed } from "../src/effect"
 import {
   createHostRuntime,
+  type HostExport,
   HostInvokeError,
   type HostServiceField,
 } from "../src/host-embedding"
@@ -49,6 +50,13 @@ const label = (
   open: (loaded) => ({ service: loaded?.entry }),
 })
 
+const any = { kind: "parameter" } as const
+
+const exported = (
+  call: HostExport["call"],
+  parameters: HostExport["parameters"] = []
+): HostExport => ({ parameters, failure: any, success: any, call })
+
 describe("Host Embedding runtime API (#1558)", () => {
   test("rejects unsupported target and unknown binding before running effects", async () => {
     await expect(
@@ -83,10 +91,10 @@ describe("Host Embedding runtime API (#1558)", () => {
       importModule: async () => mod,
     }
     const exports = {
-      read: () => (env: Record<string, unknown>) => {
+      read: exported(() => (env: Record<string, unknown>) => {
         const provider = env.label as { get: () => string }
         return provider.get()
-      },
+      }),
     }
     const runtimeA = await createHostRuntime({
       target: "node-process",
@@ -100,20 +108,20 @@ describe("Host Embedding runtime API (#1558)", () => {
       bindings: { label: { label: "B" } },
       exports,
     })
-    expect(await runtimeA.invoke("read", undefined)).toEqual({
+    expect(await runtimeA.invoke("read", [])).toEqual({
       kind: "success",
       value: "A",
     })
-    expect(await runtimeB.invoke("read", undefined)).toEqual({
+    expect(await runtimeB.invoke("read", [])).toEqual({
       kind: "success",
       value: "B",
     })
     await runtimeA.close()
     expect(closed).toEqual(["A"])
-    await expect(runtimeA.invoke("read", undefined)).rejects.toMatchObject({
+    await expect(runtimeA.invoke("read", [])).rejects.toMatchObject({
       code: "closed",
     })
-    expect(await runtimeB.invoke("read", undefined)).toEqual({
+    expect(await runtimeB.invoke("read", [])).toEqual({
       kind: "success",
       value: "B",
     })
@@ -126,25 +134,25 @@ describe("Host Embedding runtime API (#1558)", () => {
       target: "bun-process",
       services: [],
       exports: {
-        ok: (value) => succeed(value),
-        err: (error) => fail(error),
-        boom: () => die("exploded"),
-        wait: () => () => new Promise(() => {}),
+        ok: exported((value) => succeed(value), [any]),
+        err: exported((error) => fail(error), [any]),
+        boom: exported(() => die("exploded")),
+        wait: exported(() => () => new Promise(() => {})),
       },
     })
-    await expect(runtime.invoke("ok", 42)).resolves.toEqual({
+    await expect(runtime.invoke("ok", [42])).resolves.toEqual({
       kind: "success",
       value: 42,
     })
-    expect(await runtime.invoke("err", "bad")).toEqual({
+    expect(await runtime.invoke("err", ["bad"])).toEqual({
       kind: "failure",
       error: "bad",
     })
-    const defectResult = await runtime.invoke("boom", undefined)
+    const defectResult = await runtime.invoke("boom", [])
     expect(defectResult.kind).toBe("defect")
 
     const controller = new AbortController()
-    const pending = runtime.invoke("wait", undefined, {
+    const pending = runtime.invoke("wait", [], {
       signal: controller.signal,
     })
     controller.abort()
@@ -165,10 +173,10 @@ describe("Host Embedding runtime API (#1558)", () => {
       importModule: async () => mod,
     }
     const exports = {
-      read: () => (env: Record<string, unknown>) => {
+      read: exported(() => (env: Record<string, unknown>) => {
         const provider = env.label as { get: () => string }
         return provider.get()
-      },
+      }),
     }
     const runtimeA = await createHostRuntime({
       target: "node-process",
@@ -182,7 +190,7 @@ describe("Host Embedding runtime API (#1558)", () => {
         exports,
       })
     ).rejects.toThrow("provider singleton is already owned")
-    expect(await runtimeA.invoke("read", undefined)).toEqual({
+    expect(await runtimeA.invoke("read", [])).toEqual({
       kind: "success",
       value: "v1",
     })
@@ -193,7 +201,7 @@ describe("Host Embedding runtime API (#1558)", () => {
       services: [label(selection)],
       exports,
     })
-    expect(await runtimeB.invoke("read", undefined)).toEqual({
+    expect(await runtimeB.invoke("read", [])).toEqual({
       kind: "success",
       value: "v1",
     })
@@ -239,13 +247,15 @@ describe("Host Embedding runtime API (#1558)", () => {
       services: [label(selection, "first"), label(selection, "second")],
       bindings: { first: { label: "1" }, second: { label: "2" } },
       exports: {
-        read: () => (env: Record<string, unknown>) =>
-          ["first", "second"].map((field) =>
-            (env[field] as { get: () => string }).get()
-          ),
+        read: exported(
+          () => (env: Record<string, unknown>) =>
+            ["first", "second"].map((field) =>
+              (env[field] as { get: () => string }).get()
+            )
+        ),
       },
     })
-    expect(await runtime.invoke("read", undefined)).toEqual({
+    expect(await runtime.invoke("read", [])).toEqual({
       kind: "success",
       value: ["1", "2"],
     })
@@ -329,10 +339,10 @@ describe("Host Embedding runtime API (#1558)", () => {
         target: "node-process",
         services: [],
         exports: {
-          boom: () => () => Promise.reject(new Error("exploded")),
+          boom: exported(() => () => Promise.reject(new Error("exploded"))),
         },
       })
-      const invoked = runtime.invoke("boom", undefined, {
+      const invoked = runtime.invoke("boom", [], {
         signal: controller.signal,
       })
       for (let turn = 0; turn < turns; turn += 1) await Promise.resolve()
@@ -353,14 +363,14 @@ describe("Host Embedding runtime API (#1558)", () => {
       target: "node-process",
       services: [],
       exports: {
-        boom: () => () => {
+        boom: exported(() => () => {
           controller.abort()
           throw new Error("exploded")
-        },
+        }),
       },
     })
     expect(
-      await runtime.invoke("boom", undefined, { signal: controller.signal })
+      await runtime.invoke("boom", [], { signal: controller.signal })
     ).toEqual({ kind: "cancelled" })
     await runtime.close()
   })
@@ -372,13 +382,56 @@ describe("Host Embedding runtime API (#1558)", () => {
       exports: {},
     })
     const unknown = await runtime
-      .invoke("missing", undefined)
+      .invoke("missing", [])
       .catch((cause: unknown) => cause)
     expect(unknown).toBeInstanceOf(HostInvokeError)
     expect(unknown).toMatchObject({ code: "unknown-function" })
     await runtime.close()
-    await expect(runtime.invoke("missing", undefined)).rejects.toMatchObject({
+    await expect(runtime.invoke("missing", [])).rejects.toMatchObject({
       code: "closed",
     })
+  })
+
+  test("checks the input before the function runs", async () => {
+    let calls = 0
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [],
+      exports: {
+        add: {
+          parameters: [{ kind: "int" }, { kind: "int" }],
+          failure: { kind: "never" },
+          success: { kind: "int" },
+          call: (left: number, right: number) => {
+            calls += 1
+            return succeed(left + right)
+          },
+        },
+      },
+    })
+    expect(await runtime.invoke("add", [1, 2])).toEqual({
+      kind: "success",
+      value: 3,
+    })
+    const hostile = {
+      get 0(): number {
+        throw new Error("secret")
+      },
+      length: 2,
+    }
+    const cancelled = AbortSignal.abort()
+    for (const input of [[1], [1, 2, 3], [1, "x"], undefined, hostile]) {
+      await expect(
+        runtime.invoke("add", input, { signal: cancelled })
+      ).rejects.toMatchObject({ code: "invalid-input" })
+    }
+    await expect(runtime.invoke("add", [1, "x"])).rejects.toThrow(
+      "input[1] must be a safe integer"
+    )
+    expect(calls).toBe(1)
+    // The result is not a safe integer: a defect, since the function ran.
+    const outcome = await runtime.invoke("add", [Number.MAX_SAFE_INTEGER, 1])
+    expect(outcome.kind).toBe("defect")
+    await runtime.close()
   })
 })

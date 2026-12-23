@@ -339,7 +339,7 @@ export {
 export type {
   HostEmbeddingConfig,
   HostEmbeddingTarget,
-  HostExportHandler,
+  HostExport,
   HostInvokeErrorCode,
   HostInvokeOptions,
   HostInvokeResult,
@@ -356,6 +356,8 @@ export type {
   HostExportSignature,
 } from "./host-embedding-dts"
 export { renderHostEmbeddingDeclaration } from "./host-embedding-dts"
+export type { HostValueField, HostValueShape } from "./host-value"
+export { HostValueError, hostInput, hostOutput } from "./host-value"
 export type {
   Attribute,
   ChangeEvent,

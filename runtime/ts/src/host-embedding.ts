@@ -6,6 +6,12 @@ import {
   throwIfCancelled,
 } from "./effect"
 import {
+  HostValueError,
+  type HostValueShape,
+  hostInput,
+  hostOutput,
+} from "./host-value"
+import {
   type LoadedProviderEntry,
   type ProviderModuleSelection,
   ProviderPackageDefect,
@@ -21,9 +27,15 @@ export type HostInvokeResult<Failure, Success> =
   | Readonly<{ kind: "defect"; defect: unknown }>
   | Readonly<{ kind: "cancelled" }>
 
-export type HostExportHandler = (
-  input: unknown
-) => Effect<Record<string, unknown>, unknown, unknown>
+/** One exported function. `call` gets the converted arguments in order. */
+export type HostExport = Readonly<{
+  parameters: ReadonlyArray<HostValueShape>
+  failure: HostValueShape
+  success: HostValueShape
+  call: (
+    ...input: ReadonlyArray<never>
+  ) => Effect<Record<string, unknown>, unknown, unknown>
+}>
 
 export type HostOpenedService = Readonly<{
   service: unknown
@@ -46,7 +58,7 @@ export type HostServiceField = Readonly<{
 export type HostEmbeddingConfig = Readonly<{
   target: ProviderRuntimeTarget
   services: ReadonlyArray<HostServiceField>
-  exports: Readonly<Record<string, HostExportHandler>>
+  exports: Readonly<Record<string, HostExport>>
   bindings?: Readonly<Record<string, unknown>>
 }>
 
@@ -91,12 +103,12 @@ export async function createHostRuntime(
     )
   }
 
-  const exportMap = new Map<string, HostExportHandler>()
-  for (const [name, handler] of Object.entries(config.exports)) {
-    if (name.length === 0 || typeof handler !== "function") {
+  const exportMap = new Map<string, HostExport>()
+  for (const [name, exported] of Object.entries(config.exports)) {
+    if (name.length === 0) {
       throw new TypeError(`invalid host export: ${name}`)
     }
-    exportMap.set(name, handler)
+    exportMap.set(name, exported)
   }
 
   const bindings = config.bindings ?? {}
@@ -135,13 +147,15 @@ export async function createHostRuntime(
     if (!accepting) {
       throw new HostInvokeError("closed", "host runtime is closed")
     }
-    const handler = exportMap.get(name)
-    if (handler === undefined) {
+    const exported = exportMap.get(name)
+    if (exported === undefined) {
       throw new HostInvokeError(
         "unknown-function",
         `unknown host export: ${name}`
       )
     }
+
+    const values = checkedInput(exported.parameters, input)
 
     const id = Symbol("host-invocation")
     const execution = createEffectExecution()
@@ -165,7 +179,7 @@ export async function createHostRuntime(
     active.set(id, { cancel: () => execution.cancel(), settled })
 
     try {
-      const effect = handler(input)
+      const effect = exported.call(...(values as ReadonlyArray<never>))
       const result = await run(
         (services: Record<string, unknown>) => {
           try {
@@ -179,10 +193,22 @@ export async function createHostRuntime(
         environment,
         execution.context
       )
+      // A value that does not have its declared type is a defect: the
+      // function already ran (spec 15.26).
       if (result.kind === "success") {
-        return { kind: "success", value: result.value as Success }
+        return {
+          kind: "success",
+          value: hostOutput(
+            exported.success,
+            result.value,
+            "result"
+          ) as Success,
+        }
       }
-      return { kind: "failure", error: result.error as Failure }
+      return {
+        kind: "failure",
+        error: hostOutput(exported.failure, result.error, "error") as Failure,
+      }
     } catch (error) {
       // `run` decided which came first (spec 15.27); do not ask again.
       if (isEffectCancellation(error)) {
@@ -219,6 +245,28 @@ export async function createHostRuntime(
   }
 
   return Object.freeze({ invoke, close })
+}
+
+function checkedInput(
+  parameters: ReadonlyArray<HostValueShape>,
+  input: unknown
+): ReadonlyArray<unknown> {
+  try {
+    return hostInput(
+      { kind: "tuple", elements: parameters },
+      input,
+      "input"
+    ) as ReadonlyArray<unknown>
+  } catch (error) {
+    // Anything else came from the host's object: a getter that throws, or
+    // a value nested deeper than the stack.
+    throw new HostInvokeError(
+      "invalid-input",
+      error instanceof HostValueError
+        ? error.message
+        : "input could not be read"
+    )
+  }
 }
 
 type Release = Readonly<{
