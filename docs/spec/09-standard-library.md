@@ -280,13 +280,13 @@ fn die message: String -> Effect<{}, Never, Never>
 fn defer<R, E, A>
   thunk: (Unit -> Effect<R, E, A>) -> Effect<R, E, A>
 fn mapError<R, E, F, A>
-  f: (E -> F) -> effect: Effect<R, E, A> -> Effect<R, F, A>
+  f: (E -> F) -> operation: Effect<R, E, A> -> Effect<R, F, A>
 fn recover<R, E, F, A>
   f: (E -> Effect<R, F, A>)
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, F, A>
 fn provide<R, E, A>
-  environment: R -> effect: Effect<R, E, A> -> Effect<{}, E, A>
+  environment: R -> operation: Effect<R, E, A> -> Effect<{}, E, A>
 fn parallel<R, E, A>
   effects: Array<Effect<R, E, A>> -> Effect<R, E, Array<A>>
 fn forEach<C, R, E, A>

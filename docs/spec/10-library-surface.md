@@ -1783,10 +1783,10 @@ fn service<R, S>
   -> Effect<R, Never, S>
 fn provideSome<R0, R, E, A>
   project: (R0 -> R)
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R0, E, A>
 fn attempt<R, E, A>
-  effect: Effect<R, E, A>
+  operation: Effect<R, E, A>
   -> Effect<R, Never, Either<E, A>>
 fn fromEither<R, E, A>
   value: Either<E, A>
@@ -1813,12 +1813,12 @@ environment requirementと評価時点を変えません。`fromEither`は`Left`
 ```seseragi
 fn timeout<R, E, A>
   duration: Duration
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, Maybe<A>>
 fn timeoutFail<R, E, A>
   error: E
   -> duration: Duration
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, A>
 ```
 
@@ -1848,11 +1848,11 @@ fn whileInput<A> predicate: (A -> Bool) -> Schedule<A>
 
 fn retry<R, E, A>
   policy: Schedule<E>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, A>
 fn repeat<R, E, A>
   policy: Schedule<A>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R & { clock: Clock }, E, A>
 ```
 
@@ -1885,13 +1885,13 @@ fn acquireRelease<R, E, A>
   -> Effect<R, E, A>
 fn ensuring<R, E, A>
   finalizer: Effect<R, Never, Unit>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, E, A>
 fn onCancel<R, E, A>
   finalizer: Effect<R, Never, Unit>
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, E, A>
-fn scoped<R, E, A> effect: Effect<R, E, A> -> Effect<R, E, A>
+fn scoped<R, E, A> operation: Effect<R, E, A> -> Effect<R, E, A>
 ```
 
 `bracket` はacquireが成功した場合だけreleaseを一度実行し、useの終了状態を `EffectExit` で渡します。
@@ -1912,7 +1912,7 @@ type FiberExit<E, A> =
   | FiberFailed E
   | FiberCancelled
 
-fn fork<R, E, A> effect: Effect<R, E, A>
+fn fork<R, E, A> operation: Effect<R, E, A>
   -> Effect<R, Never, Fiber<E, A>>
 fn await<E, A> fiber: Fiber<E, A> -> Task<FiberExit<E, A>>
 fn poll<E, A> fiber: Fiber<E, A> -> Task<Maybe<FiberExit<E, A>>>
@@ -2059,7 +2059,7 @@ fn acquire semaphore: Semaphore -> Task<Permit>
 fn release permit: Permit -> Task<Unit>
 fn withPermit<R, E, A>
   semaphore: Semaphore
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, E, A>
 fn available semaphore: Semaphore -> Task<Int>
 ```
@@ -2089,7 +2089,7 @@ fn singleton<R, E, A> value: A -> Stream<R, E, A>
 fn fromArray<R, E, A> values: Array<A> -> Stream<R, E, A>
 fn fromIterable<C, R, E, A> values: C -> Stream<R, E, A>
 where Iterable<C, A>
-fn fromEffect<R, E, A> effect: Effect<R, E, A> -> Stream<R, E, A>
+fn fromEffect<R, E, A> operation: Effect<R, E, A> -> Stream<R, E, A>
 fn unfold<S, R, E, A>
   step: (S -> Maybe<(A, S)>) -> initial: S -> Stream<R, E, A>
 
@@ -2988,30 +2988,30 @@ fn requestUrl request: HttpServerRequest -> String
 fn requestPath request: HttpServerRequest -> String
 fn requestQuery request: HttpServerRequest -> Maybe<String>
 fn requestHeaders request: HttpServerRequest -> Array<HttpHeader>
-fn requestHeaderValues name: String request: HttpServerRequest -> Array<String>
+fn requestHeaderValues name: String -> request: HttpServerRequest -> Array<String>
 fn requestBody request: HttpServerRequest -> Bytes
 
-fn header name: String value: String -> HttpHeader
-fn emptyResponse status: Int headers: Array<HttpHeader> -> HttpServerResponse
+fn header name: String -> value: String -> HttpHeader
+fn emptyResponse status: Int -> headers: Array<HttpHeader> -> HttpServerResponse
 fn bytesResponse
   status: Int
-  headers: Array<HttpHeader>
-  body: Bytes
+  -> headers: Array<HttpHeader>
+  -> body: Bytes
   -> HttpServerResponse
-effect fn streamResponse<R>
+fn streamResponse<R>
   status: Int
-  headers: Array<HttpHeader>
-  body: Stream<R, Never, Bytes>
-  -> HttpServerResponse
+  -> headers: Array<HttpHeader>
+  -> body: Stream<R, Never, Bytes>
+  -> Effect<R, Never, HttpServerResponse>
 fn textResponse
   status: Int
-  headers: Array<HttpHeader>
-  body: String
+  -> headers: Array<HttpHeader>
+  -> body: String
   -> HttpServerResponse
 fn jsonResponse
   status: Int
-  headers: Array<HttpHeader>
-  json: String
+  -> headers: Array<HttpHeader>
+  -> json: String
   -> HttpServerResponse
 
 fn pureHandler
@@ -3175,9 +3175,9 @@ type SseParseError =
   | SseMalformedHttpEvents String
 
 fn event data: String -> Event
-fn withEventName name: String event: Event -> Either<SseBuildError, Event>
-fn withId id: String event: Event -> Either<SseBuildError, Event>
-fn withRetryMillis millis: Int event: Event -> Either<SseBuildError, Event>
+fn withEventName name: String -> event: Event -> Either<SseBuildError, Event>
+fn withId id: String -> event: Event -> Either<SseBuildError, Event>
+fn withRetryMillis millis: Int -> event: Event -> Either<SseBuildError, Event>
 fn eventData event: Event -> String
 fn eventName event: Event -> Maybe<String>
 fn eventId event: Event -> Maybe<String>
@@ -3187,16 +3187,16 @@ fn keepAlive comment: String -> Either<SseBuildError, Bytes>
 
 fn decodeLimit bytes: Int -> Either<SseBuildError, DecodeLimit>
 fn defaultDecodeLimit unit: Unit -> DecodeLimit
-fn withLastEventId id: String request: http.Request
+fn withLastEventId id: String -> request: http.Request
   -> Either<SseBuildError, http.Request>
 fn events<R, E>
   limit: DecodeLimit
-  source: Stream<R, E, http.HttpEvent>
+  -> source: Stream<R, E, http.HttpEvent>
   -> Stream<R, Either<E, SseParseError>, Event>
-effect fn response<R>
+fn response<R>
   headers: Array<httpServer.HttpHeader>
-  source: Stream<R, Never, Event>
-  -> httpServer.HttpServerResponse
+  -> source: Stream<R, Never, Event>
+  -> Effect<R, Never, httpServer.HttpServerResponse>
 ```
 
 wire encodingはUTF-8で、CRLF、CR、LFをline endingとして受理します。複数の`data` fieldは間へLFを
@@ -3259,23 +3259,23 @@ effect fn connect
 
 fn messages connection: WebSocketConnection
   -> Stream<{}, WebSocketError, WebSocketEvent>
-effect fn sendText text: String connection: WebSocketConnection -> Unit
+effect fn sendText text: String -> connection: WebSocketConnection -> Unit
   fails WebSocketError
-effect fn sendBytes bytes: Bytes connection: WebSocketConnection -> Unit
+effect fn sendBytes bytes: Bytes -> connection: WebSocketConnection -> Unit
   fails WebSocketError
 effect fn closeConnection
   code: Int
-  reason: String
-  connection: WebSocketConnection
+  -> reason: String
+  -> connection: WebSocketConnection
   -> Unit
   fails WebSocketError
 fn selectedProtocol connection: WebSocketConnection -> String
 
 fn foldEvent<A>
   onText: (String -> A)
-  onBytes: (Bytes -> A)
-  onClose: (WebSocketClose -> A)
-  event: WebSocketEvent
+  -> onBytes: (Bytes -> A)
+  -> onClose: (WebSocketClose -> A)
+  -> event: WebSocketEvent
   -> A
 fn closeCode close: WebSocketClose -> Int
 fn closeReason close: WebSocketClose -> String
@@ -3317,7 +3317,7 @@ type WebSocketServerHandle
 alias Handler<R> =
   WebSocketConnection -> Effect<R, Never, Unit>
 
-effect fn listen<R>
+fn listen<R>
   options: {
     hostname?: String,
     port: Int,
@@ -3326,9 +3326,11 @@ effect fn listen<R>
     receiveBuffer: BufferCapacity,
     handler: Handler<R>
   }
-  -> WebSocketServerHandle
-  with webSocketServer: WebSocketServer
-  fails WebSocketError
+  -> Effect<
+      R & { webSocketServer: WebSocketServer },
+      WebSocketError,
+      WebSocketServerHandle
+    >
 effect fn closeServer handle: WebSocketServerHandle -> Unit
   with webSocketServer: WebSocketServer
 ```
@@ -3550,7 +3552,7 @@ fn isFalse actual: Bool -> Effect<{}, TestFailure, Unit>
 fn fail message: String -> Effect<{}, TestFailure, Unit>
 fn expectFailure<R, E, A>
   predicate: (E -> Bool)
-  -> effect: Effect<R, E, A>
+  -> operation: Effect<R, E, A>
   -> Effect<R, TestFailure, Unit>
 where Debug<E>
 ```
