@@ -185,6 +185,7 @@ pub(super) fn record_diagnostic(
         ),
     };
     Diagnostic {
+        inference_conflict: None,
         type_difference,
         id: String::new(),
         code: "SES-T0101".to_owned(),

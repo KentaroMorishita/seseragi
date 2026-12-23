@@ -1056,5 +1056,6 @@ fn error(message_key: &str, span: ByteSpan) -> Diagnostic {
         related: Vec::new(),
         fixes: Vec::new(),
         type_difference: None,
+        inference_conflict: None,
     }
 }

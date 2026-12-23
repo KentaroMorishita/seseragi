@@ -1,5 +1,74 @@
+use super::explained::ExplainedTypes;
+use super::semantic_types::SemanticValueType;
 use crate::TypedType;
 use seseragi_syntax::ByteSpan;
+
+/// What required the expected type of an argument or operand.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ExpectedBy {
+    /// The parameter of the called function.
+    Callee(ByteSpan),
+    /// The operator itself, as `&&` requires `Bool`.
+    Operator(ByteSpan),
+    /// The other operand, as `==` requires both to have one type.
+    Operand(ByteSpan),
+    /// The element of the other operand, as `Just 1 ?? value` requires `Int`.
+    OperandElement(ByteSpan),
+    /// A container of the other operand, as `1 : values` requires `List<Int>`.
+    OperandContainer(ByteSpan),
+}
+
+impl PureCallIssue {
+    /// An operand whose type does not fit. Expressions are typed recursively,
+    /// so this stays out of their frames: inlined, its temporaries would cost
+    /// stack at every level of a nested expression.
+    #[inline(never)]
+    pub(crate) fn operand(
+        argument: ByteSpan,
+        index: usize,
+        expected_by: ExpectedBy,
+        expected: &SemanticValueType,
+        actual: &SemanticValueType,
+    ) -> Self {
+        Self::ArgumentType {
+            argument,
+            index,
+            expected: expected.type_ref.clone(),
+            expected_by,
+            actual: actual.type_ref.clone(),
+            explained: ExplainedTypes::new(expected, actual),
+        }
+    }
+
+    /// An operand of an operator that requires `Bool`.
+    #[inline(never)]
+    pub(crate) fn bool_operand(
+        argument: ByteSpan,
+        index: usize,
+        operator: ByteSpan,
+        actual: &SemanticValueType,
+        resolution: &super::TypedResolution<'_>,
+    ) -> Self {
+        let expected = resolution.owned_primitive_value(TypedType::Named {
+            name: "Bool".to_owned(),
+            arguments: Vec::new(),
+        });
+        Self::operand(
+            argument,
+            index,
+            ExpectedBy::Operator(operator),
+            &expected,
+            actual,
+        )
+    }
+}
+
+/// Where a local binding's annotation and its literal value are written.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct LiteralConflict {
+    pub(crate) annotation: ByteSpan,
+    pub(crate) literal: ByteSpan,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum PureCallIssue {
@@ -27,9 +96,12 @@ pub(crate) enum PureCallIssue {
         argument: ByteSpan,
         index: usize,
         expected: TypedType,
+        expected_by: ExpectedBy,
         actual: TypedType,
+        explained: ExplainedTypes,
     },
     UnaryOperandType {
+        operator_span: ByteSpan,
         operand: ByteSpan,
         operator: String,
         expected: Vec<TypedType>,
@@ -74,7 +146,7 @@ pub(crate) enum PureCallIssue {
         actual: TypedType,
     },
     LocalBindingTypeMismatch {
-        conflict: Option<seseragi_syntax::LocalLiteralConflict>,
+        conflict: Option<LiteralConflict>,
         binding: ByteSpan,
         expected: TypedType,
         actual: TypedType,
@@ -84,6 +156,8 @@ pub(crate) enum PureCallIssue {
         surface: &'static str,
     },
     LocalFunctionBodyTypeMismatch {
+        annotation: ByteSpan,
+        explained: ExplainedTypes,
         body: ByteSpan,
         expected: TypedType,
         actual: TypedType,

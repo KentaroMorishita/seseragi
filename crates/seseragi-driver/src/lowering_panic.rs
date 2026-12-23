@@ -70,6 +70,7 @@ fn push_internal_error(
         related,
         fixes: Vec::new(),
         type_difference: None,
+        inference_conflict: None,
     });
     diagnostics
 }

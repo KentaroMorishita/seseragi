@@ -18,6 +18,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
     match issue {
         MatchIssue::CoverageLimit { expression } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0303".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -28,6 +29,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
         },
         MatchIssue::PatternMismatch { pattern, message } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -41,6 +43,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             fixes: Vec::new(),
         },
         MatchIssue::GuardNotBool { guard, actual } => Diagnostic {
+            inference_conflict: None,
             type_difference: type_difference(
                 &crate::TypedType::Named {
                     name: "Bool".to_owned(),
@@ -67,6 +70,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             expected,
             actual,
         } => Diagnostic {
+            inference_conflict: None,
             type_difference: type_difference(expected, actual, scope),
             id: String::new(),
             code: "SES-T0101".to_owned(),
@@ -98,6 +102,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             missing,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0301".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -112,6 +117,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
         },
         MatchIssue::Unreachable { arm } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0302".to_owned(),
             severity: DiagnosticSeverity::Error,

@@ -1,5 +1,19 @@
 # Change Log
 
+## [0.83.4] - 2026-12-23
+
+### Added
+
+- `seseragi lint --explain d1` also explains argument and operand types that do not match, and function bodies that do not match the declared result type, including the success type of an `effect fn`. Each explanation lists the two constraints in source order with their byte ranges, names type variables `a`, `b`, `c`, and shows types that inference did not fix as `<unknown>` (#1666).
+
+## [0.83.3] - 2026-12-23
+
+### Added
+
+- `seseragi build --emit` chooses what a build writes. `javascript` is the default, and `none` only checks the program (#1558, #1931).
+- `--emit declarations` writes `host-embedding.d.ts`, the TypeScript declarations of the functions `run.exports` selects for a Host Embedding. It is declarations only: no `create` to run is generated yet, and the type of `bindings` will become narrower in a later version (#1558).
+- `--emit interface` writes `host-embedding.json`, the same functions with their Seseragi types, for tools (#1558).
+
 ## [0.83.2] - 2026-12-23
 
 ### Added

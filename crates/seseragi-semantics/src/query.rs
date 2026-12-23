@@ -346,6 +346,7 @@ impl AnalysisDocument {
                 }],
                 fixes: Vec::new(),
                 type_difference: None,
+                inference_conflict: None,
             });
         }
         artifact.diagnostics.extend(self.lint_facts.clone());

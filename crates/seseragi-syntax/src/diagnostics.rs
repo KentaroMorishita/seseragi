@@ -35,6 +35,9 @@ pub struct Diagnostic {
     pub related: Vec<RelatedDiagnostic>,
     pub fixes: Vec<DiagnosticFix>,
     pub type_difference: Option<TypeDifference>,
+    /// The two constraints that could not both hold, kept from type checking
+    /// for `lint --explain`. It is not part of the serialized diagnostic.
+    pub inference_conflict: Option<InferenceConflict>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -696,18 +699,27 @@ impl Diagnostic {
     }
 }
 
+/// One constraint that type checking put on an expression.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct LocalLiteralConflict {
-    pub annotation: crate::ByteSpan,
-    pub literal: crate::ByteSpan,
+pub struct InferenceConstraint {
+    /// What required the type, such as `annotation` or `argument 1`.
+    pub rule: String,
+    pub span: crate::ByteSpan,
+    /// The required type in source syntax. Type variables are `a`, `b`, `c` in
+    /// source order, and a type that inference did not fix is `<unknown>`.
+    pub type_name: String,
+}
+
+/// The first pair of constraints that could not both hold.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InferenceConflict {
+    pub expected: InferenceConstraint,
+    pub actual: InferenceConstraint,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeDifference {
-    /// Origins of the two incompatible constraints, retained only for local queries.
-    #[serde(skip)]
-    pub local_literal: Option<LocalLiteralConflict>,
     pub expected_type: String,
     pub actual_type: String,
     pub entries: Vec<TypeDifferenceEntry>,
@@ -999,6 +1011,7 @@ fn resource_diagnostics(source: String, span: crate::ByteSpan) -> DiagnosticArti
             related: vec![],
             fixes: vec![],
             type_difference: None,
+            inference_conflict: None,
         }],
     }
 }
@@ -1009,6 +1022,7 @@ fn bracket_template_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
         .filter(|token| token.kind == TokenKind::Unknown && token.raw.starts_with("`["))
         .map(|token| Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-P0001".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -1059,6 +1073,7 @@ fn template_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
             };
             diagnostics.push(Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: "SES-P0201".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -1088,6 +1103,7 @@ fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
             let error = decode_string_literal(&token.raw).err()?;
             Some(Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: "SES-P0201".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -1130,6 +1146,7 @@ fn char_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
             };
             Some(Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: code.to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -1196,6 +1213,7 @@ fn missing_surface_declaration_diagnostics(
             }
             Some(Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: "SES-P0001".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -1267,6 +1285,7 @@ fn missing_surface_body_diagnostics(
             }?;
             Some(Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: "SES-P0001".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -1376,6 +1395,7 @@ fn integer_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
         })
         .map(|(token, error)| Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-P0203".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -1401,6 +1421,7 @@ fn float_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
         .filter(|token| !float_literal_is_valid(&token.raw))
         .map(|token| Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-P0203".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -1496,6 +1517,7 @@ fn diagnostic_from_cst_error(
     let primary = primary_range_for_error(error, missing, tokens);
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: format!("d{}", index + 1),
         code: error.code.clone(),
         severity: DiagnosticSeverity::Error,
@@ -1561,6 +1583,7 @@ mod tests {
             related: Vec::new(),
             fixes: Vec::new(),
             type_difference: None,
+            inference_conflict: None,
         };
         let note = "This is a bug in the compiler, not an error in your source. Please report it with the source that triggers it.";
         assert_eq!(diagnostic.message(), "Internal compiler error");

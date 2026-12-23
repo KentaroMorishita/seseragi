@@ -49,16 +49,18 @@ fn digest(bytes: &[u8]) -> String {
 /// function<Type>`, so the type checker selects its trait instances exactly
 /// as for a call in the source. An instance that does not exist is the
 /// checker's ordinary diagnostic on that line.
-struct Selection {
-    names: Vec<String>,
+pub(crate) struct Selection {
+    pub(crate) names: Vec<String>,
     /// The `function<Type>` exports, with the text each was written as.
     instantiated: Vec<(String, seseragi_project::ProgramExport)>,
 }
 
 /// The source added after the entry module and the bindings it defines.
-struct Bindings {
-    extension: String,
-    instantiations: Vec<seseragi_backend_rust::ProgramWasmInstantiation>,
+pub(crate) struct Bindings {
+    /// What the selection is for, as diagnostics name it.
+    purpose: &'static str,
+    pub(crate) extension: String,
+    pub(crate) instantiations: Vec<seseragi_backend_rust::ProgramWasmInstantiation>,
     /// For each binding: its byte range in `extension`, the export as it was
     /// written and the function it instantiates.
     lines: Vec<(std::ops::Range<usize>, String, String)>,
@@ -71,7 +73,7 @@ impl Bindings {
     /// diagnostic there would point at a line the user cannot open. A
     /// function the module does not declare keeps the diagnostic at the
     /// start of the module.
-    fn relocate(&self, entry: &str, artifact: &mut seseragi_syntax::DiagnosticArtifact) {
+    pub(crate) fn relocate(&self, entry: &str, artifact: &mut seseragi_syntax::DiagnosticArtifact) {
         if self.lines.is_empty() {
             return;
         }
@@ -107,7 +109,7 @@ impl Bindings {
             let place =
                 declaration(function).unwrap_or(seseragi_syntax::ByteRange { start: 0, end: 0 });
             diagnostic.primary = place;
-            let selected = format!("selected for program WASM as `{text}`");
+            let selected = format!("selected for {} as `{text}`", self.purpose);
             let mut moved = false;
             for related in &mut diagnostic.related {
                 if related.source.is_none() && related.primary.start >= entry.len() {
@@ -134,8 +136,9 @@ impl Selection {
     /// source. A binding takes the next `__seseragi_export_N` that appears
     /// nowhere in that source, so it cannot collide with a definition or an
     /// import of the entry module.
-    fn bind(&self, entry: &str) -> Bindings {
+    pub(crate) fn bind(&self, entry: &str, purpose: &'static str) -> Bindings {
         let mut bindings = Bindings {
+            purpose,
             extension: String::new(),
             instantiations: Vec::new(),
             lines: Vec::new(),
@@ -155,7 +158,7 @@ impl Selection {
                 .expect("an instantiated export has type arguments");
             let start = bindings.extension.len();
             bindings.extension.push_str(&format!(
-                "\n// program WASM export `{text}`\nlet {binding} = {}<{arguments}>\n",
+                "\n// {purpose} export `{text}`\nlet {binding} = {}<{arguments}>\n",
                 export.function
             ));
             bindings.lines.push((
@@ -175,7 +178,7 @@ impl Selection {
     }
 }
 
-fn selection(exports: &[String]) -> Result<Selection, String> {
+pub(crate) fn selection(exports: &[String]) -> Result<Selection, String> {
     let mut selection = Selection {
         names: Vec::new(),
         instantiated: Vec::new(),
@@ -238,7 +241,7 @@ fn compile_package(
     let selection = selection(exports)?;
     let bound = std::cell::RefCell::new(None::<Bindings>);
     let bind = |entry: &str| {
-        let bindings = selection.bind(entry);
+        let bindings = selection.bind(entry, "program WASM");
         let extension = bindings.extension.clone();
         *bound.borrow_mut() = Some(bindings);
         extension
@@ -332,7 +335,7 @@ fn compile_file(
     }
     let original = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let selection = selection(exports)?;
-    let bindings = selection.bind(&original);
+    let bindings = selection.bind(&original, "program WASM");
     let options = seseragi_backend_rust::ProgramWasmOptions {
         instantiations: bindings.instantiations.clone(),
         ..options

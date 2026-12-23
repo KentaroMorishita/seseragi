@@ -7,6 +7,7 @@ mod dts;
 mod experimental;
 mod format;
 mod help;
+mod host_embedding;
 mod lint;
 mod local_project;
 mod lock;

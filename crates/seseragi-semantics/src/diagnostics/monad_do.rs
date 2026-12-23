@@ -59,6 +59,7 @@ pub(super) fn monad_do_diagnostic(
     }
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-T0101".to_owned(),
         severity: DiagnosticSeverity::Error,

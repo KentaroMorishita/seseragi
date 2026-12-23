@@ -222,6 +222,7 @@ pub(in crate::query) fn warnings(uses: &[OperatorUse<'_>]) -> Vec<Diagnostic> {
                 }],
                 fixes: Vec::new(),
                 type_difference: None,
+                inference_conflict: None,
             }
         })
         .collect()

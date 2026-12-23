@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::diagnostics::{render_diagnostics, DiagnosticDocument};
+use crate::host_embedding::HostOutput;
 use crate::local_project::compatible_targets;
 use crate::target::Target;
 use seseragi_driver::{compile_module, CompileInput};
@@ -16,6 +17,28 @@ struct Reporting {
     deny_warnings: bool,
 }
 
+/// What a standard build writes (12.19).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Emit {
+    JavaScript,
+    /// Check only: diagnostics are reported and no output is written.
+    None,
+    /// The functions `run.exports` selects for a Host Embedding (11.14).
+    Host(HostOutput),
+}
+
+impl Emit {
+    fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "javascript" => Ok(Self::JavaScript),
+            "none" => Ok(Self::None),
+            "declarations" => Ok(Self::Host(HostOutput::Declarations)),
+            "interface" => Ok(Self::Host(HostOutput::Interface)),
+            _ => Err("--emit requires javascript, declarations, interface, or none".to_owned()),
+        }
+    }
+}
+
 pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     let mut path = None;
     let mut output_directory = "dist".to_owned();
@@ -24,6 +47,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     let mut source_map = None;
     let mut diagnostic_format = None;
     let mut deny_warnings = false;
+    let mut emit = None;
     let mut index = 0;
     while index < arguments.len() {
         match arguments[index].as_str() {
@@ -42,6 +66,15 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
                 index += 1;
                 profile = Some(seseragi_project::BuildProfile::parse(
                     arguments.get(index).ok_or("--profile requires a value")?,
+                )?);
+            }
+            "--emit" => {
+                if emit.is_some() {
+                    return Err("--emit may only be specified once".to_owned());
+                }
+                index += 1;
+                emit = Some(Emit::parse(
+                    arguments.get(index).ok_or("--emit requires a value")?,
                 )?);
             }
             "--source-map" => {
@@ -109,6 +142,9 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         if source_map.is_some() {
             return Err("--source-map is not supported by the native target".into());
         }
+        if emit.is_some() {
+            return Err("--emit is not supported by the native target".into());
+        }
         crate::experimental::build_native(
             Path::new(&path),
             Path::new(&output_directory),
@@ -123,6 +159,9 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         if source_map.is_some() {
             return Err("--source-map is not supported by the wasm target".into());
         }
+        if emit.is_some() {
+            return Err("--emit is not supported by the wasm target".into());
+        }
         let Some(built) = crate::experimental::program_wasm::build_package_program(
             &root,
             ProjectCommand::Build,
@@ -135,6 +174,17 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         println!("Built {} -> {}", path, built.display());
         return Ok(0);
     }
+    if let Some(Emit::Host(output)) = emit {
+        return crate::host_embedding::build(
+            Path::new(&path),
+            Path::new(&output_directory),
+            target.and_then(Target::project),
+            profile,
+            reporting.format,
+            reporting.deny_warnings,
+            output,
+        );
+    }
     build_path(
         Path::new(&path),
         Path::new(&output_directory),
@@ -142,6 +192,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         profile,
         source_map,
         reporting,
+        emit.unwrap_or(Emit::JavaScript),
     )
 }
 
@@ -187,6 +238,7 @@ fn build_path(
     profile: Option<seseragi_project::BuildProfile>,
     source_map: Option<seseragi_runtime::artifact::SourceMapPolicy>,
     reporting: Reporting,
+    emit: Emit,
 ) -> Result<i32, String> {
     if let Some(package) = crate::local_project::containing_package(path) {
         build_package(
@@ -196,6 +248,7 @@ fn build_path(
             profile,
             source_map,
             reporting,
+            emit,
         )
     } else if path.is_dir() {
         build_package(
@@ -205,6 +258,7 @@ fn build_path(
             profile,
             source_map,
             reporting,
+            emit,
         )
     } else {
         build_file(
@@ -214,6 +268,7 @@ fn build_path(
             profile,
             source_map,
             reporting,
+            emit,
         )
     }
 }
@@ -225,6 +280,7 @@ fn build_file(
     profile: Option<seseragi_project::BuildProfile>,
     source_map: Option<seseragi_runtime::artifact::SourceMapPolicy>,
     reporting: Reporting,
+    emit: Emit,
 ) -> Result<i32, String> {
     if path.extension().and_then(|extension| extension.to_str()) != Some("ssrg") {
         return Err("build expects a .ssrg source file".to_owned());
@@ -270,6 +326,10 @@ fn build_file(
     {
         return Ok(1);
     }
+    if emit == Emit::None {
+        println!("Checked {}", path.display());
+        return Ok(0);
+    }
     let source_context = seseragi_runtime::SourceFileContext::new(path)?;
     seseragi_runtime::build_main_with_source_context(
         &compiled,
@@ -294,6 +354,7 @@ fn build_package(
     profile: Option<seseragi_project::BuildProfile>,
     source_map: Option<seseragi_runtime::artifact::SourceMapPolicy>,
     reporting: Reporting,
+    emit: Emit,
 ) -> Result<i32, String> {
     let Some(prepared) = crate::local_project::prepare_package_build(
         path,
@@ -308,6 +369,10 @@ fn build_package(
     let compiled = prepared.project;
     if compiled.report_retained(reporting.format)? && reporting.deny_warnings {
         return Ok(1);
+    }
+    if emit == Emit::None {
+        println!("Checked {}", path.display());
+        return Ok(0);
     }
     let programs = prepared.programs;
     seseragi_runtime::build_local_project_with_programs(

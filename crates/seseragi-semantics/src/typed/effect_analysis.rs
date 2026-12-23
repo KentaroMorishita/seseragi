@@ -57,6 +57,7 @@ pub(crate) enum EffectFunctionIssue {
         primary: ByteSpan,
         declared: TypedType,
         actual: TypedType,
+        explained: super::ExplainedTypes,
         origin: ByteSpan,
     },
     ExplicitEnvironmentMismatch {

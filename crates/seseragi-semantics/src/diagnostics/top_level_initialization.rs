@@ -536,6 +536,7 @@ impl<'graph, 'source, 'diagnostics> DependencyWalker<'graph, 'source, 'diagnosti
         });
         self.diagnostics.push(Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-N0201".to_owned(),
             severity: DiagnosticSeverity::Error,

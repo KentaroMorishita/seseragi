@@ -131,8 +131,8 @@ const COMMANDS: &[CommandHelp] = &[
         name: "build",
         summary: "Compile a program into an output directory",
         usage: &[
-            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
-            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
@@ -142,6 +142,11 @@ const COMMANDS: &[CommandHelp] = &[
                 "the manifest's [run].target, else the one target main can use, else process",
             ),
             PROFILE,
+            option_default(
+                "--emit javascript|declarations|interface|none",
+                "What to write; none only checks (not for native and wasm). declarations and interface describe the functions run.exports selects, as host-embedding.d.ts (types only, no code to run) or host-embedding.json; they need a package.",
+                "javascript",
+            ),
             option_default(
                 "--source-map emit|omit",
                 "Whether to write source maps (not for native).",
@@ -261,7 +266,7 @@ const COMMANDS: &[CommandHelp] = &[
         options: &[
             option_default("--diagnostic-format text|json", "How diagnostics are printed.", "text"),
             option("--deny-warnings", "Exit with status 1 when there are warnings."),
-            option("--explain <diagnostic-id>", "Explain a local let annotation and literal conflict in text. Use the ID from JSON diagnostics (e.g. d1)."),
+            option("--explain <diagnostic-id>", "Explain in text which two types conflict in an argument, an operand, a function result or an annotated local literal. Use the ID from JSON diagnostics (e.g. d1)."),
         ],
         examples: &["seseragi lint . --deny-warnings"],
     },

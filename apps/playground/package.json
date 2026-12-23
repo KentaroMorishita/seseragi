@@ -1,6 +1,6 @@
 {
   "name": "@seseragi/playground",
-  "version": "0.83.2",
+  "version": "0.83.4",
   "private": true,
   "type": "module",
   "scripts": {
