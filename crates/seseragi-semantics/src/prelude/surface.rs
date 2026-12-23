@@ -606,7 +606,7 @@ mod tests {
                 .count(),
             24
         );
-        assert_eq!(surface.instances.len(), 415);
+        assert_eq!(surface.instances.len(), 423);
         assert_eq!(surface.builtin_instances.len(), 44);
         let parse_error_show = surface
             .instances
@@ -742,6 +742,14 @@ mod tests {
             "Show<std/stream::BufferOverflowError>",
             "Show<std/stream::SignalStart>",
             "Show<std/web/html::LinkTarget>",
+            "Eq<std/web/html::HtmlBuildError>",
+            "Eq<std/web/dom::DomError>",
+            "Eq<std/web/dom::HydrationMode>",
+            "Show<std/web/dom::HydrationMode>",
+            "Eq<std/web/dom::CleanupMode>",
+            "Show<std/web/dom::CleanupMode>",
+            "Eq<std/web/dom::DomOptions>",
+            "Show<std/web/dom::DomOptions>",
             "Show<std/queue::QueueCreateError>",
             "Debug<std/queue::QueueCreateError>",
             "Show<std/queue::QueueClosed>",
