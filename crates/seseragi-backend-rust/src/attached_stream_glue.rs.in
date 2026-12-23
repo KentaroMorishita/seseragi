@@ -235,6 +235,8 @@
                     session.demanded = false;
                     match event(&value) {
                         Ok(event) => return Some(Ok(V::adt("std/prelude::Just", event))),
+                        // An input that failed first decides the outcome.
+                        Err(End::Failure(_)) if session.input_failed => End::Input,
                         Err(end) => end,
                     }
                 }

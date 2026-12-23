@@ -5,6 +5,7 @@ stream: [informational 103][started [POST length=unknown]][one][two][trailers [x
 bytes: [informational 103][started [POST length=3]][all][trailers [x-end=yes]]
 broken: body failed boom
 reset: body failed boom
+oversized: body failed boom
 short: HttpRequestLengthMismatch: declared 7, actual 6
 invalid: HttpProtocolFailure: invalid Content-Length header
 mismatch: HttpRequestLengthMismatch: declared 7, actual 0

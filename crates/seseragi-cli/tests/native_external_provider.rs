@@ -911,7 +911,7 @@ fn an_http_client_provider_runs_through_the_abi() {
     );
     // Every exchange that reached the provider released it.
     let stderr = String::from_utf8_lossy(&run.stderr);
-    assert_eq!(stderr.matches("exchange closed").count(), 12, "{stderr}");
+    assert_eq!(stderr.matches("exchange closed").count(), 13, "{stderr}");
     let metadata: serde_json::Value =
         serde_json::from_slice(&fs::read(package.join("out/rust-backend.json")).unwrap()).unwrap();
     let receipt = metadata["providers"]

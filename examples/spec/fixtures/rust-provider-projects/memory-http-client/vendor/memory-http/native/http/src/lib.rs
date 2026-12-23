@@ -143,6 +143,11 @@ fn answer(request: &Value, body: &Attachment, sink: &Sink, demand: &Demand) {
                 return;
             }
             AttachmentItem::Failure(error) => {
+                if path == "oversized" {
+                    // Breaks the limit of a chunk after the body failed.
+                    emit(chunk(&[0; 65_537]));
+                    return;
+                }
                 sink.failure(if path == "reset" {
                     // The host notices only that the connection broke.
                     failure("HttpConnectionFailure", "reset")

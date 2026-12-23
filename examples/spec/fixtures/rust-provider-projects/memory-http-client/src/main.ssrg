@@ -96,6 +96,8 @@ pub effect fn main -> Unit with Console, HttpClient fails String = do {
   exchange "broken" echo (broken ())
   reset <- request "reset"
   exchange "reset" reset (broken ())
+  oversized <- request "oversized"
+  exchange "oversized" oversized (broken ())
   short <- header "content-length" "7" echo
   exchange "short" short (http.streamBody (parts ()))
   invalid <- header "content-length" "x" echo
