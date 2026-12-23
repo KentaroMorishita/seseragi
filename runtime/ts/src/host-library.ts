@@ -7,9 +7,26 @@ import {
   hostOutput,
 } from "./host-value"
 
-/** A public function of a package built as a library (spec 7.12). */
+/** A trait dictionary that the caller passes as one object (spec 7.14). */
+export type LibraryDictionary = Readonly<{
+  methods: ReadonlyArray<
+    Readonly<{
+      /** The trait's name for the method, and the caller's. */
+      method: string
+      name: string
+      parameters: ReadonlyArray<HostValueShape>
+      success: HostValueShape
+    }>
+  >
+}>
+
+/**
+ * A public function of a package built as a library (spec 7.12). The
+ * dictionaries come first in the caller's arguments and last in `call`.
+ */
 export type LibraryFunction = Readonly<{
   name: string
+  dictionaries?: ReadonlyArray<LibraryDictionary>
   parameters: ReadonlyArray<HostValueShape>
   success: HostValueShape
   call: (...input: ReadonlyArray<never>) => unknown
@@ -18,6 +35,7 @@ export type LibraryFunction = Readonly<{
 /** `failure` is null for a Task, whose Promise holds the value itself. */
 export type LibraryEffect = Readonly<{
   name: string
+  dictionaries?: ReadonlyArray<LibraryDictionary>
   parameters: ReadonlyArray<HostValueShape>
   failure: HostValueShape | null
   success: HostValueShape
@@ -91,15 +109,34 @@ export function libraryEffect(
 }
 
 function checkedArguments(
-  exported: Pick<LibraryFunction, "name" | "parameters">,
+  exported: Pick<LibraryFunction, "name" | "dictionaries" | "parameters">,
   input: ReadonlyArray<unknown>
 ): ReadonlyArray<unknown> {
   try {
-    return hostInput(
-      { kind: "tuple", elements: exported.parameters },
+    const dictionaries = exported.dictionaries ?? []
+    const values = hostInput(
+      {
+        kind: "tuple",
+        elements: [
+          // Checked below, one method at a time.
+          ...dictionaries.map((): HostValueShape => ({ kind: "parameter" })),
+          ...exported.parameters,
+        ],
+      },
       input,
       "arguments"
     ) as ReadonlyArray<unknown>
+    return [
+      ...values.slice(dictionaries.length),
+      ...dictionaries.map((dictionary, index) =>
+        checkedDictionary(
+          exported.name,
+          dictionary,
+          values[index],
+          `arguments[${index}]`
+        )
+      ),
+    ]
   } catch (error) {
     if (error instanceof HostValueError) throw error
     // Anything else came from the caller's object: a getter that throws, or
@@ -119,4 +156,49 @@ function checkedResult(
   } catch {
     throw new Error(`${name} returned a value without its declared type`)
   }
+}
+
+/**
+ * Reads the methods once, before the function runs, so that a caller that
+ * changes the object later does not change the result.
+ */
+function checkedDictionary(
+  name: string,
+  dictionary: LibraryDictionary,
+  value: unknown,
+  path: string
+): Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null) {
+    throw new HostValueError(path, "an object with the methods of the trait")
+  }
+  const methods: Record<string, unknown> = Object.create(null)
+  for (const method of dictionary.methods) {
+    const host = Reflect.get(value, method.name)
+    const at = `${path}.${method.name}`
+    if (typeof host !== "function") throw new HostValueError(at, "a function")
+    const call = (input: ReadonlyArray<unknown>): unknown => {
+      const values = input.map((item, index) =>
+        checkedResult(name, method.parameters[index] as HostValueShape, item)
+      )
+      // An exception of the caller's method reaches the caller unchanged.
+      const result = Reflect.apply(host, value, values)
+      try {
+        return hostInput(method.success, result, `${at} result`)
+      } catch (error) {
+        if (error instanceof HostValueError) throw error
+        throw new HostValueError(`${at} result`, "a readable value")
+      }
+    }
+    const collect =
+      (input: ReadonlyArray<unknown>) =>
+      (item: unknown): unknown => {
+        const next = [...input, item]
+        return next.length < method.parameters.length
+          ? collect(next)
+          : call(next)
+      }
+    methods[method.method] =
+      method.parameters.length === 0 ? () => call([]) : collect([])
+  }
+  return Object.freeze(methods)
 }

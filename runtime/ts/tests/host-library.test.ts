@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { type Effect, fail, succeed } from "../src/effect"
+import { atSource, type Effect, fail, succeed } from "../src/effect"
 import { libraryEffect, libraryFunction } from "../src/host-library"
 import { HostValueError } from "../src/host-value"
 
@@ -111,5 +111,104 @@ describe("library effects", () => {
       },
     })
     expect(await broken().catch((error) => error)).toBe(defect)
+  })
+})
+
+describe("trait dictionaries", () => {
+  type Eq = { eq: (left: unknown) => (right: unknown) => boolean }
+  const a = { kind: "parameter" } as const
+  const eq = {
+    methods: [
+      {
+        method: "eq",
+        name: "equals",
+        parameters: [a, a],
+        success: { kind: "bool" },
+      },
+    ],
+  } as const
+  const source = { file: "api.ssrg", line: 1, column: 1 } as never
+  const same = libraryFunction({
+    name: "same",
+    dictionaries: [eq],
+    parameters: [a, a],
+    success: { kind: "bool" },
+    call: (left: unknown, right: unknown, dictionary: Eq) =>
+      atSource(source, () => dictionary.eq(left)(right), false),
+  })
+
+  test("come first and keep their receiver", () => {
+    const byId = {
+      calls: 0,
+      equals(left: { id: number }, right: { id: number }) {
+        this.calls += 1
+        return left.id === right.id
+      },
+    }
+    expect(same(byId, { id: 1 }, { id: 1 })).toBe(true)
+    expect(same(byId, { id: 1 }, { id: 2 })).toBe(false)
+    expect(byId.calls).toBe(2)
+  })
+
+  test("are checked before the function runs", () => {
+    for (const [input, path] of [
+      [[null, 1, 1], "arguments[0]"],
+      [[{}, 1, 1], "arguments[0].equals"],
+      [[{ equals: 1 }, 1, 1], "arguments[0].equals"],
+      [[{ equals: () => true }, 1], "arguments"],
+    ] as const) {
+      const error = thrown(() => same(...input))
+      expect(error).toBeInstanceOf(HostValueError)
+      expect((error as HostValueError).path).toBe(path)
+    }
+  })
+
+  test("report a wrong result without its value and pass exceptions on", () => {
+    const wrong = thrown(() => same({ equals: () => "secret" }, 1, 1))
+    expect(wrong).toBeInstanceOf(HostValueError)
+    expect((wrong as HostValueError).path).toBe("arguments[0].equals result")
+    expect((wrong as Error).message).not.toContain("secret")
+    const own = new Error("own")
+    expect(
+      thrown(() =>
+        same(
+          {
+            equals() {
+              throw own
+            },
+          },
+          1,
+          1
+        )
+      )
+    ).toBe(own)
+  })
+
+  test("reject a Promise with the same errors and are read once", async () => {
+    const later = libraryEffect({
+      name: "later",
+      dictionaries: [eq],
+      parameters: [a, a],
+      failure: null,
+      success: { kind: "bool" },
+      call:
+        (left: unknown, right: unknown, dictionary: Eq): LibraryCall =>
+        async (environment, context) => {
+          await Bun.sleep(1)
+          return atSource(
+            source,
+            () => succeed(dictionary.eq(left)(right)),
+            true
+          )(environment, context)
+        },
+    })
+    const wrong = await later({ equals: () => 1 }, 1, 1).catch(
+      (error: unknown) => error
+    )
+    expect(wrong).toBeInstanceOf(HostValueError)
+    const dictionary = { equals: () => true }
+    const pending = later(dictionary, 1, 2)
+    dictionary.equals = () => false
+    expect(await pending).toBe(true)
   })
 })
