@@ -14,8 +14,7 @@ use crate::typed::functions::{
     InstantiatedApplication, ReopenedServices, TopLevelPureFunction,
 };
 use crate::typed::pure_issues::{
-    record_expected_source, ArrayIssue, ConflictSource, ExpectedBy, PureCallIssue, SavedConflict,
-    TypeSource,
+    record_expected_source, ArrayIssue, ExpectedBy, PureCallIssue, SavedConflict, TypeSource,
 };
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
@@ -1089,11 +1088,22 @@ fn restore_source_operands(
         }) if operands.iter().any(|operand| operand.span() == *argument) => {
             swapped(index, explained);
         }
-        Some(PureCallIssue::LambdaBodyTypeMismatch {
-            expected_by: Some(TypeSource::Parameter { callee: by, index }),
-            explained,
-            ..
-        }) if *by == callee => swapped(index, explained),
+        Some(
+            PureCallIssue::LambdaBodyTypeMismatch {
+                expected_by: Some(by),
+                explained,
+                ..
+            }
+            | PureCallIssue::LambdaParameterTypeMismatch {
+                expected_by: Some(by),
+                explained,
+                ..
+            },
+        ) => {
+            if let Some(index) = by.parameter_of(callee) {
+                swapped(index, explained);
+            }
+        }
         _ => {}
     }
     if let Some(ArrayIssue::ElementTypeMismatch {
@@ -1101,19 +1111,13 @@ fn restore_source_operands(
         ..
     }) = &mut analysis.array_issue
     {
-        if let SavedConflict {
-            expected:
-                Some(ConflictSource::Element {
-                    source: TypeSource::Parameter { callee: by, index },
-                    ..
-                }),
+        let SavedConflict {
+            expected,
             explained,
             ..
-        } = conflict.as_mut()
-        {
-            if *by == callee {
-                swapped(index, explained);
-            }
+        } = conflict.as_mut();
+        if let Some(index) = expected.as_mut().and_then(|by| by.parameter_of(callee)) {
+            swapped(index, explained);
         }
     }
 }

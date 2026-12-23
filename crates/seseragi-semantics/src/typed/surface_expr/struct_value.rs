@@ -7,7 +7,7 @@ use super::open_branch::{
     fixed_by, has_open_position, is_open, is_open_field_value, is_open_position,
 };
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
-use crate::typed::pure_issues::{RecordIssue, SavedConflict};
+use crate::typed::pure_issues::{record_expected_source, RecordIssue, SavedConflict, TypeSource};
 use crate::typed::semantic_types::{
     instantiate_callable, semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -430,7 +430,7 @@ pub(super) fn type_struct(
     let mut spread_count = 0;
     let name_span_of_struct = name_span;
 
-    for (index, (item, analysis)) in analyzed_items.into_iter().enumerate() {
+    for (index, (item, mut analysis)) in analyzed_items.into_iter().enumerate() {
         match item {
             SurfaceRecordItem::Field {
                 name,
@@ -445,6 +445,14 @@ pub(super) fn type_struct(
                     });
                 }
                 let expected = fields.get(name).cloned();
+                record_expected_source(
+                    &mut analysis,
+                    value,
+                    TypeSource::Field {
+                        structure: name_span_of_struct,
+                        name: name.clone(),
+                    },
+                );
                 if expected.is_none() {
                     issue.get_or_insert(RecordIssue::UnknownStructField {
                         field: *name_span,

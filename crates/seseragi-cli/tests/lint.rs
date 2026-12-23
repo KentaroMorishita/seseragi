@@ -872,6 +872,102 @@ fn explains_lambda_body_conflicts() {
 }
 
 #[test]
+fn explains_mismatches_inside_other_values() {
+    assert_steps(
+        "let fs: Array<Int -> String> = [\\x -> \"a\", \\x -> x + 1]\n",
+        &[
+            "d1.1 `Array<Int -> String>` annotation element result: [] -> String",
+            "d1.2 `x + 1` body: [] -> Int",
+            "d1.3 `x + 1` conflict(d1.1, d1.2): [String, Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "let fs: Array<List<Int -> String>> = [`[\\x -> x + 1]]\n",
+        &[
+            "d1.1 `Array<List<Int -> String>>` annotation element element result: [] -> String",
+            "d1.2 `x + 1` body: [] -> Int",
+            "d1.3 `x + 1` conflict(d1.1, d1.2): [String, Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "fn use fs: Array<Int -> String> -> Int = 1\nlet r = use [\\x -> x + 1]\n",
+        &[
+            "d1.1 `use` parameter 1 element result: [] -> String",
+            "d1.2 `x + 1` body: [] -> Int",
+            "d1.3 `x + 1` conflict(d1.1, d1.2): [String, Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "let p: (Int, Int -> String) = (1, \\x -> x + 1)\n",
+        &[
+            "d1.1 `(Int, Int -> String)` annotation item 2 result: [] -> String",
+            "d1.2 `x + 1` body: [] -> Int",
+            "d1.3 `x + 1` conflict(d1.1, d1.2): [String, Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "let p: (Array<Int>, Int) = ([\"a\"], 1)\n",
+        &[
+            "d1.1 `(Array<Int>, Int)` annotation item 1 element: [] -> Int",
+            "d1.2 `\"a\"` element: [] -> String",
+            "d1.3 `\"a\"` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "let p: { f: Int -> String } = { f: \\x -> x + 1 }\n",
+        &[
+            "d1.1 `{ f: Int -> String }` annotation field f result: [] -> String",
+            "d1.2 `x + 1` body: [] -> Int",
+            "d1.3 `x + 1` conflict(d1.1, d1.2): [String, Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "struct S { f: Int -> String }\nlet s = S { f: \\x -> x + 1 }\n",
+        &[
+            "d1.1 `S` field f result: [] -> String",
+            "d1.2 `x + 1` body: [] -> Int",
+            "d1.3 `x + 1` conflict(d1.1, d1.2): [String, Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "struct S { f: Array<Int> }\nlet s = S { f: [\"a\"] }\n",
+        &[
+            "d1.1 `S` field f element: [] -> Int",
+            "d1.2 `\"a\"` element: [] -> String",
+            "d1.3 `\"a\"` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_lambda_parameter_index_and_range_conflicts() {
+    assert_steps(
+        "let f: Int -> Int = \\x: String -> 1\n",
+        &[
+            "d1.1 `Int -> Int` annotation parameter: [] -> Int",
+            "d1.2 `String` annotation: [] -> String",
+            "d1.3 `String` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "let r = 1..\"a\"\n",
+        &[
+            "d1.1 `..` operator: [] -> Int",
+            "d1.2 `\"a\"` operand: [] -> String",
+            "d1.3 `\"a\"` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "fn at values: Array<Int> -> Maybe<Int> = values[\"x\"]\n",
+        &[
+            "d1.1 `values[\"x\"]` array index: [] -> Int",
+            "d1.2 `\"x\"` index: [] -> String",
+            "d1.3 `\"x\"` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
 fn explains_pattern_conflicts() {
     for (value, pattern, rule, expected, actual) in [
         ("1 + 2", "\"a\"", "scrutinee", "Int", "String"),

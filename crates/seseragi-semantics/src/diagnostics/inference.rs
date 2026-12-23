@@ -160,7 +160,7 @@ pub(super) fn pattern_conflict(
     origin: &PatternConflict,
     scope: &TypeScope,
 ) -> Option<InferenceExplanation> {
-    let (rule, span) = origin.source?.rule();
+    let (rule, span) = origin.source.as_ref()?.rule();
     let rule = if origin.nested {
         format!("{rule} part")
     } else {
@@ -239,6 +239,18 @@ pub(super) fn call_conflict(
                 Side::new("body", *body, explained.actual()),
             )
         }
+        PureCallIssue::LambdaParameterTypeMismatch {
+            annotation,
+            expected_by: Some(source),
+            explained,
+            ..
+        } => {
+            let (rule, span) = source.rule();
+            (
+                Side::new(format!("{rule} parameter"), span, explained.expected()),
+                Side::new("annotation", *annotation, explained.actual()),
+            )
+        }
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             annotation,
             body,
@@ -252,7 +264,8 @@ pub(super) fn call_conflict(
     };
     let explained = match issue {
         PureCallIssue::ArgumentType { explained, .. }
-        | PureCallIssue::LambdaBodyTypeMismatch { explained, .. } => Some(explained),
+        | PureCallIssue::LambdaBodyTypeMismatch { explained, .. }
+        | PureCallIssue::LambdaParameterTypeMismatch { explained, .. } => Some(explained),
         PureCallIssue::LocalBindingTypeMismatch {
             conflict: Some(origin),
             ..

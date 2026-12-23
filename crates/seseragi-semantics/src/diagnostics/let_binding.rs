@@ -34,7 +34,7 @@ pub(super) fn collect_let_binding_diagnostics(
     let source = annotation.map_or(TypeSource::Value(body.span()), |annotation| {
         TypeSource::Annotation(type_ref_span(annotation))
     });
-    record_expected_source(&mut analysis, body, source);
+    record_expected_source(&mut analysis, body, source.clone());
     if analysis.array_issue.is_some()
         || analysis.range_issue.is_some()
         || analysis.conditional_issue.is_some()
@@ -52,6 +52,7 @@ pub(super) fn collect_let_binding_diagnostics(
         super::range::collect_range_diagnostic(
             analysis.range_issue.as_ref(),
             declaration,
+            scope,
             diagnostics,
         );
         super::record::collect_record_diagnostic(

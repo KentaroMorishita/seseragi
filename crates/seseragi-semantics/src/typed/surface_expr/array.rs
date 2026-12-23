@@ -355,6 +355,13 @@ pub(super) fn type_index(
     {
         Some(ArrayIssue::InvalidIndexType {
             index: index.span(),
+            conflict: SavedConflict::primitive(
+                "Int",
+                ("array index", span),
+                ("index", index.span()),
+                &index_type,
+                context.resolution,
+            ),
             actual: index_type,
         })
     } else {

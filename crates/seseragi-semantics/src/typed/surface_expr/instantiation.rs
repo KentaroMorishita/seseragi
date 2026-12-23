@@ -9,7 +9,7 @@ use super::{PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::explained::{ExplainedTypes, FixingValue, Instantiation};
 use crate::typed::functions::{InstantiatedApplication, TopLevelPureFunction};
 use crate::typed::pure_issues::{
-    ArrayIssue, ConflictSource, ExpectedBy, PureCallIssue, RecordIssue, SavedConflict, TypeSource,
+    ArrayIssue, ConflictSource, ExpectedBy, PureCallIssue, RecordIssue, SavedConflict,
 };
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticStruct, SemanticTypeKey, SemanticValueType,
@@ -46,11 +46,22 @@ impl GenericCall<'_> {
                 explained,
                 ..
             }) if *callee == self.callee => self.record(*index, explained, context),
-            Some(PureCallIssue::LambdaBodyTypeMismatch {
-                expected_by: Some(TypeSource::Parameter { callee, index }),
-                explained,
-                ..
-            }) if *callee == self.callee => self.record(*index, explained, context),
+            Some(
+                PureCallIssue::LambdaBodyTypeMismatch {
+                    expected_by: Some(by),
+                    explained,
+                    ..
+                }
+                | PureCallIssue::LambdaParameterTypeMismatch {
+                    expected_by: Some(by),
+                    explained,
+                    ..
+                },
+            ) => {
+                if let Some(index) = by.parameter_of(self.callee) {
+                    self.record(*index, explained, context);
+                }
+            }
             _ => {}
         }
     }
@@ -70,13 +81,11 @@ impl GenericCall<'_> {
             ..
         }) = &mut argument.array_issue
         {
-            if matches!(
-                &conflict.expected,
-                Some(ConflictSource::Element {
-                    source: TypeSource::Parameter { callee, .. },
-                    ..
-                }) if *callee == self.callee
-            ) {
+            if conflict
+                .expected
+                .as_mut()
+                .is_some_and(|by| by.parameter_of(self.callee).is_some())
+            {
                 self.record(index, &mut conflict.explained, context);
             }
         }

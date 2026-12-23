@@ -146,7 +146,7 @@ pub(crate) fn type_pattern_binding(
     let source = annotation.map_or(TypeSource::Value(value.span()), |annotation| {
         TypeSource::Annotation(type_ref_span(annotation))
     });
-    record_expected_source(&mut expression, value, source);
+    record_expected_source(&mut expression, value, source.clone());
     let actual = SemanticValueType {
         type_ref: application_argument_type_from_expr(&expression.value),
         key: expression.semantic_type.clone(),
