@@ -1100,6 +1100,17 @@ fn explains_an_operator_with_its_operands_in_source_order() {
             "d1.5 `3` conflict(d1.3, d1.4): [Int -> Maybe<d>, Int] -> <unknown>",
         ],
     );
+    // An element inside the right operand.
+    assert_steps(
+        "let r: Array<Int> = [1] >>= \\x -> [\"a\"]\n",
+        &[
+            "d1.1 `[1]` argument 1: [] -> Array<Int>",
+            "d1.2 `>>=` instantiate >>=: [a<b> -> (b -> a<c>) -> a<c>] -> Array<Int> -> (Int -> Array<Int>) -> Array<Int>",
+            "d1.3 `>>=` parameter 2 element: [] -> Int",
+            "d1.4 `\"a\"` element: [] -> String",
+            "d1.5 `\"a\"` conflict(d1.3, d1.4): [Int, String] -> <unknown>",
+        ],
+    );
 }
 
 #[test]

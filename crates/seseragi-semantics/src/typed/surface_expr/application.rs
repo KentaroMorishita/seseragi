@@ -13,7 +13,10 @@ use crate::typed::functions::{
     reopen_widened_channels, substitute_type_parameters, widens_into, widens_services,
     InstantiatedApplication, ReopenedServices, TopLevelPureFunction,
 };
-use crate::typed::pure_issues::{record_expected_source, ExpectedBy, PureCallIssue, TypeSource};
+use crate::typed::pure_issues::{
+    record_expected_source, ArrayIssue, ConflictSource, ExpectedBy, PureCallIssue, SavedConflict,
+    TypeSource,
+};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -1043,7 +1046,7 @@ pub(crate) fn type_application_with(
             context,
             type_argument,
         );
-        restore_source_operands(&mut analysis, &method_arguments);
+        restore_source_operands(&mut analysis, callee_span, &method_arguments);
         return analysis;
     }
 
@@ -1059,22 +1062,57 @@ pub(crate) fn type_application_with(
 }
 
 /// Puts the operands of a call typed in method order back in source order. An
-/// issue found inside an operand counts the arguments of its own call.
-fn restore_source_operands(analysis: &mut SurfaceExpressionAnalysis, operands: &[&SurfaceExpr]) {
+/// issue found inside an operand counts the arguments of its own call, unless
+/// its expected type comes from this one, whose operator is `callee`.
+fn restore_source_operands(
+    analysis: &mut SurfaceExpressionAnalysis,
+    callee: ByteSpan,
+    operands: &[&SurfaceExpr],
+) {
     if let TypedExpr::Call { arguments, .. } = &mut analysis.value {
         arguments.swap(0, 1);
     }
-    if let Some(PureCallIssue::ArgumentType {
-        argument,
-        index,
-        explained,
-        ..
-    }) = &mut analysis.pure_call_issue
-    {
-        if *index < 2 && operands.iter().any(|operand| operand.span() == *argument) {
+    let swapped = |index: &mut usize, explained: &mut ExplainedTypes| {
+        if *index < 2 {
             *index = 1 - *index;
             if let Some(instantiation) = explained.instantiation_mut() {
                 instantiation.swap_operands();
+            }
+        }
+    };
+    match &mut analysis.pure_call_issue {
+        Some(PureCallIssue::ArgumentType {
+            argument,
+            index,
+            explained,
+            ..
+        }) if operands.iter().any(|operand| operand.span() == *argument) => {
+            swapped(index, explained);
+        }
+        Some(PureCallIssue::LambdaBodyTypeMismatch {
+            expected_by: Some(TypeSource::Parameter { callee: by, index }),
+            explained,
+            ..
+        }) if *by == callee => swapped(index, explained),
+        _ => {}
+    }
+    if let Some(ArrayIssue::ElementTypeMismatch {
+        conflict: Some(conflict),
+        ..
+    }) = &mut analysis.array_issue
+    {
+        if let SavedConflict {
+            expected:
+                Some(ConflictSource::Element {
+                    source: TypeSource::Parameter { callee: by, index },
+                    ..
+                }),
+            explained,
+            ..
+        } = conflict.as_mut()
+        {
+            if *by == callee {
+                swapped(index, explained);
             }
         }
     }
@@ -1134,7 +1172,7 @@ fn type_lambda_flat_map(
         return flat_map.type_as_do(*value, expression_span, context);
     }
     if !source_order {
-        restore_source_operands(&mut analysis, method_arguments);
+        restore_source_operands(&mut analysis, callee_span, method_arguments);
     }
     *analysis
 }

@@ -168,11 +168,34 @@ pub(crate) fn record_pattern_source(
     }
 }
 
+/// What required the expected type of a [`SavedConflict`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ConflictSource {
+    Rule(String, ByteSpan),
+    /// `depth` collections inside the type that `source` gives.
+    Element {
+        source: TypeSource,
+        depth: usize,
+    },
+}
+
+impl ConflictSource {
+    pub(crate) fn rule(&self) -> (String, ByteSpan) {
+        match self {
+            Self::Rule(rule, span) => (rule.clone(), *span),
+            Self::Element { source, depth } => {
+                let (rule, span) = source.rule();
+                (rule + &" element".repeat(*depth), span)
+            }
+        }
+    }
+}
+
 /// The two sides of a mismatch, each with the rule that required its type.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SavedConflict {
     /// Absent until the construct around the expression records it.
-    pub(crate) expected: Option<(String, ByteSpan)>,
+    pub(crate) expected: Option<ConflictSource>,
     pub(crate) actual: (&'static str, ByteSpan),
     pub(crate) explained: ExplainedTypes,
 }
@@ -186,7 +209,7 @@ impl SavedConflict {
         actual_type: &SemanticValueType,
     ) -> Box<Self> {
         Box::new(Self {
-            expected: Some((rule.into(), span)),
+            expected: Some(ConflictSource::Rule(rule.into(), span)),
             actual,
             explained: ExplainedTypes::new(expected_type, actual_type),
         })
@@ -262,12 +285,9 @@ pub(crate) fn record_expected_source(
                 // Nothing around the value gives its type, so the elements
                 // themselves do. The first one fits, or it would be `element`.
                 (TypeSource::Value(_), Some((_, first))) => {
-                    (first != *element).then(|| ("element 1".to_owned(), first))
+                    (first != *element).then(|| ConflictSource::Rule("element 1".to_owned(), first))
                 }
-                (source, Some((depth, _))) => {
-                    let (rule, span) = source.rule();
-                    Some((rule + &" element".repeat(depth), span))
-                }
+                (source, Some((depth, _))) => Some(ConflictSource::Element { source, depth }),
             };
         }
     }

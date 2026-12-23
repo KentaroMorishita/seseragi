@@ -9,7 +9,7 @@ use super::{PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::explained::{ExplainedTypes, FixingValue, Instantiation};
 use crate::typed::functions::{InstantiatedApplication, TopLevelPureFunction};
 use crate::typed::pure_issues::{
-    ArrayIssue, ExpectedBy, PureCallIssue, RecordIssue, SavedConflict, TypeSource,
+    ArrayIssue, ConflictSource, ExpectedBy, PureCallIssue, RecordIssue, SavedConflict, TypeSource,
 };
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticStruct, SemanticTypeKey, SemanticValueType,
@@ -70,7 +70,13 @@ impl GenericCall<'_> {
             ..
         }) = &mut argument.array_issue
         {
-            if matches!(&conflict.expected, Some((_, span)) if *span == self.callee) {
+            if matches!(
+                &conflict.expected,
+                Some(ConflictSource::Element {
+                    source: TypeSource::Parameter { callee, .. },
+                    ..
+                }) if *callee == self.callee
+            ) {
                 self.record(index, &mut conflict.explained, context);
             }
         }
@@ -162,7 +168,7 @@ pub(super) fn explain_struct_field(
         return;
     };
     let SavedConflict {
-        expected: Some((_, origin)),
+        expected: Some(ConflictSource::Rule(_, origin)),
         explained,
         ..
     } = conflict.as_mut()

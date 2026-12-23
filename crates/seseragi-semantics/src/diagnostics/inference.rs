@@ -146,9 +146,9 @@ pub(super) fn saved_conflict(
     scope: &TypeScope,
 ) -> Option<InferenceExplanation> {
     let origin = origin?;
-    let (rule, span) = origin.expected.as_ref()?;
+    let (rule, span) = origin.expected.as_ref()?.rule();
     Some(explained_conflict(
-        Side::new(rule.as_str(), *span, origin.explained.expected()),
+        Side::new(rule, span, origin.explained.expected()),
         Side::new(origin.actual.0, origin.actual.1, origin.explained.actual()),
         origin.explained.uses(),
         scope,
