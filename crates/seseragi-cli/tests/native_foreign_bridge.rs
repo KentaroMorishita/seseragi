@@ -549,7 +549,7 @@ fn a_defect_while_registering_releases_the_registration() {
     edit(
         &main,
         "  mixed <- host $ onMixed",
-        "  mixed <- effects.ensuring reportCount $ host $ onMixed",
+        "  mixed <- effects.ensuring (reportCount ()) $ host $ onMixed",
     );
     edit(
         &main,
