@@ -538,6 +538,39 @@ fn a_bridge_without_the_release_operation_stops_the_program() {
     assert!(stderr.contains("offSlowly"), "{stderr}");
 }
 
+// The program never got the registration, so nothing in it can handle the
+// failure: the cleanup of the cancelled call ends the program.
+#[test]
+fn a_failed_release_after_a_cancelled_registration_is_a_defect() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = fixture_of(scratch.path(), REGISTRATIONS);
+    edit(
+        &package.join("src/main.ssrg"),
+        "release onSlowly function \"off\"",
+        "release onSlowly function \"offBroken\"",
+    );
+    edit(
+        &package.join("src/host.mjs"),
+        "const offs = []",
+        "export const offBroken = () => {\n  throw new Error(\"off failed\")\n}\nconst offs = []",
+    );
+    edit(
+        &package.join("native/src/lib.rs"),
+        ".one_shot(\"offSlowly\", release)",
+        ".one_shot(\"offSlowly\", |_, _| Completion::Done(Ok(Outcome::Failure(Value::String(\"off failed\".into())))))",
+    );
+    lock(&package);
+    successful(build(&package));
+    for run in [
+        bounded(&mut Command::new(program(&package)), &package),
+        bounded(cli().arg("run").arg(&package), &package),
+    ] {
+        assert_eq!(run.status.code(), Some(70), "{run:?}");
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        assert!(stdout.ends_with("refused\n"), "{stdout}");
+    }
+}
+
 // A defect in another callback of the registering call keeps the
 // registration from the program, so the call releases it before it ends.
 #[test]
