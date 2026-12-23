@@ -15,7 +15,7 @@ use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticStruct, SemanticTypeKey, SemanticValueType,
 };
 use crate::typed::type_ref::inferred_type_from_expr;
-use crate::{SymbolId, SymbolKind, TypedType};
+use crate::{ResolvedSymbol, SymbolId, SymbolKind, TypedType};
 
 /// A call of a generic function whose arguments are typed.
 pub(super) struct GenericCall<'a> {
@@ -100,19 +100,7 @@ impl GenericCall<'_> {
         if shared.is_empty() {
             return;
         }
-        let scheme = function(
-            parameters
-                .iter()
-                .zip(&self.signature.semantic_parameters)
-                .map(|(type_ref, key)| SemanticValueType {
-                    type_ref: type_ref.clone(),
-                    key: key.clone(),
-                }),
-            SemanticValueType {
-                type_ref: self.signature.result.clone(),
-                key: self.signature.semantic_result.clone(),
-            },
-        );
+        let scheme = scheme_of(self.signature);
         let instance = function(
             self.application.parameters.iter().cloned(),
             self.application.result.clone(),
@@ -124,15 +112,7 @@ impl GenericCall<'_> {
             &instance,
             self.open,
         );
-        // A local `let` is a pattern binding.
-        instantiation.declaration = matches!(
-            symbol.kind,
-            SymbolKind::Let
-                | SymbolKind::Function
-                | SymbolKind::EffectFunction
-                | SymbolKind::PatternBinding
-        )
-        .then_some(symbol.origin);
+        instantiation.declaration = generalized_at(symbol);
         if !self.explicit {
             instantiation.fixed_by = self
                 .arguments
@@ -265,6 +245,73 @@ pub(super) fn explain_struct_field(
             .collect();
     }
     *explained.instantiation_mut() = Some(instantiation);
+}
+
+/// Explains the type of a mismatched `value` that is the name of a generic
+/// function or `let`.
+#[inline(never)]
+pub(crate) fn explain_value(
+    explained: &mut ExplainedTypes,
+    value: &SurfaceExpr,
+    actual: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) {
+    let mut value = value;
+    while let SurfaceExpr::Grouped { value: inner, .. } = value {
+        value = inner;
+    }
+    let SurfaceExpr::Name { span, .. } = value else {
+        return;
+    };
+    let Some(target) = context.target(*span) else {
+        return;
+    };
+    let (Some(symbol), Some(signature)) = (
+        context.resolution.symbol(target),
+        context.callable_value(target),
+    ) else {
+        return;
+    };
+    let scheme = scheme_of(&signature);
+    // A value such as `Nothing` whose type the use leaves open is not worth a
+    // step.
+    if signature.type_parameters.is_empty() || scheme.type_ref == actual.type_ref {
+        return;
+    }
+    let mut instantiation =
+        Instantiation::of_value(symbol.spelling.clone(), *span, &scheme, actual);
+    instantiation.declaration = generalized_at(symbol);
+    explained.set_value(instantiation);
+}
+
+/// Where this module generalizes the type of `symbol`. A local `let` is a
+/// pattern binding.
+fn generalized_at(symbol: &ResolvedSymbol) -> Option<ByteSpan> {
+    matches!(
+        symbol.kind,
+        SymbolKind::Let
+            | SymbolKind::Function
+            | SymbolKind::EffectFunction
+            | SymbolKind::PatternBinding
+    )
+    .then_some(symbol.origin)
+}
+
+fn scheme_of(signature: &TopLevelPureFunction) -> SemanticValueType {
+    function(
+        signature
+            .parameters
+            .iter()
+            .zip(&signature.semantic_parameters)
+            .map(|(type_ref, key)| SemanticValueType {
+                type_ref: type_ref.clone(),
+                key: key.clone(),
+            }),
+        SemanticValueType {
+            type_ref: signature.result.clone(),
+            key: signature.semantic_result.clone(),
+        },
+    )
 }
 
 /// The ones of `parameters` that occur in `type_ref`.

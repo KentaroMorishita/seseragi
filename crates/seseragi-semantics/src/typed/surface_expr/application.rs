@@ -3,7 +3,7 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
 
-use super::instantiation::GenericCall;
+use super::instantiation::{explain_value, GenericCall};
 use super::open_branch::{fixed_by, has_open_position, is_open, open_positions_as_holes};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::explained::ExplainedTypes;
@@ -1635,6 +1635,12 @@ pub(crate) fn type_known_application_with_explicit(
         index, explained, ..
     }) = &mut issue
     {
+        explain_value(
+            explained,
+            argument_nodes[*index],
+            &semantic_arguments[*index],
+            context,
+        );
         if let Some(declared) = declared_parameter(&signature, *index) {
             explained.mark_open(declared, &open);
         }

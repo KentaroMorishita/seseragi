@@ -589,10 +589,7 @@ fn explains_only_the_selected_saved_local_literal_conflict() {
         assert_eq!(output.status.code(), Some(2));
         assert!(String::from_utf8(output.stderr).unwrap().contains(reason));
     }
-    fixture.write(
-        "broken.ssrg",
-        "let broken: Array<Array<Int>> = [[1], [\"a\"]]\n",
-    );
+    fixture.write("broken.ssrg", "let broken = missing\n");
     let output = fixture.run(&["--explain", "d1"], &path);
     let text = String::from_utf8(output.stderr).unwrap();
     assert!(text.contains("no saved inference explanation"), "{text}");
@@ -1101,6 +1098,69 @@ fn explains_an_operator_with_its_operands_in_source_order() {
             "d1.3 `>>=` parameter 2: [] -> Int -> Maybe<d>",
             "d1.4 `3` argument 2: [] -> Int",
             "d1.5 `3` conflict(d1.3, d1.4): [Int -> Maybe<d>, Int] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_a_generic_value_that_does_not_fit() {
+    assert_steps(
+        "fn id<A> x: A -> A = x\n\nlet f: Int -> String = id\n",
+        &[
+            "d1.1 `id` generalize id: [] -> a -> a",
+            "d1.2 `Int -> String` annotation: [] -> Int -> String",
+            "d1.3 `id` instantiate id: [a -> a] -> Int -> Int",
+            "d1.4 `id` value: [] -> Int -> Int",
+            "d1.5 `id` conflict(d1.2, d1.4): [Int -> String, Int -> Int] -> <unknown>",
+        ],
+    );
+    // A local `let`, the body of a function and an argument work the same way.
+    assert_steps(
+        "fn g -> Int = {\n  let same = \\x -> x\n  let f: Int -> String = same\n  1\n}\n",
+        &[
+            "d1.1 `same` generalize same: [] -> a -> a",
+            "d1.2 `Int -> String` annotation: [] -> Int -> String",
+            "d1.3 `same` instantiate same: [a -> a] -> Int -> Int",
+            "d1.4 `same` value: [] -> Int -> Int",
+            "d1.5 `same` conflict(d1.2, d1.4): [Int -> String, Int -> Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "fn id<A> x: A -> A = x\n\nfn use f: (Int -> String) -> Int = 1\nlet r = use id\n",
+        &[
+            "d1.1 `id` generalize id: [] -> a -> a",
+            "d1.2 `use` parameter 1: [] -> Int -> String",
+            "d1.3 `id` instantiate id: [a -> a] -> Int -> Int",
+            "d1.4 `id` argument 1: [] -> Int -> Int",
+            "d1.5 `id` conflict(d1.2, d1.4): [Int -> String, Int -> Int] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_an_element_of_a_nested_collection() {
+    assert_steps(
+        "let r = [[1], [\"a\"]]\n",
+        &[
+            "d1.1 `[1]` element 1 element: [] -> Int",
+            "d1.2 `\"a\"` element: [] -> String",
+            "d1.3 `\"a\"` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "let r = [[1, \"a\"], [2]]\n",
+        &[
+            "d1.1 `1` element 1: [] -> Int",
+            "d1.2 `\"a\"` element: [] -> String",
+            "d1.3 `\"a\"` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "let r: Array<Array<Int>> = [[1], [\"a\"]]\n",
+        &[
+            "d1.1 `Array<Array<Int>>` annotation element element: [] -> Int",
+            "d1.2 `\"a\"` element: [] -> String",
+            "d1.3 `\"a\"` conflict(d1.1, d1.2): [Int, String] -> <unknown>",
         ],
     );
 }

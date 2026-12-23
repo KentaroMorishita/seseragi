@@ -4,7 +4,9 @@
 use seseragi_syntax::{ByteSpan, InferenceConflict, InferenceConstraint, InferenceExplanation};
 
 use super::type_labels::TypeScope;
-use crate::typed::{ExpectedBy, Instantiation, PatternConflict, PureCallIssue, SavedConflict};
+use crate::typed::{
+    ExpectedBy, ExplainedTypes, Instantiation, PatternConflict, PureCallIssue, SavedConflict,
+};
 use crate::{TypeRenderOptions, TypedType};
 
 /// One side of a conflict. More than one type means that any of them fits.
@@ -29,14 +31,14 @@ pub(super) fn conflict(
     actual: Side<'_>,
     scope: &TypeScope,
 ) -> InferenceExplanation {
-    explained_conflict(expected, actual, None, scope)
+    explained_conflict(expected, actual, std::iter::empty(), scope)
 }
 
-/// A conflict whose expected type may come from the use of a generic name.
-fn explained_conflict(
-    expected: Side<'_>,
-    actual: Side<'_>,
-    instantiation: Option<&Instantiation>,
+/// A conflict whose types may come from the uses of generic names.
+pub(super) fn explained_conflict<'a>(
+    expected: Side<'a>,
+    actual: Side<'a>,
+    uses: impl Iterator<Item = &'a Instantiation>,
     scope: &TypeScope,
 ) -> InferenceExplanation {
     let step = |side, role| Step {
@@ -44,7 +46,16 @@ fn explained_conflict(
         inputs: &[],
         role,
     };
-    let mut steps = instantiation.map_or_else(Vec::new, instantiation_steps);
+    let mut steps = Vec::<Step<'_>>::new();
+    for step in uses.flat_map(instantiation_steps) {
+        // Both sides can use one name, which has one declaration.
+        let repeated = steps
+            .iter()
+            .any(|other| other.side.span == step.side.span && other.side.rule == step.side.rule);
+        if !repeated {
+            steps.push(step);
+        }
+    }
     steps.push(step(expected, Role::Expected));
     steps.push(step(actual, Role::Actual));
     steps.sort_by_key(|step| step.side.span.start);
@@ -139,7 +150,7 @@ pub(super) fn saved_conflict(
     Some(explained_conflict(
         Side::new(rule.as_str(), *span, origin.explained.expected()),
         Side::new(origin.actual.0, origin.actual.1, origin.explained.actual()),
-        origin.explained.instantiation(),
+        origin.explained.uses(),
         scope,
     ))
 }
@@ -239,10 +250,15 @@ pub(super) fn call_conflict(
         ),
         _ => return None,
     };
-    let instantiation = match issue {
+    let explained = match issue {
         PureCallIssue::ArgumentType { explained, .. }
-        | PureCallIssue::LambdaBodyTypeMismatch { explained, .. } => explained.instantiation(),
+        | PureCallIssue::LambdaBodyTypeMismatch { explained, .. } => Some(explained),
+        PureCallIssue::LocalBindingTypeMismatch {
+            conflict: Some(origin),
+            ..
+        } => Some(&origin.explained),
         _ => None,
     };
-    Some(explained_conflict(expected, actual, instantiation, scope))
+    let uses = explained.into_iter().flat_map(ExplainedTypes::uses);
+    Some(explained_conflict(expected, actual, uses, scope))
 }

@@ -1,4 +1,4 @@
-use crate::typed::pure_issues::{ArrayIssue, SavedConflict};
+use crate::typed::pure_issues::{record_expected_source, ArrayIssue, SavedConflict, TypeSource};
 use crate::typed::semantic_types::{
     is_standard_never_value, semantic_values_are_compatible, semantic_values_have_same_identity,
     SemanticTypeKey, SemanticValueType,
@@ -130,6 +130,11 @@ fn type_collection(
     }
 
     let first_fixes_type = semantic_values_have_same_identity(&element_type, &inferred_element);
+    if first_fixes_type && !required_from_outside {
+        for (child, element) in children.iter_mut().zip(elements).skip(1) {
+            record_expected_source(child, element, TypeSource::FirstElement(elements[0].span()));
+        }
+    }
     let issue = children.iter().enumerate().find_map(|(index, child)| {
         let actual = SemanticValueType {
             type_ref: inferred_type_from_expr(&child.value),

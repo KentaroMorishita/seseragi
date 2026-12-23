@@ -92,9 +92,14 @@ pub(crate) struct BindingConflict {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TypeSource {
     Annotation(ByteSpan),
-    Parameter { callee: ByteSpan, index: usize },
+    Parameter {
+        callee: ByteSpan,
+        index: usize,
+    },
     Scrutinee(ByteSpan),
     Value(ByteSpan),
+    /// The first element of a collection, which the others must match.
+    FirstElement(ByteSpan),
 }
 
 impl TypeSource {
@@ -104,6 +109,7 @@ impl TypeSource {
             Self::Parameter { callee, index } => (format!("parameter {}", index + 1), callee),
             Self::Scrutinee(span) => ("scrutinee".to_owned(), span),
             Self::Value(span) => ("value".to_owned(), span),
+            Self::FirstElement(span) => ("element 1".to_owned(), span),
         }
     }
 }
@@ -250,23 +256,45 @@ pub(crate) fn record_expected_source(
         ..
     }) = &mut analysis.array_issue
     {
-        if conflict.expected.is_none() && any_result(value, &|result| has_element(result, *element))
-        {
-            let (rule, span) = source.rule();
-            conflict.expected = Some((format!("{rule} element"), span));
+        if conflict.expected.is_none() {
+            conflict.expected = match (source, containing_elements(value, *element)) {
+                (_, None) => None,
+                // Nothing around the value gives its type, so the elements
+                // themselves do. The first one fits, or it would be `element`.
+                (TypeSource::Value(_), Some((_, first))) => {
+                    (first != *element).then(|| ("element 1".to_owned(), first))
+                }
+                (source, Some((depth, _))) => {
+                    let (rule, span) = source.rule();
+                    Some((rule + &" element".repeat(depth), span))
+                }
+            };
         }
     }
 }
 
-fn has_element(value: &SurfaceExpr, element: ByteSpan) -> bool {
-    match value {
-        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
-            elements.iter().any(|found| found.span() == element)
-        }
-        SurfaceExpr::ArrayComprehension { element: found, .. }
-        | SurfaceExpr::ListComprehension { element: found, .. } => found.span() == element,
-        _ => false,
-    }
+/// How many collections of the result of `value` are around `element`, and the
+/// first element of the innermost one.
+fn containing_elements(value: &SurfaceExpr, element: ByteSpan) -> Option<(usize, ByteSpan)> {
+    let containing = std::cell::Cell::new(None);
+    any_result(value, &|result| {
+        let elements = match result {
+            SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
+                elements.as_slice()
+            }
+            SurfaceExpr::ArrayComprehension { element, .. }
+            | SurfaceExpr::ListComprehension { element, .. } => std::slice::from_ref(&**element),
+            _ => return false,
+        };
+        containing.set(elements.iter().find_map(|found| {
+            if found.span() == element {
+                return Some((1, elements[0].span()));
+            }
+            containing_elements(found, element).map(|(depth, first)| (depth + 1, first))
+        }));
+        containing.get().is_some()
+    });
+    containing.get()
 }
 
 /// Whether `matches` holds for an expression that gives the result of `value`,

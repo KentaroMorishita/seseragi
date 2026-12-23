@@ -18,9 +18,10 @@ struct Explained {
     expected: TypedType,
     actual: TypedType,
     instantiation: Option<Instantiation>,
+    value: Option<Instantiation>,
 }
 
-/// The use of a generic name that gave a conflict its expected type.
+/// The use of a generic name that gave a conflict one of its types.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Instantiation {
     pub(crate) name: String,
@@ -54,6 +55,23 @@ impl FixingValue {
 }
 
 impl Instantiation {
+    /// A generic value that a conflict has as its actual type.
+    pub(crate) fn of_value(
+        name: String,
+        origin: ByteSpan,
+        scheme: &SemanticValueType,
+        actual: &SemanticValueType,
+    ) -> Self {
+        Self {
+            name,
+            origin,
+            declaration: None,
+            scheme: identified(&scheme.type_ref, &scheme.key, "value"),
+            instance: identified(&actual.type_ref, &actual.key, "actual"),
+            fixed_by: Vec::new(),
+        }
+    }
+
     /// `open` are the type parameters that the use left open.
     pub(crate) fn new(
         name: String,
@@ -108,6 +126,7 @@ impl ExplainedTypes {
             expected: identified(&expected.type_ref, &expected.key, "expected"),
             actual: identified(&actual.type_ref, &actual.key, "actual"),
             instantiation: None,
+            value: None,
         }))
     }
 
@@ -126,8 +145,18 @@ impl ExplainedTypes {
         &self.0.actual
     }
 
+    /// The use that gave the expected type, then the one that gave the actual
+    /// type.
+    pub(crate) fn uses(&self) -> impl Iterator<Item = &Instantiation> {
+        self.0.instantiation.iter().chain(&self.0.value)
+    }
+
     pub(crate) fn instantiation(&self) -> Option<&Instantiation> {
         self.0.instantiation.as_ref()
+    }
+
+    pub(crate) fn set_value(&mut self, value: Instantiation) {
+        self.0.value = Some(value);
     }
 
     pub(crate) fn instantiation_mut(&mut self) -> &mut Option<Instantiation> {
