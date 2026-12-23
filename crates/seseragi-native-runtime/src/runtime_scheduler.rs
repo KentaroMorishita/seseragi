@@ -1073,7 +1073,7 @@ impl NativeScheduler {
     fn wait(&mut self, id: usize, task: &mut NativeTask, wait: NativeWait) {
         if let Some(result) = wait.ready() {
             if let NativeWait::Fiber(fiber, mode) = &wait {
- mode.enter_turn(&task.handle, fiber);
+                mode.enter_turn(&task.handle, fiber);
             }
             task.machine.resume(result);
             self.ready.push_back(id);
@@ -1087,7 +1087,7 @@ impl NativeScheduler {
             let task = self.tasks.get_mut(&id).expect("registered native waiter");
             let wait = task.waiting.take().expect("suspended native waiter");
             if let NativeWait::Fiber(fiber, mode) = &wait {
- mode.enter_turn(&task.handle, fiber);
+                mode.enter_turn(&task.handle, fiber);
             }
             task.machine
                 .resume(wait.ready().expect("completed native wait"));

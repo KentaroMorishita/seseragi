@@ -179,8 +179,10 @@ function maskedContext(
 // different checkpoints.
 type Turn = {
   id: number
-  /** How many interrupted Fibers it waits for, itself or through a child. */
-  interrupting: number
+  /** The Fibers it interrupted and waits for, itself or through a child. */
+  readonly interrupting: Set<Turn>
+  /** How many cancellations, its own or a child's, await a quiet timer turn. */
+  draining: number
   readonly parent: Turn | undefined
 }
 
@@ -194,7 +196,12 @@ const turns = new WeakMap<AbortSignal, Turn>()
 function turnOf(context: EffectContext): Turn {
   const existing = turns.get(context.signal)
   if (existing !== undefined) return existing
-  const turn = { id: latestTurn, interrupting: 0, parent: undefined }
+  const turn: Turn = {
+    id: latestTurn,
+    interrupting: new Set(),
+    draining: 0,
+    parent: undefined,
+  }
   turns.set(context.signal, turn)
   return turn
 }
@@ -214,6 +221,25 @@ export function passVirtualSleep(context: EffectContext): void {
 /** Internal: a Fiber's work in `child` stays in the turn of `parent`. */
 export function shareTurn(parent: EffectContext, child: EffectContext): void {
   turns.set(child.signal, turnOf(parent))
+}
+
+function turnAndParents(turn: Turn): readonly Turn[] {
+  const found = [turn]
+  for (let next = turn.parent; next !== undefined; next = next.parent) {
+    found.push(next)
+  }
+  return found
+}
+
+// Whether a cancellation that the Fiber waits for is only awaiting its quiet
+// timer turn. A cleanup that sleeps or waits for the host is not.
+function awaitsDrain(turn: Turn, seen = new Set<Turn>()): boolean {
+  if (turn.draining > 0) return true
+  seen.add(turn)
+  for (const interrupted of turn.interrupting) {
+    if (!seen.has(interrupted) && awaitsDrain(interrupted, seen)) return true
+  }
+  return false
 }
 
 // Whether a Fiber in `turn` is no later than one that ended in `limit`.
@@ -335,7 +361,10 @@ export function createEffectExecution(
         continue
       }
       const quietEpoch = cleanupEpoch
+      const draining = turnAndParents(turnOf(context))
+      for (const turn of draining) turn.draining += 1
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      for (const turn of draining) turn.draining -= 1
       if (
         cleanups.size === 0 &&
         pending.size === 0 &&
@@ -1090,21 +1119,15 @@ async function interruptFiberState<Failure, Success>(
 ): Promise<void> {
   const owner = turnOf(context)
   const interruptedIn = state.turn.id
-  const interrupting = (change: number): void => {
-    for (
-      let turn: Turn | undefined = owner;
-      turn !== undefined;
-      turn = turn.parent
-    ) {
-      turn.interrupting += change
-    }
-  }
-  interrupting(1)
+  const waiting = turnAndParents(owner).filter(
+    (turn) => !turn.interrupting.has(state.turn)
+  )
+  for (const turn of waiting) turn.interrupting.add(state.turn)
   try {
     if (state.exit === undefined) await state.execution.cancel()
     await state.completion
   } finally {
-    interrupting(-1)
+    for (const turn of waiting) turn.interrupting.delete(state.turn)
     // Its turn counts only when its cleanup passed a checkpoint.
     if (state.turn.id > interruptedIn) {
       owner.id = Math.max(owner.id, state.turn.id)
@@ -1137,8 +1160,8 @@ const turnBudget = 100_000
 
 // Whether `state` ends no later than the turn in which `ended` ended. It waits
 // while the Fiber can still end in that turn. Only microtasks run meanwhile,
-// so no Fiber resumes from a timer or host event. Interrupting a Fiber takes a
-// timer, though it is no checkpoint of the Fiber that waits for it.
+// so no Fiber resumes from a timer or host event. Only the quiet timer turn that
+// ends a cancellation is waited for, as it is no checkpoint.
 async function endsInTurn(
   state: FiberState<unknown, unknown>,
   ended: FiberState<unknown, unknown>
@@ -1148,7 +1171,7 @@ async function endsInTurn(
   let idle = 0
   for (let spent = 0; spent < turnBudget && !state.ended; spent += 1) {
     if (!turnWithin(state.turn, limit)) return false
-    if (state.turn.interrupting > 0) {
+    if (awaitsDrain(state.turn)) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       idle = 0
       continue
@@ -1172,7 +1195,8 @@ function spawnFiber<Environment, Failure, Success>(
   // It starts in the turn of the Fiber that starts it.
   const turn: Turn = {
     id: parent.id === virtualTurn ? latestTurn : parent.id,
-    interrupting: 0,
+    interrupting: new Set(),
+    draining: 0,
     parent,
   }
   turns.set(execution.context.signal, turn)

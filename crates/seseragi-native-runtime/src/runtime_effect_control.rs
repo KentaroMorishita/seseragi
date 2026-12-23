@@ -752,12 +752,8 @@ mod effect_control_tests {
     fn ties_of_one_turn_ignore_the_steps_each_side_takes() {
         enable_cycle_collection();
         let int = |value| succeed(V::Int(value));
-        let yielded = |end| {
-            native_effect_then(
-                native_operation("std/effect::yieldNow", vec![V::Unit]),
-                end,
-            )
-        };
+        let yielded =
+            |end| native_effect_then(native_operation("std/effect::yieldNow", vec![V::Unit]), end);
         let race = |left, right| operation("std/effect::race", vec![left, right]);
         for (plan, expected) in [
             (race(after(40, int(1)), int(2)), 1),
@@ -779,7 +775,10 @@ mod effect_control_tests {
         for (effects, expected) in [
             (vec![after(40, failing(1)), failing(2)], 1),
             (vec![failing(1), after(40, failing(2))], 1),
-            (vec![after(40, int(1)), after(20, failing(2)), failing(3)], 2),
+            (
+                vec![after(40, int(1)), after(20, failing(2)), failing(3)],
+                2,
+            ),
             (vec![yielded(failing(1)), after(5, failing(2))], 2),
         ] {
             let plan = operation("std/effect::parallel", vec![array(effects)]);
@@ -983,7 +982,11 @@ fn native_parallel_count(state: &V, part: usize) -> i64 {
 // cancels the Fibers still running, and their finalizers finish before it
 // ends, because the traversal closes its own scope.
 fn native_traverse_parallel(limit: i64, action: V, values: Vec<V>, unit: bool) -> V {
-    let empty = || V::Array(Shared::new(values.iter().map(|_| V::reference(V::Unit)).collect()));
+    let empty = || {
+        V::Array(Shared::new(
+            values.iter().map(|_| V::reference(V::Unit)).collect(),
+        ))
+    };
     let (slots, fibers) = (empty(), empty());
     let state = V::Tuple(Shared::new(vec![
         action,
@@ -1069,10 +1072,7 @@ fn native_parallel_step(state: V) -> V {
                         return native_parallel_settle(c[0].clone());
                     }
                     V::bind(
-                        native_await_owned(
-                            wake,
-                            native_parallel_part(&c[0], PARALLEL_FIBERS),
-                        ),
+                        native_await_owned(wake, native_parallel_part(&c[0], PARALLEL_FIBERS)),
                         V::fun(vec![c[0].clone()], |c, _| {
                             native_parallel_settle(c[0].clone())
                         }),

@@ -5,7 +5,9 @@ import {
   type EffectContext,
   fail,
   flatMap,
+  acquireRelease,
   fork,
+  interrupt,
   join,
   parallel,
   race,
@@ -164,4 +166,56 @@ test("a sleep on the test clock ends the turn", async () => {
     environment
   )
   expect(result).toEqual({ kind: "success", value: Nothing })
+})
+
+test("a long cleanup of an interrupted Fiber does not hold back the winner", async () => {
+  const cleanup = 1000
+  for (const [side, expected] of [
+    ["timeout", Right(Nothing)],
+    ["race", Right(2)],
+  ] as const) {
+    let release = (): void => undefined
+    const released = new Promise<undefined>((resolve) => {
+      const timer = setTimeout(() => resolve(undefined), cleanup)
+      release = () => {
+        clearTimeout(timer)
+        resolve(undefined)
+      }
+    })
+    const slow = flatMap(
+      acquireRelease(succeed(unit), () => () => released),
+      () =>
+        (() => new Promise<never>(() => undefined)) as Effect<
+          unknown,
+          never,
+          never
+        >
+    )
+    const late = (() =>
+      new Promise<number>((resolve) =>
+        setTimeout(() => resolve(2), 5)
+      )) as Effect<unknown, string, number>
+    const effect = flatMap(fork(slow), (fiber) =>
+      then(
+        yielding,
+        (side === "timeout"
+          ? timeout(duration(1), interrupt(fiber))
+          : race(
+              interrupt(fiber) as Effect<unknown, string, unknown>,
+              late
+            )) as Effect<unknown, string, unknown>
+      )
+    )
+    let settled: unknown
+    // The scope that forked the Fiber ends only after its cleanup.
+    const observed = flatMap(attempt(effect), (value) => () => {
+      settled = value
+      release()
+      return value
+    })
+    const started = performance.now()
+    await run(observed as Effect<unknown, never, unknown>, { clock })
+    expect(settled).toEqual(expected)
+    expect(performance.now() - started).toBeLessThan(cleanup / 2)
+  }
 })
