@@ -125,19 +125,35 @@ fn explain_conflict(documents: &[LintDocument], id: &str) -> Result<String, Stri
     if matches.next().is_some() {
         return Err(format!("ambiguous diagnostic ID `{id}` across files"));
     }
-    let (types, pair) = diagnostic
-        .type_difference
+    let conflict = diagnostic
+        .inference_conflict
         .as_ref()
-        .and_then(|types| types.local_literal.as_ref().map(|pair| (types, pair)))
         .ok_or_else(|| format!("no saved inference explanation for `{id}`"))?;
-    let expected = &types.expected_type;
-    let actual = &types.actual_type;
-    let annotation = pair.annotation;
-    let literal = pair.literal;
-    Ok(format!(
-        "explain {id} ({}, UTF-8 bytes)\n  {id}.1 [{}..{}) annotation: [] -> {expected}\n  {id}.2 [{}..{}) literal: [] -> {actual}\n  {id}.3 [{}..{}) conflict({id}.1, {id}.2): [{expected}, {actual}] -> <unknown>\n",
-        doc.path, annotation.start, annotation.end, literal.start, literal.end, literal.start, literal.end,
-    ))
+    let (expected, actual) = (&conflict.expected, &conflict.actual);
+    // Constraints are numbered in source order; the conflict always names the
+    // expected type first.
+    let actual_first = actual.span.start < expected.span.start;
+    let (constraints, expected_id, actual_id) = if actual_first {
+        ([actual, expected], 2, 1)
+    } else {
+        ([expected, actual], 1, 2)
+    };
+    let mut text = format!("explain {id} ({}, UTF-8 bytes)\n", doc.path);
+    for (index, constraint) in constraints.iter().enumerate() {
+        text.push_str(&format!(
+            "  {id}.{} [{}..{}) {}: [] -> {}\n",
+            index + 1,
+            constraint.span.start,
+            constraint.span.end,
+            constraint.rule,
+            constraint.type_name,
+        ));
+    }
+    text.push_str(&format!(
+        "  {id}.3 [{}..{}) conflict({id}.{expected_id}, {id}.{actual_id}): [{}, {}] -> <unknown>\n",
+        actual.span.start, actual.span.end, expected.type_name, actual.type_name,
+    ));
+    Ok(text)
 }
 
 fn lint_file(path: &Path) -> Result<Vec<LintDocument>, String> {

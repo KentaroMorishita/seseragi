@@ -197,6 +197,7 @@ pub(super) fn references(
             }],
             fixes: Vec::new(),
             type_difference: None,
+            inference_conflict: None,
         });
     };
     for reference in &resolved.references {
@@ -258,6 +259,7 @@ pub(super) fn references(
             }],
             fixes: Vec::new(),
             type_difference: None,
+            inference_conflict: None,
         });
     }
     result

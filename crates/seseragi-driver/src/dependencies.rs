@@ -83,6 +83,7 @@ fn link_diagnostic(error: LinkError, source: &str) -> Diagnostic {
     };
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: code.to_owned(),
         severity: DiagnosticSeverity::Error,

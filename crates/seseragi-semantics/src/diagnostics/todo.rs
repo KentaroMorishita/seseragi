@@ -23,6 +23,7 @@ pub(super) fn collect_todo_diagnostics(
         }
         diagnostics.push(Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0001".to_owned(),
             severity: DiagnosticSeverity::Error,

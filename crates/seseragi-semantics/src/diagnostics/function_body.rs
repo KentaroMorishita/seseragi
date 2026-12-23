@@ -2,6 +2,7 @@ use crate::typed::FunctionBodyIssue;
 use seseragi_syntax::{ByteRange, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
 use super::{
+    inference::{conflict, Side},
     type_difference::type_difference,
     type_labels::{type_label_pair, TypeScope},
 };
@@ -13,9 +14,11 @@ pub(super) fn collect_function_body_diagnostics(
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(FunctionBodyIssue {
+        annotation,
         body,
         expected,
         actual,
+        explained,
     }) = issue
     else {
         return;
@@ -24,6 +27,11 @@ pub(super) fn collect_function_body_diagnostics(
     let (expected_label, actual_label) = type_label_pair(expected, actual, scope);
     diagnostics.push(Diagnostic {
         type_difference: type_difference(expected, actual, scope),
+        inference_conflict: Some(conflict(
+            Side::new("annotation", *annotation, explained.expected()),
+            Side::new("body", *body, explained.actual()),
+            scope,
+        )),
         id: String::new(),
         code: "SES-T0101".to_owned(),
         severity: DiagnosticSeverity::Error,

@@ -111,6 +111,8 @@ fn rename(document: &mut TypeDocument, renames: &BTreeMap<String, String>) {
 pub(crate) struct TypeScope {
     /// `None` marks a name that more than one type or a type parameter uses.
     names: BTreeMap<String, Option<String>>,
+    /// Declared type parameters whose name no type of the module has.
+    parameters: BTreeSet<String>,
     pub(super) undetermined: super::derived::UndeterminedErrors,
 }
 
@@ -118,18 +120,27 @@ impl TypeScope {
     pub(crate) fn new(resolved: &crate::ResolvedModule) -> Self {
         let mut scope = Self {
             names: BTreeMap::new(),
+            parameters: BTreeSet::new(),
             undetermined: super::derived::UndeterminedErrors::new(resolved),
         };
         for symbol in &resolved.symbols {
             match symbol.kind {
                 crate::SymbolKind::Type => scope.bind(&symbol.spelling, symbol.canonical.clone()),
-                crate::SymbolKind::TypeParameter => scope.bind(&symbol.spelling, None),
+                crate::SymbolKind::TypeParameter => {
+                    scope.bind(&symbol.spelling, None);
+                    scope.parameters.insert(symbol.spelling.clone());
+                }
                 _ => {}
             }
         }
         for import in &resolved.imports {
             if import.in_scope && import.export.namespace == "type" {
                 scope.bind(&import.local_name, Some(import.export.symbol.clone()));
+            }
+        }
+        for symbol in &resolved.symbols {
+            if symbol.kind == crate::SymbolKind::Type {
+                scope.parameters.remove(&symbol.spelling);
             }
         }
         scope
@@ -139,6 +150,7 @@ impl TypeScope {
     pub(crate) fn empty() -> Self {
         Self {
             names: BTreeMap::new(),
+            parameters: BTreeSet::new(),
             undetermined: super::derived::UndeterminedErrors::empty(),
         }
     }
@@ -186,6 +198,70 @@ impl TypeScope {
         documents
     }
 
+    /// Builds the documents of the types in one explanation, in source order.
+    /// Type variables become `a`, `b`, `c` in the order they appear, and a type
+    /// that inference did not fix is `<unknown>` (spec 12.14).
+    pub(super) fn explained_documents(&self, types: &[&crate::TypedType]) -> Vec<TypeDocument> {
+        let mut documents = types
+            .iter()
+            .map(|type_ref| TypeDocument::from_typed_type(type_ref))
+            .collect::<Vec<_>>();
+        let mut variables = BTreeMap::new();
+        for document in &mut documents {
+            self.name_variables(document, &mut variables);
+            self.shorten(document);
+        }
+        qualify_shared_names(&mut documents);
+        documents
+    }
+
+    fn name_variables(
+        &self,
+        document: &mut TypeDocument,
+        variables: &mut BTreeMap<String, String>,
+    ) {
+        match document {
+            TypeDocument::Unknown => {
+                *document = TypeDocument::Named {
+                    name: "<unknown>".to_owned(),
+                    canonical: None,
+                    arguments: Vec::new(),
+                };
+            }
+            TypeDocument::Named {
+                name,
+                canonical: None,
+                ..
+            }
+            | TypeDocument::Variable { name, .. }
+            | TypeDocument::TypeConstructor { name, .. }
+                if self.is_variable(name) =>
+            {
+                let next = variables.len();
+                *name = variables
+                    .entry(name.clone())
+                    .or_insert_with(|| variable_letter(next))
+                    .clone();
+            }
+            _ => {}
+        }
+        for child in children_mut(document) {
+            self.name_variables(child, variables);
+        }
+    }
+
+    fn is_variable(&self, name: &str) -> bool {
+        crate::typed::is_identified_variable(name)
+            || self.parameters.contains(name)
+            || is_let_parameter(name)
+            || crate::typed::declared_parameter_name(name).is_some()
+            // A parameter of an imported function, such as the open `A` of
+            // `Nothing`, has no symbol in this module.
+            || (name.len() == 1
+                && name.as_bytes()[0].is_ascii_uppercase()
+                && !self.names.contains_key(name))
+    }
+
     fn shorten(&self, document: &mut TypeDocument) {
         if let TypeDocument::Named {
             name, canonical, ..
@@ -203,6 +279,14 @@ impl TypeScope {
         for child in children_mut(document) {
             self.shorten(child);
         }
+    }
+}
+
+fn variable_letter(index: usize) -> String {
+    let letter = char::from(b'a' + (index % 26) as u8);
+    match index / 26 {
+        0 => letter.to_string(),
+        round => format!("{letter}{round}"),
     }
 }
 

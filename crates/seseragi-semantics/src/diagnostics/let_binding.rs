@@ -116,6 +116,7 @@ pub(super) fn collect_let_binding_diagnostics(
     }
 
     diagnostics.push(Diagnostic {
+        inference_conflict: None,
         type_difference: type_difference(&expected, &actual, scope),
         id: String::new(),
         code: "SES-T0101".to_owned(),

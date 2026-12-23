@@ -291,6 +291,7 @@ pub(crate) fn target_diagnostic(
             }],
             fixes: Vec::new(),
             type_difference: None,
+            inference_conflict: None,
         }],
     }
 }

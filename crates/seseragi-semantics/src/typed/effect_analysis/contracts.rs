@@ -30,6 +30,7 @@ pub(super) fn explicit_success_mismatch(
     }
     Some(EffectFunctionIssue::ExplicitSuccessMismatch {
         primary: declared_success.map(type_ref_span).unwrap_or(function),
+        explained: crate::typed::ExplainedTypes::new(&declared, &actual),
         declared: declared.type_ref,
         actual: actual.type_ref,
         origin: result_origin(body),

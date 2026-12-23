@@ -162,7 +162,7 @@ pub(crate) fn type_pattern_binding(
                     | SurfaceExpr::Boolean { .. }
                     | SurfaceExpr::Unit { .. },
                 ) if arguments.is_empty() && !expression.has_issues() => {
-                    Some(seseragi_syntax::LocalLiteralConflict {
+                    Some(crate::typed::pure_issues::LiteralConflict {
                         annotation: *span,
                         literal: ungrouped.span(),
                     })
