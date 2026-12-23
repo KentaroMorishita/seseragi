@@ -1,6 +1,6 @@
 use super::*;
 use seseragi_lowering::{CoreForeignMember, CoreForeignModule, SourceSpan};
-use seseragi_syntax::ForeignCallMode;
+use seseragi_syntax::{CallbackLifetime, ForeignCallMode};
 
 // A `foreign` member runs on the native target only through a native bridge
 // (spec 7.16). Without one, a member that the program uses is refused at its
@@ -92,6 +92,15 @@ fn handle_types(block: &CoreForeignModule) -> impl Iterator<Item = &String> {
     let mut found = Vec::new();
     collect(&block.members, &mut found);
     found.into_iter()
+}
+
+/// Whether `symbol` is an opaque type of a `foreign` block whose values
+/// cross a bridge.
+pub(super) fn is_handle_type(module: &CoreModule, symbol: &str) -> bool {
+    module
+        .foreign_modules
+        .iter()
+        .any(|block| handle_types(block).any(|candidate| candidate == symbol))
 }
 
 /// The program's uses of one bridged `foreign` block.
@@ -224,11 +233,22 @@ impl Backend<'_> {
                 symbol: candidate,
                 parameters,
                 return_type,
+                callback_lifetimes,
+                release,
                 ..
-            } if candidate == symbol => Some((*mode, type_parameters, parameters, return_type)),
+            } if candidate == symbol => Some((
+                *mode,
+                type_parameters,
+                parameters,
+                return_type,
+                callback_lifetimes,
+                release,
+            )),
             _ => None,
         });
-        let Some((mode, type_parameters, parameters, return_type)) = function else {
+        let Some((mode, type_parameters, parameters, return_type, callback_lifetimes, release)) =
+            function
+        else {
             return refuse("is not a top-level function; native bridges call only those so far");
         };
         let unsupported_type = "uses a type that does not cross a native bridge yet; bridges take Unit, Bool, Int, Float, String, Bytes, the opaque types of their blocks, and Arrays of them; a pure function also takes callbacks over them";
@@ -238,7 +258,7 @@ impl Backend<'_> {
         }
         let handle = |type_ref: &CoreType| self.handle_type(&owner, bridge, type_ref);
         let mut shapes = Vec::new();
-        for parameter in parameters {
+        for (index, parameter) in parameters.iter().enumerate() {
             // A parameter of a function type is a callback (spec 7.11).
             if let CoreType::Function { .. } = &parameter.type_ref {
                 let mut callback_parameters = Vec::new();
@@ -256,6 +276,10 @@ impl Backend<'_> {
                 shapes.push(Parameter::Callback {
                     parameters: callback_parameters,
                     result,
+                    lifetime: callback_lifetimes
+                        .iter()
+                        .find(|written| written.parameter == index)
+                        .map_or(CallbackLifetime::DuringCall, |written| written.lifetime),
                 });
                 continue;
             }
@@ -266,6 +290,25 @@ impl Backend<'_> {
         }
         let Some(result) = shape(return_type, &handle) else {
             return refuse(unsupported_type);
+        };
+        // The release Task of a function that returns a registration.
+        let released_by = block.members.iter().find_map(|member| match member {
+            CoreForeignMember::Function {
+                name: task,
+                release: Some(release),
+                ..
+            } if release.registration == name => Some(task.clone()),
+            _ => None,
+        });
+        let role = match (release, released_by) {
+            (Some(_), _) => Role::Release,
+            (None, Some(release)) => {
+                let Some(type_name) = handle(return_type) else {
+                    return refuse(unsupported_type);
+                };
+                Role::Register { type_name, release }
+            }
+            (None, None) => Role::Plain,
         };
         let module_name = module_name(&owner, &block.specifier);
         let function_name = id(name);
@@ -285,7 +328,21 @@ impl Backend<'_> {
         let use_ = self.foreign_uses.get_mut(&key).expect("inserted above");
         use_.used
             .entry(name.to_owned())
-            .or_insert_with(|| member_glue(name, &function_name, mode, &shapes, &result));
+            .or_insert_with(|| member_glue(name, &function_name, mode, &shapes, &result, &role));
+        // A cancelled registration is released even in a program that never
+        // runs the release Task itself, so the bridge has to register it.
+        if let Role::Register { release, .. } = &role {
+            use_.used.entry(release.clone()).or_insert_with(|| {
+                member_glue(
+                    release,
+                    &id(release),
+                    ForeignCallMode::Task,
+                    &[],
+                    &result,
+                    &Role::Release,
+                )
+            });
+        }
         // The host is called once with every argument (spec 7.4). A function
         // without parameters still takes `()`.
         let names: Vec<_> = (0..arity.max(1))
@@ -336,7 +393,7 @@ impl Backend<'_> {
                 .collect::<Vec<_>>()
                 .join(", ");
             glue.push_str(&format!(
-                "\nmod {module_name} {{\n    #[allow(unused_imports)]\n    use super::__ssrg_foreign_codec::{{call_lending, decode, encode, js_error, start_lending, CallbackShape, Shape}};\n    #[allow(unused_imports)]\n    use super::__ssrg_provider_bridge::{{Blocking, External, Flight}};\n    #[allow(unused_imports)]\n    use seseragi_native_runtime::{{NativeExit, NativeExternalTask, NativeWaker, V}};\n    use seseragi_provider_abi::{{OperationKind, Value}};\n\n    static EXTERNAL: External = External::new({package:?}, {service:?});\n\n    pub fn register() {{\n        EXTERNAL.register({crate_name}::{export}, &[{contract}], &[{used}]);\n    }}\n{members}}}\n",
+                "\nmod {module_name} {{\n    #[allow(unused_imports)]\n    use super::__ssrg_foreign_codec::{{call_lending, call_plain, decode, encode, js_error, start_lending, start_registration, start_release, CallbackShape, Lifetime, Shape}};\n    #[allow(unused_imports)]\n    use super::__ssrg_provider_bridge::{{Blocking, External}};\n    #[allow(unused_imports)]\n    use seseragi_native_runtime::{{NativeExit, NativeExternalTask, NativeWaker, V}};\n    use seseragi_provider_abi::{{OperationKind, Value}};\n\n    static EXTERNAL: External = External::new({package:?}, {service:?});\n\n    pub fn register() {{\n        EXTERNAL.register({crate_name}::{export}, &[{contract}], &[{used}]);\n    }}\n{members}}}\n",
                 package = use_.bridge.package,
                 service = format!("foreign {:?}", use_.specifier),
                 crate_name = use_.bridge.crate_name,
@@ -358,7 +415,20 @@ enum Parameter {
     Callback {
         parameters: Vec<String>,
         result: String,
+        lifetime: CallbackLifetime,
     },
+}
+
+/// What a bridged function does with a registration (spec 7.11).
+enum Role {
+    Plain,
+    /// Returns a registration of the type `type_name`, which `release` ends.
+    Register {
+        type_name: String,
+        release: String,
+    },
+    /// Ends the registration it takes.
+    Release,
 }
 
 /// The glue of one bridged function: a pure one is called and awaited in
@@ -369,7 +439,18 @@ fn member_glue(
     mode: ForeignCallMode,
     parameters: &[Parameter],
     result: &str,
+    role: &Role,
 ) -> String {
+    if let Role::Release = role {
+        return format!(
+            r#"
+    #[allow(dead_code)]
+    pub fn {function}(captures: &[V], waker: NativeWaker) -> Result<Box<dyn NativeExternalTask>, NativeExit> {{
+        start_release(&EXTERNAL, {name:?}, &captures[0], waker)
+    }}
+"#
+        );
+    }
     let source = match mode {
         ForeignCallMode::Pure => "arguments",
         ForeignCallMode::Task => "captures",
@@ -382,12 +463,21 @@ fn member_glue(
         .enumerate()
         .map(|(index, parameter)| match parameter {
             Parameter::Value(shape) => format!("encode(&{shape}, &{source}[{index}])"),
-            Parameter::Callback { parameters, result } => {
+            Parameter::Callback {
+                parameters,
+                result,
+                lifetime,
+            } => {
+                let lifetime = match lifetime {
+                    CallbackLifetime::DuringCall => "DuringCall",
+                    CallbackLifetime::UntilSettled => "UntilSettled",
+                    CallbackLifetime::Retained => "Retained",
+                };
                 let number = callbacks.len();
                 callbacks.push((
                     index,
                     format!(
-                        "CallbackShape {{ parameters: &[{}], result: {result} }}",
+                        "CallbackShape {{ parameters: &[{}], result: {result}, lifetime: Lifetime::{lifetime} }}",
                         parameters.join(", ")
                     ),
                 ));
@@ -416,7 +506,7 @@ fn member_glue(
         )
     };
     let call = if callbacks.is_empty() {
-        format!("EXTERNAL.call_blocking({name:?}, input, &Flight::default(), false)")
+        format!("call_plain(&EXTERNAL, {name:?}, input)")
     } else {
         format!("call_lending(&EXTERNAL, {name:?}, input, vec![{lent}])")
     };
@@ -428,7 +518,9 @@ fn member_glue(
                 Err(_) => Err(EXTERNAL.defect({name:?}, "result", "expected a failure message")),
             }})"#
     );
-    let start = if callbacks.is_empty() {
+    let start = if let Role::Register { type_name, release } = role {
+        format!("start_registration(&EXTERNAL, {name:?}, {release:?}, {type_name:?}, input, waker, vec![{lent}])")
+    } else if callbacks.is_empty() {
         format!("EXTERNAL.start({name:?}, input, {decode}, waker)")
     } else {
         format!("start_lending(&EXTERNAL, {name:?}, input, {decode}, waker, vec![{lent}])")
@@ -471,7 +563,7 @@ mod __ssrg_foreign_codec {
         apply, native_text, Fields, NativeExit, NativeExternalTask, NativeOutcome, NativeWaker,
         Shared, V,
     };
-    use seseragi_provider_abi::bridge::{lend_callback, CallbackTarget, InvocationTarget};
+    use seseragi_provider_abi::bridge::{lend_callback, CallbackTarget, InvocationTarget, PendingCall};
     use seseragi_provider_abi::{HandleToken, Pull, Reply, Value};
     use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
@@ -516,7 +608,12 @@ mod __ssrg_foreign_codec {
                 match object.get().value.downcast_ref::<HandleToken>() {
                     // The same handle, not a copy (spec 15.59).
                     Some(token) => Value::Handle(seseragi_provider_abi::bridge::lend(token)),
-                    None => panic!("native bridge: a host object has no handle"),
+                    None => match object.get().value.downcast_ref::<Registration>() {
+                        Some(registration) => Value::Handle(seseragi_provider_abi::bridge::lend(
+                            &registration.token,
+                        )),
+                        None => panic!("native bridge: a host object has no handle"),
+                    },
                 }
             }
             (Shape::Array(element), V::Array(values)) => {
@@ -547,46 +644,66 @@ mod __ssrg_foreign_codec {
         }
     }
 
-    /// The parameters and result of a callback the program lends.
+    /// The parameters, result and lifetime of a callback the program lends.
     pub struct CallbackShape {
         pub parameters: &'static [Shape],
         pub result: Shape,
+        pub lifetime: Lifetime,
+    }
+
+    /// How long the host may call a callback (spec 7.11), shortest first.
+    #[allow(dead_code)]
+    #[derive(Clone, Copy, PartialEq, PartialOrd)]
+    pub enum Lifetime {
+        DuringCall,
+        UntilSettled,
+        Retained,
+        /// No callback has this one: every callback of the call is closed.
+        Closed,
     }
 
     type Lent = Vec<(V, &'static CallbackShape)>;
+    type Defect = Box<dyn std::any::Any + Send>;
 
     thread_local! {
-        /// The callbacks of the calls in progress on this thread, by call.
+        /// The callbacks the host may still call, by the call that lent them.
         static LENT: RefCell<BTreeMap<u64, Lent>> = const { RefCell::new(BTreeMap::new()) };
         static NEXT_CALL: Cell<u64> = const { Cell::new(0) };
         /// A defect a callback raised, raised again once its call returns.
-        static DEFECT: RefCell<Option<Box<dyn std::any::Any + Send>>> = const { RefCell::new(None) };
+        static DEFECT: RefCell<Option<Defect>> = const { RefCell::new(None) };
+        /// The registrations that were not released yet, by their call.
+        static KEPT: RefCell<BTreeMap<u64, Kept>> = const { RefCell::new(BTreeMap::new()) };
     }
 
-    /// The callbacks of one call. They run only on the calling thread and
-    /// only while the call is in progress, as the host would call them
-    /// before it returns (spec 7.11).
-    struct Callbacks {
-        owner: std::thread::ThreadId,
-        call: u64,
+    fn next_call() -> u64 {
+        NEXT_CALL.with(|next| {
+            let call = next.get();
+            next.set(call + 1);
+            call
+        })
     }
 
-    type Defect = Box<dyn std::any::Any + Send>;
+    /// The number of the callback an invocation's input names.
+    fn callback_number(input: &Value) -> Option<usize> {
+        let Value::Array(items) = input else {
+            return None;
+        };
+        usize::try_from(items.first()?.as_int()?).ok()
+    }
 
-    /// Runs the lent callback that `input` (`[number, arguments]`) names, on
-    /// this thread. A defect in it is returned, for its call to raise.
-    fn answer(lent: &Lent, input: Value) -> Result<Reply, Defect> {
+    /// Runs the lent callback of `call` that `input` (`[number, arguments]`)
+    /// names, on this thread. A defect in it is returned, for its call to
+    /// raise.
+    fn answer(call: u64, input: Value) -> Result<Reply, Defect> {
+        let Some((function, shape)) = callback_number(&input).and_then(|number| {
+            LENT.with(|lent| lent.borrow().get(&call)?.get(number).cloned())
+        }) else {
+            return Ok(Reply::Aborted);
+        };
         let Value::Array(mut items) = input else {
             return Ok(Reply::Aborted);
         };
-        let (Some(Value::Array(arguments)), Some(number)) = (items.pop(), items.pop()) else {
-            return Ok(Reply::Aborted);
-        };
-        let Some((function, shape)) = number
-            .as_int()
-            .and_then(|number| usize::try_from(number).ok())
-            .and_then(|number| lent.get(number))
-        else {
+        let (Some(Value::Array(arguments)), 1) = (items.pop(), items.len()) else {
             return Ok(Reply::Aborted);
         };
         if arguments.len() != shape.parameters.len() {
@@ -599,39 +716,61 @@ mod __ssrg_foreign_codec {
                 Err(_) => return Ok(Reply::Aborted),
             }
         }
-        let function = function.clone();
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| apply(function, values)))
             .map(|value| Reply::Value(encode(&shape.result, &value)))
     }
 
-    impl CallbackTarget for Callbacks {
-        fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
-            let reply = if std::thread::current().id() != self.owner {
-                Reply::Aborted
-            } else {
-                let lent = LENT.with(|lent| lent.borrow().get(&self.call).cloned());
-                match lent.map(|lent| answer(&lent, input)) {
-                    Some(Ok(reply)) => reply,
-                    Some(Err(payload)) => {
-                        DEFECT.with(|defect| {
-                            defect.borrow_mut().get_or_insert(payload);
-                        });
-                        Reply::Aborted
-                    }
-                    None => Reply::Aborted,
-                }
-            };
-            Box::new(Answered(std::sync::Mutex::new(Some(reply))))
+    /// Answers an invocation at once: the host called on the program's
+    /// thread, which waits for the host. The host's call raises a defect.
+    fn answer_here((reply, raised): (Reply, Option<Defect>)) -> Box<dyn InvocationTarget> {
+        if let Some(payload) = raised {
+            DEFECT.with(|defect| {
+                defect.borrow_mut().get_or_insert(payload);
+            });
+        }
+        answered(reply)
+    }
+
+    fn answered(reply: Reply) -> Box<dyn InvocationTarget> {
+        Box::new(Answered(std::sync::Mutex::new(Some(reply))))
+    }
+
+    /// Raises the defect of a callback that a pure call ran.
+    fn raise_defect() {
+        if let Some(payload) = DEFECT.with(|defect| defect.borrow_mut().take()) {
+            std::panic::resume_unwind(payload);
         }
     }
 
-    /// The invocations of a task call's callbacks, which the bridge makes on
-    /// its worker thread. The program answers them on its own thread when
-    /// the scheduler polls the task; the queue closes when the bridge's
-    /// handler returns.
-    #[derive(Default)]
+    /// The callbacks of one pure call. They run only on the calling thread
+    /// and only while the call is in progress, as the host would call them
+    /// before it returns (spec 7.11).
+    struct Callbacks {
+        owner: std::thread::ThreadId,
+        call: u64,
+    }
+
+    impl CallbackTarget for Callbacks {
+        fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
+            if std::thread::current().id() == self.owner {
+                answer_here(match answer(self.call, input) {
+                    Ok(reply) => (reply, None),
+                    Err(payload) => (Reply::Aborted, Some(payload)),
+                })
+            } else {
+                answered(Reply::Aborted)
+            }
+        }
+    }
+
+    /// The invocations of a task call's callbacks. The bridge makes them on
+    /// any thread; the program answers them on its own when its scheduler
+    /// takes a turn.
     struct Requests {
-        open: bool,
+        /// The shortest lifetime that is still open.
+        open: Lifetime,
+        /// The call, which ends `until-settled` as soon as it settles.
+        pending: std::sync::Weak<PendingCall>,
         waiting: std::collections::VecDeque<(Value, std::sync::Arc<Slot>)>,
     }
 
@@ -651,16 +790,86 @@ mod __ssrg_foreign_codec {
         }
     }
 
-    type Queue = std::sync::Arc<std::sync::Mutex<Requests>>;
+    /// The task call the host's invocations belong to.
+    #[derive(Clone)]
+    struct Queue {
+        call: u64,
+        owner: std::thread::ThreadId,
+        lifetimes: std::sync::Arc<[Lifetime]>,
+        requests: std::sync::Arc<std::sync::Mutex<Requests>>,
+    }
 
-    fn close(queue: &Queue) {
-        let waiting = {
-            let mut requests = queue.lock().unwrap();
-            requests.open = false;
-            std::mem::take(&mut requests.waiting)
-        };
-        for (_, slot) in waiting {
-            slot.fill(Reply::Aborted);
+    impl Queue {
+        fn lifetime(&self, input: &Value) -> Option<Lifetime> {
+            self.lifetimes.get(callback_number(input)?).copied()
+        }
+
+        /// Closes the callbacks whose lifetime is shorter than `open`. An
+        /// invocation of one that still waits ends without running it.
+        fn close_below(&self, open: Lifetime) {
+            let mut ended = Vec::new();
+            {
+                let mut requests = self.requests.lock().unwrap();
+                if requests.open < open {
+                    requests.open = open;
+                }
+                let open = requests.open;
+                for (input, slot) in std::mem::take(&mut requests.waiting) {
+                    if self.lifetime(&input).is_some_and(|lifetime| lifetime >= open) {
+                        requests.waiting.push_back((input, slot));
+                    } else {
+                        ended.push(slot);
+                    }
+                }
+            }
+            for slot in ended {
+                slot.fill(Reply::Aborted);
+            }
+        }
+
+        /// Closes every callback and lets go of the program's functions.
+        fn close(&self) {
+            self.close_below(Lifetime::Closed);
+            let functions = LENT.with(|lent| lent.borrow_mut().remove(&self.call));
+            drop(functions);
+        }
+
+        /// Answers one invocation. No call of the program stands for a
+        /// `retained` callback, so its defect ends the invocation and is
+        /// only reported; the host decides what follows, as it does with an
+        /// exception on the TypeScript target.
+        fn answer(&self, input: Value) -> (Reply, Option<Defect>) {
+            let lifetime = self.lifetime(&input);
+            match answer(self.call, input) {
+                Ok(reply) => (reply, None),
+                Err(payload) if lifetime == Some(Lifetime::Retained) => {
+                    let message = seseragi_native_runtime::native_defect_message(payload);
+                    eprintln!("native bridge: a retained callback failed: {message}");
+                    (Reply::Aborted, None)
+                }
+                Err(payload) => (Reply::Aborted, Some(payload)),
+            }
+        }
+
+        /// Answers the invocations that wait now. Later ones wake the
+        /// scheduler again, so a busy host does not hold up the program.
+        fn serve(&self) -> Option<Defect> {
+            let mut defect = None;
+            let waiting = self.requests.lock().unwrap().waiting.len();
+            for _ in 0..waiting {
+                let Some((input, slot)) = self.requests.lock().unwrap().waiting.pop_front() else {
+                    break;
+                };
+                if slot.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
+                    continue;
+                }
+                let (reply, raised) = self.answer(input);
+                if let Some(payload) = raised {
+                    defect.get_or_insert(payload);
+                }
+                slot.fill(reply);
+            }
+            defect
         }
     }
 
@@ -671,11 +880,20 @@ mod __ssrg_foreign_codec {
 
     impl CallbackTarget for Queued {
         fn invoke(&self, input: Value) -> Box<dyn InvocationTarget> {
+            let Some(lifetime) = self.queue.lifetime(&input) else {
+                return answered(Reply::Aborted);
+            };
             let slot = std::sync::Arc::new(Slot::default());
             {
-                let mut requests = self.queue.lock().unwrap();
-                if !requests.open {
-                    return Box::new(Answered(std::sync::Mutex::new(Some(Reply::Aborted))));
+                let mut requests = self.queue.requests.lock().unwrap();
+                let settled = lifetime == Lifetime::UntilSettled
+                    && requests.pending.upgrade().is_none_or(|pending| pending.is_settled());
+                if lifetime < requests.open || settled {
+                    return answered(Reply::Aborted);
+                }
+                if std::thread::current().id() == self.queue.owner {
+                    drop(requests);
+                    return answer_here(self.queue.answer(input));
                 }
                 requests.waiting.push_back((input, std::sync::Arc::clone(&slot)));
             }
@@ -715,27 +933,25 @@ mod __ssrg_foreign_codec {
     struct Lending {
         task: Box<dyn NativeExternalTask>,
         queue: Queue,
-        callbacks: Lent,
         defect: Option<Defect>,
+    }
+
+    impl Lending {
+        /// Answers the callbacks and returns the call's own outcome; a
+        /// callback's defect stays in `defect`.
+        fn settle(&mut self) -> Option<NativeOutcome> {
+            if let Some(payload) = self.queue.serve() {
+                self.defect.get_or_insert(payload);
+            }
+            let outcome = self.task.poll()?;
+            self.queue.close_below(Lifetime::Retained);
+            Some(outcome)
+        }
     }
 
     impl NativeExternalTask for Lending {
         fn poll(&mut self) -> Option<NativeOutcome> {
-            loop {
-                let next = self.queue.lock().unwrap().waiting.pop_front();
-                let Some((input, slot)) = next else { break };
-                if slot.cancelled.load(std::sync::atomic::Ordering::SeqCst) {
-                    continue;
-                }
-                match answer(&self.callbacks, input) {
-                    Ok(reply) => slot.fill(reply),
-                    Err(payload) => {
-                        self.defect.get_or_insert(payload);
-                        slot.fill(Reply::Aborted);
-                    }
-                }
-            }
-            let outcome = self.task.poll()?;
+            let outcome = self.settle()?;
             // The callback's defect, once the call it belongs to settled.
             if let Some(payload) = self.defect.take() {
                 std::panic::resume_unwind(payload);
@@ -750,12 +966,15 @@ mod __ssrg_foreign_codec {
 
     impl Drop for Lending {
         fn drop(&mut self) {
-            close(&self.queue);
+            // A registration keeps its callbacks until its release.
+            if !KEPT.with(|kept| kept.borrow().contains_key(&self.queue.call)) {
+                self.queue.close();
+            }
         }
     }
 
-    /// Starts a task bridge function, lending `callbacks` until the bridge's
-    /// handler returns, as the host would call them before it returns.
+    /// Starts a task bridge function, lending `callbacks` for their
+    /// lifetimes.
     pub fn start_lending(
         external: &'static External,
         operation: &'static str,
@@ -764,32 +983,291 @@ mod __ssrg_foreign_codec {
         waker: NativeWaker,
         callbacks: Lent,
     ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
-        let queue: Queue = std::sync::Arc::new(std::sync::Mutex::new(Requests {
-            open: true,
-            waiting: Default::default(),
-        }));
-        let (callback, lease) = lend_callback(Queued {
-            queue: std::sync::Arc::clone(&queue),
+        lend(external, operation, input, |_| decode, waker, callbacks)
+            .map(|lending| Box::new(lending) as Box<dyn NativeExternalTask>)
+    }
+
+    fn lend(
+        external: &'static External,
+        operation: &'static str,
+        input: Value,
+        decode: impl FnOnce(&Queue) -> Decode,
+        waker: NativeWaker,
+        callbacks: Lent,
+    ) -> Result<Lending, NativeExit> {
+        let queue = Queue {
+            call: next_call(),
+            owner: std::thread::current().id(),
+            lifetimes: callbacks.iter().map(|(_, shape)| shape.lifetime).collect(),
+            requests: std::sync::Arc::new(std::sync::Mutex::new(Requests {
+                open: Lifetime::DuringCall,
+                pending: std::sync::Weak::new(),
+                waiting: Default::default(),
+            })),
+        };
+        LENT.with(|lent| lent.borrow_mut().insert(queue.call, callbacks));
+        let (callback, _) = lend_callback(Queued {
+            queue: queue.clone(),
             waker: waker.clone(),
         });
-        let closing = std::sync::Arc::clone(&queue);
+        let returned = queue.clone();
+        let prepared = std::sync::Arc::clone(&queue.requests);
         let task = external.start_lending(
             operation,
             input,
-            decode,
+            decode(&queue),
             waker,
             callback,
-            Box::new(move || {
-                lease.revoke();
-                close(&closing);
+            Box::new(move || returned.close_below(Lifetime::UntilSettled)),
+            move |pending| {
+                prepared.lock().unwrap().pending = std::sync::Arc::downgrade(pending);
+            },
+        );
+        match task {
+            Ok(task) => Ok(Lending {
+                task,
+                queue,
+                defect: None,
             }),
-        )?;
-        Ok(Box::new(Lending {
-            task,
-            queue,
-            callbacks,
+            Err(exit) => {
+                queue.close();
+                Err(exit)
+            }
+        }
+    }
+
+    /// A registration the program has not released: the host may call its
+    /// callbacks, also when the program let go of the registration's value.
+    struct Kept {
+        queue: Queue,
+        /// The bridge frees what a handle holds when its last reference goes.
+        _token: HandleToken,
+    }
+
+    /// The value of a registration type (spec 7.11).
+    struct Registration {
+        token: HandleToken,
+        call: u64,
+        release: RefCell<Release>,
+    }
+
+    /// How far the release of a registration is. It runs once; a repeated
+    /// release has the same outcome.
+    #[derive(Clone)]
+    enum Release {
+        Open,
+        Running,
+        Ended(NativeOutcome),
+    }
+
+    /// Answers the host's calls to the callbacks of the registrations.
+    fn serve_registrations() {
+        let queues = KEPT.with(|kept| {
+            kept.borrow()
+                .values()
+                .map(|kept| kept.queue.clone())
+                .collect::<Vec<_>>()
+        });
+        for queue in queues {
+            // Only `retained` callbacks are open here, and those report
+            // their own defects.
+            drop(queue.serve());
+        }
+    }
+
+    /// Starts a task bridge function that keeps a callback. Its handle and
+    /// its callbacks stay with the program until `release` runs.
+    #[allow(dead_code)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_registration(
+        external: &'static External,
+        operation: &'static str,
+        release: &'static str,
+        type_name: &'static str,
+        input: Value,
+        waker: NativeWaker,
+        callbacks: Lent,
+    ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let decode = |queue: &Queue| -> Decode {
+            let queue = queue.clone();
+            Box::new(move |result| match result {
+                Ok(Value::Handle(token)) => {
+                    let call = queue.call;
+                    let kept = Kept {
+                        queue,
+                        _token: seseragi_provider_abi::bridge::lend(&token),
+                    };
+                    KEPT.with(|all| all.borrow_mut().insert(call, kept));
+                    seseragi_native_runtime::native_host_service(serve_registrations);
+                    Ok(V::host_object(
+                        type_name,
+                        Box::new(Registration {
+                            token,
+                            call,
+                            release: RefCell::new(Release::Open),
+                        }),
+                    ))
+                }
+                Ok(_) => Err(external.defect(operation, "result", "expected a handle")),
+                Err(Value::String(message)) => Err(NativeExit::failure(js_error(&message))),
+                Err(_) => Err(external.defect(operation, "result", "expected a failure message")),
+            })
+        };
+        let lending = lend(external, operation, input, decode, waker.clone(), callbacks)?;
+        Ok(Box::new(Registering {
+            external,
+            release,
+            waker,
+            lending: Some(lending),
+            releasing: None,
+            cancelled: false,
             defect: None,
         }))
+    }
+
+    /// A registering call. After a cancellation, or a defect in one of its
+    /// callbacks, the program does not get the registration. The call then
+    /// waits for the host's answer and releases it, so nothing stays
+    /// registered.
+    struct Registering {
+        external: &'static External,
+        release: &'static str,
+        waker: NativeWaker,
+        lending: Option<Lending>,
+        releasing: Option<Box<dyn NativeExternalTask>>,
+        cancelled: bool,
+        defect: Option<Defect>,
+    }
+
+    impl Registering {
+        /// Ends without a registration, with the callback's defect if any.
+        fn end(&mut self, exit: NativeExit) -> Option<NativeOutcome> {
+            if let Some(payload) = self.defect.take() {
+                std::panic::resume_unwind(payload);
+            }
+            Some(Err(exit))
+        }
+    }
+
+    impl NativeExternalTask for Registering {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            if let Some(lending) = &mut self.lending {
+                let outcome = lending.settle()?;
+                self.defect = lending.defect.take();
+                self.lending = None;
+                if !self.cancelled && self.defect.is_none() {
+                    return Some(outcome);
+                }
+                let registration = match outcome {
+                    Ok(registration) => registration,
+                    // The host did not register anything.
+                    Err(NativeExit::Failure(_)) => return self.end(NativeExit::Cancelled),
+                    Err(exit) => return self.end(exit),
+                };
+                match start_release(self.external, self.release, &registration, self.waker.clone()) {
+                    Ok(task) => self.releasing = Some(task),
+                    Err(exit) => return self.end(exit),
+                }
+            }
+            let exit = match self.releasing.as_mut()?.poll()? {
+                Ok(_) => NativeExit::Cancelled,
+                Err(NativeExit::Failure(_)) => self.external.defect(
+                    self.release,
+                    "call",
+                    "the release of a registration the program did not get failed",
+                ),
+                Err(exit) => exit,
+            };
+            self.end(exit)
+        }
+
+        fn cancel(&mut self) {
+            self.cancelled = true;
+            if let Some(lending) = &self.lending {
+                lending.queue.close();
+            }
+        }
+    }
+
+    /// Starts the release Task of a registration. The callbacks close before
+    /// the host is asked to end the registration.
+    #[allow(dead_code)]
+    pub fn start_release(
+        external: &'static External,
+        operation: &'static str,
+        value: &V,
+        waker: NativeWaker,
+    ) -> Result<Box<dyn NativeExternalTask>, NativeExit> {
+        let Some(registration) = registration(value) else {
+            return Err(NativeExit::failure(js_failure(
+                &format!("argument 1 of {operation} is not a registration"),
+                "BindingLookup",
+            )));
+        };
+        let state = registration.release.borrow().clone();
+        let task = if let Release::Open = state {
+            if let Some(kept) = KEPT.with(|kept| kept.borrow_mut().remove(&registration.call)) {
+                kept.queue.close();
+            }
+            *registration.release.borrow_mut() = Release::Running;
+            let input = Value::Array(vec![Value::Handle(seseragi_provider_abi::bridge::lend(
+                &registration.token,
+            ))]);
+            let decode: Decode = Box::new(move |result| match result {
+                Ok(Value::Unit) => Ok(V::Unit),
+                Ok(_) => Err(external.defect(operation, "result", "expected a Unit")),
+                Err(Value::String(message)) => Err(NativeExit::failure(js_error(&message))),
+                Err(_) => Err(external.defect(operation, "result", "expected a failure message")),
+            });
+            match external.start(operation, input, decode, waker.clone()) {
+                Ok(task) => Some(task),
+                Err(exit) => {
+                    *registration.release.borrow_mut() = Release::Ended(Err(exit.clone()));
+                    return Err(exit);
+                }
+            }
+        } else {
+            None
+        };
+        Ok(Box::new(Releasing {
+            value: value.clone(),
+            task,
+            waker,
+        }))
+    }
+
+    /// A release Task. It is not cancelled: a registration that is half
+    /// released could not be released again.
+    struct Releasing {
+        value: V,
+        /// The host's release, in the Task that runs it.
+        task: Option<Box<dyn NativeExternalTask>>,
+        waker: NativeWaker,
+    }
+
+    impl NativeExternalTask for Releasing {
+        fn poll(&mut self) -> Option<NativeOutcome> {
+            let registration = registration(&self.value)?;
+            if let Some(task) = &mut self.task {
+                let outcome = task.poll()?;
+                *registration.release.borrow_mut() = Release::Ended(outcome);
+                // Another Task may wait for the same release.
+                self.waker.wake();
+            }
+            match &*registration.release.borrow() {
+                Release::Ended(outcome) => Some(outcome.clone()),
+                Release::Open | Release::Running => None,
+            }
+        }
+
+        fn cancel(&mut self) {}
+    }
+
+    fn registration(value: &V) -> Option<&Registration> {
+        match value {
+            V::HostObject(object) => object.get().value.downcast_ref(),
+            _ => None,
+        }
     }
 
     /// An invocation that was answered when it started.
@@ -813,11 +1291,7 @@ mod __ssrg_foreign_codec {
         input: Value,
         callbacks: Lent,
     ) -> Blocking {
-        let call = NEXT_CALL.with(|next| {
-            let call = next.get();
-            next.set(call + 1);
-            call
-        });
+        let call = next_call();
         LENT.with(|lent| lent.borrow_mut().insert(call, callbacks));
         let (callback, lease) = lend_callback(Callbacks {
             owner: std::thread::current().id(),
@@ -827,9 +1301,16 @@ mod __ssrg_foreign_codec {
         // A later invocation does not reach the program.
         lease.revoke();
         LENT.with(|lent| lent.borrow_mut().remove(&call));
-        if let Some(payload) = DEFECT.with(|defect| defect.borrow_mut().take()) {
-            std::panic::resume_unwind(payload);
-        }
+        raise_defect();
+        outcome
+    }
+
+    /// Calls a pure bridge function without callbacks. It can still make the
+    /// host call one that the program registered.
+    #[allow(dead_code)]
+    pub fn call_plain(external: &External, operation: &'static str, input: Value) -> Blocking {
+        let outcome = external.call_blocking(operation, input, &Flight::default(), false);
+        raise_defect();
         outcome
     }
 
@@ -837,9 +1318,13 @@ mod __ssrg_foreign_codec {
     /// `Js.Error` thrown by the host (spec 7.3).
     #[allow(dead_code)]
     pub fn js_error(message: &str) -> V {
+        js_failure(message, "SynchronousThrow")
+    }
+
+    fn js_failure(message: &str, phase: &str) -> V {
         V::Record(Shared::new(Fields::from([
             ("message".into(), V::text(message)),
-            ("phase".into(), V::text("SynchronousThrow")),
+            ("phase".into(), V::text(phase)),
         ])))
     }
 }
