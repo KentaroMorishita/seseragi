@@ -384,9 +384,7 @@ impl HostRuntime {
             let _ = runtime.thread.set(std::thread::current());
             native_host_run(&runtime, trace, initialize, &ready);
         })
-        .map_err(|error| {
-            HostDefect::new(format!("cannot start the runtime's thread: {error}"))
-        })?;
+        .map_err(|error| HostDefect::new(format!("cannot start the runtime's thread: {error}")))?;
         started.wait()?;
         Ok(Self { shared })
     }
@@ -404,17 +402,16 @@ impl HostRuntime {
         let finish: HostFinish = Box::new(move |outcome| {
             // The conversion ends before the host is told, so no managed
             // value outlives the answer.
-            let converted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                match outcome {
+            let converted =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match outcome {
                     Ok(value) => HostOutcome::Success(success(value)),
                     Err(NativeExit::Failure(error)) => HostOutcome::Failure(failure(error.value)),
                     Err(NativeExit::Cancelled) => HostOutcome::Cancelled,
                     Err(NativeExit::Defect(causes)) => {
                         HostOutcome::Defect(HostDefect::from_causes(causes))
                     }
-                }
-            }))
-            .unwrap_or_else(|payload| HostOutcome::Defect(host_panic_defect(payload)));
+                }))
+                .unwrap_or_else(|payload| HostOutcome::Defect(host_panic_defect(payload)));
             reply.put(converted);
         });
         let mut state = host_lock(&self.shared.state);
@@ -505,9 +502,11 @@ impl Drop for HostEnd<'_> {
             std::mem::take(&mut state.messages)
         };
         drop(messages);
-        self.0.finish_close(self.1.take().unwrap_or_else(|| {
-            Err(HostDefect::new("the runtime's thread ended unexpectedly"))
-        }));
+        self.0.finish_close(
+            self.1
+                .take()
+                .unwrap_or_else(|| Err(HostDefect::new("the runtime's thread ended unexpectedly"))),
+        );
     }
 }
 
