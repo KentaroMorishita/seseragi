@@ -179,6 +179,7 @@ pub(super) fn type_struct(
     } else {
         None
     };
+    let explicit = explicit_arguments.is_some();
     let arguments = explicit_arguments.unwrap_or_else(|| {
         contextual_arguments.unwrap_or_else(|| {
             let parameter_arguments = struct_type
@@ -523,6 +524,16 @@ pub(super) fn type_struct(
         }
     }
 
+    if !struct_type.type_parameters.is_empty() {
+        super::instantiation::explain_struct_field(
+            &mut issue,
+            (owner, struct_type),
+            &arguments,
+            explicit,
+            (items, &children),
+            context,
+        );
+    }
     if spread_count == 0 {
         for field in fields.keys() {
             if !seen.contains(field) {

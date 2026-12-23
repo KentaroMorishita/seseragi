@@ -50,6 +50,7 @@ pub(crate) use call_evidence::{
 };
 pub(crate) use effect_analysis::contracts::type_ref_span;
 pub(crate) use effect_analysis::{analyze_effect_function, EffectFunctionIssue};
+pub(crate) use explained::Instantiation;
 pub(crate) use explained::{is_identified_variable, ExplainedTypes};
 pub(crate) use function_body::FunctionBodyIssue;
 use interface::typed_interface_from_modules;

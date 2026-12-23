@@ -3,6 +3,7 @@ use crate::{TypedExpr, TypedType};
 use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
 
+use super::instantiation::GenericCall;
 use super::open_branch::{fixed_by, has_open_position, is_open, open_positions_as_holes};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::explained::ExplainedTypes;
@@ -1064,11 +1065,17 @@ fn restore_source_operands(analysis: &mut SurfaceExpressionAnalysis, operands: &
         arguments.swap(0, 1);
     }
     if let Some(PureCallIssue::ArgumentType {
-        argument, index, ..
+        argument,
+        index,
+        explained,
+        ..
     }) = &mut analysis.pure_call_issue
     {
         if *index < 2 && operands.iter().any(|operand| operand.span() == *argument) {
             *index = 1 - *index;
+            if let Some(instantiation) = explained.instantiation_mut() {
+                instantiation.swap_operands();
+            }
         }
     }
 }
@@ -1186,6 +1193,7 @@ pub(crate) fn type_known_application_with_explicit(
             .map(|argument| context.evidence_type(&context.semantic_value_from_type_ref(argument)))
             .collect::<Vec<_>>()
     });
+    let declared_signature = explicit_type_arguments.map(|_| Box::new(signature.clone()));
     let (mut signature, explicit_issue) =
         instantiate_explicit_signature(signature, explicit_type_arguments, callee_span, context);
     let method_factory_alias = method_factory_alias(&signature, context);
@@ -1622,12 +1630,29 @@ pub(crate) fn type_known_application_with_explicit(
             &semantic_arguments,
         )
     });
+    let open = open_parameters(&signature, &application);
     if let Some(PureCallIssue::ArgumentType {
         index, explained, ..
     }) = &mut issue
     {
         if let Some(declared) = declared_parameter(&signature, *index) {
-            explained.mark_open(declared, &open_parameters(&signature, &application));
+            explained.mark_open(declared, &open);
+        }
+    }
+    let generic = declared_signature.as_deref().unwrap_or(&signature);
+    if !generic.type_parameters.is_empty() {
+        let call = GenericCall {
+            callee: callee_span,
+            signature: generic,
+            application: &application,
+            open: &open,
+            arguments: argument_nodes,
+            argument_types: &semantic_arguments,
+            explicit: explicit_type_arguments.is_some(),
+        };
+        call.explain(&mut issue, context);
+        for (index, child) in child_analyses.iter_mut().enumerate() {
+            call.explain_argument(index, child, context);
         }
     }
     let computed_argument_issue = child_analyses

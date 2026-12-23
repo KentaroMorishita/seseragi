@@ -760,15 +760,17 @@ fn explains_effect_success_conflicts() {
 #[test]
 fn explanations_keep_type_variables_of_the_same_name_apart() {
     for parameter in ["T", "U"] {
-        assert_explains(
+        assert_steps(
             &format!(
                 "fn use<T> v: T -> Int = size v\nfn size<{parameter}> x: Maybe<{parameter}> -> Int = 0\n"
             ),
-            [
-                ("size", "parameter 1", "Maybe<a>"),
-                ("v", "argument 1", "b"),
+            &[
+                "d1.1 `size` instantiate size: [Maybe<a> -> Int] -> Maybe<b> -> Int",
+                "d1.2 `size` parameter 1: [] -> Maybe<b>",
+                "d1.3 `v` argument 1: [] -> c",
+                "d1.4 `size` generalize size: [] -> Maybe<a> -> Int",
+                "d1.5 `v` conflict(d1.2, d1.3): [Maybe<b>, c] -> <unknown>",
             ],
-            true,
         );
     }
     // The open `A` of `Nothing` is not the declared `A`.
@@ -781,22 +783,28 @@ fn explanations_keep_type_variables_of_the_same_name_apart() {
         true,
     );
     // An earlier argument fixes `T` of `same` to the caller's `T`.
-    assert_explains(
+    assert_steps(
         "fn use<T> v: T -> w: Maybe<T> -> Int = same v w\nfn same<T> x: T -> y: T -> Int = 0\n",
-        [
-            ("same", "parameter 2", "a"),
-            ("w", "argument 2", "Maybe<a>"),
+        &[
+            "d1.1 `same` instantiate same: [a -> a -> Int] -> b -> b -> Int",
+            "d1.2 `same` parameter 2: [] -> b",
+            "d1.3 `v` argument 1: [] -> b",
+            "d1.4 `w` argument 2: [] -> Maybe<b>",
+            "d1.5 `same` generalize same: [] -> a -> a -> Int",
+            "d1.6 `w` conflict(d1.2, d1.4): [b, Maybe<b>] -> <unknown>",
         ],
-        true,
     );
     // One parameter of `pick` is fixed and the other one is open.
-    assert_explains(
+    assert_steps(
         "fn use<T> v: T -> w: T -> Int = pick v w\nfn pick<U, T> x: U -> y: Either<U, T> -> Int = 0\n",
-        [
-            ("pick", "parameter 2", "Either<a, b>"),
-            ("w", "argument 2", "a"),
+        &[
+            "d1.1 `pick` instantiate pick: [a -> Either<a, b> -> Int] -> c -> Either<c, d> -> Int",
+            "d1.2 `pick` parameter 2: [] -> Either<c, d>",
+            "d1.3 `v` argument 1: [] -> c",
+            "d1.4 `w` argument 2: [] -> c",
+            "d1.5 `pick` generalize pick: [] -> a -> Either<a, b> -> Int",
+            "d1.6 `w` conflict(d1.2, d1.4): [Either<c, d>, c] -> <unknown>",
         ],
-        true,
     );
 }
 
@@ -988,6 +996,127 @@ fn explains_element_and_field_conflicts() {
     );
     assert!(text.contains(") struct: [] -> P\n"), "{text}");
     assert!(text.contains(") spread: [] -> Q\n"), "{text}");
+}
+
+/// Asserts every line of the explanation of `d1`, with each span as its text.
+fn assert_steps(source: &str, expected: &[&str]) {
+    let text = explanation(source);
+    let lines = text
+        .lines()
+        .map(|line| {
+            let (id, rest) = line.trim().split_once(" [").unwrap();
+            let (span, rest) = rest.split_once(") ").unwrap();
+            let (start, end) = span.split_once("..").unwrap();
+            let place = &source[start.parse().unwrap()..end.parse().unwrap()];
+            format!("{id} `{place}` {rest}")
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(lines, expected, "{source}");
+}
+
+#[test]
+fn explains_the_use_of_a_generic_function() {
+    assert_steps(
+        "fn pair<A> x: A -> y: A -> A = x\n\nlet p = pair 1 \"a\"\n",
+        &[
+            "d1.1 `pair` generalize pair: [] -> a -> a -> a",
+            "d1.2 `pair` instantiate pair: [a -> a -> a] -> Int -> Int -> Int",
+            "d1.3 `pair` parameter 2: [] -> Int",
+            "d1.4 `1` argument 1: [] -> Int",
+            "d1.5 `\"a\"` argument 2: [] -> String",
+            "d1.6 `\"a\"` conflict(d1.3, d1.5): [Int, String] -> <unknown>",
+        ],
+    );
+    // The annotation of `p` decides the type, and `"b"` does not fit it either.
+    assert_steps(
+        "fn pair<A> x: A -> y: A -> A = x\n\nlet p: Int = pair \"a\" \"b\"\n",
+        &[
+            "d1.1 `pair` generalize pair: [] -> a -> a -> a",
+            "d1.2 `pair` instantiate pair: [a -> a -> a] -> Int -> Int -> Int",
+            "d1.3 `pair` parameter 1: [] -> Int",
+            "d1.4 `\"a\"` argument 1: [] -> String",
+            "d1.5 `\"a\"` conflict(d1.3, d1.4): [Int, String] -> <unknown>",
+        ],
+    );
+    // The caller's `A` is not the `A` of `pair`, which its type argument fixes.
+    assert_steps(
+        "fn pair<A> x: A -> y: A -> A = x\n\nfn twice<A> v: A -> A = pair<A> v 1\n",
+        &[
+            "d1.1 `pair` generalize pair: [] -> a -> a -> a",
+            "d1.2 `pair<A>` instantiate pair: [a -> a -> a] -> b -> b -> b",
+            "d1.3 `pair<A>` parameter 2: [] -> b",
+            "d1.4 `1` argument 2: [] -> Int",
+            "d1.5 `1` conflict(d1.3, d1.4): [b, Int] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_the_use_of_a_generalized_local_let() {
+    assert_steps(
+        "fn main -> Int = {\n  let keep = \\x -> \\y -> if True then x else y\n  let r = keep 1 \"a\"\n  1\n}\n",
+        &[
+            "d1.1 `keep` generalize keep: [] -> a -> a -> a",
+            "d1.2 `keep` instantiate keep: [a -> a -> a] -> Int -> Int -> Int",
+            "d1.3 `keep` parameter 2: [] -> Int",
+            "d1.4 `1` argument 1: [] -> Int",
+            "d1.5 `\"a\"` argument 2: [] -> String",
+            "d1.6 `\"a\"` conflict(d1.3, d1.5): [Int, String] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_a_mismatch_inside_an_argument_of_a_generic_function() {
+    assert_steps(
+        "let r: Array<String> = map (\\x -> x + 1) [1, 2]\n",
+        &[
+            "d1.1 `map` instantiate map: [(a -> b) -> c<a> -> c<b>] -> (Int -> String) -> Array<Int> -> Array<String>",
+            "d1.2 `map` parameter 1 result: [] -> String",
+            "d1.3 `x + 1` body: [] -> Int",
+            "d1.4 `[1, 2]` argument 2: [] -> Array<Int>",
+            "d1.5 `x + 1` conflict(d1.2, d1.3): [String, Int] -> <unknown>",
+        ],
+    );
+    assert_steps(
+        "fn first<A> x: A -> xs: Array<A> -> A = x\n\nlet r = first 1 [\"a\"]\n",
+        &[
+            "d1.1 `first` generalize first: [] -> a -> Array<a> -> a",
+            "d1.2 `first` instantiate first: [a -> Array<a> -> a] -> Int -> Array<Int> -> Int",
+            "d1.3 `first` parameter 2 element: [] -> Int",
+            "d1.4 `1` argument 1: [] -> Int",
+            "d1.5 `\"a\"` element: [] -> String",
+            "d1.6 `\"a\"` conflict(d1.3, d1.5): [Int, String] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_an_operator_with_its_operands_in_source_order() {
+    assert_steps(
+        "let r = Just 1 >>= 3\n",
+        &[
+            "d1.1 `Just 1` argument 1: [] -> Maybe<Int>",
+            "d1.2 `>>=` instantiate >>=: [a<b> -> (b -> a<c>) -> a<c>] -> Maybe<Int> -> (Int -> Maybe<d>) -> Maybe<d>",
+            "d1.3 `>>=` parameter 2: [] -> Int -> Maybe<d>",
+            "d1.4 `3` argument 2: [] -> Int",
+            "d1.5 `3` conflict(d1.3, d1.4): [Int -> Maybe<d>, Int] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_the_field_that_fixed_a_generic_struct() {
+    assert_steps(
+        "struct Box<A> { value: A, other: A }\n\nlet b = Box { value: 1, other: \"a\" }\n",
+        &[
+            "d1.1 `Box` instantiate Box: [Box<a>] -> Box<Int>",
+            "d1.2 `Box` field other: [] -> Int",
+            "d1.3 `1` value: [] -> Int",
+            "d1.4 `\"a\"` value: [] -> String",
+            "d1.5 `\"a\"` conflict(d1.2, d1.4): [Int, String] -> <unknown>",
+        ],
+    );
 }
 
 #[test]

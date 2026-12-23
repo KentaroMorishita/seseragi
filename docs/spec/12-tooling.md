@@ -553,6 +553,10 @@ interface・compiler versionでは同じ順序です。型はuser syntaxでprett
 引数か、足りないconstraintを書きます。このmoduleで宣言した候補はその宣言を、ほかの候補はconstraintの導入元を
 source rangeにします。候補が多いときは近いものだけを並べ、残りは件数で示します。
 
+多相な名前の使用が期待型を決めたときは、宣言で一般化した型と、使用箇所で具体化した型もtrace nodeにします。具体化の
+input typeは一般化した型です。型parameterを決めた引数かfieldの値も並べます。型引数を書いた使用では、これを省きます。
+宣言がこのmoduleにないときは、一般化のtrace nodeを出しません。
+
 LSPのexplain commandは `workspace/executeCommand` の `seseragi.explainDiagnostic` です。引数は次のobject一つです。
 
 | field | 内容 |
