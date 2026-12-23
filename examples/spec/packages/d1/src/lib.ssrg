@@ -12,11 +12,7 @@ pub struct ExecuteResult { changes: Int, lastInsertRowId: Int, }
 
 pub struct BatchResult { rows: Array<Row>, changes: Int, lastInsertRowId: Int, }
 
-pub struct DriverError deriving Show {
-  operation: String,
-  code: String,
-  message: String,
-}
+pub struct DriverError deriving Show { operation: String, code: String, message: String, }
 
 pub type RowDecodeError deriving Show =
   | MissingColumn String
@@ -33,8 +29,7 @@ type DecodeResult<A> =
 
 pub opaque newtype Decoder<A> = (Row -> DecodeResult<A>)
 
-fn failureResult<A> error: RowDecodeError -> DecodeResult<A> =
-  DecodeFailure error
+fn failureResult<A> error: RowDecodeError -> DecodeResult<A> = DecodeFailure error
 
 fn mapResult<A, B> f: (A -> B) -> result: DecodeResult<A> -> DecodeResult<B> =
   match result {
@@ -42,22 +37,19 @@ fn mapResult<A, B> f: (A -> B) -> result: DecodeResult<A> -> DecodeResult<B> =
     Decoded item -> Decoded $ f item
   }
 
-fn applyResult<A, B> wrapped: DecodeResult<A -> B>
-  -> value: DecodeResult<A>
+fn applyResult<A, B> wrapped: DecodeResult<A -> B> -> value: DecodeResult<A>
   -> DecodeResult<B> =
   match wrapped {
     DecodeFailure error -> failureResult error
-    Decoded function ->
-      match value {
-        DecodeFailure error -> failureResult error
-        Decoded item -> Decoded $ function item
-      }
+    Decoded function -> match value {
+      DecodeFailure error -> failureResult error
+      Decoded item -> Decoded $ function item
+    }
   }
 
-fn runDecoder<A> decoder: Decoder<A> -> row: Row -> DecodeResult<A> =
-  match decoder {
-    Decoder run -> run row
-  }
+fn runDecoder<A> decoder: Decoder<A> -> row: Row -> DecodeResult<A> = match decoder {
+  Decoder run -> run row
+}
 
 instance Functor<Decoder> {
   fn map<A, B> f: (A -> B) -> value: Decoder<A> -> Decoder<B> =
@@ -65,12 +57,9 @@ instance Functor<Decoder> {
 }
 
 instance Applicative<Decoder> {
-  fn pure<A> value: A -> Decoder<A> =
-    Decoder (\_row -> Decoded value)
+  fn pure<A> value: A -> Decoder<A> = Decoder (\_row -> Decoded value)
 
-  fn apply<A, B> wrapped: Decoder<A -> B>
-    -> value: Decoder<A>
-    -> Decoder<B> =
+  fn apply<A, B> wrapped: Decoder<A -> B> -> value: Decoder<A> -> Decoder<B> =
     Decoder (\row -> applyResult (runDecoder wrapped row) (runDecoder value row))
 }
 
@@ -103,26 +92,19 @@ pub fn bool column: String -> Decoder<Bool> =
 pub fn bytes column: String -> Decoder<bytes.Bytes> =
   Decoder (\_row -> DecodeFailure (MissingColumn column))
 
-pub effect fn query<A> statement: Statement
-  -> decoder: Decoder<A>
-  -> QueryResult<A>
+pub effect fn query<A> statement: Statement -> decoder: Decoder<A> -> QueryResult<A>
 with d1: D1
 fails Error =
   fail (unavailable ())
 
-pub effect fn execute statement: Statement
-  -> ExecuteResult
+pub effect fn execute statement: Statement -> ExecuteResult with d1: D1 fails Error =
+  fail (unavailable ())
+
+pub effect fn batch statements: Array<Statement> -> Array<BatchResult>
 with d1: D1
 fails Error =
   fail (unavailable ())
 
-pub effect fn batch statements: Array<Statement>
-  -> Array<BatchResult>
-with d1: D1
-fails Error =
-  fail (unavailable ())
-
-pub fn batchRows<A> decoder: Decoder<A>
-  -> result: BatchResult
+pub fn batchRows<A> decoder: Decoder<A> -> result: BatchResult
   -> Either<RowDecodeError, Array<A>> =
   Left (MissingColumn "")
