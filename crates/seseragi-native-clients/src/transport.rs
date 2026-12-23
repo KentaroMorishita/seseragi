@@ -107,6 +107,8 @@ pub(crate) fn tls(
         reader: Box::new(TlsReader {
             shared: shared.clone(),
             socket,
+            records: Vec::new(),
+            taken: 0,
         }),
         writer: Box::new(TlsWriter { shared }),
     })
@@ -138,33 +140,38 @@ impl Shared {
 struct TlsReader {
     shared: Arc<Shared>,
     socket: TcpStream,
+    /// Bytes from the socket; `taken` of them are already in the connection.
+    records: Vec<u8>,
+    taken: usize,
 }
 
 impl Read for TlsReader {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let mut records = [0; 16 * 1024];
         loop {
+            // The connection refuses more records while it holds much
+            // plaintext, so the plaintext always leaves first.
             match self.shared.connection.lock().unwrap().reader().read(buffer) {
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 // An end without `close_notify` is an error here, so a body
                 // that runs to the end of the connection is not cut short.
                 result => return result,
             }
-            let count = match self.socket.read(&mut records) {
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                count => count?,
-            };
-            let mut connection = self.shared.connection.lock().unwrap();
-            let mut pending = &records[..count];
-            loop {
-                connection.read_tls(&mut pending)?;
-                connection
-                    .process_new_packets()
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-                if pending.is_empty() {
-                    break;
-                }
+            if self.taken == self.records.len() {
+                self.records.resize(16 * 1024, 0);
+                let count = self.socket.read(&mut self.records);
+                self.records.truncate(*count.as_ref().unwrap_or(&0));
+                self.taken = 0;
+                match count {
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    count => count?,
+                };
             }
+            let mut connection = self.shared.connection.lock().unwrap();
+            // At the end of the socket this passes the end on.
+            self.taken += connection.read_tls(&mut &self.records[self.taken..])?;
+            connection
+                .process_new_packets()
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         }
     }
 }

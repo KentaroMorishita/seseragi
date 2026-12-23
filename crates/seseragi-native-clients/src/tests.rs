@@ -165,6 +165,34 @@ fn https_exchanges_succeed_over_tls_1_2_and_1_3() {
     }
 }
 
+/// Each write becomes a full record and a short one, so one read from the
+/// socket can end one record and hold the whole next one.
+#[test]
+fn records_of_mixed_sizes_are_read_whole() {
+    const WRITE: usize = 17_000;
+    const WRITES: usize = 60;
+    for version in [&TLS12, &TLS13] {
+        let port = tls_server(LOCALHOST, version, |mut peer| {
+            read_head(&mut peer);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n",
+                WRITE * WRITES
+            );
+            peer.write_all(head.as_bytes()).unwrap();
+            for index in 0..WRITES {
+                // The client may already have failed and gone away.
+                if peer.write_all(&[index as u8; WRITE]).is_err() {
+                    return;
+                }
+            }
+        });
+        let provider = exchange::provider(test_roots);
+        let received = get(&provider, &format!("https://localhost:{port}/")).unwrap();
+        let expected: Vec<u8> = (0..WRITES).flat_map(|index| [index as u8; WRITE]).collect();
+        assert!(received == expected, "{} bytes", received.len());
+    }
+}
+
 #[test]
 fn untrusted_certificates_fail_before_the_request_is_sent() {
     for (certificate, provider) in [
