@@ -489,7 +489,17 @@ fn wrong_trait_settings_name_their_key() {
     for (name, settings, reason) in [
         ("unknown-trait", "[tool.typescript-abi.traits.\"std/prelude::Equal\"]\nname = \"E\"\n".to_owned(), "std/prelude::Equal"),
         ("unknown-self", "[tool.typescript-abi.traits.\"self/api::Missing\"]\nname = \"E\"\n".to_owned(), "self/api::Missing"),
-        ("missing-method", eq.to_owned(), "no name for `eq`"),
+        ("undeclared",
+            "[tool.typescript-abi.traits.\"other::Area\"]\nname = \"E\"\n".to_owned(),
+            "undeclared dependency `other`",
+        ),
+        (
+            "type-clash",
+            eq.replace("EqDictionary", "Item") + "methods = { eq = \"equals\" }\n",
+            "also a type of the package",
+        ),
+        (
+            "missing-method", eq.to_owned(), "no name for `eq`"),
         ("unknown-method", format!("{eq}methods = {{ eq = \"equals\", ne = \"not\" }}\n"), "no method `ne`"),
         ("type-name", eq.replace("EqDictionary", "not a name") + "methods = { eq = \"equals\" }\n", "not a name"),
         ("parent-name", format!("{eq}methods = {{ eq = \"run\" }}\n[tool.typescript-abi.traits.\"std/prelude::Ord\"]\nname = \"OrdDictionary\"\nmethods = {{ compare = \"run\" }}\n"), "both named"),
@@ -497,7 +507,10 @@ fn wrong_trait_settings_name_their_key() {
         let package = package(
             name,
             &format!("[exports]\n\".\" = \"api\"\n\n{settings}"),
-            &[("api.ssrg", "pub fn one _unit: Unit -> Int = 1\n")],
+            &[(
+                "api.ssrg",
+                "pub struct Item { count: Int }\npub fn same<A> left: A -> right: A -> Item\nwhere Eq<A> =\n  Item { count: if left == right then 1 else 0 }\n",
+            )],
         );
         let output = seseragi(&package.0, &["build", ".", "--out-dir", "dist"]);
         let error = String::from_utf8_lossy(&output.stderr).into_owned();
@@ -546,4 +559,43 @@ fn a_constraint_without_a_usable_setting_stops_the_build() {
             "{name}: {error}"
         );
     }
+}
+
+#[test]
+fn dictionaries_join_parents_and_keep_the_order_of_type_arguments() {
+    let mut settings = String::from("[exports]\n\".\" = \"api\"\n\n[tool.typescript-abi.traits.\"std/prelude::Add\"]\nname = \"AddDictionary\"\nmethods = { add = \"plus\" }\n");
+    for (name, method) in [
+        ("Base", "base"),
+        ("Left", "left"),
+        ("Right", "right"),
+        ("Both", "both"),
+    ] {
+        settings.push_str(&format!("[tool.typescript-abi.traits.\"self/api::{name}\"]\nname = \"{name}Dictionary\"\nmethods = {{ {method} = \"{method}\" }}\n"));
+    }
+    let package = package(
+        "joined",
+        &settings,
+        &[(
+            "api.ssrg",
+            "pub trait Base<A> { fn base value: A -> Int }\npub trait Left<A> where Base<A> { fn left value: A -> Int }\npub trait Right<A> where Base<A> { fn right value: A -> Int }\npub trait Both<A> where Left<A>, Right<A> { fn both value: A -> Int }\npub fn all<A> both: A -> Int\nwhere Both<A> =\n  base both\npub fn sum<L, R, O> add: L -> right: R -> O\nwhere Add<L, R, O> =\n  add + right\n",
+        )],
+    );
+    success(&seseragi(&package.0, &["build", ".", "--out-dir", "dist"]));
+    let declarations = fs::read_to_string(package.0.join("dist/api.d.ts")).unwrap();
+    for expected in [
+        "export type BothDictionary<A> = LeftDictionary<A> & RightDictionary<A> & { readonly both: ",
+        "all<A>(both_2: BothDictionary<A>, both: A): number;",
+        "sum<L, R, O>(add_2: AddDictionary<L, R, O>, add: L, right: R): O;",
+    ] {
+        assert!(declarations.contains(expected), "{expected}\n{declarations}");
+    }
+    let output = call(
+        &package,
+        r#"import { all, sum } from "./dist/api.js"
+const size = (value: string) => value.length
+console.log(all({ base: size, left: size, right: size, both: size }, "abc"))
+console.log(sum({ plus: (left: string, right: number) => [left, right] as const }, "a", 1).join())
+"#,
+    );
+    assert_eq!(output, "3\na,1\n");
 }
