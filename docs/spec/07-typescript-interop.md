@@ -339,9 +339,57 @@ callbackを `(value, index, array)` で呼びますが、上の宣言では `val
 host が `callback()` のように引数なしで呼ぶ API には、host 側で `callback(undefined)` と渡すか、
 `Js.Callback` と手書き adapter を使ってください。
 
-hostがcallbackを保持する、複数回呼ぶ、非同期に呼ぶ、またはcallbackからTaskを実行する場合は
-`Js.Callback` とresource APIを使う手書きadapterが必要です。callback lifetime、解除操作、
-cancellationをforeign signatureから推測しません。
+callbackを呼べるのは、寿命を書かなければforeign functionが戻るまでです。hostがその後も呼ぶ場合は、
+引数の型の前に寿命を書きます。
+
+| 書き方 | callbackを呼べる期間 |
+| --- | --- |
+| なし、または `during-call` | foreign functionが戻るまで |
+| `until-settled` | `task` が返すPromiseLikeがsettleするまで |
+| `retained` | 解除Taskを実行するまで |
+
+```seseragi
+foreign "typescript" from "./events.mjs" {
+  opaque type OnRegistration
+  task fn on listener: retained (String -> Unit) -> OnRegistration
+  task fn off registration: OnRegistration -> Unit = release on method "unsubscribe"
+  task fn each visit: until-settled (String -> Unit) -> Unit
+}
+```
+
+- 寿命はforeign functionの引数にだけ書けます。型の一部ではなく、一般の関数型には付きません。
+- 寿命を書けるのは関数型の引数だけです。`until-settled` と `retained` は `task` にだけ書けます。
+- `retained` を持つtaskの戻り値は登録です。同じblockまたはnamespaceで宣言した、型parameterのない
+  `opaque type` にします。同じmoduleのforeign blockでは、hostがその型の値をprogramへ渡すところを、ほかに
+  作れません。戻り値、`value`、callbackの引数と、それらの中にある `Array` やrecordなどを調べます。
+- `retained` を持つtaskには、同じblockまたはnamespaceに解除Taskがちょうど1つ必要です。解除Taskは登録を
+  1つ受け取り、`Unit` を返します。
+
+これらに反する宣言は `SES-F0001` です。
+
+解除Taskは `= release 登録するtaskの名前` と書きます。host側の解除方法はその後ろに書きます。
+
+| 書き方 | host側の解除 |
+| --- | --- |
+| `= release on` | 登録時にhostが返した関数を引数なしで呼ぶ |
+| `= release on method "off"` | 登録時にhostが返した値のmethod `off` を引数なしで呼ぶ |
+| `= release on function "off"` | host export `off` に、登録時にhostが返した値を渡す |
+
+解除Taskは、先にcallbackを呼べなくしてからhost側を解除します。2回目以降はhostを呼びません。1回目が
+失敗していれば、同じ失敗を返します。登録をほかのforeign functionへ渡すと、hostは自分が返した値を受け取ります。
+
+期間を過ぎた呼び出しは、Seseragiの関数を実行せずに `CallbackReleasedError` になります。callbackの戻り型が
+`Js.Promise` なら同じerrorでrejectし、それ以外ではthrowします。
+
+別のmoduleの宣言や型parameterを通ってhostから戻った値は、型が同じでも登録ではありません。解除Taskに渡すと
+hostを呼ばずに失敗し、`Js.Error` になります。
+
+登録するtaskがhostの応答を待つ間にcancelされた場合は、すぐにcallbackを呼べなくします。hostが登録を
+終えたら解除し、それからcancelを完了します。登録が済んだ後の解除は、`Effect.bracket` などのresource APIで
+保証します。
+
+callbackからTaskを実行する場合は、`Js.Callback` とresource APIを使う手書きadapterが必要です。callbackの寿命、
+解除操作、cancellationをhostの型から推測しません。
 
 ## 7.12 TypeScriptからSeseragiを呼ぶ
 
@@ -524,20 +572,41 @@ namespace の中のメンバー、値のメンバーを program が使うと、�
 
 ### callback
 
-関数型の引数は、その呼び出しの間だけブリッジに貸す callback です（7.11、8.16 の `during-call`）。
+関数型の引数は、ブリッジに貸す callback です。貸す期間は、宣言した寿命（7.11）で決まります。
 
 - 引数の `Value::Array` で、callback の位置には、その呼び出しの callback の中での番号（0 から、`Value::Int`）が
   入ります。
 - ブリッジは、`Call::callback` で得た callback を、`[番号, 引数の Value::Array]` の `Value::Array` で呼びます。
   callback の結果は `Reply::Value` で返ります。
-- callback を呼べるのは、ブリッジの handler が返るまでです。TypeScript の host が、関数から返る前に callback を
-  呼ぶのに当たります。callback の中から、別の `foreign` の関数を呼んでもかまいません。
+- 寿命を書かない callback を呼べるのは、ブリッジの handler が返るまでです。TypeScript の host が、関数から返る前に
+  callback を呼ぶのに当たります。callback の中から、別の `foreign` の関数を呼んでもかまいません。
+- `until-settled` の callback を呼べるのは、`task` の操作が終わるまでです。`Completion::Pending` を返したときは、
+  `Completer` で結果を渡すまでです。
+- `retained` の callback を呼べるのは、解除 Task を実行するまでです。program が登録の値を手放しても、解除するまで
+  呼べます。
+- 寿命が終わった callback の呼び出しは、program の関数を実行せず、`Reply::Aborted` になります。返事を待っていた
+  呼び出しも同じです。
 - `pure` の関数では、handler は呼び出したスレッドで動きます。program は、そのスレッドの上で同期的に呼ばれた
   callback だけを実行します。別のスレッドからの呼び出しは `Reply::Aborted` になります。
 - `task` の関数では、handler は別のスレッドで動きます。program は、callback の呼び出しを受け取ると、自分の
   スレッドでその callback を実行して答えます。handler はその答えを待ちます。
-- handler が返ったあとの呼び出しは、program の関数を実行せず `Reply::Aborted` になります。
-- callback の中で起きた defect は、その呼び出しが終わったあと、その呼び出しの defect になります。
+- callback の中で起きた defect は、callback を貸した呼び出しが終わったあと、その呼び出しの defect になります。
+  `retained` の callback では、ブリッジに `Reply::Aborted` を返し、内容を標準エラーに出して、program を続けます。
+  TypeScript の host が、callback の例外を受け取るのに当たります。
+
+### 登録と解除
+
+`retained` の callback を渡す関数と、その解除 Task（7.11）は、それぞれ一つの操作です。
+
+- 登録の操作は、`Value::Handle` を返します。program は、それを登録型の値として持ちます。
+- 解除の操作は、解除 Task の名前で登録します。引数は、登録の操作が返した handle だけです。成功値は
+  `Value::Unit` です。`method` と `function` の指定は TypeScript の host の呼び方なので、ブリッジには渡しません。
+- program は、callback を閉じてから解除の操作を呼びます。
+- 解除の操作を呼ぶのは一度だけです。2回目からの解除 Task は、1回目と同じ結果になります。
+- 登録の途中で取り消されると、program は callback を閉じて登録の操作の結果を待ち、登録されていれば解除してから
+  終わります。登録の操作には取り消しを伝えません。登録の途中で、`retained` ではない callback が defect に
+  なったときも、解除してから defect で終わります。
+- 登録の関数を使う program では、解除 Task を使わなくても、解除の操作が登録されている必要があります。
 
 ### opaque type の値
 
