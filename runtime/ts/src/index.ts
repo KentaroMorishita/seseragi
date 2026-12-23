@@ -337,6 +337,26 @@ export {
   writeTextUtf8,
 } from "./filesystem"
 export type {
+  HostEmbeddingConfig,
+  HostEmbeddingTarget,
+  HostExportHandler,
+  HostInvokeErrorCode,
+  HostInvokeOptions,
+  HostInvokeResult,
+  HostOpenedService,
+  HostRuntime,
+  HostServiceField,
+} from "./host-embedding"
+export {
+  createHostRuntime,
+  HostInvokeError,
+} from "./host-embedding"
+export type {
+  HostEmbeddingDeclarationOptions,
+  HostExportSignature,
+} from "./host-embedding-dts"
+export { renderHostEmbeddingDeclaration } from "./host-embedding-dts"
+export type {
   Attribute,
   ChangeEvent,
   ElementRef,
@@ -762,32 +782,15 @@ export { createProviderHttpClient } from "./provider-http-client"
 export { createProviderHttpServer } from "./provider-http-server"
 export { createProviderNavigation } from "./provider-navigation"
 export type {
-  HostEmbeddingConfig,
-  HostEmbeddingTarget,
-  HostExportHandler,
-  HostInvokeOptions,
-  HostInvokeResult,
-  HostRuntime,
-} from "./host-embedding"
-export {
-  createHostRuntime,
-  HostRuntimeClosedError,
-} from "./host-embedding"
-export type {
-  HostEmbeddingDeclarationOptions,
-  HostExportSignature,
-} from "./host-embedding-dts"
-export { renderHostEmbeddingDeclaration } from "./host-embedding-dts"
-export type {
   LoadedProviderEntry,
-  ProviderLoadMode,
-  ProviderModuleSelection,
-  ProviderPackageDefinition,
-  ProviderPackageEntry,
   ProviderFactory,
   ProviderFactoryContract,
   ProviderFactoryDefinition,
   ProviderLifetime,
+  ProviderLoadMode,
+  ProviderModuleSelection,
+  ProviderPackageDefinition,
+  ProviderPackageEntry,
   ProviderPackageRuntime,
   ProviderPackageStage,
   ProviderRuntimeOwner,

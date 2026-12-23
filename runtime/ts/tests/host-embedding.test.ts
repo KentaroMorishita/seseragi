@@ -2,12 +2,15 @@ import { describe, expect, test } from "bun:test"
 import { die, fail, succeed } from "../src/effect"
 import {
   createHostRuntime,
-  HostRuntimeClosedError,
+  HostInvokeError,
+  type HostServiceField,
 } from "../src/host-embedding"
 import { providerRuntimeAbi } from "../src/provider"
 import {
   defineProviderFactory,
   defineProviderPackage,
+  type ProviderModuleSelection,
+  ProviderPackageDefect,
 } from "../src/provider-package"
 
 const makeLabelModule = (closed: Array<string>) => ({
@@ -37,12 +40,21 @@ const makeLabelModule = (closed: Array<string>) => ({
   }),
 })
 
+const label = (
+  provider: ProviderModuleSelection,
+  field = "label"
+): HostServiceField => ({
+  field,
+  provider,
+  open: (loaded) => ({ service: loaded?.entry }),
+})
+
 describe("Host Embedding runtime API (#1558)", () => {
   test("rejects unsupported target and unknown binding before running effects", async () => {
     await expect(
       createHostRuntime({
         target: "browser",
-        providers: [],
+        services: [],
         exports: {},
       })
     ).rejects.toThrow("unsupported host embedding target")
@@ -50,9 +62,9 @@ describe("Host Embedding runtime API (#1558)", () => {
     await expect(
       createHostRuntime({
         target: "node-process",
-        providers: [],
+        services: [],
         exports: {},
-        bindings: { "acme/unknown#x": {} },
+        bindings: { unknown: {} },
       })
     ).rejects.toThrow("unknown host binding")
   })
@@ -72,20 +84,20 @@ describe("Host Embedding runtime API (#1558)", () => {
     }
     const exports = {
       read: () => (env: Record<string, unknown>) => {
-        const provider = env["acme/label#label"] as { get: () => string }
+        const provider = env.label as { get: () => string }
         return provider.get()
       },
     }
     const runtimeA = await createHostRuntime({
       target: "node-process",
-      providers: [selection],
-      bindings: { "acme/label#label": { label: "A" } },
+      services: [label(selection)],
+      bindings: { label: { label: "A" } },
       exports,
     })
     const runtimeB = await createHostRuntime({
       target: "node-process",
-      providers: [selection],
-      bindings: { "acme/label#label": { label: "B" } },
+      services: [label(selection)],
+      bindings: { label: { label: "B" } },
       exports,
     })
     expect(await runtimeA.invoke("read", undefined)).toEqual({
@@ -98,9 +110,9 @@ describe("Host Embedding runtime API (#1558)", () => {
     })
     await runtimeA.close()
     expect(closed).toEqual(["A"])
-    await expect(runtimeA.invoke("read", undefined)).rejects.toBeInstanceOf(
-      HostRuntimeClosedError
-    )
+    await expect(runtimeA.invoke("read", undefined)).rejects.toMatchObject({
+      code: "closed",
+    })
     expect(await runtimeB.invoke("read", undefined)).toEqual({
       kind: "success",
       value: "B",
@@ -112,7 +124,7 @@ describe("Host Embedding runtime API (#1558)", () => {
   test("classifies success, typed failure, defect, and cancellation distinctly", async () => {
     const runtime = await createHostRuntime({
       target: "bun-process",
-      providers: [],
+      services: [],
       exports: {
         ok: (value) => succeed(value),
         err: (error) => fail(error),
@@ -154,19 +166,19 @@ describe("Host Embedding runtime API (#1558)", () => {
     }
     const exports = {
       read: () => (env: Record<string, unknown>) => {
-        const provider = env["acme/label#label"] as { get: () => string }
+        const provider = env.label as { get: () => string }
         return provider.get()
       },
     }
     const runtimeA = await createHostRuntime({
       target: "node-process",
-      providers: [selection],
+      services: [label(selection)],
       exports,
     })
     await expect(
       createHostRuntime({
         target: "node-process",
-        providers: [selection],
+        services: [label(selection)],
         exports,
       })
     ).rejects.toThrow("provider singleton is already owned")
@@ -178,7 +190,7 @@ describe("Host Embedding runtime API (#1558)", () => {
 
     const runtimeB = await createHostRuntime({
       target: "node-process",
-      providers: [selection],
+      services: [label(selection)],
       exports,
     })
     expect(await runtimeB.invoke("read", undefined)).toEqual({
@@ -202,10 +214,171 @@ describe("Host Embedding runtime API (#1558)", () => {
     await expect(
       createHostRuntime({
         target: "node-process",
-        providers: [selection],
-        bindings: { "acme/label#label": { label: "ignored" } },
+        services: [label(selection)],
+        bindings: { label: { label: "ignored" } },
         exports: {},
       })
     ).rejects.toThrow("provider bindings require factoryExportName")
+  })
+
+  test("gives each field its own instance of one provider", async () => {
+    const closed: Array<string> = []
+    const mod = makeLabelModule(closed)
+    const selection = {
+      provider: "acme/label#label",
+      service: "acme/label::Label",
+      target: "node-process" as const,
+      module: "acme/label",
+      exportName: "provider",
+      factoryExportName: "createProvider",
+      loadMode: "eager" as const,
+      importModule: async () => mod,
+    }
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [label(selection, "first"), label(selection, "second")],
+      bindings: { first: { label: "1" }, second: { label: "2" } },
+      exports: {
+        read: () => (env: Record<string, unknown>) =>
+          ["first", "second"].map((field) =>
+            (env[field] as { get: () => string }).get()
+          ),
+      },
+    })
+    expect(await runtime.invoke("read", undefined)).toEqual({
+      kind: "success",
+      value: ["1", "2"],
+    })
+    await runtime.close()
+    expect(closed).toEqual(["2", "1"])
+  })
+
+  test("rejects a field that is written twice", async () => {
+    const service = { field: "a", open: () => ({ service: 1 }) }
+    await expect(
+      createHostRuntime({
+        target: "node-process",
+        services: [service, service],
+        exports: {},
+      })
+    ).rejects.toThrow("duplicate host service field: a")
+  })
+
+  test("closes what create made, newest first, when a later field fails", async () => {
+    const closed: Array<string> = []
+    const open = (field: string): HostServiceField => ({
+      field,
+      open: () => ({
+        service: field,
+        close: () => {
+          closed.push(field)
+          throw new Error(`close ${field}`)
+        },
+      }),
+    })
+    await expect(
+      createHostRuntime({
+        target: "node-process",
+        services: [
+          open("a"),
+          open("b"),
+          {
+            field: "c",
+            open: () => {
+              throw new Error("open c")
+            },
+          },
+          open("d"),
+        ],
+        exports: {},
+      })
+    ).rejects.toThrow("open c")
+    expect(closed).toEqual(["b", "a"])
+  })
+
+  test("reports the first failure of close with the others as notes", async () => {
+    const failing = (field: string): HostServiceField => ({
+      field,
+      open: () => ({
+        service: field,
+        close: async () => {
+          throw new Error(`close ${field}`)
+        },
+      }),
+    })
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [failing("a"), failing("b"), failing("c")],
+      exports: {},
+    })
+    const error = await runtime.close().catch((cause: unknown) => cause)
+    expect(error).toBeInstanceOf(ProviderPackageDefect)
+    const defect = error as ProviderPackageDefect
+    expect(defect.message).toBe("close c")
+    expect(defect.notes.map((note) => note.message)).toEqual([
+      "close b",
+      "close a",
+    ])
+  })
+
+  test("keeps the outcome that settled before the cancellation", async () => {
+    const outcome = async (turns: number) => {
+      const controller = new AbortController()
+      const log: Array<string> = []
+      const runtime = await createHostRuntime({
+        target: "node-process",
+        services: [],
+        exports: {
+          boom: () => () => Promise.reject(new Error("exploded")),
+        },
+      })
+      const invoked = runtime.invoke("boom", undefined, {
+        signal: controller.signal,
+      })
+      for (let turn = 0; turn < turns; turn += 1) await Promise.resolve()
+      controller.abort()
+      log.push((await invoked).kind)
+      await runtime.close()
+      return log[0]
+    }
+    const kinds: Array<string | undefined> = []
+    for (let turns = 0; turns < 12; turns += 1) kinds.push(await outcome(turns))
+    // The rejection settles before the first turn ends.
+    expect(kinds.slice(1)).toEqual(Array(11).fill("defect"))
+  })
+
+  test("reports a cancellation that comes before a throw", async () => {
+    const controller = new AbortController()
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [],
+      exports: {
+        boom: () => () => {
+          controller.abort()
+          throw new Error("exploded")
+        },
+      },
+    })
+    expect(
+      await runtime.invoke("boom", undefined, { signal: controller.signal })
+    ).toEqual({ kind: "cancelled" })
+    await runtime.close()
+  })
+
+  test("checks that the runtime is open before the function name", async () => {
+    const runtime = await createHostRuntime({
+      target: "node-process",
+      services: [],
+      exports: {},
+    })
+    const unknown = await runtime
+      .invoke("missing", undefined)
+      .catch((cause: unknown) => cause)
+    expect(unknown).toBeInstanceOf(HostInvokeError)
+    expect(unknown).toMatchObject({ code: "unknown-function" })
+    await runtime.close()
+    await expect(runtime.invoke("missing", undefined)).rejects.toMatchObject({
+      code: "closed",
+    })
   })
 })
