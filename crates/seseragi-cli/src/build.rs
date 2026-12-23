@@ -53,6 +53,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
     let mut deny_warnings = false;
     let mut emit = None;
     let mut host_target = None;
+    let mut locked = false;
     let mut index = 0;
     while index < arguments.len() {
         match arguments[index].as_str() {
@@ -121,6 +122,12 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
                 }
                 deny_warnings = true;
             }
+            "--locked" => {
+                if locked {
+                    return Err("--locked may only be specified once".to_owned());
+                }
+                locked = true;
+            }
             "--target" => {
                 index += 1;
                 target = Some(match arguments.get(index).map(String::as_str) {
@@ -159,6 +166,7 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
             Ok(())
         }
     };
+    let stale = || Ok::<_, String>(locked && !crate::lock::is_current(Path::new(&path))?);
     if target == Some(Target::Native) {
         standard_only()?;
         if source_map.is_some() {
@@ -167,14 +175,20 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         if emit.is_some() {
             return Err("--emit is not supported by the native target".into());
         }
-        crate::experimental::build_native(
+        if stale()? {
+            return Ok(1);
+        }
+        let built = crate::experimental::build_native(
             Path::new(&path),
             Path::new(&output_directory),
             ProjectCommand::Build,
             profile.unwrap_or_default(),
-        )?;
-        println!("Built {} -> {}", path, output_directory);
-        return Ok(0);
+        )
+        .map(|()| {
+            println!("Built {} -> {}", path, output_directory);
+            0
+        });
+        return crate::lock::stale_status(locked, built);
     }
     if let Some(root) = wasm_package(Path::new(&path), target.and_then(Target::project))? {
         standard_only()?;
@@ -183,6 +197,9 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         }
         if emit.is_some() {
             return Err("--emit is not supported by the wasm target".into());
+        }
+        if stale()? {
+            return Ok(1);
         }
         let Some(built) = crate::experimental::program_wasm::build_package_program(
             &root,
@@ -196,8 +213,11 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         println!("Built {} -> {}", path, built.display());
         return Ok(0);
     }
+    if stale()? {
+        return Ok(1);
+    }
     if let Some(Emit::Host(output)) = emit {
-        return crate::host_embedding::build(
+        let built = crate::host_embedding::build(
             Path::new(&path),
             Path::new(&output_directory),
             target.and_then(Target::project),
@@ -207,8 +227,9 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
             source_map,
             output,
         );
+        return crate::lock::stale_status(locked, built);
     }
-    build_path(
+    let built = build_path(
         Path::new(&path),
         Path::new(&output_directory),
         target.and_then(Target::project),
@@ -216,7 +237,8 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         source_map,
         reporting,
         emit.unwrap_or(Emit::JavaScript),
-    )
+    );
+    crate::lock::stale_status(locked, built)
 }
 
 /// The package root when the wasm target is selected, by the invocation or

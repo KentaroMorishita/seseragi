@@ -1802,7 +1802,7 @@ fn rejects_invalid_run_options_before_execution_and_documents_the_contract() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&help.stdout);
     for expected in [
-        "--target process|web",
+        "--target process|native",
         "--diagnostic-format text|json",
         "--signal-mode cancel|forward",
         "--shutdown-grace-ms ms",
