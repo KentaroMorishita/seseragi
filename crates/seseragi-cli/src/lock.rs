@@ -7,15 +7,32 @@ pub(crate) fn lock(arguments: &[String]) -> Result<i32, String> {
         [command, path] if command == "update" => Path::new(path),
         _ => return Err("lock requires `update` and an optional package path".to_owned()),
     };
-    let lockfile = resolved_lockfile(path)?;
+    let lockfile = match seseragi_project::generate_lockfile(path) {
+        Ok(lockfile) => with_providers(path, lockfile),
+        Err(error) => {
+            crate::local_project::report_lock_error(
+                &error,
+                seseragi_runtime::DiagnosticFormat::Text,
+            )?;
+            return Ok(2);
+        }
+    };
     write(path, &lockfile)?;
     println!("Updated {}", path.join("seseragi.lock").display());
     Ok(0)
 }
 
 pub(crate) fn resolved_lockfile(path: &Path) -> Result<seseragi_project::Lockfile, String> {
-    let mut lockfile = seseragi_project::generate_lockfile(path)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    seseragi_project::generate_lockfile(path)
+        .map(|lockfile| with_providers(path, lockfile))
+        .map_err(|error| format!("{}: {error}", error.code()))
+}
+
+/// Adds the providers that each target selects.
+fn with_providers(
+    path: &Path,
+    mut lockfile: seseragi_project::Lockfile,
+) -> seseragi_project::Lockfile {
     for target in seseragi_project::ProjectTarget::ALL {
         match crate::local_project::compile_path_unlocked(
             path,
@@ -44,7 +61,7 @@ pub(crate) fn resolved_lockfile(path: &Path) -> Result<seseragi_project::Lockfil
         crate::experimental::native_providers::package_lock_selections(path, &lockfile.packages)
             .unwrap_or_default(),
     );
-    Ok(lockfile)
+    lockfile
 }
 
 pub(crate) fn write(path: &Path, lockfile: &seseragi_project::Lockfile) -> Result<(), String> {
