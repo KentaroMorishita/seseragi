@@ -283,6 +283,21 @@ fn a_missing_arm_uses_the_name_that_is_in_scope() {
             "missing patterns: P, S",
             vec!["Add the missing arms", "Add a catch-all arm"],
         ),
+        // The order of the declaration, not of the import.
+        (
+            "import { Scissors, Paper, Rock, Hand } from \"./domain\"",
+            "Hand",
+            "Rock",
+            "missing patterns: Paper, Scissors",
+            vec!["Add the missing arms", "Add a catch-all arm"],
+        ),
+        (
+            "import { Scissors, Hand, Rock, Paper } from \"./domain\"",
+            "Hand",
+            "Paper",
+            "missing patterns: Rock, Scissors",
+            vec!["Add the missing arms", "Add a catch-all arm"],
+        ),
         // Without an import there is no name to write in an arm.
         (
             "import { Hand, Rock } from \"./domain\"",
@@ -307,6 +322,98 @@ fn a_missing_arm_uses_the_name_that_is_in_scope() {
             titles
         );
     }
+}
+
+#[test]
+fn a_missing_struct_arm_uses_the_name_that_is_in_scope() {
+    let domain = "pub struct Flag { on: Bool, size: Int }\n";
+    for (imports, flag) in [
+        ("import { Flag } from \"./domain\"", "Flag"),
+        ("import { Flag as F } from \"./domain\"", "F"),
+        ("import * as domain from \"./domain\"", "domain.Flag"),
+    ] {
+        let main_source = format!(
+            "{imports}\n\npub fn render flag: {flag} -> Int = match flag {{ {flag} {{ on: True }} -> 1 }}\n"
+        );
+        let diagnostics = analyze(&main_source, domain).unwrap_err().diagnostics;
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+        assert_eq!(
+            diagnostics[0].related[0].message,
+            format!("missing patterns: {flag} {{ on: False, size: _ }}")
+        );
+        assert_eq!(diagnostics[0].fixes.len(), 2);
+    }
+}
+
+/// The interface of a standard module has no source positions to order by.
+#[test]
+fn a_type_of_a_standard_module_keeps_its_declaration_order() {
+    let mut checked = 0;
+    for interface in seseragi_project::standard_module_interfaces() {
+        for owner in interface
+            .exports
+            .iter()
+            .filter(|export| export.namespace == "type" && export.scheme.type_parameters.is_empty())
+        {
+            let constructors = interface
+                .exports
+                .iter()
+                .filter(|export| export.constructor_of.as_ref() == Some(&owner.symbol))
+                .map(|export| {
+                    let payload = matches!(
+                        export.scheme.type_ref,
+                        seseragi_syntax::InterfaceType::Function { .. }
+                    );
+                    (export.name.as_str(), if payload { " _" } else { "" })
+                })
+                .collect::<Vec<_>>();
+            let [(first, payload), rest @ ..] = constructors.as_slice() else {
+                continue;
+            };
+            if rest.len() < 2 {
+                continue;
+            }
+            let names = constructors
+                .iter()
+                .rev()
+                .map(|(name, _)| *name)
+                .collect::<Vec<_>>()
+                .join(", ");
+            let (module, owner) = (&interface.module, &owner.name);
+            let source = format!(
+                "import {{ {owner}, {names} }} from \"{module}\"\n\npub fn f value: {owner} -> Int = match value {{ {first}{payload} -> 1 }}\n"
+            );
+            let target = seseragi_project::standard_module_target(module).unwrap();
+            let linked = seseragi_project::link_module(
+                seseragi_syntax::parse_unlinked_module_interface(
+                    "main.ssrg",
+                    "fixture/order::main",
+                    &source,
+                ),
+                &std::collections::BTreeMap::from([(module.clone(), target)]),
+            )
+            .unwrap();
+            let diagnostics = analyze_linked_module(
+                seseragi_syntax::parse_diagnostics("main.ssrg", &source),
+                linked,
+                &source,
+            )
+            .unwrap_err()
+            .diagnostics;
+            let expected = rest
+                .iter()
+                .map(|(name, payload)| format!("{name}{payload}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            assert_eq!(
+                diagnostics[0].related[0].message,
+                format!("missing patterns: {expected}"),
+                "{module}::{owner}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
 }
 
 #[test]

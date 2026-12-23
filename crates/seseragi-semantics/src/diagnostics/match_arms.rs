@@ -196,10 +196,21 @@ mod tests {
                 "{ on?: Just True } -> 1",
                 "{ on?: Nothing }, { on?: Just False }",
             ),
+            (
+                "Maybe<{ on: Bool }>",
+                "Just ({ on: True }) -> 1",
+                "Nothing, Just ({ on: False })",
+            ),
+            ("P", "P { on: True } -> 1", "P { on: False, n: _ }"),
+            (
+                "Maybe<P>",
+                "Just P { on: True } -> 1",
+                "Nothing, Just P { on: False, n: _ }",
+            ),
             ("List<Bool>", "`[] -> 1", "`[_, ..._]"),
         ] {
             let (missing, _) = fixed(&format!(
-                "{COLOR}pub fn f v: {parameter} -> Int = match v {{ {arms} }}\n"
+                "{COLOR}struct P {{ on: Bool, n: Int }}\npub fn f v: {parameter} -> Int = match v {{ {arms} }}\n"
             ));
             assert_eq!(missing, expected, "{parameter}");
         }

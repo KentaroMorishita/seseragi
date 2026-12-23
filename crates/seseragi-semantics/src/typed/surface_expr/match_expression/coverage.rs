@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 
 use crate::typed::pure_issues::MissingPattern;
-use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType, SemanticVariant};
+use crate::typed::semantic_types::{SemanticTypeKey, SemanticValueType};
 use crate::{SymbolId, SymbolKind, SymbolNamespace, TypedType};
 
 use super::super::pattern::{CoveragePattern, LiteralPattern};
@@ -19,6 +19,8 @@ enum Constructor {
     Adt(SymbolId),
     Tuple,
     Record(Vec<(String, bool)>),
+    /// A struct has named fields, all of them required.
+    Struct(SymbolId, Vec<String>),
     Empty(bool),
     Cons(bool),
 }
@@ -142,7 +144,7 @@ fn missing_patterns(
             if let Some(head) = heads.first().filter(|head| {
                 !matches!(
                     head.constructor,
-                    Constructor::Tuple | Constructor::Record(_)
+                    Constructor::Tuple | Constructor::Record(_) | Constructor::Struct(..)
                 )
             }) {
                 witness = Pattern::Constructor(
@@ -378,11 +380,9 @@ fn signatures(value: &SemanticValueType, context: &PureExpressionContext<'_>) ->
                 .instantiate_struct_fields(*owner, arguments)
                 .unwrap_or_default();
             return vec![Signature {
-                constructor: Constructor::Record(
-                    fields
-                        .iter()
-                        .map(|field| (field.name.clone(), false))
-                        .collect(),
+                constructor: Constructor::Struct(
+                    *owner,
+                    fields.iter().map(|field| field.name.clone()).collect(),
                 ),
                 fields: fields.into_iter().map(|field| field.type_ref).collect(),
             }];
@@ -482,17 +482,19 @@ fn normalize(
             let Some(head) = heads.first() else {
                 return Err(());
             };
-            let Constructor::Record(names) = &head.constructor else {
-                return Err(());
+            let names = match &head.constructor {
+                Constructor::Record(names) => names.iter().map(|(name, _)| name).collect(),
+                Constructor::Struct(_, names) => names.iter().collect::<Vec<_>>(),
+                _ => return Err(()),
             };
             (
                 head.constructor.clone(),
                 names
                     .iter()
-                    .map(|(name, _)| {
+                    .map(|name| {
                         fields
                             .iter()
-                            .find(|(field, _)| field == name)
+                            .find(|(field, _)| field == *name)
                             .map_or(CoveragePattern::Any, |(_, pattern)| pattern.clone())
                     })
                     .collect(),
@@ -566,17 +568,19 @@ fn missing_pattern(pattern: &Pattern, context: &PureExpressionContext<'_>) -> Mi
     }
 }
 
-/// The name that refers to a constructor in this module, such as `Red` or
-/// `colors.Red`. A type can be in scope without its constructors.
-fn constructor_name(
-    variant: &SemanticVariant,
+/// The name that refers to a constructor or a struct in this module, such as
+/// `Red` or `colors.Red`. A type can be in scope without its constructors.
+fn name_in_scope(
+    symbol: SymbolId,
+    namespace: SymbolNamespace,
     context: &PureExpressionContext<'_>,
 ) -> Option<String> {
     let resolved = context.resolved();
     let imports = || {
-        resolved.imports.iter().filter(|import| {
-            import.export.namespace == "value" && import.export.symbol == variant.canonical
-        })
+        resolved
+            .imports
+            .iter()
+            .filter(|import| import.symbol == symbol)
     };
     if let Some(import) = imports().find(|import| import.in_scope) {
         return Some(import.local_name.clone());
@@ -595,14 +599,27 @@ fn constructor_name(
                 .map(|symbol| format!("{}.{}", symbol.spelling, import.export.name))
         });
     }
+    let spelling = spelling(symbol, context)?;
     // A name declared here can hide one of the prelude.
-    let hidden = resolved.symbols.iter().any(|symbol| {
-        symbol.namespace == SymbolNamespace::Value
-            && symbol.kind != SymbolKind::PatternBinding
-            && symbol.spelling == variant.spelling
-            && symbol.id != variant.constructor
+    let hidden = resolved.symbols.iter().any(|other| {
+        other.namespace == namespace
+            && !matches!(
+                other.kind,
+                SymbolKind::PatternBinding | SymbolKind::TypeParameter
+            )
+            && other.spelling == spelling
+            && other.id != symbol
     });
-    (!hidden).then(|| variant.spelling.clone())
+    (!hidden).then_some(spelling)
+}
+
+fn spelling(symbol: SymbolId, context: &PureExpressionContext<'_>) -> Option<String> {
+    context
+        .resolved()
+        .symbols
+        .iter()
+        .find(|candidate| candidate.id == symbol)
+        .map(|symbol| symbol.spelling.clone())
 }
 
 /// `in_scope` becomes `false` when a constructor has no name in this module.
@@ -614,6 +631,12 @@ fn render(pattern: &Pattern, context: &PureExpressionContext<'_>, in_scope: &mut
         .iter()
         .map(|field| render(field, context, in_scope))
         .collect::<Vec<_>>();
+    let mut name = |symbol: SymbolId, namespace: SymbolNamespace| {
+        let name = name_in_scope(symbol, namespace, context);
+        *in_scope &= name.is_some();
+        name.or_else(|| spelling(symbol, context))
+            .unwrap_or_else(|| "_".to_owned())
+    };
     match constructor {
         Constructor::Literal(literal) => match literal {
             LiteralPattern::Integer(value) => value.clone(),
@@ -628,22 +651,33 @@ fn render(pattern: &Pattern, context: &PureExpressionContext<'_>, in_scope: &mut
             LiteralPattern::Boolean(value) => if *value { "True" } else { "False" }.to_owned(),
         },
         Constructor::Adt(symbol) => {
-            let variant = context
-                .semantic_types()
-                .constructor(*symbol)
-                .map(|(_, variant)| variant);
-            let name = variant.and_then(|variant| constructor_name(variant, context));
-            *in_scope &= name.is_some();
-            let name = name
-                .or_else(|| variant.map(|variant| variant.spelling.clone()))
-                .unwrap_or_else(|| "_".to_owned());
+            let name = name(*symbol, SymbolNamespace::Value);
             if values.is_empty() {
                 name
             } else {
+                let values = fields
+                    .iter()
+                    .zip(values)
+                    .map(|(field, value)| match field {
+                        // `Just { .. }` reads as a struct named `Just`.
+                        Pattern::Constructor(Constructor::Record(_), _) => format!("({value})"),
+                        _ => value,
+                    })
+                    .collect::<Vec<_>>();
                 format!("{name} {}", values.join(" "))
             }
         }
         Constructor::Tuple => format!("({})", values.join(", ")),
+        Constructor::Struct(owner, names) => format!(
+            "{} {{ {} }}",
+            name(*owner, SymbolNamespace::Type),
+            names
+                .iter()
+                .zip(values)
+                .map(|(name, value)| format!("{name}: {value}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         Constructor::Record(names) => format!(
             "{{ {} }}",
             names
