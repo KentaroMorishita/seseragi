@@ -1,6 +1,7 @@
 use seseragi_driver::{compile_core_module, CompileInput};
 use std::{fs, path::PathBuf};
 pub(crate) mod native_cargo;
+pub(crate) mod native_clients;
 pub(crate) mod native_provider_crates;
 pub(crate) mod native_provider_vendor;
 pub(crate) mod native_providers;
@@ -203,10 +204,14 @@ fn compile_native(
                 seseragi_project::standalone_runtime_source_path(path),
             )]),
         )?;
+        let http_client = native_providers::uses_toolchain_http_client(&artifact, &options);
         Ok((
             artifact,
             vec![fs::canonicalize(path).map_err(|e| e.to_string())?],
-            Vec::new(),
+            native_cargo::LinkedProviders {
+                http_client,
+                external: Vec::new(),
+            },
         ))
     }
 }
@@ -216,13 +221,13 @@ fn compile_native(
 type NativeCompiled = (
     seseragi_backend_rust::RustArtifact,
     Vec<PathBuf>,
-    Vec<native_cargo::ProviderCrate>,
+    native_cargo::LinkedProviders,
 );
 
 fn publish_artifact(
     artifact: &seseragi_backend_rust::RustArtifact,
     source_paths: &[PathBuf],
-    providers: &[native_cargo::ProviderCrate],
+    providers: &native_cargo::LinkedProviders,
     destination: &std::path::Path,
     native: Option<(&std::path::Path, &str, seseragi_project::BuildProfile)>,
 ) -> Result<(), String> {
@@ -439,6 +444,10 @@ fn compile_project(
             linked.push(bridge);
         }
     }
+    let linked = native_cargo::LinkedProviders {
+        http_client: native_providers::uses_toolchain_http_client(&artifact, &options),
+        external: linked,
+    };
     Ok((artifact, source_paths, linked))
 }
 

@@ -1,6 +1,7 @@
 import {
   createEffectExecution,
   fail,
+  passCheckpoint,
   throwIfCancelled,
   type Effect,
   type EffectContext,
@@ -47,6 +48,7 @@ export function serviceFailure<Failure>(
  * Lifts an explicit host-service result into Seseragi's Effect channels.
  *
  * Raw throws and rejected promises intentionally remain runtime defects.
+ * It is a checkpoint: the Fiber resumes in a new scheduler turn.
  */
 export function serviceEffect<Environment, Failure, Success>(
   operation: (
@@ -54,11 +56,35 @@ export function serviceEffect<Environment, Failure, Success>(
     context: EffectContext
   ) => ServiceOperation<Failure, Success>
 ): Effect<Environment, Failure, Success> {
+  return liftService(operation, true)
+}
+
+/**
+ * `serviceEffect` for an operation that only reads a value the host has at
+ * hand. It is no checkpoint, as in native code.
+ */
+export function serviceRead<Environment, Failure, Success>(
+  operation: (
+    environment: Environment,
+    context: EffectContext
+  ) => ServiceOperation<Failure, Success>
+): Effect<Environment, Failure, Success> {
+  return liftService(operation, false)
+}
+
+function liftService<Environment, Failure, Success>(
+  operation: (
+    environment: Environment,
+    context: EffectContext
+  ) => ServiceOperation<Failure, Success>,
+  checkpoint: boolean
+): Effect<Environment, Failure, Success> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
     throwIfCancelled(activeContext)
     const result: unknown = await operation(environment, activeContext)
     throwIfCancelled(activeContext)
+    if (checkpoint) passCheckpoint(activeContext)
     if (isRecord(result) && result.kind === "success" && "value" in result) {
       return result.value as Success
     }

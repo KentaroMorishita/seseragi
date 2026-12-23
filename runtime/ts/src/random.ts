@@ -1,7 +1,7 @@
 import { type Bytes, fromUint8Array } from "./bytes"
 import type { Effect, EffectContext, Unit } from "./effect"
 import type { NonEmptyList } from "./list"
-import { serviceEffect, type serviceFailure, serviceSuccess } from "./service"
+import { serviceRead, type serviceFailure, serviceSuccess } from "./service"
 import { type Either, Left, Right } from "./sum"
 
 declare const randomSizeBrand: unique symbol
@@ -85,7 +85,7 @@ export function randomSize(
 export function algorithmId(
   _unit?: Unit
 ): Effect<RandomEnvironment, never, string> {
-  return serviceEffect(async (environment, context) =>
+  return serviceRead(async (environment, context) =>
     serviceSuccess(await environment.random.algorithmId(context))
   )
 }
@@ -93,7 +93,7 @@ export function algorithmId(
 export function nextBool(
   _unit?: Unit
 ): Effect<RandomEnvironment, never, boolean> {
-  return serviceEffect(async (environment, context) =>
+  return serviceRead(async (environment, context) =>
     serviceSuccess(await environment.random.nextBool(context))
   )
 }
@@ -101,7 +101,7 @@ export function nextBool(
 export function nextInt(
   _unit?: Unit
 ): Effect<RandomEnvironment, never, number> {
-  return serviceEffect(async (environment, context) =>
+  return serviceRead(async (environment, context) =>
     serviceSuccess(await environment.random.nextInt(context))
   )
 }
@@ -110,7 +110,7 @@ export function intBetween(
   lower: number,
   upperExclusive: number
 ): Effect<RandomEnvironment, RandomRangeError, number> {
-  return serviceEffect((environment, context) =>
+  return serviceRead((environment, context) =>
     environment.random.intBetween(lower, upperExclusive, context)
   )
 }
@@ -118,7 +118,7 @@ export function intBetween(
 export function unitFloat(
   _unit?: Unit
 ): Effect<RandomEnvironment, never, number> {
-  return serviceEffect(async (environment, context) =>
+  return serviceRead(async (environment, context) =>
     serviceSuccess(await environment.random.unitFloat(context))
   )
 }
@@ -126,7 +126,7 @@ export function unitFloat(
 export function chance(
   probability: number
 ): Effect<RandomEnvironment, RandomRangeError, boolean> {
-  return serviceEffect((environment, context) =>
+  return serviceRead((environment, context) =>
     environment.random.chance(probability, context)
   )
 }
@@ -134,7 +134,7 @@ export function chance(
 export function randomBytes(
   size: RandomSize
 ): Effect<RandomEnvironment, never, Bytes> {
-  return serviceEffect(async (environment, context) =>
+  return serviceRead(async (environment, context) =>
     serviceSuccess(await environment.random.randomBytes(size, context))
   )
 }
@@ -142,7 +142,7 @@ export function randomBytes(
 export function choose<Value>(
   values: NonEmptyList<Value>
 ): Effect<RandomEnvironment, never, Value> {
-  return serviceEffect(async (environment, context) => {
+  return serviceRead(async (environment, context) => {
     const entries = [values.head]
     let cursor = values.tail
     while (cursor.tag === "Cons") {
@@ -157,7 +157,7 @@ export function choose<Value>(
 export function shuffle<Value>(
   values: ReadonlyArray<Value>
 ): Effect<RandomEnvironment, never, ReadonlyArray<Value>> {
-  return serviceEffect(async (environment, context) => {
+  return serviceRead(async (environment, context) => {
     const indices = await environment.random.shuffleIndices(
       values.length,
       context

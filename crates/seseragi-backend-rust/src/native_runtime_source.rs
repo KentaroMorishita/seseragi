@@ -79,7 +79,6 @@ pub const SOURCE: &str = concat!(
     include_str!("../../seseragi-native-runtime/src/runtime_http_url.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_client.rs"),
-    include_str!("../../seseragi-native-runtime/src/runtime_http_exchange.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_external.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_multipart.rs"),
     include_str!("../../seseragi-native-runtime/src/runtime_http_server.rs"),

@@ -1826,6 +1826,7 @@ fn timeoutFail<R, E, A>
 failureはそのままfailureにします。`timeoutFail` は期限到達を指定した `E` で失敗させます。期限到達時は
 sourceへcancellationを要求し、finalizer完了後に結果を返します。source終了とtimerが同じscheduler turnなら
 sourceのsuccessまたはfailureを選びます。zero Durationでもsourceを先に開始し、同じtie-breakを使います。
+同じturnかどうかは、5.11節の「scheduler fairness」で定めます。
 
 retryとrepeatは同じschedule modelを使います。
 
@@ -1928,8 +1929,8 @@ fn race<R, E, A>
 
 `Fiber<E, A>` はstandard opaque typeです。`race` は `left` と `right` を同じ scheduler turn で入力順に起動し、
 最初に終了したsuccessまたはfailureを返し、loserへcancellationを要求してfinalizer完了を待ちます。
-同じscheduler turnで両方が終了した場合はleftを選びます。`println` などの I/O 境界は 5.11 節のとおり
-checkpoint になります。
+同じscheduler turnで両方が終了した場合はleftを選びます。turnの範囲は5.11節の「scheduler fairness」で
+定めます。`println` などの I/O 境界は checkpoint なので、その後の処理は後のturnになります。
 
 bounded parallelismはvalidated valueで指定します。
 
@@ -1958,7 +1959,7 @@ where Reducible<C, A>
 `parallelism` は正数だけを受理し、`unboundedParallelism ()` は有限入力の全要素を開始可能にします。
 parallel operationは入力をsource順にindex付けし、最大parallelism件だけ同時実行します。結果Arrayは
 完了順でなく入力順です。最初に観測したfailureで未開始要素を開始せず、実行中Fiberをcancelします。
-同じturnの複数failureは入力indexが小さいものを選びます。
+同じturnの複数failureは入力indexが小さいものを選びます。turnの範囲は5.11節の「scheduler fairness」で定めます。
 
 Iterableを逐次処理する基本signatureは次です。
 
@@ -2766,7 +2767,8 @@ input Streamをcancelし、pipeをdrainしてから最後のexit eventを出し�
 返し、cleanup中に判明した後続failureをdiagnosticへ添付します。
 
 runCapturedはinput writeとstdout / stderr readをconcurrentに進め、stdinを閉じてからchild終了まで待ち、
-stdout / stderrをそれぞれCaptureLimitまで保持します。既定limitは
+stdout / stderrをそれぞれCaptureLimitまで保持します。childがinputを読み終える前に終了した場合は失敗にせず、
+残りのinputを捨てて結果を返します。既定limitは
 各channel 8 MiBです。どちらかがlimitを超えた時点でchildをtermination手順に従って終了し、
 ChildOutputLimitExceededで失敗します。runInheritedはparent hostのstdin / stdout / stderrをそのまま継承し、
 終了statusだけを返します。どちらもcancellation時はrunStreamingと同じtermination / reapを保証します。

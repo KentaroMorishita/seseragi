@@ -1,0 +1,29 @@
+race-left-long Right 1
+race-right-long Right 1
+race-left-fails Left f-1
+race-yield-left Right 2
+race-yield-right Right 1
+race-yield-both Right 1
+race-sleep-left Right 2
+loud1
+race-loud-left Right 2
+loud2
+race-loud-right Right 1
+race-ready Right 1
+nested-left Right 1
+nested-short Right 1
+nested-yield Right 2
+nested-timeout Right 1
+forked Right 1
+timeout-ok Right 1
+timeout-fails Left f-1
+timeout-yield Left late
+parallel-long-first Left f-1
+parallel-long-last Left f-1
+parallel-middle Left f-2
+parallel-yield Left f-2
+parallel-ok Right [1, 2, 3]
+traverse-long-first Left f-1
+traverse-long-last Left f-1
+spin-right Right 1
+spin-left Right 2
