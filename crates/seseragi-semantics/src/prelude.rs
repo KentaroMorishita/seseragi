@@ -4617,6 +4617,71 @@ pub fn special_standard_instances() -> &'static [PreludeSpecialInstance] {
 
 #[cfg(test)]
 pub(crate) fn special_standard_instance_constraints() -> Vec<TypedConstraint> {
+    special_instance_heads(["String", "String"])
+}
+
+/// A standard instance as an `instance` declaration would write it.
+pub(crate) struct StandardInstanceTemplate {
+    pub(crate) parameters: Vec<TypeParameter>,
+    pub(crate) arguments: Vec<TypedType>,
+    pub(crate) constraints: Vec<TypedConstraint>,
+}
+
+pub(crate) fn standard_instance_templates(trait_name: &str) -> Vec<StandardInstanceTemplate> {
+    let special = special_instance_heads(["A", "B"])
+        .into_iter()
+        .filter(|head| head.name == trait_name)
+        .map(|head| StandardInstanceTemplate {
+            parameters: vec![TypeParameter::value("A"), TypeParameter::value("B")],
+            arguments: head.arguments,
+            constraints: Vec::new(),
+        });
+    let parameter_arity = trait_by_name(trait_name)
+        .and_then(|declaration| declaration.type_parameters.first())
+        .map_or(0, |parameter| parameter.arity);
+    let registered = STANDARD_INSTANCES
+        .iter()
+        .filter(|instance| instance.trait_name == trait_name)
+        .map(|instance| {
+            let supplied = instance.type_arity.saturating_sub(parameter_arity);
+            let parameters = (0..supplied)
+                .map(|index| TypeParameter::value(format!("T{index}")))
+                .collect::<Vec<_>>();
+            let arguments = parameters
+                .iter()
+                .map(|parameter| named(&parameter.name))
+                .collect::<Vec<_>>();
+            let constraints = standard_instance_constraint_specs(instance.identity)
+                .iter()
+                .map(|required| TypedConstraint {
+                    name: required.trait_name.to_owned(),
+                    arguments: required
+                        .type_argument_indices
+                        .iter()
+                        .filter_map(|index| arguments.get(*index).cloned())
+                        .collect(),
+                })
+                .collect();
+            let name = instance.type_name.to_owned();
+            let head = match instance.type_canonical {
+                Some(canonical) => TypedType::ExternalNamed {
+                    name,
+                    canonical: canonical.to_owned(),
+                    arguments,
+                },
+                None => TypedType::Named { name, arguments },
+            };
+            StandardInstanceTemplate {
+                parameters,
+                arguments: vec![head],
+                constraints,
+            }
+        });
+    special.chain(registered).collect()
+}
+
+/// `elements` are the types that stand for the elements of a collection.
+fn special_instance_heads(elements: [&str; 2]) -> Vec<TypedConstraint> {
     SPECIAL_STANDARD_INSTANCES
         .iter()
         .map(|instance| {
@@ -4654,14 +4719,15 @@ pub(crate) fn special_standard_instance_constraints() -> Vec<TypedConstraint> {
                     let element = if int_element {
                         named("Int")
                     } else {
-                        named("String")
+                        named(elements[0])
                     };
+                    let second = named(elements[1]);
                     let collection = match canonical {
                         Some(canonical) => TypedType::ExternalNamed {
                             name: constructor.to_owned(),
                             canonical: canonical.to_owned(),
                             arguments: if tuple_elements {
-                                vec![element.clone(), element.clone()]
+                                vec![element.clone(), second.clone()]
                             } else {
                                 vec![element.clone()]
                             },
@@ -4670,7 +4736,7 @@ pub(crate) fn special_standard_instance_constraints() -> Vec<TypedConstraint> {
                     };
                     let element = if tuple_elements {
                         TypedType::Tuple {
-                            elements: vec![element.clone(), element],
+                            elements: vec![element, second],
                         }
                     } else {
                         element

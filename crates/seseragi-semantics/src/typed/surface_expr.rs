@@ -585,6 +585,10 @@ impl<'a> PureExpressionContext<'a> {
         }
     }
 
+    pub(super) fn scoped_evidence(&self) -> Vec<super::call_evidence::ScopedCallEvidence> {
+        self.evidence_parameters.clone()
+    }
+
     pub(super) fn select_call_evidence(
         &self,
         constraints: &[crate::TypedConstraint],
@@ -1607,6 +1611,7 @@ fn type_template(
                 let (trait_identity, evidence) = if invalid {
                     if let Some(constraint) = unfixed_show_constraint(value, &analysis, context) {
                         unfixed_show_issue.get_or_insert(PureCallIssue::MissingInstance {
+                            scoped: context.scoped_evidence(),
                             callee: value.span(),
                             constraint,
                             unfixed_arguments: false,
@@ -1621,6 +1626,7 @@ fn type_template(
                         Ok(selected) => (selected.0, Some(selected.1)),
                         Err(constraint) => {
                             missing_instance.get_or_insert(PureCallIssue::MissingInstance {
+                                scoped: context.scoped_evidence(),
                                 callee: value.span(),
                                 constraint,
                                 unfixed_arguments: false,
@@ -1831,6 +1837,7 @@ fn type_standard_operator_reference(
                     Err(constraint) => {
                         missing_instance =
                             Some(super::pure_issues::PureCallIssue::MissingInstance {
+                                scoped: context.scoped_evidence(),
                                 callee: span,
                                 constraint,
                                 unfixed_arguments: false,
@@ -1852,6 +1859,7 @@ fn type_standard_operator_reference(
                     Err(constraint) => {
                         missing_instance =
                             Some(super::pure_issues::PureCallIssue::MissingInstance {
+                                scoped: context.scoped_evidence(),
                                 callee: span,
                                 constraint,
                                 unfixed_arguments: false,

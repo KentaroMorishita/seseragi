@@ -59,6 +59,7 @@ pub(crate) fn type_effectful_for_with(
                 TypedType::Hole,
                 None,
                 Some(PureCallIssue::MissingInstance {
+                    scoped: context.scoped_evidence(),
                     callee: source.span(),
                     constraint,
                     unfixed_arguments: false,

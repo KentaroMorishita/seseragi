@@ -278,6 +278,7 @@ pub(super) fn type_callable_value(
             .next()
             .expect("constrained callable must retain its first constraint");
         analysis.pure_call_issue = Some(PureCallIssue::MissingInstance {
+            scoped: context.scoped_evidence(),
             callee: span,
             unfixed_arguments: selecting_arguments(&constraint).iter().any(|argument| {
                 contains_unresolved_type_parameter(
@@ -1826,6 +1827,7 @@ pub(crate) fn type_known_application_with_explicit(
             }
             Err(constraint) => {
                 issue = Some(PureCallIssue::MissingInstance {
+                    scoped: context.scoped_evidence(),
                     callee: callee_span,
                     unfixed_arguments: has_unfixed_argument(&constraint),
                     constraint,

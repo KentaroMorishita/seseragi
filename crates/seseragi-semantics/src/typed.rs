@@ -44,9 +44,9 @@ mod type_ref;
 
 pub(crate) use analysis::{analyze_pure_function, PureFunctionAnalysis};
 pub(crate) use call_evidence::{
-    direct_supertrait_constraints, inherited_call_evidence, scoped_call_evidence,
-    scoped_call_evidence_from, scoped_resolved_call_evidence, select_function_call_evidence,
-    ScopedCallEvidence,
+    direct_supertrait_constraints, inherited_call_evidence, rejected_instances,
+    scoped_call_evidence, scoped_call_evidence_from, scoped_resolved_call_evidence,
+    select_function_call_evidence, InstanceOrigin, RejectedInstance, Rejection, ScopedCallEvidence,
 };
 pub(crate) use effect_analysis::contracts::type_ref_span;
 pub(crate) use effect_analysis::{analyze_effect_function, EffectFunctionIssue};

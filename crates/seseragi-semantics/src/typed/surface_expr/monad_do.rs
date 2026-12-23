@@ -467,6 +467,7 @@ impl DoMonad {
             return Err(invalid_do(
                 origin,
                 PureCallIssue::MissingInstance {
+                    scoped: context.scoped_evidence(),
                     callee: origin,
                     constraint,
                     unfixed_arguments: false,

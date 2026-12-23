@@ -35,9 +35,9 @@ pub struct Diagnostic {
     pub related: Vec<RelatedDiagnostic>,
     pub fixes: Vec<DiagnosticFix>,
     pub type_difference: Option<TypeDifference>,
-    /// The two constraints that could not both hold, kept from type checking
-    /// for `lint --explain`. It is not part of the serialized diagnostic.
-    pub inference_conflict: Option<InferenceConflict>,
+    /// What type checking found, kept for `lint --explain`. It is not part of
+    /// the serialized diagnostic.
+    pub inference_conflict: Option<InferenceExplanation>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -710,6 +710,96 @@ pub struct InferenceConstraint {
     pub type_name: String,
 }
 
+/// Why type checking could not give an expression a type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InferenceExplanation {
+    Conflict(InferenceConflict),
+    MissingInstance(InstanceSearch),
+}
+
+impl InferenceExplanation {
+    /// The steps in order. Their IDs start with `diagnostic_id`.
+    pub fn trace(&self, diagnostic_id: &str) -> Vec<InferenceTraceNode> {
+        match self {
+            Self::Conflict(conflict) => conflict.trace(diagnostic_id).into(),
+            Self::MissingInstance(search) => search.trace(diagnostic_id),
+        }
+    }
+}
+
+/// The search for a trait instance that found none.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstanceSearch {
+    /// The expression that needs the instance.
+    pub span: crate::ByteSpan,
+    /// The required instance, such as `Add<Int, String, <unknown>>`.
+    pub constraint: String,
+    /// The arguments of `constraint` that select an instance.
+    pub arguments: Vec<String>,
+    /// The nearest candidates.
+    pub candidates: Vec<InstanceCandidate>,
+    /// How many more there are.
+    pub omitted: usize,
+}
+
+/// A visible instance that does not meet the constraint.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstanceCandidate {
+    pub instance: String,
+    /// Where this module declares it.
+    pub declared: Option<crate::ByteSpan>,
+    pub rejection: String,
+}
+
+impl InstanceSearch {
+    /// The constraint and the candidates in source order, then the result.
+    fn trace(&self, diagnostic_id: &str) -> Vec<InferenceTraceNode> {
+        const CONSTRAINT: &str = "constraint";
+        let node = |span, rule, output| InferenceTraceNode {
+            id: String::new(),
+            rule,
+            span,
+            inputs: self.arguments.clone(),
+            output,
+        };
+        let mut nodes = vec![node(
+            self.span,
+            CONSTRAINT.to_owned(),
+            self.constraint.clone(),
+        )];
+        nodes.extend(self.candidates.iter().map(|candidate| {
+            node(
+                candidate.declared.unwrap_or(self.span),
+                format!("candidate {}", candidate.instance),
+                format!("rejected, {}", candidate.rejection),
+            )
+        }));
+        if self.omitted > 0 {
+            nodes.push(node(
+                self.span,
+                format!("{} other candidates", self.omitted),
+                "rejected".to_owned(),
+            ));
+        }
+        nodes.sort_by_key(|node| node.span.start);
+        let constraint = nodes
+            .iter()
+            .position(|node| node.rule == CONSTRAINT)
+            .map_or(1, |index| index + 1);
+        nodes.push(InferenceTraceNode {
+            id: String::new(),
+            rule: format!("no instance({diagnostic_id}.{constraint})"),
+            span: self.span,
+            inputs: vec![self.constraint.clone()],
+            output: "<unknown>".to_owned(),
+        });
+        for (index, node) in nodes.iter_mut().enumerate() {
+            node.id = format!("{diagnostic_id}.{}", index + 1);
+        }
+        nodes
+    }
+}
+
 /// The first pair of constraints that could not both hold.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InferenceConflict {
@@ -743,7 +833,7 @@ impl InferenceTraceNode {
 impl InferenceConflict {
     /// The two constraints in source order, then the conflict between them,
     /// which always names the expected type first.
-    pub fn trace(&self, diagnostic_id: &str) -> [InferenceTraceNode; 3] {
+    fn trace(&self, diagnostic_id: &str) -> [InferenceTraceNode; 3] {
         let id = |index: usize| format!("{diagnostic_id}.{index}");
         let node = |index: usize, constraint: &InferenceConstraint| InferenceTraceNode {
             id: id(index),

@@ -329,6 +329,8 @@ pub(crate) enum PureCallIssue {
     MissingInstance {
         callee: ByteSpan,
         constraint: crate::TypedConstraint,
+        /// The constraints that a `where` in scope already meets.
+        scoped: Vec<crate::typed::ScopedCallEvidence>,
         /// Whether `constraint` still has a type parameter of the callee that
         /// no argument fixed. Its name can match a parameter in scope.
         unfixed_arguments: bool,

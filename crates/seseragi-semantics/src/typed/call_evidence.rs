@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod imported;
 mod local;
+mod search;
+
+pub(crate) use search::{rejected_instances, InstanceOrigin, RejectedInstance, Rejection};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ScopedCallEvidence {

@@ -998,3 +998,77 @@ fn a_literal_has_the_same_rule_in_a_top_level_let() {
         true,
     );
 }
+
+/// Asserts the lines of the explanation of `d1`, without the spans. Each line
+/// of `expected` may stand for a longer one that starts with it.
+fn assert_searches(source: &str, expected: &[&str]) {
+    let text = explanation(source);
+    let lines = text
+        .lines()
+        .map(|line| line.split_once(") ").map_or(line, |(_, rest)| rest))
+        .collect::<Vec<_>>();
+    assert_eq!(lines.len(), expected.len(), "{text}");
+    for (line, expected) in lines.iter().zip(expected) {
+        assert!(line.starts_with(expected), "{expected}: {text}");
+    }
+}
+
+#[test]
+fn explains_an_operator_without_an_instance() {
+    let text = explanation("let x = 1 + \"a\"\n");
+    for line in [
+        "  d1.1 [10..11) constraint: [Int, String] -> Add<Int, String, <unknown>>\n",
+        ") candidate Add<Int, Int, Int>: [Int, String] -> rejected, argument 2 must be Int, got String\n",
+        ") candidate Add<String, String, String>: [Int, String] -> rejected, argument 1 must be String, got Int\n",
+        ") no instance(d1.1): [Add<Int, String, <unknown>>] -> <unknown>\n",
+    ] {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+}
+
+#[test]
+fn explains_the_instances_that_the_module_declares() {
+    let render = "\
+trait Render<A> { fn render value: A -> String }
+instance Render<Int> { fn render value: Int -> String = \"i\" }
+";
+    let maybe = "instance<A> Render<Maybe<A>> where Render<A> { fn render value: Maybe<A> -> String = \"m\" }\n";
+    // Source order: the candidate below the use comes after the constraint.
+    assert_searches(
+        &format!("{render}let x = render (Just \"a\")\n{maybe}"),
+        &[
+            "candidate Render<Int>: [Maybe<String>] -> rejected, argument 1 must be Int, got Maybe<String>",
+            "constraint: [Maybe<String>] -> Render<Maybe<String>>",
+            "candidate Render<Maybe<a>>: [Maybe<String>] -> rejected, requires Render<String>, which has no instance",
+            "no instance(d1.2): [Render<Maybe<String>>] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_a_derived_instance_and_counts_unrelated_standard_ones() {
+    assert_searches(
+        "struct Plain { value: Int }\ntype Tree<A> deriving Show = | Leaf A\nfn f value: Plain -> String = show (Leaf value)\n",
+        &[
+            "candidate Show<Tree<a>>: [Tree<Plain>] -> rejected, requires Show<Plain>, which has no instance",
+            "constraint: [Tree<Plain>] -> Show<Tree<Plain>>",
+            "",
+            "no instance(d1.2): [Show<Tree<Plain>>] -> <unknown>",
+        ],
+    );
+}
+
+#[test]
+fn explains_the_constraints_that_a_where_gives() {
+    // `Show<A>` holds, so the pair lacks only `Show<B>`.
+    assert_searches(
+        "type Pair<A, B> deriving Show = | Pair (A, B)\nfn f<A, B> x: A -> y: B -> String where Show<A> = show (Pair (x, y))\n",
+        &[
+            "candidate Show<Pair<c, d>>: [Pair<a, b>] -> rejected, requires Show<b>, which has no instance",
+            "constraint: [Pair<a, b>] -> Show<Pair<a, b>>",
+            "candidate where Show<a>: [Pair<a, b>] -> rejected, argument 1 must be a, got Pair<a, b>",
+            "",
+            "no instance(d1.2): [Show<Pair<a, b>>] -> <unknown>",
+        ],
+    );
+}

@@ -765,6 +765,7 @@ fn effect_application(
                 Ok((trait_identity, evidence)) => (trait_identity, Some(evidence)),
                 Err(constraint) => {
                     issues.calls.push(PureCallIssue::MissingInstance {
+                        scoped: context.scoped_evidence(),
                         callee: *span,
                         constraint,
                         unfixed_arguments: false,
