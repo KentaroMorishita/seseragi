@@ -64,11 +64,31 @@ pub(crate) fn build(
     let compiled = merged.expect("[exports] names a module");
     let warned = report_warnings(&projects, &compiled, options.format)?;
 
+    // After the package itself, so that its own errors are reported as such.
+    let traits = crate::trait_settings::read(
+        root,
+        manifest,
+        manifest
+            .exports
+            .values()
+            .next()
+            .expect("[exports] names a module"),
+        profile,
+    )?;
+    // A setting can name a trait of a module that no exported one imports.
+    let extra = traits
+        .compiled
+        .iter()
+        .flat_map(|project| &project.compiled.modules)
+        .filter(|(name, _)| !compiled.compiled.modules.contains_key(*name))
+        .map(|(name, module)| (name, &module.core_ir))
+        .collect::<BTreeMap<_, _>>();
     let cores = compiled
         .compiled
         .modules
         .values()
         .map(|module| &module.core_ir)
+        .chain(extra.into_values())
         .collect::<Vec<_>>();
     let entries = projects
         .iter()
@@ -77,10 +97,14 @@ pub(crate) fn build(
     let files = seseragi_backend_rust::library(
         &cores,
         &entries.iter().map(String::as_str).collect::<Vec<_>>(),
-        &|module, function| constraint(&projects, module, function),
+        &|module, function, index| constraint(&projects, module, function, index),
+        &traits.settings,
     )
-    .and_then(|library| library.files(profile == BuildProfile::Release));
-    let files = match files {
+    .and_then(|library| {
+        let files = library.files(profile == BuildProfile::Release)?;
+        Ok((files, library.trait_records()))
+    });
+    let (files, records) = match files {
         Ok(files) => files,
         Err(error) => {
             let project = projects
@@ -114,6 +138,12 @@ pub(crate) fn build(
             .types
             .map(|types| (seseragi_backend_rust::LIBRARY_TYPES.to_owned(), types)),
         application: seseragi_backend_rust::APPLICATION.to_owned(),
+        traits: records
+            .into_iter()
+            .map(|(identity, name, methods)| {
+                serde_json::json!({ "trait": identity, "name": name, "methods": methods })
+            })
+            .collect(),
     };
     if let Some((types, _)) = &library.types {
         if let Some(module) = library.modules.iter().find(|module| module.path == *types) {
@@ -219,11 +249,12 @@ fn report_warnings(
     ))
 }
 
-/// The first trait constraint of a public function, from its source.
+/// The n-th trait constraint of a public function, from its source.
 fn constraint(
     projects: &[(String, LoadedLocalProject)],
     module: &str,
     function: &str,
+    index: usize,
 ) -> Option<seseragi_backend_rust::SourceSpan> {
     let (_, source) = projects
         .iter()
@@ -240,7 +271,7 @@ fn constraint(
             } if name == function => constraints,
             _ => return None,
         };
-        let span = &constraints.first()?.span;
+        let span = &constraints.get(index)?.span;
         Some(seseragi_backend_rust::SourceSpan {
             source: source.source_path().to_string_lossy().into_owned(),
             start: span.start,

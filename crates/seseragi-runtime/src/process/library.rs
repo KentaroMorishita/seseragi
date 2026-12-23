@@ -31,6 +31,8 @@ pub struct LibraryBuild {
     /// The file name without an extension and the content of the
     /// declarations the modules share.
     pub types: Option<(String, String)>,
+    /// The dictionary settings the wrappers use, as they are recorded.
+    pub traits: Vec<serde_json::Value>,
     /// What `javascript` imports in place of the compiled module.
     pub application: String,
 }
@@ -129,8 +131,32 @@ pub fn build_library(
             &project.entry_module,
             project.compiled.modules.values(),
             None,
-        )
+        )?;
+        record_traits(staging, &library.traits)
     })
+}
+
+/// Adds the settings to the manifest (spec 7.14). Another setting or another
+/// generator can change what a caller passes, so the digest covers both.
+fn record_traits(staging: &Path, traits: &[serde_json::Value]) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    if traits.is_empty() {
+        return Ok(());
+    }
+    let path = staging.join("artifact-manifest.json");
+    let error = |error: &dyn std::fmt::Display| format!("failed to record the traits: {error}");
+    let source = fs::read_to_string(&path).map_err(|cause| error(&cause))?;
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&source).map_err(|cause| error(&cause))?;
+    let mut record = serde_json::json!({
+        "generatorVersion": env!("CARGO_PKG_VERSION"),
+        "traits": traits,
+    });
+    let digest = format!("{:x}", Sha256::digest(record.to_string()));
+    record["digest"] = digest.into();
+    manifest["typescriptAbi"] = record;
+    let text = serde_json::to_string_pretty(&manifest).map_err(|cause| error(&cause))?;
+    fs::write(&path, text + "\n").map_err(|cause| error(&cause))
 }
 
 /// The way from a file at `path` back to the output directory.

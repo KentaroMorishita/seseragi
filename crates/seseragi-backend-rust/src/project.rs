@@ -424,3 +424,25 @@ pub(crate) fn diagnose(
     }
     diagnostics
 }
+
+/// A module without declarations, to read types with no names of their own.
+pub(crate) fn empty_module(name: &str) -> CoreModule {
+    CoreModule {
+        schema: 1,
+        stage: "core-ir".to_owned(),
+        module: name.to_owned(),
+        foreign_modules: vec![],
+        external_type_bindings: vec![],
+        member_type_bindings: vec![],
+        member_methods: vec![],
+        module_dependencies: vec![],
+        adts: vec![],
+        aliases: vec![],
+        structs: vec![],
+        instances: vec![],
+        trait_methods: vec![],
+        trait_supertraits: vec![],
+        bindings: vec![],
+        functions: vec![],
+    }
+}

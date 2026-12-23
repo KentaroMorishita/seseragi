@@ -230,7 +230,7 @@ fn unsupported_public_functions_stop_the_build() {
         (
             "trait",
             "pub fn same<A> left: A -> right: A -> Bool\nwhere Eq<A> =\n  left == right\n",
-            "trait constraint",
+            "has no setting for it",
             ":2:7",
         ),
         (
@@ -341,4 +341,209 @@ fn declarations_alone_match_the_specified_form() {
         fs::read_to_string(fixture.join("expected/api.d.ts")).unwrap()
     );
     assert!(!package.0.join("dist/api.js").exists());
+}
+
+const TRAITS: &str = r#"
+[tool.typescript-abi.traits."std/prelude::Eq"]
+name = "EqDictionary"
+
+[tool.typescript-abi.traits."std/prelude::Eq".methods]
+eq = "equals"
+
+[tool.typescript-abi.traits."std/prelude::Ord"]
+name = "OrdDictionary"
+
+[tool.typescript-abi.traits."std/prelude::Ord".methods]
+compare = "compare"
+
+[tool.typescript-abi.traits."self/api::Size"]
+name = "SizeDictionary"
+
+[tool.typescript-abi.traits."self/api::Size".methods]
+size = "size"
+limit = "limit"
+"#;
+
+const DICTIONARIES: &str = r#"pub struct Item { count: Int }
+pub trait Size<A> {
+  fn size value: A -> Item
+  fn limit _unit: Unit -> A
+}
+pub fn same<A> left: A -> right: A -> Bool
+where Eq<A> =
+  left == right
+pub fn largest<A> left: A -> right: A -> A
+where Ord<A> =
+  if left == right || left > right then left else right
+pub fn total<A, B> left: A -> right: B -> Int
+where Size<A>, Eq<B> =
+  if right == right then (size left).count else 0
+pub fn most<A> _unit: Unit -> A
+where Size<A> =
+  limit ()
+pub effect fn check<A> left: A -> right: A -> Bool fails String
+where Eq<A> =
+  if left == right then succeed True else fail "different"
+"#;
+
+#[test]
+fn dictionaries_come_from_the_caller() {
+    let package = package(
+        "dictionaries",
+        &format!("[exports]\n\".\" = \"api\"\n{TRAITS}"),
+        &[("api.ssrg", DICTIONARIES)],
+    );
+    success(&seseragi(&package.0, &["build", ".", "--out-dir", "dist"]));
+    let declarations = fs::read_to_string(package.0.join("dist/api.d.ts")).unwrap();
+    for expected in [
+        "export type EqDictionary<A> = { readonly equals: (argument0: A, argument1: A) => boolean }\n",
+        "export type OrdDictionary<A> = EqDictionary<A> & { readonly compare: ",
+        "export declare function same<A>(eq: EqDictionary<A>, left: A, right: A): boolean;\n",
+        "export declare function total<A, B>(size: SizeDictionary<A>, eq: EqDictionary<B>, left: A, right: B): number;\n",
+        "export declare function most<A>(size: SizeDictionary<A>): A;\n",
+    ] {
+        assert!(declarations.contains(expected), "{expected}\n{declarations}");
+    }
+    let output = call(
+        &package,
+        r#"import * as api from "./dist/api.js"
+type User = { id: number; at: Date }
+const eq: api.EqDictionary<User> = { equals: (left, right) => left.id === right.id }
+const ord: api.OrdDictionary<User> = {
+  ...eq,
+  compare: (left, right) => ({ tag: left.id < right.id ? "Less" : left.id > right.id ? "Greater" : "Equal" }),
+}
+const a: User = { id: 1, at: new Date(0) }
+const b: User = { id: 2, at: new Date(0) }
+console.log(api.same(eq, a, { ...a }), api.same(eq, a, b), api.largest(ord, a, b) === b)
+const item = { size: () => { throw new RangeError("own") }, limit: () => a }
+console.log(api.most(item) === a)
+try { api.total(item, eq, a, b) } catch (error) { console.log((error as Error).name) }
+const wrong = { equals: () => "secret" } as unknown as api.EqDictionary<User>
+for (const run of [() => api.same(wrong, a, b), () => api.same({} as api.EqDictionary<User>, a, b)]) {
+  try { run() } catch (error) { console.log(String(error)) }
+}
+console.log(JSON.stringify([await api.check(eq, a, a), await api.check(eq, a, b)]))
+console.log(await api.check(wrong, a, b).catch((error) => String(error)))
+"#,
+    );
+    assert_eq!(
+        output,
+        "true false true\ntrue\nRangeError\nHostValueError: arguments[0].equals result must be a boolean\nHostValueError: arguments[0].equals must be a function\n[{\"tag\":\"Right\",\"value\":true},{\"tag\":\"Left\",\"value\":\"different\"}]\nHostValueError: arguments[0].equals result must be a boolean\n"
+    );
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(package.0.join("dist/artifact-manifest.json")).unwrap(),
+    )
+    .unwrap();
+    let record = &manifest["typescriptAbi"];
+    assert_eq!(record["traits"].as_array().unwrap().len(), 3, "{record}");
+    assert!(record["digest"].is_string() && record["generatorVersion"].is_string());
+}
+
+#[test]
+fn a_trait_of_a_dependency_is_named_as_an_import() {
+    let manifest = "[exports]\n\".\" = \"api\"\n\n[dependencies]\nshapes = { package = \"test/shapes\", path = \"dep\" }\n\n[tool.typescript-abi.traits.\"shapes::Area\"]\nname = \"AreaDictionary\"\nmethods = { area = \"area\" }\n";
+    let root = package(
+        "dependency-base",
+        "[exports]\n\".\" = \"api\"\n",
+        &[("api.ssrg", "pub fn one _unit: Unit -> Int = 1\n")],
+    );
+    fs::create_dir_all(root.0.join("dep/src")).unwrap();
+    fs::write(
+        root.0.join("dep/seseragi.toml"),
+        "[package]\nname = \"test/shapes\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[exports]\n\".\" = \"lib\"\n",
+    )
+    .unwrap();
+    fs::write(
+        root.0.join("dep/src/lib.ssrg"),
+        "pub import { Area, measure } from \"./model\"\n",
+    )
+    .unwrap();
+    fs::write(
+        root.0.join("dep/src/model.ssrg"),
+        "pub trait Area<A> { fn area value: A -> Int }\npub fn measure<A> value: A -> Int\nwhere Area<A> =\n  area value\n",
+    )
+    .unwrap();
+    fs::write(
+        root.0.join("seseragi.toml"),
+        format!("[package]\nname = \"test/library\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n{manifest}"),
+    )
+    .unwrap();
+    fs::write(
+        root.0.join("src/api.ssrg"),
+        "import { Area, measure } from \"shapes\"\npub fn twice<A> value: A -> Int\nwhere Area<A> =\n  measure value * 2\n",
+    )
+    .unwrap();
+    success(&seseragi(&root.0, &["lock", "update", "."]));
+    success(&seseragi(&root.0, &["build", ".", "--out-dir", "dist"]));
+    let output = call(
+        &root,
+        "import { twice } from \"./dist/api.js\"\nconsole.log(twice({ area: (value: string) => value.length }, \"abc\"))\n",
+    );
+    assert_eq!(output, "6\n");
+}
+
+#[test]
+fn wrong_trait_settings_name_their_key() {
+    let eq = "[tool.typescript-abi.traits.\"std/prelude::Eq\"]\nname = \"EqDictionary\"\n";
+    for (name, settings, reason) in [
+        ("unknown-trait", "[tool.typescript-abi.traits.\"std/prelude::Equal\"]\nname = \"E\"\n".to_owned(), "std/prelude::Equal"),
+        ("unknown-self", "[tool.typescript-abi.traits.\"self/api::Missing\"]\nname = \"E\"\n".to_owned(), "self/api::Missing"),
+        ("missing-method", eq.to_owned(), "no name for `eq`"),
+        ("unknown-method", format!("{eq}methods = {{ eq = \"equals\", ne = \"not\" }}\n"), "no method `ne`"),
+        ("type-name", eq.replace("EqDictionary", "not a name") + "methods = { eq = \"equals\" }\n", "not a name"),
+        ("parent-name", format!("{eq}methods = {{ eq = \"run\" }}\n[tool.typescript-abi.traits.\"std/prelude::Ord\"]\nname = \"OrdDictionary\"\nmethods = {{ compare = \"run\" }}\n"), "both named"),
+    ] {
+        let package = package(
+            name,
+            &format!("[exports]\n\".\" = \"api\"\n\n{settings}"),
+            &[("api.ssrg", "pub fn one _unit: Unit -> Int = 1\n")],
+        );
+        let output = seseragi(&package.0, &["build", ".", "--out-dir", "dist"]);
+        let error = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(!output.status.success(), "{name}");
+        assert!(error.contains("seseragi.toml") && error.contains(reason), "{name}: {error}");
+        assert!(!package.0.join("dist").exists(), "{name}");
+    }
+}
+
+#[test]
+fn a_method_that_returns_an_effect_stops_the_build() {
+    let package = package(
+        "effect-method",
+        "[exports]\n\".\" = \"api\"\n\n[tool.typescript-abi.traits.\"self/api::Load\"]\nname = \"LoadDictionary\"\nmethods = { load = \"load\" }\n",
+        &[(
+            "api.ssrg",
+            "pub trait Load<A> { fn load value: A -> Effect<{}, String, Int> }\npub effect fn run<A> value: A -> Int fails String\nwhere Load<A> =\n  load value\n",
+        )],
+    );
+    let output = seseragi(&package.0, &["build", ".", "--out-dir", "dist"]);
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        error.contains("SES-F0104") && error.contains("returns an Effect"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_constraint_without_a_usable_setting_stops_the_build() {
+    let ord = "[tool.typescript-abi.traits.\"std/prelude::Ord\"]\nname = \"OrdDictionary\"\nmethods = { compare = \"compare\" }\n";
+    let functor = "[tool.typescript-abi.traits.\"std/prelude::Functor\"]\nname = \"FunctorDictionary\"\nmethods = { map = \"map\" }\n";
+    for (name, settings, source, reason) in [
+        ("no-parent", ord, "pub fn first<A> left: A -> right: A -> Bool\nwhere Ord<A> =\n  left < right\n", "`Eq`"),
+        ("constructor", functor, "pub fn same<F<_>> value: F<Int> -> F<Int>\nwhere Functor<F> =\n  map (\\x -> x) value\n", "type"),
+        ("nested", ord, "pub fn same<A> left: Array<A> -> right: Array<A> -> Bool\nwhere Eq<Array<A>> =\n  left == right\n", "type parameters"),
+    ] {
+        let package = package(
+            name,
+            &format!("[exports]\n\".\" = \"api\"\n\n{settings}"),
+            &[("api.ssrg", source)],
+        );
+        let output = seseragi(&package.0, &["build", ".", "--out-dir", "dist"]);
+        let error = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(
+            error.contains("SES-F0104") && error.contains(":2:7") && error.contains(reason),
+            "{name}: {error}"
+        );
+    }
 }

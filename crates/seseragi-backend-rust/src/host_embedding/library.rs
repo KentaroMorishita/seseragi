@@ -1,6 +1,9 @@
 //! The public functions of a package built as a library (spec 7.12, 7.14):
 //! one wrapper module and one declaration file for each exported module.
 
+use super::dictionary::{
+    all_methods, reached, Dictionaries, Dictionary, DictionaryUse, TraitSetting,
+};
 use super::*;
 use seseragi_lowering::{CoreForeignMember, CoreFunction};
 
@@ -13,13 +16,21 @@ pub const LIBRARY_TYPES: &str = "library-types";
 pub struct Library {
     modules: Vec<LibraryModule>,
     types: Vec<HostTypeDefinition>,
+    dictionaries: Vec<Dictionary>,
 }
 
 #[derive(Clone, Debug)]
 struct LibraryModule {
     /// The logical identity, for diagnostics.
     module: String,
-    functions: Vec<HostFunction>,
+    functions: Vec<LibraryFunction>,
+}
+
+/// A function with the dictionaries that come before its arguments.
+#[derive(Clone, Debug)]
+struct LibraryFunction {
+    function: HostFunction,
+    dictionaries: Vec<DictionaryUse>,
 }
 
 /// The sources for one exported module, in the order [`library`] got them.
@@ -41,13 +52,16 @@ pub struct LibraryFiles {
 pub const APPLICATION: &str = "seseragi:application";
 
 /// Reads every public function of `exported` from the checked `modules`.
-/// `constraint` gives the source of the first trait constraint of a function,
+/// `constraint` gives the source of the n-th trait constraint of a function,
 /// by module and function name, because the Core IR does not keep it.
 pub fn library(
     modules: &[&CoreModule],
     exported: &[&str],
-    constraint: &dyn Fn(&str, &str) -> Option<crate::SourceSpan>,
+    constraint: &dyn Fn(&str, &str, usize) -> Option<crate::SourceSpan>,
+    settings: &[TraitSetting],
 ) -> Result<Library, RustBackendError> {
+    let mut dictionaries = Dictionaries::new(settings);
+    dictionaries.check(modules)?;
     let mut reader = Reader {
         modules,
         definitions: BTreeMap::new(),
@@ -62,7 +76,14 @@ pub fn library(
             let functions = public_functions(modules, module)?
                 .into_iter()
                 .map(|(name, owner, function)| {
-                    exported_function(&mut reader, constraint, name, owner, function)
+                    exported_function(
+                        &mut reader,
+                        &mut dictionaries,
+                        constraint,
+                        name,
+                        owner,
+                        function,
+                    )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(LibraryModule {
@@ -74,6 +95,7 @@ pub fn library(
     Ok(Library {
         modules,
         types: reader.definitions.into_values().flatten().collect(),
+        dictionaries: dictionaries.used,
     })
 }
 
@@ -178,25 +200,35 @@ fn foreign_value(members: &[CoreForeignMember]) -> Option<(&str, &crate::SourceS
 
 fn exported_function(
     reader: &mut Reader<'_>,
-    constraint: &dyn Fn(&str, &str) -> Option<crate::SourceSpan>,
+    dictionaries: &mut Dictionaries<'_>,
+    constraint: &dyn Fn(&str, &str, usize) -> Option<crate::SourceSpan>,
     name: &str,
     module: &CoreModule,
     function: &CoreFunction,
-) -> Result<HostFunction, RustBackendError> {
+) -> Result<LibraryFunction, RustBackendError> {
     let declared = function
         .symbol
         .strip_prefix(&module.module)
         .and_then(|name| name.strip_prefix("::"))
         .unwrap_or(&function.symbol);
-    if !function.constraints.is_empty() {
-        let origin = constraint(&module.module, declared);
-        return Err(unsupported(
-            module,
-            origin.as_ref().unwrap_or(&function.origin),
-            name,
-            "it has a trait constraint, and a TypeScript caller has no instance to pass",
-        ));
-    }
+    let uses = function
+        .constraints
+        .iter()
+        .enumerate()
+        .map(|(index, needed)| {
+            dictionaries
+                .constraint(reader, needed, &function.type_parameters)
+                .map_err(|reason| {
+                    let origin = constraint(&module.module, declared, index);
+                    unsupported(
+                        module,
+                        origin.as_ref().unwrap_or(&function.origin),
+                        name,
+                        &reason,
+                    )
+                })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let function = reader.function(
         module,
         &HostExportSelection {
@@ -204,6 +236,7 @@ fn exported_function(
             function: declared.to_owned(),
             binding: None,
         },
+        true,
     )?;
     if !matches!(&function.environment, HostType::Record { closed: true, fields } if fields.is_empty())
     {
@@ -214,7 +247,10 @@ fn exported_function(
             "its environment is not empty; provide the services in a public wrapper",
         ));
     }
-    Ok(function)
+    Ok(LibraryFunction {
+        function,
+        dictionaries: uses,
+    })
 }
 
 fn unsupported(
@@ -244,39 +280,52 @@ fn declaration_error(
 impl Library {
     /// `erased_newtypes`: see [`HostInterface::export_table`].
     pub fn files(&self, erased_newtypes: bool) -> Result<LibraryFiles, RustBackendError> {
-        let interfaces = self
-            .modules
-            .iter()
-            .map(|module| HostInterface {
-                schema: 1,
-                kind: "library",
-                module: module.module.clone(),
-                functions: module.functions.clone(),
-                types: self.types.clone(),
-            })
-            .collect::<Vec<_>>();
         // One numbering of the types for all files.
-        let all = HostInterface {
-            schema: 1,
-            kind: "library",
-            module: String::new(),
-            functions: self
-                .modules
-                .iter()
-                .flat_map(|module| module.functions.clone())
-                .collect(),
-            types: self.types.clone(),
-        };
+        let all = self.interface(&self.modules);
         let declared = all.declared_types();
         let mut writer = Writer::new(&declared);
         writer.short_arrays = true;
+        for dictionary in &self.dictionaries {
+            if writer
+                .names
+                .values()
+                .any(|(name, _)| *name == dictionary.name)
+            {
+                return Err(coded(
+                    SELECTION_ERROR,
+                    format!(
+                        "[tool.typescript-abi.traits] the name {} is also a type of the package",
+                        quoted(&dictionary.name)
+                    ),
+                ));
+            }
+        }
         let mut functions = Vec::new();
+        let mut dictionary_types = BTreeMap::new();
         for module in &self.modules {
             let mut output = String::new();
-            for function in &module.functions {
-                output.push_str(&writer.library_function(function).map_err(|reason| {
+            for exported in &module.functions {
+                let function = &exported.function;
+                let error = |reason: String| {
                     declaration_error(&module.module, &function.origin, &function.name, &reason)
-                })?);
+                };
+                for dictionary in exported
+                    .dictionaries
+                    .iter()
+                    .flat_map(|used| self.with_parents(&used.identity))
+                {
+                    if !dictionary_types.contains_key(&dictionary.name) {
+                        let written = writer.dictionary(dictionary, &self.dictionaries).map_err(
+                            |reason| error(format!("in `{}`, {reason}", dictionary.name)),
+                        )?;
+                        dictionary_types.insert(dictionary.name.clone(), written);
+                    }
+                }
+                output.push_str(
+                    &writer
+                        .library_function(function, &exported.dictionaries, &self.dictionaries)
+                        .map_err(error)?,
+                );
             }
             functions.push(output);
         }
@@ -288,12 +337,16 @@ impl Library {
                     .map_err(|reason| coded(DECLARATION_ERROR, reason))?,
             );
         }
+        types.extend(dictionary_types.values().map(String::as_str));
         let shared = self.modules.len() > 1 && !types.is_empty();
-        let names = writer.exported_types();
-        let modules = interfaces
+        let mut names = writer.exported_types();
+        names.extend(dictionary_types.into_keys());
+        names.sort();
+        let modules = self
+            .modules
             .iter()
             .zip(functions)
-            .map(|(interface, functions)| {
+            .map(|(module, functions)| {
                 let mut declarations = if types.is_empty() {
                     String::new()
                 } else if shared {
@@ -317,7 +370,7 @@ impl Library {
                 };
                 declarations.push_str(&functions);
                 Ok(LibraryFile {
-                    javascript: interface.library_javascript(erased_newtypes)?,
+                    javascript: self.javascript(module, erased_newtypes)?,
                     declarations,
                 })
             })
@@ -336,9 +389,77 @@ fn mentions_word(text: &str, word: &str) -> bool {
     .any(|found| found == word)
 }
 
-impl HostInterface {
-    fn library_javascript(&self, erased_newtypes: bool) -> Result<String, RustBackendError> {
-        let types = self.declared_types();
+impl Library {
+    /// The functions of `modules`, and the methods of the dictionaries they
+    /// take, so that the types of both are declared.
+    fn interface(&self, modules: &[LibraryModule]) -> HostInterface {
+        let exported = modules.iter().flat_map(|module| &module.functions);
+        let mut functions = Vec::new();
+        let mut seen = BTreeSet::new();
+        for exported in exported {
+            functions.push(exported.function.clone());
+            for used in &exported.dictionaries {
+                for dictionary in self.with_parents(&used.identity) {
+                    if seen.insert(&dictionary.identity) {
+                        functions.extend(reached(dictionary, &exported.function.origin));
+                    }
+                }
+            }
+        }
+        HostInterface {
+            schema: 1,
+            kind: "library",
+            module: String::new(),
+            functions,
+            types: self.types.clone(),
+        }
+    }
+
+    /// A dictionary and its parents. A parent comes before its children.
+    fn with_parents(&self, identity: &str) -> Vec<&Dictionary> {
+        let mut found = Vec::new();
+        self.collect_parents(identity, &mut found);
+        found
+    }
+
+    fn collect_parents<'a>(&'a self, identity: &str, found: &mut Vec<&'a Dictionary>) {
+        if found.iter().any(|known| known.identity == identity) {
+            return;
+        }
+        if let Some(dictionary) = self.dictionaries.iter().find(|d| d.identity == identity) {
+            for parent in &dictionary.parents {
+                self.collect_parents(&parent.identity, found);
+            }
+            found.push(dictionary);
+        }
+    }
+
+    /// The identity, the type name and the method names of the settings that
+    /// the exported functions use.
+    pub fn trait_records(&self) -> Vec<(String, String, BTreeMap<String, String>)> {
+        self.dictionaries
+            .iter()
+            .map(|dictionary| {
+                (
+                    dictionary.identity.clone(),
+                    dictionary.name.clone(),
+                    dictionary
+                        .methods
+                        .iter()
+                        .map(|method| (method.method.clone(), method.name.clone()))
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn javascript(
+        &self,
+        module: &LibraryModule,
+        erased_newtypes: bool,
+    ) -> Result<String, RustBackendError> {
+        let interface = self.interface(std::slice::from_ref(module));
+        let types = interface.declared_types();
         let shapes = Shapes {
             names: types
                 .iter()
@@ -353,7 +474,8 @@ impl HostInterface {
             body.push_str(&shapes.definition(index, ty)?);
         }
         let mut exports = Vec::new();
-        for (index, function) in self.functions.iter().enumerate() {
+        for (index, exported) in module.functions.iter().enumerate() {
+            let function = &exported.function;
             let scope = shape_scope(&function.type_parameters);
             let parameters = function
                 .parameters
@@ -369,6 +491,37 @@ impl HostInterface {
             } else {
                 names.iter().map(|name| format!("({name})")).collect()
             };
+            let evidence = (0..exported.dictionaries.len())
+                .map(|index| format!("dictionary{index}"))
+                .collect::<Vec<_>>();
+            let applied = evidence
+                .iter()
+                .fold(applied, |applied, name| format!("{applied}({name})"));
+            let mut dictionaries = String::new();
+            for used in &exported.dictionaries {
+                let methods = all_methods(&self.dictionaries, &used.identity)
+                    .into_iter()
+                    .map(|(owner, method)| {
+                        let scope = shape_scope(&owner.type_parameters);
+                        Ok(format!(
+                            "{{ method: {}, name: {}, parameters: [{}], success: {} }}",
+                            quoted(&method.method),
+                            quoted(&method.name),
+                            method
+                                .parameters
+                                .iter()
+                                .map(|ty| shapes.shape(ty, &scope))
+                                .collect::<Result<Vec<_>, _>>()?
+                                .join(", "),
+                            shapes.shape(&method.success, &scope)?,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, RustBackendError>>()?;
+                dictionaries.push_str(&format!("    {{ methods: [{}] }},\n", methods.join(", ")));
+            }
+            if !dictionaries.is_empty() {
+                dictionaries = format!("  dictionaries: [\n{dictionaries}  ],\n");
+            }
             let (wrapper, failure) = if !function.effect {
                 ("libraryFunction", String::new())
             } else if is_never(&function.failure) {
@@ -381,10 +534,15 @@ impl HostInterface {
             };
             imports.insert(wrapper);
             body.push_str(&format!(
-                "const export{index} = {wrapper}({{\n  name: {},\n  parameters: [{parameters}],\n{failure}  success: {},\n  call: ({}) => application[{}]{applied},\n}})\n",
+                "const export{index} = {wrapper}({{\n  name: {},\n{dictionaries}  parameters: [{parameters}],\n{failure}  success: {},\n  call: ({}) => application[{}]{applied},\n}})\n",
                 quoted(&function.name),
                 shapes.shape(&function.success, &scope)?,
-                names.join(", "),
+                names
+                    .iter()
+                    .chain(&evidence)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 quoted(&seseragi_lowering::typescript_export_name(&function.name)),
             ));
             // A local name could be one of the names above or reserved.
@@ -418,13 +576,21 @@ fn is_never(ty: &HostType) -> bool {
 }
 
 impl Writer<'_> {
-    fn library_function(&mut self, function: &HostFunction) -> Result<String, String> {
+    fn library_function(
+        &mut self,
+        function: &HostFunction,
+        uses: &[DictionaryUse],
+        dictionaries: &[Dictionary],
+    ) -> Result<String, String> {
         let scope = self.scope(&function.type_parameters)?;
         if let Some(parameter) = function.type_parameters.iter().find(|parameter| {
             !function
                 .parameters
                 .iter()
                 .any(|argument| mentions(&argument.ty, &parameter.name))
+                && !uses
+                    .iter()
+                    .any(|used| used.arguments.contains(&parameter.name))
         }) {
             return Err(format!(
                 "TypeScript cannot infer the type parameter `{}` from the arguments",
@@ -444,6 +610,44 @@ impl Writer<'_> {
                 };
                 Ok(format!("{name}: {}", self.ty(&parameter.ty, &scope)?))
             })
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut taken = parameters
+            .iter()
+            .filter_map(|parameter| parameter.split_once(':'))
+            .map(|(name, _)| name.to_owned())
+            .collect::<BTreeSet<_>>();
+        let parameters = uses
+            .iter()
+            .map(|used| {
+                let dictionary = dictionaries
+                    .iter()
+                    .find(|known| known.identity == used.identity)
+                    .ok_or_else(|| "its dictionary is missing".to_owned())?;
+                // `std/prelude::Eq`, or `<module>::trait(Size)` in a package.
+                let trait_name = used
+                    .identity
+                    .rsplit([':', '('])
+                    .next()
+                    .unwrap_or_default()
+                    .trim_end_matches(')');
+                let mut characters = trait_name.chars();
+                let name = characters
+                    .next()
+                    .map(|first| first.to_lowercase().chain(characters).collect::<String>())
+                    .filter(|name| seseragi_lowering::typescript_export_name(name) == *name)
+                    .unwrap_or_else(|| "dictionary".to_owned());
+                Ok(format!(
+                    "{}: {}<{}>",
+                    unique(&name, &mut taken),
+                    dictionary.name,
+                    used.arguments
+                        .iter()
+                        .map(|argument| scope[argument].as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+            })
+            .chain(parameters.iter().cloned().map(Ok))
             .collect::<Result<Vec<_>, String>>()?
             .join(", ");
         let success = self.ty(&function.success, &scope)?;

@@ -412,7 +412,7 @@ add(1, 2) // 3
 次の公開宣言があると、`SES-F0104` で build を止め、何も出力しません。
 
 - environment が残る関数
-- trait 制約を持つ関数（7.14）
+- trait 制約を持ち、その trait の設定がないか、7.14 の対応範囲に入らない関数
 - 引数か結果に関数の値を含む関数
 - TypeScript が引数から型引数を推論できない関数
 - 演算子
@@ -449,29 +449,75 @@ typeofで検査したことにしません。Seseragiのparametricityにより�
 
 次はdefaultでTypeScript export errorです。
 
-- trait constraintを持つgeneric function
+- trait constraintを持ち、そのtraitの設定がないgeneric function
 - higher-kinded、rank-2以上、existentialな型parameter
 - Aのruntime codec、foreign opaque layout、mutable host identityを要求するsignature
 - public型へ現れない型parameter、またはTypeScriptが推論できない配置だけに現れる型parameter
 
-traitをTypeScript dictionary ABIへ公開する場合だけ、project設定でtraitごとのdictionary interfaceを明示します。
-wrapperはdictionaryを先頭の明示parameterとして受け、Seseragiのcoherent impl探索とは別のforeign dictionaryへ
-変換します。たとえばEq<A>は `{ readonly equals: (left: A, right: A) => boolean }` のような設定済みshapeにできます。
-mappingのないconstraintを名前の似たTypeScript `extends` へ推測しません。dictionary parameterの追加・shape変更は
-ABI breaking changeです。
+### trait の辞書を受け取る関数
 
-設定は `seseragi.toml` のtool tableへtrait identityをexactに書きます。
+trait 制約を持つ関数を公開するには、制約に書いた trait と、その上位の trait すべての設定を
+`seseragi.toml` に書きます。設定のない制約を、名前の似た TypeScript の `extends` へ推測しません。
 
 ```toml
 [tool.typescript-abi.traits."std/prelude::Eq"]
 name = "EqDictionary"
+methods = { eq = "equals" }
 
-[tool.typescript-abi.traits."std/prelude::Eq".methods]
-eq = "equals"
+[tool.typescript-abi.traits."std/prelude::Ord"]
+name = "OrdDictionary"
+methods = { compare = "compare" }
 ```
 
-未知trait / method、足りないrequired method、生成後の名前衝突はErrorです。このtableとgenerator versionのdigestを
-ABI metadataへ記録し、同じpublic Seseragi interfaceでも設定が変わればABI diff対象にします。
+- 表の名前は `<import のパス>::<trait 名>` です。パスはその package のソースに書く import と同じです。
+  標準の trait は `std/prelude::Eq`、自分の package の trait は `self/api::Size`、依存 package の trait は
+  `shapes::Area` のように書きます。再公開された trait は、元の宣言と同じ trait として扱います。
+- `name` は辞書の TypeScript の型名です。
+- `methods` は、その trait が宣言する method と TypeScript 名の対応です。trait の method は本体を
+  持たないので、すべての method に書きます。上位の trait の method は、上位の trait の設定に書きます。
+
+次の関数は、下の宣言になります。
+
+```seseragi
+pub fn largest<A> left: A -> right: A -> A
+where Ord<A> = ...
+```
+
+```typescript
+export type EqDictionary<A> = { readonly equals: (argument0: A, argument1: A) => boolean }
+export type OrdDictionary<A> = EqDictionary<A> & { readonly compare: (argument0: A, argument1: A) => Ordering }
+export declare function largest<A>(ord: OrdDictionary<A>, left: A, right: A): A;
+```
+
+辞書は制約を書いた順に、元の引数より前に並びます。引数名が重なるときは、辞書の名前を変えます。
+上位の trait がある辞書は、上位の method も持つ一つのオブジェクトです。`eq` と `compare` の結果が
+食い違わないことなど、trait の法則を守るのは呼び出し側の責任です。
+
+wrapper は次のように検査します。
+
+- 関数を始める前に、辞書のすべての method を一度だけ取り出し、関数であることを確かめます。
+- method が返した値は、呼ばれるたびに検査します。型に合わなければ `HostValueError` です。この誤りは
+  関数の処理の途中でも起き、`Promise` を返す関数では `HostValueError` のまま reject します。
+- method が `A` そのものを返すときは、その値を検査できません。
+- method が投げたエラーのオブジェクトは、そのまま呼び出し側へ届きます。文字列などオブジェクト以外を
+  投げたときは、その値を `cause` に持つ `Error` が届きます。
+
+次の制約と trait は公開できません。
+
+- 関数の型引数そのものでない型への制約（`Eq<Array<A>>` など）
+- 型を受け取る型の trait（`Functor` など）
+- 自分の型引数か制約を持つ method、`Effect` を返す method がある trait
+
+次の設定は、`seseragi.toml` の誤りとして build を止めます。使わない設定も調べます。
+
+- 見つからない trait、同じ trait への二つの設定
+- trait にない method、名前のない method
+- TypeScript の型名に使えない `name`、重なった `name`
+- 一つの辞書の中で重なった method の名前
+
+公開した関数が使う設定と、生成した compiler の版と、その二つの digest を `artifact-manifest.json` の
+`typescriptAbi` に記録します。辞書の引数を足すことと、辞書の形を変えることは、TypeScript 側に直しが要る
+変更です。
 
 generic struct / ADTはすべてのfieldがexport可能で、type parameterが上のopaque leaf規則だけで使われる場合に
 TypeScript generic readonly typeを生成できます。brandはtype constructorごとに一つで、type argumentごとに
