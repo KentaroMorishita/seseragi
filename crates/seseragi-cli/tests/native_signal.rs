@@ -32,6 +32,7 @@ fn signal_fixtures_and_official_samples_match_bun_node_and_native() {
         ("signal-many-subscribers", false),
         ("signal-scopes", false),
         ("signal-do-operators", false),
+        ("signal-do-nested", false),
         ("signal-state", true),
         ("type-aliases", true),
     ] {

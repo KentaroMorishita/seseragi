@@ -54,6 +54,7 @@ fn shared_signal_fixtures_emit_native_rust() {
         "signal-many-subscribers",
         "signal-scopes",
         "signal-do-operators",
+        "signal-do-nested",
     ] {
         let source = std::fs::read_to_string(root.join(format!("{name}.ssrg"))).unwrap();
         let core = compile_core_module(CompileInput::new("main.ssrg", "native/signal", &source))

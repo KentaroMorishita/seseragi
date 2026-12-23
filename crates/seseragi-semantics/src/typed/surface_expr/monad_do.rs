@@ -368,13 +368,15 @@ fn type_monad_do_with(
     let (type_ref, key) = match expected {
         // `wt.listen (do { ...; pure 1 })` expects `WriterT<W, Maybe, _>`:
         // the call fixes the monad, and the final expression the payload.
-        Some(expected) => match open_payload_filled(&expected.type_ref, &result_type) {
-            Some(filled) => {
-                let key = base_context.semantic_value_from_typed_type(&filled).key;
-                (filled, key)
+        Some(expected) => {
+            match open_payload_filled(&expected.type_ref, &result_type, &result_context) {
+                Some(filled) => {
+                    let key = base_context.semantic_value_from_typed_type(&filled).key;
+                    (filled, key)
+                }
+                None => (expected.type_ref, expected.key),
             }
-            None => (expected.type_ref, expected.key),
-        },
+        }
         None => match monad_payload(&constructor, &result_type, &result_context) {
             // The final expression may need fewer services than the block.
             Some(payload) if widens(&constructor) => {
@@ -697,16 +699,19 @@ fn names_an_open_monad(expected: &TypedType) -> bool {
 }
 
 // The expected type with its open payload replaced by the payload of the
-// final expression, when both name the same monad.
-fn open_payload_filled(expected: &TypedType, result: &TypedType) -> Option<TypedType> {
+// final expression, when that expression runs in the expected monad.
+fn open_payload_filled(
+    expected: &TypedType,
+    result: &TypedType,
+    context: &PureExpressionContext<'_>,
+) -> Option<TypedType> {
     let (constructor, payload) = monad_parts(expected)?;
     if !typed_type_contains_hole(&payload) {
         return None;
     }
-    let (result_constructor, result_payload) = monad_parts(result)?;
-    (partial(&constructor) == partial(&result_constructor)
-        && !typed_type_contains_hole(&result_payload))
-    .then(|| apply_constructor(&constructor, result_payload))
+    let result_payload = monad_payload(&constructor, result, context)?;
+    (!typed_type_contains_hole(&result_payload))
+        .then(|| apply_constructor(&constructor, result_payload))
 }
 
 // Only Effect and Stream widen their services and a Never failure.
