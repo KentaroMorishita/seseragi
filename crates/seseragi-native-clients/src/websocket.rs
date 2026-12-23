@@ -33,6 +33,8 @@ const PENDING_SENDS: usize = 16;
 const BUFFERED_BYTES: usize = 64 * 1024;
 /// How long a close waits for the peer to take what is ahead of its frame.
 const CLOSE_LIMIT: Duration = Duration::from_secs(5);
+/// How long a connection waits for the peer to answer its close frame.
+const ANSWER_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 30 });
 
 pub fn websocket_client_provider() -> Provider {
     provider(transport::bundled_roots)
@@ -120,6 +122,9 @@ struct State {
     /// The writer thread's input, until the connection closed.
     writer: Option<mpsc::Sender<Frame>>,
     line: Arc<Line>,
+    /// Dropped once the connection closed, which ends the watch over the
+    /// peer's answer.
+    unanswered: Option<mpsc::Sender<()>>,
 }
 
 impl State {
@@ -188,15 +193,21 @@ impl State {
 
     /// Sends a close frame unless one was sent. A peer that reads nothing
     /// would keep the frame waiting, and the threads with it, so the
-    /// connection is cut when the frame is not written in time.
+    /// connection is cut when the frame is not written in time. It is cut as
+    /// well when the peer takes the frame but does not answer it.
     fn send_close(&mut self, code: i64, reason: &str, written: Option<mpsc::Sender<()>>) {
         if !std::mem::replace(&mut self.sent_close, true) {
             let (sent, wait) = mpsc::channel();
+            let (unanswered, answered) = mpsc::channel::<()>();
+            self.unanswered = Some(unanswered);
             let line = self.line.clone();
             let watch = std::thread::Builder::new()
                 .name("seseragi-websocket-close".into())
                 .spawn(move || {
-                    if wait.recv_timeout(CLOSE_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout) {
+                    let late = Err(mpsc::RecvTimeoutError::Timeout);
+                    if wait.recv_timeout(CLOSE_LIMIT) == late
+                        || answered.recv_timeout(ANSWER_LIMIT) == late
+                    {
                         line.disconnect();
                     }
                 });
@@ -422,6 +433,7 @@ fn start(opened: Opened, capacity: usize, line: &Arc<Line>) -> Result<Arc<Connec
             buffered: 0,
             writer: Some(frames),
             line: line.clone(),
+            unanswered: None,
         }),
         changed: Condvar::new(),
     });
@@ -503,6 +515,7 @@ fn read(mut reader: BufReader<Box<dyn Read + Send>>, connection: &Connection, li
     let mut state = connection.state();
     state.ready = Ready::Closed;
     state.writer = None;
+    state.unanswered = None;
     match end {
         NativeWsEnd::Closed(code, reason) => state.emit(NativeWsEvent::Closed(code, reason, true)),
         NativeWsEnd::Violation(..) => state.fail(

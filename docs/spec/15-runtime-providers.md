@@ -944,6 +944,8 @@ HttpClient と同じです。`wss://` の接続に失敗したときは `WebSock
 試みることはありません。
 既定の WebSocketClient の `closeConnection` は、close frame を書き終えてから戻ります。相手がデータを受け取らず、
 5秒以内に書き終えられなければ、接続を切って戻ります。取り消した `sendText` と `sendBytes` の接続も同じです。
+close frame を書いてから30秒の間に相手が close を返さなければ、接続を切ります。`messages` は code 1006 の
+`RemoteClosed` で終わります。
 外部の provider は `https://` と `wss://` の URL も受け取るので、TLS を自分で扱えます。
 
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに

@@ -398,3 +398,24 @@ fn a_cancelled_send_releases_a_peer_that_reads_nothing() {
     pending.cancel();
     left.recv_timeout(WAIT).unwrap();
 }
+
+#[test]
+fn a_peer_that_does_not_answer_a_close_is_left() {
+    let (gone, left) = mpsc::channel();
+    let port = tls_server(LOCALHOST, rustls::DEFAULT_VERSIONS, move |mut peer| {
+        accept(&mut peer, "");
+        // Takes the close frame and says nothing.
+        let _ = peer.read_to_end(&mut Vec::new());
+        gone.send(()).unwrap();
+    });
+    let provider = provider(test_roots);
+    let connection = connect(&provider, options(port, &[], 4));
+    let subscription = receive(&provider, &connection, 8);
+    close(&provider, &connection, 1000, "");
+    left.recv_timeout(WAIT).unwrap();
+    assert_eq!(next(&subscription), remote_closed(1006, "", false));
+    assert!(matches!(
+        subscription.next(),
+        Some(SubscriptionEvent::Complete)
+    ));
+}
