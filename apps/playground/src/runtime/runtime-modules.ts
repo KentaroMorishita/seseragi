@@ -104,6 +104,7 @@ import * as module99 from "../../../../runtime/ts/src/validation.ts"
 import * as module100 from "../../../../runtime/ts/src/web-file.ts"
 import * as module101 from "../../../../runtime/ts/src/websocket.ts"
 import * as module102 from "../../../../runtime/ts/src/websocket-host-provider.ts"
+import * as module103 from "../../../../runtime/ts/src/workers/console.ts"
 
 export const runtimeModules: Readonly<Record<string, unknown>> = {
   "@seseragi/runtime/array": module8,
@@ -204,6 +205,7 @@ export const runtimeModules: Readonly<Record<string, unknown>> = {
   "@seseragi/runtime/web-file": module100,
   "@seseragi/runtime/websocket": module101,
   "@seseragi/runtime/websocket-host-provider": module102,
+  "@seseragi/runtime/workers/console": module103,
   "seseragi/runtime-browser/clock": module0,
   "seseragi/runtime-browser/entropy": module1,
   "seseragi/runtime-browser/http-client": module2,

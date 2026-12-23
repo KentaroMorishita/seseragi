@@ -549,7 +549,7 @@ fn the_host_target_needs_an_embedding() {
         ),
         (
             ["--emit", "embedding", "--host-target", "browser"],
-            "requires bun-process or node-process",
+            "requires bun-process, node-process, or workers",
         ),
     ] {
         let refused = seseragi(root, &[&["build", "."][..], &options].concat());
@@ -588,4 +588,81 @@ await runtime.close()
         "{}",
         stderr(&ran)
     );
+}
+
+const WORKERS: &str = r#"import { Clock, sleep } from "std/clock"
+import { Random, intBetween } from "std/random"
+import * as time from "std/time"
+import * as effects from "std/effect"
+
+pub effect fn wait -> Int with Clock, Console, Random fails String = do {
+  short <- time.milliseconds 5 |> effects.fromEither |> effects.mapError show
+  sleep short
+  print "wait" |> effects.mapError show
+  println "ed" |> effects.mapError show
+  print "tail" |> effects.mapError show
+  intBetween 7 8 |> effects.mapError show
+}
+"#;
+
+/// The output must load where there is no Node.js module, so the host here
+/// bundles it for a target without them.
+#[test]
+fn workers_output_needs_no_node_module() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    single(root, r#"["wait"]"#, WORKERS);
+    let built = emit(root, "embedding", &["--host-target", "workers"]);
+    assert_eq!(built.status.code(), Some(0), "{built:?}");
+    fs::write(
+        root.join("worker.js"),
+        r#"import { create } from "./dist/host-embedding.js"
+const runtime = await create()
+console.log(JSON.stringify(await runtime.invoke("wait", [])))
+await runtime.close()
+"#,
+    )
+    .unwrap();
+    let bundled = Command::new("bun")
+        .args(["build", "worker.js", "--target=browser", "--format=esm"])
+        .args(["--outfile=bundle.mjs"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(bundled.status.success(), "{bundled:?}");
+    let bundle = fs::read_to_string(root.join("bundle.mjs")).unwrap();
+    assert!(!bundle.contains("node:"), "{bundle}");
+    let ran = Command::new("node")
+        .arg("bundle.mjs")
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "waited\n{\"kind\":\"success\",\"value\":7}\ntail\n",
+        "{}",
+        stderr(&ran)
+    );
+}
+
+#[test]
+fn workers_have_no_process_and_no_file_system() {
+    for (source, code) in [
+        (
+            "import { Process } from \"std/process\"\n\npub effect fn run -> Int with Process = succeed 1\n",
+            "SES-K0203",
+        ),
+        (
+            "import { FileSystem } from \"std/fs\"\nimport * as effects from \"std/effect\"\n\npub effect fn run -> Int with FileSystem = effects.succeed 1\n",
+            "SES-K0201",
+        ),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        single(root, r#"["run"]"#, source);
+        let built = emit(root, "embedding", &["--host-target", "workers"]);
+        assert_eq!(built.status.code(), Some(2), "{built:?}");
+        assert!(stderr(&built).contains(code), "{}", stderr(&built));
+        assert!(!root.join("dist").exists());
+    }
 }

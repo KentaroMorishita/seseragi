@@ -8,19 +8,24 @@ import {
 import {
   defineProviderPackage,
   type ProviderPackageEntry,
+  type ProviderRuntimeTarget,
 } from "../provider-package"
 
 type FetchHost = (input: string, init: RequestInit) => Promise<Response>
 type StreamingRequestInit = RequestInit & Readonly<{ duplex: "half" }>
 
 export function createBrowserHttpClientProvider(
-  fetchHost: FetchHost = globalThis.fetch
+  fetchHost: FetchHost = globalThis.fetch,
+  identity: Readonly<{ provider: string; target: ProviderRuntimeTarget }> = {
+    provider: "seseragi/runtime-browser#http-client",
+    target: "browser",
+  }
 ): ProviderPackageEntry {
   return defineProviderPackage({
     abi: providerRuntimeAbi,
-    provider: "seseragi/runtime-browser#http-client",
+    provider: identity.provider,
     service: "std/http::HttpClient",
-    targets: ["browser"],
+    targets: [identity.target],
     operations: {
       send(value) {
         const controller = new AbortController()

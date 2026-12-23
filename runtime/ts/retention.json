@@ -19,6 +19,7 @@
     "src/browser/provider-websocket.ts": "provider-resource-bootstrap",
     "src/browser/providers.ts": "provider-resource-bootstrap",
     "src/browser/stdin.ts": "provider-resource-bootstrap",
+    "src/workers/console.ts": "provider-resource-bootstrap",
     "src/bytes-base64.ts": "pure-helper",
     "src/bytes-hex.ts": "pure-helper",
     "src/bytes.ts": "pure-helper",

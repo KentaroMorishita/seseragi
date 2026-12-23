@@ -21,7 +21,11 @@ export type ProviderPackageRuntime = typeof providerPackageRuntime
 export type ProviderFactoryContract = typeof providerFactoryContract
 export type ProviderLoadMode = "eager" | "lazy"
 export type ProviderLifetime = "runtime" | "invocation"
-export type ProviderRuntimeTarget = "browser" | "bun-process" | "node-process"
+export type ProviderRuntimeTarget =
+  | "browser"
+  | "bun-process"
+  | "node-process"
+  | "workers"
 
 export type ProviderSourceLocation = Readonly<{
   path: string
@@ -607,7 +611,11 @@ function uniqueTargets(
 }
 
 function validateRuntimeTarget(target: ProviderRuntimeTarget): void {
-  if (!(["browser", "bun-process", "node-process"] as const).includes(target)) {
+  if (
+    !(["browser", "bun-process", "node-process", "workers"] as const).includes(
+      target
+    )
+  ) {
     throw new TypeError(`provider runtime target is invalid: ${String(target)}`)
   }
 }

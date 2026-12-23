@@ -30,6 +30,12 @@ const modules: Readonly<Record<string, () => Promise<ProviderModule>>> = {
   "node/websocket-server": () => import("./node/websocket-server"),
   "postgres/pg": () => import("./postgres/pg"),
   "sqlite/bun": () => import("./sqlite/bun"),
+  "workers/clock": () => import("./workers/clock"),
+  "workers/entropy": () => import("./workers/entropy"),
+  "workers/http-client": () => import("./workers/http-client"),
+  "workers/random": () => import("./workers/random"),
+  "workers/timezones": () => import("./workers/timezones"),
+  "workers/websocket-client": () => import("./workers/websocket-client"),
 }
 
 /** A loader that takes its entry from the factory of `module`. */

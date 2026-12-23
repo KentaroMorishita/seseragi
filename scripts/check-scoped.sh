@@ -447,6 +447,7 @@ run_full_checks() {
     runtime/providers/postgres/adapter.ts \
     runtime/providers/postgres/pg.ts \
     runtime/providers/sqlite \
+    runtime/providers/workers \
     runtime/providers/filesystem.ts \
     runtime/providers/http-client.ts \
     runtime/providers/timezones.ts \

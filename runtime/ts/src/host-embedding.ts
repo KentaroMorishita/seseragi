@@ -103,7 +103,7 @@ export class HostInvokeError extends Error {
 export async function createHostRuntime(
   config: HostEmbeddingConfig
 ): Promise<HostRuntime> {
-  if (config.target !== "node-process" && config.target !== "bun-process") {
+  if (config.target === "browser") {
     throw new TypeError(
       `unsupported host embedding target: ${String(config.target)}`
     )

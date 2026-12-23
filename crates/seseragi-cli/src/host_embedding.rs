@@ -21,6 +21,7 @@ pub(crate) enum HostOutput {
 pub(crate) enum HostTarget {
     Bun,
     Node,
+    Workers,
 }
 
 impl HostTarget {
@@ -28,7 +29,8 @@ impl HostTarget {
         match value {
             "bun-process" => Ok(Self::Bun),
             "node-process" => Ok(Self::Node),
-            _ => Err("--host-target requires bun-process or node-process".to_owned()),
+            "workers" => Ok(Self::Workers),
+            _ => Err("--host-target requires bun-process, node-process, or workers".to_owned()),
         }
     }
 
@@ -36,6 +38,7 @@ impl HostTarget {
         match self {
             Self::Bun => seseragi_runtime::bun_process_provider_configuration(),
             Self::Node => seseragi_runtime::node_process_provider_configuration(),
+            Self::Workers => seseragi_runtime::workers_provider_configuration(),
         }
     }
 }
@@ -229,11 +232,15 @@ fn embedding(
             error.module = Some(entry_module.to_owned());
             error
         };
+    let configuration = target.providers()?;
     let mut fields = Vec::new();
     for field in &environment {
         let service = seseragi_runtime::HostService::from_canonical(&field.service);
         let reason = match service {
-            Some(service) => match seseragi_runtime::host_embedding_service(service) {
+            Some(service) => match seseragi_runtime::host_embedding_service(
+                service,
+                &configuration.context.target,
+            ) {
                 Ok(()) => {
                     fields.push(seseragi_runtime::HostEmbeddingField {
                         field: field.field.clone(),
@@ -262,7 +269,6 @@ fn embedding(
             service: field.service.clone(),
         })
         .collect::<Vec<_>>();
-    let configuration = target.providers()?;
     let providers = match seseragi_driver::resolve_host_service_providers(
         project,
         &requirements,

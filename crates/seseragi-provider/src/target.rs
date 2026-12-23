@@ -20,6 +20,10 @@ const TARGET_PROFILES: &[TargetProfile] = &[
         name: "browser",
         services: &[CONSOLE, LOGGER, STDIN, DOM],
     },
+    TargetProfile {
+        name: "workers",
+        services: &[CONSOLE, LOGGER],
+    },
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq)]

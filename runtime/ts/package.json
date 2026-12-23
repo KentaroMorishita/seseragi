@@ -350,6 +350,10 @@
       "types": "./src/signal.ts",
       "default": "./src/signal.ts"
     },
+    "./workers/console": {
+      "types": "./src/workers/console.ts",
+      "default": "./src/workers/console.ts"
+    },
     "./browser/console": {
       "types": "./src/browser/console.ts",
       "default": "./src/browser/console.ts"

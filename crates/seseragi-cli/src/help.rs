@@ -131,8 +131,8 @@ const COMMANDS: &[CommandHelp] = &[
         name: "build",
         summary: "Compile a program into an output directory",
         usage: &[
-            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
-            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
+            "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--emit javascript|embedding|declarations|interface|none] [--host-target bun-process|node-process|workers] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]",
         ],
         arguments: &[PATH_OR_PACKAGE],
         options: &[
@@ -148,7 +148,7 @@ const COMMANDS: &[CommandHelp] = &[
                 "javascript",
             ),
             option_default(
-                "--host-target bun-process|node-process",
+                "--host-target bun-process|node-process|workers",
                 "What runs the output of --emit embedding. It decides the providers.",
                 "bun-process",
             ),
