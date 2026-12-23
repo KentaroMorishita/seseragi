@@ -1,5 +1,4 @@
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
-use crate::typed::explained::ExplainedTypes;
 use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
@@ -111,29 +110,24 @@ pub(super) fn type_fallback(
         }
     }
     let issue = match &element {
-        None => Some(PureCallIssue::ArgumentType {
-            argument: left.span(),
-            index: 0,
-            expected: maybe_type(right_type.clone(), context).type_ref,
-            expected_by: ExpectedBy::OperandContainer(right.span()),
-            explained: ExplainedTypes::new(
-                &maybe_type(right_type.clone(), context),
-                &SemanticValueType {
-                    type_ref: inferred_type_from_expr(&left_analysis.value),
-                    key: left_analysis.semantic_type.clone(),
-                },
-            ),
-            actual: inferred_type_from_expr(&left_analysis.value),
-        }),
+        None => Some(PureCallIssue::operand(
+            left.span(),
+            0,
+            ExpectedBy::OperandContainer(right.span()),
+            &maybe_type(right_type.clone(), context),
+            &SemanticValueType {
+                type_ref: inferred_type_from_expr(&left_analysis.value),
+                key: left_analysis.semantic_type.clone(),
+            },
+        )),
         Some(element) if !semantic_values_are_compatible(element, &right_type) => {
-            Some(PureCallIssue::ArgumentType {
-                argument: right.span(),
-                index: 1,
-                expected: element.type_ref.clone(),
-                expected_by: ExpectedBy::OperandElement(left.span()),
-                explained: ExplainedTypes::new(element, &right_type),
-                actual: right_type.type_ref.clone(),
-            })
+            Some(PureCallIssue::operand(
+                right.span(),
+                1,
+                ExpectedBy::OperandElement(left.span()),
+                element,
+                &right_type,
+            ))
         }
         _ => None,
     };

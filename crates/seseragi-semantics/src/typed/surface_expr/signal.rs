@@ -1,4 +1,3 @@
-use crate::typed::explained::ExplainedTypes;
 use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::semantic_values_are_compatible;
 use crate::typed::type_ref::inferred_type_from_expr;
@@ -38,22 +37,17 @@ pub(super) fn type_read(
     });
     result.merge_issues_from(operand);
     if actual != TypedType::Hole && crate::standard::standard_signal_read_call(&actual).is_none() {
-        result.pure_call_issue = result.pure_call_issue.or(Some(PureCallIssue::ArgumentType {
-            argument: operand_span,
-            explained: ExplainedTypes::new(
-                &context.semantic_value_from_typed_type(
-                    &crate::standard::standard_signal_expected(false),
-                ),
-                &context.semantic_value_from_typed_type(&actual),
-            ),
-            index: 0,
-            expected: crate::standard::standard_signal_expected(false),
-            expected_by: ExpectedBy::Operator(ByteSpan {
+        result.pure_call_issue = result.pure_call_issue.or(Some(PureCallIssue::operand(
+            operand_span,
+            0,
+            ExpectedBy::Operator(ByteSpan {
                 start: span.start,
                 end: span.start + 1,
             }),
-            actual,
-        }));
+            &context
+                .semantic_value_from_typed_type(&crate::standard::standard_signal_expected(false)),
+            &context.semantic_value_from_typed_type(&actual),
+        )));
     }
     result
 }
@@ -108,31 +102,25 @@ pub(super) fn type_assignment(
     result.merge_issues_from(value);
 
     let issue = if target_type != TypedType::Hole && contract.is_none() {
-        Some(PureCallIssue::ArgumentType {
-            argument: target_span,
-            explained: ExplainedTypes::new(
-                &context.semantic_value_from_typed_type(
-                    &crate::standard::standard_signal_expected(true),
-                ),
-                &context.semantic_value_from_typed_type(&target_type),
-            ),
-            index: 1,
-            expected: crate::standard::standard_signal_expected(true),
-            expected_by: ExpectedBy::Operator(operator_span),
-            actual: target_type,
-        })
+        Some(PureCallIssue::operand(
+            target_span,
+            1,
+            ExpectedBy::Operator(operator_span),
+            &context
+                .semantic_value_from_typed_type(&crate::standard::standard_signal_expected(true)),
+            &context.semantic_value_from_typed_type(&target_type),
+        ))
     } else if let Some((expected, _)) = contract {
         let expected_semantic = context.semantic_value_from_typed_type(&expected);
         let actual_semantic = context.semantic_value_from_typed_type(&value_type);
         (!semantic_values_are_compatible(&expected_semantic, &actual_semantic)).then_some(
-            PureCallIssue::ArgumentType {
-                argument: value_span,
-                explained: ExplainedTypes::new(&expected_semantic, &actual_semantic),
-                index: 0,
-                expected,
-                expected_by: ExpectedBy::OperandElement(target_span),
-                actual: value_type,
-            },
+            PureCallIssue::operand(
+                value_span,
+                0,
+                ExpectedBy::OperandElement(target_span),
+                &expected_semantic,
+                &actual_semantic,
+            ),
         )
     } else {
         None

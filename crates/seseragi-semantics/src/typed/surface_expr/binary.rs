@@ -6,7 +6,6 @@ use super::{
     named_type, primitive_type_is, type_surface_expression, PureExpressionContext,
     SurfaceExpressionAnalysis,
 };
-use crate::typed::explained::ExplainedTypes;
 use crate::typed::pure_issues::{ExpectedBy, PureCallIssue, RangeIssue};
 use crate::typed::semantic_types::{semantic_values_have_same_identity, SemanticValueType};
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
@@ -118,14 +117,13 @@ pub(super) fn type_binary(
             && !unified_open
             && !semantic_values_have_same_identity(&left_value_type, &right_value_type)
         {
-            missing_instance = Some(PureCallIssue::ArgumentType {
-                argument: right_span,
-                index: 1,
-                expected: left_type.clone(),
-                expected_by: ExpectedBy::Operand(left_span),
-                explained: ExplainedTypes::new(&left_value_type, &right_value_type),
-                actual: right_type.clone(),
-            });
+            missing_instance = Some(PureCallIssue::operand(
+                right_span,
+                1,
+                ExpectedBy::Operand(left_span),
+                &left_value_type,
+                &right_value_type,
+            ));
             (TypedType::Hole, Vec::new())
         } else {
             match select_operand_evidence(
@@ -150,31 +148,23 @@ pub(super) fn type_binary(
         missing_instance = if left_type != TypedType::Hole
             && !primitive_type_is(&left_type, &left.semantic_type, "Bool")
         {
-            Some(PureCallIssue::ArgumentType {
-                argument: left_span,
-                index: 0,
-                expected: bool_type.clone(),
-                expected_by: ExpectedBy::Operator(operator_span),
-                actual: left_type.clone(),
-                explained: ExplainedTypes::new(
-                    &context.resolution.owned_primitive_value(named_type("Bool")),
-                    &left_value_type,
-                ),
-            })
+            Some(PureCallIssue::bool_operand(
+                left_span,
+                0,
+                operator_span,
+                &left_value_type,
+                context.resolution,
+            ))
         } else if right_type != TypedType::Hole
             && !primitive_type_is(&right_type, &right.semantic_type, "Bool")
         {
-            Some(PureCallIssue::ArgumentType {
-                argument: right_span,
-                index: 1,
-                expected: bool_type.clone(),
-                expected_by: ExpectedBy::Operator(operator_span),
-                actual: right_type.clone(),
-                explained: ExplainedTypes::new(
-                    &context.resolution.owned_primitive_value(named_type("Bool")),
-                    &right_value_type,
-                ),
-            })
+            Some(PureCallIssue::bool_operand(
+                right_span,
+                1,
+                operator_span,
+                &right_value_type,
+                context.resolution,
+            ))
         } else {
             None
         };

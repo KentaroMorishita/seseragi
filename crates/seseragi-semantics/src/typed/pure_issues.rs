@@ -1,4 +1,5 @@
 use super::explained::ExplainedTypes;
+use super::semantic_types::SemanticValueType;
 use crate::TypedType;
 use seseragi_syntax::ByteSpan;
 
@@ -15,6 +16,51 @@ pub(crate) enum ExpectedBy {
     OperandElement(ByteSpan),
     /// A container of the other operand, as `1 : values` requires `List<Int>`.
     OperandContainer(ByteSpan),
+}
+
+impl PureCallIssue {
+    /// An operand whose type does not fit. Expressions are typed recursively,
+    /// so this stays out of their frames: inlined, its temporaries would cost
+    /// stack at every level of a nested expression.
+    #[inline(never)]
+    pub(crate) fn operand(
+        argument: ByteSpan,
+        index: usize,
+        expected_by: ExpectedBy,
+        expected: &SemanticValueType,
+        actual: &SemanticValueType,
+    ) -> Self {
+        Self::ArgumentType {
+            argument,
+            index,
+            expected: expected.type_ref.clone(),
+            expected_by,
+            actual: actual.type_ref.clone(),
+            explained: ExplainedTypes::new(expected, actual),
+        }
+    }
+
+    /// An operand of an operator that requires `Bool`.
+    #[inline(never)]
+    pub(crate) fn bool_operand(
+        argument: ByteSpan,
+        index: usize,
+        operator: ByteSpan,
+        actual: &SemanticValueType,
+        resolution: &super::TypedResolution<'_>,
+    ) -> Self {
+        let expected = resolution.owned_primitive_value(TypedType::Named {
+            name: "Bool".to_owned(),
+            arguments: Vec::new(),
+        });
+        Self::operand(
+            argument,
+            index,
+            ExpectedBy::Operator(operator),
+            &expected,
+            actual,
+        )
+    }
 }
 
 /// Where a local binding's annotation and its literal value are written.
