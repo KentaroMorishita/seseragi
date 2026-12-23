@@ -28,8 +28,9 @@ fn native_child_environment(name: &V, value: V, command: &V) -> V {
         V::Record(Shared::new(environment)),
     ))
 }
-static NATIVE_EXTERNAL_CHILD_PROCESSES: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_CHILD_PROCESSES: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// Routes the `run` functions to an external provider (spec 15.58). A
 /// program calls it once, before `main` runs. The task receives the
@@ -37,7 +38,7 @@ static NATIVE_EXTERNAL_CHILD_PROCESSES: std::sync::OnceLock<NativeExternalStart>
 /// capture limit as an `Int`. `runStreaming` makes the calls that
 /// `native_attached_stream` describes.
 pub fn native_use_external_child_processes(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_CHILD_PROCESSES.set(start);
+    NATIVE_EXTERNAL_CHILD_PROCESSES.set(Some(start));
 }
 
 /// A `Command` as an external provider receives it (spec 15.57).
@@ -110,7 +111,7 @@ pub fn native_child_process_operation(name: &str, args: Vec<V>) -> V {
                     "Rust ABI: CaptureLimit owner"
                 );
                 return native_external_effect(
-                    *start,
+                    start,
                     vec![
                         V::text(name),
                         command.clone(),
@@ -120,7 +121,7 @@ pub fn native_child_process_operation(name: &str, args: Vec<V>) -> V {
                 );
             }
             ("std/child-process::runInherited", [command]) => {
-                return native_external_effect(*start, vec![V::text(name), command.clone()]);
+                return native_external_effect(start, vec![V::text(name), command.clone()]);
             }
             ("std/child-process::runStreaming", [input, command]) => {
                 return native_child_external_stream(input.clone(), command.clone());

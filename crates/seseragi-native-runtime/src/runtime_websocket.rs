@@ -1309,10 +1309,12 @@ const NATIVE_WS_EXTERNAL_CONNECTION: &str = "std/websocket::ExternalWebSocketCon
 const NATIVE_WS_EXTERNAL_SERVER_CONNECTION: &str =
     "std/websocket::ExternalServerWebSocketConnection";
 
-static NATIVE_EXTERNAL_WEBSOCKET: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
-static NATIVE_EXTERNAL_WEBSOCKET_SERVER: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_WEBSOCKET: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
+thread_local! {
+    static NATIVE_EXTERNAL_WEBSOCKET_SERVER: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// Runs an external WebSocket server provider's `listen` and `closeServer`
 /// and its accepted connections' functions. It gets `listen` with the
@@ -1321,7 +1323,7 @@ static NATIVE_EXTERNAL_WEBSOCKET_SERVER: std::sync::OnceLock<NativeExternalStart
 /// number; and, for a connection, the same names and arguments as
 /// [`native_use_external_websocket`].
 pub fn native_use_external_websocket_server(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_WEBSOCKET_SERVER.set(start);
+    NATIVE_EXTERNAL_WEBSOCKET_SERVER.set(Some(start));
 }
 
 /// A connection an external server provider accepted: the provider glue's
@@ -1349,14 +1351,14 @@ fn native_ws_external_record(connection: &V) -> &V {
 /// `subscribe`'s nothing, or `receive`'s and `unsubscribe`'s subscription
 /// number.
 pub fn native_use_external_websocket(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_WEBSOCKET.set(start);
+    NATIVE_EXTERNAL_WEBSOCKET.set(Some(start));
 }
 
 fn native_ws_external(connection: &V) -> Option<NativeExternalStart> {
     if connection.tagged(NATIVE_WS_EXTERNAL_CONNECTION) {
-        NATIVE_EXTERNAL_WEBSOCKET.get().copied()
+        NATIVE_EXTERNAL_WEBSOCKET.get()
     } else if connection.tagged(NATIVE_WS_EXTERNAL_SERVER_CONNECTION) {
-        NATIVE_EXTERNAL_WEBSOCKET_SERVER.get().copied()
+        NATIVE_EXTERNAL_WEBSOCKET_SERVER.get()
     } else {
         None
     }
@@ -1483,7 +1485,7 @@ pub fn native_websocket_operation(name: &str, arguments: Vec<V>) -> V {
             return V::effect(
                 Instruction::AcquireRelease,
                 vec![
-                    native_external_effect(*start, vec![V::text("connect"), a[0].clone()]),
+                    native_external_effect(start, vec![V::text("connect"), a[0].clone()]),
                     V::fun(vec![], |_, connection| {
                         native_ws_close_effect(connection, 1000, "")
                     }),

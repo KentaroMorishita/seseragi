@@ -296,8 +296,19 @@ fn native_stack_address() -> usize {
 
 /// Run a program on a thread with a known stack and return its exit code.
 pub fn run_native_main(program: impl FnOnce() -> i32 + Send + 'static) -> i32 {
+    native_program_thread("main", program)
+        .expect("Rust ABI: cannot start the program thread")
+        .join()
+        .unwrap_or_else(|error| std::panic::resume_unwind(error))
+}
+
+/// Starts a thread whose stack `native_stack_guard` can measure.
+fn native_program_thread<T: Send + 'static>(
+    name: &str,
+    program: impl FnOnce() -> T + Send + 'static,
+) -> std::io::Result<std::thread::JoinHandle<T>> {
     std::thread::Builder::new()
-        .name("main".into())
+        .name(name.into())
         .stack_size(NATIVE_STACK_SIZE)
         .spawn(move || {
             let limit =
@@ -305,9 +316,6 @@ pub fn run_native_main(program: impl FnOnce() -> i32 + Send + 'static) -> i32 {
             NATIVE_STACK_LIMIT.with(|cell| cell.set(limit));
             program()
         })
-        .expect("Rust ABI: cannot start the program thread")
-        .join()
-        .unwrap_or_else(|error| std::panic::resume_unwind(error))
 }
 
 #[inline(always)]

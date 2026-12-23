@@ -2,14 +2,15 @@
 // provider (spec 15.58). All three open the subscription `exchange`, whose
 // attachment is the request body; the two sends collect its events.
 
-static NATIVE_EXTERNAL_HTTP_CLIENT: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_HTTP_CLIENT: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// Routes the HTTP client to an external provider. A program calls it once,
 /// before `main` runs. The task receives the calls `native_attached_stream`
 /// describes.
 pub fn native_use_external_http_client(start: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_HTTP_CLIENT.set(start);
+    NATIVE_EXTERNAL_HTTP_CLIENT.set(Some(start));
 }
 
 fn native_http_body(stream: V, length: i64) -> V {

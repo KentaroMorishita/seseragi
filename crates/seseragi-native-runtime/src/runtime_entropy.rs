@@ -87,14 +87,15 @@ fn native_entropy_run(captures: &[V], _context: &mut NativeContext) -> NativeOut
     native_entropy_secure_bytes(size, native_entropy_fill)
 }
 
-static NATIVE_EXTERNAL_ENTROPY: std::sync::OnceLock<NativeExternalStart> =
-    std::sync::OnceLock::new();
+thread_local! {
+    static NATIVE_EXTERNAL_ENTROPY: std::cell::Cell<Option<NativeExternalStart>> = const { std::cell::Cell::new(None) };
+}
 
 /// Routes `std/entropy::secureBytes` to an external provider (spec 15.58).
 /// A program calls it once, before `main` runs. The provider receives the
 /// byte count as an `Int`.
 pub fn native_use_external_entropy(secure_bytes: NativeExternalStart) {
-    let _ = NATIVE_EXTERNAL_ENTROPY.set(secure_bytes);
+    NATIVE_EXTERNAL_ENTROPY.set(Some(secure_bytes));
 }
 
 /// The byte count of an `EntropySize`.
@@ -117,7 +118,7 @@ pub fn native_entropy_operation(name: &str, arguments: Vec<V>) -> V {
     if let (Some(start), "std/entropy::secureBytes", [size]) =
         (NATIVE_EXTERNAL_ENTROPY.get(), name, arguments.as_slice())
     {
-        return native_external_effect(*start, vec![V::Int(native_entropy_size(size))]);
+        return native_external_effect(start, vec![V::Int(native_entropy_size(size))]);
     }
     match (name, arguments.as_slice()) {
         ("std/entropy::entropySize", [V::Int(size)]) => {

@@ -173,7 +173,7 @@ fn native_path_effect(operation: NativePathOperation, arguments: Vec<V>) -> V {
         if let Some(name) = name {
             let mut captures = vec![V::text("path-session"), V::text(name)];
             captures.extend(arguments);
-            return native_external_effect(*start, captures);
+            return native_external_effect(start, captures);
         }
     }
     let effect = V::effect(
