@@ -1,8 +1,8 @@
 {
   "files.associations": {
-    "examples/spec/fixtures/projects/{imported-derived-show-debug,modules-cycle,modules-private-access,modules-reexport-run,package-invalid-manifest,package-undeclared-dependency,signal-transaction-lifetime,target-capabilities,typescript-abi-constrained,typescript-abi-generic}/**/*.ssrg": "plaintext"
+    "examples/spec/fixtures/projects/{imported-derived-show-debug,modules-cycle,modules-private-access,modules-reexport-run,package-invalid-manifest,package-undeclared-dependency,signal-transaction-lifetime,typescript-abi-constrained,typescript-abi-generic}/**/*.ssrg": "plaintext"
   },
   "files.watcherExclude": {
-    "examples/spec/fixtures/projects/{imported-derived-show-debug,modules-cycle,modules-private-access,modules-reexport-run,package-invalid-manifest,package-undeclared-dependency,signal-transaction-lifetime,target-capabilities,typescript-abi-constrained,typescript-abi-generic}/**/*.ssrg": true
+    "examples/spec/fixtures/projects/{imported-derived-show-debug,modules-cycle,modules-private-access,modules-reexport-run,package-invalid-manifest,package-undeclared-dependency,signal-transaction-lifetime,typescript-abi-constrained,typescript-abi-generic}/**/*.ssrg": true
   }
 }

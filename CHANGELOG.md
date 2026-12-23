@@ -1,5 +1,29 @@
 # Change Log
 
+## [0.83.8] - 2026-12-23
+
+### Changed
+
+- The TypeScript runtime's `createHostRuntime` takes one entry for each field of the environment, in the order the services are made, instead of a map from provider identities. Two fields that use the same provider get separate instances, and they are closed in reverse order. `HostInvokeError`, whose `code` is `closed`, `unknown-function` or `invalid-input`, replaces `HostRuntimeClosedError`. No code that the CLI generates uses either (#1558).
+- `invoke` of a Host Embedding runtime checks and copies its input and its result by the rules of 7.12. An input of the wrong type rejects with `invalid-input` before the function starts, and the message names the place, not the value (#1558).
+
+### Fixed
+
+- When a Host Embedding runtime fails to close one service, it still closes the others. The first failure is reported and the rest are attached to it as notes (#1558).
+- Aborting an `invoke` after its function already failed with a defect no longer turns the result into a cancellation (#1558).
+
+## [0.83.7] - 2026-12-23
+
+### Added
+
+- `seseragi options --json` lists the options each command accepts, with their spelling, value type, default and manifest key (#1931).
+- `seseragi target capabilities process|web|native --json` reports the services and features a target supports. It is built from the same tables the build checks against (#1931).
+- `seseragi run` and `seseragi build` accept `--locked` for packages. A missing, outdated or mismatched `seseragi.lock` stops the command with exit code 1 before it updates, writes or runs anything (#1931).
+
+### Fixed
+
+- `seseragi run --help` no longer lists `--target web`, which `run` always rejected. The help of `build` and `dev` lists `wasm` (#1931).
+
 ## [0.83.6] - 2026-12-23
 
 ### Added
