@@ -438,6 +438,9 @@ impl Backend<'_> {
         {
             return Some(parameters.iter().map(|p| p.arity).collect());
         }
+        if super::foreign::is_handle_type(self.module, &name) {
+            return Some(vec![]);
+        }
         if !self.program_wasm_library {
             match name.as_str() {
                 "std/fs::FileType"

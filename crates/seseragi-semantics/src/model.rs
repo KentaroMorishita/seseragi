@@ -105,6 +105,10 @@ pub enum TypedForeignMember {
         parameters: Vec<TypedParameter>,
         #[serde(default, skip_serializing_if = "is_false")]
         rest_parameter: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        callback_lifetimes: Vec<seseragi_syntax::ForeignCallbackLifetime>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        release: Option<seseragi_syntax::ForeignRelease>,
         return_type: TypedType,
         origin: ByteSpan,
     },

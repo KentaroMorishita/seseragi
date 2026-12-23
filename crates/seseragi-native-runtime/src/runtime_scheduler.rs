@@ -414,6 +414,7 @@ impl NativeScheduler {
         self.poll_process_signals();
         self.poll_files();
         self.poll_http();
+        native_run_host_service();
         self.poll_external();
         self.poll_http_next();
         self.poll_http_write();

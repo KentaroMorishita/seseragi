@@ -288,6 +288,8 @@ fn collects_external_types_used_only_in_foreign_declarations() {
                     },
                 }],
                 rest_parameter: false,
+                callback_lifetimes: Vec::new(),
+                release: None,
                 return_type: foreign_type("Result"),
                 origin: origin(),
             },

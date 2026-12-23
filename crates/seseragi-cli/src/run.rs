@@ -12,7 +12,7 @@ mod package;
 pub(crate) fn run(arguments: &[String]) -> Result<i32, String> {
     let invocation = Invocation::parse(arguments)?;
     if invocation.target == Some(Target::Native) {
-        return run_native(&invocation);
+        return crate::lock::stale_status(invocation.locked, run_native(&invocation));
     }
     // A program WASM library has no `main` to run; say so before compiling.
     if invocation.target == Some(Target::Project(ProjectTarget::Wasm))
@@ -30,7 +30,10 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32, String> {
             .to_string(),
         );
     }
-    run_path(&invocation)
+    if invocation.locked && !crate::lock::is_current(&invocation.path)? {
+        return Ok(1);
+    }
+    crate::lock::stale_status(invocation.locked, run_path(&invocation))
 }
 
 fn run_native(invocation: &Invocation) -> Result<i32, String> {
@@ -43,6 +46,9 @@ fn run_native(invocation: &Invocation) -> Result<i32, String> {
         return Err(
             "native run does not support process runtime options, JSON diagnostics or --deny-warnings".into(),
         );
+    }
+    if invocation.locked && !crate::lock::is_current(&invocation.path)? {
+        return Ok(1);
     }
     let output = tempfile::Builder::new()
         .prefix("seseragi-native-run-")
@@ -215,6 +221,8 @@ pub(super) struct Invocation {
     /// `--deny-warnings`: a Warning stops the run with exit 1 before the
     /// program starts; the diagnostic keeps its severity and code (12.13).
     pub(super) deny_warnings: bool,
+    /// `--locked`: a missing or stale lockfile exits with status 1 (12.19).
+    locked: bool,
     signal_mode: Option<ProcessSignalMode>,
     shutdown_grace_ms: Option<u64>,
     hash_seed: Option<RandomSeed>,
@@ -231,6 +239,7 @@ impl Invocation {
             profile: None,
             diagnostic_format: None,
             deny_warnings: false,
+            locked: false,
             show_internals: false,
             signal_mode: None,
             shutdown_grace_ms: None,
@@ -294,6 +303,13 @@ impl Invocation {
                         return Err("--deny-warnings may only be specified once".to_owned());
                     }
                     invocation.deny_warnings = true;
+                    1
+                }
+                "--locked" => {
+                    if invocation.locked {
+                        return Err("--locked may only be specified once".to_owned());
+                    }
+                    invocation.locked = true;
                     1
                 }
                 "--signal-mode" => {
