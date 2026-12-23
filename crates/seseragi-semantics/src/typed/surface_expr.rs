@@ -338,6 +338,10 @@ impl<'a> PureExpressionContext<'a> {
         })
     }
 
+    pub(super) fn resolved(&self) -> &crate::ResolvedModule {
+        self.resolution.resolved()
+    }
+
     pub(super) fn semantic_types(&self) -> &SemanticTypeCatalog {
         self.resolution.semantic_types()
     }

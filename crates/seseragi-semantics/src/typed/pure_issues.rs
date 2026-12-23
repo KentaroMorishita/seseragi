@@ -537,6 +537,16 @@ pub(crate) enum ConditionalIssue {
     },
 }
 
+/// A pattern that a match lacks.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct MissingPattern {
+    pub(crate) text: String,
+    /// What the placeholder of a new arm says it handles.
+    pub(crate) subject: String,
+    /// Whether `text` can be written in this module as it is.
+    pub(crate) in_scope: bool,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum MatchIssue {
     CoverageLimit {
@@ -562,7 +572,9 @@ pub(crate) enum MatchIssue {
     },
     NonExhaustive {
         expression: ByteSpan,
-        missing: Vec<String>,
+        missing: Vec<MissingPattern>,
+        /// More patterns are missing than `missing` lists.
+        more_missing: bool,
     },
     Unreachable {
         arm: ByteSpan,

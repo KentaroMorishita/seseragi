@@ -229,6 +229,7 @@ pub(crate) fn type_match_with(
             issues.push(MatchIssue::NonExhaustive {
                 expression: span,
                 missing: coverage.missing,
+                more_missing: coverage.more_missing,
             });
         }
     }

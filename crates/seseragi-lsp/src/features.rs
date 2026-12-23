@@ -705,7 +705,11 @@ pub(crate) fn code_actions(
         ) {
             continue;
         }
-        for fix in &diagnostic.fixes {
+        for (index, fix) in diagnostic.fixes.iter().enumerate() {
+            // The last fix of a non-exhaustive match is a catch-all, which
+            // hides the missing patterns (spec 12.15).
+            let preferred = diagnostic.message_key != "match.non-exhaustive"
+                || index + 1 < diagnostic.fixes.len();
             let edits = fix
                 .edits
                 .iter()
@@ -728,7 +732,7 @@ pub(crate) fn code_actions(
             actions.push(json!({
                 "title": fix.title,
                 "kind": "quickfix",
-                "isPreferred": true,
+                "isPreferred": preferred,
                 "edit": {"changes": changes},
             }));
         }

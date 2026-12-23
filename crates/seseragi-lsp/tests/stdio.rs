@@ -4262,3 +4262,45 @@ fn binary_explains_a_type_mismatch_from_the_saved_constraints() {
         position(5, 19)
     );
 }
+
+#[test]
+fn stdio_adds_the_missing_arms_of_a_match() {
+    let uri = "file:///match.ssrg";
+    let source = "type Color = | Red | Green | Blue Int\n\npub fn name color: Color -> Int = match color {\n  Red -> 1\n}\n";
+    let position = |line: usize, character: usize| json!({"line": line, "character": character});
+    let messages = run_server(&[
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"processId": null, "rootUri": null, "capabilities": {}}
+        }),
+        json!({"jsonrpc": "2.0", "method": "initialized", "params": {}}),
+        json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": {"textDocument": {
+                "uri": uri, "languageId": "seseragi", "version": 1, "text": source
+            }}
+        }),
+        json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/codeAction",
+            "params": {
+                "textDocument": {"uri": uri},
+                "range": {"start": position(2, 36), "end": position(2, 36)},
+                "context": {"diagnostics": []}
+            }
+        }),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "method": "exit"}),
+    ]);
+    let actions = response(&messages, 2)["result"].as_array().unwrap();
+    let add = |title: &str| {
+        let action = actions
+            .iter()
+            .find(|action| action["title"] == title)
+            .unwrap_or_else(|| panic!("{title}: {actions:#?}"));
+        action.to_string()
+    };
+    let arms = add("Add the missing arms");
+    assert!(arms.contains("Green -> todo") && arms.contains("Blue _ -> todo"));
+    // A catch-all hides the missing patterns, so it is not preferred.
+    assert!(!add("Add a catch-all arm").contains("\"isPreferred\":true"));
+}

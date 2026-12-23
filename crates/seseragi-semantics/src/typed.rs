@@ -55,8 +55,8 @@ pub(crate) use function_body::FunctionBodyIssue;
 use interface::typed_interface_from_modules;
 pub(crate) use pure_issues::{
     binding_value_rule, record_expected_source, record_pattern_source, ArrayIssue,
-    ConditionalIssue, ExpectedBy, MatchIssue, MonadDoIssue, PatternConflict, PureCallIssue,
-    RangeIssue, RecordIssue, SavedConflict, TypeSource,
+    ConditionalIssue, ExpectedBy, MatchIssue, MissingPattern, MonadDoIssue, PatternConflict,
+    PureCallIssue, RangeIssue, RecordIssue, SavedConflict, TypeSource,
 };
 pub(crate) use resolution::{standard_reference_callables, standard_service_name, TypedResolution};
 pub(crate) use semantic_types::constructors::declared_parameter_name;
