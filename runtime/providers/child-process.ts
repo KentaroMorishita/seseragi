@@ -396,13 +396,8 @@ function writeChunk(
       child.stdin.off("error", onError)
       child.stdin.off("drain", onDrain)
     }
-    // A broken pipe tells later writes nothing. If the child has ended, its exit
-    // is the last event and the input is not a failure.
-    if (
-      child.stdin.errored &&
-      child.exitCode === null &&
-      child.signalCode === null
-    ) {
+    // A broken pipe tells later writes nothing.
+    if (child.stdin.errored) {
       reject(new InputFailure(errorMessage(child.stdin.errored)))
       return
     }
@@ -601,6 +596,44 @@ function streamChild(
   })
 }
 
+// How long a broken stdin waits for the news that the child has ended.
+const exitNewsMilliseconds = 500
+
+/**
+ * Whether the child took the input. If the child ended before its input did,
+ * the exit is the last event and the input is not a failure. The pipe often
+ * breaks before the host reports the exit.
+ */
+async function delivered(
+  child: ChildProcessWithoutNullStreams,
+  operation: Promise<void>
+): Promise<boolean> {
+  try {
+    await operation
+    return true
+  } catch (cause) {
+    if (await endsSoon(child)) return false
+    throw cause
+  }
+}
+
+function endsSoon(child: ChildProcessWithoutNullStreams): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve(true)
+  }
+  return new Promise((resolveEnded) => {
+    const onExit = (): void => {
+      clearTimeout(timer)
+      resolveEnded(true)
+    }
+    const timer = setTimeout(() => {
+      child.off("exit", onExit)
+      resolveEnded(false)
+    }, exitNewsMilliseconds)
+    child.once("exit", onExit)
+  })
+}
+
 async function pumpInput(
   child: ChildProcessWithoutNullStreams,
   input: InputAttachment,
@@ -614,8 +647,7 @@ async function pumpInput(
     }
     if (pulled.value.done) {
       if (!isClosed()) {
-        await closeInput(child)
-        markClosed()
+        if (await delivered(child, closeInput(child))) markClosed()
       }
       return
     }
@@ -623,11 +655,11 @@ async function pumpInput(
     switch (event.tag) {
       case "WriteChildStdin":
         if (isClosed()) throw new InputAfterCloseFailure()
-        await writeChunk(child, event.value)
+        if (!(await delivered(child, writeChunk(child, event.value)))) return
         break
       case "CloseChildStdin":
         if (!isClosed()) {
-          await closeInput(child)
+          if (!(await delivered(child, closeInput(child)))) return
           markClosed()
         }
         break

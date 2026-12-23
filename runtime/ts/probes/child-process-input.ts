@@ -73,14 +73,30 @@ for (let round = 0; round < 10; round += 1) {
   )
 }
 // The child closes its input and stays alive.
-const closed = await collect("sh", ["-c", "exec 0<&-; exec sleep 5"], async () => {
-  await pause()
-  return write(200_000)
-})
+const closed = await collect(
+  "sh",
+  ["-c", "exec 0<&-; exec sleep 5"],
+  async () => {
+    await pause()
+    return write(200_000)
+  }
+)
 // The child ends before its input does.
 const ended = await collect("sh", ["-c", "exit 3"], async () => {
   await pause()
   return write(1)
 })
+// The pipe breaks under a write before the host reports the exit.
+const raced: unknown[] = []
+for (const length of [16, 300_000]) {
+  for (let round = 0; round < 10; round += 1) {
+    raced.push(
+      await collect("sh", ["-c", "exit 3"], async (index) => {
+        if (index % 100 === 99) await pause()
+        return write(length)
+      })
+    )
+  }
+}
 await loader.shutdown()
-console.log(JSON.stringify({ failed, closed, ended }))
+console.log(JSON.stringify({ failed, closed, ended, raced }))

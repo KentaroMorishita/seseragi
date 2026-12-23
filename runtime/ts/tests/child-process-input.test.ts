@@ -33,7 +33,7 @@ test.skipIf(process.platform === "win32")(
       })
       for (const { exitCode, stderr, stdout } of await Promise.all(runs)) {
         expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
-        const { failed, closed, ended } = JSON.parse(stdout)
+        const { failed, closed, ended, raced } = JSON.parse(stdout)
         expect(failed).toEqual(
           Array(10).fill({
             kind: "failure",
@@ -44,10 +44,12 @@ test.skipIf(process.platform === "win32")(
           kind: "failure",
           error: { tag: "Right", value: { tag: "ChildInputFailed" } },
         })
-        expect(ended).toEqual({
+        const exit = {
           tag: "ChildExitedWith",
           value: { tag: "ChildExited", value: 3 },
-        })
+        }
+        expect(ended).toEqual(exit)
+        expect(raced).toEqual(Array(20).fill(exit))
       }
     } finally {
       rmSync(directory, { force: true, recursive: true })
