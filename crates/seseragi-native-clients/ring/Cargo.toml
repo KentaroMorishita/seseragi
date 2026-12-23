@@ -1,0 +1,15 @@
+# rustls-webpki names ring as an optional dependency, and Cargo needs a crate
+# of that name to resolve offline. No feature enables it, so it never builds.
+[package]
+name = "ring"
+version = "0.17.14"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[features]
+alloc = []
+default = ["alloc"]
+std = ["alloc"]
+wasm32_unknown_unknown_js = []

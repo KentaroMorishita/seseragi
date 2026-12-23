@@ -272,6 +272,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/ts/src/host-embedding.ts"),
     ),
     (
+        "src/host-value.ts",
+        include_str!("../../../runtime/ts/src/host-value.ts"),
+    ),
+    (
         "src/host-embedding-dts.ts",
         include_str!("../../../runtime/ts/src/host-embedding-dts.ts"),
     ),
@@ -755,6 +759,7 @@ mod tests {
         assert!(package.join("src/provider-package.ts").is_file());
         assert!(package.join("src/host-embedding.ts").is_file());
         assert!(package.join("src/host-embedding-dts.ts").is_file());
+        assert!(package.join("src/host-value.ts").is_file());
         assert!(package.join("src/provider-conformance.ts").is_file());
         assert!(package.join("src/clock.ts").is_file());
         assert!(package.join("src/ref.ts").is_file());

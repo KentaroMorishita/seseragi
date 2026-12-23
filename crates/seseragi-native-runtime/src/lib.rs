@@ -93,7 +93,6 @@ include!("runtime_process.rs");
 include!("runtime_http_url.rs");
 include!("runtime_http.rs");
 include!("runtime_http_client.rs");
-include!("runtime_http_exchange.rs");
 include!("runtime_http_external.rs");
 include!("runtime_http_multipart.rs");
 include!("runtime_http_server.rs");

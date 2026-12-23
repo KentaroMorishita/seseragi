@@ -67,7 +67,7 @@ pub(super) fn run(
         seseragi_project::BuildProfile::Release,
         &artifact.source,
         &executable,
-        &[],
+        &Default::default(),
     )?;
     let config = &options.config;
     let mut command = Command::new(executable);

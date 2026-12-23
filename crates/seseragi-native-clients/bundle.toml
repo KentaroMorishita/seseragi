@@ -1,0 +1,15 @@
+
+# Added to Cargo.toml when a native program's build compiles this crate.
+[workspace]
+
+[patch.crates-io]
+seseragi-provider-abi = { path = "provider-abi" }
+ring = { path = "ring" }
+
+[profile.dev]
+opt-level = 0
+debug-assertions = false
+overflow-checks = false
+
+[profile.release]
+opt-level = 3
