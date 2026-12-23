@@ -100,6 +100,9 @@ function createFetchExchange(
               if (next.done) streamController.close()
               else streamController.enqueue(new Uint8Array(next.value))
             } catch (cause) {
+              // Workers send a body whose stream fails as a complete one, so
+              // the request has to be aborted first.
+              if (!stopped && !terminal) controller.abort(cause)
               streamController.error(cause)
             }
           },
