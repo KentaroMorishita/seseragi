@@ -213,8 +213,8 @@ fn exchange(
         // half-closed connection.
         &mut || {
             if !written.load(Ordering::Acquire) {
-                body.close();
                 control.stop_writing();
+                body.close();
             }
         },
         &mut |event| {
@@ -255,6 +255,8 @@ fn send(
             AttachmentItem::Value(Value::Bytes(bytes)) => writer.write_all(&bytes).ok()?,
             AttachmentItem::Value(_) => return None,
             AttachmentItem::Failure(error) => return Some(error),
+            // Without its end, the server sees that the body was cut.
+            AttachmentItem::End if body.is_closed() => return None,
             AttachmentItem::End => {
                 if chunked {
                     writer.write_all(b"0\r\n\r\n").ok()?;

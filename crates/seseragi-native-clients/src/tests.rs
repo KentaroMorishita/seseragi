@@ -309,6 +309,76 @@ fn an_early_response_is_read_while_the_body_waits() {
     assert_eq!(collect(&subscription).unwrap(), b"big");
 }
 
+/// A chunked body that sends one chunk and then waits until it is closed. The
+/// wait after `stop` lets the writer run before the connection is shut down.
+fn interrupted_body() -> Attachment {
+    struct Interrupted(Option<AttachmentItem>, mpsc::Receiver<()>);
+    impl AttachmentSource for Interrupted {
+        fn next(&mut self) -> AttachmentItem {
+            self.0.take().unwrap_or_else(|| {
+                let _ = self.1.recv();
+                AttachmentItem::End
+            })
+        }
+    }
+    let (stop, stopped) = mpsc::channel();
+    Attachment::from_source_with_stop(Interrupted(Some(bytes(b"part")), stopped), move || {
+        let _ = stop.send(());
+        std::thread::sleep(Duration::from_millis(50));
+    })
+}
+
+/// Everything the client still sends, up to the end of the connection.
+fn rest(peer: &mut Peer) -> Vec<u8> {
+    let mut received = Vec::new();
+    let _ = peer.read_to_end(&mut received);
+    received
+}
+
+#[test]
+fn a_body_cut_by_the_final_response_does_not_look_complete() {
+    let (send, received) = mpsc::channel();
+    let port = tls_server(LOCALHOST, rustls::DEFAULT_VERSIONS, move |mut peer| {
+        read_head(&mut peer);
+        let mut first = [0; 9];
+        peer.read_exact(&mut first).unwrap();
+        assert_eq!(&first, b"4\r\npart\r\n");
+        peer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
+            .unwrap();
+        send.send(rest(&mut peer)).unwrap();
+    });
+    let url = format!("https://localhost:{port}/");
+    let subscription = open(
+        &exchange::provider(test_roots),
+        request("POST", &url, None),
+        interrupted_body(),
+    );
+    assert_eq!(collect(&subscription).unwrap(), b"ok");
+    assert_eq!(received.recv_timeout(WAIT).unwrap(), b"");
+}
+
+#[test]
+fn a_cancelled_body_does_not_look_complete() {
+    let (started, start) = mpsc::channel();
+    let (send, received) = mpsc::channel();
+    let port = tls_server(LOCALHOST, rustls::DEFAULT_VERSIONS, move |mut peer| {
+        read_head(&mut peer);
+        let mut first = [0; 9];
+        peer.read_exact(&mut first).unwrap();
+        started.send(()).unwrap();
+        send.send(rest(&mut peer)).unwrap();
+    });
+    let url = format!("https://localhost:{port}/");
+    let subscription = open(
+        &exchange::provider(test_roots),
+        request("POST", &url, None),
+        interrupted_body(),
+    );
+    start.recv_timeout(WAIT).unwrap();
+    subscription.unsubscribe().unwrap();
+    assert_eq!(received.recv_timeout(WAIT).unwrap(), b"");
+}
+
 #[test]
 fn a_failed_body_closes_the_connection_and_decides_the_failure() {
     let (send, released) = mpsc::channel();
