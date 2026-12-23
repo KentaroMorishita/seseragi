@@ -22,6 +22,7 @@ const productRunners = new Set([
   "cli-doc",
   "cli-lint",
   "cli-run",
+  "cli-target",
   "cli-test",
   "lsp-project",
   "project-loader",

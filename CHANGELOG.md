@@ -1,5 +1,17 @@
 # Change Log
 
+## [0.83.7] - 2026-12-23
+
+### Added
+
+- `seseragi options --json` lists the options each command accepts, with their spelling, value type, default and manifest key (#1931).
+- `seseragi target capabilities process|web|native --json` reports the services and features a target supports. It is built from the same tables the build checks against (#1931).
+- `seseragi run` and `seseragi build` accept `--locked` for packages. A missing, outdated or mismatched `seseragi.lock` stops the command with exit code 1 before it updates, writes or runs anything (#1931).
+
+### Fixed
+
+- `seseragi run --help` no longer lists `--target web`, which `run` always rejected. The help of `build` and `dev` lists `wasm` (#1931).
+
 ## [0.83.6] - 2026-12-23
 
 ### Added
