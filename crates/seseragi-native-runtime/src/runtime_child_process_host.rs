@@ -205,22 +205,19 @@ impl NativeChildState {
         if self.stdin_closed || released {
             let _ = send.send(Ok(()));
         } else {
-            self.input
-                .as_ref()
-                .ok_or_else(|| {
-                    native_child_io_failure(
-                        "std/child-process::ChildInputFailed",
-                        "child stdin is closed",
-                    )
-                })?
-                .send(NativeChildWrite {
-                    bytes,
-                    close,
-                    result: send,
-                })
-                .map_err(|error| {
-                    native_child_io_failure("std/child-process::ChildInputFailed", error)
-                })?;
+            let write = NativeChildWrite {
+                bytes,
+                close,
+                result: send,
+            };
+            // The task that reads the result decides whether this is a failure.
+            let refused = match &self.input {
+                Some(input) => input.send(write).err().map(|refused| refused.0),
+                None => Some(write),
+            };
+            if let Some(write) = refused {
+                let _ = write.result.send(Err("child stdin is closed".into()));
+            }
         }
         self.stdin_closed |= close;
         Ok(receive)
