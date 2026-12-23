@@ -266,6 +266,34 @@ export function withProviderCancellation(
   return completion
 }
 
+/** The operations of each entry that did not complete yet. */
+const runningOperations = new WeakMap<object, Set<Promise<unknown>>>()
+
+function trackOperation(entry: object, completion: Promise<unknown>): void {
+  let running = runningOperations.get(entry)
+  if (running === undefined) {
+    running = new Set()
+    runningOperations.set(entry, running)
+  }
+  const operations = running
+  operations.add(completion)
+  const done = (): void => {
+    operations.delete(completion)
+  }
+  void completion.then(done, done)
+}
+
+/**
+ * Waits for the operations of `entry`, also those whose caller was cancelled
+ * and does not wait any more, so that the entry can be released (spec 15.29).
+ */
+export async function providerOperationsSettled(entry: object): Promise<void> {
+  const running = runningOperations.get(entry)
+  while (running !== undefined && running.size > 0) {
+    await Promise.allSettled([...running])
+  }
+}
+
 export async function invokeProviderOperation(
   invocation: ProviderInvocation
 ): Promise<ProviderBridgeOutcome> {
@@ -312,6 +340,7 @@ export async function invokeProviderOperation(
       throw new TypeError("provider operation must return a Promise")
     }
     completion = returned
+    trackOperation(invocation.entry as object, returned)
     unregisterCancellation = registerCancellation(returned, invocation.context)
   } catch (cause) {
     return defect(
@@ -933,7 +962,8 @@ export function adoptProviderHandle(
   if (
     !isObject(token) ||
     handleType.length === 0 ||
-    /\s/.test(handleType) || hasProviderControl(handleType)
+    /\s/.test(handleType) ||
+    hasProviderControl(handleType)
   ) {
     throw new TypeError("provider callback resource token is invalid")
   }
@@ -963,7 +993,8 @@ function operationMember(
   if (
     separator <= 0 ||
     name.length === 0 ||
-    /\s/.test(operationIdentity) || hasProviderControl(operationIdentity)
+    /\s/.test(operationIdentity) ||
+    hasProviderControl(operationIdentity)
   ) {
     throw new TypeError("provider operation identity is not canonical")
   }
