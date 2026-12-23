@@ -1,0 +1,85 @@
+// Callbacks the host keeps: until its task completes, or until the program
+// releases the registration (spec 7.11).
+import * as effects from "std/effect"
+import * as time from "std/time"
+
+foreign "typescript" from "./host.mjs" {
+  opaque type OnRegistration
+  opaque type SlowRegistration
+  opaque type RefusedRegistration
+  task fn on listener: retained (String -> String) -> OnRegistration
+  task fn off registration: OnRegistration -> Unit = release on function "off"
+  task fn onSlowly listener: retained (String -> String) -> SlowRegistration
+  task fn offSlowly registration: SlowRegistration -> Unit =
+    release onSlowly function "off"
+  task fn onRefused listener: retained (String -> String) -> RefusedRegistration
+  task fn offRefused registration: RefusedRegistration -> Unit =
+    release onRefused function "off"
+  task fn each visit: until-settled (String -> String) -> String
+  task fn visitLater -> String
+  task fn emit text: String -> String
+  task fn count -> Int
+  task fn released -> String
+  pure fn emitNow text: String -> String
+}
+
+type AppError deriving Show =
+  | ConsoleFailure ConsoleError
+  | HostFailure Js.Error
+  | TimeFailure time.DurationError
+
+effect fn say text: String -> Unit with Console fails AppError =
+  println text
+  |> effects.mapError ConsoleFailure
+
+effect fn host<A> task: Effect<{}, Js.Error, A> -> A fails AppError =
+  task
+  |> effects.mapError HostFailure
+
+fn close registration: OnRegistration -> exit: effects.EffectExit<Js.Error, String>
+  -> Effect<{}, Never, Unit> =
+  off registration
+  |> effects.recover (\_ -> effects.succeed ())
+
+pub effect fn main -> Unit with Console, Clock fails AppError = do {
+  first <- host $ on (\text -> `first(${text})`)
+  second <- host $ on (\text -> `second(${text})`)
+  both <- host $ emit "1"
+  say both
+  say $ emitNow "2"
+  host $ off first
+  // A second release does nothing.
+  host $ off first
+  one <- host $ emit "3"
+  say one
+  host $ off second
+  none <- host $ count ()
+  say $ show none
+
+  visited <- host $ each (\text -> `<${text}>`)
+  say visited
+  later <- host $ visitLater ()
+  say later
+
+  refused <- effects.attempt $ onRefused (\text -> text)
+  match refused {
+    Left _ -> say "refused"
+    Right _ -> say "registered"
+  }
+
+  // The cancelled call still ends the registration the host makes late.
+  short <- time.milliseconds 20 |> effects.fromEither |> effects.mapError TimeFailure
+  expired <- host (onSlowly (\text -> text)) |> effects.timeout short
+  match expired {
+    Nothing -> say "expired"
+    Just _ -> say "registered"
+  }
+  // A scope releases the registration when it ends.
+  scoped <- host $
+    effects.bracket (on (\text -> `scoped(${text})`)) (\_ -> emit "4") close
+  say scoped
+  left <- host $ count ()
+  say $ show left
+  closed <- host $ released ()
+  say closed
+}
