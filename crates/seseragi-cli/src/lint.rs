@@ -208,7 +208,7 @@ fn lint_package(path: &Path) -> Result<Vec<LintDocument>, String> {
                 documents.sort_by(|left, right| left.path.cmp(&right.path));
                 return Ok(documents);
             }
-            other => return Err(format!("project analyzer rejected package: {other:?}")),
+            other => return Err(format!("project analyzer rejected package: {other}")),
         },
     };
     let mut documents = Vec::new();
