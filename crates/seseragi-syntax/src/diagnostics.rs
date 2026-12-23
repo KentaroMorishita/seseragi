@@ -717,6 +717,61 @@ pub struct InferenceConflict {
     pub actual: InferenceConstraint,
 }
 
+/// One step of an explanation (spec 12.14).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InferenceTraceNode {
+    pub id: String,
+    pub rule: String,
+    pub span: crate::ByteSpan,
+    pub inputs: Vec<String>,
+    pub output: String,
+}
+
+impl InferenceTraceNode {
+    /// The node as one line of text. `place` is where it is in the source.
+    pub fn render(&self, place: &str) -> String {
+        format!(
+            "  {} {place} {}: [{}] -> {}\n",
+            self.id,
+            self.rule,
+            self.inputs.join(", "),
+            self.output,
+        )
+    }
+}
+
+impl InferenceConflict {
+    /// The two constraints in source order, then the conflict between them,
+    /// which always names the expected type first.
+    pub fn trace(&self, diagnostic_id: &str) -> [InferenceTraceNode; 3] {
+        let id = |index: usize| format!("{diagnostic_id}.{index}");
+        let node = |index: usize, constraint: &InferenceConstraint| InferenceTraceNode {
+            id: id(index),
+            rule: constraint.rule.clone(),
+            span: constraint.span,
+            inputs: Vec::new(),
+            output: constraint.type_name.clone(),
+        };
+        let (expected, actual) = (&self.expected, &self.actual);
+        let (first, second, expected_id, actual_id) = if actual.span.start < expected.span.start {
+            (actual, expected, id(2), id(1))
+        } else {
+            (expected, actual, id(1), id(2))
+        };
+        [
+            node(1, first),
+            node(2, second),
+            InferenceTraceNode {
+                id: id(3),
+                rule: format!("conflict({expected_id}, {actual_id})"),
+                span: actual.span,
+                inputs: vec![expected.type_name.clone(), actual.type_name.clone()],
+                output: "<unknown>".to_owned(),
+            },
+        ]
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeDifference {

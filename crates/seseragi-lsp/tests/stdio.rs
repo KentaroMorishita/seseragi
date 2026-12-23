@@ -4175,3 +4175,90 @@ fn binary_selects_the_instance_by_the_trait_parameter_the_argument_fills() {
         position_of(source, "convert value: String", 0)
     );
 }
+
+#[test]
+fn binary_explains_a_type_mismatch_from_the_saved_constraints() {
+    let uri = "untitled:explain.ssrg";
+    let position = |line: u64, character: u64| json!({"line": line, "character": character});
+    let source =
+        "fn size text: String -> Int = 1\n\nfn f -> String = \"水\"\n\nlet n = (\"水\", size 1)\n";
+    let changed = format!("// moved\n{source}");
+    let action = |id: u64| {
+        json!({"jsonrpc": "2.0", "id": id, "method": "textDocument/codeAction", "params": {
+            "textDocument": {"uri": uri},
+            "range": {"start": position(4, 19), "end": position(4, 19)},
+            "context": {"diagnostics": []}
+        }})
+    };
+    let explain = |id: u64, argument: Value| {
+        json!({"jsonrpc": "2.0", "id": id, "method": "workspace/executeCommand", "params": {
+            "command": "seseragi.explainDiagnostic", "arguments": [argument]
+        }})
+    };
+    let messages = run_server(&[
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "languageId": "seseragi", "version": 1, "text": source}}}),
+        action(2),
+        explain(3, json!({"uri": uri, "version": 1, "id": "d1"})),
+        explain(4, json!({"uri": uri, "version": 1, "id": "d9"})),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {
+            "textDocument": {"uri": uri, "version": 2}, "contentChanges": [{"text": changed}]
+        }}),
+        explain(5, json!({"uri": uri, "version": 1, "id": "d1"})),
+        explain(6, json!({"uri": uri, "id": "d1"})),
+        explain(7, json!({"id": "d1"})),
+        json!({"jsonrpc": "2.0", "id": 8, "method": "workspace/executeCommand", "params": {"command": "other"}}),
+        json!({"jsonrpc": "2.0", "id": 9, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "method": "exit"}),
+    ]);
+    assert_eq!(
+        response(&messages, 1)["result"]["capabilities"]["executeCommandProvider"]["commands"],
+        json!(["seseragi.explainDiagnostic"])
+    );
+    let actions = response(&messages, 2)["result"].as_array().unwrap();
+    assert_eq!(actions.len(), 1, "{actions:#?}");
+    assert_eq!(
+        actions[0]["command"]["arguments"],
+        json!([{"uri": uri, "version": 1, "id": "d1"}])
+    );
+    assert_eq!(
+        response(&messages, 3)["result"],
+        json!({
+            "id": "d1",
+            "uri": uri,
+            "nodes": [
+                {
+                    "id": "d1.1",
+                    "rule": "parameter 1",
+                    "range": {"start": position(4, 14), "end": position(4, 18)},
+                    "inputTypes": [],
+                    "outputType": "String"
+                },
+                {
+                    "id": "d1.2",
+                    "rule": "argument 1",
+                    "range": {"start": position(4, 19), "end": position(4, 20)},
+                    "inputTypes": [],
+                    "outputType": "Int"
+                },
+                {
+                    "id": "d1.3",
+                    "rule": "conflict(d1.1, d1.2)",
+                    "range": {"start": position(4, 19), "end": position(4, 20)},
+                    "inputTypes": ["String", "Int"],
+                    "outputType": "<unknown>"
+                }
+            ],
+            "text": "explain d1 (untitled:explain.ssrg)\n  d1.1 5:15 parameter 1: [] -> String\n  d1.2 5:20 argument 1: [] -> Int\n  d1.3 5:20 conflict(d1.1, d1.2): [String, Int] -> <unknown>\n"
+        })
+    );
+    // After an edit the id can name another diagnostic, so an explanation for
+    // the old version is refused. Without a version the current one is used.
+    for (id, code) in [(4, -32803), (5, -32801), (7, -32602), (8, -32602)] {
+        assert_eq!(response(&messages, id)["error"]["code"], code, "{id}");
+    }
+    assert_eq!(
+        response(&messages, 6)["result"]["nodes"][1]["range"]["start"],
+        position(5, 19)
+    );
+}
