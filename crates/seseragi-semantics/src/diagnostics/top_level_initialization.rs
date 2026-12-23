@@ -25,6 +25,16 @@ pub(super) fn collect_top_level_initialization_diagnostics(
             diagnostics,
         };
         walker.walk_expr(binding.body, None);
+        // A lambda body runs later, but a `let` still sees only the earlier
+        // ones (spec 6.10). Only a function declaration may refer ahead.
+        let body = binding.body.span();
+        for reference in resolved.references.iter().filter(|reference| {
+            reference.namespace == SymbolNamespace::Value
+                && body.start <= reference.origin.start
+                && reference.origin.end <= body.end
+        }) {
+            walker.walk_name(reference.origin, None);
+        }
     }
 }
 

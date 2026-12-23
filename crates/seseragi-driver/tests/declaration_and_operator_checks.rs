@@ -211,3 +211,85 @@ fn a_for_body_may_continue_a_line_with_an_operator() {
                      }\n";
     assert!(compile_module(CompileInput::new("main.ssrg", "main.ssrg", separated)).is_err());
 }
+
+#[test]
+fn a_declaration_names_each_member_once() {
+    for declaration in [
+        "struct S { a: Int, a: String }\n",
+        "struct S deriving Eq, Eq { a: Int }\n",
+        "newtype K deriving Show, Show = Int\n",
+        "type T deriving Eq, Eq = | A | B\n",
+        "alias R = { a: Int, a: String }\n",
+        "fn f x: { a: Int, a: Int } -> Int = 1\n",
+        "trait T<A> {\n  fn t x: A -> Int\n  fn t x: A -> String\n}\n",
+    ] {
+        let found = diagnostics(&format!("{declaration}{MAIN}"));
+        assert_eq!(
+            codes(&found),
+            vec![("SES-N0002", "name.duplicate-definition")],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
+fn a_trait_cannot_require_itself() {
+    let found = diagnostics(&format!(
+        "trait P<A> where Q<A> {{ fn p x: A -> Int }}\n\
+         trait Q<A> where P<A> {{ fn q x: A -> Int }}\n\
+         trait R<A> where P<A> {{ fn r x: A -> Int }}\n{MAIN}"
+    ));
+    assert_eq!(
+        codes(&found),
+        vec![("SES-T0203", "trait.supertrait-cycle"); 2]
+    );
+}
+
+#[test]
+fn an_impl_needs_a_type_of_its_own_module() {
+    for declaration in [
+        "impl Maybe<Int> { fn g self: Maybe<Int> -> Int = 1 }\n",
+        "alias M = Maybe<Int>\nimpl M { fn g self: M -> Int = 1 }\n",
+    ] {
+        let found = diagnostics(&format!("{declaration}{MAIN}"));
+        assert_eq!(
+            codes(&found),
+            vec![("SES-T0503", "impl.target-not-local-nominal")],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
+fn a_spread_cannot_leave_the_type_of_a_field_open() {
+    let merge = |items: &str| {
+        format!("fn merge o: {{ x?: String }} -> {{ x?: String }} = {{ {items} }}\n{MAIN}")
+    };
+    let found = diagnostics(&merge("...{ x: 1 }, ...o"));
+    assert_eq!(
+        codes(&found),
+        vec![("SES-T0101", "record.spread-optional-field")]
+    );
+    for settled in ["...{ x: 1 }, ...o, x: \"s\"", "...{ x: \"s\" }, ...o"] {
+        compile_module(CompileInput::new("main.ssrg", "main.ssrg", &merge(settled))).unwrap();
+    }
+}
+
+#[test]
+fn a_top_level_let_sees_only_earlier_values() {
+    for (declaration, key) in [
+        (
+            "let f: Int -> Int = \\x -> f x\n",
+            "module.initialization-cycle",
+        ),
+        (
+            "let a = \\x: Int -> b + x\nlet b = 1\n",
+            "module.initialization-order",
+        ),
+    ] {
+        let found = diagnostics(&format!("{declaration}{MAIN}"));
+        assert_eq!(codes(&found), vec![("SES-N0201", key)], "{declaration}");
+    }
+    let source = format!("fn f x: Int -> Int = if x == 0 then b else f (x - 1)\nlet b = 1\n{MAIN}");
+    compile_module(CompileInput::new("main.ssrg", "main.ssrg", &source)).unwrap();
+}

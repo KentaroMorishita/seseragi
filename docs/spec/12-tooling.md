@@ -379,6 +379,7 @@ release noteへ記録し、同じlanguage major内では旧codeから新codeへ�
 | SES-T0101 | Error    | expected typeとactual typeが一致しない      |
 | SES-T0201 | Error    | required trait instanceが存在しない         |
 | SES-T0202 | Error    | trait instanceがambiguous                   |
+| SES-T0203 | Error    | supertraitが直接または間接に循環            |
 | SES-T0301 | Error    | matchがnon-exhaustive                       |
 | SES-T0302 | Error    | 到達不能なmatch arm                         |
 | SES-T0303 | Error    | match coverageのsource complexity上限を超過 |

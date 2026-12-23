@@ -281,6 +281,7 @@ fn lower_structural_expr(source: &str, expr: TypedExpr) -> Lowered<CoreExpr> {
                         },
                         TypedRecordValueItem::Spread { value, origin } => {
                             CoreRecordValueItem::Spread {
+                                visible: visible_record_type(&value),
                                 value: lower_expr(source, value)?,
                                 origin: source_span(source, origin),
                             }
@@ -1288,5 +1289,17 @@ mod tests {
             lower_effect_operation("std/effect::fromEither"),
             "effect.fromEither"
         );
+    }
+}
+
+/// The fields that a spread of `value` copies. A record literal holds exactly
+/// the fields of its type, so it needs no selection.
+fn visible_record_type(value: &TypedExpr) -> Option<crate::CoreType> {
+    if matches!(value, TypedExpr::Record { .. }) {
+        return None;
+    }
+    match seseragi_semantics::expression_value_type(value) {
+        record @ seseragi_semantics::TypedType::Record { .. } => Some(lower_typed_type(record)),
+        _ => None,
     }
 }

@@ -26,6 +26,7 @@ pub(crate) mod do_binding;
 pub(crate) mod effectful_for;
 mod expected;
 mod fallback;
+mod hidden_fields;
 pub(crate) mod lambda;
 pub(crate) mod let_inference;
 pub(crate) mod match_expression;
@@ -983,10 +984,13 @@ pub(super) fn type_surface_expression(
     expression: &SurfaceExpr,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
-    if context.resolution.primitive_named_parameters().is_empty() {
-        return type_surface_expression_inner(expression, context);
-    }
-    type_owned_expression(expression, context)
+    let mut analysis = if context.resolution.primitive_named_parameters().is_empty() {
+        type_surface_expression_inner(expression, context)
+    } else {
+        type_owned_expression(expression, context)
+    };
+    hidden_fields::drop_hidden_fields(&mut analysis, context.expected());
+    analysis
 }
 
 /// Kept out of `type_surface_expression`, whose frame repeats at every level

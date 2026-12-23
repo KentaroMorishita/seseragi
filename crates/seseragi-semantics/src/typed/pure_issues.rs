@@ -242,6 +242,13 @@ pub(crate) enum RecordIssue {
         spread: ByteSpan,
         actual: TypedType,
     },
+    /// A spread that may or may not replace a field with one of another type.
+    SpreadOptionalField {
+        spread: ByteSpan,
+        name: String,
+        earlier: TypedType,
+        actual: TypedType,
+    },
     UnknownStructField {
         field: ByteSpan,
         name: String,

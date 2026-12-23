@@ -1,0 +1,248 @@
+//! Drops the fields that a wider record type would show again.
+//!
+//! A value of type `{ y: Int }` may hold any other field, such as `x: 1`. The
+//! type is a subtype of `{ x?: String, y: Int }`, which would read that `x` as
+//! a `String`. A value that takes such a type is rebuilt from the fields that
+//! its earlier type shows.
+
+use super::SurfaceExpressionAnalysis;
+use crate::typed::effect_analysis::expression_origin;
+use crate::typed::semantic_types::{semantic_values_are_compatible, SemanticValueType};
+use crate::typed::type_ref::inferred_type_from_expr;
+use crate::{
+    SymbolId, TypedBlockStatement, TypedExpr, TypedParameter, TypedPattern, TypedRecordValueItem,
+    TypedType,
+};
+use seseragi_syntax::ByteSpan;
+
+#[inline(never)]
+pub(super) fn drop_hidden_fields(
+    analysis: &mut SurfaceExpressionAnalysis,
+    expected: Option<&SemanticValueType>,
+) {
+    let Some(expected) = expected else {
+        return;
+    };
+    if !shows_new_field(
+        &expected.type_ref,
+        &inferred_type_from_expr(&analysis.value),
+    ) || holds_only_typed_fields(&analysis.value)
+        || analysis.has_issues()
+    {
+        return;
+    }
+    let actual = SemanticValueType {
+        type_ref: inferred_type_from_expr(&analysis.value),
+        key: analysis.semantic_type.clone(),
+    };
+    if !semantic_values_are_compatible(expected, &actual) {
+        return;
+    }
+    let origin = expression_origin(&analysis.value);
+    let value = std::mem::replace(
+        &mut analysis.value,
+        TypedExpr::Unit {
+            type_ref: expected.type_ref.clone(),
+            origin,
+        },
+    );
+    analysis.value = rebuild(value, &expected.type_ref, origin, 0);
+    analysis.semantic_type = expected.key.clone();
+}
+
+/// Whether reading a value of type `actual` as `expected` can find a field
+/// that `actual` does not mention.
+fn shows_new_field(expected: &TypedType, actual: &TypedType) -> bool {
+    match (expected, actual) {
+        (
+            TypedType::Record {
+                fields: expected, ..
+            },
+            TypedType::Record { fields: actual, .. },
+        ) => expected
+            .iter()
+            .any(|field| field.optional && !actual.iter().any(|item| item.name == field.name)),
+        (
+            TypedType::Function {
+                parameter: expected_parameter,
+                result: expected_result,
+            },
+            TypedType::Function { parameter, result },
+        ) => {
+            shows_new_field(parameter, expected_parameter)
+                || shows_new_field(expected_result, result)
+        }
+        (TypedType::Tuple { elements: expected }, TypedType::Tuple { elements: actual }) => {
+            expected.len() == actual.len()
+                && expected
+                    .iter()
+                    .zip(actual)
+                    .any(|(expected, actual)| shows_new_field(expected, actual))
+        }
+        _ => false,
+    }
+}
+
+/// A record literal holds exactly the fields of its type.
+fn holds_only_typed_fields(value: &TypedExpr) -> bool {
+    match value {
+        TypedExpr::Record { .. } => true,
+        TypedExpr::Block { result, .. } => holds_only_typed_fields(result),
+        TypedExpr::If {
+            then_branch,
+            else_branch,
+            ..
+        } => holds_only_typed_fields(then_branch) && holds_only_typed_fields(else_branch),
+        TypedExpr::Match { arms, .. } => arms.iter().all(|arm| holds_only_typed_fields(&arm.body)),
+        _ => false,
+    }
+}
+
+fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usize) -> TypedExpr {
+    let actual = inferred_type_from_expr(&value);
+    if !shows_new_field(expected, &actual) || holds_only_typed_fields(&value) {
+        return value;
+    }
+    match (expected, actual) {
+        (TypedType::Record { .. }, _) => TypedExpr::Record {
+            items: vec![TypedRecordValueItem::Spread { value, origin }],
+            type_ref: expected.clone(),
+            origin,
+        },
+        (
+            TypedType::Function { parameter, result },
+            TypedType::Function {
+                parameter: actual_parameter,
+                result: actual_result,
+            },
+        ) => named(value, origin, depth, |function| {
+            let name = fresh("argument", origin, depth);
+            let argument = rebuild(
+                variable(&name, parameter, origin),
+                &actual_parameter,
+                origin,
+                depth + 1,
+            );
+            let call = TypedExpr::Call {
+                callee: function.to_owned(),
+                arguments: vec![argument],
+                callee_signature: None,
+                evidence: Vec::new(),
+                deferred_evidence_parameters: Vec::new(),
+                deferred_evidence_type_constructor_parameters: Vec::new(),
+                evidence_argument_index: None,
+                trait_dispatch: None,
+                type_ref: *actual_result,
+                origin,
+            };
+            TypedExpr::Lambda {
+                parameter: TypedParameter::Named {
+                    name,
+                    type_ref: (**parameter).clone(),
+                    origin,
+                },
+                body: Box::new(rebuild(call, result, origin, depth + 1)),
+                type_ref: expected.clone(),
+                origin,
+            }
+        }),
+        (TypedType::Tuple { elements }, TypedType::Tuple { elements: actual }) => {
+            if let TypedExpr::Tuple {
+                elements: values, ..
+            } = value
+            {
+                return TypedExpr::Tuple {
+                    elements: values
+                        .into_iter()
+                        .zip(elements)
+                        .map(|(value, expected)| rebuild(value, expected, origin, depth + 1))
+                        .collect(),
+                    type_ref: expected.clone(),
+                    origin,
+                };
+            }
+            let names = (0..actual.len())
+                .map(|index| fresh(&format!("element{index}"), origin, depth))
+                .collect::<Vec<_>>();
+            let pattern = TypedPattern::Tuple {
+                elements: names
+                    .iter()
+                    .zip(&actual)
+                    .map(|(name, type_ref)| binding(name, type_ref, origin))
+                    .collect(),
+                type_ref: TypedType::Tuple {
+                    elements: actual.clone(),
+                },
+                origin,
+            };
+            let result = TypedExpr::Tuple {
+                elements: names
+                    .iter()
+                    .zip(&actual)
+                    .zip(elements)
+                    .map(|((name, actual), expected)| {
+                        rebuild(variable(name, actual, origin), expected, origin, depth + 1)
+                    })
+                    .collect(),
+                type_ref: expected.clone(),
+                origin,
+            };
+            bind(pattern, value, result, origin)
+        }
+        _ => value,
+    }
+}
+
+/// Gives a function value a name to call it by, and evaluates it once.
+fn named(
+    value: TypedExpr,
+    origin: ByteSpan,
+    depth: usize,
+    body: impl FnOnce(&str) -> TypedExpr,
+) -> TypedExpr {
+    let name = fresh("function", origin, depth);
+    let pattern = binding(&name, &inferred_type_from_expr(&value), origin);
+    let result = body(&name);
+    bind(pattern, value, result, origin)
+}
+
+fn bind(pattern: TypedPattern, value: TypedExpr, result: TypedExpr, origin: ByteSpan) -> TypedExpr {
+    let type_ref = inferred_type_from_expr(&result);
+    TypedExpr::Block {
+        statements: vec![TypedBlockStatement::Let {
+            constraints: Vec::new(),
+            constraint_identities: Vec::new(),
+            type_parameters: Vec::new(),
+            pattern,
+            value,
+            origin,
+        }],
+        result: Box::new(result),
+        type_ref,
+        origin,
+    }
+}
+
+fn fresh(role: &str, origin: ByteSpan, depth: usize) -> String {
+    format!("ssrg_{role}_{}_{}_{depth}", origin.start, origin.end)
+}
+
+fn variable(name: &str, type_ref: &TypedType, origin: ByteSpan) -> TypedExpr {
+    TypedExpr::Variable {
+        name: name.to_owned(),
+        callable_signature: None,
+        evidence: Vec::new(),
+        type_ref: type_ref.clone(),
+        origin,
+    }
+}
+
+fn binding(name: &str, type_ref: &TypedType, origin: ByteSpan) -> TypedPattern {
+    TypedPattern::Binding {
+        // The name is not in the source, so no resolved symbol stands for it.
+        symbol: SymbolId(u32::MAX),
+        name: name.to_owned(),
+        type_ref: type_ref.clone(),
+        origin,
+    }
+}

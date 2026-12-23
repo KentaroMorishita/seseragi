@@ -216,7 +216,7 @@ fn rewrite_expr(expr: &mut TypeScriptExpr, renames: &BTreeMap<String, String>) {
             for item in items {
                 match item {
                     super::TypeScriptRecordValueItem::Field { value, .. }
-                    | super::TypeScriptRecordValueItem::Spread { value } => {
+                    | super::TypeScriptRecordValueItem::Spread { value, .. } => {
                         rewrite_expr(value, renames)
                     }
                 }

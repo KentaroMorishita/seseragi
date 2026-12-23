@@ -18,6 +18,7 @@ pub(super) fn collect_alias_diagnostics(
     diagnostics.extend(resolution.arity_mismatches().diagnostics.iter().cloned());
     collect_cycle_diagnostics(resolved, diagnostics);
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
+    collect_supertrait_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, resolution, diagnostics);
     service_requirements::collect(resolved, resolution, diagnostics);
@@ -360,6 +361,51 @@ fn collect_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Di
 /// again, directly or through an alias or another newtype (spec 2.18). Any
 /// other type around it, such as `Maybe<Chain>`, a tuple, a struct or an ADT,
 /// is a real layer and breaks the cycle.
+fn collect_supertrait_cycle_diagnostics(
+    resolved: &ResolvedModule,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut names = Vec::new();
+    let mut graph = BTreeMap::new();
+    for declaration in &resolved.declarations {
+        let SurfaceDecl::Trait {
+            name_span,
+            constraints,
+            ..
+        } = declaration
+        else {
+            continue;
+        };
+        let Some(owner) = resolved
+            .symbols
+            .iter()
+            .find(|symbol| symbol.kind == SymbolKind::Trait && symbol.origin == *name_span)
+        else {
+            continue;
+        };
+        let edges = constraints
+            .iter()
+            .filter_map(|constraint| {
+                resolved
+                    .references
+                    .iter()
+                    .find(|reference| {
+                        reference.namespace == SymbolNamespace::Trait
+                            && reference.origin == constraint.name_span
+                    })
+                    .and_then(|reference| reference.target)
+            })
+            .collect::<BTreeSet<_>>();
+        names.push((owner.id, *name_span));
+        graph.insert(owner.id, edges);
+    }
+    for (owner, name_span) in names {
+        if reaches(&graph, owner, owner, &mut BTreeSet::new()) {
+            diagnostics.push(error("SES-T0203", "trait.supertrait-cycle", name_span));
+        }
+    }
+}
+
 fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Diagnostic>) {
     let owner_of = |name_span: &ByteSpan| {
         resolved

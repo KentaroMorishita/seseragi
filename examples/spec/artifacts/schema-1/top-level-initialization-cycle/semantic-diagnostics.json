@@ -49,7 +49,7 @@
         "Calling a function from an initializer also evaluates the values read by that call."
       ],
       "helps": [
-        "Break the eager call cycle, or defer the call until after module initialization."
+        "Break the eager call cycle, or write a function that refers to itself with `fn`."
       ],
       "fixes": [],
       "expectedType": null,
