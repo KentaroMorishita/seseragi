@@ -461,7 +461,7 @@ fn match_imported_instance(
     })
 }
 
-fn same_canonical_trait(left: &str, right: &str) -> bool {
+pub(super) fn same_canonical_trait(left: &str, right: &str) -> bool {
     crate::instance_identity::canonical_instance_head_key(left, &[])
         == crate::instance_identity::canonical_instance_head_key(right, &[])
 }

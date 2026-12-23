@@ -1,7 +1,7 @@
 //! The pair of constraints behind a type mismatch, for `lint --explain`
 //! (spec 12.14). Type checking found the mismatch; nothing is inferred again.
 
-use seseragi_syntax::{ByteSpan, InferenceConflict, InferenceConstraint};
+use seseragi_syntax::{ByteSpan, InferenceConflict, InferenceConstraint, InferenceExplanation};
 
 use super::type_labels::TypeScope;
 use crate::typed::{ExpectedBy, PatternConflict, PureCallIssue, SavedConflict};
@@ -28,7 +28,7 @@ pub(super) fn conflict(
     expected: Side<'_>,
     actual: Side<'_>,
     scope: &TypeScope,
-) -> InferenceConflict {
+) -> InferenceExplanation {
     // Type variables are named in source order, whichever side comes first.
     let actual_first = actual.span.start < expected.span.start;
     let mut types = expected.types.iter().collect::<Vec<_>>();
@@ -54,16 +54,16 @@ pub(super) fn conflict(
         span: side.span,
         type_name: labels.join(" or "),
     };
-    InferenceConflict {
+    InferenceExplanation::Conflict(InferenceConflict {
         expected: constraint(expected, expected_labels),
         actual: constraint(actual, actual_labels),
-    }
+    })
 }
 
 pub(super) fn saved_conflict(
     origin: Option<&SavedConflict>,
     scope: &TypeScope,
-) -> Option<InferenceConflict> {
+) -> Option<InferenceExplanation> {
     let origin = origin?;
     let (rule, span) = origin.expected.as_ref()?;
     Some(conflict(
@@ -77,7 +77,7 @@ pub(super) fn pattern_conflict(
     pattern: ByteSpan,
     origin: &PatternConflict,
     scope: &TypeScope,
-) -> Option<InferenceConflict> {
+) -> Option<InferenceExplanation> {
     let (rule, span) = origin.source?.rule();
     let rule = if origin.nested {
         format!("{rule} part")
@@ -91,7 +91,10 @@ pub(super) fn pattern_conflict(
     ))
 }
 
-pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<InferenceConflict> {
+pub(super) fn call_conflict(
+    issue: &PureCallIssue,
+    scope: &TypeScope,
+) -> Option<InferenceExplanation> {
     let (expected, actual) = match issue {
         PureCallIssue::ArgumentType {
             argument,

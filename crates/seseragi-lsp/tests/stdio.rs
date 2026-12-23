@@ -4177,6 +4177,46 @@ fn binary_selects_the_instance_by_the_trait_parameter_the_argument_fills() {
 }
 
 #[test]
+fn binary_explains_a_missing_instance() {
+    let uri = "untitled:explain.ssrg";
+    let source = "let x = 1 + \"a\"\n";
+    let messages = run_server(&[
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"capabilities": {}}}),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": uri, "languageId": "seseragi", "version": 1, "text": source}}}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "textDocument/codeAction", "params": {
+            "textDocument": {"uri": uri},
+            "range": {"start": {"line": 0, "character": 10}, "end": {"line": 0, "character": 10}},
+            "context": {"diagnostics": []}
+        }}),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "workspace/executeCommand", "params": {
+            "command": "seseragi.explainDiagnostic", "arguments": [{"uri": uri, "id": "d1"}]
+        }}),
+        json!({"jsonrpc": "2.0", "id": 4, "method": "shutdown"}),
+        json!({"jsonrpc": "2.0", "method": "exit"}),
+    ]);
+    let actions = response(&messages, 2)["result"].as_array().unwrap();
+    assert!(
+        actions
+            .iter()
+            .any(|action| action["title"] == "Explain the missing instance"),
+        "{actions:#?}"
+    );
+    let nodes = response(&messages, 3)["result"]["nodes"]
+        .as_array()
+        .unwrap();
+    assert_eq!(nodes[0]["rule"], "constraint");
+    assert_eq!(nodes[0]["inputTypes"], json!(["Int", "String"]));
+    assert_eq!(nodes[0]["outputType"], "Add<Int, String, <unknown>>");
+    assert!(
+        nodes
+            .iter()
+            .any(|node| node["rule"] == "candidate Add<Int, Int, Int>"
+                && node["outputType"] == "rejected, argument 2 must be Int, got String"),
+        "{nodes:#?}"
+    );
+}
+
+#[test]
 fn binary_explains_a_type_mismatch_from_the_saved_constraints() {
     let uri = "untitled:explain.ssrg";
     let position = |line: u64, character: u64| json!({"line": line, "character": character});

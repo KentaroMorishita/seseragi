@@ -110,6 +110,7 @@ fn type_comprehension(
                         Err(constraint) => {
                             missing_instance =
                                 Some(crate::typed::pure_issues::PureCallIssue::MissingInstance {
+                                    scoped: current_context.scoped_evidence(),
                                     callee: source.span(),
                                     constraint,
                                     unfixed_arguments: false,

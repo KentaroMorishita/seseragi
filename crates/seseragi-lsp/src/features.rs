@@ -7,7 +7,9 @@ use seseragi_driver::{
     AnalysisReferenceItem, AnalysisSymbol, CompileInput, TypeDocument,
 };
 use seseragi_source::{EncodedPosition, LineIndex, PositionEncoding};
-use seseragi_syntax::{is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, TokenKind};
+use seseragi_syntax::{
+    is_custom_operator_candidate, lex, parse_surface_ast, ByteSpan, InferenceExplanation, TokenKind,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Returns the explanation of a type mismatch; it changes nothing.
@@ -736,12 +738,16 @@ pub(crate) fn code_actions(
                 "edit": {"changes": changes},
             }));
         }
-        if diagnostic.inference_conflict.is_some() {
+        if let Some(explanation) = &diagnostic.inference_conflict {
+            let title = match explanation {
+                InferenceExplanation::Conflict(_) => "Explain the type mismatch",
+                InferenceExplanation::MissingInstance(_) => "Explain the missing instance",
+            };
             actions.push(json!({
-                "title": "Explain the type mismatch",
+                "title": title,
                 "kind": "quickfix",
                 "command": {
-                    "title": "Explain the type mismatch",
+                    "title": title,
                     "command": EXPLAIN_DIAGNOSTIC,
                     "arguments": [{
                         "uri": params.text_document.uri,

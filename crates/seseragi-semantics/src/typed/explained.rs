@@ -37,6 +37,15 @@ impl ExplainedTypes {
     }
 }
 
+/// A type parameter that nothing fixed. It never reads as a parameter of the
+/// module that has the same name.
+pub(crate) fn unidentified_parameter(name: &str) -> TypedType {
+    TypedType::Named {
+        name: format!("{name}{IDENTITY}open"),
+        arguments: Vec::new(),
+    }
+}
+
 pub(crate) fn is_identified_variable(name: &str) -> bool {
     name.contains(IDENTITY)
 }

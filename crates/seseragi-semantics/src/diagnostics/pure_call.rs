@@ -32,7 +32,9 @@ pub(super) fn call_diagnostic(
         }
     );
     let missing_constraint = match &issue {
-        PureCallIssue::MissingInstance { constraint, .. } => Some(constraint.clone()),
+        PureCallIssue::MissingInstance {
+            constraint, scoped, ..
+        } => Some((constraint.clone(), scoped.clone())),
         _ => None,
     };
     let (code, message_key, primary, related_message, type_difference) = match issue {
@@ -273,10 +275,10 @@ pub(super) fn call_diagnostic(
         if unexpected_lambda {
             scope.undetermined.note_unexpected_lambda(primary);
         }
-    } else if let Some(constraint) = &missing_constraint {
+    } else if let Some((constraint, scoped)) = missing_constraint {
         scope
             .undetermined
-            .note_missing_instance(primary, message_key, constraint);
+            .note_missing_instance(primary, message_key, constraint, scoped);
     }
     Diagnostic {
         type_difference,
@@ -310,6 +312,7 @@ fn has_undetermined_type(issue: &PureCallIssue, scope: &TypeScope) -> bool {
             callee,
             constraint,
             unfixed_arguments,
+            ..
         } => {
             *unfixed_arguments
                 || crate::prelude::selecting_arguments(constraint)
