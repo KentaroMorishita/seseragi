@@ -1,5 +1,16 @@
 # Change Log
 
+## [0.83.9] - 2026-12-23
+
+### Added
+
+- Native programs can use `https://` URLs with the default `HttpClient`. It supports TLS 1.2 and 1.3 and trusts only the certificate authorities bundled with the toolchain; it does not read the certificate store of the OS. On x86_64 it needs AES, PCLMULQDQ, BMI1, BMI2, ADX, AVX and AVX2, and returns `HttpTlsFailure` before connecting when the CPU lacks one of them (#1438).
+
+### Changed
+
+- The default native `HttpClient` is now an official provider crate that uses the same Rust ABI as external providers. Building it needs no network access and no C compiler. A `seseragi.lock` that names the native official providers must be updated with `seseragi lock update` (#1438).
+- Release archives and installations include `THIRD-PARTY-LICENSES`, the licenses of the bundled crates (#1438).
+
 ## [0.83.8] - 2026-12-23
 
 ### Changed

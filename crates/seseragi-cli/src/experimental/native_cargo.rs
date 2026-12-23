@@ -78,16 +78,33 @@ pub(crate) struct ProviderCrate {
     pub(crate) vendor: super::native_provider_vendor::ProviderVendor,
 }
 
+/// The provider crates one native program links.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LinkedProviders {
+    /// The toolchain's own HTTP client.
+    pub(crate) http_client: bool,
+    /// Provider crates and `foreign` bridges of the project's packages.
+    pub(crate) external: Vec<ProviderCrate>,
+}
+
+/// The toolchain's HTTP client built once for every program under a target
+/// root, as rustc finds it.
+struct HttpClientLibrary {
+    client: PathBuf,
+    abi: PathBuf,
+    dependencies: PathBuf,
+}
+
 pub(crate) fn build(
     input: &Path,
     entry: &str,
     profile: BuildProfile,
     source: &str,
     executable: &Path,
-    providers: &[ProviderCrate],
+    providers: &LinkedProviders,
 ) -> Result<(), String> {
     let mut project = Project::open(input, entry)?;
-    project.link_providers(providers)?;
+    project.link(providers)?;
     project.build(
         profile,
         source,
@@ -115,10 +132,166 @@ struct Project {
     /// The merged vendor that replaces crates.io, when a linked provider
     /// vendors crates.
     vendor: Option<BuildVendor>,
+    /// Whether the program links the shared build of the toolchain's HTTP
+    /// client.
+    http_client: bool,
     _lock: File,
 }
 
 impl Project {
+    /// Links the providers. The toolchain's HTTP client comes from its shared
+    /// build, unless a package's provider crate is linked too: then Cargo
+    /// builds both against one ABI crate.
+    fn link(&mut self, providers: &LinkedProviders) -> Result<(), String> {
+        if !providers.http_client || providers.external.is_empty() {
+            self.http_client = providers.http_client;
+            return self.link_providers(&providers.external);
+        }
+        let directory = self.unpacked_http_client()?;
+        let mut linked = providers.external.clone();
+        linked.push(super::native_clients::as_dependency(directory.clone())?);
+        self.link_providers(&linked)?;
+        let ring = toml::Table::from_iter([(
+            "path".into(),
+            toml::Value::String(directory.join("ring").to_string_lossy().into_owned()),
+        )]);
+        if let Some(patches) = self
+            .config
+            .patch
+            .as_mut()
+            .and_then(|patch| patch.get_mut("crates-io"))
+            .and_then(toml::Value::as_table_mut)
+        {
+            patches.insert("ring".into(), toml::Value::Table(ring));
+        }
+        Ok(())
+    }
+
+    /// The toolchain's HTTP client sources under the target root. They are
+    /// written beside their final place and renamed, so a build never sees
+    /// a part of them.
+    fn unpacked_http_client(&self) -> Result<PathBuf, String> {
+        let sources = self.target.join("http-client");
+        let directory = sources.join(&super::native_clients::digest()[..32]);
+        if directory.is_dir() {
+            return Ok(directory);
+        }
+        fs::create_dir_all(&sources).map_err(|error| error.to_string())?;
+        ensure_directory(&sources)?;
+        let staged = tempfile::tempdir_in(&sources).map_err(|error| error.to_string())?;
+        super::native_clients::unpack(staged.path())?;
+        match fs::rename(staged.path(), &directory) {
+            Ok(()) => {
+                let _ = staged.keep();
+                Ok(directory)
+            }
+            // Another build finished the same sources first.
+            Err(_) if directory.is_dir() => Ok(directory),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    /// Builds the toolchain's HTTP client, or reuses an earlier build. The
+    /// target directory covers the same settings as the runtime's.
+    fn http_client_library(
+        &self,
+        profile: BuildProfile,
+        toolchain: &Toolchain,
+        rustflags: &[String],
+    ) -> Result<HttpClientLibrary, String> {
+        let sources = self.unpacked_http_client()?;
+        let directory = self.runtime_directory(
+            profile,
+            &super::native_clients::digest(),
+            toolchain,
+            rustflags,
+        )?;
+        fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        ensure_directory(&directory)?;
+        let path_flags = [
+            "--remap-path-prefix".to_owned(),
+            format!(
+                "{}={}",
+                sources.display(),
+                Path::new(".").join("http-client").display()
+            ),
+        ];
+        let vendor = toml::Value::String(sources.join("vendor").to_string_lossy().into_owned());
+        let mut command = toolchain.cargo()?;
+        command
+            .env(
+                "CARGO_ENCODED_RUSTFLAGS",
+                rustflags_with_paths(
+                    std::env::var_os("CARGO_ENCODED_RUSTFLAGS"),
+                    std::env::var_os("RUSTFLAGS"),
+                    rustflags,
+                    &path_flags,
+                )?,
+            )
+            .current_dir(&self.directory)
+            .args([
+                "build",
+                "--offline",
+                "--locked",
+                "--lib",
+                "--message-format=json-render-diagnostics",
+                "--target",
+                &toolchain.host,
+                "--profile",
+                cargo_profile(profile),
+                "--config",
+                "source.crates-io.replace-with=\"seseragi-http-client-vendor\"",
+                "--config",
+                &format!("source.seseragi-http-client-vendor.directory={vendor}"),
+                "--manifest-path",
+            ])
+            .arg(sources.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(directory.join("target"));
+        let messages = run_cargo(&mut command, &toolchain.host)?;
+        // Cargo names the libraries it links by their path in `deps`.
+        let library = |name: &str| {
+            messages
+                .iter()
+                .filter(|message| {
+                    message["reason"] == "compiler-artifact" && message["target"]["name"] == name
+                })
+                .flat_map(|message| message["filenames"].as_array().into_iter().flatten())
+                .filter_map(|file| file.as_str().map(PathBuf::from))
+                .find(|file| {
+                    file.extension()
+                        .is_some_and(|extension| extension == "rlib")
+                })
+                .ok_or_else(|| format!("Cargo did not report the library {name}"))
+        };
+        let abi = library("seseragi_provider_abi")?;
+        let dependencies = abi
+            .parent()
+            .ok_or("a library must have a parent directory")?
+            .to_owned();
+        // Cargo replaces the copy it reports for the crate itself on every
+        // build, even a fresh one; the original beside the dependencies stays.
+        library(super::native_clients::LIBRARY)?;
+        let prefix = format!("lib{}-", super::native_clients::LIBRARY);
+        let client = fs::read_dir(&dependencies)
+            .map_err(|error| error.to_string())?
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .find(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "rlib")
+                    && path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| name.starts_with(&prefix))
+            })
+            .ok_or("Cargo did not keep the HTTP client library")?;
+        Ok(HttpClientLibrary {
+            client,
+            abi,
+            dependencies,
+        })
+    }
+
     /// Links the provider crates as path dependencies, with the toolchain's
     /// ABI crate for them and the program. A provider's dependency on
     /// `seseragi-provider-abi` resolves to that copy, offline.
@@ -267,6 +440,7 @@ impl Project {
             target,
             config,
             vendor: None,
+            http_client: false,
             _lock: lock,
         })
     }
@@ -290,6 +464,10 @@ impl Project {
                 )
             });
         let library = self.runtime_library(profile, runtime, toolchain, &linker.rustflags)?;
+        let http_client = self
+            .http_client
+            .then(|| self.http_client_library(profile, toolchain, &linker.rustflags))
+            .transpose()?;
         write_if_changed(&self.directory.join("program.rs"), source.as_bytes())?;
         write_if_changed(
             &self.directory.join("Cargo.toml"),
@@ -353,6 +531,22 @@ impl Project {
             .arg("--")
             .arg("--extern")
             .arg(runtime_crate);
+        if let Some(library) = &http_client {
+            for (prefix, path) in [
+                (
+                    format!("{}=", super::native_clients::LIBRARY),
+                    &library.client,
+                ),
+                ("seseragi_provider_abi=".to_owned(), &library.abi),
+            ] {
+                let mut external = OsString::from(prefix);
+                external.push(path);
+                command.arg("--extern").arg(external);
+            }
+            let mut search = OsString::from("dependency=");
+            search.push(&library.dependencies);
+            command.arg("-L").arg(search);
+        }
         let built = run_cargo(&mut command, &toolchain.host)?
             .into_iter()
             .find(|message| {
@@ -523,6 +717,7 @@ impl Project {
                 self.config.build_script(),
                 native_toolchain::build_settings(),
                 self.vendor.as_ref().map(|vendor| &vendor.identity),
+                self.http_client.then(super::native_clients::digest),
             )
         );
         Ok(self
