@@ -605,3 +605,179 @@ fn discriminated_union_multiple_optional_fields_encode_linearly_without_name_col
     assert!(source.contains("let __dtsMap0 ="), "{source}");
     assert!(source.contains("let __dtsMap7 ="), "{source}");
 }
+
+const WATCHER: &str =
+    "export declare class Subscription { private constructor(); unsubscribe(): void }\n\
+    export declare function watch(listener: (event: string) => void): () => void;\n\
+    export declare function subscribe(listener: (event: string) => void): Subscription;\n\
+    export declare function open(listener: (event: string) => void): number;\n\
+    export declare function close(id: number): void;\n\
+    export declare function closeText(id: string): void;\n\
+    export declare function visit(step: (event: string) => void): Promise<void>;\n";
+
+fn callback(symbol: &str, parameter: &str, lifetime: &str, release: &str) -> String {
+    let release = if release.is_empty() {
+        String::new()
+    } else {
+        format!("release = '{release}'\n")
+    };
+    format!(
+        "[entries.api.symbols.\"{symbol}\".callbacks.\"{parameter}\"]\nlifetime = '{lifetime}'\ninvocation = 'sync'\nconcurrency = 'serialized'\n{release}"
+    )
+}
+
+#[test]
+fn callback_lifetimes_are_written_with_their_release_tasks() {
+    let settings = format!(
+        "{TASK}{}{}{}{}",
+        callback("open", "listener", "retained", "function:close"),
+        callback("subscribe", "listener", "retained", "method:unsubscribe"),
+        callback("visit", "step", "until-settled", ""),
+        callback("watch", "listener", "retained", "return-disposer"),
+    );
+    let declaration = WATCHER.replace("watch(listener:", "watch(listener?:");
+    let result = convert(&declaration, &settings, None);
+    let source = source_of(&result);
+    let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    for expected in [
+        "opaque type WatchRegistration",
+        "task fn watch listener: retained (String -> Unit) -> WatchRegistration",
+        "task fn releaseWatch registration: WatchRegistration -> Unit = release watch",
+        "= release subscribe method \"unsubscribe\"",
+        "= release open function \"close\"",
+        "task fn visit step: until-settled (String -> Unit) -> Unit",
+    ] {
+        assert!(flat.contains(expected), "{expected}\n{source}");
+    }
+}
+
+#[test]
+fn a_release_setting_must_fit_the_registering_function() {
+    for (declaration, settings, expected) in [
+        (
+            WATCHER,
+            callback("open", "listener", "retained", "return-disposer"),
+            "requires a function without parameters as the only result",
+        ),
+        (
+            "export interface Subscription { readonly unsubscribe: () => void }\n\
+             export declare function subscribe(listener: (event: string) => void): Subscription;\n",
+            callback("subscribe", "listener", "retained", "method:close"),
+            "has no method `close`",
+        ),
+        (
+            "export interface Subscription { unsubscribe(): void }\n\
+             export declare function subscribe(listener: (event: string) => void): Subscription;\n",
+            callback("subscribe", "listener", "retained", "method:unsubscribe"),
+            "the members of the result type are not resolved",
+        ),
+        (
+            WATCHER,
+            callback("open", "listener", "retained", "function:closeText"),
+            "export `closeText` does not take the result",
+        ),
+        (
+            WATCHER,
+            format!(
+                "[entries.api.symbols.\"open\".parameters.\"listener\"]\ntype = 'Js.Unknown'\n{}",
+                callback("open", "listener", "retained", "function:close")
+            ),
+            "cannot have both a `parameters` type",
+        ),
+        (
+            WATCHER,
+            callback("open", "listener", "retained", "off"),
+            "unknown `release` setting `off`",
+        ),
+        (
+            "export interface WatchRegistration { readonly a: string }\n\
+             export declare function watch(listener: (event: string) => void): () => void;\n",
+            callback("watch", "listener", "retained", "return-disposer"),
+            "collides with `WatchRegistration`",
+        ),
+    ] {
+        let result = convert(declaration, &format!("{TASK}{settings}"), None);
+        assert!(result.generated.is_none(), "{settings}");
+        assert!(
+            errors(&result)
+                .iter()
+                .any(|error| error.message.contains(expected)),
+            "{settings}: {:?}",
+            result.diagnostics
+        );
+    }
+}
+
+#[test]
+fn a_kept_promise_callback_returns_a_promise_to_the_host() {
+    let declaration =
+        "export declare function each(step: (event: string) => Promise<number>): Promise<void>;\n";
+    for (lifetime, expected) in [
+        ("during-call", "each step: (String -> Float) -> Unit"),
+        (
+            "until-settled",
+            "each step: until-settled (String -> Js.Promise<Float>) -> Unit",
+        ),
+    ] {
+        let settings = callback("each", "step", lifetime, "").replace("'sync'", "'promise'");
+        let result = convert(declaration, &format!("{TASK}{settings}"), None);
+        let source = source_of(&result);
+        let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(flat.contains(expected), "{lifetime}\n{source}");
+    }
+}
+
+#[test]
+fn a_registration_in_a_namespace_is_written_with_its_path() {
+    let declaration = "export declare namespace events {\n  function watch(listener: (event: string) => void): () => void;\n}\n";
+    let settings = callback("events.watch", "listener", "retained", "return-disposer");
+    let result = convert(declaration, &format!("{TASK}{settings}"), None);
+    let source = source_of(&result);
+    let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
+    for expected in [
+        "opaque type WatchRegistration",
+        "-> events.WatchRegistration",
+        "releaseWatch registration: events.WatchRegistration -> Unit = release watch",
+    ] {
+        assert!(flat.contains(expected), "{expected}\n{source}");
+    }
+}
+
+#[test]
+fn a_release_function_belongs_to_the_namespace_of_its_registration() {
+    let declaration = "export declare function open(listener: (event: string) => void): number;\n\
+        export declare function close(id: number): void;\n\
+        export declare namespace events {\n\
+        \x20 function open(listener: (event: string) => void): number;\n\
+        \x20 function close(id: number): void;\n}\n";
+    let settings = callback(
+        "events.open",
+        "listener",
+        "retained",
+        "function:events.close",
+    );
+    let result = convert(declaration, &format!("{TASK}{settings}"), None);
+    let source = source_of(&result);
+    assert!(
+        source.contains("release open function \"close\""),
+        "{source}"
+    );
+    for (symbol, release) in [
+        ("events.open", "function:close"),
+        ("open", "function:events.close"),
+    ] {
+        let settings = callback(symbol, "listener", "retained", release);
+        let result = convert(declaration, &format!("{TASK}{settings}"), None);
+        assert!(
+            result
+                .diagnostics
+                .iter()
+                .any(|item| item.code == "SES-F0102"
+                    && item
+                        .message
+                        .contains("must name a function of the namespace")),
+            "{symbol} {release}: {:?}",
+            result.diagnostics
+        );
+    }
+}

@@ -904,10 +904,10 @@ fn documents_build_in_cli_help() {
 
     assert_eq!(output.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&output.stdout).contains(
-        "seseragi build path/to/app.ssrg [--target process|web|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]"
+        "seseragi build path/to/app.ssrg [--target process|web|wasm|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]"
     ));
     assert!(String::from_utf8_lossy(&output.stdout).contains(
-        "seseragi build path/to/package [--target process|web|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--out-dir path/to/dist]"
+        "seseragi build path/to/package [--target process|web|wasm|native] [--profile development|release] [--emit javascript|declarations|interface|none] [--source-map emit|omit] [--diagnostic-format text|json] [--deny-warnings] [--locked] [--out-dir path/to/dist]"
     ));
 }
 
