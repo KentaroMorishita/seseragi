@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.83.5] - 2026-12-23
+
+### Added
+
+- Native programs can call `sendBytes`, `sendEmpty` and `exchange` of `std/http` through an external Rust `HttpClient` provider. The provider registers `exchange` with `subscription_with_attachment` and pulls the request body through the `Attachment`; a provider registered without one stops the program before `main` with exit code 2 (#1106).
+
 ## [0.83.4] - 2026-12-23
 
 ### Added

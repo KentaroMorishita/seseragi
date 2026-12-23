@@ -879,6 +879,29 @@ fn native_http_read_events(
     Ok(())
 }
 
+const NATIVE_HTTP_ENCODED: &str = "compressed response bodies are not decoded on the native target";
+
+// Whether a collected body needs content decoding. The TS hosts decode these
+// codings; the native runtime cannot yet, so it refuses rather than return
+// different bytes. Unknown codings pass as is.
+fn native_http_encoded(headers: &[(String, String)], body: &[u8]) -> bool {
+    let encoded = headers
+        .iter()
+        .filter(|(name, _)| name == "content-encoding")
+        .flat_map(|(_, value)| value.split(','))
+        .map(|coding| coding.trim().to_ascii_lowercase())
+        .filter(|coding| !coding.is_empty())
+        .collect::<Vec<_>>();
+    !body.is_empty()
+        && !encoded.is_empty()
+        && encoded.iter().all(|coding| {
+            matches!(
+                coding.as_str(),
+                "gzip" | "x-gzip" | "deflate" | "x-deflate" | "br"
+            )
+        })
+}
+
 // `sendBytes` and `sendEmpty`: the events of one exchange collected into a
 // response, with the body limit checked before each chunk is kept.
 fn native_http_read_response(
@@ -907,27 +930,8 @@ fn native_http_read_response(
     let Some((minor, status, headers)) = head else {
         return native_http_protocol("HTTP response has no final head");
     };
-    let encoded = headers
-        .iter()
-        .filter(|(name, _)| name == "content-encoding")
-        .flat_map(|(_, value)| value.split(','))
-        .map(|coding| coding.trim().to_ascii_lowercase())
-        .filter(|coding| !coding.is_empty())
-        .collect::<Vec<_>>();
-    // The TS hosts decode these codings; the native runtime cannot yet, so it
-    // refuses rather than return different bytes. Unknown codings pass as is.
-    if !body.is_empty()
-        && !encoded.is_empty()
-        && encoded.iter().all(|coding| {
-            matches!(
-                coding.as_str(),
-                "gzip" | "x-gzip" | "deflate" | "x-deflate" | "br"
-            )
-        })
-    {
-        return native_http_protocol(
-            "compressed response bodies are not decoded on the native target",
-        );
+    if native_http_encoded(&headers, &body) {
+        return native_http_protocol(NATIVE_HTTP_ENCODED);
     }
     Ok(NativeHttpResponse {
         minor,

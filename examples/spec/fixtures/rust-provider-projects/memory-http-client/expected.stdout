@@ -1,0 +1,16 @@
+echo: Http1_1 200 [x-request=POST length=5, x-multi=a, x-multi=b] hello [x-end=yes]
+InvalidHeaderValue { name: "x-mark", offset: 0 }
+empty: Http1_1 200 [x-request=POST length=0 x-mark=é, x-multi=a, x-multi=b]  [x-end=yes]
+stream: [informational 103][started [POST length=unknown]][one][two][trailers [x-end=yes]]
+bytes: [informational 103][started [POST length=3]][all][trailers [x-end=yes]]
+broken: body failed boom
+reset: body failed boom
+oversized: body failed boom
+short: HttpRequestLengthMismatch: declared 7, actual 6
+invalid: HttpProtocolFailure: invalid Content-Length header
+mismatch: HttpRequestLengthMismatch: declared 7, actual 0
+endless: HttpResponseBodyLimitExceeded: 25 bytes
+refused: HttpConnectionFailure: refused
+headless: HttpProtocolFailure: HTTP response has no final head
+gzip: HttpProtocolFailure: compressed response bodies are not decoded on the native target
+taken: [started []][0123456789]
