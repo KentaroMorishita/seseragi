@@ -12,6 +12,19 @@ pub fn native_use_external_http_client(start: NativeExternalStart) {
     let _ = NATIVE_EXTERNAL_HTTP_CLIENT.set(start);
 }
 
+fn native_http_body(stream: V, length: i64) -> V {
+    native_http_value(
+        "std/http::Body",
+        native_http_record(vec![("stream", stream), ("length", V::Int(length))]),
+    )
+}
+
+fn native_http_fail(error: V) -> V {
+    V::leaf(vec![error], |captures, _| {
+        Err(NativeExit::failure(captures[0].clone()))
+    })
+}
+
 /// A request as an external provider receives it (spec 15.57).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NativeProviderHttpRequest {

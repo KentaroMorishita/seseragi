@@ -935,10 +935,13 @@ native providerは、TypeScriptの基盤の後に次の順で実装します。
 - providerはcontent codingをdecodeしません。`sendBytes`と`sendEmpty`は、組み込みのclientと同じく、
   圧縮されたresponseの本文を`HttpProtocolFailure`にします。
 
-現在のネイティブの既定実装は `http://` と `ws://` に対応しています。`https://` では
-`HttpTlsFailure`、`wss://` では `WebSocketConnectionFailed` を返し、暗号化せずに接続を試みることはありません。
-15.55 の公式プロバイダーへの切り替えは、まだ実装していません。外部の HttpClient provider は `https://` の URL も
-受け取るので、TLS を自分で扱えます。
+ネイティブの既定の HttpClient は、15.55 の公式プロバイダーです。`http://` と `https://` に対応しています。
+TLS は 1.2 と 1.3 を使います。TLS に必要な機能が CPU にないときは、`https://` を `HttpTlsFailure` にします。
+x86_64 では AES、PCLMULQDQ、BMI1、BMI2、ADX、AVX、AVX2、aarch64 では NEON、AES、PMULL、SHA-2 の命令が必要です。
+
+既定の WebSocketClient は `ws://` だけに対応しています。`wss://` では `WebSocketConnectionFailed` を返し、
+暗号化せずに接続を試みることはありません。公式プロバイダーへの切り替えは、まだ実装していません。
+外部の provider は `https://` と `wss://` の URL も受け取るので、TLS を自分で扱えます。
 
 外部のWebSocketClient providerでは、TypeScriptのclientと同じく、`connect`でconnectionのhandleを得て、すぐに
 `protocol`で選ばれたsubprotocolを読みます。`sendText`と`sendBytes`は`send`、`closeConnection`とscopeの終わりの
@@ -1130,6 +1133,9 @@ native runtimeに組み込んだhostも、catalogのproviderです。toolchain�
 | `std/time::TimeZones` | `seseragi/runtime-native#timezones` |
 
 組み込みproviderの`entry.crate`は、toolchainが同梱するpackage `seseragi/runtime-native`の中のcrateを指します。
+`HttpClient`の公式providerは`native-clients`、ほかの組み込みproviderは`native-runtime`にあります。
+`native-clients`は、選択した公式providerを使うprogramだけがリンクします。依存するcrateのソースもtoolchainが
+同梱するので、ビルドはネットワークを使いません。
 
 `HttpClient` と `WebSocketClient` を差し替える単位は、それぞれのサービス全体です。
 通信路だけをプロセス全体に登録する API は公開しません。TLS はツールチェーンに同梱する

@@ -149,7 +149,7 @@ impl Project {
         }
         let directory = self.unpacked_http_client()?;
         let mut linked = providers.external.clone();
-        linked.push(super::native_http_client::as_dependency(directory.clone())?);
+        linked.push(super::native_clients::as_dependency(directory.clone())?);
         self.link_providers(&linked)?;
         let ring = toml::Table::from_iter([(
             "path".into(),
@@ -172,14 +172,14 @@ impl Project {
     /// a part of them.
     fn unpacked_http_client(&self) -> Result<PathBuf, String> {
         let sources = self.target.join("http-client");
-        let directory = sources.join(&super::native_http_client::digest()[..32]);
+        let directory = sources.join(&super::native_clients::digest()[..32]);
         if directory.is_dir() {
             return Ok(directory);
         }
         fs::create_dir_all(&sources).map_err(|error| error.to_string())?;
         ensure_directory(&sources)?;
         let staged = tempfile::tempdir_in(&sources).map_err(|error| error.to_string())?;
-        super::native_http_client::unpack(staged.path())?;
+        super::native_clients::unpack(staged.path())?;
         match fs::rename(staged.path(), &directory) {
             Ok(()) => {
                 let _ = staged.keep();
@@ -202,7 +202,7 @@ impl Project {
         let sources = self.unpacked_http_client()?;
         let directory = self.runtime_directory(
             profile,
-            &super::native_http_client::digest(),
+            &super::native_clients::digest(),
             toolchain,
             rustflags,
         )?;
@@ -271,8 +271,8 @@ impl Project {
             .to_owned();
         // Cargo replaces the copy it reports for the crate itself on every
         // build, even a fresh one; the original beside the dependencies stays.
-        library(super::native_http_client::LIBRARY)?;
-        let prefix = format!("lib{}-", super::native_http_client::LIBRARY);
+        library(super::native_clients::LIBRARY)?;
+        let prefix = format!("lib{}-", super::native_clients::LIBRARY);
         let client = fs::read_dir(&dependencies)
             .map_err(|error| error.to_string())?
             .filter_map(|entry| Some(entry.ok()?.path()))
@@ -534,7 +534,7 @@ impl Project {
         if let Some(library) = &http_client {
             for (prefix, path) in [
                 (
-                    format!("{}=", super::native_http_client::LIBRARY),
+                    format!("{}=", super::native_clients::LIBRARY),
                     &library.client,
                 ),
                 ("seseragi_provider_abi=".to_owned(), &library.abi),
@@ -717,7 +717,7 @@ impl Project {
                 self.config.build_script(),
                 native_toolchain::build_settings(),
                 self.vendor.as_ref().map(|vendor| &vendor.identity),
-                self.http_client.then(super::native_http_client::digest),
+                self.http_client.then(super::native_clients::digest),
             )
         );
         Ok(self

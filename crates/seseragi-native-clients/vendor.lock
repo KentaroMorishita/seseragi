@@ -95,7 +95,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "seseragi-native-http-client"
+name = "seseragi-native-clients"
 version = "0.0.0"
 dependencies = [
  "rustls",

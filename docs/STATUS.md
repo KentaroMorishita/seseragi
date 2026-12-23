@@ -52,11 +52,11 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 [外部プロバイダーの試験例](../crates/seseragi-cli/tests/native_external_provider.rs)で、次の操作を確認できます。
 
 - SQLite と Postgres は、外部実装を通してクエリを実行し、結果の行を読み取り、トランザクションを扱えます。Postgres では接続プールとカーソルも使えます。試験例はメモリ上で動くテスト用の実装を使います。
-- 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
+- 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpClient`、`HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
 - 子プロセスの `runCaptured`、`runInherited`、`runStreaming` は、外部実装でも使えます。外部実装が `runStreaming` の入力ストリームに対応していなければ、`main` の前に終了コード 2 で止まります。
 - HTTP クライアントの `sendBytes`、`sendEmpty`、`exchange` も、外部実装で使えます。`https://` の URL も外部実装へ渡ります。
 
-既定のクライアントは `https://` と `wss://` に未対応です。ランタイムに通信路だけを登録することはできません。[TLS 対応（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)では、ツールチェーンに同梱する公式プロバイダーに切り替えます。証明書の検証では既定で同梱の認証局だけを信頼します。
+既定の `HttpClient` は、ツールチェーンに同梱した公式プロバイダーで `https://` に対応しています。同梱した認証局だけを信頼し、OS の証明書ストアは参照しません。既定の `WebSocketClient` は `wss://` に未対応です（[#2056](https://github.com/KentaroMorishita/seseragi/issues/2056)）。
 
 ### 外部関数とコールバック
 

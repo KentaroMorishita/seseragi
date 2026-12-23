@@ -318,3 +318,148 @@ pub(crate) fn read_events(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Response {
+        minor: u8,
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        trailers: Vec<(String, String)>,
+    }
+
+    fn events(raw: &[u8], head: bool) -> Result<Response, String> {
+        let mut response = Response::default();
+        read_events(
+            &mut std::io::BufReader::new(raw),
+            head,
+            &mut || {},
+            &mut |event| {
+                match event {
+                    Event::Head {
+                        informational: false,
+                        minor,
+                        status,
+                        headers,
+                    } => {
+                        (response.minor, response.status, response.headers) =
+                            (minor, status, headers)
+                    }
+                    Event::Head { .. } => {}
+                    Event::Chunk(bytes) => response.body.extend(bytes),
+                    Event::Trailers(trailers) => response.trailers = trailers,
+                }
+                Ok(())
+            },
+        )
+        .map(|()| response)
+        .map_err(|error| match error {
+            ReadError::Io(error) => format!("io {error}"),
+            ReadError::Protocol(message) => format!("protocol {message}"),
+            ReadError::Stopped => "stopped".into(),
+        })
+    }
+
+    type Parts = (u16, Vec<(String, String)>, Vec<u8>);
+
+    fn read(raw: &[u8], head: bool) -> Result<Parts, String> {
+        events(raw, head).map(|response| (response.status, response.headers, response.body))
+    }
+
+    #[test]
+    fn responses_read_lengths_chunks_and_informational_heads() {
+        let (status, headers, body) = read(
+            b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nX-A: 1\r\nContent-Length: 3\r\n\r\nabcdef",
+            false
+        )
+        .unwrap();
+        assert_eq!((status, body.as_slice()), (200, &b"abc"[..]));
+        assert_eq!(headers[0], ("x-a".into(), "1".into()));
+        let (_, _, body) = read(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2;x=y\r\nde\r\n0\r\nT: 1\r\n\r\n",
+            false
+        )
+        .unwrap();
+        assert_eq!(body, b"abcde");
+        let (_, _, body) = read(b"HTTP/1.0 200 OK\r\n\r\nto the end", false).unwrap();
+        assert_eq!(body, b"to the end");
+        let (_, _, body) = read(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n", true).unwrap();
+        assert!(body.is_empty());
+    }
+
+    #[test]
+    fn a_response_keeps_its_version_and_trailers() {
+        for (raw, minor, trailers) in [
+            (&b"HTTP/1.0 200 OK\r\n\r\nx"[..], 0, vec![]),
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n1\r\nx\r\n0\r\nX-End: yes\r\n\r\n",
+                1,
+                vec![("x-end".to_owned(), "yes".to_owned())],
+            ),
+        ] {
+            let response = events(raw, false).unwrap();
+            assert_eq!((response.minor, response.trailers), (minor, trailers));
+        }
+    }
+
+    #[test]
+    fn malformed_responses_fail() {
+        for raw in [
+            &b"HTTP/2 200 OK\r\n\r\n"[..],
+            b"HTTP/1.1 20 OK\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nbad header\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\n folded\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nab",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n",
+            b"HTTP/1.1 101 Switching\r\n\r\n",
+            b"HTTP/1.1 200",
+        ] {
+            assert!(
+                read(raw, false).unwrap_err().starts_with("protocol"),
+                "{raw:?}"
+            );
+        }
+        let informational = b"HTTP/1.1 103 Early Hints\r\n\r\n".repeat(17);
+        let mut raw = informational.clone();
+        raw.extend_from_slice(b"HTTP/1.1 200 OK\r\n\r\n");
+        assert!(read(&raw, false).unwrap_err().contains("informational"));
+        let mut raw = informational[..informational.len() / 17 * 16].to_vec();
+        raw.extend_from_slice(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        assert_eq!(read(&raw, false).unwrap().0, 200);
+        for raw in [
+            &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 1\r\n\r\n"[..],
+            b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nx",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 9007199254740992\r\n\r\n",
+            b"HTTP/1.1 204 OK\r\nContent-Length: x\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nX-A: a\x00b\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, chunked\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: x;note=\"open, chunked\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nBad Trailer\r\n\r\n",
+        ] {
+            assert!(
+                read(raw, false).unwrap_err().starts_with("protocol"),
+                "{raw:?}"
+            );
+        }
+        let (_, _, body) = read(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nraw",
+            false,
+        )
+        .unwrap();
+        assert_eq!(body, b"raw");
+        let (_, _, body) = read(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: x;note=\"a, chunked, b\", chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n",
+            false
+        )
+        .unwrap();
+        assert_eq!(body, b"ok");
+        let (_, _, body) =
+            read(b"HTTP/1.1 200 OK\r\nContent-Encoding: zstd\r\n\r\nx", false).unwrap();
+        assert_eq!(body, b"x");
+    }
+}

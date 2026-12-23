@@ -1,15 +1,53 @@
 // Packs the crates.io sources that the toolchain's native HTTP client needs,
 // so that native programs build offline. Run it after changing the crate's
-// dependencies: bun scripts/vendor-native-http-client.ts
+// dependencies: bun scripts/vendor-native-clients.ts
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { gzipSync } from "node:zlib"
 
 const root = resolve(import.meta.dir, "..")
-const crate = join(root, "crates/seseragi-native-http-client")
+const crate = join(root, "crates/seseragi-native-clients")
 const output = join(crate, "vendor.tar.gz")
 const lockOutput = join(crate, "vendor.lock")
+const licenseOutput = join(crate, "THIRD-PARTY-LICENSES")
+
+/** The license of every crate, with each distinct text once. */
+const licenses = async (vendor: string) => {
+  const crates: string[] = []
+  const texts = new Map<string, string[]>()
+  for (const name of (await readdir(vendor)).sort()) {
+    const directory = join(vendor, name)
+    const manifest = await readFile(join(directory, "Cargo.toml"), "utf8")
+    const expression = manifest.match(/^license = "([^"]+)"/m)?.[1]
+    if (!expression) throw new Error(`${name} has no license`)
+    crates.push(`- ${name}: ${expression}`)
+    const files = (await readdir(directory)).filter((file) =>
+      /^(licen[sc]e|copying|notice)/i.test(file)
+    )
+    // Every crate without a text of its own is available under Apache-2.0,
+    // whose text other crates carry.
+    if (files.length === 0 && !expression.includes("Apache-2.0")) {
+      throw new Error(`${name} has no license text`)
+    }
+    for (const file of files.sort()) {
+      const text = (await readFile(join(directory, file), "utf8"))
+        .replaceAll("\r\n", "\n")
+        .trim()
+      texts.set(text, [...(texts.get(text) ?? []), `${name}/${file}`])
+    }
+  }
+  const sections = [...texts].map(
+    ([text, files]) => `${"=".repeat(72)}\n${files.join("\n")}\n\n${text}\n`
+  )
+  return `The seseragi command carries these crates and links them into native programs
+that use HttpClient. A crate without a text of its own is used under
+Apache-2.0, whose text is below.
+
+${crates.join("\n")}
+
+${sections.join("\n")}`
+}
 
 const run = async (command: string[], cwd: string) => {
   const child = Bun.spawn(command, { cwd, stdout: "ignore", stderr: "inherit" })
@@ -96,6 +134,7 @@ try {
   blocks.push(Buffer.alloc(1024))
   await writeFile(output, gzipSync(Buffer.concat(blocks), { level: 9 }))
   await writeFile(lockOutput, await readFile(join(directory, "Cargo.lock")))
+  await writeFile(licenseOutput, await licenses(vendor))
   console.log(`${files.length} files in ${output}`)
 } finally {
   await rm(directory, { recursive: true, force: true })

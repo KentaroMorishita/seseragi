@@ -338,13 +338,13 @@ pub(crate) fn target_options(
             // The toolchain's HTTP client is a provider crate too.
             .or_else(|| {
                 (service == seseragi_backend_rust::HTTP_CLIENT_SERVICE)
-                    .then_some(super::native_http_client::IDENTITY)
+                    .then_some(super::native_clients::IDENTITY)
             })
         else {
             continue;
         };
-        if identity == super::native_http_client::IDENTITY {
-            external_providers.insert(service.to_owned(), super::native_http_client::binding());
+        if identity == super::native_clients::IDENTITY {
+            external_providers.insert(service.to_owned(), super::native_clients::binding());
         } else if let Some(external) = explicit.external_binding(identity)? {
             external_providers.insert(service.to_owned(), external);
         }
@@ -371,7 +371,7 @@ pub(crate) fn uses_toolchain_http_client(
         && options
             .external_providers
             .get(seseragi_backend_rust::HTTP_CLIENT_SERVICE)
-            .is_some_and(|provider| provider.identity == super::native_http_client::IDENTITY)
+            .is_some_and(|provider| provider.identity == super::native_clients::IDENTITY)
 }
 
 /// Resolves the providers of `main` when the build's entry is an effectful

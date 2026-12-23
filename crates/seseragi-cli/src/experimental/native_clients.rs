@@ -9,23 +9,23 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const IDENTITY: &str = "seseragi/runtime-native#http-client";
-pub(super) const PACKAGE: &str = "seseragi-native-http-client";
-pub(super) const LIBRARY: &str = "seseragi_native_http_client";
+pub(super) const PACKAGE: &str = "seseragi-native-clients";
+pub(super) const LIBRARY: &str = "seseragi_native_clients";
 
 macro_rules! crate_file {
     ($path:literal) => {
         (
             $path,
-            include_str!(concat!("../../../seseragi-native-http-client/", $path)),
+            include_str!(concat!("../../../seseragi-native-clients/", $path)),
         )
     };
 }
 
-const MANIFEST: &str = include_str!("../../../seseragi-native-http-client/Cargo.toml");
+const MANIFEST: &str = include_str!("../../../seseragi-native-clients/Cargo.toml");
 /// The workspace, patches and profiles of the crate's own build.
-const BUNDLE: &str = include_str!("../../../seseragi-native-http-client/bundle.toml");
-const LOCK: &str = include_str!("../../../seseragi-native-http-client/vendor.lock");
-const VENDOR: &[u8] = include_bytes!("../../../seseragi-native-http-client/vendor.tar.gz");
+const BUNDLE: &str = include_str!("../../../seseragi-native-clients/bundle.toml");
+const LOCK: &str = include_str!("../../../seseragi-native-clients/vendor.lock");
+const VENDOR: &[u8] = include_bytes!("../../../seseragi-native-clients/vendor.tar.gz");
 const FILES: &[(&str, &str)] = &[
     crate_file!("src/lib.rs"),
     crate_file!("src/exchange.rs"),
