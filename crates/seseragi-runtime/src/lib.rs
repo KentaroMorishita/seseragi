@@ -26,17 +26,19 @@ pub use contract::{
 pub use package::stage_typescript_package;
 #[cfg(not(target_arch = "wasm32"))]
 pub use process::{
-    build_host_embedding, build_local_project, build_local_project_with_artifact_options,
-    build_local_project_with_options, build_local_project_with_programs, build_main,
-    build_main_with_artifact_options, build_main_with_options, build_main_with_source_context,
-    host_embedding_service, run_document_entry_in_directory, run_local_benchmarks_in_directory,
+    build_host_embedding, build_library, build_local_project,
+    build_local_project_with_artifact_options, build_local_project_with_options,
+    build_local_project_with_programs, build_main, build_main_with_artifact_options,
+    build_main_with_options, build_main_with_source_context, host_embedding_service,
+    library_types_import, run_document_entry_in_directory, run_local_benchmarks_in_directory,
     run_local_package, run_local_package_with_options, run_local_project,
     run_local_project_in_directory_with_options, run_local_project_with_options,
     run_local_tests_in_directory, run_main, run_main_with_options, run_main_with_source_context,
     validate_main_process_entry, BenchmarkConfig, BenchmarkRunOptions, BuildError, BuildTarget,
-    CapturedRunOutcome, DiagnosticFormat, HostEmbedding, HostEmbeddingField, ProcessRunOptions,
-    ProcessSignalMode, RandomSeed, RunError, RunOutcome, SourceFileContext, TestRunOptions,
-    API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER, API_DOCUMENT_OWNER,
+    CapturedRunOutcome, DiagnosticFormat, HostEmbedding, HostEmbeddingField, LibraryBuild,
+    LibraryModule, ProcessRunOptions, ProcessSignalMode, RandomSeed, RunError, RunOutcome,
+    SourceFileContext, TestRunOptions, API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER,
+    API_DOCUMENT_OWNER,
 };
 pub use provider_catalog::{
     browser_provider_configuration, browser_provider_selections,

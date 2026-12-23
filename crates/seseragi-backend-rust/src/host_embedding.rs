@@ -10,6 +10,9 @@ use serde::Serialize;
 use seseragi_lowering::{CoreModule, CoreType};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod library;
+pub use library::{library, Library, LibraryFile, LibraryFiles, APPLICATION, LIBRARY_TYPES};
+
 /// `run.exports` selects something that is not an exportable function.
 const SELECTION_ERROR: &str = "SES-K0101";
 /// A selected function has a type without a TypeScript form.
@@ -829,12 +832,7 @@ impl HostInterface {
         );
         output.push_str(RESULT_TYPES);
         output.push('\n');
-        if writer.uses_list {
-            output.push_str("export type HostList<A> =\n  | Readonly<{ tag: \"Empty\" }>\n  | Readonly<{ tag: \"Cons\"; head: A; tail: HostList<A> }>\n\n");
-        }
-        if writer.uses_decimal {
-            output.push_str("declare const hostDecimalBrand: unique symbol\nexport type HostDecimal = { readonly [hostDecimalBrand]: true }\n\n");
-        }
+        output.push_str(&writer.support());
         output.push_str(&types);
         output.push_str("export interface HostRuntime {\n");
         output.push_str(&invocations);
@@ -1050,6 +1048,8 @@ struct Writer<'a> {
     checked: BTreeSet<&'a str>,
     uses_list: bool,
     uses_decimal: bool,
+    /// Writes arrays as 7.14 does: `readonly A[]`.
+    short_arrays: bool,
 }
 
 /// TypeScript names of the type parameters in scope.
@@ -1081,7 +1081,20 @@ impl<'a> Writer<'a> {
             checked: BTreeSet::new(),
             uses_list: false,
             uses_decimal: false,
+            short_arrays: false,
         }
+    }
+
+    /// The definitions of the `Host*` types that were used.
+    fn support(&self) -> String {
+        let mut output = String::new();
+        if self.uses_list {
+            output.push_str("export type HostList<A> =\n  | Readonly<{ tag: \"Empty\" }>\n  | Readonly<{ tag: \"Cons\"; head: A; tail: HostList<A> }>\n\n");
+        }
+        if self.uses_decimal {
+            output.push_str("declare const hostDecimalBrand: unique symbol\nexport type HostDecimal = { readonly [hostDecimalBrand]: true }\n\n");
+        }
+        output
     }
 
     fn scope(&self, parameters: &[HostTypeParameter]) -> Result<Scope, String> {
@@ -1274,6 +1287,14 @@ impl<'a> Writer<'a> {
             ("std/decimal::Decimal", []) => {
                 self.uses_decimal = true;
                 "HostDecimal".to_owned()
+            }
+            ("std/prelude::Array", [element]) if self.short_arrays => {
+                let element = self.ty(element, scope)?;
+                if element.starts_with("readonly ") {
+                    format!("readonly ({element})[]")
+                } else {
+                    format!("readonly {element}[]")
+                }
             }
             ("std/prelude::Array", [element]) => {
                 format!("ReadonlyArray<{}>", self.ty(element, scope)?)

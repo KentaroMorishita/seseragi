@@ -14,7 +14,7 @@ describe("project fixture inventory", () => {
     expect(result.status).toBe(0)
     expect(result.stderr).toBe("")
     expect(result.stdout).toContain("94 project fixture roles")
-    expect(result.stdout).toContain("84 current, 10 contract-only")
+    expect(result.stdout).toContain("86 current, 8 contract-only")
 
     const settings = await Bun.file(join(root, ".vscode/settings.json")).json()
     const [contractOnlyPattern] = Object.keys(settings["files.associations"])

@@ -18,7 +18,8 @@ pub use clock_provider::{
     WEBSOCKET_CLIENT_SERVICE, WEBSOCKET_SERVER_SERVICE,
 };
 pub use host_embedding::{
-    host_interface, HostEnvironmentField, HostExportSelection, HostExportTable, HostInterface,
+    host_interface, library, HostEnvironmentField, HostExportSelection, HostExportTable,
+    HostInterface, Library, LibraryFile, LibraryFiles, APPLICATION, LIBRARY_TYPES,
 };
 pub use program_wasm::{
     emit_program_wasm, emit_program_wasm_with_options, emit_program_wasm_with_sources,

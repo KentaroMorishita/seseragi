@@ -276,6 +276,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/ts/src/host-value.ts"),
     ),
     (
+        "src/host-library.ts",
+        include_str!("../../../runtime/ts/src/host-library.ts"),
+    ),
+    (
         "src/host-embedding-dts.ts",
         include_str!("../../../runtime/ts/src/host-embedding-dts.ts"),
     ),

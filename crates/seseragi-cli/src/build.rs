@@ -25,6 +25,8 @@ enum Emit {
     None,
     /// The functions `run.exports` selects for a Host Embedding (11.14).
     Host(HostOutput),
+    /// The modules `[exports]` names, for TypeScript callers (7.12).
+    Library,
 }
 
 impl Emit {
@@ -32,11 +34,12 @@ impl Emit {
         match value {
             "javascript" => Ok(Self::JavaScript),
             "none" => Ok(Self::None),
+            "library" => Ok(Self::Library),
             "declarations" => Ok(Self::Host(HostOutput::Declarations)),
             "interface" => Ok(Self::Host(HostOutput::Interface)),
             "embedding" => Ok(Self::Host(HostOutput::Embedding(HostTarget::Bun))),
             _ => Err(
-                "--emit requires javascript, embedding, declarations, interface, or none"
+                "--emit requires javascript, library, embedding, declarations, interface, or none"
                     .to_owned(),
             ),
         }
@@ -196,6 +199,28 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         println!("Built {} -> {}", path, built.display());
         return Ok(0);
     }
+    if let Some((root, manifest)) = library_package(Path::new(&path), emit)? {
+        if target.is_some_and(|target| target.project() != Some(ProjectTarget::Process)) {
+            return Err("a library is built for the process target; remove --target".to_owned());
+        }
+        return crate::library::build(
+            &root,
+            &manifest,
+            Path::new(&output_directory),
+            crate::library::LibraryOptions {
+                profile,
+                format: reporting.format,
+                deny_warnings: reporting.deny_warnings,
+                source_map,
+                declarations_only: emit == Some(Emit::Host(HostOutput::Declarations)),
+            },
+        );
+    }
+    if emit == Some(Emit::Library) {
+        return Err(
+            "--emit library builds a package; set [exports] in its seseragi.toml".to_owned(),
+        );
+    }
     if let Some(Emit::Host(output)) = emit {
         return crate::host_embedding::build(
             Path::new(&path),
@@ -217,6 +242,43 @@ pub(crate) fn build(arguments: &[String]) -> Result<i32, String> {
         reporting,
         emit.unwrap_or(Emit::JavaScript),
     )
+}
+
+/// The package to build as a library: `--emit library` selects one, and a
+/// package with `[exports]` and without `[run]` is one already.
+fn library_package(
+    path: &Path,
+    emit: Option<Emit>,
+) -> Result<Option<(std::path::PathBuf, seseragi_project::Manifest)>, String> {
+    let path = &std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let root = crate::local_project::containing_package(path)
+        .or_else(|| path.is_dir().then(|| path.to_owned()));
+    let Some(root) = root else {
+        return Ok(None);
+    };
+    let manifest_path = root.join("seseragi.toml");
+    let manifest = std::fs::read_to_string(&manifest_path)
+        .map_err(|error| error.to_string())
+        .and_then(|source| {
+            seseragi_project::parse_manifest(&source)
+                .map_err(|error| format!("{}: {error}", error.code()))
+        });
+    let manifest = match manifest {
+        Ok(manifest) => manifest,
+        Err(error) if emit == Some(Emit::Library) => {
+            return Err(format!("{}: {error}", manifest_path.display()))
+        }
+        // The ordinary package build reports it.
+        Err(_) => return Ok(None),
+    };
+    let selected = match emit {
+        Some(Emit::Library) => true,
+        None | Some(Emit::JavaScript | Emit::Host(HostOutput::Declarations)) => {
+            manifest.run.is_none() && !manifest.exports.is_empty()
+        }
+        Some(Emit::None | Emit::Host(_)) => false,
+    };
+    Ok(selected.then_some((root, manifest)))
 }
 
 /// The package root when the wasm target is selected, by the invocation or

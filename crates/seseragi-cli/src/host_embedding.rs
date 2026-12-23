@@ -352,7 +352,7 @@ fn report_retained(
     ))
 }
 
-fn report_error(
+pub(crate) fn report_error(
     error: &RustBackendError,
     project: &LoadedLocalProject,
     manifest_path: &Path,
@@ -377,7 +377,7 @@ fn report_error(
 }
 
 /// Replaces the file in one step, so a failed write leaves the previous one.
-fn write(directory: &Path, name: &str, content: &str) -> std::io::Result<()> {
+pub(crate) fn write(directory: &Path, name: &str, content: &str) -> std::io::Result<()> {
     std::fs::create_dir_all(directory)?;
     let staged = directory.join(format!(".{name}.{}", std::process::id()));
     std::fs::write(&staged, content)

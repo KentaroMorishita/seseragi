@@ -879,6 +879,9 @@ fn is_managed_build(output_directory: &Path) -> bool {
                     || (ownership.entry == super::host_embedding::HOST_ENTRY
                         && ownership.runtime == "node_modules/@seseragi/runtime"
                         && ownership.kind == "host-embedding")
+                    || (ownership.entry.ends_with(".js")
+                        && ownership.runtime == "node_modules/@seseragi/runtime"
+                        && ownership.kind == "library")
                     || (ownership.entry == "assets/app.js"
                         && ownership.runtime == "bundled"
                         && ownership.target.as_deref() == Some("web")
