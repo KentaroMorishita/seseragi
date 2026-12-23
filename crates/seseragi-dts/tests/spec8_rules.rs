@@ -77,6 +77,51 @@ fn a_readonly_tuple_becomes_a_seseragi_tuple() {
 }
 
 #[test]
+fn a_mutable_tuple_needs_an_adapter_or_an_approved_fallback() {
+    let source = "export declare function t(pair: [string, number]): void;\n\
+         export declare function r(): readonly [string, [number, boolean]];\n";
+    let result = convert(source, TASK, None);
+    let messages = result
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "SES-F0101")
+        .map(|diagnostic| {
+            (
+                diagnostic.symbol.clone().unwrap_or_default(),
+                diagnostic.message.clone(),
+            )
+        })
+        .collect::<Vec<_>>();
+    for symbol in ["t", "r"] {
+        assert!(
+            messages.iter().any(|(owner, message)| owner == symbol
+                && message.starts_with("a mutable tuple is not converted")
+                && message.contains("approve `type = \"Js.Unknown\"`")),
+            "{symbol}: {messages:?}"
+        );
+    }
+
+    let settings =
+        format!("{TASK}[entries.api.symbols.\"t\".parameters.\"pair\"]\ntype = 'Js.Unknown'\n");
+    let result = convert(
+        "export declare function t(pair: [string, number]): void;\n",
+        &settings,
+        None,
+    );
+    assert!(source_of(&result).contains("task fn t pair: Js.Unknown -> Unit"));
+
+    // A named mutable tuple keeps its host identity.
+    let result = convert(
+        "export type Pair = [string, number];\nexport declare function n(pair: Pair): void;\n",
+        TASK,
+        None,
+    );
+    let source = source_of(&result);
+    assert!(source.contains("opaque type Pair"), "{source}");
+    assert!(source.contains("task fn n pair: Pair -> Unit"), "{source}");
+}
+
+#[test]
 fn a_pure_load_module_still_needs_a_pure_mode_per_function() {
     let settings =
         format!("{TASK}evaluation = 'pure'\n[entries.api.symbols.\"approved\"]\nmode = 'pure'\n");

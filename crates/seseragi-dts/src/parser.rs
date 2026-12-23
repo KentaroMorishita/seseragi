@@ -609,7 +609,7 @@ fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
             match parsed.kind {
                 TypeKind::MutableArray(element) => TypeKind::ReadonlyArray(element),
                 // A readonly tuple is an immutable snapshot `(A, B)` (8.6).
-                TypeKind::Tuple(elements) => TypeKind::Tuple(elements),
+                TypeKind::MutableTuple(elements) => TypeKind::ReadonlyTuple(elements),
                 _ => TypeKind::Unsupported("readonly qualifier on a non-array type requires an identity-preserving interpretation".to_owned()),
             }
         }
@@ -769,7 +769,7 @@ fn parse_type(node: Node<'_>, source: &str) -> Result<TypeRef, ParseError> {
             for child in node.named_children(&mut cursor) {
                 members.push(parse_type(child, source)?);
             }
-            TypeKind::Tuple(members)
+            TypeKind::MutableTuple(members)
         }
         "parenthesized_type" => {
             return parse_type(node.named_child(0).unwrap_or(node), source);
