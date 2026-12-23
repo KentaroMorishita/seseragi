@@ -3,15 +3,24 @@ import { fromUint8Array } from "../src/bytes"
 import {
   addArguments,
   type ChildInput,
+  captureLimit,
   command,
+  runCaptured,
   runStreaming,
   SearchPath,
+  terminationGrace,
   WriteChildStdin,
 } from "../src/child-process"
-import { type EffectContext, fail, run } from "../src/effect"
+import {
+  createEffectExecution,
+  type EffectContext,
+  fail,
+  run,
+} from "../src/effect"
 import { createProviderChildProcesses } from "../src/provider-child-process"
 import { ProviderPackageLoader } from "../src/provider-package"
-import { fromPull, runCollect } from "../src/stream"
+import { empty, fromPull, runCollect } from "../src/stream"
+import { type Duration, milliseconds } from "../src/clock"
 
 const target = process.argv[2] as "bun-process" | "node-process"
 const { provider: entry } = await (target === "bun-process"
@@ -73,14 +82,48 @@ for (let round = 0; round < 10; round += 1) {
   )
 }
 // The child closes its input and stays alive.
-const closed = await collect("sh", ["-c", "exec 0<&-; exec sleep 5"], async () => {
-  await pause()
-  return write(200_000)
-})
+const closed = await collect(
+  "sh",
+  ["-c", "exec 0<&-; exec sleep 5"],
+  async () => {
+    await pause()
+    return write(200_000)
+  }
+)
 // The child ends before its input does.
 const ended = await collect("sh", ["-c", "exit 3"], async () => {
   await pause()
   return write(1)
 })
+// A process that the child started keeps the pipes open after the child ends.
+const stopped: number[] = []
+const grace = milliseconds(300)
+if (grace.tag === "Left") throw new Error("invalid grace")
+for (const script of ["sleep 8; true", "trap '' TERM; sleep 8; true"]) {
+  const base = command(SearchPath("sh"))
+  if (base.tag === "Left") throw new Error("invalid command")
+  const configured = addArguments(["-c", script], base.value)
+  if (configured.tag === "Left") throw new Error("invalid arguments")
+  const short = terminationGrace(grace.value as Duration, configured.value)
+  const limit = captureLimit(16)
+  if (limit.tag === "Left") throw new Error("invalid limit")
+  for (const effect of [
+    runCollect(runStreaming(empty() as never, short)),
+    runCaptured(limit.value, fromUint8Array(new Uint8Array()), short),
+  ]) {
+    const execution = createEffectExecution()
+    const ended = Promise.resolve(
+      (effect as never as (_: unknown, context: EffectContext) => unknown)(
+        { childProcesses },
+        execution.context
+      )
+    ).catch(() => undefined)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const started = performance.now()
+    await execution.cancel()
+    await ended
+    stopped.push(performance.now() - started)
+  }
+}
 await loader.shutdown()
-console.log(JSON.stringify({ failed, closed, ended }))
+console.log(JSON.stringify({ failed, closed, ended, stopped }))

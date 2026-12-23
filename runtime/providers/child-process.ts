@@ -288,10 +288,12 @@ function start(
   }
   active.add(state)
   const settle = (): void => {
-    if (state.settled) return
     state.settled = true
     state.resolveExited()
   }
+  // "close" also waits for whoever else holds the pipes, such as a process the
+  // child started. Stopping the child only waits for the child.
+  child.once("exit", () => state.resolveExited())
   child.once("close", settle)
   child.once("error", settle)
   // A pipe can break between two writes or while the child is stopped. The
@@ -455,6 +457,10 @@ function captureChannel(
       reject(new OutputReadFailure(channel, errorMessage(cause)))
     })
     stream.once("end", () => resolveCapture(concat(chunks, length)))
+    // A stopped child's pipe is closed without an end.
+    stream.once("close", () => {
+      reject(new OutputReadFailure(channel, "the pipe was closed"))
+    })
   })
 }
 
@@ -707,6 +713,9 @@ async function terminateAndReap(state: RunState): Promise<void> {
       }
       await state.exited
     }
+    state.child.stdin?.destroy()
+    state.child.stdout?.destroy()
+    state.child.stderr?.destroy()
   })()
   return state.terminating
 }
