@@ -166,7 +166,9 @@ describe("trait dictionaries", () => {
   test("report a wrong result without its value and pass exceptions on", () => {
     const wrong = thrown(() => same({ equals: () => "secret" }, 1, 1))
     expect(wrong).toBeInstanceOf(HostValueError)
-    expect((wrong as HostValueError).path).toBe("arguments[0].equals result")
+    expect((wrong as HostValueError).path).toBe(
+      "same arguments[0].equals result"
+    )
     expect((wrong as Error).message).not.toContain("secret")
     const own = new Error("own")
     expect(
@@ -210,5 +212,52 @@ describe("trait dictionaries", () => {
     const pending = later(dictionary, 1, 2)
     dictionary.equals = () => false
     expect(await pending).toBe(true)
+  })
+})
+
+describe("function parameters", () => {
+  const apply = libraryFunction({
+    name: "apply",
+    callbacks: [
+      {
+        index: 0,
+        parameters: [{ kind: "int" }, { kind: "int" }],
+        success: { kind: "bool" },
+      },
+    ],
+    parameters: [{ kind: "parameter" }, { kind: "int" }],
+    success: { kind: "bool" },
+    call: (rule: (left: number) => (right: number) => boolean, value: number) =>
+      rule(value)(value + 1),
+  })
+
+  test("get all arguments in one call", () => {
+    const calls: Array<ReadonlyArray<unknown>> = []
+    const rule = (...input: ReadonlyArray<unknown>) => {
+      calls.push(input)
+      return true
+    }
+    expect(apply(rule, 1)).toBe(true)
+    expect(calls).toEqual([[1, 2]])
+  })
+
+  test("report a value that is not a function and a wrong result", () => {
+    expect(() => apply(1, 1)).toThrow("arguments[0] must be a function")
+    expect(() => apply(() => "secret", 1)).toThrow(
+      "apply arguments[0] result must be a boolean"
+    )
+  })
+
+  test("pass exceptions on", () => {
+    const own = new RangeError("own")
+    let caught: unknown
+    try {
+      apply(() => {
+        throw own
+      }, 1)
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBe(own)
   })
 })
