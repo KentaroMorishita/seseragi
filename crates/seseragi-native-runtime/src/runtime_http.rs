@@ -454,6 +454,19 @@ pub fn native_http_operation(name: &str, arguments: Vec<V>) -> V {
             native_http_body(native_stream_singleton(a[0].clone()), length)
         }
         "std/http::streamBody" => native_http_body(a[0].clone(), -1),
+        "std/http::exchange" if NATIVE_EXTERNAL_HTTP_CLIENT.get().is_some() => {
+            native_http_external_exchange(a[0].clone(), a[1].clone())
+        }
+        "std/http::sendBytes" if NATIVE_EXTERNAL_HTTP_CLIENT.get().is_some() => {
+            native_http_external_send(a[0].clone(), a[1].clone(), a[2].clone())
+        }
+        "std/http::sendEmpty" if NATIVE_EXTERNAL_HTTP_CLIENT.get().is_some() => {
+            native_http_external_send(
+                a[0].clone(),
+                V::Bytes(Shared::new(Vec::new())),
+                a[1].clone(),
+            )
+        }
         "std/http::exchange" => native_http_exchange_stream(a[0].clone(), a[1].clone()),
         "std/http::sendBytes" => V::effect(Instruction::HttpSend, arguments),
         "std/http::sendEmpty" => V::effect(

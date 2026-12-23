@@ -54,10 +54,9 @@ TypeScript ターゲットと同じプログラムを、Bun や Node.js なし�
 - SQLite と Postgres は、外部実装を通してクエリを実行し、結果の行を読み取り、トランザクションを扱えます。Postgres では接続プールとカーソルも使えます。試験例はメモリ上で動くテスト用の実装を使います。
 - 時刻・乱数・ファイル操作では `Clock`、`TimeZones`、`Entropy`、`Random`、`FileSystem` 、通信では `HttpServer`、`WebSocketClient`、`WebSocketServer` の外部実装を選べます。
 - 子プロセスの `runCaptured`、`runInherited`、`runStreaming` は、外部実装でも使えます。外部実装が `runStreaming` の入力ストリームに対応していなければ、`main` の前に終了コード 2 で止まります。
+- HTTP クライアントの `sendBytes`、`sendEmpty`、`exchange` も、外部実装で使えます。`https://` の URL も外部実装へ渡ります。
 
-外部の `HttpClient#exchange` は未対応です。リクエスト本文や子プロセスの標準入力をストリームとして外部実装に渡すため、[Rust ABI に `Attachment` を追加する予定です（#1106）](https://github.com/KentaroMorishita/seseragi/issues/1106)。
-
-既定のクライアントは `https://` と `wss://` に未対応です。ランタイムに通信路だけを登録することはできません。[TLS 対応（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)では、入力ストリームの受け渡しと HTTP の値の変換を実装した後、ツールチェーンに同梱する公式プロバイダーに切り替えます。証明書の検証では既定で同梱の認証局だけを信頼します。
+既定のクライアントは `https://` と `wss://` に未対応です。ランタイムに通信路だけを登録することはできません。[TLS 対応（#1438）](https://github.com/KentaroMorishita/seseragi/issues/1438)では、ツールチェーンに同梱する公式プロバイダーに切り替えます。証明書の検証では既定で同梱の認証局だけを信頼します。
 
 ### 外部関数とコールバック
 
