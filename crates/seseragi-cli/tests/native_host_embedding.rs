@@ -168,7 +168,7 @@ fn a_rust_host_calls_the_exported_functions_of_two_packages() {
     fs::create_dir_all(host.join("src")).unwrap();
     fs::write(
         host.join("Cargo.toml"),
-        "[package]\nname = \"host\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\nseseragi-fixture-api = { path = \"generated/api\" }\nseseragi-fixture-other = { path = \"generated/other\" }\n\n[workspace]\n\n[profile.dev]\ndebug = false\nincremental = false\n",
+        "[package]\nname = \"host\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\nseseragi-fixture_api = { path = \"generated/api\" }\nseseragi-fixture_other = { path = \"generated/other\" }\n\n[workspace]\n\n[profile.dev]\ndebug = false\nincremental = false\n",
     )
     .unwrap();
     fs::write(host.join("src/main.rs"), HOST).unwrap();

@@ -764,7 +764,7 @@ export default {
 
 ```toml
 [dependencies]
-seseragi-acme-reports = { path = "reports/dist" }
+seseragi-acme_reports = { path = "reports/dist" }
 ```
 
 ```rust
@@ -780,7 +780,7 @@ match runtime.invoke().total(vec![1, 2, 3]).await? {
 runtime.close().await?;
 ```
 
-- crate の名前は `seseragi-` に package の名前を続けたものです。`/` は `-` にします。crate には、生成した compiler の版を記録します。
+- crate の名前は `seseragi-` に package の名前を続けたものです。`/` は `_` にします。package の名前には `_` を使えないので、違う package が同じ crate 名になることはありません。crate には、生成した compiler の版を記録します。
 - 最適化などの profile はホストの Cargo が決めます。ただし `panic = "abort"` ではコンパイルエラーになります。defect を結果として返せないからです。
 - 公開関数は `invoke()` が返す値の method です。Rust の予約語と同じ名前は `r#loop` のように書きます。`self`、`Self`、`super`、`crate` には後ろに `_` を付けます。`'` は `_` にします。変えた名前が重なるときは、後のものに `_2` からの番号を付けます。
 - 引数と結果に使える型は、`Unit`、`Bool`、`Int`、`Float`、`String`、`Bytes` と、それらの `Array` です（7.16）。Rust では `()`、`bool`、`i64`、`f64`、`String`、`Vec<u8>`、`Vec<T>` です。失敗の型には `Never` も使え、`std::convert::Infallible` になります。ほかの型を使う関数が `run.exports` にあれば、`SES-F0104` でビルドを止めます。
