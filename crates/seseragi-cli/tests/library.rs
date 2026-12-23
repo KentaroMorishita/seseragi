@@ -599,3 +599,22 @@ console.log(sum({ plus: (left: string, right: number) => [left, right] as const 
     );
     assert_eq!(output, "3\na,1\n");
 }
+
+/// A type parameter takes another name when a dictionary has its name.
+#[test]
+fn a_dictionary_can_have_the_name_of_a_type_parameter() {
+    let package = package(
+        "dictionary-name",
+        "[exports]\n\".\" = \"api\"\n\n[tool.typescript-abi.traits.\"std/prelude::Eq\"]\nname = \"A\"\nmethods = { eq = \"equals\" }\n",
+        &[(
+            "api.ssrg",
+            "pub fn same<A> left: A -> right: A -> Bool\nwhere Eq<A> =\n  left == right\n",
+        )],
+    );
+    success(&seseragi(&package.0, &["build", ".", "--out-dir", "dist"]));
+    let output = call(
+        &package,
+        "import { same, type A } from \"./dist/api.js\"\nconst eq: A<number> = { equals: (left, right) => left === right }\nconsole.log(same(eq, 1, 1))\n",
+    );
+    assert_eq!(output, "true\n");
+}

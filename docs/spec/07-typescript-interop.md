@@ -485,7 +485,9 @@ where Ord<A> = ...
 
 ```typescript
 export type EqDictionary<A> = { readonly equals: (argument0: A, argument1: A) => boolean }
-export type OrdDictionary<A> = EqDictionary<A> & { readonly compare: (argument0: A, argument1: A) => Ordering }
+export type OrdDictionary<A> = EqDictionary<A> & {
+  readonly compare: (argument0: A, argument1: A) => Readonly<{ tag: "Less" | "Equal" | "Greater" }>
+}
 export declare function largest<A>(ord: OrdDictionary<A>, left: A, right: A): A;
 ```
 
