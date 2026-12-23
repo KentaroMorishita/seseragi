@@ -154,6 +154,7 @@ fn check_type(
     let span = type_ref_span(type_ref);
     diagnostics.push(Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-F0001".to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -200,6 +201,7 @@ fn check_rest_type(
     let span = type_ref_span(type_ref);
     diagnostics.push(Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-F0001".to_owned(),
         severity: DiagnosticSeverity::Error,

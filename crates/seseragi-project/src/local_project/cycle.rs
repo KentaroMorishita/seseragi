@@ -43,6 +43,7 @@ pub(super) fn import_cycle<'a>(
                 }],
                 fixes: Vec::new(),
                 type_difference: None,
+                inference_conflict: None,
             }],
         },
     };

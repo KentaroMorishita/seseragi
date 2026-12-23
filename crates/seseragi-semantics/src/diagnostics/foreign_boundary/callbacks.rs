@@ -265,6 +265,7 @@ fn error(key: &str, primary: ByteSpan, related: ByteSpan, message: String) -> Di
     };
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-F0001".to_owned(),
         severity: DiagnosticSeverity::Error,

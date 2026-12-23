@@ -164,6 +164,7 @@ fn run_file(invocation: &Invocation) -> Result<i32, String> {
                 }],
                 fixes: Vec::new(),
                 type_difference: None,
+                inference_conflict: None,
             });
             eprint!(
                 "{}",

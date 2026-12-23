@@ -33,6 +33,7 @@ pub(super) fn collect_impl_diagnostics(
         {
             diagnostics.push(Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: "SES-T0503".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -57,6 +58,7 @@ pub(super) fn collect_impl_diagnostics(
             }
             diagnostics.push(Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: "SES-T0503".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -93,6 +95,7 @@ pub(super) fn collect_impl_diagnostics(
                     else {
                         diagnostics.push(Diagnostic {
                             type_difference: None,
+                            inference_conflict: None,
                             id: String::new(),
                             code: "SES-T0504".to_owned(),
                             severity: DiagnosticSeverity::Error,
@@ -174,6 +177,7 @@ pub(super) fn collect_impl_diagnostics(
             if let Some(first) = methods.get(&key) {
                 diagnostics.push(Diagnostic {
                     type_difference: None,
+                    inference_conflict: None,
                     id: String::new(),
                     code: "SES-N0002".to_owned(),
                     severity: DiagnosticSeverity::Error,
@@ -248,6 +252,7 @@ fn trait_instance_with_impl(declaration: ByteSpan, target: &TypeRef) -> Diagnost
     };
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-T0502".to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -271,6 +276,7 @@ fn trait_instance_with_impl(declaration: ByteSpan, target: &TypeRef) -> Diagnost
 fn invalid_self_diagnostic(primary: ByteSpan, declaration: ByteSpan, message: &str) -> Diagnostic {
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-T0503".to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -292,6 +298,7 @@ fn invalid_operator_signature(
 ) -> Diagnostic {
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-T0505".to_owned(),
         severity: DiagnosticSeverity::Error,

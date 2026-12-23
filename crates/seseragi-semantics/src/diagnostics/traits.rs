@@ -33,6 +33,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
     match issue {
         DerivedInstanceIssue::OrphanInstance { identity, primary } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0202".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -47,6 +48,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
         },
         DerivedInstanceIssue::StructuralInstanceHead { identity, primary } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0202".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -61,6 +63,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
         },
         DerivedInstanceIssue::UnresolvedInstanceHead { primary } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -74,7 +77,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             fixes: Vec::new(),
         },
         DerivedInstanceIssue::UnprovedInstanceCoherence { trait_name, primary, first, provider_module } => Diagnostic {
-            type_difference: None, id: String::new(), code: "SES-T0101".to_owned(),
+            type_difference: None, inference_conflict: None, id: String::new(), code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error, message_key: "trait.instance-coherence-unproved".to_owned(),
             primary: byte_range(*primary),
             related: vec![RelatedDiagnostic {
@@ -93,6 +96,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             declaration,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-N0001".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -111,6 +115,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             declaration,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0201".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -137,6 +142,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             .render(crate::TypeRenderOptions::default());
             Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: String::new(),
                 code: "SES-T0201".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -157,6 +163,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             primary,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0202".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -178,6 +185,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             first,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0202".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -197,6 +205,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             first_derived,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0401".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -214,7 +223,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             fixes: Vec::new(),
         },
         DerivedInstanceIssue::OverlappingLocalInstance { trait_name, identity, primary, first } => Diagnostic {
-            type_difference: None, id: String::new(), code: "SES-T0202".to_owned(),
+            type_difference: None, inference_conflict: None, id: String::new(), code: "SES-T0202".to_owned(),
             severity: DiagnosticSeverity::Error, message_key: "trait.instance-duplicate".to_owned(),
             primary: byte_range(*primary),
             related: vec![RelatedDiagnostic {
@@ -227,6 +236,7 @@ fn diagnostic(issue: &DerivedInstanceIssue) -> Diagnostic {
             primary,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0202".to_owned(),
             severity: DiagnosticSeverity::Error,

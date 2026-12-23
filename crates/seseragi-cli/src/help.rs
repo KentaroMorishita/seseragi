@@ -266,7 +266,7 @@ const COMMANDS: &[CommandHelp] = &[
         options: &[
             option_default("--diagnostic-format text|json", "How diagnostics are printed.", "text"),
             option("--deny-warnings", "Exit with status 1 when there are warnings."),
-            option("--explain <diagnostic-id>", "Explain a local let annotation and literal conflict in text. Use the ID from JSON diagnostics (e.g. d1)."),
+            option("--explain <diagnostic-id>", "Explain in text which two types conflict in an argument, an operand, a function result or an annotated local literal. Use the ID from JSON diagnostics (e.g. d1)."),
         ],
         examples: &["seseragi lint . --deny-warnings"],
     },

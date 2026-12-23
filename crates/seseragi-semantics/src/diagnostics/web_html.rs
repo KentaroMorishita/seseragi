@@ -349,6 +349,7 @@ fn standard_tag_name(
 fn void_children_diagnostic(tag: &str, primary: ByteSpan) -> Diagnostic {
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-T0701".to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -366,6 +367,7 @@ fn void_children_diagnostic(tag: &str, primary: ByteSpan) -> Diagnostic {
 fn missing_required_prop_diagnostic(tag: &str, name: &str, primary: ByteSpan) -> Diagnostic {
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-T0702".to_owned(),
         severity: DiagnosticSeverity::Error,
@@ -395,6 +397,7 @@ fn unknown_prop_diagnostic(
     );
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-L0101".to_owned(),
         severity: DiagnosticSeverity::Warning,
@@ -431,6 +434,7 @@ fn unknown_svg_prop_diagnostic(
     );
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-L0101".to_owned(),
         severity: DiagnosticSeverity::Warning,
@@ -461,6 +465,7 @@ fn event_control_without_handler_diagnostic(
 ) -> Diagnostic {
     Diagnostic {
         type_difference: None,
+        inference_conflict: None,
         id: String::new(),
         code: "SES-L0101".to_owned(),
         severity: DiagnosticSeverity::Warning,

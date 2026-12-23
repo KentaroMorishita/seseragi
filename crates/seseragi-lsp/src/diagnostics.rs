@@ -245,6 +245,7 @@ mod tests {
             position_encoding: "utf-8-byte-offset".to_owned(),
             diagnostics: vec![Diagnostic {
                 type_difference: None,
+                inference_conflict: None,
                 id: "D1".to_owned(),
                 code: "SES-N0001".to_owned(),
                 severity: DiagnosticSeverity::Error,
@@ -297,6 +298,7 @@ mod tests {
                 }],
                 fixes: Vec::new(),
                 type_difference: None,
+                inference_conflict: None,
             }],
         };
         let unavailable = convert(&artifact, source, PositionEncoding::Utf16).unwrap();

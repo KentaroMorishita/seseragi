@@ -1,5 +1,5 @@
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
-use crate::typed::pure_issues::PureCallIssue;
+use crate::typed::pure_issues::{ExpectedBy, PureCallIssue};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -140,19 +140,24 @@ pub(super) fn type_cons_with(
         }
     }
     let issue = match &element {
-        None => Some(PureCallIssue::ArgumentType {
-            argument: right.span(),
-            index: 1,
-            expected: list_type(head_type.clone()).type_ref,
-            actual: inferred_type_from_expr(&tail.value),
-        }),
+        None => Some(PureCallIssue::operand(
+            right.span(),
+            1,
+            ExpectedBy::OperandContainer(left.span()),
+            &list_type(head_type.clone()),
+            &SemanticValueType {
+                type_ref: inferred_type_from_expr(&tail.value),
+                key: tail.semantic_type.clone(),
+            },
+        )),
         Some(element) if !semantic_values_are_compatible(element, &head_type) => {
-            Some(PureCallIssue::ArgumentType {
-                argument: left.span(),
-                index: 0,
-                expected: element.type_ref.clone(),
-                actual: head_type.type_ref.clone(),
-            })
+            Some(PureCallIssue::operand(
+                left.span(),
+                0,
+                ExpectedBy::OperandElement(right.span()),
+                element,
+                &head_type,
+            ))
         }
         _ => None,
     };

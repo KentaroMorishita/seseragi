@@ -31,6 +31,7 @@ pub(super) fn collect_resolution_diagnostics(
         }
         diagnostics.push(Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: issue.code.clone(),
             severity: DiagnosticSeverity::Error,

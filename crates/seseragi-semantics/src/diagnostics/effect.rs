@@ -4,6 +4,7 @@ use seseragi_syntax::{
 };
 
 use super::{
+    inference::{conflict, Side},
     type_difference::type_difference,
     type_labels::{type_label, type_label_pair, TypeScope},
 };
@@ -89,6 +90,7 @@ fn undetermined_type_origins(
             primary,
             declared,
             actual,
+            explained: _,
             origin,
         } => undetermined
             .only_differ_there(declared, actual, *origin)
@@ -157,6 +159,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
     match issue {
         EffectFunctionIssue::CompactContractClause { primary } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-P0001".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -167,6 +170,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         },
         EffectFunctionIssue::MissingDoResult { primary } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-P0001".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -180,6 +184,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         },
         EffectFunctionIssue::CompactFailureConflict { primary, failures } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-E0001".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -222,6 +227,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
                 )
             }));
             Diagnostic {
+                inference_conflict: None,
                 type_difference: type_difference(&declared, &actual, scope),
                 id: String::new(),
                 code: "SES-E0001".to_owned(),
@@ -236,8 +242,14 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
             primary,
             declared,
             actual,
+            explained,
             origin,
         } => Diagnostic {
+            inference_conflict: Some(conflict(
+                Side::new("annotation", primary, explained.expected()),
+                Side::new("success", origin, explained.actual()),
+                scope,
+            )),
             type_difference: type_difference(&declared, &actual, scope),
             id: String::new(),
             code: "SES-E0001".to_owned(),
@@ -285,6 +297,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
                 )
             }));
             Diagnostic {
+                inference_conflict: None,
                 type_difference: type_difference(&declared, &actual, scope),
                 id: String::new(),
                 code: "SES-E0001".to_owned(),
@@ -297,6 +310,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         }
         EffectFunctionIssue::DoStatementNotEffect { primary, .. } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -307,6 +321,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         },
         EffectFunctionIssue::BindValueNotEffect { primary, bind, .. } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -317,6 +332,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         },
         EffectFunctionIssue::CompactBodyNotEffect { primary, .. } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -327,6 +343,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         },
         EffectFunctionIssue::MapErrorMapperNotFunction { primary, actual } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -343,6 +360,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         },
         EffectFunctionIssue::MapErrorSourceNotEffect { primary, .. } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -357,6 +375,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
             actual,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-E0001".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -378,6 +397,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
             actual,
         } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -399,6 +419,7 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         },
         EffectFunctionIssue::FromEitherSourceNotEither { primary, actual } => Diagnostic {
             type_difference: None,
+            inference_conflict: None,
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
