@@ -470,16 +470,17 @@ fn a_service_comes_from_the_provider_of_the_host_target() {
         r#"import { create } from "./dist/host-embedding.js"
 const runtime = await create()
 console.log(JSON.stringify(await runtime.invoke("wait", [])))
-console.log(await create().catch((error) => error.message))
-await runtime.close()
 const next = await create()
-console.log((await next.invoke("wait", [])).kind)
+const pending = next.invoke("wait", [])
+await runtime.close()
+console.log((await pending).kind)
 await next.close()
+console.log(await create({ bindings: { clock: "secret" } }).catch((error) => error.message))
 "#,
     );
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout),
-        "{\"kind\":\"success\",\"value\":\"waited\"}\nprovider singleton is already owned: seseragi/runtime-bun#clock\nsuccess\n",
+        "{\"kind\":\"success\",\"value\":\"waited\"}\nsuccess\nhost binding is not accepted: clock\n",
         "{}",
         stderr(&ran)
     );
@@ -513,12 +514,6 @@ fn an_environment_that_a_host_cannot_have_is_refused() {
             "pub struct Greeter { greet: String -> String }\n\npub effect fn ask name: String -> String with greeter: Greeter = succeed name\n",
             "SES-K0203",
             "is not a service that a host adapter provides",
-        ),
-        (
-            r#"["one", "two"]"#,
-            "import { Clock } from \"std/clock\"\n\npub effect fn one -> Int with clock: Clock = succeed 1\n\npub effect fn two -> Int with other: Clock = succeed 2\n",
-            "SES-K0101",
-            "has one instance at a time and already gives `clock` of `one`",
         ),
         (
             r#"["one", "two"]"#,

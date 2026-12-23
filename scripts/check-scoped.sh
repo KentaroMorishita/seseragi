@@ -226,7 +226,7 @@ run_conformance_checks() {
   check_step bun run postgres:bundle:check
   echo "Checking the pinned timezone database bundle..."
   check_step bun run timezones:bundle:check
-  check_step bun test runtime/providers/timezones.test.ts
+  check_step bun test runtime/providers/timezones.test.ts runtime/providers/factories.test.ts
   echo "Type-checking TypeScript runtime Providers..."
   check_step "$PLAYGROUND_TSC" --noEmit -p "$ROOT/runtime/providers/tsconfig.json"
   echo "Testing all TypeScript runtime boundaries..."
@@ -451,6 +451,7 @@ run_full_checks() {
     runtime/providers/http-client.ts \
     runtime/providers/timezones.ts \
     runtime/providers/timezones.test.ts \
+    runtime/providers/factories.test.ts \
     runtime/timezones/rules.ts
 
   echo "Testing Rust workspace..."

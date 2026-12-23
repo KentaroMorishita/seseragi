@@ -149,7 +149,7 @@ const COMMANDS: &[CommandHelp] = &[
             ),
             option_default(
                 "--host-target bun-process|node-process",
-                "What runs the output of --emit embedding. It decides the providers. Until the official providers can be made more than once, only one runtime at a time can use the same one.",
+                "What runs the output of --emit embedding. It decides the providers.",
                 "bun-process",
             ),
             option_default(

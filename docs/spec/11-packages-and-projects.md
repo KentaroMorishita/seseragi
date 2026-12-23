@@ -725,12 +725,11 @@ await runtime.close()
 | 場合 | code |
 | --- | --- |
 | 同じ field 名の service が、公開関数によって違う | `SES-K0101` |
-| 同時に一つしか作れない provider を、二つの field が使う | `SES-K0101` |
 | 選んだ target に、対応する provider がない | `SES-K0201` |
 | provider が必要とする host package や runtime の機能が、選んだ target にない | `SES-K0206` |
 | ホストに渡せない service を使う。標準入力（process に一つしかない）、browser の service、利用者が定義した型が当たる | `SES-K0203` |
 
-公式の provider は、まだ factory を持ちません。同じ公式 provider を使う Runtime は、同時に一つだけ作れます（15.63）。
+公式の provider はどれも factory を持つので、同じ provider を使う Runtime を同時にいくつでも作れます。Runtime ごと、field ごとに別の instance を作ります（15.63）。
 `Console`、`Logger`、`Process` はホストの process と共有し、`close` でも閉じません。
 
 ### 宣言と一覧の出力

@@ -235,6 +235,24 @@ export function defineProviderFactory<Bindings = unknown>(
   return Object.freeze(factory)
 }
 
+/**
+ * The factory of a provider that needs no bindings. `create` returns a new
+ * entry with state of its own; `entry` is one of them, and says what it is.
+ */
+export function providerFactoryOf(
+  entry: ProviderPackageEntry,
+  create: () => ProviderPackageEntry
+): ProviderFactory<undefined> {
+  const { provider, service, targets } = entryMetadata(entry)
+  return defineProviderFactory<undefined>({
+    abi: providerRuntimeAbi,
+    provider,
+    service,
+    targets,
+    create,
+  })
+}
+
 export class ProviderPackageLoader {
   readonly #selections: ReadonlyMap<string, ProviderModuleSelection>
   readonly #loads = new Map<string, Promise<LoadedProviderEntry>>()

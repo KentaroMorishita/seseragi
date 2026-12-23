@@ -280,27 +280,6 @@ fn embedding(
             return Err(format!("{}: {}", diagnostic.code, diagnostic.message))
         }
     };
-    for (index, provider) in providers.iter().enumerate() {
-        // A provider without a factory has one instance at a time (15.63).
-        let shared = provider.as_ref().and_then(|provider| {
-            providers[..index].iter().position(|earlier| {
-                earlier
-                    .as_ref()
-                    .is_some_and(|earlier| earlier.provider == provider.provider)
-            })
-        });
-        if let (Some(earlier), Some(provider)) = (shared, provider) {
-            let field = &environment[index];
-            return Ok(Err(problem(
-                field,
-                "SES-K0101",
-                format!(
-                    "the provider `{}` has one instance at a time and already gives `{}` of `{}`; use one field name for the service",
-                    provider.provider, environment[earlier].field, environment[earlier].function
-                ),
-            )));
-        }
-    }
     for (field, provider) in fields.iter_mut().zip(providers) {
         field.provider = provider;
     }

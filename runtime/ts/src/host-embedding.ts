@@ -53,6 +53,8 @@ export type HostOpenedService = Readonly<{
 export type HostServiceField = Readonly<{
   field: string
   provider?: ProviderModuleSelection
+  /** The host may give `bindings` to the factory of `provider`. */
+  acceptsBindings?: boolean
   open: (
     loaded: LoadedProviderEntry | undefined
   ) => HostOpenedService | Promise<HostOpenedService>
@@ -326,7 +328,10 @@ function validateServices(
     if (service === undefined) {
       throw new TypeError(`unknown host binding: ${field}`)
     }
-    if (service.provider?.factoryExportName === undefined) {
+    if (
+      service.acceptsBindings !== true ||
+      service.provider?.factoryExportName === undefined
+    ) {
       throw new TypeError(`host binding is not accepted: ${field}`)
     }
   }

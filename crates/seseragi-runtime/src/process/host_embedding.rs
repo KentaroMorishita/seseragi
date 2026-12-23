@@ -16,6 +16,8 @@ use std::path::Path;
 
 pub(crate) const HOST_ENTRY: &str = "host-embedding.js";
 const HOST_DECLARATIONS: &str = "host-embedding.d.ts";
+/// Every official provider exports its factory under this name (15.63).
+const PROVIDER_FACTORY: &str = "createProvider";
 
 /// A field of the environment that the exported functions share.
 #[derive(Clone, Debug)]
@@ -115,7 +117,7 @@ fn host_entry_source(embedding: &HostEmbedding, entry_module: &str) -> Result<St
                 format!("the environment field `{}` has no provider", field.field)
             })?;
             services.push_str(&format!(
-                "        provider: {{\n          provider: {:?},\n          service: {:?},\n          target: {:?},\n          module: {:?},\n          exportName: {:?},\n          loadMode: \"eager\",\n          importModule: () => import({:?}),\n        }},\n        open: (loaded) => ({{ service: {name}(loaded) }}),\n",
+                "        provider: {{\n          provider: {:?},\n          service: {:?},\n          target: {:?},\n          module: {:?},\n          exportName: {:?},\n          factoryExportName: {PROVIDER_FACTORY:?},\n          loadMode: \"eager\",\n          importModule: () => import({:?}),\n        }},\n        open: (loaded) => ({{ service: {name}(loaded) }}),\n",
                 provider.provider,
                 provider.service,
                 embedding.target,
