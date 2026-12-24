@@ -3,6 +3,7 @@ import * as refs from "std/ref"
 import * as time from "std/time"
 import * as clock from "std/clock"
 import * as deferreds from "std/deferred"
+import * as streams from "std/stream"
 
 effect fn work steps: Int -> value: Int -> Int fails String = do {
   r <- refs.make 0
@@ -32,10 +33,52 @@ effect fn ready steps: Int -> value: Int -> Int fails String = do {
   work steps value
 }
 
+// Every side of `gated` waits for the same gate, then goes on in one turn.
+effect fn open gate: deferreds.Deferred<String, Int> -> Unit = do {
+  for _ <- 0..3 { effects.yieldNow () }
+  deferreds.succeed 1 gate
+  effects.succeed ()
+}
+
+effect fn direct turns: Int -> gate: deferreds.Deferred<String, Int> -> String fails String = do {
+  _ <- deferreds.await gate
+  for _ <- 0..turns { effects.yieldNow () }
+  succeed "direct"
+}
+
+effect fn merged gate: deferreds.Deferred<String, Int> -> String fails String = do {
+  _ <- streams.runCollect (streams.merge (streams.fromEffect (deferreds.await gate)) (streams.fromEffect (deferreds.await gate)))
+  succeed "stream"
+}
+
+effect fn zipped gate: deferreds.Deferred<String, Int> -> String fails String = do {
+  _ <- streams.runCollect (streams.zip (streams.fromEffect (deferreds.await gate)) (streams.fromEffect (deferreds.await gate)))
+  succeed "stream"
+}
+
+effect fn gated sides: (deferreds.Deferred<String, Int> -> Effect<{}, String, String>) -> String fails String = do {
+  gate <- deferreds.make<String, Int> ()
+  opening <- effects.fork (open gate)
+  winner <- sides gate
+  effects.join opening
+  succeed winner
+}
+
 effect fn forever r: refs.Ref<Int> -> Int fails String = do {
   n <- refs.get r
   refs.set (n + 1) r
   forever r
+}
+
+effect fn streamTies turns: Int -> Unit
+with Console
+fails ConsoleError = do {
+  m <- effects.attempt (gated (\gate -> effects.race (direct turns gate) (merged gate)))
+  println `merge-right ${turns} ${show m}`
+  z <- effects.attempt (gated (\gate -> effects.race (direct turns gate) (zipped gate)))
+  println `zip-right ${turns} ${show z}`
+  l <- effects.attempt (gated (\gate -> effects.race (merged gate) (direct turns gate)))
+  println `merge-left ${turns} ${show l}`
 }
 
 pub effect fn main -> Unit
@@ -98,4 +141,5 @@ fails ConsoleError = do {
   println ("spin-right " + show r26)
   r27 <- effects.attempt (effects.race (forever r) (work 0 2))
   println ("spin-left " + show r27)
+  for turns <- 0..5 { streamTies turns }
 }

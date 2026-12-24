@@ -27,3 +27,18 @@ traverse-long-first Left f-1
 traverse-long-last Left f-1
 spin-right Right 1
 spin-left Right 2
+merge-right 0 Right direct
+zip-right 0 Right direct
+merge-left 0 Right direct
+merge-right 1 Right stream
+zip-right 1 Right stream
+merge-left 1 Right stream
+merge-right 2 Right stream
+zip-right 2 Right stream
+merge-left 2 Right stream
+merge-right 3 Right stream
+zip-right 3 Right stream
+merge-left 3 Right stream
+merge-right 4 Right stream
+zip-right 4 Right stream
+merge-left 4 Right stream
