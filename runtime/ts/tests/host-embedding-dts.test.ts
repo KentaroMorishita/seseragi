@@ -68,6 +68,7 @@ describe("Host Embedding declaration helper (#1558)", () => {
       "Readonly",
       "Record",
       "AbortSignal",
+      "Error",
     ]) {
       expect(() =>
         renderHostEmbeddingDeclaration({

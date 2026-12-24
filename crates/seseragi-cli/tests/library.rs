@@ -618,3 +618,44 @@ fn a_dictionary_can_have_the_name_of_a_type_parameter() {
     );
     assert_eq!(output, "true\n");
 }
+
+/// Only the Host Embedding declarations use these names themselves.
+#[test]
+fn types_keep_names_that_only_host_embedding_reserves() {
+    let package = package(
+        "type-names",
+        "[exports]\n\".\" = \"api\"\n",
+        &[(
+            "api.ssrg",
+            "pub struct Error { message: String }\npub type HostRuntime = | Ready Error | Stopped\npub fn failed message: String -> HostRuntime = Ready (Error { message: message })\npub fn explain runtime: HostRuntime -> String = match runtime {\n  Ready error -> error.message\n  Stopped -> \"stopped\"\n}\n",
+        )],
+    );
+    success(&seseragi(&package.0, &["build", "."]));
+    let output = call(
+        &package,
+        r#"import { explain, failed, type Error, type HostRuntime } from "./dist/api.js"
+
+const runtime: HostRuntime = failed("offline")
+const message = (error: Error): string => error.message
+console.log(explain(runtime), runtime.tag === "Ready" ? message(runtime.value) : "")
+"#,
+    );
+    assert_eq!(output, "offline offline\n");
+}
+
+#[test]
+fn a_stale_lockfile_stops_a_locked_build() {
+    let package = package(
+        "locked",
+        "[exports]\n\".\" = \"api\"\n",
+        &[("api.ssrg", "pub fn one _unit: Unit -> Int = 1\n")],
+    );
+    let manifest = package.0.join("seseragi.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, text.replace("0.0.0", "0.0.1")).unwrap();
+    let output = seseragi(&package.0, &["build", ".", "--locked"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(!package.0.join("dist").exists());
+    success(&seseragi(&package.0, &["lock", "update", "."]));
+    success(&seseragi(&package.0, &["build", ".", "--locked"]));
+}

@@ -672,8 +672,8 @@ provider の生成・寿命・所有の規則は 15.63 節で定めます。
 
 `Embedded` は logical target の名前にしません。
 未対応の組み合わせは 11.10 と同じく実行前に拒否し、別の組み合わせへ fallback しません。
-最初の実装が受け付けるのは TypeScript backend の `node-process` と `bun-process` の `Embedded` だけです。
-browser・Workers・native は各 adapter の実装後に受け付けます。
+今の実装が受け付けるのは TypeScript backend の `bun-process`、`node-process`、`workers` の `Embedded` です。
+browser と native は各 adapter の実装後に受け付けます。
 Host Target はビルド時に一つ選びます。provider は、選んだ target のものだけを使います。
 
 ### 公開 API と公開関数の選び方
@@ -715,7 +715,7 @@ await runtime.close()
 ```
 
 - 入口は `host-embedding.js` です。同じ場所に `host-embedding.d.ts` も出します。
-- `--host-target` で `bun-process` か `node-process` を選びます。既定は `bun-process` です。選んだ target は `.seseragi-build.json` の `hostTarget` に記録します。
+- `--host-target` で `bun-process`、`node-process`、`workers` のどれかを選びます。既定は `bun-process` です。選んだ target は `.seseragi-build.json` の `hostTarget` に記録します。
 - import しただけでは何も起動しません。program の module は `create` が読み込みます。signal handler を登録せず、終了コードも変えません。
 - environment は、公開関数が必要とする field の和です。`create` は field 名の順に service を作り、`close` は逆順に解放します。
 - Binding は、まだ受け取りません。`bindings` に項目があれば、`create` が provider を作る前に失敗します。message には項目名だけを載せます。
@@ -725,13 +725,38 @@ await runtime.close()
 | 場合 | code |
 | --- | --- |
 | 同じ field 名の service が、公開関数によって違う | `SES-K0101` |
-| 同時に一つしか作れない provider を、二つの field が使う | `SES-K0101` |
 | 選んだ target に、対応する provider がない | `SES-K0201` |
 | provider が必要とする host package や runtime の機能が、選んだ target にない | `SES-K0206` |
 | ホストに渡せない service を使う。標準入力（process に一つしかない）、browser の service、利用者が定義した型が当たる | `SES-K0203` |
 
-公式の provider は、まだ factory を持ちません。同じ公式 provider を使う Runtime は、同時に一つだけ作れます（15.63）。
+公式の provider はどれも factory を持つので、同じ provider を使う Runtime を同時にいくつでも作れます。Runtime ごと、field ごとに別の instance を作ります（15.63）。
 `Console`、`Logger`、`Process` はホストの process と共有し、`close` でも閉じません。
+
+### Workers で動かす
+
+`--host-target workers` の出力は、Cloudflare Workers の `fetch` などの処理から使います。
+Node.js 互換の設定（`nodejs_compat`）は要りません。
+
+```js
+import { create } from "./dist/host-embedding.js"
+
+export default {
+  async fetch(request) {
+    const runtime = await create()
+    try {
+      const result = await runtime.invoke("add", [1, 2])
+      return Response.json(result)
+    } finally {
+      await runtime.close()
+    }
+  },
+}
+```
+
+- Runtime はリクエストごとに作り、そのリクエストの中で閉じます。module の変数に残して、別のリクエストで使い回してはいけません。Workers は、あるリクエストで開いた接続や待ち時間を、別のリクエストから使うことを認めていません。
+- 使える service は `Console`、`Logger`、`Clock`、`TimeZones`、`Random`、`Entropy`、`HttpClient`、`WebSocketClient` です。`Process` と標準入力は `SES-K0203`、そのほかの provider は `SES-K0201` で、ビルドを止めます。
+- `Console` と `Logger` は、ホストの `console` へ1行ずつ書きます。標準出力がないので、改行のない文字列は、改行が来るか、`flush` か `close` を呼ぶまで残します。エラー出力と `Logger` は `console.error` を使います。
+- Workers は、計算だけをしている間は時刻を進めないことがあります。`Clock` で測れるのは、`sleep` や通信を待った時間です。
 
 ### 宣言と一覧の出力
 

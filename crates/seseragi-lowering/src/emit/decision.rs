@@ -158,7 +158,7 @@ fn render_test_with_prefix(test: &TypeScriptDecisionTest, prefix: bool) -> Strin
             format!("{} === {value}", project(path))
         }
         TypeScriptDecisionTest::StringEquals { path, value } => {
-            format!("{} === {value:?}", project(path))
+            format!("{} === {}", project(path), super::render_string(value))
         }
         TypeScriptDecisionTest::BooleanEquals { path, value } => {
             format!("{} === {value}", project(path))

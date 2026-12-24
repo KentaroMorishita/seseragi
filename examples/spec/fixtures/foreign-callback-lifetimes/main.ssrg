@@ -1,0 +1,56 @@
+import * as effects from "std/effect"
+
+foreign "typescript" from "./host.mjs" {
+  opaque type OnRegistration
+  opaque type WatchRegistration
+  opaque type OpenRegistration
+  task fn on listener: retained (String -> String) -> OnRegistration
+  task fn releaseOn registration: OnRegistration -> Unit =
+    release on method "unsubscribe"
+  task fn watch listener: retained (String -> String) -> WatchRegistration
+  task fn releaseWatch registration: WatchRegistration -> Unit = release watch
+  task fn open listener: retained (String -> String) -> OpenRegistration
+  task fn releaseOpen registration: OpenRegistration -> Unit =
+    release open function "close"
+  task fn emit text: String -> String
+  task fn each visit: until-settled (String -> String) -> String
+  task fn late -> String
+  namespace events {
+    opaque type TapRegistration
+    task fn tap listener: retained (String -> String) -> events.TapRegistration
+    task fn untap registration: events.TapRegistration -> Unit =
+      release tap function "off"
+  }
+}
+
+type AppError deriving Show =
+  | ConsoleFailure ConsoleError
+  | HostFailure Js.Error
+
+effect fn say text: String -> Unit with Console fails AppError =
+  println text
+  |> effects.mapError ConsoleFailure
+
+pub effect fn main -> Unit with Console fails AppError = do {
+  registration <- on (\text -> `on ${text}`) |> effects.mapError HostFailure
+  first <- emit "1" |> effects.mapError HostFailure
+  say first
+  releaseOn registration |> effects.mapError HostFailure
+  releaseOn registration |> effects.mapError HostFailure
+  second <- emit "2" |> effects.mapError HostFailure
+  say second
+  watching <- watch (\text -> `watch ${text}`) |> effects.mapError HostFailure
+  releaseWatch watching |> effects.mapError HostFailure
+  opened <- open (\text -> `open ${text}`) |> effects.mapError HostFailure
+  third <- emit "3" |> effects.mapError HostFailure
+  say third
+  releaseOpen opened |> effects.mapError HostFailure
+  visited <- each (\text -> `<${text}>`) |> effects.mapError HostFailure
+  say visited
+  after <- late () |> effects.mapError HostFailure
+  say after
+  tapped <- events.tap (\text -> `tap ${text}`) |> effects.mapError HostFailure
+  fourth <- emit "4" |> effects.mapError HostFailure
+  say fourth
+  events.untap tapped |> effects.mapError HostFailure
+}

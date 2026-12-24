@@ -15,11 +15,11 @@ fn the_overview_lists_every_command_with_a_summary() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         for line in [
             "Usage: seseragi <command> [arguments]",
-            "  new           Create a project from a template",
-            "  run           Compile and run a program",
-            "  format        Format source files",
-            "  lock update   Write the package's seseragi.lock",
-            "  help          Show help for a command",
+            "  new                  Create a project from a template",
+            "  run                  Compile and run a program",
+            "  format               Format source files",
+            "  lock update          Write the package's seseragi.lock",
+            "  help                 Show help for a command",
         ] {
             assert!(
                 stdout.contains(line),
@@ -44,6 +44,8 @@ fn every_command_explains_its_arguments_and_options() {
         &["format"],
         &["lock", "update"],
         &["dts", "convert"],
+        &["options"],
+        &["target", "capabilities"],
         &["upgrade"],
         &["experimental", "build-native"],
     ] {

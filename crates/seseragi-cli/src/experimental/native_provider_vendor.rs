@@ -313,7 +313,7 @@ pub(crate) fn verify<'a>(
 
 /// Verifies a vendored crate against its `.cargo-checksum.json` and the
 /// locked checksum, and returns its content digest.
-fn vendored_digest(directory: &Path, locked: &str) -> Result<String, String> {
+pub(super) fn vendored_digest(directory: &Path, locked: &str) -> Result<String, String> {
     let checksum_path = directory.join(".cargo-checksum.json");
     let raw = std::fs::read_to_string(&checksum_path)
         .map_err(|_| "the crate or its .cargo-checksum.json is not in vendor/".to_owned())?;

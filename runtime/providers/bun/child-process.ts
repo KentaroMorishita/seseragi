@@ -1,6 +1,11 @@
+import { providerFactoryOf } from "@seseragi/runtime/provider-package"
 import { createChildProcessesProvider } from "../child-process"
 
-export const provider = createChildProcessesProvider(
-  "seseragi/runtime-bun#child-process",
-  "bun-process"
-)
+const create = () =>
+  createChildProcessesProvider(
+    "seseragi/runtime-bun#child-process",
+    "bun-process"
+  )
+
+export const provider = create()
+export const createProvider = providerFactoryOf(provider, create)

@@ -21,6 +21,7 @@ const productRunners = new Set([
   "cli-dts",
   "cli-doc",
   "cli-run",
+  "cli-target",
   "cli-test",
   "lsp-project",
   "project-loader",

@@ -15,7 +15,7 @@
     "native-process"
   ],
   "entry": {
-    "crate": "native-runtime",
+    "crate": "native-clients",
     "export": "http_client_provider"
   },
   "requires": {

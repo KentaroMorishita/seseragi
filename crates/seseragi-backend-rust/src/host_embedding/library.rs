@@ -283,7 +283,7 @@ impl Library {
         // One numbering of the types for all files.
         let all = self.interface(&self.modules);
         let declared = all.declared_types();
-        let mut writer = Writer::new(&declared);
+        let mut writer = Writer::new(&declared, &[]);
         writer.short_arrays = true;
         writer.dictionaries = self
             .dictionaries

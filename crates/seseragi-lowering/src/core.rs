@@ -91,6 +91,10 @@ pub enum CoreForeignMember {
         parameters: Vec<CoreParameter>,
         #[serde(default, skip_serializing_if = "is_false")]
         rest_parameter: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        callback_lifetimes: Vec<seseragi_syntax::ForeignCallbackLifetime>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        release: Option<seseragi_syntax::ForeignRelease>,
         return_type: CoreType,
         origin: SourceSpan,
     },
@@ -1058,6 +1062,8 @@ fn lower_foreign_member(source: &str, member: TypedForeignMember) -> CoreForeign
             host_name,
             parameters,
             rest_parameter,
+            callback_lifetimes,
+            release,
             return_type,
             origin,
         } => CoreForeignMember::Function {
@@ -1069,6 +1075,8 @@ fn lower_foreign_member(source: &str, member: TypedForeignMember) -> CoreForeign
             host_name,
             parameters: parameters.iter().map(lower_parameter).collect(),
             rest_parameter,
+            callback_lifetimes,
+            release,
             return_type: types::lower_typed_type(return_type),
             origin: source_span(source, origin),
         },

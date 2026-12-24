@@ -143,6 +143,58 @@ pub enum ForeignCallKind {
     Property,
 }
 
+/// How long the host may keep a callback (spec 8.16).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CallbackLifetime {
+    DuringCall,
+    UntilSettled,
+    Retained,
+}
+
+impl CallbackLifetime {
+    /// The keyword in source.
+    pub fn keyword(self) -> &'static str {
+        match self {
+            Self::DuringCall => "during-call",
+            Self::UntilSettled => "until-settled",
+            Self::Retained => "retained",
+        }
+    }
+}
+
+/// The written lifetime of one callback parameter.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForeignCallbackLifetime {
+    /// The parameter's position in the signature.
+    pub parameter: usize,
+    pub lifetime: CallbackLifetime,
+    pub span: ByteSpan,
+}
+
+/// `= release name`, with how the host ends the registration.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForeignRelease {
+    /// The registering function in the same block or namespace.
+    pub registration: String,
+    pub registration_span: ByteSpan,
+    pub host: ForeignReleaseHost,
+}
+
+/// The host operation that ends a registration (spec 8.16).
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "name", rename_all = "camelCase")]
+pub enum ForeignReleaseHost {
+    /// The registering function returned a function that ends it.
+    ReturnedDisposer,
+    /// A method of the value that the registering function returned.
+    Method(String),
+    /// An export that takes the value the registering function returned.
+    Function(String),
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -163,6 +215,13 @@ pub enum SurfaceForeignMember {
         /// are spread into the host call (spec 7.8).
         #[serde(default, skip_serializing_if = "is_false")]
         rest_parameter: bool,
+        /// The parameters whose callback has a written lifetime (spec 7.11).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        callback_lifetimes: Vec<ForeignCallbackLifetime>,
+        /// Set on a Task written `= release name`, which ends a registration
+        /// instead of calling a host export (spec 7.11).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        release: Option<ForeignRelease>,
         return_type: TypeRef,
         span: ByteSpan,
     },

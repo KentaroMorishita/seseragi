@@ -1,5 +1,77 @@
 # Change Log
 
+## [0.83.12] - 2026-12-24
+
+### Added
+
+- `seseragi build --emit embedding` writes `host-embedding.js` and `host-embedding.d.ts`, which a JavaScript host imports to call the exported functions of a program. `create` starts a runtime, `invoke` calls a function and `close` ends the runtime. A `main` is not needed, and importing the file starts nothing (#1558).
+- `--host-target` chooses the host at build time: `bun-process` (the default), `node-process` or `workers`. On Cloudflare Workers a program can use `Console`, `Logger`, `Clock`, `TimeZones`, `Random`, `Entropy`, `HttpClient` and `WebSocketClient`, without `nodejs_compat`. A service that the chosen host does not have stops the build with a diagnostic that names the function and the field (#1558).
+- The official providers for Bun and Node export `createProvider`. Each Host Embedding runtime gets its own instances, so a host can run several runtimes at once and close one without affecting the others (#1558).
+
+## [0.83.11] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript target, a host release that fails after its registration was cancelled now stops the program with a defect, as on native, instead of being ignored (#1695).
+- Names such as `package`, `private` and `static`, and string patterns with a digit after NUL, no longer generate JavaScript that fails to load (#2072).
+- `std/regex` keeps matching time close to linear in the input length when repetitions are nested, as in `(a+)+b`, on both TypeScript and native targets. Match results do not change (#2066).
+
+## [0.83.10] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript targets, a defect in the request body of `http.exchange`, or in the input of a child process, ends the program as a defect instead of becoming a typed failure (#2071, #2073).
+- On Bun, a child process that stops reading its input no longer ends the program with an unhandled `EPIPE` error (#2073).
+- Cancelling a child process no longer waits for the processes that the child started (#2075).
+- A child process that ends before it reads all of its input always reports its exit. `runCaptured` returns its result, and `runStreaming` sends the exit event instead of failing with `ChildInputFailed`, on the TypeScript and native targets (#2080, #2081).
+
+## [0.83.9] - 2026-12-23
+
+### Added
+
+- Native programs can use `https://` URLs with the default `HttpClient`. It supports TLS 1.2 and 1.3 and trusts only the certificate authorities bundled with the toolchain; it does not read the certificate store of the OS. On x86_64 it needs AES, PCLMULQDQ, BMI1, BMI2, ADX, AVX and AVX2, and returns `HttpTlsFailure` before connecting when the CPU lacks one of them (#1438).
+
+### Changed
+
+- The default native `HttpClient` is now an official provider crate that uses the same Rust ABI as external providers. Building it needs no network access and no C compiler. A `seseragi.lock` that names the native official providers must be updated with `seseragi lock update` (#1438).
+- Release archives and installations include `THIRD-PARTY-LICENSES`, the licenses of the bundled crates (#1438).
+
+## [0.83.8] - 2026-12-23
+
+### Changed
+
+- The TypeScript runtime's `createHostRuntime` takes one entry for each field of the environment, in the order the services are made, instead of a map from provider identities. Two fields that use the same provider get separate instances, and they are closed in reverse order. `HostInvokeError`, whose `code` is `closed`, `unknown-function` or `invalid-input`, replaces `HostRuntimeClosedError`. No code that the CLI generates uses either (#1558).
+- `invoke` of a Host Embedding runtime checks and copies its input and its result by the rules of 7.12. An input of the wrong type rejects with `invalid-input` before the function starts, and the message names the place, not the value (#1558).
+
+### Fixed
+
+- When a Host Embedding runtime fails to close one service, it still closes the others. The first failure is reported and the rest are attached to it as notes (#1558).
+- Aborting an `invoke` after its function already failed with a defect no longer turns the result into a cancellation (#1558).
+
+## [0.83.7] - 2026-12-23
+
+### Added
+
+- `seseragi options --json` lists the options each command accepts, with their spelling, value type, default and manifest key (#1931).
+- `seseragi target capabilities process|web|native --json` reports the services and features a target supports. It is built from the same tables the build checks against (#1931).
+- `seseragi run` and `seseragi build` accept `--locked` for packages. A missing, outdated or mismatched `seseragi.lock` stops the command with exit code 1 before it updates, writes or runs anything (#1931).
+
+### Fixed
+
+- `seseragi run --help` no longer lists `--target web`, which `run` always rejected. The help of `build` and `dev` lists `wasm` (#1931).
+
+## [0.83.6] - 2026-12-23
+
+### Added
+
+- A `foreign` declaration can state how long the host keeps a callback: `until-settled` until the task completes, and `retained` until a release Task written `= release name` ends the registration. Both work on the TypeScript and native targets. Cancelling a registration that is still in progress releases it (#1695).
+- `seseragi dts convert` writes the lifetimes, the registration type and the release Task from the `callbacks` settings. `function:<export>` names a function of the same namespace by its full path (#1695).
+
+### Fixed
+
+- Opaque types declared in a `foreign` namespace are accepted in the declarations of that block (#1695).
+- Native programs can use the values of `foreign` opaque types as results of Effect operations such as `attempt`, `bracket` and `timeout` (#1695).
+
 ## [0.83.5] - 2026-12-23
 
 ### Added

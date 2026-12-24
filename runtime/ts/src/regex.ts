@@ -1270,8 +1270,15 @@ function clearCaptureSlots(
   return result
 }
 
-function threadStateKey(thread: Thread): string {
-  return `${thread.instruction}|${thread.counts.join(",")}|${thread.iterationStarts.join(",")}`
+/** Only whether an iteration has consumed input decides what follows, so where
+ * it started must not tell threads apart: that would add a state per scalar. */
+function threadStateKey(thread: Thread, position: number): string {
+  let key = `${thread.instruction}`
+  for (let index = 0; index < thread.counts.length; index += 1) {
+    const empty = thread.iterationStarts[index] === position ? "=" : ""
+    key += `|${thread.counts[index]}${empty}`
+  }
+  return key
 }
 
 function assertionMatches(
@@ -1328,7 +1335,7 @@ function epsilonClosure(
       if (seenGen[thread.instruction] === gen) continue
       seenGen[thread.instruction] = gen
     } else {
-      const key = threadStateKey(thread)
+      const key = threadStateKey(thread, position)
       if (seenSet!.has(key)) continue
       seenSet!.add(key)
     }

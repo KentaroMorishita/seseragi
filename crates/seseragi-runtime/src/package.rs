@@ -439,6 +439,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("../../../runtime/ts/src/browser/console.ts"),
     ),
     (
+        "src/workers/console.ts",
+        include_str!("../../../runtime/ts/src/workers/console.ts"),
+    ),
+    (
         "src/browser/logger.ts",
         include_str!("../../../runtime/ts/src/browser/logger.ts"),
     ),
@@ -608,6 +612,30 @@ const PROVIDER_FILES: &[(&str, &str)] = &[
     (
         "runtime-node/http-client.ts",
         include_str!("../../../runtime/providers/node/http-client.ts"),
+    ),
+    (
+        "runtime-workers/clock.ts",
+        include_str!("../../../runtime/providers/workers/clock.ts"),
+    ),
+    (
+        "runtime-workers/timezones.ts",
+        include_str!("../../../runtime/providers/workers/timezones.ts"),
+    ),
+    (
+        "runtime-workers/http-client.ts",
+        include_str!("../../../runtime/providers/workers/http-client.ts"),
+    ),
+    (
+        "runtime-workers/websocket-client.ts",
+        include_str!("../../../runtime/providers/workers/websocket-client.ts"),
+    ),
+    (
+        "runtime-workers/random.ts",
+        include_str!("../../../runtime/providers/workers/random.ts"),
+    ),
+    (
+        "runtime-workers/entropy.ts",
+        include_str!("../../../runtime/providers/workers/entropy.ts"),
     ),
     (
         "runtime-node/http-server.ts",
