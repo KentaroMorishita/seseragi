@@ -1,14 +1,17 @@
 import {
   createEffectExecution,
   type Effect,
+  type EffectExecution,
   type EffectResult,
   fail,
   flatMap,
   mapError,
+  registerResourceFinalizer,
   run as runEffect,
   throwIfCancelled,
   type Unit,
   unit,
+  withResourceAcquisition,
 } from "./effect"
 import { type ElementRef, elementRefId, type Html } from "./html"
 import {
@@ -247,7 +250,8 @@ type DomMountControl<Failure> = Readonly<{
     ServiceResult<DomRuntimeError<Failure>, Unit>
   >
   readonly unmount: () => Promise<void>
-  readonly bindCancellation: (release: () => void) => void
+  // Runs once, when the mount ends. The mount waits for it.
+  readonly bindRelease: (release: () => Promise<void> | undefined) => void
   readonly attachContent?: (
     content: DomContent<unknown>
   ) => Promise<ServiceResult<DomError, Unit>>
@@ -397,24 +401,41 @@ export function mount<Environment, Failure, Action>(
 ): Effect<DomRequirements<Environment>, DomError, DomMount<Failure>> {
   return async (environment, context) => {
     const activeContext = context ?? createEffectExecution().context
-    throwIfCancelled(activeContext)
-    const result = await environment.dom.mount(
-      options,
-      target,
-      (action) =>
-        runEffect(dispatch(action), environment as Environment, activeContext),
-      content
-    )
+    // Dispatches run in an execution of their own, so that ending the mount
+    // cancels the one that is running.
+    let dispatching: EffectExecution | undefined
+    const result = await withResourceAcquisition(activeContext, async () => {
+      const result = await environment.dom.mount(
+        options,
+        target,
+        (action) => {
+          dispatching ??= createEffectExecution(activeContext)
+          return runEffect(
+            dispatch(action),
+            environment as Environment,
+            dispatching.context
+          )
+        },
+        content
+      )
+      if (result.kind === "failure") return result
+      const control = domMountControl(result.value)
+      const registration = registerResourceFinalizer(activeContext, () =>
+        control.unmount()
+      )
+      const detach = activeContext.onCancel(() => control.unmount())
+      control.bindRelease(() => {
+        registration.unregister()
+        detach()
+        return dispatching?.cancel()
+      })
+      return result
+    })
     if (result.kind === "failure") {
       return fail(result.error)(environment, activeContext)
     }
-    const mounted = result.value
-    const release = activeContext.onCancel(() =>
-      domMountControl(mounted).unmount()
-    )
-    domMountControl(mounted).bindCancellation(release)
     throwIfCancelled(activeContext)
-    return mounted
+    return result.value
   }
 }
 

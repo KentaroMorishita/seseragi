@@ -57,16 +57,16 @@ const unusedSceneOperations: Pick<
 function completedDomMount<Failure>(
   completion: ServiceResult<DomRuntimeError<Failure>, Unit>
 ): ServiceResult<DomError, DomMount<Failure>> {
-  let releaseCancellation: (() => void) | undefined
+  let releaseMount: (() => Promise<void> | undefined) | undefined
   return serviceSuccess(
     createDomMount({
       awaitResult: async () => completion,
       async unmount() {
-        releaseCancellation?.()
-        releaseCancellation = undefined
+        await releaseMount?.()
+        releaseMount = undefined
       },
-      bindCancellation(release) {
-        releaseCancellation = release
+      bindRelease(release) {
+        releaseMount = release
       },
     })
   )

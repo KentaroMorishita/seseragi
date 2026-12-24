@@ -149,6 +149,11 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
       typedBindingKindMismatchRejected: true,
       cancellationReleasedTarget: true,
       targetRemoval: "DomTargetRemoved",
+      scopeEndReleasedTarget: [true, true, true],
+      unmountDuringDispatch: {
+        outside: ["start go", "released", "success"],
+        dispatch: ["start go", "released", "success"],
+      },
     })
   } finally {
     try {

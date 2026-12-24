@@ -25,7 +25,15 @@ import {
   textTarget,
   unmount,
 } from "../../src/dom"
-import { createEffectExecution, type Effect, run, unit } from "../../src/effect"
+import {
+  acquireRelease,
+  createEffectExecution,
+  type Effect,
+  fail,
+  run,
+  scoped,
+  unit,
+} from "../../src/effect"
 import {
   button,
   type ChangeEvent,
@@ -85,6 +93,10 @@ declare global {
       readonly typedBindingKindMismatchRejected: boolean
       readonly cancellationReleasedTarget: boolean
       readonly targetRemoval: string
+      readonly scopeEndReleasedTarget: readonly boolean[]
+      readonly unmountDuringDispatch: Readonly<
+        Record<string, readonly string[]>
+      >
     }>
   }
 }
@@ -107,6 +119,10 @@ async function unmountTwice<Failure>(mounted: DomMount<Failure>) {
     assert(result.kind === "success", "unmount must be idempotent")
   }
 }
+
+// A mount lives as long as the run that made it, so these share one that
+// lasts as long as the page.
+const page = createEffectExecution()
 
 const host = document.createElement("main")
 document.body.append(host)
@@ -314,7 +330,8 @@ const reactiveMounted = await run(
     },
     reactive
   ),
-  { dom: reactiveDom.service }
+  { dom: reactiveDom.service },
+  page.context
 )
 assert(reactiveMounted.kind === "success", "reactive content must mount")
 const staticSibling = reactiveRoot.querySelector("#static")
@@ -459,7 +476,8 @@ const keyedMounted = await run(
       bindRegion<string>("#keyed-region", keyedRegionSource),
     ])
   ),
-  { dom: createBrowserDom(document, () => undefined).service }
+  { dom: createBrowserDom(document, () => undefined).service },
+  page.context
 )
 assert(
   keyedMounted.kind === "success",
@@ -555,7 +573,8 @@ async function rejectedKeyedRegion(
         [bindRegion<string>("#invalid-keyed-region", constant(region))]
       )
     ),
-    { dom: createBrowserDom(document, () => undefined).service }
+    { dom: createBrowserDom(document, () => undefined).service },
+    page.context
   )
   assert(mounted.kind === "failure", "invalid keyed region must fail")
   assert(
@@ -609,7 +628,8 @@ const keyedSvgMounted = await run(
       [bindRegion<string>("#keyed-svg-region", constant(keyedSvgRegion))]
     )
   ),
-  { dom: createBrowserDom(document, () => undefined).service }
+  { dom: createBrowserDom(document, () => undefined).service },
+  page.context
 )
 assert(keyedSvgMounted.kind === "success", "keyed SVG region must mount")
 const keyedSvgNode = keyedSvgRoot.querySelector("#keyed-svg-node")
@@ -685,7 +705,8 @@ const typedMounted = await run(
     () => async () => unit,
     typedContent
   ),
-  { dom: typedDom.service }
+  { dom: typedDom.service },
+  page.context
 )
 assert(
   typedMounted.kind === "success",
@@ -733,7 +754,8 @@ async function rejectedTypedBinding(
       () => async () => unit,
       reactiveContent(initial, [binding])
     ),
-    { dom: createBrowserDom(document, () => undefined).service }
+    { dom: createBrowserDom(document, () => undefined).service },
+    page.context
   )
   assert(mounted.kind === "failure", "invalid typed binding must fail")
   assert(
@@ -794,7 +816,8 @@ for (const typed of [false, true]) {
               ]
             )
           ),
-          { dom: adapter.service }
+          { dom: adapter.service },
+          page.context
         )
         if (initialUnsafe) {
           assert(
@@ -889,7 +912,8 @@ const hydratedMounted = await run(
     () => async () => unit,
     hydratedContent
   ),
-  { dom: reactiveHydrationDom.service }
+  { dom: reactiveHydrationDom.service },
+  page.context
 )
 assert(hydratedMounted.kind === "success", "reactive hydration must mount")
 await effectValue(update(() => "client", hydratedSource))
@@ -992,6 +1016,107 @@ for (const element of changesRoot.querySelectorAll<
 }
 await unmountTwice(changes.value)
 
+// A mount ends with the scope that made it, however that scope ends.
+const lifetimeDom = createBrowserDom(document, () => undefined)
+const lifetimeEnvironment = { dom: lifetimeDom.service }
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms))
+const scopeEndReleasedTarget: boolean[] = []
+for (const end of ["success", "failure", "cancellation"] as const) {
+  const root = document.createElement("div")
+  host.append(root)
+  const execution = createEffectExecution()
+  await run(
+    scoped<typeof lifetimeEnvironment, unknown, undefined>(
+      async (environment, context) => {
+        await mount(
+          defaultOptions(unit),
+          createDomTarget(root),
+          () => () => unit,
+          constant(p({ children: "scoped" }))
+        )(environment, context)
+        assert(root.childNodes.length === 1, "the scoped mount must render")
+        if (end === "failure") {
+          return await fail("failed")(environment, context)
+        }
+        if (end === "cancellation") await execution.cancel()
+        return unit
+      }
+    ),
+    lifetimeEnvironment,
+    execution.context
+  ).catch(() => undefined)
+  const again = await run(
+    mount(
+      defaultOptions(unit),
+      createDomTarget(root),
+      () => () => unit,
+      constant(p({ children: "again" }))
+    ),
+    lifetimeEnvironment
+  )
+  scopeEndReleasedTarget.push(again.kind === "success")
+  root.remove()
+}
+
+// Ending a mount cancels the running dispatch and waits for its cleanup.
+const unmountDuringDispatch: Record<string, readonly string[]> = {}
+for (const from of ["outside", "dispatch"] as const) {
+  const root = document.createElement("div")
+  host.append(root)
+  const log: string[] = []
+  const execution = createEffectExecution()
+  const result = await run(
+    mount<typeof lifetimeEnvironment, never, string>(
+      defaultOptions(unit),
+      createDomTarget(root),
+      (action) =>
+        scoped(async (environment, context) => {
+          await acquireRelease(
+            () => {
+              log.push(`start ${action}`)
+              return unit
+            },
+            () => async () => {
+              await pause(5)
+              log.push("released")
+              return unit
+            }
+          )(environment, context)
+          if (from === "dispatch") {
+            await unmount(mounted)({}, context)
+          }
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+              log.push("finished")
+              resolve()
+            }, 60)
+            context?.onCancel(() => clearTimeout(timer))
+          })
+          return unit
+        }),
+      constant(button({ onClick: "go", children: "go" }))
+    ),
+    lifetimeEnvironment,
+    execution.context
+  )
+  assert(result.kind === "success", "expected the mount to succeed")
+  const mounted = result.value
+  root.querySelector("button")?.click()
+  root.querySelector("button")?.click()
+  await pause(10)
+  if (from === "outside") await run(unmount(mounted), {})
+  const awaited = await Promise.race([
+    run(awaitMount(mounted), {}).then((ended) => ended.kind),
+    pause(2000).then(() => "stuck"),
+  ])
+  log.push(awaited)
+  await pause(100)
+  unmountDuringDispatch[from] = log
+  await execution.close()
+  root.remove()
+}
+
 window.domLifecycleResult = Object.freeze({
   changeSnapshots,
   strictMismatchPath: mismatch.error.value.path,
@@ -1020,5 +1145,7 @@ window.domLifecycleResult = Object.freeze({
   typedBindingKindMismatchRejected,
   cancellationReleasedTarget,
   targetRemoval,
+  scopeEndReleasedTarget,
+  unmountDuringDispatch,
 })
 document.documentElement.dataset.domLifecycle = "complete"
