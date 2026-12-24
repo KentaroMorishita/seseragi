@@ -88,6 +88,7 @@ fn records_and_type_parameters_are_environments() {
         "pub fn a<R> e: Effect<R, Never, Int> -> Int = 1",
         "pub fn a<R> e: Effect<R & { seed: Int }, Never, Int> -> Int = 1",
         "alias Env<A> = { seed: A }\npub fn a u: Unit -> Effect<Env<Int>, Never, Int> = succeed 1",
+        "alias Same<R> = R\npub fn a<R> e: Effect<Same<Same<R>>, Never, Int> -> Int = 1",
         "alias Handler<R> = Int -> Effect<R, Never, Int>\npub fn a<R> h: Handler<R> -> Int = 1",
         "alias Maybes<F<_>> = F<Int>\npub fn a h: Maybes<Maybe> -> Int = 1",
         "alias Both<R, A> = Effect<R, Never, A>\npub fn a e: Both<{}, { seed?: Int }> -> Int = 1",
@@ -179,6 +180,8 @@ fn a_type_argument_that_a_declaration_uses_as_an_environment_is_checked() {
         "pub type Job<R> = | Once (Effect<R, Never, Int>) | Off",
         "pub type Job<R> = | Once (Effect<R, Never, Int>) | Both (Job<R>, Job<R>)",
         "pub type Job<R> = | Later (Next<R>) | Off\npub type Next<R> = | Next (Job<R>) | Run (Effect<R, Never, Int>)",
+        "alias Same<R> = R\npub struct Job<R> { run: Effect<Same<R>, Never, Int> }",
+        "alias Same<R> = R\nalias Twice<R> = Same<Same<R>>\npub struct Job<R> { run: Effect<Twice<R>, Never, Int> }",
         "pub struct Inner<A, R> { value: A, run: Effect<R, Never, A> }\nalias Job<R> = Inner<Int, R>",
     ] {
         refused_with_both(&format!(
@@ -193,6 +196,15 @@ fn an_explicit_type_argument_of_a_function_is_checked() {
     refused_with_both(&format!(
         "{pass}\npub fn a u: Unit -> Int = {{\n  let f = pass<{{ seed?: Int }}>\n  1\n}}"
     ));
+    for declaration in [
+        "alias Same<R> = R\npub fn f<R> job: Effect<Same<R>, Never, Int> -> Int = 1",
+        "pub struct Job<R> { run: Effect<R, Never, Int> }\npub effect fn f<R> -> Int with job: Job<R> = succeed 1",
+        "pub trait Named<A> { fn name value: A -> String }\npub struct Job<R> { run: Effect<R, Never, Int> }\ninstance<R> Named<Job<R>> { fn name value: Job<R> -> String = \"job\" }\npub fn f<R> x: R -> Int where Named<Job<R>> = 1",
+    ] {
+        refused_with_both(&format!(
+            "{declaration}\npub fn a u: Unit -> Int = {{\n  let g = f<{{ seed?: Int }}>\n  1\n}}"
+        ));
+    }
     refused_with_both(
         "pub fn id<A> x: A -> A = x\npub fn a u: Unit -> Int = {\n  let f = id<Effect<{ seed?: Int }, Never, Int>>\n  1\n}",
     );
@@ -207,6 +219,8 @@ fn a_type_argument_that_is_not_an_environment_may_be_any_type() {
         "pub struct Job<R, A> { run: Effect<R, Never, A> }\npub fn a j: Job<{}, { seed?: Int }> -> Int = 1",
         "pub type Tag<A> = | Tag\npub struct Job<A> { run: Effect<{}, Never, Tag<A>> }\npub fn a j: Job<Int> -> Int = 1",
         "pub fn id<A> x: A -> A = x\npub fn a u: Unit -> Int = id<Int> 1",
+        "alias First<A, B> = A\npub struct Job<A, B> { run: Effect<First<A, B>, Never, B> }\npub fn a j: Job<{}, { seed?: Int }> -> Int = 1",
+        "alias Config<A> = { config: A }\npub struct Job<A> { run: Effect<Config<A>, Never, Int> }\npub fn a j: Job<{ seed?: Int }> -> Int = 1",
         "pub type Rose<A> = | Rose (A, Array<Rose<A>>)\npub fn a r: Rose<{ seed?: Int }> -> Int = 1",
         "pub struct Job<R> { run: Effect<R, Never, Int> }\npub fn a<R> j: Job<R> -> Int = 1\npub fn b j: Job<{ seed: Int }> -> Int = a<{ seed: Int }> j",
     ] {
@@ -221,7 +235,8 @@ fn compile_modules(main: &str) -> Vec<(String, String)> {
         pub type Step<R> = | Step (Effect<R, Never, Int>) | Stop\n\
         pub fn pass<R> job: Effect<R, Never, Int> -> Effect<R, Never, Int> = job\n";
     let middle = "import { Job } from \"./base\"\npub import { Pair } from \"./base\"\n\
-        pub opaque struct Wrapped<R> { job: Job<R> }\npub alias Also<R> = Job<R>\n";
+        pub opaque struct Wrapped<R> { job: Job<R> }\npub alias Also<R> = Job<R>\n\
+        pub alias Same<R> = R\n";
     let mut graph = seseragi_project::ModuleGraph::new();
     graph.add_module("fixture/base".into(), vec![]).unwrap();
     graph
@@ -267,6 +282,7 @@ fn declarations_of_other_modules_are_checked() {
         "import * as base from \"./base\"\npub fn a j: base.Job<ARG> -> Int = 1",
         "import { Wrapped } from \"./middle\"\npub fn a j: Wrapped<ARG> -> Int = 1",
         "import { Also } from \"./middle\"\npub fn a j: Also<ARG> -> Int = 1",
+        "import { Same } from \"./middle\"\npub struct Mine<R> { run: Effect<Same<R>, Never, Int> }\npub fn a j: Mine<ARG> -> Int = 1",
         "import { pass } from \"./base\"\npub fn a u: Unit -> Int = {\n  let f = pass<ARG>\n  1\n}",
         "import * as base from \"./base\"\npub fn a u: Unit -> Int = {\n  let f = base.pass<ARG>\n  1\n}",
         "import { Step, Stop } from \"./base\"\npub fn a j: Step<ARG> -> Int = 1",

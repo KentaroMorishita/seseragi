@@ -183,6 +183,26 @@ fn is_marked(environment: &TypedType) -> bool {
     }
 }
 
+/// Whether the type parameter `name` is written in an argument of `type_ref`.
+fn has_type_parameter(type_ref: &TypeRef, name: &str, resolved: &ResolvedModule) -> bool {
+    let TypeRef::Named {
+        name: written,
+        arguments,
+        span,
+    } = type_ref
+    else {
+        return false;
+    };
+    let is_parameter = written == name
+        && type_target(resolved, *span)
+            .and_then(|target| resolved.symbols.get(target.0 as usize))
+            .is_some_and(|symbol| symbol.kind == SymbolKind::TypeParameter);
+    is_parameter
+        || arguments
+            .iter()
+            .any(|argument| has_type_parameter(argument, name, resolved))
+}
+
 fn report(
     environment: &TypeRef,
     resolved: &ResolvedModule,
@@ -217,6 +237,12 @@ fn report(
                 TypedType::Hole
                 | TypedType::RequirementMerge { .. }
                 | TypedType::TypeFunctionParameter { .. } => return,
+                // An alias such as `alias Same<R> = R` stands for its argument.
+                TypedType::Named { name, arguments }
+                    if arguments.is_empty() && has_type_parameter(environment, &name, resolved) =>
+                {
+                    return;
+                }
                 _ => None,
             }
         }

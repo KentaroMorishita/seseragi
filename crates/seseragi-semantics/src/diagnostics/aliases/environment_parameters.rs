@@ -1,9 +1,10 @@
 use super::{walk_module_types, TypeAnnotationVisitor};
 use crate::{ResolvedModule, SymbolId, SymbolKind, SymbolNamespace};
 use seseragi_syntax::{
-    ByteSpan, InterfaceExport, InterfaceType, SurfaceBlockItem, SurfaceDecl, SurfaceParameter,
-    TypeParameter, TypeRef,
+    ByteSpan, InterfaceExport, InterfaceType, SurfaceBlockItem, SurfaceConstraint, SurfaceDecl,
+    SurfaceParameter, SurfaceRequirement, TypeParameter, TypeRef,
 };
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whether the first type argument of this type is an environment.
@@ -118,6 +119,9 @@ struct Collector<'a> {
     resolved: &'a ResolvedModule,
     /// What each type name in the source refers to.
     type_targets: BTreeMap<(usize, usize), SymbolId>,
+    /// The parameters and the target of each local alias, by where it is named.
+    aliases: BTreeMap<(usize, usize), (&'a [TypeParameter], &'a TypeRef)>,
+    merged_by_alias: RefCell<BTreeMap<SymbolId, BTreeSet<usize>>>,
     parameters: EnvironmentParameters,
 }
 
@@ -134,6 +138,23 @@ impl<'a> Collector<'a> {
                     Some((origin, reference.target?))
                 })
                 .collect(),
+            aliases: resolved
+                .declarations
+                .iter()
+                .filter_map(|declaration| match declaration {
+                    SurfaceDecl::Alias {
+                        name_span,
+                        type_parameters,
+                        target,
+                        ..
+                    } => Some((
+                        (name_span.start, name_span.end),
+                        (type_parameters.as_slice(), target),
+                    )),
+                    _ => None,
+                })
+                .collect(),
+            merged_by_alias: RefCell::default(),
             parameters: EnvironmentParameters {
                 declarations: Vec::new(),
                 named_at: BTreeMap::new(),
@@ -155,12 +176,13 @@ impl<'a> Collector<'a> {
                 type_parameters,
                 parameters,
                 return_type,
+                constraints,
                 ..
             } => self.add(
                 Some(("value", name)),
                 &[*name_span],
                 type_parameters,
-                signature_types(parameters, Some(return_type)),
+                signature_types(parameters, Some(return_type), constraints),
             ),
             SurfaceDecl::EffectFn {
                 name,
@@ -168,15 +190,18 @@ impl<'a> Collector<'a> {
                 type_parameters,
                 parameters,
                 return_type,
+                requirements,
                 failure,
+                constraints,
                 ..
             } => self.add(
                 Some(("value", name)),
                 &[*name_span],
                 type_parameters,
-                signature_types(parameters, return_type.as_ref())
+                signature_types(parameters, return_type.as_ref(), constraints)
                     .into_iter()
                     .chain(failure)
+                    .chain(requirement_types(requirements))
                     .collect(),
             ),
             SurfaceDecl::Struct {
@@ -324,7 +349,52 @@ impl<'a> Collector<'a> {
         }
     }
 
-    /// The parameters that `argument` is, on its own or in `R & S`.
+    /// The type parameters that the alias `target` stands for: `R` of
+    /// `alias Same<R> = R`.
+    fn merged_parameters(&self, target: SymbolId) -> BTreeSet<usize> {
+        if let Some(merged) = self.merged_by_alias.borrow().get(&target) {
+            return merged.clone();
+        }
+        // An alias that contains itself is an error of its own, and ends here.
+        self.merged_by_alias
+            .borrow_mut()
+            .insert(target, BTreeSet::new());
+        let mut merged = BTreeSet::new();
+        let origin = self
+            .resolved
+            .symbols
+            .get(target.0 as usize)
+            .map(|symbol| (symbol.origin.start, symbol.origin.end));
+        if let Some(import) = self
+            .resolved
+            .imports
+            .iter()
+            .find(|import| import.symbol == target)
+        {
+            if import.export.declaration_kind.as_deref() == Some("alias") {
+                if let Some(representation) = &import.export.representation {
+                    merged_interface_parameters(
+                        representation,
+                        &import.export.scheme.type_parameters,
+                        &mut merged,
+                    );
+                }
+            }
+        } else if let Some((parameters, target)) =
+            origin.and_then(|origin| self.aliases.get(&origin))
+        {
+            let mut passed = Vec::new();
+            self.passed_parameters(target, parameters, &mut passed);
+            merged.extend(passed);
+        }
+        self.merged_by_alias
+            .borrow_mut()
+            .insert(target, merged.clone());
+        merged
+    }
+
+    /// The parameters that `argument` is, on its own, in `R & S`, or through an
+    /// alias.
     fn passed_parameters(
         &self,
         argument: &TypeRef,
@@ -351,6 +421,18 @@ impl<'a> Collector<'a> {
                     self.passed_parameters(operand, parameters, passed);
                 }
             }
+            TypeRef::Named {
+                arguments, span, ..
+            } => {
+                let Some(target) = self.type_targets.get(&(span.start, span.end)) else {
+                    return;
+                };
+                for index in self.merged_parameters(*target) {
+                    if let Some(argument) = arguments.get(index) {
+                        self.passed_parameters(argument, parameters, passed);
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -363,15 +445,17 @@ impl TypeAnnotationVisitor for Collector<'_> {
             type_parameters,
             parameters,
             return_type,
+            constraints,
+            effect,
             ..
         } = function
         {
-            self.add(
-                None,
-                &[*name_span],
-                type_parameters,
-                signature_types(parameters, Some(return_type)),
-            );
+            let mut types = signature_types(parameters, Some(return_type), constraints);
+            if let Some(effect) = effect {
+                types.extend(requirement_types(&effect.requirements));
+                types.extend(&effect.failure);
+            }
+            self.add(None, &[*name_span], type_parameters, types);
         }
     }
 }
@@ -379,12 +463,27 @@ impl TypeAnnotationVisitor for Collector<'_> {
 fn signature_types<'t>(
     parameters: &'t [SurfaceParameter],
     return_type: Option<&'t TypeRef>,
+    constraints: &'t [SurfaceConstraint],
 ) -> Vec<&'t TypeRef> {
     parameters
         .iter()
         .map(|parameter| &parameter.type_ref)
         .chain(return_type)
+        .chain(
+            constraints
+                .iter()
+                .flat_map(|constraint| &constraint.arguments),
+        )
         .collect()
+}
+
+fn requirement_types(requirements: &[SurfaceRequirement]) -> impl Iterator<Item = &TypeRef> {
+    requirements
+        .iter()
+        .flat_map(|requirement| match requirement {
+            SurfaceRequirement::Shorthand { arguments, .. } => arguments.as_slice(),
+            SurfaceRequirement::Field { type_ref, .. } => std::slice::from_ref(type_ref),
+        })
 }
 
 /// The environments that the interface records, and the ones in the signature
@@ -427,7 +526,7 @@ fn scan_standard_type(
             within(arguments);
             if matches!(name.as_str(), "Effect" | "Stream" | "Body" | "Multipart") {
                 if let Some(environment) = arguments.first() {
-                    standard_environment(environment, parameters, environments);
+                    merged_interface_parameters(environment, parameters, environments);
                 }
             }
         }
@@ -451,7 +550,8 @@ fn scan_standard_type(
     }
 }
 
-fn standard_environment(
+/// The parameters that `environment` is, on its own or in `R & S`.
+fn merged_interface_parameters(
     environment: &InterfaceType,
     parameters: &[TypeParameter],
     environments: &mut BTreeSet<usize>,
@@ -462,7 +562,7 @@ fn standard_environment(
         }
         InterfaceType::RequirementMerge { operands } => {
             for operand in operands {
-                standard_environment(operand, parameters, environments);
+                merged_interface_parameters(operand, parameters, environments);
             }
         }
         _ => {}
