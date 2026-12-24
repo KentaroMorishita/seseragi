@@ -815,23 +815,23 @@ mod json_container_codec_tests {
         std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
             .spawn(|| {
-        let mut nested = primitive(true);
-        let mut value = V::Int(42);
-        for _ in 0..=NATIVE_JSON_CODEC_NESTING {
-            nested = codec("Array", true, vec![nested]);
-            value = V::Array(Shared::new(vec![value]));
-        }
-        let failure =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire(nested, value)));
-        assert!(failure.is_err());
-        assert_eq!(JSON_CODEC_DEPTH.with(Cell::get), 0);
-        assert_eq!(
-            wire(
-                codec("Array", true, vec![primitive(true)]),
-                V::Array(Shared::new(vec![V::Int(7)]))
-            ),
-            "[7]"
-        );
+                let mut nested = primitive(true);
+                let mut value = V::Int(42);
+                for _ in 0..=NATIVE_JSON_CODEC_NESTING {
+                    nested = codec("Array", true, vec![nested]);
+                    value = V::Array(Shared::new(vec![value]));
+                }
+                let failure =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire(nested, value)));
+                assert!(failure.is_err());
+                assert_eq!(JSON_CODEC_DEPTH.with(Cell::get), 0);
+                assert_eq!(
+                    wire(
+                        codec("Array", true, vec![primitive(true)]),
+                        V::Array(Shared::new(vec![V::Int(7)]))
+                    ),
+                    "[7]"
+                );
             })
             .unwrap()
             .join()

@@ -313,34 +313,35 @@ mod json_derived_adt_tests {
         std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
             .spawn(|| {
-        clear_dictionaries();
-        enable_cycle_collection();
-        let cell = V::reference(V::Unit);
-        let child = V::fun(vec![cell.clone()], |captures, _| {
-            captures[0].read_reference()
-        });
-        let parent = native_json_derived_adt_dictionary(
-            true,
-            vec![("End", "x::End", None), ("Next", "x::Next", Some(child))],
-        );
-        cell.write_reference(parent.clone());
-        let mut value = V::adt("x::End", V::Unit);
-        for _ in 0..=NATIVE_JSON_CODEC_NESTING {
-            value = V::adt("x::Next", value);
-        }
-        let failed =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| wire(parent.clone(), value)));
-        assert!(failed.is_err());
-        assert_eq!(JSON_CODEC_DEPTH.with(Cell::get), 0);
-        assert_eq!(
-            wire(parent.clone(), V::adt("x::End", V::Unit)),
-            r#"{"tag":"End"}"#
-        );
-        drop(parent);
-        drop(cell);
-        clear_dictionaries();
-        assert!(collect_cycles().unwrap().reclaimed > 0);
-        assert_eq!(LIVE.with(Cell::get), 0);
+                clear_dictionaries();
+                enable_cycle_collection();
+                let cell = V::reference(V::Unit);
+                let child = V::fun(vec![cell.clone()], |captures, _| {
+                    captures[0].read_reference()
+                });
+                let parent = native_json_derived_adt_dictionary(
+                    true,
+                    vec![("End", "x::End", None), ("Next", "x::Next", Some(child))],
+                );
+                cell.write_reference(parent.clone());
+                let mut value = V::adt("x::End", V::Unit);
+                for _ in 0..=NATIVE_JSON_CODEC_NESTING {
+                    value = V::adt("x::Next", value);
+                }
+                let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    wire(parent.clone(), value)
+                }));
+                assert!(failed.is_err());
+                assert_eq!(JSON_CODEC_DEPTH.with(Cell::get), 0);
+                assert_eq!(
+                    wire(parent.clone(), V::adt("x::End", V::Unit)),
+                    r#"{"tag":"End"}"#
+                );
+                drop(parent);
+                drop(cell);
+                clear_dictionaries();
+                assert!(collect_cycles().unwrap().reclaimed > 0);
+                assert_eq!(LIVE.with(Cell::get), 0);
             })
             .unwrap()
             .join()

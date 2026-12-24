@@ -544,20 +544,20 @@ mod json_decoder_tests {
         std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
             .spawn(|| {
-        let mut decoder = int();
-        for _ in 0..=NATIVE_JSON_CODEC_NESTING {
-            decoder = native_json_decoder_operation(
-                "std/json::map",
-                vec![V::fun(vec![], |_, value| value), decoder],
-            );
-        }
-        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-            || decoder.apply(json("42"))
-        ))
-        .is_err());
-        assert_eq!(JSON_DECODER_DEPTH.with(Cell::get), 0);
-        drop(decoder);
-        assert_eq!(int().apply(json("42")).payload().render(), "42");
+                let mut decoder = int();
+                for _ in 0..=NATIVE_JSON_CODEC_NESTING {
+                    decoder = native_json_decoder_operation(
+                        "std/json::map",
+                        vec![V::fun(vec![], |_, value| value), decoder],
+                    );
+                }
+                assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                    || decoder.apply(json("42"))
+                ))
+                .is_err());
+                assert_eq!(JSON_DECODER_DEPTH.with(Cell::get), 0);
+                drop(decoder);
+                assert_eq!(int().apply(json("42")).payload().render(), "42");
             })
             .unwrap()
             .join()
