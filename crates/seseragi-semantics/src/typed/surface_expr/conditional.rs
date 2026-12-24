@@ -183,7 +183,7 @@ pub(crate) fn type_if_with(
         },
         semantic_type,
     );
-    result.conditional_issue = conditional_issue;
+    result.conditional_issue = conditional_issue.map(Box::new);
     result.merge_issues_from(condition);
     result.merge_issues_from(then_branch);
     result.merge_issues_from(else_branch);

@@ -968,7 +968,7 @@ fn type_do_block(
                     issues.calls.push(issue);
                 }
                 if let Some(issue) = binding.expression.conditional_issue.clone() {
-                    issues.conditionals.push(issue);
+                    issues.conditionals.push(*issue);
                 }
                 if let Some(issue) = binding.expression.pure_call_issue.clone() {
                     issues.calls.push(issue);
@@ -983,7 +983,7 @@ fn type_do_block(
                     issues.records.push(issue);
                 }
                 if let Some(issue) = binding.expression.range_issue.clone() {
-                    issues.ranges.push(issue);
+                    issues.ranges.push(*issue);
                 }
                 if binding.pattern.is_refutable() {
                     issues.calls.push(PureCallIssue::RefutableBindingPattern {
@@ -1206,7 +1206,7 @@ fn finish_expression_analysis(
     issues: &mut EffectBodyIssues,
 ) -> TypedExpr {
     if let Some(issue) = analysis.conditional_issue {
-        issues.conditionals.push(issue);
+        issues.conditionals.push(*issue);
     }
     if let Some(issue) = analysis.array_issue {
         issues.arrays.push(issue);
@@ -1215,7 +1215,7 @@ fn finish_expression_analysis(
         issues.records.push(issue);
     }
     if let Some(issue) = analysis.range_issue {
-        issues.ranges.push(issue);
+        issues.ranges.push(*issue);
     }
     if let Some(issue) = analysis.pure_call_issue {
         issues.calls.push(issue);
