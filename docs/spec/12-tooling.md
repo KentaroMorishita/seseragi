@@ -107,7 +107,9 @@ open documentごとにshared Analysis APIのsnapshotを一つ保持し、diagnos
 signature help、definition、quick fix、semantic tokenを同じrevisionから返します。hoverはsymbol identity、
 推論型、完全signature、部分適用後の残parameterを表示し、completionはlexical scope内のvisible symbolと
 compiler-owned標準Referenceを使います。`alias.`のmember completionは、そのaliasが指すmoduleだけを
-候補にします。signature helpのactive parameterはcurried applicationで既に適用されたparameter数から求めます。
+候補にします。signature helpのactive parameterは、カーソルがある引数のparameterです。
+引数の後に空白があり、カーソルがその先にあるときは、次に書く引数のparameterです。全部の引数がそろった後は
+signature helpを出しません。hoverは、引数の上では引数の型を返し、外側の呼び出しのsignatureを返しません。
 
 definitionはresolverのsymbol identityとdefinition rangeを使い、source text検索で同名bindingを推測しません。
 single-file adapterでdependency fileを開けないimport memberは、そのdocument内のimport bindingへ移動して

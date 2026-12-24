@@ -1926,7 +1926,7 @@ fn binary_serves_analysis_features_and_quick_fixes_over_stdio() {
         signature["signatures"][0]["documentation"]["kind"],
         "markdown"
     );
-    assert_eq!(signature["activeParameter"], 1);
+    assert_eq!(signature["activeParameter"], 0);
 
     let definition = &response(&messages, 5)["result"];
     assert_eq!(definition["uri"], uri);
@@ -4577,4 +4577,196 @@ fn outline_nests_local_functions_for_clients_that_accept_a_hierarchy() {
     assert!(flat
         .iter()
         .all(|item| item["location"]["range"].is_object()));
+}
+
+#[test]
+fn hover_signature_help_and_completion_follow_the_argument_at_the_cursor() {
+    let uri = "file:///arguments.ssrg";
+    // `|` marks the cursor of the request that the line is about.
+    let lines = [
+        "fn add a: Int -> b: Int -> c: Int -> Int = a + b + c",
+        "fn apply f: (Int -> Int) -> value: Int -> Int = f value",
+        "alias Opt = { first: Int, second?: String }",
+        "fn use o: Opt -> Int = o.first",
+        "let n = 3",
+        "let text = show |n",
+        "let literal = add |10 20 30",
+        "let part = |add 10",
+        "let first = add 1|0 200 3000",
+        "let second = add 10 2|00 3000",
+        "let third = add 10 200 300|0",
+        "let blank = add |",
+        "let next = add 10 |",
+        "let done = add 10 20 30 |",
+        "let nested = (add 1 |)",
+        "let outer = apply (add 1 2) |5",
+        "let named = apply part |",
+        "let piped = 5 |> add 1 |",
+        "let made = use { | }",
+        "let open = \\unsolved -> |unsolved",
+        "fn neg x: Int -> Int = 0 - x",
+        "fn greet name: String -> times: Int -> String = name",
+        "fn both o: Opt -> k: Int -> Int = o.first",
+        "struct V { n: Int }",
+        "impl V { fn plus self: V -> k: Int -> j: Int -> Int = self.n + k + j }",
+        "let v = V { n: 1 }",
+        "let binary = add (1 + |2) 200 3000",
+        "let middle = add (n + n) (n * |n) 1",
+        "let string = greet \"a |b\" 2",
+        "let record = both { first: |1 } 2",
+        "let lambda = apply (\\x -> |x + 1) 5",
+        "let branch = add 1 (if True then |1 else 2) 3",
+        "let closed = add (neg 1)| 200 3000",
+        "let after = add (neg 1) |200 3000",
+        "let inner = add (neg 1 |) 200 3000",
+        "let method = v.plus |1 2",
+        "let method2 = v.plus 1 |2",
+        "let piped2 = 5 |> add |",
+        "let operator = add (n |+ 2) 2 3",
+    ];
+    let mut text = Vec::new();
+    let mut cursors = std::collections::BTreeMap::new();
+    for (index, line) in lines.iter().enumerate() {
+        // The pipe operator is not a cursor.
+        let cursor = line
+            .char_indices()
+            .filter(|(at, _)| line[*at..].starts_with('|') && !line[*at..].starts_with("|>"))
+            .map(|(at, _)| at)
+            .last();
+        let Some(cursor) = cursor else {
+            text.push((*line).to_owned());
+            continue;
+        };
+        let name = line.split(' ').nth(1).unwrap();
+        cursors.insert(name, (index, cursor));
+        text.push(format!("{}{}", &line[..cursor], &line[cursor + 1..]));
+    }
+    let requests = [
+        ("text", "hover"),
+        ("literal", "hover"),
+        ("part", "hover"),
+        ("first", "signatureHelp"),
+        ("second", "signatureHelp"),
+        ("third", "signatureHelp"),
+        ("blank", "signatureHelp"),
+        ("next", "signatureHelp"),
+        ("done", "signatureHelp"),
+        ("nested", "signatureHelp"),
+        ("outer", "signatureHelp"),
+        ("named", "signatureHelp"),
+        ("piped", "signatureHelp"),
+        ("binary", "signatureHelp"),
+        ("middle", "signatureHelp"),
+        ("string", "signatureHelp"),
+        ("record", "signatureHelp"),
+        ("lambda", "signatureHelp"),
+        ("branch", "signatureHelp"),
+        ("closed", "signatureHelp"),
+        ("after", "signatureHelp"),
+        ("inner", "signatureHelp"),
+        ("method", "signatureHelp"),
+        ("method2", "signatureHelp"),
+        ("piped2", "signatureHelp"),
+        ("operator", "hover"),
+        ("made", "completion"),
+        ("open", "completion"),
+    ];
+    let mut input = vec![
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "processId": null, "rootUri": null, "capabilities": {}
+        }}),
+        json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+            "textDocument": {
+                "uri": uri, "languageId": "seseragi", "version": 1,
+                "text": text.join("\n") + "\n",
+            }
+        }}),
+    ];
+    for (index, (name, method)) in requests.iter().enumerate() {
+        let (line, character) = cursors[name];
+        input.push(json!({
+            "jsonrpc": "2.0", "id": 10 + index, "method": format!("textDocument/{method}"),
+            "params": {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": character}
+            }
+        }));
+    }
+    input.push(json!({"jsonrpc": "2.0", "id": 2, "method": "shutdown"}));
+    input.push(json!({"jsonrpc": "2.0", "method": "exit"}));
+    let messages = run_server(&input);
+    let result = |name: &str| {
+        let index = requests
+            .iter()
+            .position(|(other, _)| *other == name)
+            .unwrap();
+        &response(&messages, 10 + index as i64)["result"]
+    };
+
+    let hover = |name: &str| result(name)["contents"]["value"].as_str().unwrap();
+    assert!(hover("text").starts_with("n:\nInt"), "{}", hover("text"));
+    assert!(!hover("literal").contains("add"), "{}", hover("literal"));
+    assert!(hover("literal").contains("Int"), "{}", hover("literal"));
+    assert!(hover("part").contains("Remaining: b: Int → c: Int"));
+
+    assert!(
+        hover("operator").starts_with("+ via Add.add"),
+        "{}",
+        hover("operator")
+    );
+
+    for (name, callee, active) in [
+        ("first", "add", 0),
+        ("second", "add", 1),
+        ("third", "add", 2),
+        ("blank", "add", 0),
+        ("next", "add", 1),
+        ("nested", "add", 1),
+        ("outer", "apply", 1),
+        ("named", "apply", 1),
+        ("piped", "add", 1),
+        ("binary", "add", 0),
+        ("middle", "add", 1),
+        ("string", "greet", 0),
+        ("record", "both", 0),
+        ("lambda", "apply", 0),
+        ("branch", "add", 1),
+        ("closed", "add", 0),
+        ("after", "add", 1),
+        ("inner", "add", 0),
+        ("method", "plus", 1),
+        ("method2", "plus", 2),
+        ("piped2", "add", 0),
+    ] {
+        let help = result(name);
+        let signature = &help["signatures"][0];
+        let label = signature["label"].as_str().unwrap_or_default();
+        assert!(label.starts_with(&format!("{callee} ")), "{name}: {help}");
+        assert_eq!(help["activeParameter"], active, "{name}: {help}");
+        for parameter in signature["parameters"].as_array().unwrap() {
+            assert!(
+                label.contains(parameter["label"].as_str().unwrap()),
+                "{help}"
+            );
+        }
+    }
+    assert!(result("done").is_null(), "{}", result("done"));
+
+    let items = |name: &str| result(name).as_array().unwrap().clone();
+    let fields = items("made")
+        .iter()
+        .map(|item| {
+            let text = item["documentation"]["value"].as_str().unwrap();
+            (item["label"].as_str().unwrap().to_owned(), text.to_owned())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(fields.len(), 2);
+    assert!(fields[0].1.contains("Required field of"), "{fields:?}");
+    assert!(fields[1].1.contains("Optional field of"), "{fields:?}");
+    let open = items("open");
+    let unsolved = open
+        .iter()
+        .find(|item| item["label"] == "unsolved")
+        .unwrap();
+    assert_eq!(unsolved["detail"], "unknown");
 }
