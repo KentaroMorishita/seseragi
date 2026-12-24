@@ -13,7 +13,11 @@ import {
   mapError,
   registerResourceFinalizer,
 } from "./effect"
-import { runtimeDefectMessage, runtimeDefectSource } from "./runtime-diagnostic"
+import {
+  type RuntimeSource,
+  runtimeDefectMessage,
+  runtimeDefectSource,
+} from "./runtime-diagnostic"
 import { Just, type Maybe, Nothing } from "./sum"
 
 export type RuntimeDiagnosticFrame = Readonly<{
@@ -40,6 +44,7 @@ export type JsError = Readonly<{
   readonly cause: unknown
   readonly hostStack?: string
   readonly observedStack?: string
+  readonly initiatedFrame?: RuntimeDiagnosticFrame
   readonly observedFrame?: RuntimeDiagnosticFrame
   readonly adapterFrame: Readonly<{
     readonly language: "interop"
@@ -345,14 +350,39 @@ function memoizedForeignModuleLoad(
   return pending
 }
 
+/** Marks the call that made a foreign Task. */
 export function annotateForeignTask<Environment, Success>(
   effect: Effect<Environment, JsError, Success>,
   frame: RuntimeDiagnosticFrame
 ): Effect<Environment, JsError, Success> {
   return mapError(
-    (error: JsError) => Object.freeze({ ...error, observedFrame: frame }),
+    (error: JsError) => Object.freeze({ ...error, initiatedFrame: frame }),
     effect
   )
+}
+
+/** Marks where a `do` receives the failure of an action. The first one stays. */
+export function observeForeignTask<Environment, Success>(
+  effect: Effect<Environment, JsError, Success>,
+  source: RuntimeSource
+): Effect<Environment, JsError, Success> {
+  return mapError(
+    (error: JsError) =>
+      error.observedFrame === undefined
+        ? Object.freeze({ ...error, observedFrame: sourceFrame(source) })
+        : error,
+    effect
+  )
+}
+
+function sourceFrame(source: RuntimeSource): RuntimeDiagnosticFrame {
+  return {
+    language: "seseragi",
+    function: source.function ?? null,
+    uri: source.uri,
+    range: { start: source.start, end: source.end },
+    generated: false,
+  }
 }
 
 export function invokeForeignPure<Result>(
@@ -831,18 +861,29 @@ function jsErrorDiagnostic(
     value.cause instanceof BoundaryError
       ? [boundaryFrame(value.adapterFrame.function)]
       : hostDiagnosticFrames(value.hostStack, readSource)
-  const observed = [
-    ...(value.observedFrame === undefined ? [] : [value.observedFrame]),
-    boundaryFrame(value.adapterFrame.function),
-  ]
+  const { initiatedFrame: initiated } = value
+  const observed = value.observedFrame ?? initiated
+  const separate =
+    initiated !== undefined &&
+    observed !== undefined &&
+    (initiated.uri !== observed.uri ||
+      initiated.range?.start !== observed.range?.start ||
+      initiated.range?.end !== observed.range?.end)
   return {
     schema: 1,
     kind: "TypedFailure",
     phase: value.phase,
     message: value.message,
     groups: [
+      ...(separate ? [{ role: "Initiated", frames: [initiated] }] : []),
       { role: "Thrown", frames: thrown },
-      { role: "Observed", frames: observed },
+      {
+        role: "Observed",
+        frames: [
+          ...(observed === undefined ? [] : [observed]),
+          boundaryFrame(value.adapterFrame.function),
+        ],
+      },
     ],
   }
 }
@@ -875,25 +916,16 @@ function runtimeDefectDiagnostic(
       ? value.cause
       : value
   let frames: ReadonlyArray<RuntimeDiagnosticFrame> = []
-  if (source !== undefined) {
-    frames = [
-      {
-        language: "seseragi",
-        function: source.function ?? null,
-        uri: source.uri,
-        range: { start: source.start, end: source.end },
-        generated: false,
-      },
-    ]
-  } else if (origin instanceof BoundaryError) {
+  if (origin instanceof BoundaryError) {
     frames = [boundaryFrame(null)]
   } else if (origin !== value) {
     if (origin instanceof Error) {
       frames = hostDiagnosticFrames(origin.stack, readSource)
     }
-  } else if (value instanceof Error) {
+  } else if (source === undefined && value instanceof Error) {
     frames = stackDiagnosticFrames(value.stack, readSource).slice(0, 1)
   }
+  if (source !== undefined) frames = [sourceFrame(source), ...frames]
   return {
     schema: 1,
     kind: "Defect",

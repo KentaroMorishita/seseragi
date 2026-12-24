@@ -1854,7 +1854,7 @@ impl<'a> Backend<'a> {
             CoreStatement::Bind { name, value, .. } => {
                 self.effect_step(name, value, rest, result, scope)
             }
-            CoreStatement::Effect { value } => {
+            CoreStatement::Effect { value, .. } => {
                 let unused = self.fresh();
                 self.effect_step(&unused, value, rest, result, scope)
             }

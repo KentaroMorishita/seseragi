@@ -153,6 +153,8 @@ mod std_test_tests {
 
 use comprehension::lower_array_comprehension;
 
+pub(crate) const OBSERVE_FOREIGN_TASK: &str = "_ssrg_foreign_observeTask";
+
 pub(super) fn lower_core_expr_to_typescript(
     expr: CoreExpr,
     imported_values: &BTreeMap<String, String>,
@@ -3256,13 +3258,37 @@ fn read_as_never(statement: TypeScriptStatement) -> TypeScriptStatement {
     }
 }
 
+/// An action of a `do`. One that can fail with a `Js.Error` tells the runtime
+/// where the `do` receives the failure.
+fn lower_action(
+    value: CoreExpr,
+    observes_js_error: bool,
+    imported_values: &BTreeMap<String, String>,
+    imported_types: &TypeScriptTypeContext,
+) -> Lowered<TypeScriptExpr> {
+    let origin = crate::core_expr_origin(&value).clone();
+    let value = lower_core_expr_to_typescript(value, imported_values, imported_types)?;
+    if !observes_js_error || !imported_types.retains_runtime_sources() {
+        return Ok(value);
+    }
+    Ok(TypeScriptExpr::RuntimeCall {
+        callee: OBSERVE_FOREIGN_TASK.to_owned(),
+        arguments: vec![
+            value,
+            TypeScriptExpr::Identifier {
+                name: imported_types.runtime_source(origin),
+            },
+        ],
+    })
+}
+
 fn lower_core_statement_to_typescript(
     statement: CoreStatement,
     imported_values: &BTreeMap<String, String>,
     imported_types: &TypeScriptTypeContext,
 ) -> Lowered<TypeScriptStatement> {
     let origin = match &statement {
-        CoreStatement::Effect { value } => crate::core_expr_origin(value).clone(),
+        CoreStatement::Effect { value, .. } => crate::core_expr_origin(value).clone(),
         CoreStatement::PureLet { origin, .. }
         | CoreStatement::Bind { origin, .. }
         | CoreStatement::LocalFunction { origin, .. } => origin.clone(),
@@ -3270,8 +3296,11 @@ fn lower_core_statement_to_typescript(
     let imported_types = &imported_types.with_origin(&origin);
     (|| {
         Ok(match statement {
-            CoreStatement::Effect { value } => TypeScriptStatement::Effect {
-                value: lower_core_expr_to_typescript(value, imported_values, imported_types)?,
+            CoreStatement::Effect {
+                value,
+                observes_js_error,
+            } => TypeScriptStatement::Effect {
+                value: lower_action(value, observes_js_error, imported_values, imported_types)?,
             },
             CoreStatement::PureLet {
                 type_parameters,
@@ -3328,13 +3357,19 @@ fn lower_core_statement_to_typescript(
                 type_ref,
                 value,
                 origin,
+                observes_js_error,
             } => TypeScriptStatement::Const {
                 name: safe_identifier(&name),
                 type_ref: type_ref_from_core_type(
                     &type_ref,
                     &imported_types.erasing_unbound_names(),
                 )?,
-                initializer: lower_core_expr_to_typescript(value, imported_values, imported_types)?,
+                initializer: lower_action(
+                    value,
+                    observes_js_error,
+                    imported_values,
+                    imported_types,
+                )?,
                 origin,
             },
             CoreStatement::LocalFunction {

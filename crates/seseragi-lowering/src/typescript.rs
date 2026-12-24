@@ -23,6 +23,7 @@ pub(crate) mod types;
 use crate::LoweringInternalError;
 use adt::lower_core_adt_to_typescript;
 pub use closed_display::TypeScriptClosedDisplayDictionary;
+pub(crate) use expr::OBSERVE_FOREIGN_TASK;
 use expr::{lower_core_expr_to_typescript, typescript_expr_contains_await};
 use imports::freshen_runtime_imports;
 pub(crate) use instances::evidence_parameter_name;

@@ -646,6 +646,9 @@ pub enum CoreExpr {
 pub enum CoreStatement {
     Effect {
         value: CoreExpr,
+        /// The action can fail with a `Js.Error`, which a `do` receives here.
+        #[serde(default, skip_serializing_if = "is_false")]
+        observes_js_error: bool,
     },
     PureLet {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -661,6 +664,9 @@ pub enum CoreStatement {
         #[serde(rename = "type")]
         type_ref: CoreType,
         value: CoreExpr,
+        /// The action can fail with a `Js.Error`, which a `do` receives here.
+        #[serde(default, skip_serializing_if = "is_false")]
+        observes_js_error: bool,
         origin: SourceSpan,
     },
     LocalFunction {
