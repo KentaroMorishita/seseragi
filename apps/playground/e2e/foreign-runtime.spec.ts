@@ -143,7 +143,7 @@ test("Playground Run connects a workspace package and reports host mismatch befo
   const manifest =
     '[package]\nname="fixture/browser-linkage-ui"\nversion="1.0.0"\nlanguage="^0.1.0"\n[run]\nentry="main"\n[foreign.typescript]\nresolver="node"\nmanifest="host/package.json"\nlockfile="host/bun.lock"\n'
   const source =
-    'import * as effects from "std/effect"\nforeign "typescript" from "browser-api" {\n task fn label value: String -> String\n}\ntype AppError deriving Show =\n | ConsoleFailure ConsoleError\n | ForeignFailure Js.Error\npub effect fn main -> Unit\nwith Console\nfails AppError = do {\n value <- label "hello" |> effects.mapError ForeignFailure\n println value |> effects.mapError ConsoleFailure\n}\n'
+    'import * as effects from "std/effect"\nforeign "typescript" from "browser-api" {\n task fn label value: String -> String\n}\npub type AppError deriving Show =\n | ConsoleFailure ConsoleError\n | ForeignFailure Js.Error\npub effect fn main -> Unit\nwith Console\nfails AppError = do {\n value <- label "hello" |> effects.mapError ForeignFailure\n println value |> effects.mapError ConsoleFailure\n}\n'
   const files = [
     { path: "main.ssrg", source },
     { path: "seseragi.toml", source: manifest },

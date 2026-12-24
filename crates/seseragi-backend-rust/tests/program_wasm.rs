@@ -252,7 +252,7 @@ fn a_type_nested_in_itself_many_times_by_hand_has_codecs() {
     // around it, so twenty levels of Box still have a finite set of codecs.
     let deep = (0..20).fold("Int".to_string(), |inner, _| format!("Box<{inner}>"));
     let module = checked(&format!(
-        "type Box<A> =\n  | Box A\n\npub struct Holder {{ value: {deep} }}\n\npub fn value input: {deep} -> {deep} = input\npub fn held input: Holder -> Holder = input\n"
+        "pub type Box<A> =\n  | Box A\n\npub struct Holder {{ value: {deep} }}\n\npub fn value input: {deep} -> {deep} = input\npub fn held input: Holder -> Holder = input\n"
     ));
     emit_program_wasm(&[&module], &module.module, &["value".into(), "held".into()]).unwrap();
 }

@@ -70,10 +70,9 @@ test("WASM emits valid nominal annotations beside genuine scalar values", async 
   const names = ["Unit", "Bool", "Int", "Float", "Char", "String"]
   const genuine =
     'let genuineUnit = ()\nlet genuineBool = True\nlet genuineInt = 42\nlet genuineFloat = 1.5\nlet genuineChar = \'x\'\nlet genuineString = "hello"\npub effect fn main = do { println "audit" }\n'
-  const declarations = (visibility: string) =>
-    `${visibility}struct Marker { tokens: Array<Never> }\n${names
-      .map((name) => `${visibility}struct ${name} { value: Marker }`)
-      .join("\n")}\n`
+  const declarations = `pub struct Marker { tokens: Array<Never> }\n${names
+    .map((name) => `pub struct ${name} { value: Marker }`)
+    .join("\n")}\n`
   const readers = (prefix: string) =>
     names
       .map(
@@ -85,7 +84,7 @@ test("WASM emits valid nominal annotations beside genuine scalar values", async 
     [
       {
         path: "main.ssrg",
-        source: `${declarations("")}${readers("")}\n${genuine}`,
+        source: `${declarations}${readers("")}\n${genuine}`,
       },
     ],
     [
@@ -93,12 +92,12 @@ test("WASM emits valid nominal annotations beside genuine scalar values", async 
         path: "main.ssrg",
         source: `import * as domain from "./domain"\n${readers("domain.")}\n${genuine}`,
       },
-      { path: "domain.ssrg", source: declarations("pub ") },
+      { path: "domain.ssrg", source: declarations },
     ],
     [
       {
         path: "main.ssrg",
-        source: `${declarations("")
+        source: `${declarations
           .replaceAll(
             /struct (Unit|Bool|Int|Float|Char|String) \{/g,
             "struct $1<A> {"
@@ -130,7 +129,7 @@ test("WASM emits valid nominal annotations beside genuine scalar values", async 
       },
     ]),
     [
-      { path: "domain.ssrg", source: declarations("pub ") },
+      { path: "domain.ssrg", source: declarations },
       {
         path: "bridge.ssrg",
         source: `import * as domain from "./domain"\n${names
