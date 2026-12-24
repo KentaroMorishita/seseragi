@@ -26,7 +26,8 @@ pub(super) fn drop_hidden_fields(
     if !shows_new_field(
         &expected.type_ref,
         &inferred_type_from_expr(&analysis.value),
-    ) || analysis.has_issues()
+    ) || holds_only_typed_fields(&analysis.value)
+        || analysis.has_issues()
     {
         return;
     }
@@ -117,8 +118,36 @@ fn holds_only_typed_fields(value: &TypedExpr) -> bool {
     }
 }
 
-/// Gives a value that hides nothing its expected type. The other branches of
-/// an `if` and the other elements of an array may have been rebuilt to it.
+/// Gives the record literals among `branches` the expected type when another
+/// branch has it. The branches must agree, and `r` in `if b then { y: 1 } else r`
+/// may have been rebuilt to the expected type.
+pub(super) fn agree_on_shown_fields(
+    branches: &mut [SurfaceExpressionAnalysis],
+    expected: Option<&SemanticValueType>,
+) {
+    let Some(expected) = expected.filter(|_| may_show_new_field(expected)) else {
+        return;
+    };
+    let type_of = |branch: &SurfaceExpressionAnalysis| SemanticValueType {
+        type_ref: inferred_type_from_expr(&branch.value),
+        key: branch.semantic_type.clone(),
+    };
+    if !branches.iter().any(|branch| type_of(branch) == *expected) {
+        return;
+    }
+    for branch in branches {
+        let actual = type_of(branch);
+        if !branch.has_issues()
+            && holds_only_typed_fields(&branch.value)
+            && shows_new_field(&expected.type_ref, &actual.type_ref)
+            && semantic_values_are_compatible(expected, &actual)
+        {
+            retype(&mut branch.value, &expected.type_ref);
+            branch.semantic_type = expected.key.clone();
+        }
+    }
+}
+
 fn retype(value: &mut TypedExpr, expected: &TypedType) {
     match value {
         TypedExpr::Block { result, .. } => retype(result, expected),
@@ -142,18 +171,9 @@ fn retype(value: &mut TypedExpr, expected: &TypedType) {
     }
 }
 
-fn rebuild(
-    mut value: TypedExpr,
-    expected: &TypedType,
-    origin: ByteSpan,
-    depth: usize,
-) -> TypedExpr {
+fn rebuild(value: TypedExpr, expected: &TypedType, origin: ByteSpan, depth: usize) -> TypedExpr {
     let actual = inferred_type_from_expr(&value);
-    if !shows_new_field(expected, &actual) {
-        return value;
-    }
-    if holds_only_typed_fields(&value) {
-        retype(&mut value, expected);
+    if !shows_new_field(expected, &actual) || holds_only_typed_fields(&value) {
         return value;
     }
     match (expected, actual) {
