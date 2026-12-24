@@ -2126,7 +2126,7 @@ fn mentions_inference_variable(value: &TypedType) -> bool {
 
 /// Whether `value` mentions the inference variable `name`, also as the head
 /// of an application.
-fn mentions_named_variable(value: &TypedType, name: &str) -> bool {
+pub(super) fn mentions_named_variable(value: &TypedType, name: &str) -> bool {
     let mut found = matches!(value, TypedType::Named { name: named, .. } if named == name);
     map_children(value, |child| {
         found |= mentions_named_variable(child, name);

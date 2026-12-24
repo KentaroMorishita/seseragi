@@ -107,7 +107,9 @@ open documentごとにshared Analysis APIのsnapshotを一つ保持し、diagnos
 signature help、definition、quick fix、semantic tokenを同じrevisionから返します。hoverはsymbol identity、
 推論型、完全signature、部分適用後の残parameterを表示し、completionはlexical scope内のvisible symbolと
 compiler-owned標準Referenceを使います。`alias.`のmember completionは、そのaliasが指すmoduleだけを
-候補にします。signature helpのactive parameterはcurried applicationで既に適用されたparameter数から求めます。
+候補にします。signature helpのactive parameterは、カーソルがある引数のparameterです。
+引数の後に空白があり、カーソルがその先にあるときは、次に書く引数のparameterです。全部の引数がそろった後は
+signature helpを出しません。hoverは、引数の上では引数の型を返し、外側の呼び出しのsignatureを返しません。
 
 definitionはresolverのsymbol identityとdefinition rangeを使い、source text検索で同名bindingを推測しません。
 single-file adapterでdependency fileを開けないimport memberは、そのdocument内のimport bindingへ移動して
@@ -552,6 +554,10 @@ interface・compiler versionでは同じ順序です。型はuser syntaxでprett
 合うinstanceがないときは、要求されたconstraintと、検討した候補をtrace nodeにします。候補のoutput typeには、合わなかった
 引数か、足りないconstraintを書きます。このmoduleで宣言した候補はその宣言を、ほかの候補はconstraintの導入元を
 source rangeにします。候補が多いときは近いものだけを並べ、残りは件数で示します。
+
+多相な名前の使用が期待型か実型を決めたときは、宣言で一般化した型と、使用箇所で具体化した型もtrace nodeにします。具体化の
+input typeは一般化した型です。型parameterを決めた引数かfieldの値も並べます。型引数を書いた使用では、これを省きます。
+宣言がこのmoduleにないときは、一般化のtrace nodeを出しません。
 
 LSPのexplain commandは `workspace/executeCommand` の `seseragi.explainDiagnostic` です。引数は次のobject一つです。
 

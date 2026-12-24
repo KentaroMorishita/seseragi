@@ -455,7 +455,9 @@ fn diagnostic(issue: EffectFunctionIssue, function: ByteSpan, scope: &TypeScope)
         EffectFunctionIssue::Record(issue) => {
             super::record::record_diagnostic(&issue, function, scope)
         }
-        EffectFunctionIssue::Range(issue) => super::range::range_diagnostic(&issue, function),
+        EffectFunctionIssue::Range(issue) => {
+            super::range::range_diagnostic(&issue, function, scope)
+        }
         EffectFunctionIssue::Pattern(issue) => super::match_expression::diagnostic(&issue, scope),
     }
 }

@@ -106,8 +106,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 53
+        "start": 12,
+        "end": 16
       }
     },
     {
@@ -260,8 +260,8 @@
     },
     {
       "range": {
-        "start": 0,
-        "end": 53
+        "start": 12,
+        "end": 16
       },
       "symbol": 3
     },
@@ -317,7 +317,7 @@
     {
       "range": {
         "start": 103,
-        "end": 116
+        "end": 111
       },
       "symbol": 0
     },
@@ -410,7 +410,7 @@
     {
       "range": {
         "start": 103,
-        "end": 116
+        "end": 111
       },
       "type": "Unit -> Unit -> Bool"
     },
@@ -578,7 +578,7 @@
     {
       "range": {
         "start": 103,
-        "end": 116
+        "end": 111
       },
       "callable": {
         "identity": "artifact/implicit-unit-function-own-binder::selected",

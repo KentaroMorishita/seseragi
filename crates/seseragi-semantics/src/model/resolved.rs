@@ -41,6 +41,50 @@ pub struct ResolvedModule {
     pub symbols: Vec<ResolvedSymbol>,
     pub references: Vec<ResolvedReference>,
     pub issues: Vec<ResolveIssue>,
+    /// Record fields written as a name alone. Editor queries use them; they are
+    /// not part of the artifact.
+    #[serde(skip)]
+    pub field_shorthands: Vec<FieldShorthand>,
+    /// The names of the module and their uses, by scope. A rename uses them; they
+    /// are not part of the artifact.
+    #[serde(skip)]
+    pub scoped_names: ScopedNames,
+}
+
+/// What each name is bound to, and where names are looked up.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ScopedNames {
+    pub bindings: Vec<NameBinding>,
+    pub uses: Vec<NameUse>,
+}
+
+/// A name that a scope gives a symbol. An import with `as` binds the alias.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NameBinding {
+    /// `None` is the prelude, which encloses the module.
+    pub scope: Option<ScopeId>,
+    pub name: String,
+    pub symbol: SymbolId,
+    /// The first of the `uses` that the binding is visible to. The uses before
+    /// it were looked up when the scope did not have the name yet.
+    pub first_use: usize,
+}
+
+/// A bare name that was looked up from `scope`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NameUse {
+    pub scope: ScopeId,
+    pub name: String,
+    /// The methods of several traits can share a name.
+    pub symbols: Vec<SymbolId>,
+}
+
+/// A record field that takes its value from, or binds, a variable of the same
+/// name: `size` in `{ size, }`, `size?` in the pattern `{ size? }`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FieldShorthand {
+    pub name: seseragi_syntax::ByteSpan,
+    pub field: seseragi_syntax::ByteSpan,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

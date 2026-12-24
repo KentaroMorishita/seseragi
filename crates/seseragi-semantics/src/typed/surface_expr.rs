@@ -26,6 +26,7 @@ pub(crate) mod do_binding;
 pub(crate) mod effectful_for;
 mod expected;
 mod fallback;
+pub(super) mod instantiation;
 pub(crate) mod lambda;
 pub(crate) mod let_inference;
 pub(crate) mod match_expression;
