@@ -331,20 +331,46 @@ fn cancelling_a_send_that_waits_closes_the_connection() {
     });
     let provider = provider(test_roots);
     let connection = connect(&provider, options_at(url, &[], 1));
-    let (pending, runner) = prepare_call(&provider, "send").unwrap();
-    let input = Value::record([
-        ("connection", Value::Handle(lend(&connection))),
-        // More than the sockets between the two sides hold.
-        ("message", bytes(&vec![0; 8 * 1024 * 1024])),
-    ]);
-    let worker = std::thread::spawn(move || runner.run(input));
-    std::thread::sleep(std::time::Duration::from_millis(100));
-    assert!(pending.try_outcome().is_none());
+    let (pending, worker) = waiting_send(&provider, &connection);
     pending.cancel();
     worker.join().unwrap();
     assert!(matches!(pending.wait(), CallOutcome::Cancelled));
     resume.send(()).unwrap();
     assert!(answered.recv_timeout(WAIT).unwrap());
+}
+
+/// Sends to a peer that reads nothing until a send waits, and returns that one.
+/// A socket of Windows can take a large message whole, so the first send may
+/// succeed there.
+fn waiting_send(
+    provider: &Provider,
+    connection: &HandleToken,
+) -> (
+    seseragi_provider_abi::bridge::PendingCall,
+    std::thread::JoinHandle<()>,
+) {
+    for _ in 0..16 {
+        let (pending, runner) = prepare_call(provider, "send").unwrap();
+        let input = Value::record([
+            ("connection", Value::Handle(lend(connection))),
+            ("message", bytes(&vec![0; 8 * 1024 * 1024])),
+        ]);
+        let worker = std::thread::spawn(move || runner.run(input));
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let outcome = loop {
+            let outcome = pending.try_outcome();
+            if outcome.is_some() || std::time::Instant::now() >= limit {
+                break outcome;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        match outcome {
+            None => return (pending, worker),
+            Some(CallOutcome::Success(Value::Unit)) => worker.join().unwrap(),
+            Some(outcome) => panic!("the send ended with {outcome:?}"),
+        }
+    }
+    panic!("no send waits for a peer that reads nothing");
 }
 
 /// A client whose peer answers the handshake and then reads nothing, with a
@@ -369,13 +395,7 @@ fn stuck_send() -> (
     });
     let provider = provider(test_roots);
     let connection = connect(&provider, options_at(url, &[], 4));
-    let input = Value::record([
-        ("connection", Value::Handle(lend(&connection))),
-        ("message", bytes(&vec![1; 16_000_000])),
-    ]);
-    let (pending, runner) = prepare_call(&provider, "send").unwrap();
-    std::thread::spawn(move || runner.run(input));
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    let (pending, _worker) = waiting_send(&provider, &connection);
     (provider, connection, pending, left)
 }
 
