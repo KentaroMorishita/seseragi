@@ -84,7 +84,7 @@ nominalなstruct、ADT、newtypeのEqは、型を定義したmoduleが明示的�
 ## 9.4 EqとOrd
 
 ```seseragi
-type Ordering =
+type Ordering deriving Eq, Show, Debug =
   | Less
   | Equal
   | Greater
@@ -295,7 +295,7 @@ fn forEach<C, R, E, A>
   -> Effect<R, E, Unit>
 where Iterable<C, A>
 
-type LoopControl =
+type LoopControl deriving Eq, Show, Debug =
   | Continue
   | Break
 
@@ -691,20 +691,20 @@ EOFやinput failureを空Stringへまとめません。binary read、明示limit
 application logはConsole文字列出力と分け、Logger serviceを使います。
 
 ```seseragi
-type LogLevel =
+type LogLevel deriving Eq, Show, Debug =
   | LogTrace
   | LogDebug
   | LogInfo
   | LogWarn
   | LogFailure
 
-type LogValue =
+type LogValue deriving Show, Debug =
   | LogString String
   | LogInt Int
   | LogFloat Float
   | LogBool Bool
 
-struct LogEvent {
+struct LogEvent deriving Show, Debug {
   level: LogLevel,
   message: String,
   fields: List<(String, LogValue)>,
@@ -713,6 +713,9 @@ struct LogEvent {
 fn log event: LogEvent
   -> Effect<{ logger: Logger }, LogError, Unit>
 ```
+
+`LogValue` と `LogEvent` は `Float` を含むため、`Eq` を持ちません。`LogEvent` の `Show` と `Debug` は
+messageとfieldsの中身を伏せずに表示します。秘密の値を入れたeventは、表示も出力もしないでください。
 
 実際のtimestamp、JSON化、送信先、batchingはLogger implementationの責務です。library codeが
 直接consoleへ書かず、必要なLogger requirementをEffectの `R` に現します。

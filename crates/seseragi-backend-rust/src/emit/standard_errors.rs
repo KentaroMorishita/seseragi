@@ -53,6 +53,8 @@ pub(super) const ERROR_TYPES: &[&str] = &[
     "std/time::DurationError",
     "std/time::TimeZoneError",
     "std/web/dom::DomError",
+    "std/web/file::BlobBuildError",
+    "std/web/file::BlobReadError",
     "std/web/html::HtmlBuildError",
     "std/web/navigation::NavigationError",
     "std/web/navigation::UrlBuildError",
@@ -88,6 +90,18 @@ const REGEX_RECORDS: &[&str] = &[
 // standard error evidence checks. Ord compares constructors in the order
 // listed here, which is their declaration order.
 const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
+    ("std/prelude::Ordering", &["Eq", "Show", "Debug"], &[]),
+    ("std/effect::LoopControl", &["Eq", "Show", "Debug"], &[]),
+    ("std/log::LogLevel", &["Eq", "Show", "Debug"], &[]),
+    ("std/log::LogValue", &["Show", "Debug"], &[]),
+    ("std/log::LogEvent", &["Show", "Debug"], &[]),
+    (
+        "std/web/storage::StorageArea",
+        &["Eq", "Show", "Debug"],
+        &[],
+    ),
+    ("std/sse::SseBuildError", &["Eq", "Show", "Debug"], &[]),
+    ("std/sse::SseParseError", &["Eq", "Show", "Debug"], &[]),
     ("std/number::RoundingMode", &["Eq", "Show"], &[]),
     ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
     ("std/stream::BufferOverflowError", &["Eq", "Show"], &[]),
@@ -228,7 +242,13 @@ fn eq_type(name: &str) -> bool {
             | "std/fs::FileSystemErrorKind"
             | "std/child-process::ChildProcessConfigError"
             | "std/http::HttpBuildError"
+            | "std/http/multipart::MultipartBuildError"
             | "std/web/dom::DomError"
+            | "std/web/file::BlobBuildError"
+            | "std/web/file::BlobReadError"
+            | "std/web/navigation::NavigationError"
+            | "std/web/navigation::UrlBuildError"
+            | "std/web/storage::StorageError"
             | "std/web/html::HtmlBuildError"
             | "std/http::HttpError"
             | "std/process::ProcessError"

@@ -192,6 +192,9 @@ fn native_standard_error_text(
     if name == "std/json::DecodeError" {
         return native_json_decode_error_text(value, debug);
     }
+    if name == "std/log::LogEvent" {
+        return native_log_event_text(value, debug);
+    }
     let tag = native_error_tag(value);
     let payload = value.payload();
     match name {
@@ -237,6 +240,21 @@ fn native_standard_error_text(
             };
             format!("{tag} {body}")
         }
+        "std/web/file::BlobReadError" if tag == "BlobReadLimitExceeded" => native_error_record(
+            debug,
+            tag,
+            &payload,
+            &[("limitBytes", false), ("sizeBytes", false)],
+        ),
+        "std/http/multipart::MultipartBuildError"
+        | "std/web/file::BlobBuildError"
+        | "std/web/file::BlobReadError"
+        | "std/sse::SseBuildError"
+        | "std/sse::SseParseError" => match payload {
+            V::Unit => tag.into(),
+            _ => format!("{tag} {}", native_error_payload(payload, debug)),
+        },
+        "std/log::LogValue" => format!("{tag} {}", native_error_payload(payload, debug)),
         "std/json::JsonPathSegment" => native_json_path_segment_text(value, debug),
         "std/json::DecodeErrorKind" => {
             format!(
@@ -528,7 +546,11 @@ fn native_standard_error_text(
             }
             _ => tag.into(),
         },
-        "std/number::RoundingMode"
+        "std/prelude::Ordering"
+        | "std/effect::LoopControl"
+        | "std/log::LogLevel"
+        | "std/web/storage::StorageArea"
+        | "std/number::RoundingMode"
         | "std/stream::DropStrategy"
         | "std/stream::SignalStart"
         | "std/web/html::LinkTarget"
@@ -615,6 +637,27 @@ fn native_standard_error_text(
 
 // A path is an Array, so its segments are not parenthesized; a negative index
 // is.
+// Nothing in a LogEvent is redacted.
+fn native_log_event_text(event: &V, debug: bool) -> String {
+    let method = if debug { "debug" } else { "show" };
+    let string = native_primitive_display_dictionary(if debug {
+        "Debug<std/prelude::String>"
+    } else {
+        "Show<std/prelude::String>"
+    });
+    let message = string.field(method).apply(event.field("message")).render();
+    let value = native_standard_error_dictionary("std/log::LogValue", method, vec![]);
+    let pair = native_tuple_display_dictionary(vec![string, value], debug);
+    let fields = native_list_display_dictionary(pair, debug)
+        .field(method)
+        .apply(event.field("fields"))
+        .render();
+    format!(
+        "LogEvent {{ level: {}, message: {message}, fields: {fields} }}",
+        native_error_tag(&event.field("level"))
+    )
+}
+
 fn native_json_path_segment_text(segment: &V, debug: bool) -> String {
     let tag = native_error_tag(segment);
     let payload = segment.payload();

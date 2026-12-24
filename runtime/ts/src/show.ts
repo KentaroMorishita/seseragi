@@ -43,6 +43,7 @@ import type {
   HydrationMode,
 } from "./dom"
 import type {
+  LoopControl,
   ParallelismError,
   ScheduleDecision,
   ScheduleError,
@@ -81,8 +82,9 @@ import type {
   JsonReadError,
 } from "./json"
 import type { List, NonEmptyList } from "./list"
-import type { LogError } from "./logger-service"
+import type { LogError, LogEvent, LogLevel, LogValue } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
+import type { MultipartBuildError } from "./multipart"
 import type { NavigationError, UrlBuildError } from "./navigation"
 import type { RoundingMode } from "./number"
 import { type Path, type PathError, render as renderPath } from "./path"
@@ -99,6 +101,7 @@ import type {
 } from "./regex"
 import type { SemaphoreCreateError } from "./semaphore"
 import { type Set as PersistentSet, toArray as setValues } from "./set"
+import type { SseBuildError, SseParseError } from "./sse"
 import type { StdinConfigError, StdinError } from "./stdin-service"
 import type { StorageArea, StorageError } from "./storage"
 import type {
@@ -107,12 +110,13 @@ import type {
   DropStrategy,
   SignalStart,
 } from "./stream"
-import type { Either, Maybe } from "./sum"
+import type { Either, Maybe, Ordering } from "./sum"
 import type { TestFailure } from "./test"
 import type { TextSliceError, Utf8DecodeError } from "./text"
 import type { DateTimeError, TimeZoneError } from "./time"
 import type { NormalizationForm, UnicodeGeneralCategory } from "./unicode"
 import type { Validation } from "./validation"
+import type { BlobBuildError, BlobReadError } from "./web-file"
 
 export type RenderLayout = "compact" | "multiline" | "auto"
 
@@ -2214,6 +2218,181 @@ export function domRuntimeErrorDebug<Failure>(
         )
   )
 }
+
+export const orderingShow = /* @__PURE__ */ defineShow((value: Ordering) =>
+  text(value.tag)
+)
+
+export const orderingDebug = /* @__PURE__ */ defineDebug((value: Ordering) =>
+  text(value.tag)
+)
+
+export const loopControlShow = /* @__PURE__ */ defineShow(
+  (value: LoopControl) => text(value.tag)
+)
+
+export const loopControlDebug = /* @__PURE__ */ defineDebug(
+  (value: LoopControl) => text(value.tag)
+)
+
+export const logLevelShow = /* @__PURE__ */ defineShow((value: LogLevel) =>
+  text(value.tag)
+)
+
+export const logLevelDebug = /* @__PURE__ */ defineDebug((value: LogLevel) =>
+  text(value.tag)
+)
+
+export const logValueShow: Show<LogValue> = /* @__PURE__ */ defineShow(
+  (value: LogValue) => {
+    switch (value.tag) {
+      case "LogString":
+        return constructorDocument(
+          value.tag,
+          showDocument(stringShow, value.value)
+        )
+      case "LogInt":
+        return constructorDocument(
+          value.tag,
+          showDocument(intShow, value.value)
+        )
+      case "LogFloat":
+        return constructorDocument(
+          value.tag,
+          showDocument(floatShow, value.value)
+        )
+      case "LogBool":
+        return constructorDocument(
+          value.tag,
+          showDocument(boolShow, value.value)
+        )
+    }
+  }
+)
+
+export const logValueDebug: Debug<LogValue> = /* @__PURE__ */ defineDebug(
+  (value: LogValue) => {
+    switch (value.tag) {
+      case "LogString":
+        return constructorDocument(
+          value.tag,
+          debugDocument(stringDebug, value.value)
+        )
+      case "LogInt":
+        return constructorDocument(
+          value.tag,
+          debugDocument(intDebug, value.value)
+        )
+      case "LogFloat":
+        return constructorDocument(
+          value.tag,
+          debugDocument(floatDebug, value.value)
+        )
+      case "LogBool":
+        return constructorDocument(
+          value.tag,
+          debugDocument(boolDebug, value.value)
+        )
+    }
+  }
+)
+
+const logFieldsShow = /* @__PURE__ */ listShow(
+  /* @__PURE__ */ tupleShow<readonly [string, LogValue]>(
+    stringShow,
+    logValueShow
+  )
+)
+
+const logFieldsDebug = /* @__PURE__ */ listDebug(
+  /* @__PURE__ */ tupleDebug<readonly [string, LogValue]>(
+    stringDebug,
+    logValueDebug
+  )
+)
+
+/** Shows every field as it is: nothing in a LogEvent is redacted. */
+export const logEventShow = /* @__PURE__ */ defineShow((event: LogEvent) =>
+  structDocument("LogEvent", [
+    ["level", event.level.tag],
+    ["message", showDocument(stringShow, event.message)],
+    ["fields", showDocument(logFieldsShow, event.fields)],
+  ])
+)
+
+export const logEventDebug = /* @__PURE__ */ defineDebug((event: LogEvent) =>
+  structDocument("LogEvent", [
+    ["level", event.level.tag],
+    ["message", debugDocument(stringDebug, event.message)],
+    ["fields", debugDocument(logFieldsDebug, event.fields)],
+  ])
+)
+
+/** A constructor with no payload, or with one String or Int. */
+function scalarErrorDocument(
+  error: Readonly<{ tag: string; value?: string | number }>,
+  string: ShowEvidence<string>
+): RenderDocument {
+  if (error.value === undefined) return text(error.tag)
+  return constructorDocument(
+    error.tag,
+    typeof error.value === "string"
+      ? showDocument(string, error.value)
+      : showDocument(intShow, error.value)
+  )
+}
+
+function blobReadErrorDocument(
+  error: BlobReadError,
+  string: ShowEvidence<string>
+): RenderDocument {
+  return error.tag === "BlobReadLimitExceeded"
+    ? recordConstructorDocument(error.tag, [
+        ["limitBytes", String(error.value.limitBytes)],
+        ["sizeBytes", String(error.value.sizeBytes)],
+      ])
+    : scalarErrorDocument(error, string)
+}
+
+export const sseBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: SseBuildError) => scalarErrorDocument(error, stringShow)
+)
+
+export const sseBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: SseBuildError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const sseParseErrorShow = /* @__PURE__ */ defineShow(
+  (error: SseParseError) => scalarErrorDocument(error, stringShow)
+)
+
+export const sseParseErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: SseParseError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const multipartBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: MultipartBuildError) => scalarErrorDocument(error, stringShow)
+)
+
+export const multipartBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: MultipartBuildError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const blobBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: BlobBuildError) => scalarErrorDocument(error, stringShow)
+)
+
+export const blobBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: BlobBuildError) => scalarErrorDocument(error, stringDebug)
+)
+
+export const blobReadErrorShow = /* @__PURE__ */ defineShow(
+  (error: BlobReadError) => blobReadErrorDocument(error, stringShow)
+)
+
+export const blobReadErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: BlobReadError) => blobReadErrorDocument(error, stringDebug)
+)
 
 export const hydrationModeShow = /* @__PURE__ */ defineShow(
   (mode: HydrationMode) => text(mode.tag)

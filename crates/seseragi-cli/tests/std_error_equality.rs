@@ -37,6 +37,10 @@ fn standard_derived_instances_match_bun_node_and_native() {
         "std-value-instances",
         "std-time-instances",
         "std-web-instances",
+        "std-enum-instances",
+        "std-log-instances",
+        "std-sse-multipart-instances",
+        "std-browser-errors",
     ] {
         let input = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
         let expected = fs::read(input.with_extension("stdout")).unwrap();
