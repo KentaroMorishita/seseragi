@@ -5,6 +5,7 @@
 
 mod foreign;
 mod foreign_virtual;
+mod host_lockfile;
 pub use foreign_virtual::{
     resolve_browser_runtime_snapshot, resolve_runtime_snapshot_artifact, runtime_import_specifiers,
     VirtualRuntimeBundle, VirtualRuntimeImport, VirtualRuntimeModule,
