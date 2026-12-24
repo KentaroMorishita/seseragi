@@ -1502,6 +1502,7 @@ fn record_vec(fields: Vec<InterfaceRecordField>) -> InterfaceType {
 
 fn type_export(module: &str, name: &str, arity: u32, declaration_kind: &str) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module}::{name}"),
         namespace: "type".to_owned(),
         name: name.to_owned(),
@@ -1545,6 +1546,7 @@ fn alias_type_export<const N: usize>(
     representation: InterfaceType,
 ) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module}::{name}"),
         namespace: "type".to_owned(),
         name: name.to_owned(),
@@ -1596,6 +1598,7 @@ fn constructor_export<const N: usize>(
         arguments,
     );
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module}::{name}"),
         namespace: "value".to_owned(),
         name: name.to_owned(),
@@ -1627,6 +1630,7 @@ fn canonical_constructor_export(
 ) -> InterfaceExport {
     let result = external_type(owner, owner_canonical, "std/prelude", owner, Vec::new());
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module}::{name}"),
         namespace: "value".to_owned(),
         name: name.to_owned(),
@@ -1675,6 +1679,7 @@ fn trait_export<const N: usize>(
     parameters: [&str; N],
 ) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module}::trait({name})"),
         namespace: "trait".to_owned(),
         name: name.to_owned(),
@@ -1706,6 +1711,7 @@ fn function_export<const N: usize>(
     result: InterfaceType,
 ) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module}::{name}"),
         namespace: "value".to_owned(),
         name: name.to_owned(),
@@ -1727,6 +1733,7 @@ fn function_export<const N: usize>(
 
 fn value_export(module: &str, name: &str, type_ref: InterfaceType) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("{module}::{name}"),
         namespace: "value".to_owned(),
         name: name.to_owned(),

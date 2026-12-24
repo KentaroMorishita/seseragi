@@ -21,6 +21,7 @@ fn named(name: &str) -> InterfaceType {
 
 fn type_export(name: &str) -> InterfaceExport {
     InterfaceExport {
+        environment_parameters: Vec::new(),
         symbol: format!("artifact/example::{name}"),
         namespace: "type".to_owned(),
         name: name.to_owned(),
