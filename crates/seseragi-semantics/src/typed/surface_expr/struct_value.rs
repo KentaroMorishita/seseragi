@@ -7,7 +7,7 @@ use super::open_branch::{
     fixed_by, has_open_position, is_open, is_open_field_value, is_open_position,
 };
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
-use crate::typed::pure_issues::RecordIssue;
+use crate::typed::pure_issues::{RecordIssue, SavedConflict};
 use crate::typed::semantic_types::{
     instantiate_callable, semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -427,6 +427,7 @@ pub(super) fn type_struct(
     let mut children = Vec::with_capacity(items.len());
     let mut issue = arity_issue;
     let mut spread_count = 0;
+    let name_span_of_struct = name_span;
 
     for (index, (item, analysis)) in analyzed_items.into_iter().enumerate() {
         match item {
@@ -463,6 +464,12 @@ pub(super) fn type_struct(
                         issue.get_or_insert(RecordIssue::StructFieldType {
                             field: value.span(),
                             name: name.clone(),
+                            conflict: Some(SavedConflict::new(
+                                (format!("field {name}"), name_span_of_struct),
+                                ("value", value.span()),
+                                &expected,
+                                &actual,
+                            )),
                             expected: expected.type_ref,
                             actual: actual.type_ref,
                         });
@@ -497,6 +504,12 @@ pub(super) fn type_struct(
                 if !semantic_values_are_compatible(&expected, &actual) {
                     issue.get_or_insert(RecordIssue::StructSpreadType {
                         spread: *span,
+                        conflict: Some(SavedConflict::new(
+                            ("struct", name_span_of_struct),
+                            ("spread", *span),
+                            &expected,
+                            &actual,
+                        )),
                         expected: expected.type_ref,
                         actual: actual.type_ref,
                     });

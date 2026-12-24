@@ -1,7 +1,7 @@
 use super::explained::ExplainedTypes;
 use super::semantic_types::SemanticValueType;
 use crate::TypedType;
-use seseragi_syntax::ByteSpan;
+use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
 /// What required the expected type of an argument or operand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +40,21 @@ impl PureCallIssue {
         }
     }
 
+    #[inline(never)]
+    pub(crate) fn lambda_body(
+        body: ByteSpan,
+        expected: &SemanticValueType,
+        actual: &SemanticValueType,
+    ) -> Self {
+        Self::LambdaBodyTypeMismatch {
+            body,
+            expected: expected.type_ref.clone(),
+            expected_by: None,
+            actual: actual.type_ref.clone(),
+            explained: ExplainedTypes::new(expected, actual),
+        }
+    }
+
     /// An operand of an operator that requires `Bool`.
     #[inline(never)]
     pub(crate) fn bool_operand(
@@ -63,11 +78,215 @@ impl PureCallIssue {
     }
 }
 
-/// Where a local binding's annotation and its literal value are written.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct LiteralConflict {
+/// The annotation of a local binding and the value that does not fit it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct BindingConflict {
     pub(crate) annotation: ByteSpan,
-    pub(crate) literal: ByteSpan,
+    pub(crate) value: ByteSpan,
+    pub(crate) rule: &'static str,
+    pub(crate) explained: ExplainedTypes,
+}
+
+/// What gave a lambda body or a pattern its expected type. The construct
+/// around it knows this, so it is recorded after the mismatch is found.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum TypeSource {
+    Annotation(ByteSpan),
+    Parameter { callee: ByteSpan, index: usize },
+    Scrutinee(ByteSpan),
+    Value(ByteSpan),
+}
+
+impl TypeSource {
+    pub(crate) fn rule(self) -> (String, ByteSpan) {
+        match self {
+            Self::Annotation(span) => ("annotation".to_owned(), span),
+            Self::Parameter { callee, index } => (format!("parameter {}", index + 1), callee),
+            Self::Scrutinee(span) => ("scrutinee".to_owned(), span),
+            Self::Value(span) => ("value".to_owned(), span),
+        }
+    }
+}
+
+/// The rule name of a bound value.
+pub(crate) fn binding_value_rule(value: &SurfaceExpr) -> &'static str {
+    match value {
+        SurfaceExpr::Grouped { value, .. } => binding_value_rule(value),
+        SurfaceExpr::Integer { .. }
+        | SurfaceExpr::Float { .. }
+        | SurfaceExpr::Char { .. }
+        | SurfaceExpr::String { .. }
+        | SurfaceExpr::Boolean { .. }
+        | SurfaceExpr::Unit { .. } => "literal",
+        _ => "value",
+    }
+}
+
+/// The type a pattern matches and the type of the value it is given.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct PatternConflict {
+    pub(crate) explained: ExplainedTypes,
+    pub(crate) source: Option<TypeSource>,
+    /// Whether the pattern is inside the one that `source` is matched with.
+    pub(crate) nested: bool,
+}
+
+impl PatternConflict {
+    pub(crate) fn new(pattern: &SemanticValueType, expected: &SemanticValueType) -> Box<Self> {
+        Box::new(Self {
+            explained: ExplainedTypes::new(expected, pattern),
+            source: None,
+            nested: false,
+        })
+    }
+}
+
+/// Records what gave `pattern` its type in the issues that it has.
+pub(crate) fn record_pattern_source(
+    issues: &mut [MatchIssue],
+    pattern: ByteSpan,
+    source: TypeSource,
+) {
+    for issue in issues {
+        if let MatchIssue::PatternMismatch {
+            pattern: mismatched,
+            conflict: Some(conflict),
+            ..
+        } = issue
+        {
+            if conflict.source.is_none() {
+                conflict.source = Some(source);
+                conflict.nested = *mismatched != pattern;
+            }
+        }
+    }
+}
+
+/// The two sides of a mismatch, each with the rule that required its type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SavedConflict {
+    /// Absent until the construct around the expression records it.
+    pub(crate) expected: Option<(String, ByteSpan)>,
+    pub(crate) actual: (&'static str, ByteSpan),
+    pub(crate) explained: ExplainedTypes,
+}
+
+impl SavedConflict {
+    #[inline(never)]
+    pub(crate) fn new(
+        (rule, span): (impl Into<String>, ByteSpan),
+        actual: (&'static str, ByteSpan),
+        expected_type: &SemanticValueType,
+        actual_type: &SemanticValueType,
+    ) -> Box<Self> {
+        Box::new(Self {
+            expected: Some((rule.into(), span)),
+            actual,
+            explained: ExplainedTypes::new(expected_type, actual_type),
+        })
+    }
+
+    /// An element whose type the construct around the collection requires.
+    #[inline(never)]
+    pub(crate) fn element(
+        element: ByteSpan,
+        expected_type: &SemanticValueType,
+        actual_type: &SemanticValueType,
+    ) -> Box<Self> {
+        Box::new(Self {
+            expected: None,
+            actual: ("element", element),
+            explained: ExplainedTypes::new(expected_type, actual_type),
+        })
+    }
+
+    /// A condition or guard, whose position requires `Bool`.
+    #[inline(never)]
+    pub(crate) fn bool_position(
+        rule: &'static str,
+        position: ByteSpan,
+        condition: ByteSpan,
+        actual: &TypedType,
+        resolution: &super::TypedResolution<'_>,
+    ) -> Box<Self> {
+        let expected = resolution.owned_primitive_value(TypedType::Named {
+            name: "Bool".to_owned(),
+            arguments: Vec::new(),
+        });
+        let actual = resolution.semantic_value_from_typed_type(actual);
+        Self::new(
+            (rule, position),
+            ("condition", condition),
+            &expected,
+            &actual,
+        )
+    }
+}
+
+/// Records what gave `value` its expected type, for a mismatch in the body of
+/// a lambda or in an element of a collection that `value` evaluates to.
+#[inline(never)]
+pub(crate) fn record_expected_source(
+    analysis: &mut super::surface_expr::SurfaceExpressionAnalysis,
+    value: &SurfaceExpr,
+    source: TypeSource,
+) {
+    if let Some(PureCallIssue::LambdaBodyTypeMismatch {
+        body,
+        expected_by: expected_by @ None,
+        ..
+    }) = &mut analysis.pure_call_issue
+    {
+        if any_result(
+            value,
+            &|result| matches!(result, SurfaceExpr::Lambda { body: found, .. } if found.span() == *body),
+        ) {
+            *expected_by = Some(source);
+        }
+    }
+    if let Some(ArrayIssue::ElementTypeMismatch {
+        element,
+        conflict: Some(conflict),
+        ..
+    }) = &mut analysis.array_issue
+    {
+        if conflict.expected.is_none() && any_result(value, &|result| has_element(result, *element))
+        {
+            let (rule, span) = source.rule();
+            conflict.expected = Some((format!("{rule} element"), span));
+        }
+    }
+}
+
+fn has_element(value: &SurfaceExpr, element: ByteSpan) -> bool {
+    match value {
+        SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
+            elements.iter().any(|found| found.span() == element)
+        }
+        SurfaceExpr::ArrayComprehension { element: found, .. }
+        | SurfaceExpr::ListComprehension { element: found, .. } => found.span() == element,
+        _ => false,
+    }
+}
+
+/// Whether `matches` holds for an expression that gives the result of `value`,
+/// or of a function that `value` evaluates to.
+fn any_result(value: &SurfaceExpr, matches: &impl Fn(&SurfaceExpr) -> bool) -> bool {
+    matches(value)
+        || match value {
+            SurfaceExpr::Lambda { body, .. } => any_result(body, matches),
+            SurfaceExpr::Grouped { value, .. } => any_result(value, matches),
+            SurfaceExpr::Block { result, .. } => any_result(result, matches),
+            SurfaceExpr::If {
+                then_branch,
+                else_branch,
+                ..
+            } => any_result(then_branch, matches) || any_result(else_branch, matches),
+            SurfaceExpr::Match { arms, .. } => {
+                arms.iter().any(|arm| any_result(&arm.body, matches))
+            }
+            _ => false,
+        }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -110,6 +329,8 @@ pub(crate) enum PureCallIssue {
     MissingInstance {
         callee: ByteSpan,
         constraint: crate::TypedConstraint,
+        /// The constraints that a `where` in scope already meets.
+        scoped: Vec<crate::typed::ScopedCallEvidence>,
         /// Whether `constraint` still has a type parameter of the callee that
         /// no argument fixed. Its name can match a parameter in scope.
         unfixed_arguments: bool,
@@ -143,10 +364,12 @@ pub(crate) enum PureCallIssue {
     LambdaBodyTypeMismatch {
         body: ByteSpan,
         expected: TypedType,
+        expected_by: Option<TypeSource>,
         actual: TypedType,
+        explained: ExplainedTypes,
     },
     LocalBindingTypeMismatch {
-        conflict: Option<LiteralConflict>,
+        conflict: Option<Box<BindingConflict>>,
         binding: ByteSpan,
         expected: TypedType,
         actual: TypedType,
@@ -214,6 +437,7 @@ pub(crate) enum ArrayIssue {
         index: usize,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
 }
 
@@ -276,11 +500,13 @@ pub(crate) enum RecordIssue {
         name: String,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     StructSpreadType {
         spread: ByteSpan,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     StructSpreadPosition {
         spread: ByteSpan,
@@ -302,13 +528,25 @@ pub(crate) enum ConditionalIssue {
     ConditionNotBool {
         condition: ByteSpan,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     BranchTypeMismatch {
         then_branch: ByteSpan,
         else_branch: ByteSpan,
         then_type: TypedType,
         else_type: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
+}
+
+/// A pattern that a match lacks.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct MissingPattern {
+    pub(crate) text: String,
+    /// What the placeholder of a new arm says it handles.
+    pub(crate) subject: String,
+    /// Whether `text` can be written in this module as it is.
+    pub(crate) in_scope: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -319,20 +557,26 @@ pub(crate) enum MatchIssue {
     PatternMismatch {
         pattern: ByteSpan,
         message: String,
+        /// Absent when the pattern is wrong whatever the value's type is.
+        conflict: Option<Box<PatternConflict>>,
     },
     GuardNotBool {
         guard: ByteSpan,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     BranchTypeMismatch {
         expected_branch: ByteSpan,
         actual_branch: ByteSpan,
         expected: TypedType,
         actual: TypedType,
+        conflict: Option<Box<SavedConflict>>,
     },
     NonExhaustive {
         expression: ByteSpan,
-        missing: Vec<String>,
+        missing: Vec<MissingPattern>,
+        /// More patterns are missing than `missing` lists.
+        more_missing: bool,
     },
     Unreachable {
         arm: ByteSpan,

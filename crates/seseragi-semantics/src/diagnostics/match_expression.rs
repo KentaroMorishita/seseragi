@@ -27,9 +27,15 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             related: Vec::new(),
             fixes: Vec::new(),
         },
-        MatchIssue::PatternMismatch { pattern, message } => Diagnostic {
+        MatchIssue::PatternMismatch {
+            pattern,
+            message,
+            conflict,
+        } => Diagnostic {
             type_difference: None,
-            inference_conflict: None,
+            inference_conflict: conflict
+                .as_ref()
+                .and_then(|origin| super::inference::pattern_conflict(*pattern, origin, scope)),
             id: String::new(),
             code: "SES-T0101".to_owned(),
             severity: DiagnosticSeverity::Error,
@@ -42,8 +48,12 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             }],
             fixes: Vec::new(),
         },
-        MatchIssue::GuardNotBool { guard, actual } => Diagnostic {
-            inference_conflict: None,
+        MatchIssue::GuardNotBool {
+            guard,
+            actual,
+            conflict,
+        } => Diagnostic {
+            inference_conflict: super::inference::saved_conflict(conflict.as_deref(), scope),
             type_difference: type_difference(
                 &crate::TypedType::Named {
                     name: "Bool".to_owned(),
@@ -69,8 +79,9 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             actual_branch,
             expected,
             actual,
+            conflict,
         } => Diagnostic {
-            inference_conflict: None,
+            inference_conflict: super::inference::saved_conflict(conflict.as_deref(), scope),
             type_difference: type_difference(expected, actual, scope),
             id: String::new(),
             code: "SES-T0101".to_owned(),
@@ -100,6 +111,7 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
         MatchIssue::NonExhaustive {
             expression,
             missing,
+            more_missing,
         } => Diagnostic {
             type_difference: None,
             inference_conflict: None,
@@ -110,10 +122,18 @@ pub(super) fn diagnostic(issue: &MatchIssue, scope: &TypeScope) -> Diagnostic {
             primary: byte_range(*expression),
             related: vec![RelatedDiagnostic {
                 source: None,
-                message: format!("missing patterns: {}", missing.join(", ")),
+                message: format!(
+                    "missing patterns: {}{}",
+                    missing
+                        .iter()
+                        .map(|pattern| pattern.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    if *more_missing { ", and more" } else { "" }
+                ),
                 primary: byte_range(*expression),
             }],
-            fixes: Vec::new(),
+            fixes: super::match_arms::fixes(*expression, missing, *more_missing),
         },
         MatchIssue::Unreachable { arm } => Diagnostic {
             type_difference: None,

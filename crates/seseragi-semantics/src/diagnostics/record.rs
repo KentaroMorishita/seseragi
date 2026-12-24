@@ -143,6 +143,7 @@ pub(super) fn record_diagnostic(
             name,
             expected,
             actual,
+            ..
         } => (
             "struct.field-type-mismatch",
             *field,
@@ -158,6 +159,7 @@ pub(super) fn record_diagnostic(
             spread,
             expected,
             actual,
+            ..
         } => (
             "struct.spread-type-mismatch",
             *spread,
@@ -184,8 +186,15 @@ pub(super) fn record_diagnostic(
             None,
         ),
     };
+    let inference_conflict = match issue {
+        RecordIssue::StructFieldType { conflict, .. }
+        | RecordIssue::StructSpreadType { conflict, .. } => {
+            super::inference::saved_conflict(conflict.as_deref(), scope)
+        }
+        _ => None,
+    };
     Diagnostic {
-        inference_conflict: None,
+        inference_conflict,
         type_difference,
         id: String::new(),
         code: "SES-T0101".to_owned(),

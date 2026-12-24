@@ -19,6 +19,25 @@ pub(super) fn is_closed_adt_import(resolved: &ResolvedModule, import: &ResolvedI
             })))
 }
 
+/// Imports are listed as the module wrote them. A standard module has no source
+/// positions, so the order of its interface decides.
+fn in_declaration_order(constructors: &mut [&ResolvedImport], specifier: &str) {
+    constructors.sort_by_key(|import| import.export.declaration.start);
+    let positions_differ = constructors
+        .windows(2)
+        .all(|pair| pair[0].export.declaration.start != pair[1].export.declaration.start);
+    if positions_differ {
+        return;
+    }
+    if let Some(target) = seseragi_project::standard_module_target(specifier) {
+        constructors.sort_by_key(|import| {
+            target.interface().exports.iter().position(|export| {
+                export.namespace == "value" && export.symbol == import.export.symbol
+            })
+        });
+    }
+}
+
 impl SemanticTypeCatalog {
     pub(super) fn collect_imported_adts(&mut self, resolved: &ResolvedModule) {
         for owner_import in resolved
@@ -48,10 +67,14 @@ impl SemanticTypeCatalog {
                 .iter()
                 .map(|parameter| (parameter.spelling.clone(), parameter.id))
                 .collect::<BTreeMap<_, _>>();
-            let variants = resolved
+            let mut constructors = resolved
                 .imports
                 .iter()
                 .filter(|import| import.export.constructor_of.as_ref() == Some(owner_canonical))
+                .collect::<Vec<_>>();
+            in_declaration_order(&mut constructors, &owner_import.specifier);
+            let variants = constructors
+                .into_iter()
                 .filter_map(|import| {
                     let payload = constructor_payload(&import.export.scheme.type_ref)?;
                     self.constructors.insert(import.symbol, owner);

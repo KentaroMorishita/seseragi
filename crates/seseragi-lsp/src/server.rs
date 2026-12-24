@@ -4,9 +4,9 @@ use crate::features::{self, DocumentState, SEMANTIC_TOKEN_TYPES};
 use crate::model::{
     CodeActionParams, DidChangeParams, DidChangeWatchedFilesParams,
     DidChangeWorkspaceFoldersParams, DidCloseParams, DidOpenParams, DocumentFormattingParams,
-    DocumentSymbolParams, InitializeParams, InlayHintParams, MarkupKind, ReferencesParams,
-    RenameParams, SelectionRangeParams, SemanticTokensParams, TextDocumentPositionParams,
-    WorkspaceSymbolParams,
+    DocumentSymbolParams, ExecuteCommandParams, ExplainDiagnosticArgument, InitializeParams,
+    InlayHintParams, MarkupKind, ReferencesParams, RenameParams, SelectionRangeParams,
+    SemanticTokensParams, TextDocumentPositionParams, WorkspaceSymbolParams,
 };
 use crate::protocol::{self, ProtocolError};
 use crate::workspace::{
@@ -151,6 +151,9 @@ impl State {
                             "workspaceSymbolProvider": true,
                             "documentSymbolProvider": true,
                             "codeActionProvider": true,
+                            "executeCommandProvider": {
+                                "commands": [features::EXPLAIN_DIAGNOSTIC]
+                            },
                             "documentFormattingProvider": true,
                             "documentRangeFormattingProvider": true,
                             "inlayHintProvider": true,
@@ -386,6 +389,9 @@ impl State {
                     })
                     .unwrap_or_else(|| json!([]));
                 Ok(vec![response(id, result)])
+            }
+            Some("workspace/executeCommand") => {
+                Ok(vec![self.execute_command_response(id, &message)])
             }
             Some("textDocument/rangeFormatting") => {
                 let result = parse_params::<crate::model::DocumentRangeFormattingParams>(&message)
@@ -928,6 +934,43 @@ impl State {
             })
             .unwrap_or(Value::Null);
         response(id, result)
+    }
+
+    fn execute_command_response(&self, id: Option<Value>, message: &Value) -> Value {
+        let Some(params) = parse_params::<ExecuteCommandParams>(message) else {
+            return error_response(id, -32602, "invalid command parameters".to_owned());
+        };
+        if params.command != features::EXPLAIN_DIAGNOSTIC {
+            return error_response(id, -32602, format!("unknown command {}", params.command));
+        }
+        let Some(argument) = params
+            .arguments
+            .into_iter()
+            .next()
+            .and_then(|value| serde_json::from_value::<ExplainDiagnosticArgument>(value).ok())
+        else {
+            return error_response(
+                id,
+                -32602,
+                "expected the uri and the diagnostic id to explain".to_owned(),
+            );
+        };
+        let Some(document) = self.documents.get(&argument.uri) else {
+            return error_response(id, -32602, format!("{} is not open", argument.uri));
+        };
+        // The same id can be another diagnostic after an edit.
+        if argument.version.is_some() && argument.version != document.version {
+            return error_response(
+                id,
+                -32801,
+                "the document changed after the diagnostic was reported".to_owned(),
+            );
+        }
+        let encoding = self.encoding.unwrap_or(PositionEncoding::Utf16);
+        match features::explain_diagnostic(document, &argument, encoding) {
+            Ok(explanation) => response(id, explanation),
+            Err(reason) => error_response(id, -32803, reason),
+        }
     }
 
     fn rename_response(&self, id: Option<Value>, message: &Value) -> Value {

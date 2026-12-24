@@ -676,6 +676,14 @@ fn native_standard_error_equal(left: &V, right: &V) -> bool {
         (V::Adt(a), V::Adt(b)) => {
             a.get().0 == b.get().0 && native_standard_error_equal(&a.get().1, &b.get().1)
         }
+        // The path of a hydration mismatch.
+        (V::Array(a), V::Array(b)) => {
+            a.get().len() == b.get().len()
+                && a.get()
+                    .iter()
+                    .zip(b.get())
+                    .all(|(x, y)| native_standard_error_equal(x, y))
+        }
         (V::Record(_) | V::HtmlStyleRecord(_), V::Record(_) | V::HtmlStyleRecord(_)) => {
             let a = left.record_fields();
             let b = right.record_fields();

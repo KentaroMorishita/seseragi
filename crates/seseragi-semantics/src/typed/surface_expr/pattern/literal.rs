@@ -5,7 +5,7 @@ use crate::{TypedPattern, TypedType};
 use seseragi_syntax::{decode_string_literal, ByteSpan};
 use std::collections::BTreeMap;
 
-use super::{invalid, CoveragePattern, PatternAnalysis};
+use super::{invalid, mismatch, CoveragePattern, PatternAnalysis};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(in crate::typed::surface_expr) enum LiteralPattern {
@@ -85,9 +85,11 @@ pub(super) fn type_unit_pattern(span: ByteSpan, expected: &SemanticValueType) ->
         key: SemanticTypeKey::Other,
     };
     if !semantic_values_have_same_identity(expected, &unit) {
-        return invalid(
+        return mismatch(
             span,
             "Unit literal pattern does not match the scrutinee type",
+            &unit,
+            expected,
         );
     }
     PatternAnalysis {
@@ -136,9 +138,11 @@ fn type_literal_pattern(
         key: SemanticTypeKey::Other,
     };
     if !semantic_values_have_same_identity(expected, &primitive) {
-        return invalid(
+        return mismatch(
             span,
             format!("{expected_name} literal pattern does not match the scrutinee type"),
+            &primitive,
+            expected,
         );
     }
     PatternAnalysis {

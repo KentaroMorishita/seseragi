@@ -6,7 +6,8 @@ use super::{
 };
 use crate::{
     discover_local_package_graph, parse_manifest, resolve_foreign_typescript_module,
-    ManifestDependency, ManifestLayout, PackageIdentity, IMPLEMENTED_LANGUAGE_VERSION,
+    LocalPackageGraphError, ManifestDependency, ManifestLayout, PackageIdentity,
+    IMPLEMENTED_LANGUAGE_VERSION,
 };
 use semver::Version;
 use sha2::{Digest, Sha256};
@@ -18,7 +19,7 @@ pub fn generate_lockfile(root: impl AsRef<Path>) -> Result<Lockfile, LockError> 
     let root = fs::canonicalize(root.as_ref())
         .map_err(|source| LockError::io("canonicalize package root", root.as_ref(), source))?;
     let graph = discover_local_package_graph(&root)
-        .map_err(|error| LockError::PackageGraph(format!("{}: {error}", error.code())))?;
+        .map_err(|error| LockError::Packages(Box::new(error)))?;
     let mut identities = BTreeMap::<PackageIdentity, String>::new();
     for (identity, package) in graph.packages() {
         let source_kind = if identity == graph.root() {
@@ -152,6 +153,12 @@ fn read_and_validate(root: &Path, check_content: bool) -> Result<Lockfile, LockE
 fn as_stale(error: LockError) -> LockError {
     match error {
         LockError::Stale(_) | LockError::Missing => error,
+        // Updating the lock file does not repair a manifest.
+        LockError::Packages(ref cause)
+            if matches!(**cause, LocalPackageGraphError::Manifest { .. }) =>
+        {
+            error
+        }
         error => LockError::Stale(error.to_string()),
     }
 }
@@ -365,10 +372,11 @@ fn validate_local_manifest_contract(
         let source = fs::read_to_string(&manifest_path)
             .map_err(|error| LockError::io("read manifest", &manifest_path, error))?;
         let manifest = parse_manifest(&source).map_err(|error| {
-            LockError::Stale(format!(
-                "manifest `{}` is invalid: {error}",
-                manifest_path.display()
-            ))
+            LockError::Packages(Box::new(LocalPackageGraphError::manifest(
+                &manifest_path,
+                &source,
+                error,
+            )))
         })?;
         expected_foreign_modules.extend(lock_foreign_modules(
             &package_root,

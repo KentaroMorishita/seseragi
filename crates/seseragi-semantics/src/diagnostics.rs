@@ -16,7 +16,9 @@ mod impl_blocks;
 mod inference;
 #[cfg(test)]
 mod instance_method_tests;
+mod instance_search;
 mod let_binding;
+mod match_arms;
 mod match_expression;
 mod monad_do;
 mod pure_call;
@@ -126,6 +128,8 @@ pub(crate) fn semantic_diagnostics_from_resolved(
         .undetermined
         .remove_derived(resolved, &mut diagnostics);
     field_separator::guide_field_separators(&mut diagnostics, source);
+    match_arms::lay_out_arms(&mut diagnostics, source);
+    instance_search::explain_missing_instances(&mut diagnostics, &scope, &resolution);
 
     seseragi_syntax::order_by_source_position(&mut diagnostics);
     artifact.diagnostics = diagnostics;

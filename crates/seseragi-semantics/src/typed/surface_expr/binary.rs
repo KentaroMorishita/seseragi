@@ -95,6 +95,7 @@ pub(super) fn type_binary(
                 }
                 Err(constraint) => {
                     missing_instance = Some(PureCallIssue::MissingInstance {
+                        scoped: context.scoped_evidence(),
                         callee: operator_span,
                         constraint,
                         unfixed_arguments: false,
@@ -135,6 +136,7 @@ pub(super) fn type_binary(
                 Ok(evidence) => (named_type("Bool"), vec![evidence]),
                 Err(constraint) => {
                     missing_instance = Some(PureCallIssue::MissingInstance {
+                        scoped: context.scoped_evidence(),
                         callee: operator_span,
                         constraint,
                         unfixed_arguments: false,
@@ -358,6 +360,7 @@ fn unfilled_arithmetic(
         return None;
     }
     Some(PureCallIssue::MissingInstance {
+        scoped: Vec::new(),
         callee: operator,
         constraint: crate::TypedConstraint {
             name: trait_name.to_owned(),

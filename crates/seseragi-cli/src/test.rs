@@ -15,8 +15,10 @@ pub(crate) fn test(arguments: &[String]) -> Result<i32, String> {
             root.display()
         ));
     }
-    seseragi_project::read_and_validate_lockfile(&root)
-        .map_err(|error| format!("{}: {error}", error.code()))?;
+    if let Err(error) = seseragi_project::read_and_validate_lockfile(&root) {
+        crate::local_project::report_lock_error(&error, seseragi_runtime::DiagnosticFormat::Text)?;
+        return Ok(2);
+    }
     let project = match seseragi_project::load_local_tests(&root) {
         Ok(project) => project,
         Err(error) => {

@@ -108,10 +108,8 @@ pub(crate) fn type_lambda_with(
             && !typed_type_contains_hole(&actual_result.type_ref)
             && !semantic_values_are_compatible(&expected, &actual_result)
         {
-            issue.get_or_insert(PureCallIssue::LambdaBodyTypeMismatch {
-                body: body.span(),
-                expected: expected.type_ref,
-                actual: actual_result.type_ref.clone(),
+            issue.get_or_insert_with(|| {
+                PureCallIssue::lambda_body(body.span(), &expected, &actual_result)
             });
         }
     }
