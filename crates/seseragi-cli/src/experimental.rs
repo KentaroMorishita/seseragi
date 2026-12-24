@@ -2,6 +2,7 @@ use seseragi_driver::{compile_core_module, CompileInput};
 use std::{fs, path::PathBuf};
 pub(crate) mod native_cargo;
 pub(crate) mod native_clients;
+pub(crate) mod native_embedded_crates;
 pub(crate) mod native_provider_crates;
 pub(crate) mod native_provider_vendor;
 pub(crate) mod native_providers;
@@ -472,19 +473,37 @@ pub(crate) fn native_host_embedding(
         Ok(environment) => environment,
         Err(error) => return Ok(Err(error)),
     };
-    for field in &environment {
-        let service = seseragi_driver::stable_external_service_identity(&field.service);
-        if native_providers::embedded_service(&service) {
-            continue;
-        }
+    let problem = |index: usize, code: &str, message: String| {
+        let field: &seseragi_backend_rust::HostEnvironmentField = &environment[index];
         let mut error = seseragi_backend_rust::RustBackendError::from(format!(
-            "`{}` needs the environment field `{}`: a native Host Embedding cannot provide `{service}`",
+            "`{}` needs the environment field `{}`: {message}",
             field.function, field.field
         ));
-        error.code = "SES-K0203".to_owned();
+        error.code = code.to_owned();
         error.origin = Some(field.origin.clone());
         error.module = Some(checked.entry_module.clone());
-        return Ok(Err(error));
+        error
+    };
+    let requirements = environment
+        .iter()
+        .map(|field| seseragi_driver::ServiceRequirement {
+            field: field.field.clone(),
+            service: seseragi_driver::stable_external_service_identity(&field.service),
+        })
+        .collect::<Vec<_>>();
+    if let Some((index, requirement)) = requirements
+        .iter()
+        .enumerate()
+        .find(|(_, requirement)| !native_providers::embedded_service(&requirement.service))
+    {
+        return Ok(Err(problem(
+            index,
+            "SES-K0203",
+            format!(
+                "a native Host Embedding cannot provide `{}`",
+                requirement.service
+            ),
+        )));
     }
     let root = project
         .packages()
@@ -492,11 +511,31 @@ pub(crate) fn native_host_embedding(
         .expect("checked root package");
     let manifest = root.manifest();
     let manifest_path = root.root().join("seseragi.toml");
-    let explicit = native_providers::explicit_selections(
+    let lockfile = seseragi_project::read_and_validate_lockfile(root.root())
+        .map_err(|error| format!("{}: {error}", error.code()))?;
+    let mut explicit = native_providers::explicit_selections(
         NativeSelection::ToolchainDefault,
         Some((&manifest.providers, manifest_path.as_path())),
-    )?;
-    native_providers::configuration(&explicit)?;
+    )?
+    .with_externals(native_provider_crates::load(project, &lockfile.packages)?);
+    let providers = match seseragi_driver::resolve_host_service_providers(
+        project,
+        &requirements,
+        &native_providers::configuration(&explicit)?,
+    ) {
+        Ok(providers) => providers,
+        Err((Some(index), diagnostic)) => {
+            return Ok(Err(problem(index, &diagnostic.code, diagnostic.message)))
+        }
+        Err((None, diagnostic)) => {
+            return Err(format!("{}: {}", diagnostic.code, diagnostic.message))
+        }
+    };
+    for (requirement, provider) in requirements.iter().zip(providers) {
+        if let Some(provider) = provider {
+            explicit.select(&requirement.service, &provider.provider);
+        }
+    }
     let mut options = native_providers::target_options(&explicit, None)?;
     options.sources = native_sources(project);
     let modules = checked
@@ -505,7 +544,7 @@ pub(crate) fn native_host_embedding(
         .iter()
         .map(|id| &checked.compiled.modules[id].core_ir)
         .collect::<Vec<_>>();
-    let embedding = match seseragi_backend_rust::emit_native_host_embedding(
+    let mut embedding = match seseragi_backend_rust::emit_native_host_embedding(
         &modules,
         &checked.entry_module,
         interface,
@@ -516,15 +555,25 @@ pub(crate) fn native_host_embedding(
         Ok(embedding) => embedding,
         Err(error) => return Ok(Err(error)),
     };
-    // Every function of the program is compiled, also one the host cannot
-    // call, and the HTTP client needs crates that the output does not have.
-    if native_providers::uses_toolchain_http_client(&embedding.artifact, &options) {
-        return Err(format!(
-            "{}: SES-K0203: a native Host Embedding cannot provide `{}`, which the program uses",
-            manifest_path.display(),
-            seseragi_backend_rust::HTTP_CLIENT_SERVICE
-        ));
-    }
+    native_providers::admit(
+        &native_providers::used_services(None, &embedding.artifact.metadata.capabilities),
+        &explicit,
+        Some(project),
+    )?;
+    let external = explicit
+        .linked(&options)
+        .into_iter()
+        .map(|crate_| {
+            let library = explicit.library(&crate_);
+            (crate_, library)
+        })
+        .collect::<Vec<_>>();
+    let crates = native_embedded_crates::EmbeddedCrates::new(
+        &embedding.name,
+        native_clients::linked(&embedding.artifact, &options),
+        &external,
+    )?;
+    embedding.add_crates(&crates.dependencies, crates.files);
     Ok(Ok(embedding))
 }
 

@@ -813,7 +813,15 @@ Runtime とホストの境目は、次のとおりです。
 - ホストのプロセスを終わらせず、signal handler を登録しません。
 - defect は Rust の panic hook に表示しません。最初の `create` は、いまの hook を包んだものに一度だけ替えます。Runtime の thread 以外の panic は、元の hook へそのまま渡します。
 - ホストの `Waker` が `wake` の中で panic しても、Runtime とほかの呼び出しは続きます。この panic は元の hook へ渡します。
-- `Process`、標準入力、signal を使う関数があれば、`SES-K0203` でビルドを止めます。HTTP の client、WebSocket の client、PostgreSQL、package が持つ native の provider と `foreign` のブリッジも、今はビルドを止めます。
+- `Process`、標準入力、signal を使う関数があれば、`SES-K0203` でビルドを止めます。`foreign` のブリッジも、今はビルドを止めます。
+
+HTTP と WebSocket の client、package が持つ native の provider（15.60）を使うプログラムでは、出力の `crates/` に provider の crate も書き出します。
+
+- provider の選び方は、`main` を持つプログラムと同じです。公開関数の environment から選び、`seseragi.toml` の `[providers]` があればそれに従います。
+- crate の package 名は、組み込みの crate の名前で始めます（例 `seseragi-acme_reports-seseragi-native-clients`）。一つのホストが、同じ provider を使う組み込みをいくつも持てるようにするためです。ソースは変えません。
+- provider が使う crates.io の crate は、ホストの Cargo が解決します。最初のビルドには、ネットワークか、取得済みの crate が要ります。
+- 版を決めるのはホストの `Cargo.lock` です。provider の `vendor/` と `Cargo.lock` は、書き出すときに 15.61 の検査をしますが、出力には入れません。
+- これらを使わないプログラムの出力に、`crates/` と crate への依存はありません。
 
 ### 宣言と一覧の出力
 

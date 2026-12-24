@@ -16,10 +16,15 @@ fn seseragi(directory: &Path, arguments: &[&str]) -> Output {
 }
 
 fn package(root: &Path, name: &str, exports: &str, source: &str) {
+    package_with(root, name, exports, source, "");
+}
+
+/// `dependencies` ends the manifest.
+fn package_with(root: &Path, name: &str, exports: &str, source: &str, dependencies: &str) {
     fs::create_dir_all(root.join("src")).unwrap();
     fs::write(
         root.join("seseragi.toml"),
-        format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[run]\nentry = \"api\"\nexports = {exports}\n"),
+        format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nlanguage = \">=0.1.0 <0.2.0\"\n\n[run]\nentry = \"api\"\nexports = {exports}\n{dependencies}"),
     )
     .unwrap();
     fs::write(root.join("src/api.ssrg"), source).unwrap();
@@ -41,6 +46,24 @@ fn embed(root: &Path, destination: &Path) -> Output {
             destination.to_str().unwrap(),
         ],
     )
+}
+
+/// Builds and runs a host with these dependencies, without the network.
+fn run_host(host: &Path, dependencies: &str, manifest_end: &str, source: &str) -> Output {
+    fs::create_dir_all(host.join("src")).unwrap();
+    fs::write(
+        host.join("Cargo.toml"),
+        format!("[package]\nname = \"host\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\n{dependencies}\n[workspace]\n\n[profile.dev]\ndebug = false\nincremental = false\n{manifest_end}"),
+    )
+    .unwrap();
+    fs::write(host.join("src/main.rs"), source).unwrap();
+    Command::new(env!("CARGO"))
+        .args(["run", "--quiet", "--offline"])
+        .env_remove("CARGO_TARGET_DIR")
+        .env_remove("RUSTFLAGS")
+        .current_dir(host)
+        .output()
+        .unwrap()
 }
 
 const API: &str = r#"import { Clock, sleep } from "std/clock"
@@ -165,20 +188,12 @@ fn a_rust_host_calls_the_exported_functions_of_two_packages() {
         );
         assert!(built.status.success(), "{built:?}");
     }
-    fs::create_dir_all(host.join("src")).unwrap();
-    fs::write(
-        host.join("Cargo.toml"),
-        "[package]\nname = \"host\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\nseseragi-fixture_api = { path = \"generated/api\" }\nseseragi-fixture_other = { path = \"generated/other\" }\n\n[workspace]\n\n[profile.dev]\ndebug = false\nincremental = false\n",
-    )
-    .unwrap();
-    fs::write(host.join("src/main.rs"), HOST).unwrap();
-    let run = Command::new(env!("CARGO"))
-        .args(["run", "--quiet", "--offline"])
-        .env_remove("CARGO_TARGET_DIR")
-        .env_remove("RUSTFLAGS")
-        .current_dir(&host)
-        .output()
-        .unwrap();
+    let run = run_host(
+        &host,
+        "seseragi-fixture_api = { path = \"generated/api\" }\nseseragi-fixture_other = { path = \"generated/other\" }\n",
+        "",
+        HOST,
+    );
     let text = String::from_utf8_lossy(&run.stderr);
     assert!(run.status.success(), "{text}");
     assert_eq!(
@@ -188,6 +203,161 @@ fn a_rust_host_calls_the_exported_functions_of_two_packages() {
     // The generated crates compile without warnings, and a defect is not
     // printed.
     assert_eq!(text, "");
+}
+
+const WEB: &str = r#"import * as http from "std/http"
+import * as ws from "std/websocket"
+import * as effects from "std/effect"
+import * as streams from "std/stream"
+import * as text from "std/text"
+import * as arrays from "std/array"
+import * as sqlite from "sqlite"
+import { Statement } from "sqlite"
+
+pub effect fn fetch address: String -> String with httpClient: http.HttpClient fails String = do {
+  url <- http.parseUrl address |> effects.fromEither |> effects.mapError show
+  response <- http.sendEmpty (http.defaultBodyLimit ()) (http.request http.get url) |> effects.mapError show
+  text.decodeUtf8 response.body |> effects.fromEither |> effects.mapError show
+}
+
+pub effect fn connect address: String -> Unit with webSocketClient: ws.WebSocketClient fails String = do {
+  capacity <- streams.bufferCapacity 1 |> effects.fromEither |> effects.mapError show
+  _ <- effects.scoped (ws.connect { url: address, protocols: [], receiveBuffer: capacity }) |> effects.mapError ws.errorMessage
+  succeed ()
+}
+
+pub effect fn count name: String -> Int with sqlite: sqlite.Sqlite fails String =
+  countIn name |> effects.mapError show
+
+effect fn countIn name: String -> Int with sqlite: sqlite.Sqlite fails sqlite.Error = do {
+  database <- sqlite.openMemory 1000
+  _ <- sqlite.execute database (Statement { sql: "create table people (id integer, name text, active integer)", values: sqlite.emptyValues () })
+  _ <- sqlite.execute database (Statement {
+    sql: "insert into people (id, name, active) values (?, ?, ?)",
+    values: [sqlite.intValue 1, sqlite.textValue name, sqlite.boolValue True]
+  })
+  found <- sqlite.query database (Statement { sql: "select id, name, active from people order by id", values: sqlite.emptyValues () }) (sqlite.string "name")
+  sqlite.close database
+  succeed $ arrays.length found.rows
+}
+"#;
+
+const SECOND: &str = r#"import * as http from "std/http"
+import * as effects from "std/effect"
+
+pub effect fn status address: String -> Int with httpClient: http.HttpClient fails String = do {
+  url <- http.parseUrl address |> effects.fromEither |> effects.mapError show
+  response <- http.sendEmpty (http.defaultBodyLimit ()) (http.request http.get url) |> effects.mapError show
+  succeed $ http.statusCode (http.responseStatus response)
+}
+"#;
+
+const WEB_HOST: &str = r#"use std::{io::{Read, Write}, net::TcpListener, thread};
+
+fn main() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    // The last two peers do not speak TLS.
+    let server = thread::spawn(move || {
+        for _ in 0..4 {
+            let (mut peer, _) = listener.accept().unwrap();
+            let _ = peer.read(&mut [0; 4096]).unwrap();
+            let _ = peer.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
+        }
+    });
+    let web = seseragi_fixture_web::create().unwrap();
+    let second = seseragi_fixture_second::create().unwrap();
+    println!("{:?}", web.invoke().fetch(format!("http://{address}/")).wait());
+    println!("{:?}", second.invoke().status(format!("http://{address}/")).wait());
+    println!("{:?}", web.invoke().fetch(format!("https://{address}/")).wait());
+    println!("{:?}", web.invoke().connect(format!("wss://{address}/")).wait());
+    println!("{:?}", web.invoke().count("Ada".into()).wait());
+    server.join().unwrap();
+    web.close().wait().unwrap();
+    second.close().wait().unwrap();
+}
+"#;
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+/// Two embeddings use the toolchain's client, and one a provider of a package.
+#[test]
+fn a_rust_host_runs_programs_with_provider_crates() {
+    let directory = tempfile::tempdir().unwrap();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    copy(
+        &repository.join("examples/spec/packages/sqlite"),
+        &directory.path().join("sqlite"),
+    );
+    copy(
+        &repository.join(
+            "examples/spec/fixtures/rust-provider-projects/memory-sqlite/vendor/memory-sqlite",
+        ),
+        &directory.path().join("memory-sqlite"),
+    );
+    package_with(
+        &directory.path().join("web"),
+        "fixture/web",
+        r#"["fetch", "connect", "count"]"#,
+        WEB,
+        "\n[dependencies]\nsqlite = { package = \"seseragi/sqlite\", path = \"../sqlite\" }\nmemory = { package = \"acceptance/memory-sqlite\", path = \"../memory-sqlite\" }\n\n[providers]\n\"seseragi/sqlite::Sqlite\" = \"acceptance/memory-sqlite#sqlite\"\n",
+    );
+    package(
+        &directory.path().join("second"),
+        "fixture/second",
+        r#"["status"]"#,
+        SECOND,
+    );
+    let host = directory.path().join("host");
+    for name in ["web", "second"] {
+        let built = embed(
+            &directory.path().join(name),
+            &host.join("generated").join(name),
+        );
+        assert!(built.status.success(), "{built:?}");
+    }
+    // The toolchain's crates.io sources stand in for the network.
+    let clients = repository.join("crates/seseragi-native-clients");
+    tar::Archive::new(flate2::read::GzDecoder::new(
+        fs::File::open(clients.join("vendor.tar.gz")).unwrap(),
+    ))
+    .unpack(host.join("crates-io"))
+    .unwrap();
+    copy(&clients.join("ring"), &host.join("ring"));
+    fs::create_dir_all(host.join(".cargo")).unwrap();
+    fs::write(
+        host.join(".cargo/config.toml"),
+        "[source.crates-io]\nreplace-with = \"local\"\n\n[source.local]\ndirectory = \"crates-io\"\n",
+    )
+    .unwrap();
+    let run = run_host(
+        &host,
+        "seseragi-fixture_web = { path = \"generated/web\" }\nseseragi-fixture_second = { path = \"generated/second\" }\n",
+        "\n[patch.crates-io]\nring = { path = \"ring\" }\n",
+        WEB_HOST,
+    );
+    let text = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{text}");
+    let output = String::from_utf8_lossy(&run.stdout);
+    let lines = output.lines().collect::<Vec<_>>();
+    assert_eq!(lines.len(), 5, "{output}");
+    assert_eq!(lines[0], "Ok(Success(\"hello\"))");
+    assert_eq!(lines[1], "Ok(Success(200))");
+    assert!(lines[2].contains("HttpTlsFailure"), "{output}");
+    assert!(lines[3].starts_with("Ok(Failure("), "{output}");
+    assert_eq!(lines[4], "Ok(Success(1))");
+    // The provider of the package served the database, not the built-in one.
+    assert!(text.contains("sqlite-provider: close"), "{text}");
 }
 
 #[test]

@@ -225,7 +225,7 @@ pub(crate) fn build(
         return Ok(1);
     }
     let destination = output_directory.join(output.file_name());
-    write(output_directory, output.file_name(), &content)
+    write(output_directory, output.file_name(), content.as_bytes())
         .map_err(|error| format!("failed to write {}: {error}", destination.display()))?;
     println!("Built {} -> {}", path.display(), destination.display());
     Ok(0)
@@ -392,7 +392,7 @@ fn report_error(
 }
 
 /// Replaces the file in one step, so a failed write leaves the previous one.
-fn write(directory: &Path, name: &str, content: &str) -> std::io::Result<()> {
+fn write(directory: &Path, name: &str, content: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(directory)?;
     let staged = directory.join(format!(".{name}.{}", std::process::id()));
     std::fs::write(&staged, content)
