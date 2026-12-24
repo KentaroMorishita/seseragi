@@ -1,7 +1,7 @@
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct NativePostgresTags {
     pub decoder: &'static str,
-    transaction_program: &'static str,
+    pub transaction_program: &'static str,
     pub decoded: &'static str,
     pub decode_failure: &'static str,
     pub missing_column: &'static str,
