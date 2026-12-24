@@ -1,6 +1,10 @@
 import { createServer, type Server } from "node:http"
 import { providerRuntimeAbi } from "@seseragi/runtime/provider"
-import { defineProviderPackage } from "@seseragi/runtime/provider-package"
+import {
+  defineProviderPackage,
+  type ProviderPackageEntry,
+  providerFactoryOf,
+} from "@seseragi/runtime/provider-package"
 import { type WebSocket, WebSocketServer } from "ws"
 import {
   connectionOperations,
@@ -19,115 +23,126 @@ type ServerToken = Readonly<{
   children: Set<Promise<void>>
 }>
 
-const servers = new Set<ServerToken>()
 const closingServers = new WeakMap<ServerToken, Promise<void>>()
 
-export const provider = defineProviderPackage({
-  abi: providerRuntimeAbi,
-  provider: "seseragi/runtime-node#websocket-server",
-  service: "std/websocket/server::WebSocketServer",
-  targets: ["node-process"],
-  operations: {
-    async listen(value) {
-      try {
-        const request = listenRequest(value)
-        const server = createServer((_request, response) => {
-          response.writeHead(426, { Connection: "Upgrade" })
-          response.end()
-        })
-        const protocolOrder = new Map(
-          request.protocols.map((protocol, index) => [protocol, index])
-        )
-        const webSockets = new WebSocketServer({
-          noServer: true,
-          ...(protocolOrder.size === 0
-            ? {}
-            : {
-                handleProtocols(protocols: Set<string>) {
-                  return (
-                    [...protocols]
-                      .filter((protocol) => protocolOrder.has(protocol))
-                      .sort(
-                        (left, right) =>
-                          (protocolOrder.get(left) ?? 0) -
-                          (protocolOrder.get(right) ?? 0)
-                      )[0] ?? false
-                  )
-                },
-              }),
-        })
-        const token: ServerToken = {
-          server,
-          webSockets,
-          connections: new Set(),
-          sockets: new Set(),
-          children: new Set(),
-        }
-        server.on("upgrade", (incoming, socket, head) => {
-          const onError = (): void => {
-            socket.destroy()
+function createNodeWebSocketServerProvider(): ProviderPackageEntry {
+  const servers = new Set<ServerToken>()
+  return defineProviderPackage({
+    abi: providerRuntimeAbi,
+    provider: "seseragi/runtime-node#websocket-server",
+    service: "std/websocket/server::WebSocketServer",
+    targets: ["node-process"],
+    operations: {
+      async listen(value) {
+        try {
+          const request = listenRequest(value)
+          const server = createServer((_request, response) => {
+            response.writeHead(426, { Connection: "Upgrade" })
+            response.end()
+          })
+          const protocolOrder = new Map(
+            request.protocols.map((protocol, index) => [protocol, index])
+          )
+          const webSockets = new WebSocketServer({
+            noServer: true,
+            ...(protocolOrder.size === 0
+              ? {}
+              : {
+                  handleProtocols(protocols: Set<string>) {
+                    return (
+                      [...protocols]
+                        .filter((protocol) => protocolOrder.has(protocol))
+                        .sort(
+                          (left, right) =>
+                            (protocolOrder.get(left) ?? 0) -
+                            (protocolOrder.get(right) ?? 0)
+                        )[0] ?? false
+                    )
+                  },
+                }),
+          })
+          const token: ServerToken = {
+            server,
+            webSockets,
+            connections: new Set(),
+            sockets: new Set(),
+            children: new Set(),
           }
-          socket.on("error", onError)
-          try {
-            const path = new URL(incoming.url ?? "/", "http://localhost")
-              .pathname
-            if (path !== request.path) {
-              socket.end("HTTP/1.1 404 Not Found\r\n\r\n")
-              return
+          server.on("upgrade", (incoming, socket, head) => {
+            const onError = (): void => {
+              socket.destroy()
             }
-            if (
-              protocolOrder.size > 0 &&
-              !offeredProtocols(
-                incoming.headers["sec-websocket-protocol"]
-              ).some((protocol) => protocolOrder.has(protocol))
-            ) {
+            socket.on("error", onError)
+            try {
+              const path = new URL(incoming.url ?? "/", "http://localhost")
+                .pathname
+              if (path !== request.path) {
+                socket.end("HTTP/1.1 404 Not Found\r\n\r\n")
+                return
+              }
+              if (
+                protocolOrder.size > 0 &&
+                !offeredProtocols(
+                  incoming.headers["sec-websocket-protocol"]
+                ).some((protocol) => protocolOrder.has(protocol))
+              ) {
+                socket.end("HTTP/1.1 400 Bad Request\r\n\r\n")
+                return
+              }
+              webSockets.handleUpgrade(incoming, socket, head, (webSocket) => {
+                socket.off("error", onError)
+                webSockets.emit("connection", webSocket, incoming)
+              })
+            } catch {
               socket.end("HTTP/1.1 400 Bad Request\r\n\r\n")
-              return
             }
-            webSockets.handleUpgrade(incoming, socket, head, (webSocket) => {
-              socket.off("error", onError)
-              webSockets.emit("connection", webSocket, incoming)
-            })
-          } catch {
-            socket.end("HTTP/1.1 400 Bad Request\r\n\r\n")
-          }
-        })
-        webSockets.on("connection", (webSocket) => {
-          token.sockets.add(webSocket)
-          webSocket.once("close", () => token.sockets.delete(webSocket))
-          const connection = nodeConnection(
-            webSocket,
-            request.receiveBuffer.value
-          )
-          token.connections.add(connection)
-          startConnectionHandler(
-            connection,
-            () =>
-              request.handler({
-                token: connection,
-                protocol: webSocket.protocol,
-              }),
-            token.connections,
-            token.children
-          )
-        })
-        await start(server, request.port, request.hostname)
-        servers.add(token)
-        return success(token)
-      } catch (cause) {
-        return unavailable(cause)
-      }
+          })
+          webSockets.on("connection", (webSocket) => {
+            token.sockets.add(webSocket)
+            webSocket.once("close", () => token.sockets.delete(webSocket))
+            const connection = nodeConnection(
+              webSocket,
+              request.receiveBuffer.value
+            )
+            token.connections.add(connection)
+            startConnectionHandler(
+              connection,
+              () =>
+                request.handler({
+                  token: connection,
+                  protocol: webSocket.protocol,
+                }),
+              token.connections,
+              token.children
+            )
+          })
+          await start(server, request.port, request.hostname)
+          servers.add(token)
+          return success(token)
+        } catch (cause) {
+          return unavailable(cause)
+        }
+      },
+      async closeServer(value) {
+        const token = serverToken(value)
+        await closeServer(token)
+        servers.delete(token)
+        return success(undefined)
+      },
+      ...connectionOperations,
     },
-    async closeServer(value) {
-      await closeServer(serverToken(value))
-      return success(undefined)
+    shutdown: async () => {
+      await Promise.all([...servers].map(closeServer))
+      servers.clear()
     },
-    ...connectionOperations,
-  },
-  shutdown: async () => {
-    await Promise.all([...servers].map(closeServer))
-  },
-})
+  })
+}
+
+export const provider = createNodeWebSocketServerProvider()
+export const createProvider = providerFactoryOf(
+  provider,
+  createNodeWebSocketServerProvider
+)
 
 function closeServer(token: ServerToken): Promise<void> {
   const current = closingServers.get(token)
@@ -150,7 +165,6 @@ function closeServer(token: ServerToken): Promise<void> {
       }),
       new Promise<void>((resolve) => setTimeout(resolve, 250)),
     ])
-    servers.delete(token)
   })()
   closingServers.set(token, closing)
   return closing

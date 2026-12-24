@@ -10,6 +10,7 @@ use crate::{main_contract, validate_target, ExecutionTarget, TargetMismatch};
 #[cfg(test)]
 mod directory_tests;
 mod entry;
+mod host_embedding;
 mod local_package;
 mod source_file;
 pub use source_file::SourceFileContext;
@@ -24,6 +25,10 @@ pub use build::{
     BuildError, BuildTarget, API_DOCUMENT_DIRECTORY, API_DOCUMENT_MARKER, API_DOCUMENT_OWNER,
 };
 use entry::entry_source;
+pub(crate) use host_embedding::HOST_ENTRY;
+pub use host_embedding::{
+    build_host_embedding, host_embedding_service, HostEmbedding, HostEmbeddingField,
+};
 pub use local_package::{
     run_document_entry_in_directory, run_local_benchmarks_in_directory, run_local_package,
     run_local_package_with_options, run_local_project, run_local_project_in_directory_with_options,

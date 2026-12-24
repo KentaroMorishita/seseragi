@@ -69,8 +69,8 @@ pub(crate) use span::source_span;
 pub use span::SourceSpan;
 pub use typescript::{
     lower_core_module_to_typescript_ir, lower_core_module_to_typescript_ir_with_options,
-    lower_core_module_to_typescript_ir_with_plan, TypeScriptAdt, TypeScriptAdtVariant,
-    TypeScriptAlias, TypeScriptBinding, TypeScriptClosedDisplayDictionary,
+    lower_core_module_to_typescript_ir_with_plan, typescript_export_name, TypeScriptAdt,
+    TypeScriptAdtVariant, TypeScriptAlias, TypeScriptBinding, TypeScriptClosedDisplayDictionary,
     TypeScriptDecisionBinding, TypeScriptDecisionBranch, TypeScriptDecisionProjection,
     TypeScriptDecisionTest, TypeScriptDerivedShowField, TypeScriptDerivedShowPayload,
     TypeScriptDerivedShowVariant, TypeScriptExpr, TypeScriptForeignMember, TypeScriptForeignModule,

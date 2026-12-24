@@ -36,7 +36,7 @@ export function createRandomProvider(
     abi: providerRuntimeAbi,
     provider: "seseragi/runtime#random",
     service: "std/random::Random",
-    targets: ["bun-process", "browser"],
+    targets: ["bun-process", "browser", "workers"],
     // Browser modules may be cached across runs; RNG state belongs to the
     // provider loader lifetime, not to the imported module's lifetime.
     async shutdown() {

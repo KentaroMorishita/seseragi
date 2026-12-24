@@ -5257,6 +5257,9 @@ var require_pg_cursor = __commonJS(function(exports, module) {
   module.exports = Cursor;
 });
 
+// runtime/providers/postgres/pg.ts
+import { providerFactoryOf } from "@seseragi/runtime/provider-package";
+
 // node_modules/pg/esm/index.mjs
 var import_lib = __toESM(require_lib2(), 1);
 var Client = import_lib.default.Client;
@@ -5578,7 +5581,7 @@ function dataRecord(value, keys) {
 }
 
 // runtime/providers/postgres/pg.ts
-var provider = createPostgresProvider({
+var create = () => createPostgresProvider({
   createPool: (config) => new esm_default.Pool({
     connectionString: config.connectionString,
     max: config.maxConnections
@@ -5587,6 +5590,9 @@ var provider = createPostgresProvider({
     return client.query(new esm_default2(query.text, query.values));
   }
 });
+var provider = create();
+var createProvider = providerFactoryOf(provider, create);
 export {
+  createProvider,
   provider
 };

@@ -49,6 +49,11 @@ const RESERVED_TYPESCRIPT_WORDS: &[&str] = &[
     "yield",
 ];
 
+/// The name that a generated module exports a source declaration under.
+pub fn typescript_export_name(name: &str) -> String {
+    safe_identifier(name)
+}
+
 pub(super) fn safe_identifier(name: &str) -> String {
     // `$` cannot occur in a source identifier, so escaped bindings cannot
     // collide with source names. Compiler intrinsics also need `globalThis`.

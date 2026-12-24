@@ -21,7 +21,11 @@ export type ProviderPackageRuntime = typeof providerPackageRuntime
 export type ProviderFactoryContract = typeof providerFactoryContract
 export type ProviderLoadMode = "eager" | "lazy"
 export type ProviderLifetime = "runtime" | "invocation"
-export type ProviderRuntimeTarget = "browser" | "bun-process" | "node-process"
+export type ProviderRuntimeTarget =
+  | "browser"
+  | "bun-process"
+  | "node-process"
+  | "workers"
 
 export type ProviderSourceLocation = Readonly<{
   path: string
@@ -233,6 +237,24 @@ export function defineProviderFactory<Bindings = unknown>(
     },
   })
   return Object.freeze(factory)
+}
+
+/**
+ * The factory of a provider that needs no bindings. `create` returns a new
+ * entry with state of its own; `entry` is one of them, and says what it is.
+ */
+export function providerFactoryOf(
+  entry: ProviderPackageEntry,
+  create: () => ProviderPackageEntry
+): ProviderFactory<undefined> {
+  const { provider, service, targets } = entryMetadata(entry)
+  return defineProviderFactory<undefined>({
+    abi: providerRuntimeAbi,
+    provider,
+    service,
+    targets,
+    create,
+  })
 }
 
 export class ProviderPackageLoader {
@@ -589,7 +611,11 @@ function uniqueTargets(
 }
 
 function validateRuntimeTarget(target: ProviderRuntimeTarget): void {
-  if (!(["browser", "bun-process", "node-process"] as const).includes(target)) {
+  if (
+    !(["browser", "bun-process", "node-process", "workers"] as const).includes(
+      target
+    )
+  ) {
     throw new TypeError(`provider runtime target is invalid: ${String(target)}`)
   }
 }

@@ -17,7 +17,9 @@ pub use clock_provider::{
     RUST_ABI_MAJOR, RUST_BACKEND_FAMILY, SQLITE_SERVICE, TIMEZONES_SERVICE,
     WEBSOCKET_CLIENT_SERVICE, WEBSOCKET_SERVER_SERVICE,
 };
-pub use host_embedding::{host_interface, HostExportSelection, HostInterface};
+pub use host_embedding::{
+    host_interface, HostEnvironmentField, HostExportSelection, HostExportTable, HostInterface,
+};
 pub use program_wasm::{
     emit_program_wasm, emit_program_wasm_with_options, emit_program_wasm_with_sources,
     ProgramCodec, ProgramField, ProgramVariant, ProgramWasmArtifact, ProgramWasmExport,
