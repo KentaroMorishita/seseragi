@@ -578,7 +578,9 @@ document bodyはCommonMarkを基準にheading、paragraph、list、table、link�
 public declarationからprivate symbolへのlinkは公開documentで解決成功にしません。
 
 API document generatorはmodule docs、public declarationのsignature、constraint、deriving / instance / impl、source link、
-document commentをmodule interface metadataから生成します。型やdefaultをcommentから再parseしません。同じ
+document commentをmodule interface metadataから生成します。型やdefaultをcommentから再parseしません。
+`impl` blockの説明は、その型の項目に出します。`instance`とその中の宣言の説明は、そのinstanceの項目に出します。
+同じ
 interface、comment、tool versionから生成するHTMLとJSON search indexはbyte単位で決定的です。private APIは
 明示option時だけ含め、public documentのlink identityへ混ぜません。
 
@@ -589,6 +591,10 @@ fenced blockのinfo stringは次を予約します。
 - `seseragi compile_fail SES-T####` のようにcategoryを含むcodeを書くと、compileが失敗し、指定codeを
   少なくとも一件含むことを要求する。
 - `seseragi no_test`: syntax highlightだけ行い、doc test対象外であることを明示する。
+
+fenced blockの範囲はCommonMarkの規則で決めます。`~~~`や4つ以上の`` ` ``で始まるblock、listや引用の中のblockも
+同じように扱います。info stringの最初の語が`seseragi`で、残りが上のどれとも合わないblockは、testせずWarningに
+します。
 
 doc testはdocumented moduleと同じpublic namesをunqualifiedに参照できるsynthetic moduleとしてcompileしますが、
 private nameへの参照は拒否します。各blockは独立し、前blockのbindingを引き継ぎません。run blockはnetwork、real
@@ -604,7 +610,9 @@ run blockのtargetはCLIの`--target`、`test.target`、`run.target`の順で選
 省略されていれば実行前にtarget selection errorです。checkとcompile_fail blockだけならtargetを要求しません。
 
 test block IDは`<canonical-module-path>::<declaration-name>#<ordinal>`です。module commentはdeclaration名を
-`<module>`とし、ordinalは同じdocument内の`no_test`を除くtestable blockを上から1始まりで数えます。reportは
+`<module>`、`impl`の説明は`<impl Box<A>>`、`instance`の説明は`<instance Show<Box<A>>>`のように、宣言の先頭の型を
+sourceの書き方で書いた名前にします。ordinalは、同じmoduleの同じ名前を持つtestable blockを上から1始まりで
+数えます。`no_test`は数えません。reportは
 canonical module path、source declaration順、ordinal順で、次のstable lineをstdoutへ出します。run blockのcaptured
 stdoutは期待値比較にだけ使い、成功reportへ混ぜません。
 

@@ -5,17 +5,17 @@ use seseragi_project::{
     logical_module_id, logical_package_scope, LoadedLocalDocuments, ModuleGraph, ModuleIdentity,
 };
 use seseragi_runtime::DiagnosticFormat;
-use seseragi_syntax::{
-    extract_document_tests, DiagnosticArtifact, DiagnosticSeverity, DocumentTestBlock,
-    DocumentTestMode,
-};
+use seseragi_syntax::{ByteRange, DiagnosticArtifact, DiagnosticSeverity};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::local_project::{report_compile_diagnostics, report_load_error};
 
+mod blocks;
 mod publish;
 mod render;
+
+use blocks::{Block, Mode};
 
 const SYNTHETIC_SPECIFIER: &str = "__documented";
 
@@ -65,9 +65,9 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
             });
         let has_run_block = project.roots().any(|identity| {
             let module = project.module(identity).expect("document root is loaded");
-            extract_document_tests(module.source_path().to_string_lossy(), module.source())
+            blocks::extract(&module.source_path().to_string_lossy(), module.source())
                 .iter()
-                .any(|block| matches!(block.mode, DocumentTestMode::Run))
+                .any(|block| matches!(block.mode, Mode::Run))
         });
         if has_run_block {
             let selected = target.ok_or_else(|| {
@@ -85,8 +85,7 @@ pub(crate) fn doc(arguments: &[String]) -> Result<i32, String> {
         let mut failed = 0;
         for identity in project.roots() {
             let module = project.module(identity).expect("document root is loaded");
-            let blocks =
-                extract_document_tests(module.source_path().to_string_lossy(), module.source());
+            let blocks = blocks::extract(&module.source_path().to_string_lossy(), module.source());
             for block in blocks {
                 let id = format!(
                     "{}::{}#{}",
@@ -121,7 +120,7 @@ fn run_block(
     project: &LoadedLocalDocuments,
     base: &CompiledProject,
     documented: &ModuleIdentity,
-    block: &DocumentTestBlock,
+    block: &Block,
     target: Option<&str>,
     root: &Path,
 ) -> Result<(), String> {
@@ -148,7 +147,7 @@ fn run_block(
         }),
     );
     match &block.mode {
-        DocumentTestMode::CompileFail { code } => match compiled {
+        Mode::CompileFail { code } => match compiled {
             Ok(_) => Err(format!(
                 "{}: documentation block compiled successfully; expected error[{code}]",
                 location(project, documented, block, 0)
@@ -173,13 +172,13 @@ fn run_block(
                 }
             }
         },
-        DocumentTestMode::Check => match compiled {
+        Mode::Check => match compiled {
             Ok(_) => Ok(()),
             Err(error) => {
                 block_compile_failure(project, documented, block, error, &synthetic, prefix.len())
             }
         },
-        DocumentTestMode::Run => {
+        Mode::Run => {
             let _target = target.expect("run target was validated before execution");
             let compiled = compiled.map_err(|error| {
                 block_compile_failure(project, documented, block, error, &synthetic, prefix.len())
@@ -336,7 +335,7 @@ fn synthetic_diagnostics<'a>(
 fn block_compile_failure(
     project: &LoadedLocalDocuments,
     documented: &ModuleIdentity,
-    block: &DocumentTestBlock,
+    block: &Block,
     error: ProjectCompileError,
     synthetic: &str,
     prefix: usize,
@@ -357,7 +356,7 @@ fn block_compile_failure(
 fn render_block_diagnostics(
     project: &LoadedLocalDocuments,
     documented: &ModuleIdentity,
-    block: &DocumentTestBlock,
+    block: &Block,
     diagnostics: &DiagnosticArtifact,
     prefix: usize,
     expected: Option<&str>,
@@ -369,36 +368,66 @@ fn render_block_diagnostics(
             location(project, documented, block, 0)
         ));
     }
-    for diagnostic in &diagnostics.diagnostics {
-        let offset = diagnostic.primary.start.saturating_sub(prefix);
-        rendered.push_str(&format!(
-            "{}: {:?}[{}]: {}\n",
-            location(project, documented, block, offset),
-            diagnostic.severity,
-            diagnostic.code,
-            diagnostic.message()
-        ));
+    let module = project
+        .module(documented)
+        .expect("documented module exists");
+    let path = module.source_path().to_string_lossy();
+    // The block is compiled as its own source, after the import of the module.
+    let original = |range: ByteRange| {
+        let start = range.start.saturating_sub(prefix);
+        let end = range.end.saturating_sub(prefix);
+        let start_offset = block.original_offset(start);
+        ByteRange {
+            start: start_offset,
+            end: if end > start {
+                block.original_offset(end - 1) + 1
+            } else {
+                start_offset
+            },
+        }
+    };
+    let mut diagnostics = diagnostics.clone();
+    let compiled_as = std::mem::replace(&mut diagnostics.source, path.into_owned());
+    for diagnostic in &mut diagnostics.diagnostics {
+        diagnostic.primary = original(diagnostic.primary);
+        for related in &mut diagnostic.related {
+            if related
+                .source
+                .as_ref()
+                .is_none_or(|source| *source == compiled_as)
+            {
+                related.source = None;
+                related.primary = original(related.primary);
+            }
+        }
     }
-    rendered
+    rendered.push_str(&crate::diagnostics::render_text(
+        &diagnostics,
+        module.source(),
+    ));
+    rendered.trim_end().to_owned()
 }
 
 fn location(
     project: &LoadedLocalDocuments,
     documented: &ModuleIdentity,
-    block: &DocumentTestBlock,
+    block: &Block,
     offset: usize,
 ) -> String {
     let module = project
         .module(documented)
         .expect("documented module exists");
     let byte = block.original_offset(offset).min(module.source().len());
-    let before = &module.source()[..byte];
-    let line = before.bytes().filter(|byte| *byte == b'\n').count() + 1;
-    let column = before
-        .rsplit('\n')
-        .next()
-        .map_or(1, |value| value.chars().count() + 1);
-    format!("{}:{line}:{column}", module.source_path().display())
+    source_location(
+        &module.source_path().to_string_lossy(),
+        module.source(),
+        byte,
+    )
+}
+
+fn source_location(path: &str, source: &str, offset: usize) -> String {
+    let location = seseragi_source::LineIndex::new(source).locate(offset);
+    format!("{path}:{}:{}", location.line, location.column)
 }
 
 /// Reports an error in the documented package itself. Its diagnostics are

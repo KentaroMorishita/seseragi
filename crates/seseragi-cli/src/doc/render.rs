@@ -1,9 +1,11 @@
-use pulldown_cmark::{html, BrokenLink, CowStr, Event, Options, Parser, Tag};
+use pulldown_cmark::{html, BrokenLink, CowStr, Event, Parser, Tag};
 use serde_json::{json, Value};
 use seseragi_driver::{CompiledProject, TypeDocument, TypeRenderOptions, TypeSchemeDocument};
 use seseragi_project::{logical_module_id, LoadedLocalDocuments};
+use seseragi_source::LineIndex;
 use seseragi_syntax::{
     extract_document_comments, ByteSpan, Deprecation, DocumentComment, DocumentComments,
+    DocumentSubject, InterfaceScheme,
 };
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,6 +14,12 @@ struct Source<'a> {
     path: String,
     text: &'a str,
     comments: DocumentComments,
+}
+
+impl Source<'_> {
+    fn line(&self, offset: usize) -> usize {
+        LineIndex::new(self.text).locate(offset).line
+    }
 }
 
 struct Item {
@@ -109,6 +117,7 @@ pub(super) fn generate(
     };
     let mut items = Vec::new();
     let mut modules = Vec::new();
+    let mut module_instances = Vec::new();
     let mut warnings = Vec::new();
     for identity in project.roots() {
         let module_id = logical_module_id(identity);
@@ -125,6 +134,18 @@ pub(super) fn generate(
                 *range,
                 "document comment is not attached to a declaration or the module header",
             ));
+        }
+        for comment in &source.comments.comments {
+            for offset in super::blocks::unknown_kinds(comment) {
+                warnings.push(warning(
+                    &module_id,
+                    ByteSpan {
+                        start: offset,
+                        end: comment.comment_range.end,
+                    },
+                    "this code block is not tested; write `seseragi`, `seseragi run`, `seseragi compile_fail SES-T####` with a code, or `seseragi no_test`",
+                ));
+            }
         }
         for namespace in &interface.namespace_deprecations {
             let definition = defining_modules.get(&namespace.symbol);
@@ -333,6 +354,7 @@ pub(super) fn generate(
             .collect::<Vec<_>>();
         modules.push(json!({"identity": module_id, "path": identity.path().as_str(), "scope": scope, "instances": instances,
             "documentation": source.comments.comments.iter().filter(|comment| comment.declaration.is_none()).map(|comment| json!({"markdown": comment.markdown, "range": comment.comment_range})).collect::<Vec<_>>() }));
+        module_instances.push(instances);
     }
     items.sort_by(|a, b| {
         (
@@ -355,14 +377,16 @@ pub(super) fn generate(
     let mut body = format!("<h1>{}</h1>\n", escape(manifest.package.name.as_str()));
     let mut records = Vec::new();
     let mut used_sources = BTreeSet::new();
-    for module in &modules {
-        let id = module["identity"].as_str().unwrap();
+    for (module, instances) in modules.iter_mut().zip(module_instances) {
+        let id = module["identity"].as_str().unwrap().to_owned();
+        let id = id.as_str();
+        let scope = module["scope"].as_str().unwrap().to_owned();
         let source = &sources[id];
         used_sources.insert(id.to_owned());
         body.push_str(&format!(
             "<section><h2>{} <small>{}</small></h2>\n",
             escape(module["path"].as_str().unwrap()),
-            module["scope"].as_str().unwrap()
+            scope
         ));
         for comment in source
             .comments
@@ -373,7 +397,7 @@ pub(super) fn generate(
             body.push_str(&markdown(
                 comment,
                 id,
-                module["scope"].as_str().unwrap(),
+                &scope,
                 None,
                 None,
                 &items,
@@ -394,11 +418,7 @@ pub(super) fn generate(
                 ));
             }
             used_sources.insert(item.source_module.clone());
-            let line = source.text.as_bytes()[..item.origin.start]
-                .iter()
-                .filter(|byte| **byte == b'\n')
-                .count()
-                + 1;
+            let line = source.line(item.origin.start);
             let source_link = format!("sources/{}.html#L{line}", digest(&item.source_module));
             let source_metadata = json!({"module": item.source_module, "path": source.path, "kind": item.source_kind, "start": item.origin.start, "end": item.origin.end, "line": line, "href": source_link});
             let mut record = json!({"identity": item.identity, "namespace": item.namespace, "name": item.name, "displayName": item.display_name, "module": item.module, "scope": item.scope, "kind": item.kind, "signature": item.signature, "href": format!("index.html#{}", item.anchor()), "source": source_metadata, "metadata": item.metadata});
@@ -446,19 +466,93 @@ pub(super) fn generate(
                     &mut warnings,
                 ));
             }
+            // Only a type has methods, so the comments of its `impl` blocks
+            // belong to the type and not to a constructor of the same name.
+            let impl_comments = source
+                .comments
+                .comments
+                .iter()
+                .filter(|comment| {
+                    item.namespace == "type"
+                        && matches!(&comment.subject, DocumentSubject::Impl { target } if *target == item.name)
+                })
+                .collect::<Vec<_>>();
+            if !impl_comments.is_empty() {
+                record["implDocumentation"] = json!(impl_comments
+                    .iter()
+                    .map(|comment| json!({"markdown": comment.markdown, "range": comment.comment_range}))
+                    .collect::<Vec<_>>());
+            }
+            for comment in impl_comments {
+                body.push_str(&markdown(
+                    comment,
+                    id,
+                    item.scope,
+                    Some(&item.namespace),
+                    Some(&item.identity),
+                    &items,
+                    compiled,
+                    &mut warnings,
+                ));
+            }
             body.push_str("</article>\n");
             records.push(record);
         }
-        if !module["instances"].as_array().unwrap().is_empty() {
-            body.push_str("<h3>Instances and deriving</h3>\n<pre><code>");
-            for instance in module["instances"].as_array().unwrap() {
-                let identity = instance["identity"]
-                    .as_str()
-                    .unwrap_or_else(|| instance["trait"].as_str().unwrap_or("instance"));
-                body.push_str(&escape(identity));
-                body.push('\n');
+        if !instances.is_empty() {
+            body.push_str("<h3>Instances and deriving</h3>\n");
+        }
+        for (instance, record) in instances
+            .iter()
+            .zip(module["instances"].as_array_mut().unwrap())
+        {
+            let signature = TypeSchemeDocument::from_interface_scheme(&InterfaceScheme {
+                type_parameters: Vec::new(),
+                constraints: instance.constraints.clone(),
+                type_ref: instance.head.clone(),
+            })
+            .render(TypeRenderOptions::default());
+            let href = format!(
+                "sources/{}.html#L{}",
+                digest(id),
+                source.line(instance.origin.start)
+            );
+            body.push_str(&format!(
+                "<article>\n<pre class=\"signature\"><code>instance {}</code></pre>\n<a href=\"{href}\">declaration source</a>\n",
+                escape(&signature)
+            ));
+            record["signature"] = json!(signature);
+            record["href"] = json!(href);
+            let comments = source
+                .comments
+                .comments
+                .iter()
+                .filter(|comment| match comment.subject {
+                    DocumentSubject::Instance | DocumentSubject::ImplOperator => {
+                        comment.declaration == Some(instance.origin)
+                    }
+                    DocumentSubject::InstanceMember { instance: owner } => owner == instance.origin,
+                    _ => false,
+                })
+                .collect::<Vec<_>>();
+            if !comments.is_empty() {
+                record["documentation"] = json!(comments
+                    .iter()
+                    .map(|comment| json!({"markdown": comment.markdown, "range": comment.comment_range}))
+                    .collect::<Vec<_>>());
             }
-            body.push_str("</code></pre>\n");
+            for comment in comments {
+                body.push_str(&markdown(
+                    comment,
+                    id,
+                    &scope,
+                    None,
+                    None,
+                    &items,
+                    compiled,
+                    &mut warnings,
+                ));
+            }
+            body.push_str("</article>\n");
         }
         body.push_str("</section>\n");
     }
@@ -476,11 +570,14 @@ pub(super) fn generate(
     });
     warnings.dedup();
     for warning in &warnings {
+        let source = &sources[warning["module"].as_str().unwrap()];
         eprintln!(
-            "Warning: {}:{}..{}: {}",
-            warning["module"].as_str().unwrap(),
-            warning["start"],
-            warning["end"],
+            "{}: warning: {}",
+            super::source_location(
+                &source.path,
+                source.text,
+                warning["start"].as_u64().unwrap() as usize
+            ),
             warning["message"].as_str().unwrap()
         );
     }
@@ -608,7 +705,7 @@ fn markdown(
     };
     let parser = Parser::new_with_broken_link_callback(
         &comment.markdown,
-        Options::ENABLE_TABLES,
+        super::blocks::options(),
         Some(callback),
     );
     let events = parser.map(|event| match event {
