@@ -1404,7 +1404,7 @@ constructor宣言順です。公開error / enumには通常のDebug辞書もあ�
 ## 10.9 `std/json` とdecoder
 
 ```seseragi
-type Json =
+type Json deriving Eq =
   | JsonNull
   | JsonBool Bool
   | JsonNumber Decimal
@@ -1477,6 +1477,9 @@ round-trip policyが一意でないためstandard instanceを持たず、Decimal
 IntはJsonNumberへ整数値としてencodeし、decodeはexact Decimalが整数かつsafe integer範囲内であることを検査します。
 JavaScript JSON value adapterでも通常の`number`を使い、finite / integral / safe integerを検査して`-0`を`0`へ
 正規化します。BigIntはJSON numberへ暗黙encodeせず、canonical decimal Stringなどの明示codecを使います。
+
+JsonのEqは中身を比べます。JsonObjectは項目の順番を見ず、JsonArrayは順番も見ます。JsonNumberはDecimalのEqに従うので、
+`1`と`1.0`は同じ値です。どれだけ深い入れ子でも、比較でスタックを使い切りません。
 
 Map<K, V>はkey型によらずentryの2要素Array列、SetはArrayとして10.5の順序と重複規則を使います。
 Map<String, V>とobjectの変換には名前付きadapterを使い、標準instanceでは暗黙変換しません。

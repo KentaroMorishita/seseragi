@@ -1834,6 +1834,14 @@ const RUNTIME_PRELUDE_DICTIONARIES: &[RuntimePreludeDictionary] = &[
         source_map_name: "storageErrorEq",
     },
     RuntimePreludeDictionary {
+        semantic_identity: "Eq<std/json::Json>",
+        runtime_feature: "json.value.eq",
+        local_name: "_ssrg_jsonEq",
+        module: "@seseragi/runtime/json",
+        export_name: "jsonEq",
+        source_map_name: "jsonEq",
+    },
+    RuntimePreludeDictionary {
         semantic_identity: "Eq<std/web/html::HtmlBuildError>",
         runtime_feature: "web.html.build-error.eq",
         local_name: "_ssrg_htmlBuildErrorEq",
