@@ -331,6 +331,7 @@ jobs:
           --test nominal_lambda_identity
           --test captured_primitive_identity
           --test host_embedding
+          --test prelude_effect_values
           --test provider_selection
           --test program_wasm
           --test program_wasm_host_effect

@@ -81909,6 +81909,7 @@
             },
             "scheme": {
               "typeParameters": [
+                "R",
                 "E",
                 "A"
               ],
@@ -81936,9 +81937,9 @@
                   "name": "Effect",
                   "arguments": [
                     {
-                      "kind": "record",
-                      "closed": true,
-                      "fields": []
+                      "kind": "named",
+                      "name": "R",
+                      "arguments": []
                     },
                     {
                       "kind": "named",
@@ -81967,6 +81968,7 @@
             },
             "scheme": {
               "typeParameters": [
+                "R",
                 "E",
                 "A"
               ],
@@ -81996,9 +81998,9 @@
                     "name": "Effect",
                     "arguments": [
                       {
-                        "kind": "record",
-                        "closed": true,
-                        "fields": []
+                        "kind": "named",
+                        "name": "R",
+                        "arguments": []
                       },
                       {
                         "kind": "named",

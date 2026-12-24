@@ -875,6 +875,13 @@ pub(crate) fn type_application_with(
         if context.target(callee.span()).is_none() {
             if let Some(owner) = context.type_target(receiver.span()) {
                 if let Some(signature) = context.inherent_method_by_owner(owner, field) {
+                    if explicit_type_arguments
+                        .is_some_and(|written| written.len() == signature.type_parameters.len())
+                    {
+                        context
+                            .resolution
+                            .record_instantiated_method(callee.span(), &signature.symbol);
+                    }
                     return type_known_application_with_explicit(
                         signature,
                         explicit_type_arguments,
@@ -891,6 +898,13 @@ pub(crate) fn type_application_with(
             if let Some(signature) =
                 context.inherent_method(&receiver_analysis.semantic_type, field)
             {
+                if explicit_type_arguments
+                    .is_some_and(|written| written.len() == signature.type_parameters.len())
+                {
+                    context
+                        .resolution
+                        .record_instantiated_method(callee.span(), &signature.symbol);
+                }
                 let mut method_arguments = Vec::with_capacity(argument_nodes.len() + 1);
                 method_arguments.push(receiver.as_ref());
                 method_arguments.extend(argument_nodes);
@@ -1185,13 +1199,22 @@ pub(super) fn type_inherent_method_member(
     receiver: &SurfaceExpr,
     field: &str,
     field_span: ByteSpan,
+    explicit_type_arguments: Option<&[TypeRef]>,
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
 ) -> Option<SurfaceExpressionAnalysis> {
     let receiver_analysis = type_surface_expression(receiver, &context.without_expected());
     let signature = context.inherent_method(&receiver_analysis.semantic_type, field)?;
-    Some(type_known_application(
+    if explicit_type_arguments
+        .is_some_and(|written| written.len() == signature.type_parameters.len())
+    {
+        context
+            .resolution
+            .record_instantiated_method(span, &signature.symbol);
+    }
+    Some(type_known_application_with_explicit(
         signature,
+        explicit_type_arguments,
         field_span,
         &[receiver],
         span,

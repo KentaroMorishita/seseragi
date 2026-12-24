@@ -230,7 +230,7 @@ serviceが存在するかどうかを実行時に曖昧化しないため、envi
 型引数を通して渡すenvironmentにも、同じ規則を使います。宣言が型引数 `R` を `Effect` や `Stream` の
 environmentに使うとき、その `R` に渡す型もenvironmentです。たとえば
 `struct Job<R> { run: Effect<R, Never, Int> }` に対する `Job<Int>` と `Job<{ seed?: Int }>` は、
-型引数を書いた位置の `SES-E0001` です。関数に明示する型引数と、別のmoduleで宣言した型や関数でも同じです。
+型引数を書いた位置の `SES-E0001` です。関数とmethodに明示する型引数と、別のmoduleで宣言した型や関数でも同じです。
 
 ```seseragi
 fn program id: UserId

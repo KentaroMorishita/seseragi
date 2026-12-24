@@ -332,6 +332,7 @@ pub(super) fn attach_inherent_methods(
                         type_ref: function_interface_type(&method.parameters, &method.return_type),
                     },
                     origin: method.span,
+                    environment_parameters: Vec::new(),
                 })
             }));
     }

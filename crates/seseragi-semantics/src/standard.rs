@@ -497,6 +497,7 @@ mod tests {
             deprecation: None,
             scheme: marker.scheme.clone(),
             origin: marker.declaration,
+            environment_parameters: Vec::new(),
         });
         assert!(!module_trait_has_empty_dictionary(&marker));
 

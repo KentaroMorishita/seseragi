@@ -2,11 +2,12 @@ use super::environment_parameters::{takes_environment, EnvironmentParameters};
 use super::{
     error, type_ref_span, type_target, walk_module_types, walk_type, TypeAnnotationVisitor,
 };
-use crate::typed::TypedResolution;
+use crate::typed::{functions::TopLevelPureFunction, TypedResolution};
 use crate::{ResolvedModule, SymbolKind, SymbolNamespace, TypedType};
 use seseragi_syntax::{
     ByteRange, ByteSpan, Diagnostic, RelatedDiagnostic, TypeRecordField, TypeRef,
 };
+use std::collections::BTreeSet;
 
 /// An environment is a record that names every service it needs, so it is
 /// always known whether a service exists (spec 5.5). The operands of `R & S`
@@ -57,11 +58,37 @@ impl EnvironmentCheck<'_, '_> {
             })
             .and_then(|reference| reference.target)
         else {
+            // The receiver decides which method a member names.
+            if let Some(method) = self.resolution.instantiated_method(name) {
+                let environments = self.parameters.of_method(self.resolved, &method);
+                self.report_arguments(&environments, arguments);
+            }
             return;
         };
-        let environments = self.parameters.of(self.resolved, target).clone();
+        // With a wrong number, which has an error of its own, it is unknown
+        // which parameter an argument is for.
+        if self
+            .resolution
+            .callable(target)
+            .is_some_and(|callable| callable.type_parameters.len() != arguments.len())
+        {
+            return;
+        }
+        let is_prelude = self
+            .resolved
+            .symbols
+            .get(target.0 as usize)
+            .is_some_and(|symbol| symbol.kind == SymbolKind::Prelude);
+        let environments = match self.resolution.callable(target) {
+            Some(callable) if is_prelude => standard_environments(callable),
+            _ => self.parameters.of(self.resolved, target).clone(),
+        };
+        self.report_arguments(&environments, arguments);
+    }
+
+    fn report_arguments(&mut self, environments: &BTreeSet<usize>, arguments: &[TypeRef]) {
         for index in environments {
-            if let Some(argument) = arguments.get(index) {
+            if let Some(argument) = arguments.get(*index) {
                 self.report(argument);
             }
         }
@@ -114,6 +141,41 @@ impl TypeAnnotationVisitor for EnvironmentCheck<'_, '_> {
             walk_type(argument, self);
         }
     }
+}
+
+/// The type parameters that the signature of a Prelude function uses as an
+/// environment.
+fn standard_environments(callable: &TopLevelPureFunction) -> BTreeSet<usize> {
+    fn scan(type_ref: &TypedType, found: &mut dyn FnMut(&str)) {
+        match type_ref {
+            TypedType::Named { name, arguments } => {
+                if name == "Effect" {
+                    if let Some(TypedType::Named { name, .. }) = arguments.first() {
+                        found(name);
+                    }
+                }
+                arguments.iter().for_each(|argument| scan(argument, found));
+            }
+            TypedType::Function { parameter, result } => {
+                scan(parameter, found);
+                scan(result, found);
+            }
+            _ => {}
+        }
+    }
+    let mut environments = BTreeSet::new();
+    let mut found = |name: &str| {
+        environments.extend(
+            callable
+                .type_parameters
+                .iter()
+                .position(|parameter| parameter.name == name),
+        );
+    };
+    for type_ref in callable.parameters.iter().chain([&callable.result]) {
+        scan(type_ref, &mut found);
+    }
+    environments
 }
 
 /// No source can write this field name.

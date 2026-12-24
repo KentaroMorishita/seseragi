@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{TypedExpr, TypedRecordField, TypedRecordValueItem, TypedType};
-use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem};
+use seseragi_syntax::{ByteSpan, SurfaceExpr, SurfaceRecordItem, TypeRef};
 
 use super::open_branch::open_names;
 use super::{type_name, type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
@@ -231,6 +231,7 @@ pub(super) fn type_member(
     receiver: &SurfaceExpr,
     field: &str,
     field_span: ByteSpan,
+    type_arguments: Option<&[TypeRef]>,
     span: ByteSpan,
     context: &PureExpressionContext<'_>,
 ) -> SurfaceExpressionAnalysis {
@@ -240,6 +241,16 @@ pub(super) fn type_member(
     }
     if let Some(owner) = context.type_target(receiver.span()) {
         if let Some(signature) = context.inherent_method_by_owner(owner, field) {
+            if let Some(arguments) = type_arguments {
+                if arguments.len() == signature.type_parameters.len() {
+                    context
+                        .resolution
+                        .record_instantiated_method(span, &signature.symbol);
+                }
+                return super::application::type_explicit_callable_value(
+                    signature, arguments, span, context,
+                );
+            }
             return super::application::type_callable_value(&signature, span, context);
         }
         let owner_name = context
@@ -295,7 +306,12 @@ pub(super) fn type_member(
                 Some(found) => (found.type_ref.clone(), false, None),
                 None => {
                     if let Some(method) = super::application::type_inherent_method_member(
-                        receiver, field, field_span, span, context,
+                        receiver,
+                        field,
+                        field_span,
+                        type_arguments,
+                        span,
+                        context,
                     ) {
                         return method;
                     }
@@ -338,7 +354,12 @@ pub(super) fn type_member(
         }
         SemanticTypeKey::Adt { .. } => {
             if let Some(method) = super::application::type_inherent_method_member(
-                receiver, field, field_span, span, context,
+                receiver,
+                field,
+                field_span,
+                type_arguments,
+                span,
+                context,
             ) {
                 return method;
             }
@@ -414,7 +435,12 @@ pub(super) fn type_member(
             actual => {
                 // An imported `opaque type` has methods but no field.
                 if let Some(method) = super::application::type_inherent_method_member(
-                    receiver, field, field_span, span, context,
+                    receiver,
+                    field,
+                    field_span,
+                    type_arguments,
+                    span,
+                    context,
                 ) {
                     return method;
                 }

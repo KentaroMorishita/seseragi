@@ -523,7 +523,19 @@ fn type_effect_expression_inner(
         // Value-taking operations retain their checked source arguments,
         // including the intrinsic Unit value and its canonical result type.
         // Runtime call adaptation belongs to the target lowering boundary.
-        let effect = operation_effect(operation, &arguments, &resolution.prelude_never());
+        let mut effect = operation_effect(operation, &arguments, &resolution.prelude_never());
+        // `fail` succeeds with any type, so it is the argument of a function
+        // that takes an Effect succeeding with `Int`.
+        if operation.surface_name == "fail" {
+            if let Some(success) = context
+                .expected()
+                .and_then(|expected| effect_from_value_type(&expected.type_ref))
+                .map(|expected| expected.success)
+                .filter(|success| !typed_type_contains_hole(success))
+            {
+                effect.success = success;
+            }
+        }
         let success_semantic = success_semantic.or_else(|| {
             (operation.success_type_arguments.is_empty()
                 && matches!(
@@ -677,7 +689,14 @@ fn effect_application(
     Option<SemanticValueType>,
 )> {
     let (callee, argument_nodes) = flatten_application(expression);
-    let SurfaceExpr::Name { span, .. } = callee else {
+    // Written type arguments instantiate the declared signature, as in a call
+    // of any other function.
+    let SurfaceExpr::Name {
+        span,
+        type_arguments: None,
+        ..
+    } = callee
+    else {
         return None;
     };
     let target = resolution.target(*span, SymbolNamespace::Value)?;

@@ -19,7 +19,7 @@ mod explained;
 #[cfg(test)]
 mod explicit_type_argument_tests;
 mod function_body;
-mod functions;
+pub(crate) mod functions;
 pub(crate) mod instances;
 mod interface;
 #[cfg(test)]

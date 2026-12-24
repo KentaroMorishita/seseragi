@@ -365,7 +365,7 @@ fn ensure_dependency_method(
         return;
     }
     let export = seseragi_syntax::InterfaceExport {
-        environment_parameters: Vec::new(),
+        environment_parameters: method.environment_parameters.clone(),
         symbol: canonical,
         namespace: "method".to_owned(),
         name: method.name.clone(),

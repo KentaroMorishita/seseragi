@@ -354,6 +354,7 @@ mod tests {
                     },
                 },
                 origin: ByteSpan { start: 2, end: 7 },
+                environment_parameters: Vec::new(),
             }],
             representation: None,
         }

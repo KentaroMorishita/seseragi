@@ -119,6 +119,7 @@ pub(super) fn prelude_method_interface(
         name: method.name.to_owned(),
         scheme,
         origin,
+        environment_parameters: Vec::new(),
     }
 }
 

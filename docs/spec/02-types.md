@@ -372,6 +372,14 @@ let explicit = identity<String> "hello"
 明示型引数は宣言順に対応し、全個数を指定します。部分指定とnamed type argumentは
 ありません。値引数または期待型と矛盾する明示型引数はコンパイルエラーです。
 
+この規則は、Preludeの関数とmethodにも同じように働きます。値として参照するときも同じです。
+methodの型引数は、`impl` の型parameter、method自身の型parameterの順に並べます。
+
+```seseragi
+succeed<{}, Never, Int> 1             // succeed<R, E, A>
+job.swap<{}, { console: Console }>    // impl<R> Job<R> の swap<S>
+```
+
 型parameterが戻り型にしか現れない関数も宣言できますが、期待型または明示型引数が
 なければ呼び出せません。
 
