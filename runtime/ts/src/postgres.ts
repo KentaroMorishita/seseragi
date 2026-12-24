@@ -14,6 +14,7 @@ import {
   serviceFailure,
   serviceSuccess,
 } from "./service"
+import type { Either } from "./sum"
 
 export type PostgresValue = string | number | boolean | null | Uint8Array
 /** A bigint is a value of a PostgreSQL `bigint` column. */
@@ -209,9 +210,23 @@ export const transactionQuery = <Value>(
     )
   )
 
-export function transaction<Value>(
+export const transaction = <Value>(
   pool: PostgresPool,
   program: PostgresTransactionProgram<Value>
+): Effect<PostgresEnvironment, PostgresError, Value> =>
+  runTransaction(pool, program, () => false)
+
+/** Commits a `Right` and rolls back a `Left`. Both are successes. */
+export const transactionEither = <Reason, Value>(
+  pool: PostgresPool,
+  program: PostgresTransactionProgram<Either<Reason, Value>>
+): Effect<PostgresEnvironment, PostgresError, Either<Reason, Value>> =>
+  runTransaction(pool, program, (value) => value.tag === "Left")
+
+function runTransaction<Value>(
+  pool: PostgresPool,
+  program: PostgresTransactionProgram<Value>,
+  refuses: (value: Value) => boolean
 ): Effect<PostgresEnvironment, PostgresError, Value> {
   return async (environment, context) => {
     const execution =
@@ -234,6 +249,18 @@ export function transaction<Value>(
           return fail(
             rolledBack.kind === "failure" ? rolledBack.error : used.error
           )(environment, active)
+        }
+        if (refuses(used.value)) {
+          // A rollback that fails is the failure, as nothing shows then that
+          // the changes are gone.
+          const rolledBack = await run(
+            rollbackPostgres(begun.value),
+            environment,
+            active
+          )
+          return rolledBack.kind === "failure"
+            ? fail(rolledBack.error)(environment, active)
+            : used.value
         }
         const committed = await run(
           commitPostgres(begun.value),

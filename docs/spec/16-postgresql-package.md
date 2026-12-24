@@ -122,8 +122,36 @@ fn withdraw id: Int -> amount: Int -> postgres.TransactionProgram<Bool> = do {
 - `f`の中でdefectが起きても`ROLLBACK`する。
 - 同じprogramを2回`transaction`に渡すと、2回実行する。
 
-programが`Left`や`Nothing`を値として返しても、それは成功であり、`COMMIT`する。前の文の変更は残る。
-条件を満たさないときに何も変えたくなければ、上の例のように、書き込む前に調べて書き込みをしない。
+`transaction`は、programが`Left`や`Nothing`を値として返しても成功とし、`COMMIT`する。前の文の変更は残る。
+書き込んだ後に、programの結果で変更を取り消すには`transactionEither pool program`を使う。
+
+```seseragi
+transactionEither<E, A> pool: Pool
+  -> program: TransactionProgram<Either<E, A>>
+  -> Either<E, A>
+```
+
+- programが`Right value`を返したら、`COMMIT`して`Right value`を返す。
+- programが`Left reason`を返したら、`ROLLBACK`して`Left reason`を返す。これは成功であり、`Error`ではない。
+- `Left`を返すのは、変更が残らないと言えるときだけである。
+  接続が切れるなどして`ROLLBACK`に失敗しても、接続を閉じて`Left reason`を返す。`COMMIT`を送っていないので、
+  変更は残らない。
+- ほかの規則は、下の`transaction`と同じである。
+
+```seseragi
+// 引き出した後の残高が負なら、引き出しを取り消す
+fn withdrawChecked id: Int -> amount: Int
+  -> postgres.TransactionProgram<Either<String, Int>> = do {
+  _ <- postgres.transactionQuery (subtractBalance id amount) (pure ())
+  found <- postgres.transactionQuery (selectBalance id) (postgres.int "balance")
+  match arrays.get 0 found.rows {
+    Just balance ->
+      if balance < 0 then pure (Left "insufficient")
+      else pure (Right balance)
+    Nothing -> pure (Left "no such account")
+  }
+}
+```
 
 `transaction`は次の規則に従う。
 

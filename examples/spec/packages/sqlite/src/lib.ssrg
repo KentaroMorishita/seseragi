@@ -199,6 +199,14 @@ pub fn transactionThen<A, B> first: TransactionProgram<A>
   -> TransactionProgram<B> =
   TransactionProgram (\_transaction -> fail (unavailable ()))
 
+// Rolls back when the program gives a `Left`, and returns it as the success.
+pub effect fn transactionEither<E, A> database: Database
+  -> program: TransactionProgram<Either<E, A>>
+  -> Either<E, A>
+with sqlite: Sqlite
+fails Error =
+  fail (unavailable ())
+
 pub effect fn transaction<A> database: Database
   -> program: TransactionProgram<A>
   -> A

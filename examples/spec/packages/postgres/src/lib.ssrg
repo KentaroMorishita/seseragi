@@ -162,6 +162,14 @@ pub fn transactionQuery<A> query: Query
   -> TransactionProgram<QueryResult<A>> =
   TransactionProgram (\_transaction -> fail (unavailable ()))
 
+// Rolls back when the program gives a `Left`, and returns it as the success.
+pub effect fn transactionEither<E, A> pool: Pool
+  -> program: TransactionProgram<Either<E, A>>
+  -> Either<E, A>
+with postgres: Postgres
+fails Error =
+  fail (unavailable ())
+
 pub effect fn transaction<A> pool: Pool
   -> program: TransactionProgram<A>
   -> A

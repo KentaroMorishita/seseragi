@@ -40,7 +40,7 @@ fn arity(operation: &str) -> Option<usize> {
         "textValue" | "intValue" | "floatValue" | "boolValue" | "bytesValue" | "nullValue"
         | "emptyValues" | "string" | "int" | "float" | "bool" | "bytes" | "openPool"
         | "closeCursor" | "closePool" => 1,
-        "transactionQuery" | "transaction" | "openCursor" => 2,
+        "transactionQuery" | "transaction" | "transactionEither" | "openCursor" => 2,
         "query" | "fetch" => 3,
         _ => return None,
     })
@@ -71,7 +71,7 @@ impl Backend<'_> {
             "openPool" => &["openPool", "closePool"],
             "query" => &["query"],
             "transactionQuery" => &["transactionQuery"],
-            "transaction" => &["begin", "commit", "rollback"],
+            "transaction" | "transactionEither" => &["begin", "commit", "rollback"],
             "openCursor" => &["openCursor", "closeCursor"],
             "fetch" => &["fetch"],
             "closeCursor" => &["closeCursor"],
