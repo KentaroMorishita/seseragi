@@ -338,14 +338,16 @@ jobs:
           --test native_external_provider
           --test native_foreign_bridge
       # The native HTTP, SSE and WebSocket hosts bind local ports; they are
-      # compared with Bun and Node on Linux.
-      - name: Compare native HTTP, Server-Sent Events and WebSocket programs
+      # compared with Bun and Node on Linux. The interrupt suite sends SIGINT to
+      # a process group, which Windows does not have.
+      - name: Compare native HTTP, Server-Sent Events, WebSocket and interrupted programs
         if: runner.os == 'Linux'
         run: >-
           bun scripts/cargo-test-shard.ts ${{ matrix.shard }}/3
           --locked -p seseragi-cli
           --test native_http
           --test native_websocket
+          --test interrupt
       # Each extra Cargo invocation after the CLI suites rebuilt the workspace
       # (~32s on Ubuntu) because seseragi-release reruns on .git/index changes.
       # The filters below match only the intended tests in each binary.

@@ -50,16 +50,21 @@ fn run_native(invocation: &Invocation) -> Result<i32, String> {
     if invocation.locked && !crate::lock::is_current(&invocation.path)? {
         return Ok(1);
     }
+    seseragi_runtime::hold_interrupts();
     let output = tempfile::Builder::new()
         .prefix("seseragi-native-run-")
         .tempdir()
         .map_err(|error| error.to_string())?;
-    crate::experimental::build_native(
+    let built = crate::experimental::build_native(
         &invocation.path,
         output.path(),
         ProjectCommand::Run,
         invocation.profile,
-    )?;
+    );
+    if let Some(code) = seseragi_runtime::interrupted() {
+        return Ok(code);
+    }
+    built?;
     let mut command =
         std::process::Command::new(output.path().join(crate::experimental::output::EXECUTABLE));
     // A package runs in its directory, which is also its application root,
@@ -96,12 +101,12 @@ fn run_native(invocation: &Invocation) -> Result<i32, String> {
         RandomSeed::Entropy => command.env_remove("SESERAGI_RANDOM_SEED"),
     };
     command.args(&invocation.program_arguments);
-    let status = command
-        .status()
-        .map_err(|error| format!("could not run native program: {error}"))?;
-    if let Some(code) = status.code() {
-        return Ok(code);
-    }
+    let status = match seseragi_runtime::run_program(&mut command)
+        .map_err(|error| format!("could not run native program: {error}"))?
+    {
+        Ok(code) => return Ok(code),
+        Err(status) => status,
+    };
     #[cfg(unix)]
     {
         use std::os::unix::process::ExitStatusExt;
