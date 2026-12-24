@@ -220,12 +220,32 @@ describe("PostgreSQL connections", () => {
       expect(server.log.slice(start)).toContain("ROLLBACK")
     }))
 
+  test("a statement that ends the transaction is a failure", () =>
+    withPool(async (pool) => {
+      const program = (text: string) =>
+        pg.transactionQuery({ text, values: [] }, pg.int("n"))
+      for (const text of ["COMMIT", "ROLLBACK", "COMMIT AND CHAIN"]) {
+        expect(
+          await execute(pg.transaction(pool, program(text)))
+        ).toMatchObject(driverFailure("transactionQuery", "TRANSACTION_ENDED"))
+        expect(await rows(pool, "int4", pg.int("n"))).toEqual([5])
+      }
+      const start = server.log.length
+      await succeed(
+        pg.transaction(pool, program("ROLLBACK TO SAVEPOINT before"))
+      )
+      expect(server.log.slice(start)).toContain("COMMIT")
+    }))
+
   test("a failed commit gives the connection back", () =>
     withPool(async (pool) => {
-      const program: pg.PostgresTransactionProgram<string> = () => async () => {
-        server.dropConnections()
-        await Bun.sleep(50)
-        return "done"
+      const program: pg.PostgresTransactionProgram<string> = {
+        tag: "TransactionProgram",
+        value: () => async () => {
+          server.dropConnections()
+          await Bun.sleep(50)
+          return "done"
+        },
       }
       expect(await execute(pg.transaction(pool, program))).toMatchObject({
         kind: "failure",

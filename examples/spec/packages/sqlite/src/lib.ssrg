@@ -41,7 +41,8 @@ type DecodeResult<A> =
 
 pub opaque newtype Decoder<A> = (Row -> DecodeResult<A>)
 
-pub opaque struct TransactionProgram<A> { token: Unit }
+pub opaque newtype TransactionProgram<A> =
+  (Transaction -> Effect<{ sqlite: Sqlite }, Error, A>)
 
 fn failureResult<A> error: RowDecodeError -> DecodeResult<A> =
   DecodeFailure error
@@ -113,6 +114,41 @@ pub fn bool column: String -> Decoder<Bool> =
 pub fn bytes column: String -> Decoder<bytes.Bytes> =
   Decoder (\_row -> DecodeFailure (MissingColumn column))
 
+fn runProgram<A> program: TransactionProgram<A> -> transaction: Transaction
+  -> Effect<{ sqlite: Sqlite }, Error, A> =
+  match program {
+    TransactionProgram run -> run transaction
+  }
+
+instance Functor<TransactionProgram> {
+  fn map<A, B> f: (A -> B) -> program: TransactionProgram<A> -> TransactionProgram<B> =
+    TransactionProgram (\transaction -> map f (runProgram program transaction))
+}
+
+instance Applicative<TransactionProgram> {
+  fn pure<A> value: A -> TransactionProgram<A> =
+    TransactionProgram (\_transaction -> succeed value)
+
+  fn apply<A, B> wrapped: TransactionProgram<A -> B> -> program: TransactionProgram<A>
+    -> TransactionProgram<B> =
+    TransactionProgram (\transaction -> do {
+      f <- runProgram wrapped transaction
+      value <- runProgram program transaction
+      succeed $ f value
+    }
+  )
+}
+
+instance Monad<TransactionProgram> {
+  fn flatMap<A, B> f: (A -> TransactionProgram<B>) -> program: TransactionProgram<A>
+    -> TransactionProgram<B> =
+    TransactionProgram (\transaction -> do {
+      value <- runProgram program transaction
+      runProgram (f value) transaction
+    }
+  )
+}
+
 pub effect fn openMemory busyTimeoutMillis: Int
   -> Database
 with sqlite: Sqlite
@@ -143,22 +179,16 @@ fails Error =
 pub fn transactionQuery<A> statement: Statement
   -> decoder: Decoder<A>
   -> TransactionProgram<QueryResult<A>> =
-  TransactionProgram {
-    token: ()
-  }
+  TransactionProgram (\_transaction -> fail (unavailable ()))
 
 pub fn transactionExecute statement: Statement
   -> TransactionProgram<ExecuteResult> =
-  TransactionProgram {
-    token: ()
-  }
+  TransactionProgram (\_transaction -> fail (unavailable ()))
 
 pub fn transactionThen<A, B> first: TransactionProgram<A>
   -> second: TransactionProgram<B>
   -> TransactionProgram<B> =
-  TransactionProgram {
-    token: ()
-  }
+  TransactionProgram (\_transaction -> fail (unavailable ()))
 
 pub effect fn transaction<A> database: Database
   -> program: TransactionProgram<A>

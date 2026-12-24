@@ -43,7 +43,7 @@ const int32 = (value: number) => {
   buffer.writeInt32BE(value)
   return buffer
 }
-const ready = message("Z", Buffer.from("I"))
+const ready = (status: string) => message("Z", Buffer.from(status))
 const description = (columns: ReadonlyArray<Column>) =>
   message(
     "T",
@@ -92,10 +92,11 @@ export async function startServer() {
     let current = ""
     let sent = 0
     let skipping = false
+    let status = "I"
     const receive = (type: string, body: Buffer) => {
       if (type === "S") {
         skipping = false
-        socket.write(ready)
+        socket.write(ready(status))
       } else if (skipping) return
       else if (type === "P") {
         const start = body.indexOf(0) + 1
@@ -106,6 +107,7 @@ export async function startServer() {
           socket.destroy()
         } else if (current === "fail" || current.includes(";")) {
           skipping = true
+          if (status === "T") status = "E"
           socket.write(error("42601", `refused ${current}`))
         } else socket.write(message("1"))
       } else if (type === "B") {
@@ -133,6 +135,8 @@ export async function startServer() {
             return
           }
         }
+        if (current === "BEGIN" || current.endsWith("AND CHAIN")) status = "T"
+        else if (/^(COMMIT|ROLLBACK)$/.test(current)) status = "I"
         socket.write(
           message(
             "C",
@@ -153,7 +157,7 @@ export async function startServer() {
         if (started) receive(type, body)
         else {
           started = true
-          socket.write(Buffer.concat([message("R", int32(0)), ready]))
+          socket.write(Buffer.concat([message("R", int32(0)), ready(status)]))
         }
       }
     })

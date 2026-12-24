@@ -1,6 +1,7 @@
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct NativePostgresTags {
     pub decoder: &'static str,
+    transaction_program: &'static str,
     pub decoded: &'static str,
     pub decode_failure: &'static str,
     pub missing_column: &'static str,
@@ -496,7 +497,7 @@ pub fn native_postgres_operation(tags: NativePostgresTags, name: &str, arguments
                 native_postgres_external_call(tag_id, "query", vec![pool.clone(), query.clone()]);
             native_postgres_decode_query_effect(tag_id, raw, decoder.clone())
         }
-        ("transactionQuery", [query, decoder]) => V::fun(
+        ("transactionQuery", [query, decoder]) => V::adt(tags.transaction_program, V::fun(
             vec![V::Int(tag_id), query.clone(), decoder.clone()],
             |captures, transaction| {
                 let V::Int(tag_id) = captures[0] else {
@@ -509,11 +510,11 @@ pub fn native_postgres_operation(tags: NativePostgresTags, name: &str, arguments
                 );
                 native_postgres_decode_query_effect(tag_id, raw, captures[2].clone())
             },
-        ),
+        )),
         ("transaction", [pool, program]) => {
             let acquire = native_postgres_external_call(tag_id, "begin", vec![pool.clone()]);
             let use_fn = V::fun(
-                vec![V::Int(tag_id), program.clone()],
+                vec![V::Int(tag_id), program.payload()],
                 |captures, transaction| {
                     let tag_id_val = captures[0].clone();
                     let run_program = captures[1].apply(transaction.clone());
