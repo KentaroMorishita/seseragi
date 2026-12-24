@@ -4,7 +4,7 @@
 use super::{expression::split_segments, SurfaceParser};
 use crate::{
     ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, SurfaceDecl, SurfaceModule,
-    SurfacePattern, Token, TokenKind, Visibility,
+    SurfacePattern, Token, TokenKind, TypeRef, Visibility,
 };
 
 pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) -> Vec<Diagnostic> {
@@ -24,7 +24,44 @@ pub(crate) fn declaration_diagnostics(tokens: &[Token], module: &SurfaceModule) 
         parser.validate_declaration(start, end, module, &mut diagnostics);
     }
     late_imports(module, &mut diagnostics);
+    let misspelled = field_name_spans(&module.declarations)
+        .into_iter()
+        .filter(|span| {
+            let token = tokens.partition_point(|token| token.start < span.start);
+            tokens[token].kind == TokenKind::IdentifierUpper
+        })
+        .chain(parser.lowercase_type_parameters());
+    diagnostics.extend(misspelled.map(|span| error("parser.invalid-declaration-name", span)));
     diagnostics
+}
+
+/// The names of the struct fields and of the record type fields that the
+/// declarations write, also in their bodies.
+fn field_name_spans(declarations: &[SurfaceDecl]) -> Vec<ByteSpan> {
+    let mut types = crate::diagnostics::written_types(declarations);
+    let mut spans = Vec::new();
+    for declaration in declarations {
+        if let SurfaceDecl::Struct { fields, .. } = declaration {
+            spans.extend(fields.iter().map(|field| field.name_span));
+        }
+    }
+    while let Some(type_ref) = types.pop() {
+        match type_ref {
+            TypeRef::Named { arguments, .. } => types.extend(arguments),
+            TypeRef::Record { fields, .. } => {
+                spans.extend(fields.iter().map(|field| field.name_span));
+                types.extend(fields.iter().map(|field| &field.type_ref));
+            }
+            TypeRef::Tuple { elements, .. } => types.extend(elements),
+            TypeRef::Function {
+                parameter, result, ..
+            } => types.extend([parameter.as_ref(), result.as_ref()]),
+            TypeRef::RequirementMerge { operands, .. } => types.extend(operands),
+            TypeRef::Hole { .. } => {}
+        }
+    }
+    spans.sort_by_key(|span| span.start);
+    spans
 }
 
 /// Imports stand above every declaration of the module (spec 6.5).
@@ -44,6 +81,54 @@ fn late_imports(module: &SurfaceModule, diagnostics: &mut Vec<Diagnostic>) {
 }
 
 impl SurfaceParser<'_> {
+    /// The names in the `<...>` after a declared name, or after `operator`,
+    /// `impl` or `instance`, that start with a lowercase letter.
+    fn lowercase_type_parameters(&self) -> Vec<ByteSpan> {
+        let end = self.non_eof_token_count;
+        let mut spans = Vec::new();
+        for keyword in 0..end {
+            let open = match self.raw_at(keyword) {
+                Some("fn" | "type" | "alias" | "newtype" | "struct" | "trait") => self
+                    .next_significant_token(keyword + 1, end)
+                    .filter(|name| self.identifier_name_at(*name).is_some())
+                    .map(|name| name + 1),
+                Some("operator" | "impl" | "instance") => Some(keyword + 1),
+                _ => None,
+            };
+            let Some(open) = open.filter(|open| self.raw_at(*open) == Some("<")) else {
+                continue;
+            };
+            let mut starts_parameter = true;
+            let mut depth = 1usize;
+            let mut cursor = open + 1;
+            while let Some(index) = self.next_significant_token(cursor, end) {
+                match self.raw_at(index) {
+                    Some("<") => depth += 1,
+                    Some(">") => depth -= 1,
+                    Some(",") => starts_parameter = depth == 1,
+                    _ if self.identifier_name_at(index).is_none()
+                        && self.raw_at(index) != Some("_") =>
+                    {
+                        break;
+                    }
+                    _ => {
+                        if starts_parameter
+                            && self.kind_at(index) == Some(TokenKind::IdentifierLower)
+                        {
+                            spans.extend(self.byte_span(index));
+                        }
+                        starts_parameter = false;
+                    }
+                }
+                if depth == 0 {
+                    break;
+                }
+                cursor = index + 1;
+            }
+        }
+        spans
+    }
+
     fn validate_declaration(
         &self,
         start: usize,

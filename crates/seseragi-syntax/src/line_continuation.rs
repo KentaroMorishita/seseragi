@@ -34,6 +34,9 @@ fn is_leading_operator(kind: TokenKind) -> bool {
             | TokenKind::OperatorComparison
             | TokenKind::OperatorLogical
             | TokenKind::OperatorApply
+            | TokenKind::OperatorAssignment
+            | TokenKind::OperatorRangeExclusive
+            | TokenKind::OperatorRangeInclusive
     )
 }
 
