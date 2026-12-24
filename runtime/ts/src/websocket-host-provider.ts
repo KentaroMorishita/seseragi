@@ -19,7 +19,7 @@ type HostCloseEvent = Readonly<{
 }>
 export type WebSocketHost = {
   readonly readyState: number
-  readonly protocol: string
+  readonly protocol: string | null
   readonly bufferedAmount: number
   binaryType: string
   send(data: string | Uint8Array): void
@@ -200,7 +200,8 @@ export function createWebSocketClientProvider(
         return success(undefined)
       },
       async protocol(value) {
-        return success(connectionToken(value).socket.protocol)
+        // Workers give null when the server selected none.
+        return success(connectionToken(value).socket.protocol ?? "")
       },
     },
     shutdown: async () => {

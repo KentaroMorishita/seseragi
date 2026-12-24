@@ -1632,5 +1632,5 @@ manifest が `Invocation` 寿命を許可した provider だけを Invocation �
 生成後の operation・結果・handle・取り消し・cleanup は既存の呼び出し契約（ABI v1）のままです。
 
 - v1 の entry（TypeScript の固定 object、Rust の引数なし `fn() -> Provider`）は変更せず、Binding なしの `Runtime` 寿命として残します。この entry のみを持つ provider は同時に一つの Runtime に限り、二つ目の `create` は既存の singleton 拒否と同じ種類の失敗にします。
-- factory は v1 の entry を置き換えず、追加の export として定義します。Binding を渡す Host Embedding はこの export を持つ provider のみをロードし、無い場合は読み込み時に失敗させます（v1 の entry を factory と読み替えません）。この追加では呼び出し ABI の major を上げません。
+- factory は v1 の entry を置き換えず、追加の export として定義します。Binding を渡す Host Embedding はこの export を持つ provider のみをロードし、無い場合は読み込み時に失敗させます（v1 の entry を factory と読み替えません）。Bun と Node で動く公式の provider は、Binding を受け取らない factory を `createProvider` という名前で export します。この追加では呼び出し ABI の major を上げません。
 - Rust の終了フックは既存の `Provider` に必須メソッドとして追加せず、無い場合は解放処理なしとして扱う追加のフックにします。native の Host Embedding 実装時に呼び出します。

@@ -1,5 +1,6 @@
 use crate::failure::Lowered;
 use crate::json_ops::runtime_json_operation_for_feature;
+use crate::source_uri;
 use crate::{
     bytes_ops::runtime_bytes_operation_for_feature,
     display_ops::runtime_display_dictionary_for_feature,
@@ -54,7 +55,7 @@ pub(super) fn source_map_for_module(
         version: 3,
         file: generated_typescript_path.to_owned(),
         source_root: String::new(),
-        sources: vec![format!("seseragi://{}", module.module)],
+        sources: vec![source_uri(&module.module)],
         sources_content: vec![source_text.to_owned()],
         names,
         mappings: encode_mappings(&mappings),

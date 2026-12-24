@@ -123,7 +123,7 @@ fn persistent_node_bun_keep_lazy_foreign_paths_origin_and_composed_map_policy() 
                         .unwrap()
                         .iter()
                         .any(|s| s.as_str().unwrap()
-                            == "seseragi://fixture/foreign-task-load@0.0.0::main"),
+                            == "seseragi://fixture/foreign-task-load/main"),
                     "JS map must reach Seseragi rather than stop at generated TS: {map}"
                 );
                 assert!(

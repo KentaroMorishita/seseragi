@@ -31,7 +31,9 @@ mod runtime_modules;
 mod runtime_types;
 mod self_tail_sources;
 mod signal_ops;
+mod source_uri;
 mod span;
+pub use source_uri::source_uri;
 mod standard_ops;
 mod stream_ops;
 mod sum_ops;
@@ -69,8 +71,8 @@ pub(crate) use span::source_span;
 pub use span::SourceSpan;
 pub use typescript::{
     lower_core_module_to_typescript_ir, lower_core_module_to_typescript_ir_with_options,
-    lower_core_module_to_typescript_ir_with_plan, TypeScriptAdt, TypeScriptAdtVariant,
-    TypeScriptAlias, TypeScriptBinding, TypeScriptClosedDisplayDictionary,
+    lower_core_module_to_typescript_ir_with_plan, typescript_export_name, TypeScriptAdt,
+    TypeScriptAdtVariant, TypeScriptAlias, TypeScriptBinding, TypeScriptClosedDisplayDictionary,
     TypeScriptDecisionBinding, TypeScriptDecisionBranch, TypeScriptDecisionProjection,
     TypeScriptDecisionTest, TypeScriptDerivedShowField, TypeScriptDerivedShowPayload,
     TypeScriptDerivedShowVariant, TypeScriptExpr, TypeScriptForeignMember, TypeScriptForeignModule,

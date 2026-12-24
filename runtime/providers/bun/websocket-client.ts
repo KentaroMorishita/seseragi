@@ -1,10 +1,15 @@
+import { providerFactoryOf } from "@seseragi/runtime/provider-package"
 import {
   createWebSocketClientProvider,
   type WebSocketHostConstructor,
 } from "@seseragi/runtime/websocket-host-provider"
 
-export const provider = createWebSocketClientProvider(
-  "seseragi/runtime-bun#websocket-client",
-  "bun-process",
-  globalThis.WebSocket as unknown as WebSocketHostConstructor
-)
+const create = () =>
+  createWebSocketClientProvider(
+    "seseragi/runtime-bun#websocket-client",
+    "bun-process",
+    globalThis.WebSocket as unknown as WebSocketHostConstructor
+  )
+
+export const provider = create()
+export const createProvider = providerFactoryOf(provider, create)

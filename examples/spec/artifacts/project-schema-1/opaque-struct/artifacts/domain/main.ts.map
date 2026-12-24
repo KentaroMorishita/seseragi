@@ -3,7 +3,7 @@
   "file": "dist/opaque-struct/domain.ts",
   "sourceRoot": "",
   "sources": [
-    "seseragi://fixture/opaque-struct::domain"
+    "seseragi://fixture/opaque-struct/domain"
   ],
   "sourcesContent": [
     "pub opaque struct Secret deriving Eq, Show { value: Int }\npub opaque struct Box<A> { value: A }\npub fn create value: Int -> Secret = Secret { value }\npub fn read secret: Secret -> Int = secret.value\npub fn unpack secret: Secret -> Int = { let Secret { value } = secret; value }\npub fn update secret: Secret -> Secret = Secret { ...secret, value: 9 }\npub fn box<A> value: A -> Box<A> = Box { value }\npub fn unbox<A> boxed: Box<A> -> A = { let Box { value } = boxed; value }\npub fn nested boxed: Box<Secret> -> Int =\n  { let Box { value: Secret { value } } = boxed; value }\npub fn collect secrets: Array<Secret> -> Array<Int> =\n  [value | Secret { value } <- secrets]\n"

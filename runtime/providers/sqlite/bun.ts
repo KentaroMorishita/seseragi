@@ -1,15 +1,20 @@
 import { Database } from "bun:sqlite"
+import { providerFactoryOf } from "@seseragi/runtime/provider-package"
 import {
   createSqliteProvider,
   type DriverDatabase,
   type DriverStatement,
 } from "./adapter"
 
-export const provider = createSqliteProvider({
-  openMemory: (busyTimeoutMillis) =>
-    openDatabase(":memory:", { busyTimeoutMillis }),
-  openFile: (config) => openDatabase(config.filename, config),
-})
+const create = () =>
+  createSqliteProvider({
+    openMemory: (busyTimeoutMillis) =>
+      openDatabase(":memory:", { busyTimeoutMillis }),
+    openFile: (config) => openDatabase(config.filename, config),
+  })
+
+export const provider = create()
+export const createProvider = providerFactoryOf(provider, create)
 
 function openDatabase(
   filename: string,
