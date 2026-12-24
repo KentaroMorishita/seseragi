@@ -287,6 +287,8 @@ fn typed_foreign_member(
             host_name,
             parameters,
             rest_parameter,
+            callback_lifetimes,
+            release,
             return_type,
             span,
         } => crate::TypedForeignMember::Function {
@@ -301,6 +303,8 @@ fn typed_foreign_member(
             host_name: host_name.clone(),
             parameters: functions::typed_parameters_from_surface(parameters, resolution),
             rest_parameter: *rest_parameter,
+            callback_lifetimes: callback_lifetimes.clone(),
+            release: release.clone(),
             return_type: resolution
                 .semantic_value_from_type_ref(return_type)
                 .type_ref,

@@ -451,8 +451,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 844,
-        "end": 894
+        "start": 857,
+        "end": 858
       }
     },
     {
@@ -544,8 +544,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 968,
-        "end": 1004
+        "start": 980,
+        "end": 981
       }
     },
     {
@@ -832,8 +832,8 @@
     },
     {
       "range": {
-        "start": 844,
-        "end": 894
+        "start": 857,
+        "end": 858
       },
       "symbol": 26
     },
@@ -853,8 +853,8 @@
     },
     {
       "range": {
-        "start": 968,
-        "end": 1004
+        "start": 980,
+        "end": 981
       },
       "symbol": 32
     },
@@ -931,7 +931,7 @@
     {
       "range": {
         "start": 328,
-        "end": 338
+        "end": 333
       },
       "symbol": 22
     },
@@ -945,7 +945,7 @@
     {
       "range": {
         "start": 370,
-        "end": 382
+        "end": 375
       },
       "symbol": 22
     },
@@ -959,7 +959,7 @@
     {
       "range": {
         "start": 424,
-        "end": 435
+        "end": 429
       },
       "symbol": 22
     },

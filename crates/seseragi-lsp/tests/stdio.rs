@@ -4302,3 +4302,279 @@ fn binary_explains_a_type_mismatch_from_the_saved_constraints() {
         position(5, 19)
     );
 }
+
+fn session(source: &str, capabilities: Value, requests: &[(&str, Value)]) -> Vec<Value> {
+    let uri = "file:///ranges.ssrg";
+    let mut input = vec![
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":capabilities}}),
+        json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"seseragi","version":1,"text":source}}}),
+    ];
+    for (index, (method, extra)) in requests.iter().enumerate() {
+        let mut params = extra.clone();
+        params["textDocument"] = json!({"uri":uri});
+        input.push(json!({"jsonrpc":"2.0","id":index + 10,"method":method,"params":params}));
+    }
+    input.push(json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}));
+    input.push(json!({"jsonrpc":"2.0","method":"exit"}));
+    let messages = run_server(&input);
+    let facts = &published(&messages, uri)["params"]["diagnostics"];
+    assert!(
+        facts
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|fact| fact["severity"] != 1),
+        "{source}\n{facts:#}"
+    );
+    (0..requests.len())
+        .map(|index| response(&messages, index as i64 + 10).clone())
+        .collect()
+}
+
+fn position_at(source: &str, byte: usize) -> Value {
+    let line = source[..byte].matches('\n').count();
+    let column = byte - source[..byte].rfind('\n').map_or(0, |newline| newline + 1);
+    json!({"line":line,"character":column})
+}
+
+/// Renames the name at the start of `at` and returns the edited source, or the
+/// error message.
+fn renamed(source: &str, at: &str, new_name: &str) -> Result<String, String> {
+    let byte = source.find(at).unwrap();
+    let answer = session(
+        source,
+        json!({}),
+        &[(
+            "textDocument/rename",
+            json!({"position":position_at(source, byte),"newName":new_name}),
+        )],
+    )
+    .remove(0);
+    if let Some(error) = answer.get("error") {
+        assert_eq!(error["code"], -32803);
+        return Err(error["message"].as_str().unwrap().to_owned());
+    }
+    let offset = |position: &Value| {
+        source
+            .split_inclusive('\n')
+            .take(position["line"].as_u64().unwrap() as usize)
+            .map(str::len)
+            .sum::<usize>()
+            + position["character"].as_u64().unwrap() as usize
+    };
+    let mut edits = answer["result"]["documentChanges"][0]["edits"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer:#}"))
+        .iter()
+        .map(|edit| {
+            (
+                offset(&edit["range"]["start"]),
+                offset(&edit["range"]["end"]),
+                edit["newText"].as_str().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    edits.sort_unstable();
+    let mut text = source.to_owned();
+    for (start, end, new_text) in edits.into_iter().rev() {
+        text.replace_range(start..end, new_text);
+    }
+    Ok(text)
+}
+
+#[test]
+fn renames_only_the_name_of_a_type_parameter() {
+    for (source, at, expected) in [
+        (
+            "fn keep<A> x: A -> A = x\n",
+            "A>",
+            "fn keep<Item> x: Item -> Item = x\n",
+        ),
+        (
+            "fn first<A, B> x: A -> y: B -> A = x\n",
+            "B>",
+            "fn first<A, Item> x: A -> y: Item -> A = x\n",
+        ),
+        (
+            "struct Box<A> { value: A }\n",
+            "A>",
+            "struct Box<Item> { value: Item }\n",
+        ),
+        (
+            "type Choice<A> = | Picked A | Empty\n",
+            "A>",
+            "type Choice<Item> = | Picked Item | Empty\n",
+        ),
+        (
+            "trait Wrap<F<_>> {\n  fn wrap<A> value: A -> F<A>\n}\n",
+            "F<_>",
+            "trait Wrap<Item<_>> {\n  fn wrap<A> value: A -> Item<A>\n}\n",
+        ),
+        (
+            "trait Wrap<F<_>> {\n  fn wrap<A> value: A -> F<A>\n}\n",
+            "A> value",
+            "trait Wrap<F<_>> {\n  fn wrap<Item> value: Item -> F<Item>\n}\n",
+        ),
+        (
+            "fn outer n: Int -> Int = {\n  fn inner<A> x: A -> A = x\n  inner n\n}\n",
+            "A>",
+            "fn outer n: Int -> Int = {\n  fn inner<Item> x: Item -> Item = x\n  inner n\n}\n",
+        ),
+    ] {
+        assert_eq!(renamed(source, at, "Item").as_deref(), Ok(expected));
+    }
+}
+
+#[test]
+fn renaming_a_generic_type_keeps_the_arguments_of_its_uses() {
+    let source = "struct Box<A> { value: A }\nfn open box: Box<Int> -> Int = box.value\nfn all boxes: Maybe<Box<Maybe<Int>>> -> Int = 1\n";
+    assert_eq!(
+        renamed(source, "Box<A>", "Case").as_deref(),
+        Ok("struct Case<A> { value: A }\nfn open box: Case<Int> -> Int = box.value\nfn all boxes: Maybe<Case<Maybe<Int>>> -> Int = 1\n")
+    );
+    assert_eq!(
+        renamed(source, "Box<Maybe", "Case").as_deref(),
+        renamed(source, "Box<A>", "Case").as_deref()
+    );
+}
+
+#[test]
+fn rename_follows_the_scopes_of_names_rather_than_their_positions() {
+    // The element of a comprehension is written before the names it uses.
+    let comprehension = "fn f a: Int -> Array<Int> = [a + b | b <- [1, 2]]\n";
+    assert!(renamed(comprehension, "a: Int", "b").is_err());
+    assert!(renamed(comprehension, "b <- ", "a").is_err());
+    // The source of a generator does not see the name that it binds.
+    let source = "fn f a: Int -> Array<Int> = [b | b <- [a]]\n";
+    assert_eq!(
+        renamed(source, "a: Int", "b").as_deref(),
+        Ok("fn f b: Int -> Array<Int> = [b | b <- [b]]\n")
+    );
+
+    // A `let` does not see its own name either.
+    let binding = "fn outer a: Int -> Int = {\n  fn helper x: Int -> Int = x + 1\n  let k = {\n    let b = helper a\n    b\n  }\n  k\n}\n";
+    assert!(renamed(binding, "b = helper", "helper").is_ok());
+
+    // An import is in scope under its alias only.
+    let import = "import { length as len } from \"std/array\"\nfn f n: Int -> Int = n + len [1]\n";
+    assert!(renamed(import, "n: Int", "len").is_err());
+    assert_eq!(
+        renamed(import, "n: Int", "length").as_deref(),
+        Ok("import { length as len } from \"std/array\"\nfn f length: Int -> Int = length + len [1]\n")
+    );
+    let namespace =
+        "import * as arrays from \"std/array\"\nfn f n: Int -> Int = n + arrays.length [1]\n";
+    assert!(renamed(namespace, "n: Int", "length").is_ok());
+
+    // A trait method is used by its bare name.
+    let method = "trait Named<A> {\n  fn name self: A -> String\n}\nfn label<A> x: A -> String\nwhere Named<A> = name x\n";
+    assert!(renamed(method, "x: A", "name").is_err());
+    // So is a name of the prelude.
+    let prelude = "fn label x: Int -> String = show x\nfn other y: Int -> Int = y\n";
+    assert!(renamed(prelude, "x: Int", "show").is_err());
+    assert!(renamed(prelude, "label", "show").is_err());
+    assert!(renamed(prelude, "y: Int", "show").is_ok());
+}
+
+#[test]
+fn rename_stops_when_a_name_would_bind_to_another_symbol() {
+    let nested = "fn outer n: Int -> Int = {\n  let size = 3\n  fn inner k: Int -> Int = size + n\n  inner size\n}\n";
+    // A nearer symbol would capture a use of the renamed one.
+    for (at, new_name) in [("size = 3", "k"), ("n: Int -> Int = {", "k")] {
+        assert!(renamed(nested, at, new_name)
+            .unwrap_err()
+            .contains(&format!("conflicts with {new_name}")));
+    }
+    // The renamed symbol would capture a use of an outer one.
+    for new_name in ["size", "n"] {
+        assert!(renamed(nested, "k: Int", new_name)
+            .unwrap_err()
+            .contains(&format!("conflicts with {new_name}")));
+    }
+    let module = "let total: Int = 1\nfn add amount: Int -> Int = total + amount\n";
+    assert!(renamed(module, "total: Int", "amount").is_err());
+    assert!(renamed(module, "amount: Int", "total").is_err());
+
+    // Every name keeps its symbol, so the shadowing is allowed.
+    let unused = "let total: Int = 1\nfn double amount: Int -> Int = amount + amount\n";
+    assert_eq!(
+        renamed(unused, "amount: Int", "total").as_deref(),
+        Ok("let total: Int = 1\nfn double total: Int -> Int = total + total\n")
+    );
+    assert_eq!(
+        renamed(unused, "total: Int", "amount").as_deref(),
+        Ok("let amount: Int = 1\nfn double amount: Int -> Int = amount + amount\n")
+    );
+}
+
+#[test]
+fn renaming_a_variable_keeps_the_record_field_written_with_it() {
+    for (source, at, expected) in [
+        (
+            "fn make size: Int -> { size: Int } = { size, }\n",
+            "size: Int ->",
+            "fn make width: Int -> { size: Int } = { size: width, }\n",
+        ),
+        (
+            "struct Box { size: Int }\nfn make size: Int -> Box = Box { size, }\n",
+            "size: Int ->",
+            "struct Box { size: Int }\nfn make width: Int -> Box = Box { size: width, }\n",
+        ),
+        (
+            "fn read r: { size: Int } -> Int = {\n  let { size } = r\n  size\n}\n",
+            "size } =",
+            "fn read r: { size: Int } -> Int = {\n  let { size: width } = r\n  width\n}\n",
+        ),
+        (
+            "fn read r: { size?: Int } -> Maybe<Int> = match r {\n  { size? } -> size\n}\n",
+            "size? }",
+            "fn read r: { size?: Int } -> Maybe<Int> = match r {\n  { size?: width } -> width\n}\n",
+        ),
+        (
+            "fn read r: { size: Int } -> Int = {\n  let { size: inner } = r\n  inner\n}\n",
+            "inner }",
+            "fn read r: { size: Int } -> Int = {\n  let { size: width } = r\n  width\n}\n",
+        ),
+    ] {
+        assert_eq!(renamed(source, at, "width").as_deref(), Ok(expected));
+    }
+}
+
+#[test]
+fn outline_nests_local_functions_for_clients_that_accept_a_hierarchy() {
+    let source = "fn outer n: Int -> Int = {\n  fn inner k: Int -> Int = {\n    fn deep j: Int -> Int = j\n    deep k\n  }\n  inner n\n}\nlet start: Int = {\n  fn local k: Int -> Int = k\n  local 1\n}\nfn last n: Int -> Int = n\n";
+    let request = [("textDocument/documentSymbol", json!({}))];
+    let nested = session(
+        source,
+        json!({"textDocument":{"documentSymbol":{"hierarchicalDocumentSymbolSupport":true}}}),
+        &request,
+    )
+    .remove(0);
+    fn names(items: &Value) -> Value {
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| json!([item["name"], names(&item["children"])]))
+            .collect()
+    }
+    assert_eq!(
+        names(&nested["result"]),
+        json!([
+            ["outer", [["inner", [["deep", []]]]]],
+            ["start", [["local", []]]],
+            ["last", []]
+        ])
+    );
+    let outer = &nested["result"][0];
+    assert_eq!(outer["selectionRange"]["start"], position_at(source, 3));
+    assert_eq!(outer["range"]["start"], position_at(source, 0));
+    assert_eq!(outer["range"]["end"]["line"], 6);
+
+    let flat = session(source, json!({}), &request).remove(0);
+    let flat = flat["result"].as_array().unwrap();
+    assert_eq!(flat.len(), 3);
+    assert!(flat
+        .iter()
+        .all(|item| item["location"]["range"].is_object()));
+}

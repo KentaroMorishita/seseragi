@@ -4,7 +4,7 @@ use crate::model::{
 use serde_json::{json, Value};
 use seseragi_driver::{
     analyze_module, format_module, AnalysisCompletionContext, AnalysisDocument,
-    AnalysisReferenceItem, AnalysisSymbol, CompileInput, TypeDocument,
+    AnalysisOutlineItem, AnalysisReferenceItem, AnalysisSymbol, CompileInput, TypeDocument,
 };
 use seseragi_source::{EncodedPosition, LineIndex, PositionEncoding};
 use seseragi_syntax::{
@@ -349,6 +349,27 @@ pub(crate) fn rename_target<'a>(
     let name = precise_symbol_range(document, range, symbol);
     let byte = document.byte_position(params.position, encoding)?;
     (name.start <= byte).then_some((symbol, name))
+}
+
+/// The edit that renames one occurrence. A field keeps its name, so renaming
+/// `size` turns `{ size, }` into `{ size: width, }`.
+pub(crate) fn rename_edit(
+    document: &DocumentState,
+    span: ByteSpan,
+    name: &str,
+    new_name: &str,
+) -> (ByteSpan, String) {
+    match document.analysis.field_shorthand(span) {
+        Some(shorthand) => {
+            let colon = if shorthand.field.end > shorthand.name.end {
+                "?:"
+            } else {
+                ":"
+            };
+            (shorthand.field, format!("{name}{colon} {new_name}"))
+        }
+        None => (span, new_name.to_owned()),
+    }
 }
 
 pub(crate) fn workspace_symbol_kind(symbol: &AnalysisSymbol) -> u8 {
@@ -941,6 +962,36 @@ pub(crate) fn document_symbols(
         })
         .collect::<Vec<_>>();
     json!(symbols)
+}
+
+/// `DocumentSymbol` items, for clients that accept a hierarchy.
+pub(crate) fn document_outline(document: &DocumentState, encoding: PositionEncoding) -> Value {
+    outline_items(document, &document.analysis.outline(), encoding)
+}
+
+fn outline_items(
+    document: &DocumentState,
+    items: &[AnalysisOutlineItem<'_>],
+    encoding: PositionEncoding,
+) -> Value {
+    items
+        .iter()
+        .filter_map(|item| {
+            let range =
+                |span: ByteSpan| range_json(&document.source, span.start, span.end, encoding);
+            let mut value = json!({
+                "name": item.symbol.name,
+                "kind": workspace_symbol_kind(item.symbol),
+                "range": range(item.range)?,
+                "selectionRange": range(item.symbol.definition)?,
+                "children": outline_items(document, &item.children, encoding),
+            });
+            if item.symbol.deprecation.is_some() {
+                value["tags"] = json!([1]);
+            }
+            Some(value)
+        })
+        .collect()
 }
 
 fn push_reference_completion(

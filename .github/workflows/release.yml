@@ -249,6 +249,7 @@ jobs:
           "$SESERAGI_INSTALL/bin/seseragi" --version | grep -F "seseragi $SESERAGI_VERSION "
           test -x "$SESERAGI_INSTALL/bin/seseragi-lsp"
           test -f "$SESERAGI_INSTALL/UNICODE-LICENSE"
+          test -f "$SESERAGI_INSTALL/THIRD-PARTY-LICENSES"
       - name: Install and update with install.ps1
         if: runner.os == 'Windows'
         shell: pwsh
@@ -268,6 +269,9 @@ jobs:
           }
           if (-not (Test-Path (Join-Path $env:SESERAGI_INSTALL 'UNICODE-LICENSE'))) {
             throw 'UNICODE-LICENSE is missing'
+          }
+          if (-not (Test-Path (Join-Path $env:SESERAGI_INSTALL 'THIRD-PARTY-LICENSES'))) {
+            throw 'THIRD-PARTY-LICENSES is missing'
           }
 
   vscode:

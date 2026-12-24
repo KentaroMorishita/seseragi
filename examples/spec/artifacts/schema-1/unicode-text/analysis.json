@@ -1038,8 +1038,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 481,
-        "end": 533
+        "start": 489,
+        "end": 490
       }
     },
     {
@@ -1112,8 +1112,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 534,
-        "end": 664
+        "start": 543,
+        "end": 544
       }
     },
     {
@@ -1252,8 +1252,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 665,
-        "end": 726
+        "start": 676,
+        "end": 677
       }
     },
     {
@@ -2709,8 +2709,8 @@
     },
     {
       "range": {
-        "start": 481,
-        "end": 533
+        "start": 489,
+        "end": 490
       },
       "symbol": 63
     },
@@ -2730,8 +2730,8 @@
     },
     {
       "range": {
-        "start": 534,
-        "end": 664
+        "start": 543,
+        "end": 544
       },
       "symbol": 69
     },
@@ -2751,8 +2751,8 @@
     },
     {
       "range": {
-        "start": 665,
-        "end": 726
+        "start": 676,
+        "end": 677
       },
       "symbol": 78
     },
@@ -2801,7 +2801,7 @@
     {
       "range": {
         "start": 322,
-        "end": 357
+        "end": 328
       },
       "symbol": 56
     },
@@ -2836,7 +2836,7 @@
     {
       "range": {
         "start": 411,
-        "end": 455
+        "end": 417
       },
       "symbol": 56
     },

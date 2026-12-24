@@ -223,8 +223,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 41
+        "start": 13,
+        "end": 14
       }
     },
     {
@@ -235,8 +235,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 41
+        "start": 16,
+        "end": 17
       }
     },
     {
@@ -247,8 +247,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 0,
-        "end": 41
+        "start": 22,
+        "end": 23
       }
     },
     {
@@ -259,8 +259,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 42,
-        "end": 71
+        "start": 56,
+        "end": 57
       }
     },
     {
@@ -271,8 +271,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 42,
-        "end": 71
+        "start": 62,
+        "end": 63
       }
     },
     {
@@ -283,8 +283,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 73,
-        "end": 120
+        "start": 93,
+        "end": 94
       }
     },
     {
@@ -295,8 +295,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 73,
-        "end": 120
+        "start": 96,
+        "end": 97
       }
     },
     {
@@ -358,8 +358,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 121,
-        "end": 176
+        "start": 139,
+        "end": 140
       }
     },
     {
@@ -370,8 +370,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 121,
-        "end": 176
+        "start": 142,
+        "end": 143
       }
     },
     {
@@ -382,8 +382,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 121,
-        "end": 176
+        "start": 145,
+        "end": 146
       }
     },
     {
@@ -457,8 +457,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 178,
-        "end": 203
+        "start": 187,
+        "end": 188
       }
     },
     {
@@ -469,8 +469,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 205,
-        "end": 242
+        "start": 222,
+        "end": 223
       }
     },
     {
@@ -611,85 +611,85 @@
     },
     {
       "range": {
-        "start": 0,
-        "end": 41
+        "start": 13,
+        "end": 14
       },
       "symbol": 12
     },
     {
       "range": {
-        "start": 0,
-        "end": 41
+        "start": 16,
+        "end": 17
       },
       "symbol": 13
     },
     {
       "range": {
-        "start": 0,
-        "end": 41
+        "start": 22,
+        "end": 23
       },
       "symbol": 14
     },
     {
       "range": {
-        "start": 42,
-        "end": 71
+        "start": 56,
+        "end": 57
       },
       "symbol": 15
     },
     {
       "range": {
-        "start": 42,
-        "end": 71
+        "start": 62,
+        "end": 63
       },
       "symbol": 16
     },
     {
       "range": {
-        "start": 73,
-        "end": 120
+        "start": 93,
+        "end": 94
       },
       "symbol": 17
     },
     {
       "range": {
-        "start": 73,
-        "end": 120
+        "start": 96,
+        "end": 97
       },
       "symbol": 18
     },
     {
       "range": {
-        "start": 121,
-        "end": 176
+        "start": 139,
+        "end": 140
       },
       "symbol": 23
     },
     {
       "range": {
-        "start": 121,
-        "end": 176
+        "start": 142,
+        "end": 143
       },
       "symbol": 24
     },
     {
       "range": {
-        "start": 121,
-        "end": 176
+        "start": 145,
+        "end": 146
       },
       "symbol": 25
     },
     {
       "range": {
-        "start": 178,
-        "end": 203
+        "start": 187,
+        "end": 188
       },
       "symbol": 31
     },
     {
       "range": {
-        "start": 205,
-        "end": 242
+        "start": 222,
+        "end": 223
       },
       "symbol": 32
     },
@@ -717,7 +717,7 @@
     {
       "range": {
         "start": 32,
-        "end": 41
+        "end": 33
       },
       "symbol": 13
     },
@@ -738,7 +738,7 @@
     {
       "range": {
         "start": 67,
-        "end": 71
+        "end": 68
       },
       "symbol": 15
     },
@@ -752,7 +752,7 @@
     {
       "range": {
         "start": 101,
-        "end": 120
+        "end": 107
       },
       "symbol": 0
     },
@@ -780,7 +780,7 @@
     {
       "range": {
         "start": 150,
-        "end": 176
+        "end": 156
       },
       "symbol": 0
     },
@@ -794,7 +794,7 @@
     {
       "range": {
         "start": 160,
-        "end": 172
+        "end": 166
       },
       "symbol": 26
     },
@@ -822,7 +822,7 @@
     {
       "range": {
         "start": 227,
-        "end": 242
+        "end": 234
       },
       "symbol": 1
     },
@@ -843,7 +843,7 @@
     {
       "range": {
         "start": 262,
-        "end": 281
+        "end": 269
       },
       "symbol": 1
     },
@@ -871,14 +871,14 @@
     {
       "range": {
         "start": 308,
-        "end": 339
+        "end": 315
       },
       "symbol": 1
     },
     {
       "range": {
         "start": 316,
-        "end": 333
+        "end": 322
       },
       "symbol": 26
     },
@@ -906,7 +906,7 @@
     {
       "range": {
         "start": 366,
-        "end": 381
+        "end": 376
       },
       "symbol": 6
     },
@@ -927,7 +927,7 @@
     {
       "range": {
         "start": 420,
-        "end": 446
+        "end": 433
       },
       "symbol": 2
     },
@@ -948,7 +948,7 @@
     {
       "range": {
         "start": 452,
-        "end": 472
+        "end": 457
       },
       "symbol": 19
     },
@@ -976,7 +976,7 @@
     {
       "range": {
         "start": 510,
-        "end": 542
+        "end": 521
       },
       "symbol": 3
     },
@@ -1004,7 +1004,7 @@
     {
       "range": {
         "start": 548,
-        "end": 577
+        "end": 554
       },
       "symbol": 26
     },
@@ -1062,7 +1062,7 @@
     {
       "range": {
         "start": 101,
-        "end": 120
+        "end": 107
       },
       "type": "S -> M<(A, S)>"
     },
@@ -1076,7 +1076,7 @@
     {
       "range": {
         "start": 150,
-        "end": 176
+        "end": 156
       },
       "type": "S -> M<(A, S)>"
     },
@@ -1104,7 +1104,7 @@
     {
       "range": {
         "start": 227,
-        "end": 242
+        "end": 234
       },
       "type": "F<A>"
     },
@@ -1125,7 +1125,7 @@
     {
       "range": {
         "start": 262,
-        "end": 281
+        "end": 269
       },
       "type": "F<A>"
     },
@@ -1153,7 +1153,7 @@
     {
       "range": {
         "start": 308,
-        "end": 339
+        "end": 315
       },
       "type": "F<A>"
     },
@@ -1181,7 +1181,7 @@
     {
       "range": {
         "start": 366,
-        "end": 381
+        "end": 376
       },
       "type": "Box<A>"
     },
@@ -1223,7 +1223,7 @@
     {
       "range": {
         "start": 420,
-        "end": 446
+        "end": 433
       },
       "type": "S -> Maybe<(A, S)>"
     },
@@ -1265,7 +1265,7 @@
     {
       "range": {
         "start": 510,
-        "end": 542
+        "end": 521
       },
       "type": "S -> Either<E, (A, S)>"
     },

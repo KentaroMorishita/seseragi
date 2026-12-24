@@ -195,6 +195,13 @@ impl Attachment {
         item
     }
 
+    /// Whether [`Attachment::close`] was called, by the provider or by a
+    /// consumer that unsubscribed. An [`AttachmentItem::End`] of a closed
+    /// attachment does not mean that the input reached its end.
+    pub fn is_closed(&self) -> bool {
+        self.inner.closed.load(Ordering::SeqCst)
+    }
+
     /// Closes the attachment idempotently and wakes any in-flight pull via the
     /// stop hook without blocking on [`AttachmentSource::next`].
     pub fn close(&self) {

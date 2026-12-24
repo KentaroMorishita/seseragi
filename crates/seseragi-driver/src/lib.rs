@@ -63,7 +63,7 @@ pub use provider_requirements::{
 pub use reporting::render_terminal_diagnostics;
 pub use seseragi_formatter::{FormatOptions, FormattedSource, DEFAULT_LINE_WIDTH};
 pub use seseragi_provider::{
-    is_builtin_service, validate_provider_target, CompilerFeatureRequirement,
+    builtin_services, is_builtin_service, validate_provider_target, CompilerFeatureRequirement,
     ProviderCompatibilityContext, ProviderCompatibilityError, ProviderConformanceRequirement,
     ProviderTargetMismatch, RuntimePackageCompatibility, TargetExtensionRequirement,
 };
@@ -80,11 +80,11 @@ pub use seseragi_provider::{
 };
 pub use seseragi_semantics::{
     AnalysisCallable, AnalysisCallableOccurrence, AnalysisCompletionContext,
-    AnalysisCompletionField, AnalysisDocument, AnalysisParameter, AnalysisReferenceItem,
-    AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence, TypeCallableDocument,
-    TypeCallableParameterDocument, TypeConstraintDocument, TypeDocument, TypeDocumentField,
-    TypeParameterDocument, TypeRenderLayout, TypeRenderMarkup, TypeRenderOptions,
-    TypeSchemeDocument,
+    AnalysisCompletionField, AnalysisDocument, AnalysisOutlineItem, AnalysisParameter,
+    AnalysisReferenceItem, AnalysisSymbol, AnalysisSymbolOccurrence, AnalysisTypeOccurrence,
+    TypeCallableDocument, TypeCallableParameterDocument, TypeConstraintDocument, TypeDocument,
+    TypeDocumentField, TypeParameterDocument, TypeRenderLayout, TypeRenderMarkup,
+    TypeRenderOptions, TypeSchemeDocument,
 };
 
 pub use seseragi_project::BuildProfile;

@@ -69,6 +69,7 @@ crates/
   seseragi-runtime         コンパイルしたプログラムを実行する境
   seseragi-backend-rust    CoreIr から Rust のコードを出力する
   seseragi-native-runtime  native のプログラムが使う値と操作
+  seseragi-native-clients  native の既定の HTTP client（TLS を含む公式 provider）
   seseragi-release         公式ツールの配布の情報
   seseragi-cli             コマンドライン
   seseragi-lsp             言語サーバー

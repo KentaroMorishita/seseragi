@@ -50,7 +50,8 @@ pub use standard_operator::{
     StandardOperatorKind, StandardTraitOperator,
 };
 pub use surface::{
-    parse_surface_ast, ByteSpan, ForeignCallKind, ForeignCallMode, SurfaceBlockItem,
+    parse_surface_ast, ByteSpan, CallbackLifetime, ForeignCallKind, ForeignCallMode,
+    ForeignCallbackLifetime, ForeignRelease, ForeignReleaseHost, SurfaceBlockItem,
     SurfaceComprehensionClause, SurfaceConstraint, SurfaceDecl, SurfaceDoItem, SurfaceExpr,
     SurfaceForeignMember, SurfaceForeignModule, SurfaceImplMember, SurfaceImport,
     SurfaceImportItem, SurfaceInfixStep, SurfaceLambdaParameter, SurfaceMatchArm, SurfaceMethod,
