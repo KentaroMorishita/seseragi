@@ -305,6 +305,20 @@ fn a_rust_host_runs_programs_with_provider_crates() {
         ),
         &directory.path().join("memory-sqlite"),
     );
+    let manifest = directory
+        .path()
+        .join("memory-sqlite/native/sqlite/Cargo.toml");
+    let source = fs::read_to_string(&manifest).unwrap();
+    fs::write(
+        &manifest,
+        source.replacen(
+            "[package]\n",
+            "[package]\nlinks = \"memory-sqlite\"\nbuild = \"build.rs\"\n",
+            1,
+        ),
+    )
+    .unwrap();
+    fs::write(manifest.with_file_name("build.rs"), "fn main() {}\n").unwrap();
     package_with(
         &directory.path().join("web"),
         "fixture/web",
@@ -325,6 +339,8 @@ fn a_rust_host_runs_programs_with_provider_crates() {
             &host.join("generated").join(name),
         );
         assert!(built.status.success(), "{built:?}");
+        let warned = String::from_utf8_lossy(&built.stderr).contains("links = \"memory-sqlite\"");
+        assert_eq!(warned, name == "web", "{built:?}");
     }
     // The toolchain's crates.io sources stand in for the network.
     let clients = repository.join("crates/seseragi-native-clients");

@@ -821,6 +821,8 @@ HTTP と WebSocket の client、package が持つ native の provider（15.60）
 - crate の package 名は、組み込みの crate の名前で始めます（例 `seseragi-acme_reports-seseragi-native-clients`）。一つのホストが、同じ provider を使う組み込みをいくつも持てるようにするためです。ソースは変えません。
 - provider が使う crates.io の crate は、ホストの Cargo が解決します。最初のビルドには、ネットワークか、取得済みの crate が要ります。
 - 版を決めるのはホストの `Cargo.lock` です。provider の `vendor/` と `Cargo.lock` は、書き出すときに 15.61 の検査をしますが、出力には入れません。
+- 同じ provider でも、写しは組み込みごとに別の crate です。provider が `static` に持つ状態は共有されません。
+- provider の `Cargo.toml` に `links` があると、同じ値を持つ crate を一つのホストに二つ入れられません。書き出すときに警告します。`#[no_mangle]` などで固定した記号名も重なりますが、こちらは警告しません。
 - これらを使わないプログラムの出力に、`crates/` と crate への依存はありません。
 
 ### 宣言と一覧の出力

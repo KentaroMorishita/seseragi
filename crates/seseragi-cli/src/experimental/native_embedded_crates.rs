@@ -19,6 +19,7 @@ const OWN_BUILD: [&str; 4] = [".cargo", ".git", "target", "vendor"];
 pub(crate) struct EmbeddedCrates {
     pub(crate) files: Vec<(String, Vec<u8>)>,
     pub(crate) dependencies: String,
+    pub(crate) warnings: Vec<String>,
 }
 
 impl EmbeddedCrates {
@@ -88,7 +89,14 @@ impl EmbeddedCrates {
             .parse::<toml::Table>()
             .map_err(|error| format!("{package}: {error}"))?;
         let renamed = format!("{name}-{package}");
-        table(&mut manifest, "package").insert("name".into(), renamed.clone().into());
+        let own = table(&mut manifest, "package");
+        own.insert("name".into(), renamed.clone().into());
+        // Cargo admits one package for each `links` value.
+        if let Some(links) = own.get("links").and_then(toml::Value::as_str) {
+            self.warnings.push(format!(
+                "the provider crate {package} has `links = \"{links}\"`, so a host cannot depend on another embedding or crate with the same value"
+            ));
+        }
         table(&mut manifest, "lib").insert("name".into(), library.into());
         // The crate is a part of the host's workspace, not the root of one.
         for own in ["workspace", "patch", "profile", "dev-dependencies"] {

@@ -573,6 +573,9 @@ pub(crate) fn native_host_embedding(
         native_clients::linked(&embedding.artifact, &options),
         &external,
     )?;
+    for warning in &crates.warnings {
+        eprintln!("{}: warning: {warning}", manifest_path.display());
+    }
     embedding.add_crates(&crates.dependencies, crates.files);
     Ok(Ok(embedding))
 }
