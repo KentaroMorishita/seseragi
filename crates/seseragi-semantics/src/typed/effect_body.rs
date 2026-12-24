@@ -705,7 +705,12 @@ fn effect_application(
         return None;
     }
     let mut operation = known_effect_operation_by_surface(&symbol.spelling)?;
-    if operation.surface_name == "readLine" && argument_nodes.is_empty() {
+    // The name alone is a function value where a function is expected, as in
+    // `forEach printValue values`.
+    let expects_function = context
+        .expected()
+        .is_some_and(|expected| matches!(expected.type_ref, crate::TypedType::Function { .. }));
+    if argument_nodes.is_empty() && (expects_function || operation.surface_name == "readLine") {
         return None;
     }
     if matches!(operation.surface_name, "print" | "println") {
