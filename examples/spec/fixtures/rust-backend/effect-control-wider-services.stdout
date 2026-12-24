@@ -11,3 +11,5 @@ traverseParallel: Right [1, 2]
 retry: Right 1
 retry without a failure: Right 1
 repeat: Right 1
+attempt without a failure: Right 1
+attempts in parallel: Right [Right 1]

@@ -115,6 +115,17 @@ fn fits_result(actual: &CoreType, expected: &CoreType) -> bool {
         .is_some_and(|widened| records_in_name_order(&widened) == expected)
 }
 
+/// The failure on the left of the `Either` that `attempt` succeeds with.
+fn attempted_failure(result: &CoreType) -> Option<&CoreType> {
+    let CoreType::Named { arguments, .. } = result else {
+        return None;
+    };
+    match arguments.get(2)? {
+        CoreType::Named { name, arguments } if name == "std/prelude::Either" => arguments.first(),
+        _ => None,
+    }
+}
+
 /// `ty` with every record's fields in name order.
 pub(super) fn records_in_name_order(ty: &CoreType) -> CoreType {
     match ty {
@@ -270,12 +281,19 @@ impl Backend<'_> {
             "std/effect::Continue" | "std/effect::Break" => control,
             "std/effect::attempt" => {
                 let slots = effect_arguments(&parameters[0])?;
+                // An Effect that cannot fail gives any type on the left.
+                let failure = attempted_failure(output)
+                    .filter(|expected| {
+                        local::widened_failure(&slots[1], expected) == Some(*expected)
+                    })
+                    .unwrap_or(&slots[1])
+                    .clone();
                 named(
                     "std/prelude::Effect",
                     vec![
                         slots[0].clone(),
                         named("std/prelude::Never", vec![]),
-                        named("std/prelude::Either", slots[1..].to_vec()),
+                        named("std/prelude::Either", vec![failure, slots[2].clone()]),
                     ],
                 )
             }

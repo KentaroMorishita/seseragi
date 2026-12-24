@@ -28,6 +28,22 @@ fn afterFailure count: Int -> error: String -> effects.ScheduleDecision =
 fn afterSuccess count: Int -> value: Int -> effects.ScheduleDecision =
   effects.ScheduleStop
 
+effect fn reportEither body: Effect<{}, Never, Either<String, Int>> -> Unit
+with Console
+fails ConsoleError =
+  do {
+    result <- body
+    println $ "attempt without a failure: " + show result
+  }
+
+effect fn reportAll body: Effect<{}, String, Array<Either<String, Int>>> -> Unit
+with Console
+fails ConsoleError =
+  do {
+    result <- effects.attempt body
+    println $ "attempts in parallel: " + show result
+  }
+
 pub effect fn main -> Unit with Console, Clock fails ConsoleError = do {
   report "race" (effects.race (work 1) (work 2))
   report "race without a failure" (effects.race (safe 1) (safe 2))
@@ -51,4 +67,6 @@ pub effect fn main -> Unit with Console, Clock fails ConsoleError = do {
   report "retry" (effects.retry (effects.schedule afterFailure) (work 1))
   report "retry without a failure" (effects.retry (effects.schedule afterFailure) (safe 1))
   report "repeat" (effects.repeat (effects.schedule afterSuccess) (work 1))
+  reportEither (effects.attempt (safe 1))
+  reportAll (effects.parallel [effects.attempt (safe 1)])
 }
