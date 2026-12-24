@@ -3,6 +3,7 @@ import { ZoneRulesProvider } from "@js-joda/core"
 import { createHash } from "node:crypto"
 import { readFile, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
+import { canonicalZoneNames } from "../runtime/timezones/canonical-names"
 import "./timezone-bundle"
 
 type PackedDatabase = {
@@ -19,7 +20,7 @@ const data = provider.getTzdbData()
 if (data.version !== "2025b") throw new Error("expected tzdb 2025b")
 const zones = data.zones.map((packed) => {
   const [id, , offsets, indices, untils] = packed.split("|")
-  return `${id}|${offsets}|${indices}|${untils}`
+  return `${canonicalZoneNames[id!] ?? id}|${offsets}|${indices}|${untils}`
 })
 const names = new Map<string, number>()
 data.zones.forEach((packed, index) => {

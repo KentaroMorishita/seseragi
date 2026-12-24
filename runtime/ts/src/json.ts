@@ -783,11 +783,15 @@ export function decodeString<A>(
 }
 
 const expect =
-  <A>(tag: Json["tag"], project: (value: Json) => A): Decoder<A> =>
+  <A>(
+    tag: Json["tag"],
+    name: string,
+    project: (value: Json) => A
+  ): Decoder<A> =>
   (value) =>
     value.tag === tag
       ? Right(project(value))
-      : decodeError(ExpectedJsonType(tag))
+      : decodeError(ExpectedJsonType(name))
 
 export const boolJsonEncode: JsonEncode<boolean> =
   /* @__PURE__ */ Object.freeze({
@@ -797,6 +801,7 @@ export const boolJsonDecode: JsonDecode<boolean> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonBool",
+      "boolean",
       (value) => (value as { value: boolean }).value
     ),
   })
@@ -808,6 +813,7 @@ export const stringJsonDecode: JsonDecode<string> =
   /* @__PURE__ */ Object.freeze({
     decodeJson: expect(
       "JsonString",
+      "string",
       (value) => (value as { value: string }).value
     ),
   })

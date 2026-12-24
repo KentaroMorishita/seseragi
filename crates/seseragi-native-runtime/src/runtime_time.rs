@@ -122,6 +122,10 @@ fn native_time_push_offset(buf: &mut Vec<u8>, seconds: i64) {
         native_time_push_2(buf, abs / 3600);
         buf.push(b':');
         native_time_push_2(buf, (abs % 3600) / 60);
+        if abs % 60 != 0 {
+            buf.push(b':');
+            native_time_push_2(buf, abs % 60);
+        }
     }
 }
 
@@ -333,6 +337,7 @@ fn native_time_take_shape(bytes: &[u8], index: &mut usize, shape: NativeTimeShap
         && native_time_take_sign(bytes, index)
     {
         native_time_take(bytes, index, b"00:00")?;
+        native_time_take(bytes, index, b":00");
     }
     Some(())
 }
@@ -554,12 +559,20 @@ fn native_time_parse_local(text: &str) -> V {
 fn native_time_parse_offset(text: &str) -> V {
     let bytes = text.as_bytes();
     let failure = || native_time_text_failure(text, NativeTimeShape::OffsetDateTime);
-    let (start, seconds, invalid_minute) = if bytes.last() == Some(&b'Z') {
-        (bytes.len() - 1, 0, false)
+    let (start, seconds, invalid) = if bytes.last() == Some(&b'Z') {
+        (bytes.len() - 1, 0, None)
     } else if bytes.len() >= 6 {
-        let start = bytes.len() - 6;
+        // `+HH:mm`, or `+HH:mm:ss` for an offset with seconds.
+        let sign = |start: usize| matches!(bytes[start], b'+' | b'-');
+        let start = if sign(bytes.len() - 6) {
+            bytes.len() - 6
+        } else if bytes.len() >= 9 && sign(bytes.len() - 9) {
+            bytes.len() - 9
+        } else {
+            return failure();
+        };
         let suffix = &bytes[start..];
-        if !matches!(suffix[0], b'+' | b'-') || suffix[3] != b':' {
+        if suffix[3] != b':' || suffix.get(6).is_some_and(|byte| *byte != b':') {
             return failure();
         }
         let (Some(hour), Some(minute)) = (
@@ -568,10 +581,21 @@ fn native_time_parse_offset(text: &str) -> V {
         ) else {
             return failure();
         };
+        let second = if suffix.len() == 6 {
+            0
+        } else if let Some(second) = native_time_two_digits(suffix, 7) {
+            second
+        } else {
+            return failure();
+        };
         (
             start,
-            (if suffix[0] == b'-' { -1 } else { 1 }) * (hour * 3600 + minute * 60),
-            minute > 59,
+            (if suffix[0] == b'-' { -1 } else { 1 }) * (hour * 3600 + minute * 60 + second),
+            if minute > 59 {
+                Some(4)
+            } else {
+                (second > 59).then_some(7)
+            },
         )
     } else {
         return failure();
@@ -580,8 +604,8 @@ fn native_time_parse_offset(text: &str) -> V {
         Ok(parts) => parts,
         Err(error) => return error,
     };
-    if invalid_minute {
-        return native_time_text_failure_bytes(start + 4);
+    if let Some(index) = invalid {
+        return native_time_text_failure_bytes(start + index);
     }
     if !(-64_800..=64_800).contains(&seconds) {
         return native_left(V::adt("std/time::InvalidUtcOffsetSeconds", V::Int(seconds)));
@@ -955,8 +979,8 @@ mod time_calendar_tests {
         let value = native_time_parse_offset("1969-12-31T23:59:59.999999999Z").payload();
         let instant = native_time_parts::<2>(&value, "std/time::OffsetDateTime")[0].clone();
         for (seconds, expected) in [
-            (1, "1970-01-01T00:00:00.999999999+00:00"),
-            (-1, "1969-12-31T23:59:58.999999999-00:00"),
+            (1, "1970-01-01T00:00:00.999999999+00:00:01"),
+            (-1, "1969-12-31T23:59:58.999999999-00:00:01"),
             (64_800, "1970-01-01T17:59:59.999999999+18:00"),
             (-64_800, "1969-12-31T05:59:59.999999999-18:00"),
         ] {

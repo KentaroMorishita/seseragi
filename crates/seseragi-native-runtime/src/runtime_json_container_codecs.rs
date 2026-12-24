@@ -192,7 +192,7 @@ fn native_json_container_decode(kind: &str, captures: &[V], value: V) -> V {
             if !tag_value.tagged("std/json::JsonString") {
                 return native_json_prepend_path(
                     V::adt("std/json::JsonField", V::text("tag")),
-                    native_json_decode_error("std/json::ExpectedJsonType", "JsonString"),
+                    native_json_decode_error("std/json::ExpectedJsonType", "string"),
                 );
             }
             let V::Text(tag) = tag_value.payload() else {

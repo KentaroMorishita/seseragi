@@ -43,7 +43,7 @@ fn native_json_derived_adt_decode(captures: &[V], value: V) -> V {
     if !tag_value.tagged("std/json::JsonString") {
         return native_json_prepend_path(
             V::adt("std/json::JsonField", V::text("tag")),
-            native_json_decode_error("std/json::ExpectedJsonType", "JsonString"),
+            native_json_decode_error("std/json::ExpectedJsonType", "string"),
         );
     }
     let V::Text(tag) = tag_value.payload() else {
@@ -238,7 +238,7 @@ mod json_derived_adt_tests {
             (
                 r#"{"tag":false,"extra":1}"#,
                 "std/json::ExpectedJsonType",
-                "JsonString",
+                "string",
                 vec!["tag"],
             ),
             (

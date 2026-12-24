@@ -1455,6 +1455,9 @@ fn decodeString<A> text: String -> Either<JsonReadError, A>
 where JsonDecode<A>
 ```
 
+ExpectedJsonTypeの値は、期待したJSONの型の名前です。`null`、`boolean`、`number`、`string`、`array`、`object`の
+どれかになります。
+
 field、optionalField、index、array、record、oneOf、map、flatMap combinatorも提供します。decoder errorのpathは
 rootからfailure位置までのfield / index順です。combinatorはpathを外側から一件ずつ加え、最も内側の
 DecodeErrorKindを保持します。
@@ -1616,10 +1619,11 @@ Durationは値に基づくEq、Ord、Hashを持ち、implicitなInt変換やFloa
 date/time parserはASCIIのextended ISO 8601 subsetだけを受理します。LocalDateはyear、month、dayを
 `-` で区切ります。year 0から9999は4桁、それ以外は符号と6桁以上のexpanded yearです。
 LocalTimeは `HH:mm:ss` と省略可能な1〜9桁の小数second、LocalDateTimeはdateとtimeを `T` で連結した
-形式です。OffsetDateTimeは末尾に `Z` または `+HH:mm` / `-HH:mm` を要求します。空白、locale依存表記、
+形式です。OffsetDateTimeは末尾に `Z` または `+HH:mm` / `-HH:mm` を要求します。秒の端数があるoffsetは
+`-04:56:02` のように秒も2桁で書きます。空白、locale依存表記、
 timezone abbreviationを受理しません。InvalidDateTimeTextのoffsetは最初の不正UTF-8 byteで、textが途中で
 終わる場合はtextの長さです。yearがIntの範囲外のときと、0から9999のyearを符号と6桁以上で書いたときは、offsetは0です。formatは同じsyntaxのcanonical
-表記を返し、小数secondの末尾0を除き、zero offsetは `Z` にします。UtcOffsetは絶対値18時間以下で、
+表記を返し、小数secondの末尾0を除き、zero offsetは `Z` にします。offsetの秒は、0でないときだけ付けます。UtcOffsetは絶対値18時間以下で、
 18時間の場合minuteとsecondが0の値だけを許可します。
 
 TimeZone IDはIANA tz databaseのcase-sensitiveなcanonical zone nameです。abbreviationと現在のsystem
