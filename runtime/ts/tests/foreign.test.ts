@@ -307,6 +307,10 @@ describe("foreign TypeScript boundary", () => {
       const value = inner()
       return value + 1
     }
+    function runInvocation() {
+      const value = inner()
+      return value + 1
+    }
     class Boom {
       constructor() {
         throw new TypeError("constructor")
@@ -319,6 +323,8 @@ describe("foreign TypeScript boundary", () => {
       },
       later,
       Boom,
+      parse: () => JSON.parse("{"),
+      runInvocation,
       unnamed: (() => () => {
         throw new Error("unnamed")
       })(),
@@ -349,6 +355,9 @@ describe("foreign TypeScript boundary", () => {
     expect(await task("later")).toEqual(["later", "inner"])
     expect(await task("Boom", "constructor")).toEqual(["Boom"])
     expect(await task("unnamed")).toEqual([null])
+    expect(await task("runInvocation")).toEqual(["runInvocation", "inner"])
+    // The tail call of the host leaves no frame of it, nor one of the runtime.
+    expect(await task("parse")).toEqual([])
     try {
       invokeForeignPure(host, "outer", "function", [], [], "int")
       throw new Error("expected a defect")

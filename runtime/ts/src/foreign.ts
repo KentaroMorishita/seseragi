@@ -1004,7 +1004,7 @@ function hostDiagnosticFrames(
   const runtime = stackLines(new Error().stack)[0]?.url
   const boundary = lines.findIndex(
     ({ name, url }) =>
-      name === "runInvocation" || (url === runtime && url !== lines[0]?.url)
+      url === runtime && (name === "runInvocation" || url !== lines[0]?.url)
   )
   const host =
     boundary === -1 && lines[0]?.url === runtime
@@ -1191,14 +1191,20 @@ function isConstructor(target: object): boolean {
 
 function runInvocation(invocation: ForeignInvocation): unknown {
   if (invocation.kind === "value") return invocation.value
+  // Neither call may be in the tail position: Bun would drop this frame, which
+  // is where a stack leaves the host. Bun also joins a `const` that is used once
+  // with its `return`, so the result is assigned.
+  let result: unknown
   if (invocation.kind === "construct") {
-    return Reflect.construct(invocation.target, invocation.arguments)
+    result = Reflect.construct(invocation.target, invocation.arguments)
+  } else {
+    result = Reflect.apply(
+      invocation.target,
+      invocation.receiver,
+      invocation.arguments
+    )
   }
-  return Reflect.apply(
-    invocation.target,
-    invocation.receiver,
-    invocation.arguments
-  )
+  return result
 }
 
 // With a rest parameter, the last argument is an array whose elements go to
