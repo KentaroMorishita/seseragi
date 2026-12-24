@@ -164,6 +164,32 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
         composition: ["composing", "later"],
       },
     })
+
+    // A drag goes on while the row that captured the pointer changes place.
+    const row = await page.locator("#drag-b").boundingBox()
+    if (row === null) throw new Error("missing the row to drag")
+    await page.mouse.move(row.x + 5, row.y + 5)
+    await page.mouse.down()
+    await page.evaluate(() =>
+      (
+        window as typeof window & {
+          readonly domLifecycleDrag: { swap: () => Promise<unknown> }
+        }
+      ).domLifecycleDrag.swap()
+    )
+    await page.mouse.move(row.x + 300, row.y + 300)
+    await page.mouse.move(row.x + 310, row.y + 300)
+    await page.mouse.up()
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            window as typeof window & {
+              readonly domLifecycleDrag: { log: readonly string[] }
+            }
+          ).domLifecycleDrag.log
+      )
+    ).toEqual(["move", "down", "move", "up"])
   } finally {
     try {
       await page.close()

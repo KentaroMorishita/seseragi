@@ -302,6 +302,7 @@ type PointerLifecycle = Readonly<{
   readonly finish: (event: Event) => void
   readonly loseCapture: (event: Event) => void
   readonly consumeCompatibilityClick: (event: Event) => boolean
+  readonly capturedWithin: (root: Element) => boolean
   readonly releaseWithin: (root: Element) => void
   readonly prune: () => void
   readonly clear: () => void
@@ -403,6 +404,8 @@ function createPointerLifecycle(
       pendingClicks.delete(pointerId)
       return true
     },
+    capturedWithin: (root) =>
+      [...captures.values()].some((target) => root.contains(target)),
     releaseWithin(root) {
       for (const [pointerId, target] of [...captures]) {
         if (root === target || root.contains(target)) forget(pointerId)
@@ -1075,7 +1078,8 @@ export function createBrowserDom(
                     deferredControlWrites.delete(control)
                     write()
                   }
-                }
+                },
+                pointerLifecycle.capturedWithin
               )
               if (!keyed) {
                 const mismatch = firstDomMismatch(
@@ -1724,7 +1728,8 @@ function reconcileKeyedRegionChildren(
   expected: DocumentFragment,
   beforeRemove: (node: Node) => void,
   mutations: MutableDomMutationSummary | undefined,
-  writeControl: ControlWriter
+  writeControl: ControlWriter,
+  capturesPointer: (element: Element) => boolean
 ): boolean {
   const expectedChildren = keyedRegionChildren(expected)
   if (expectedChildren === undefined) return false
@@ -1765,9 +1770,13 @@ function reconcileKeyedRegionChildren(
     if (mutations !== undefined) mutations.removed += 1
   }
 
-  // Moving an element takes the focus from it, so its siblings move instead.
+  // Moving an element takes its pointer capture and its focus, so its
+  // siblings move instead. A drag comes first: it blurs what had the focus,
+  // unless it began inside it.
   const active = actual.ownerDocument.activeElement
-  const focused = retained.find((node) => node?.contains(active))
+  const fixed =
+    retained.find((node) => node !== undefined && capturesPointer(node)) ??
+    retained.find((node) => node?.contains(active))
   let cursor = actual.firstChild
   expectedChildren.forEach(({ node: expectedChild }, index) => {
     const candidate = retained[index]
@@ -1781,7 +1790,7 @@ function reconcileKeyedRegionChildren(
         writeControl
       )
     }
-    if (next === focused) {
+    if (next === fixed) {
       let after = next.nextSibling
       while (cursor !== null && cursor !== next) {
         const sibling: ChildNode | null = cursor.nextSibling

@@ -29,6 +29,8 @@ import { createEffectExecution, type Effect, run, unit } from "../../src/effect"
 import {
   button,
   type ChangeEvent,
+  capturePointer,
+  Dispatch,
   div,
   elementRef,
   fragment,
@@ -57,6 +59,11 @@ import { g, rect, svg, toHtml, viewBoxTarget, xTarget } from "../../src/svg"
 
 declare global {
   interface Window {
+    /** Set once the page can be dragged; see the end of this file. */
+    domLifecycleDrag?: Readonly<{
+      readonly swap: () => Promise<unknown>
+      readonly log: readonly string[]
+    }>
     domLifecycleResult?: Readonly<{
       readonly changeSnapshots: readonly ChangeEvent[]
       readonly strictMismatchPath: readonly number[]
@@ -1140,4 +1147,47 @@ window.domLifecycleResult = Object.freeze({
   keyedFocus,
   keyedControls,
 })
+// The test drags one of these with a real pointer while they swap places.
+const dragRoot = document.createElement("div")
+dragRoot.style.cssText = "position: fixed; left: 0; top: 0"
+host.append(dragRoot)
+const dragLog: string[] = []
+const dragRows = (keys: string) =>
+  reactiveContent<string>(
+    fragment(
+      [...keys].map((key) =>
+        div<string>({
+          key,
+          id: `drag-${key}`,
+          children: `drag ${key}`,
+          onPointerDown: (event) => capturePointer(event, Dispatch("down")),
+          onPointerMove: () => Dispatch("move"),
+          onPointerUp: () => Dispatch("up"),
+        })
+      )
+    ),
+    []
+  )
+const dragSource = await effectValue(make(dragRows("ab")))
+const dragMounted = await run(
+  mountContent(
+    defaultOptions(unit),
+    createDomTarget(dragRoot),
+    (action: string) => () => {
+      if (dragLog.at(-1) !== action) dragLog.push(action)
+      return unit
+    },
+    reactiveContent(div<string>({ id: "drag-rows", children: "" }), [
+      bindRegion<string>("#drag-rows", dragSource),
+    ])
+  ),
+  { dom: createBrowserDom(document, () => undefined).service },
+  createEffectExecution().context
+)
+assert(dragMounted.kind === "success", "the rows to drag must mount")
+window.domLifecycleDrag = {
+  swap: () => effectValue(update(() => dragRows("ba"), dragSource)),
+  log: dragLog,
+}
+
 document.documentElement.dataset.domLifecycle = "complete"
