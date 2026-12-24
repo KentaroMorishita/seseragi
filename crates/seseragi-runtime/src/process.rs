@@ -11,6 +11,7 @@ use crate::{main_contract, validate_target, ExecutionTarget, TargetMismatch};
 mod directory_tests;
 mod entry;
 mod host_embedding;
+mod interrupt;
 mod local_package;
 mod source_file;
 pub use source_file::SourceFileContext;
@@ -29,6 +30,7 @@ pub(crate) use host_embedding::HOST_ENTRY;
 pub use host_embedding::{
     build_host_embedding, host_embedding_service, HostEmbedding, HostEmbeddingField,
 };
+pub use interrupt::{hold_interrupts, interrupted, run_program};
 pub use local_package::{
     run_document_entry_in_directory, run_local_benchmarks_in_directory, run_local_package,
     run_local_package_with_options, run_local_project, run_local_project_in_directory_with_options,
@@ -172,6 +174,7 @@ fn run_main_with_optional_source(
 ) -> Result<RunOutcome, RunError> {
     let arguments = options.arguments.clone();
     let entry = main_entry_source(compiled, options)?;
+    hold_interrupts();
     let owned_directory = prepare_directory().map_err(RunError::Host)?;
     let directory = owned_directory.path();
     let result = (|| {
@@ -248,12 +251,11 @@ pub(super) fn run_target(
     if let Some(application_directory) = application_directory {
         command.env("SESERAGI_APPLICATION_ROOT", application_directory);
     }
-    let status = command
-        .status()
-        .map_err(|error| RunError::Host(format!("failed to launch Bun target adapter: {error}")))?;
-    let exit_code = status.code().ok_or_else(|| {
-        RunError::Host("Bun target adapter terminated without an exit code".to_owned())
-    })?;
+    let exit_code = run_program(&mut command)
+        .map_err(|error| RunError::Host(format!("failed to launch Bun target adapter: {error}")))?
+        .map_err(|_| {
+            RunError::Host("Bun target adapter terminated without an exit code".to_owned())
+        })?;
     Ok(RunOutcome { exit_code })
 }
 

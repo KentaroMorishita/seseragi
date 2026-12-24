@@ -678,6 +678,9 @@ test commandのprocess-capable targetにおけるexit codeは次です。
 case failureがあっても残りcaseを既定で実行します。test caseはprocessを直接終了できず、runnerは各caseの
 finalizer完了後にだけsummaryとexit codeを確定します。signalを持たないtargetは同じ分類をhost resultとして返します。
 
+Ctrl-Cなどでrunnerを止めると、実行中のcaseを取り消し、そのfinalizerの完了を待ちます。取り消したcaseは
+`interrupted`を理由とするFAILとして表示し、まだ始めていないcaseは始めず、結果にも数えません。
+
 ## 12.18 deprecation metadata
 
 公開APIの移行案内はdocument comment内の慣習や汎用annotationではなく、閉じたdeprecation clauseで表します。

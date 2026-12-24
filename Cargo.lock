@@ -855,6 +855,7 @@ dependencies = [
 name = "seseragi-runtime"
 version = "0.83.13"
 dependencies = [
+ "ctrlc",
  "serde",
  "serde_json",
  "seseragi-driver",
