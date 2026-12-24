@@ -881,16 +881,18 @@ impl<'a> PureExpressionContext<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct SurfaceExpressionAnalysis {
     pub(crate) value: TypedExpr,
-    pub(crate) conditional_issue: Option<ConditionalIssue>,
+    // The boxed issues keep this value small: typing a nested expression holds
+    // several of them on the stack at every level.
+    pub(crate) conditional_issue: Option<Box<ConditionalIssue>>,
     pub(crate) array_issue: Option<ArrayIssue>,
     pub(crate) record_issue: Option<RecordIssue>,
-    pub(crate) range_issue: Option<RangeIssue>,
+    pub(crate) range_issue: Option<Box<RangeIssue>>,
     pub(crate) pure_call_issue: Option<PureCallIssue>,
     /// A template shows a value whose type nothing fixes. The type may be
     /// unknown because of an error elsewhere, so this never takes the place of
     /// a `pure_call_issue`; `analyze_resolved_expression` reports it when the
     /// whole expression has none.
-    unfixed_show_issue: Option<PureCallIssue>,
+    unfixed_show_issue: Option<Box<PureCallIssue>>,
     /// Whether an Effect body already collected problems of this expression.
     pub(super) reported_issues: bool,
     // Computed callees must retain their argument error through enclosing
@@ -974,7 +976,9 @@ pub(crate) fn analyze_resolved_expression(
     let mut analysis = type_surface_expression(expression, &scoped_context);
     let unfixed_show_issue = analysis.unfixed_show_issue.take();
     ensure_recovery_hole_issue(&mut analysis);
-    analysis.pure_call_issue = analysis.pure_call_issue.or(unfixed_show_issue);
+    analysis.pure_call_issue = analysis
+        .pure_call_issue
+        .or(unfixed_show_issue.map(|issue| *issue));
     analysis
 }
 
@@ -1661,7 +1665,9 @@ fn type_template(
         result.merge_issues_from(child);
     }
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
-    result.unfixed_show_issue = result.unfixed_show_issue.or(unfixed_show_issue);
+    result.unfixed_show_issue = result
+        .unfixed_show_issue
+        .or(unfixed_show_issue.map(Box::new));
     // A template is a `String` whatever it shows. Only a call error inside it
     // goes before a mismatch around it, as the one to fix first.
     if result.pure_call_issue.is_some() {

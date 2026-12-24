@@ -204,7 +204,7 @@ pub(super) fn type_binary(
     );
     result.merge_issues_from(left);
     result.merge_issues_from(right);
-    result.range_issue = result.range_issue.or(range_issue);
+    result.range_issue = result.range_issue.or(range_issue.map(Box::new));
     result.pure_call_issue = result.pure_call_issue.or(missing_instance);
     if retyped {
         if let Some(known) = &operand_context.retyped {

@@ -50,7 +50,7 @@ pub(super) fn collect_let_binding_diagnostics(
             diagnostics,
         );
         super::range::collect_range_diagnostic(
-            analysis.range_issue.as_ref(),
+            analysis.range_issue.as_deref(),
             declaration,
             diagnostics,
         );
@@ -61,7 +61,7 @@ pub(super) fn collect_let_binding_diagnostics(
             diagnostics,
         );
         super::conditional::collect_conditional_diagnostics(
-            analysis.conditional_issue.as_ref(),
+            analysis.conditional_issue.as_deref(),
             declaration,
             scope,
             diagnostics,
