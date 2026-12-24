@@ -93,6 +93,15 @@ describe("PostgreSQL column values", () => {
       ).toMatchObject(decodeFailure("IntOutsideRange"))
     }))
 
+  test("int reads a double precision column that holds an integer", () =>
+    withPool(async (pool) => {
+      expect(await rows(pool, "negativeZero", pg.int("n"))).toEqual([0])
+      expect(await rows(pool, "negativeZero", pg.float("n"))).toEqual([-0])
+      expect(
+        await execute(pg.query(pool, { text: "half", values: [] }, pg.int("n")))
+      ).toMatchObject(decodeFailure("IntOutsideRange"))
+    }))
+
   test("other columns are read as before", () =>
     withPool(async (pool) => {
       expect(await rows(pool, "int4", pg.int("n"))).toEqual([5])

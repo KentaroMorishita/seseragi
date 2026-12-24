@@ -144,7 +144,8 @@ export const int = (column: string): PostgresDecoder<number> =>
   decodeColumn(column, (value) => {
     if (typeof value !== "number" && typeof value !== "bigint")
       return unexpected(column)
-    const number = Number(value)
+    // Int has no negative zero, which a double precision column can hold.
+    const number = Number(value) + 0
     return Number.isSafeInteger(number)
       ? decoded(number)
       : decodeFailure({ tag: "IntOutsideRange", value: column })

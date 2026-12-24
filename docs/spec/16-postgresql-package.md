@@ -74,11 +74,13 @@ decoderは、PostgreSQLの列の型を次のように読む。
 
 | decoder | 読める列の型 |
 | --- | --- |
-| `int` | `smallint`、`integer`、`bigint`、`oid` |
-| `float` | `real`、`double precision`と、`int`が読める型。NaNと無限大も読める |
+| `int` | `smallint`、`integer`、`bigint`、`oid`。`real`と`double precision`も、値が整数なら読める |
+| `float` | `real`、`double precision`、`smallint`、`integer`、`bigint`、`oid`。NaNと無限大も読める |
 | `bool` | `boolean` |
 | `bytes` | `bytea` |
 | `string` | `text`などの文字列、`bigint`、上にないすべての型 |
+
+`real`と`double precision`の値が整数でないとき、`int`は`IntOutsideRange`になる。
 
 `numeric`、日時、`json`、配列など上にない型を`string`で読むと、PostgreSQLが返す文字列のままになる。
 日時の書式は、接続の`DateStyle`などの設定に従う。ほかの型で読むには、SQLで`price::float8`のように変換する。

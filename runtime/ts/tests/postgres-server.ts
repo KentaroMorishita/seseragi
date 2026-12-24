@@ -11,6 +11,8 @@ export const answers: Readonly<Record<string, ReadonlyArray<Column>>> = {
   bytea: [["n", 17, "\\x00ff"]],
   bool: [["n", 16, "t"]],
   nan: [["n", 701, "NaN"]],
+  negativeZero: [["n", 701, "-0"]],
+  half: [["n", 701, "0.5"]],
   infinity: [["n", 701, "-Infinity"]],
   unread: [
     ["n", 23, "5"],
