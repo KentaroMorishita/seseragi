@@ -286,9 +286,31 @@ fn a_service_that_two_actions_need_with_different_types_is_an_error() {
         format!("do {{\n  a <- {first}\n  println \"x\"\n  b <- {second}\n  succeed b\n}}")
     };
     let block = actions(&seed("Int"), &seed("String"));
+    // Needs nothing but `seed`, which the nested forms provide.
+    let seeds = format!(
+        "do {{\n  a <- {}\n  b <- {}\n  succeed b\n}}",
+        seed("Int"),
+        seed("String")
+    );
+    let nested = [
+        ("effect fn b u: Unit = ", ""),
+        (
+            "effect fn b -> Unit = do {\n  let r = ",
+            "\n  succeed ()\n}",
+        ),
+        ("effect fn b -> String = effects.provide { seed: 1 } (", ")"),
+        (
+            "effect fn b -> String = do {\n  r <- effects.provide { seed: 1 } (",
+            ")\n  succeed r\n}",
+        ),
+        (
+            "effect fn b -> Unit = effects.scoped $ do {\n  let r = ",
+            "\n  succeed ()\n}",
+        ),
+    ];
     let mut cases = places(&block)
         .into_iter()
-        .chain([format!("effect fn b u: Unit = {block}")])
+        .chain(nested.map(|(before, after)| format!("{before}{seeds}{after}")))
         .map(|place| (place, seed("String")))
         .collect::<Vec<_>>();
     let streams = |field_type: &str| format!("streams.fromEffect ({})", seed(field_type));

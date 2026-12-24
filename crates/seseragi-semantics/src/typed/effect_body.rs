@@ -570,6 +570,7 @@ fn type_effect_expression_inner(
                 &analysis.value,
                 result.is_some(),
                 context,
+                resolution,
                 &issues.action_types,
             ) {
                 issues.monad_dos.push(issue);
@@ -1088,11 +1089,13 @@ fn block_actions(block: &TypedExpr) -> impl Iterator<Item = &TypedExpr> {
 }
 
 /// The first action of a do block inside an Effect body that is no Effect, or
-/// that fails with another type than the actions before it (spec 5.6).
+/// that fails (spec 5.6) or needs a service (spec 5.4) with another type than
+/// the actions before it.
 fn nested_block_issue(
     block: &TypedExpr,
     has_result: bool,
     context: &PureExpressionContext<'_>,
+    resolution: &TypedResolution<'_>,
     action_types: &ActionTypes,
 ) -> Option<MonadDoIssue> {
     let TypedExpr::DoBlock { origin, .. } = block else {
@@ -1102,7 +1105,8 @@ fn nested_block_issue(
         return Some(MonadDoIssue::MissingFinalExpression { do_block: *origin });
     }
     let Some(action) = block_actions(block).find(|action| !is_effect_expression(action)) else {
-        return mixed_failure_issue(block, context, action_types);
+        return mixed_failure_issue(block, context, action_types)
+            .or_else(|| mixed_service_issue(block, resolution, action_types));
     };
     let actual = inferred_type_from_expr(action);
     // An action without a type has its own error.
@@ -1113,6 +1117,20 @@ fn nested_block_issue(
         expression: expression_origin(action),
         expected: with_open_success(&application_argument_type_from_expr(block))?,
         actual,
+    })
+}
+
+fn mixed_service_issue(
+    block: &TypedExpr,
+    resolution: &TypedResolution<'_>,
+    action_types: &ActionTypes,
+) -> Option<MonadDoIssue> {
+    let environments = block_actions(block).filter_map(|action| {
+        let effect = effect_from_value_type(&application_argument_type_from_expr(action))?;
+        Some((expression_origin(action), effect.environment))
+    });
+    super::service_conflict::service_type_conflict(environments, |origin, service| {
+        action_types.service(origin, &service.name, &service.type_ref, resolution)
     })
 }
 
