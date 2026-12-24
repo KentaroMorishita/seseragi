@@ -33,9 +33,21 @@ driver row、JavaScript objectを構築・検査・serializeできない。
 `openPool`はcold Effectであり、成功したPoolをcurrent resource scopeへ登録する。明示的な
 `closePool`とscope cleanupはidempotentで、transactionとcursorを接続より先に閉じる。
 
+provider `seseragi/runtime-postgres#pg`は、切れた接続をpoolから外し、次の操作のために新しい接続を開く。
+切れた接続を使っていた操作だけが`DriverFailure`になる。
+
 `Value`は`textValue`、`intValue`、`floatValue`、`boolValue`、`bytesValue`、`nullValue`から
 構築する。`Query`はSQL textと`Array<Value>`を分離する。値をSQL文字列へ暗黙補間する経路は
-存在しない。parameterなしの場合は`emptyValues ()`を用いる。
+存在しない。parameterなしの場合は`emptyValues ()`を用いる。`floatValue`にはNaNと無限大も渡せる。
+
+次の入力は、PostgreSQLへ送らずに`DriverFailure`とする。
+
+- 空のSQLと、NULを含むSQL
+- 空の`connectionString`と、NULを含む`connectionString`
+- 1以上2147483647以下でない`maxConnections`と、`fetch`の`limit`
+
+`Query`のSQL textは1つの文でなければならない。`;`で区切った複数の文は、PostgreSQLがどれも実行せずに拒み、
+`DriverFailure`になる。
 
 ## 16.3 query resultとrow decode
 
@@ -58,6 +70,20 @@ fn personDecoder -> postgres.Decoder<Person> =
   <*> postgres.bool "active"
 ```
 
+decoderは、PostgreSQLの列の型を次のように読む。
+
+| decoder | 読める列の型 |
+| --- | --- |
+| `int` | `smallint`、`integer`、`bigint`、`oid` |
+| `float` | `real`、`double precision`と、`int`が読める型。NaNと無限大も読める |
+| `bool` | `boolean` |
+| `bytes` | `bytea` |
+| `string` | `text`などの文字列、`bigint`、上にないすべての型 |
+
+`numeric`、日時、`json`、配列など上にない型を`string`で読むと、PostgreSQLが返す文字列のままになる。
+日時の書式は、接続の`DateStyle`などの設定に従う。ほかの型で読むには、SQLで`price::float8`のように変換する。
+decoderが読まない列は、どの型でも行のdecodeに影響しない。
+
 `Applicative.pure`はrowを読まずに値を返すDecoderを作る。`<*>`は同じrowに対して左から順に
 Decoderを評価し、最初のdecode failureを返す。missing column、型不一致、Seseragi Int範囲外は
 `RowDecodeFailure RowDecodeError`であり、JSON decoderのfield semanticsやtagged ADT wire形式を
@@ -70,7 +96,9 @@ provider boundary defectである。
 `transaction pool program`を実行したときだけconnectionをcheckoutして`BEGIN`する。
 
 - program successでは`COMMIT`後にconnectionをreleaseして成功値を返す。
-- typed failureでは`ROLLBACK`とreleaseを完了してから元のfailureを返す。
+- typed failureでは`ROLLBACK`とreleaseを完了してから元のfailureを返す。`ROLLBACK`を送れないときは接続を
+  閉じる。PostgreSQLは、接続が閉じたtransactionを取り消す。
+- `COMMIT`が失敗したときは、接続を閉じて`DriverFailure`を返す。
 - defectまたはcancellationでもmasked cleanupとして`ROLLBACK`とreleaseを行い、cancellationを
   `Error`へ変換しない。
 - commit / rollback / releaseは競合しても各transactionにつき一回だけ開始する。

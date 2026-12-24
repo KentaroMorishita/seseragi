@@ -16,7 +16,9 @@ import {
 } from "./service"
 
 export type PostgresValue = string | number | boolean | null | Uint8Array
-export type PostgresRow = Readonly<Record<string, PostgresValue>>
+/** A bigint is a value of a PostgreSQL `bigint` column. */
+export type PostgresColumnValue = PostgresValue | bigint
+export type PostgresRow = Readonly<Record<string, PostgresColumnValue>>
 export type PostgresConfig = Readonly<{
   connectionString: string
   maxConnections: number
@@ -133,21 +135,25 @@ export const emptyValues = (_unit: Unit): ReadonlyArray<PostgresValue> =>
 
 export const string = (column: string): PostgresDecoder<string> =>
   decodeColumn(column, (value) =>
-    typeof value === "string" ? decoded(value) : unexpected(column)
+    typeof value === "string" || typeof value === "bigint"
+      ? decoded(String(value))
+      : unexpected(column)
   )
 
 export const int = (column: string): PostgresDecoder<number> =>
   decodeColumn(column, (value) => {
-    if (typeof value !== "number") return unexpected(column)
-    return Number.isSafeInteger(value)
-      ? decoded(value)
+    if (typeof value !== "number" && typeof value !== "bigint")
+      return unexpected(column)
+    const number = Number(value)
+    return Number.isSafeInteger(number)
+      ? decoded(number)
       : decodeFailure({ tag: "IntOutsideRange", value: column })
   })
 
 export const float = (column: string): PostgresDecoder<number> =>
   decodeColumn(column, (value) =>
-    typeof value === "number" && Number.isFinite(value)
-      ? decoded(value)
+    typeof value === "number" || typeof value === "bigint"
+      ? decoded(Number(value))
       : unexpected(column)
   )
 
@@ -362,11 +368,11 @@ function decodeRows<Value>(
 
 function decodeColumn<Value>(
   column: string,
-  decode: (value: PostgresValue) => DecodeResult<Value>
+  decode: (value: PostgresColumnValue) => DecodeResult<Value>
 ): PostgresDecoder<Value> {
   return decoder((row) =>
     Object.hasOwn(row, column)
-      ? decode(row[column] as PostgresValue)
+      ? decode(row[column] as PostgresColumnValue)
       : decodeFailure({ tag: "MissingColumn", value: column })
   )
 }

@@ -118,12 +118,22 @@ describe("provider-filesystem/postgres/sqlite string and timestamp checks", () =
         openPool: async () => ({ kind: "success", value: { id: 1 } }),
       })
       const pg = createProviderPostgres(pgLoaded)
-      await expect(
-        pg.openPool(
+      expect(
+        await pg.openPool(
           { connectionString: "postgres://host/db\0extra", maxConnections: 1 },
           execution.context
         )
-      ).rejects.toThrow(/PostgreSQL pool configuration is invalid/)
+      ).toMatchObject({
+        kind: "failure",
+        error: {
+          tag: "DriverFailure",
+          value: {
+            operation: "openPool",
+            code: "POSTGRES_MISUSE",
+            message: "the connection string contains NUL",
+          },
+        },
+      })
 
       const sqliteLoaded = await loadService("seseragi/sqlite::Sqlite", {
         openFile: async () => ({ kind: "success", value: { id: 1 } }),
