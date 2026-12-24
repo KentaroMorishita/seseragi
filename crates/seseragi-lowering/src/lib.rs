@@ -241,6 +241,33 @@ mod tests {
     }
 
     #[test]
+    fn a_spread_drops_hidden_fields_without_reordering_the_others() {
+        let source = concat!(
+            "let base = { zIndex: \"2\", color: \"red\" }\n",
+            "pub let all = { ...base, width: \"1\" }\n",
+        );
+        let typed = type_module("artifact/record-spread/main.ssrg", source);
+        let core = lower_typed_module(typed).expect("valid test lowering input");
+        let typescript =
+            lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
+        let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
+        assert!(
+            bundle.typescript.contains(concat!(
+                "if (!($ssrg_key === \"color\" || $ssrg_key === \"zIndex\")) ",
+                "return Object.fromEntries(Object.entries($ssrg_record).filter("
+            )),
+            "{}",
+            bundle.typescript
+        );
+        // Building the copy from the type would put the fields in name order.
+        assert!(
+            !bundle.typescript.contains("$ssrg_record[\"color\"]"),
+            "{}",
+            bundle.typescript
+        );
+    }
+
+    #[test]
     fn lowers_optional_record_field_access_to_maybe_presence() {
         let source = "pub fn optionalId user: { id?: String } -> Maybe<String> = user.id\n";
         let typed = type_module("artifact/record-optional/main.ssrg", source);
@@ -302,9 +329,9 @@ mod tests {
             lower_core_module_to_typescript_ir(core).expect("valid test lowering input");
         let bundle = emit_typescript_module(typescript, source).expect("valid test lowering input");
         assert!(
-            bundle.typescript.contains(
-                "\"name\": $ssrg_record[\"name\"] }))(base), \"label\": label } as const)"
-            ),
+            bundle
+                .typescript
+                .contains("return $ssrg_record; })(base), \"label\": label } as const)"),
             "{}",
             bundle.typescript
         );

@@ -1110,7 +1110,8 @@ fn kind_body_has_object(value: &TypeScriptType) -> bool {
     }
 }
 
-/// Copies the fields of a record type out of a value that may hold others.
+/// The value without the fields that its record type does not show. The others
+/// keep their order, which `html.style` and host code can observe.
 fn render_visible_fields(
     value: &TypeScriptExpr,
     fields: &[crate::TypeScriptRecordTypeField],
@@ -1118,24 +1119,17 @@ fn render_visible_fields(
     let record = render_typescript_type(&TypeScriptType::Record {
         fields: fields.to_vec(),
     });
-    let items = fields
+    let value = render_typescript_expr(value);
+    if fields.is_empty() {
+        return format!("(($ssrg_record: {record}): {record} => ({{}}))({value})");
+    }
+    let visible = fields
         .iter()
-        .map(|field| {
-            let key = object_property_key(&field.name, true);
-            let name = format!("{:?}", field.name);
-            if field.optional {
-                format!(
-                    "...((Object.prototype.hasOwnProperty.call($ssrg_record, {name}) ? {{ {key}: $ssrg_record[{name}] }} : {{}}) as Pick<{record}, {name}>)"
-                )
-            } else {
-                format!("{key}: $ssrg_record[{name}]")
-            }
-        })
+        .map(|field| format!("$ssrg_key === {:?}", field.name))
         .collect::<Vec<_>>()
-        .join(", ");
+        .join(" || ");
     format!(
-        "(($ssrg_record: {record}) => ({{ {items} }}))({})",
-        render_typescript_expr(value)
+        "(($ssrg_record: {record}): {record} => {{ for (const $ssrg_key in $ssrg_record) {{ if (!({visible})) return Object.fromEntries(Object.entries($ssrg_record).filter(([$ssrg_key]) => {visible})) as unknown as {record}; }} return $ssrg_record; }})({value})"
     )
 }
 
