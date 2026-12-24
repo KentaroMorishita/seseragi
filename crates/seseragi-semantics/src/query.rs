@@ -30,6 +30,20 @@ pub struct AnalysisParameter {
     pub type_document: TypeDocument,
 }
 
+impl AnalysisParameter {
+    /// The parameter as a compact signature writes it.
+    pub fn label(&self) -> String {
+        let type_name = match self.type_document {
+            TypeDocument::Function { .. } => format!("({})", self.type_name),
+            _ => self.type_name.clone(),
+        };
+        match &self.name {
+            Some(name) => format!("{name}: {type_name}"),
+            None => type_name,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalysisCallable {
@@ -113,6 +127,10 @@ pub struct AnalysisTypeOccurrence {
 pub struct AnalysisCallableOccurrence {
     pub range: ByteSpan,
     pub callable: AnalysisCallable,
+    /// Where each argument of a call is written, in parameter order. Empty for
+    /// a name that is not applied.
+    #[serde(skip)]
+    pub argument_ranges: Vec<ByteSpan>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -377,6 +395,82 @@ impl AnalysisDocument {
         smallest_containing(&self.callable_occurrences, position, |item| item.range)
             .map(|item| &item.callable)
             .or_else(|| self.symbol_at(position)?.callable.as_ref())
+    }
+
+    /// The callable that describes the text at `position`. Unlike
+    /// `callable_at`, an argument does not answer with the call around it, and
+    /// an applied name answers with the parameters that its call leaves open.
+    pub fn callable_named_at(&self, position: usize) -> Option<&AnalysisCallable> {
+        let call = smallest_containing(&self.callable_occurrences, position, |item| item.range);
+        let Some(symbol) = self.symbol_at(position) else {
+            let call = call?;
+            let inside = self
+                .type_at(position)
+                .is_some_and(|item| span_length(item.range) < span_length(call.range));
+            return (!inside).then_some(&call.callable);
+        };
+        self.callable_occurrences
+            .iter()
+            .filter(|item| !item.argument_ranges.is_empty() && contains(item.range, position))
+            .min_by_key(|item| span_length(item.range))
+            .filter(|item| item.callable.identity == symbol.identity)
+            .map(|item| &item.callable)
+            .or(symbol.callable.as_ref())
+            .or_else(|| {
+                call.filter(|_| symbol.type_name.is_none())
+                    .map(|item| &item.callable)
+            })
+    }
+
+    /// The callable whose arguments are being written at `position` of `text`,
+    /// and the index of the parameter that the text there belongs to. `None`
+    /// once every parameter has its argument.
+    pub fn argument_at(&self, text: &str, position: usize) -> Option<(&AnalysisCallable, usize)> {
+        let before = text.get(..position)?;
+        let written = before.trim_end_matches([' ', '\t']);
+        let anchor = written.char_indices().next_back().map(|(index, _)| index);
+        let mut enclosing = anchor
+            .map(|anchor| self.callables_around(anchor))
+            .unwrap_or_default();
+        let (anchor, separated) = match anchor {
+            Some(anchor) if !enclosing.is_empty() => (anchor, written.len() < position),
+            // The cursor is in front of the name of the callable.
+            _ => {
+                enclosing = self.callables_around(position);
+                (position, false)
+            }
+        };
+        for occurrence in enclosing {
+            // `f g ` passes `g` to `f`; only `(g ` starts a call of `g`.
+            let passed = occurrence.argument_ranges.is_empty()
+                && !text[..occurrence.range.start].trim_end().ends_with('(')
+                && self
+                    .callable_occurrences
+                    .iter()
+                    .any(|call| call.argument_ranges.contains(&occurrence.range));
+            if passed {
+                continue;
+            }
+            let index = argument_index(&occurrence.argument_ranges, anchor, separated);
+            if index < occurrence.callable.parameters.len() {
+                return Some((&occurrence.callable, index));
+            }
+            if separated {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// Smallest first.
+    fn callables_around(&self, position: usize) -> Vec<&AnalysisCallableOccurrence> {
+        let mut found = self
+            .callable_occurrences
+            .iter()
+            .filter(|item| contains(item.range, position))
+            .collect::<Vec<_>>();
+        found.sort_by_key(|item| span_length(item.range));
+        found
     }
 
     pub fn completion_at(&self, position: usize) -> Option<&AnalysisCompletionContext> {
@@ -739,14 +833,18 @@ pub fn analysis_document_with_source(
             Some(AnalysisCallableOccurrence {
                 range: occurrence.range,
                 callable,
+                argument_ranges: Vec::new(),
             })
         })
         .collect::<Vec<_>>();
     callable_occurrences.extend(call_requests.into_iter().filter_map(
-        |(range, identity, applied)| {
+        |(range, identity, argument_ranges)| {
             Some(AnalysisCallableOccurrence {
                 range,
-                callable: callable_by_identity.get(&identity)?.with_remaining(applied),
+                callable: callable_by_identity
+                    .get(&identity)?
+                    .with_remaining(argument_ranges.len()),
+                argument_ranges,
             })
         },
     ));
@@ -2660,10 +2758,32 @@ fn module_description(module: &str, export: &InterfaceExport) -> &'static str {
     }
 }
 
+fn argument_ranges(arguments: &[TypedExpr]) -> Vec<ByteSpan> {
+    arguments.iter().map(expression_origin).collect()
+}
+
+/// The parameter that `anchor`, the last written character, belongs to.
+/// After a blank (`separated`) it is the one that follows.
+fn argument_index(arguments: &[ByteSpan], anchor: usize, separated: bool) -> usize {
+    if let Some(index) = arguments.iter().position(|range| contains(*range, anchor)) {
+        return index + usize::from(separated);
+    }
+    // The last argument of `x |> f a` is written to the left of `f`.
+    let mut previous = 0;
+    arguments
+        .iter()
+        .take_while(|range| {
+            let follows = range.end <= anchor && previous <= range.start;
+            previous = range.end;
+            follows
+        })
+        .count()
+}
+
 fn collect_typed_occurrences(
     typed: &TypedModule,
     types: &mut Vec<AnalysisTypeOccurrence>,
-    calls: &mut Vec<(ByteSpan, String, usize)>,
+    calls: &mut Vec<(ByteSpan, String, Vec<ByteSpan>)>,
 ) {
     let mut collect = |expression: &TypedExpr| {
         if let Some(type_ref) = expression_type(expression) {
@@ -2689,13 +2809,13 @@ fn collect_typed_occurrences(
                 arguments,
                 origin,
                 ..
-            } => calls.push((*origin, callee.clone(), arguments.len())),
+            } => calls.push((*origin, callee.clone(), argument_ranges(arguments))),
             TypedExpr::EffectCall {
                 operation,
                 arguments,
                 origin,
                 ..
-            } => calls.push((*origin, operation.clone(), arguments.len())),
+            } => calls.push((*origin, operation.clone(), argument_ranges(arguments))),
             _ => {}
         }
     };

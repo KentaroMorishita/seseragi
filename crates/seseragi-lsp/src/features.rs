@@ -368,7 +368,7 @@ pub(crate) fn hover(
         return Value::Null;
     };
     let symbol = document.analysis.symbol_at(position);
-    let callable = document.analysis.callable_at(position);
+    let callable = document.analysis.callable_named_at(position);
     let inferred = document.analysis.type_at(position);
     if symbol.is_none() && callable.is_none() && inferred.is_none() {
         return Value::Null;
@@ -417,13 +417,7 @@ pub(crate) fn hover(
                 callable
                     .remaining_parameters
                     .iter()
-                    .map(|parameter| {
-                        let label = match &parameter.name {
-                            Some(name) => format!("{name}: {}", parameter.type_name),
-                            None => parameter.type_name.clone(),
-                        };
-                        type_inline(&label, markup)
-                    })
+                    .map(|parameter| type_inline(&parameter.label(), markup))
                     .collect::<Vec<_>>()
                     .join(" → ")
             ));
@@ -478,7 +472,8 @@ pub(crate) fn completion(
                             "documentation": completion_documentation(
                                 Some(&field.type_name),
                                 Some(&format!(
-                                    "Expected field of {}.",
+                                    "{} field of {}.",
+                                    if field.optional { "Optional" } else { "Required" },
                                     type_inline(&context.type_name, markup)
                                 )),
                                 markup,
@@ -623,17 +618,14 @@ pub(crate) fn signature_help(
     encoding: PositionEncoding,
     markup: MarkupKind,
 ) -> Value {
-    let Some(position) = document.query_position(params.position, encoding) else {
+    let Some(position) = document.byte_position(params.position, encoding) else {
         return Value::Null;
     };
-    let Some(callable) = document.analysis.callable_at(position) else {
+    let Some((callable, active_parameter)) =
+        document.analysis.argument_at(&document.source, position)
+    else {
         return Value::Null;
     };
-    let applied = callable
-        .parameters
-        .len()
-        .saturating_sub(callable.remaining_parameters.len());
-    let active_parameter = applied.min(callable.parameters.len().saturating_sub(1));
     let documentation = reference_for(&document.analysis, &callable.identity)
         .map(|item| item.description.clone())
         .unwrap_or_default();
@@ -641,12 +633,8 @@ pub(crate) fn signature_help(
         .parameters
         .iter()
         .map(|parameter| {
-            json!({
-                "label": match &parameter.name {
-                    Some(name) => format!("{name}: {}", parameter.type_name),
-                    None => parameter.type_name.clone(),
-                }
-            })
+            // Editors look for this text in the signature to highlight it.
+            json!({"label": parameter.label()})
         })
         .collect::<Vec<_>>();
     json!({
@@ -809,7 +797,10 @@ fn symbol_completion(symbol: &AnalysisSymbol, markup: MarkupKind) -> Value {
         .as_ref()
         .map(|callable| callable.signature.clone())
         .or_else(|| symbol.type_name.clone())
-        .unwrap_or_else(|| symbol.kind.clone());
+        .unwrap_or_else(|| match symbol.namespace.as_str() {
+            "value" => "unknown".to_owned(),
+            _ => symbol.kind.clone(),
+        });
     let description = match (&symbol.description, &symbol.deprecation) {
         (Some(description), Some(deprecation)) => Some(format!(
             "{description}\n\n{}",

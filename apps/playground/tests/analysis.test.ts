@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { analysisHoverAt } from "../src/analysis/hover"
 import { createLiveAnalysis } from "../src/analysis/live-analysis"
 import type { AnalysisDocument } from "../src/compiler/types"
 
@@ -129,5 +130,50 @@ describe("live analysis scheduling", () => {
     await Bun.sleep(5)
 
     expect(applied).toEqual(["two.ssrg"])
+  })
+})
+
+describe("hover", () => {
+  test("shows an argument, not the call around it", () => {
+    const source = "show n 1"
+    const show = {
+      identity: "std/prelude::show",
+      name: "show",
+      module: "std/prelude",
+      typeParameters: [],
+      parameters: [{ type: "A" }],
+      result: "String",
+      constraints: [],
+      signature: "show arg1: A -> String",
+      remainingParameters: [],
+    }
+    const symbol = {
+      module: "main",
+      namespace: "value",
+      kind: "let",
+      definition: { start: 0, end: 0 },
+    }
+    const analysis: AnalysisDocument = {
+      ...document(source),
+      symbols: [
+        { ...symbol, id: 0, identity: show.identity, name: "show" },
+        { ...symbol, id: 1, identity: "main::n", name: "n", typeName: "Int" },
+      ],
+      symbolOccurrences: [
+        { range: { start: 0, end: 4 }, symbol: 0 },
+        { range: { start: 5, end: 6 }, symbol: 1 },
+      ],
+      typeOccurrences: [
+        { range: { start: 0, end: 8 }, type: "String" },
+        { range: { start: 5, end: 6 }, type: "Int" },
+        { range: { start: 7, end: 8 }, type: "Int" },
+      ],
+      callableOccurrences: [{ range: { start: 0, end: 8 }, callable: show }],
+    }
+    const title = (position: number) =>
+      analysisHoverAt(analysis, source, position)?.title
+    expect(title(1)).toBe("show arg1: A -> String")
+    expect(title(5)).toBe("n: Int")
+    expect(title(7)).toBe("expression: Int")
   })
 })
