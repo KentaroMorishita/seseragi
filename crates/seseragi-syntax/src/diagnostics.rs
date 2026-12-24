@@ -179,6 +179,7 @@ impl Diagnostic {
             "literal.invalid-escape" => {
                 "Literal contains an invalid or unsupported escape sequence".to_owned()
             }
+            "literal.unterminated" => "This literal has no closing quote".to_owned(),
             "literal.char-scalar-count" => {
                 "Char literal must contain exactly one Unicode scalar value".to_owned()
             }
@@ -684,6 +685,9 @@ impl Diagnostic {
             "parser.body-equals-required" => "Write `=` before the block, as in `= { ... }`.",
             "parser.incomplete-declaration" => {
                 "Complete the declaration, as in `let name = value` or `effect fn name -> Type = body`."
+            }
+            "literal.unterminated" => {
+                "Close the quote on the same line. A template in backquotes can hold line breaks."
             }
             "literal.invalid-escape" => {
                 "Use a supported escape such as \\n, \\r, \\t, \\\\, a delimiter escape, or \\u{...}."
@@ -1279,24 +1283,24 @@ fn template_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
 fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
     tokens
         .iter()
-        .filter(|token| {
-            token.kind == TokenKind::LiteralString
-                && token.raw.starts_with('"')
-                && token.raw.ends_with('"')
-                && token.raw.len() >= 2
-        })
+        .filter(|token| token.kind == TokenKind::LiteralString && token.raw.starts_with('"'))
         .filter_map(|token| {
-            let error = decode_string_literal(&token.raw).err()?;
+            let (code, key, range) = if is_unterminated(&token.raw, '"') {
+                ("SES-P0001", "literal.unterminated", 0..token.raw.len())
+            } else {
+                let error = decode_string_literal(&token.raw).err()?;
+                ("SES-P0201", "literal.invalid-escape", error.range)
+            };
             Some(Diagnostic {
                 type_difference: None,
                 inference_conflict: None,
                 id: String::new(),
-                code: "SES-P0201".to_owned(),
+                code: code.to_owned(),
                 severity: DiagnosticSeverity::Error,
-                message_key: "literal.invalid-escape".to_owned(),
+                message_key: key.to_owned(),
                 primary: ByteRange {
-                    start: token.start + error.range.start,
-                    end: token.start + error.range.end,
+                    start: token.start + range.start,
+                    end: token.start + range.end,
                 },
                 related: Vec::new(),
                 fixes: Vec::new(),
@@ -1305,22 +1309,23 @@ fn string_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
         .collect()
 }
 
+/// Whether a String or Char token stops at the end of the line or the file
+/// instead of at its closing quote.
+fn is_unterminated(raw: &str, quote: char) -> bool {
+    let Some(body) = raw[1..].strip_suffix(quote) else {
+        return true;
+    };
+    let escapes = body.bytes().rev().take_while(|byte| *byte == b'\\');
+    escapes.count() % 2 == 1
+}
+
 fn char_literal_diagnostics(tokens: &[Token]) -> Vec<Diagnostic> {
     tokens
         .iter()
         .filter(|token| token.kind == TokenKind::LiteralChar)
         .filter_map(|token| {
-            let (code, key, range) = if token.raw.len() < 2
-                || !token.raw.ends_with('\'')
-                || token.raw[..token.raw.len() - 1]
-                    .bytes()
-                    .rev()
-                    .take_while(|byte| *byte == b'\\')
-                    .count()
-                    % 2
-                    == 1
-            {
-                ("SES-P0001", "parser.error", 0..token.raw.len())
+            let (code, key, range) = if is_unterminated(&token.raw, '\'') {
+                ("SES-P0001", "literal.unterminated", 0..token.raw.len())
             } else {
                 match crate::decode_char_literal(&token.raw) {
                     Err(error) => ("SES-P0201", "literal.invalid-escape", error.range),
