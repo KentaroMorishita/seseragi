@@ -5,12 +5,17 @@ import { tmpdir } from "node:os"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Browser, Page } from "playwright"
-import { launchTestBrowser } from "./browser-test-support"
+import {
+  closeTestEngines,
+  launchTestEngines,
+  type TestEngine,
+  testEngines,
+} from "./browser-test-support"
 import { ensureSeseragiCli, runCommand } from "./cli-test-support"
 import { startFixtureServer } from "./fixture-server-support"
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..")
-let browser: Browser | undefined
+let browsers: ReadonlyMap<TestEngine, Browser> = new Map()
 let lifecycleJavascript = ""
 
 function probeFixtureListener(port: number): Promise<string> {
@@ -39,14 +44,23 @@ beforeAll(async () => {
   const output = build.outputs[0]
   if (output === undefined) throw new Error("missing lifecycle browser bundle")
   lifecycleJavascript = await output.text()
-  browser = await launchTestBrowser()
-})
+  browsers = await launchTestEngines()
+}, 60_000)
 
 afterAll(async () => {
-  await browser?.close()
-})
+  await closeTestEngines(browsers)
+}, 60_000)
 
-test("owns mount, hydration, coarse updates, cancellation, and cleanup in a browser", async () => {
+for (const engine of testEngines) {
+  test(
+    `owns mount, hydration, coarse updates, cancellation, and cleanup in ${engine}`,
+    () => ownsMounts(engine),
+    30_000
+  )
+}
+
+async function ownsMounts(engine: TestEngine): Promise<void> {
+  const browser = browsers.get(engine)
   if (browser === undefined) {
     throw new Error("browser lifecycle harness did not start")
   }
@@ -227,9 +241,10 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
       await server.stop(true)
     }
   }
-}, 30_000)
+}
 
 test("runs promoted DOM lifecycle fixtures through the CLI web product route", async () => {
+  const browser = browsers.get("chromium")
   if (browser === undefined) throw new Error("browser harness did not start")
   let currentStage = "prepare"
   const mark = (stage: string) => {

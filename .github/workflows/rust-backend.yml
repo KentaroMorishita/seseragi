@@ -585,11 +585,11 @@ jobs:
       - uses: ./.github/actions/setup-wasi-sdk
       - name: Install the locked wasm-bindgen CLI
         run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
-      - name: Install Chromium for browser integration
+      - name: Install Chromium and WebKit for browser integration
         run: |
           cd apps/playground
           bun install --frozen-lockfile
-          bunx playwright install chromium
+          bunx playwright install chromium webkit
       - name: Verify the repository-wide source gate
         shell: bash
         run: |
