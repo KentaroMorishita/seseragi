@@ -267,6 +267,25 @@ pub fn probe -> String = {
 "#, "(True, False, False, { a: text, z?: Nothing }, { a: \"text\", z?: Just 1 }, True, True, Named { a: text, z?: Nothing }, Named { a: \"text\", z?: Just 1 }, True)\n");
 }
 
+/// The value of an optional field is the payload of `Just`, so it takes the
+/// parentheses that any other constructor payload takes.
+#[test]
+fn optional_record_fields_parenthesize_values_like_constructor_payloads() {
+    compare(r#"
+type Mark = | Mark Int
+instance Show<Mark> { fn show value: Mark -> String = match value { Mark a -> `-${a}` } }
+struct Holder deriving Show, Debug { value: { a?: Int } }
+pub fn probe -> String = {
+  let negative: { a: Int, b?: Int } = { a: -1, b: -2 }
+  let nested: { b?: Maybe<Int> } = { b: Just 1 }
+  let missing: { b?: Maybe<Int> } = { b: Nothing }
+  let own: { b?: Mark } = { b: Mark 1 }
+  show (show negative, debug negative, show nested, show missing, show own,
+    show (Holder { value: { a: -3 } }))
+}
+"#, "({ a: -1, b?: Just (-2) }, { a: -1, b?: Just (-2) }, { b?: Just (Just 1) }, { b?: Just Nothing }, { b?: Just -1 }, Holder { value: { a?: Just (-3) } })\n");
+}
+
 /// A type parameter named `Int` and the builtin `Int` an alias opens are two
 /// types. Each payload takes its own dictionary (#1812).
 #[test]

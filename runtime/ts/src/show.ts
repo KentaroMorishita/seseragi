@@ -1049,10 +1049,11 @@ export function recordShow<Value extends object>(
           throw new RangeError("record Show descriptor is incomplete")
         }
         const rendered = showDocument(field, record[name])
-        return concat([
-          text(optional ? `${name}?: Just ` : `${name}: `),
-          rendered,
-        ])
+        return concat(
+          optional
+            ? [text(`${name}?: `), constructorDocument("Just", rendered)]
+            : [text(`${name}: `), rendered]
+        )
       }),
       "}",
       ",",
@@ -1081,10 +1082,11 @@ export function recordDebug<Value extends object>(
           throw new RangeError("record Debug descriptor is incomplete")
         }
         const rendered = debugDocument(field, record[name])
-        return concat([
-          text(optional ? `${name}?: Just ` : `${name}: `),
-          rendered,
-        ])
+        return concat(
+          optional
+            ? [text(`${name}?: `), constructorDocument("Just", rendered)]
+            : [text(`${name}: `), rendered]
+        )
       }),
       "}",
       ",",
