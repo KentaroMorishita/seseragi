@@ -961,6 +961,9 @@ selectorが0件または複数件、event fieldの型違い、afterHtml不一致
 不一致はfixture failureです。programがevent処理中に終了した場合はそのeventを完了させてcleanupを待ち、後続eventを
 送信しません。real browser、network、wall clockへfallbackせず、scenario外のhost mutationを生成しません。
 
+HTMLを比べるときは、runtimeがelementへ付ける内部用のattribute（名前が`data-ssrg-`で始まるもの）と、programを読み込む
+`script` elementを除きます。
+
 ### Document metadata
 
 `html.meta`はchildrenを持たないvoid elementです。共通propsに加え、optionalな
