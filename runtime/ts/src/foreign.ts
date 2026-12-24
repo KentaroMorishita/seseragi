@@ -13,6 +13,7 @@ import {
   mapError,
   registerResourceFinalizer,
 } from "./effect"
+import { originalPosition } from "./host-source-map"
 import {
   type RuntimeSource,
   runtimeDefectMessage,
@@ -841,10 +842,14 @@ export function renderDiagnosticFrames(
         value.adapterFrame.generated !== true)
     )
       return ""
+    const unreadableMaps = new Set<string>()
+    const reader = Object.assign((url: string) => readSource(url), {
+      unreadableMaps,
+    })
     const diagnostic =
       kind === "Defect"
-        ? runtimeDefectDiagnostic(value, readSource)
-        : jsErrorDiagnostic(value, readSource)
+        ? runtimeDefectDiagnostic(value, reader)
+        : jsErrorDiagnostic(value, reader)
     const lines: string[] = []
     let boundaries = 0
     let foreign = false
@@ -861,6 +866,8 @@ export function renderDiagnosticFrames(
       if (frames.length) lines.push(group.role, ...frames)
     }
     if (!internals && !foreign) return ""
+    for (const uri of unreadableMaps)
+      lines.push(`warning: cannot read the source map of ${uri}`)
     return lines.length ? `${lines.join("\n")}\n` : ""
   } catch {
     // An unreadable stack must not replace the original failure.
@@ -875,10 +882,7 @@ export function renderJsErrorDiagnostic(
   return JSON.stringify(jsErrorDiagnostic(value, readSource))
 }
 
-function jsErrorDiagnostic(
-  value: unknown,
-  readSource: (url: string) => string | undefined
-) {
+function jsErrorDiagnostic(value: unknown, readSource: SourceReader) {
   if (!isJsError(value)) return undefined
   const thrown =
     value.cause instanceof BoundaryError
@@ -928,10 +932,7 @@ export function renderRuntimeDefectDiagnostic(
   return JSON.stringify(runtimeDefectDiagnostic(value, readSource))
 }
 
-function runtimeDefectDiagnostic(
-  value: unknown,
-  readSource: (url: string) => string | undefined
-) {
+function runtimeDefectDiagnostic(value: unknown, readSource: SourceReader) {
   const source = runtimeDefectSource(value)
   // A pure call wraps what it caught, which the host may have thrown.
   const origin =
@@ -1025,7 +1026,17 @@ function boundaryFrame(name: string | null): RuntimeDiagnosticFrame {
   }
 }
 
-type StackLine = Readonly<{ name: string | null; url: string; line: number }>
+/** `unreadableMaps` gets the files whose source map is missing or broken. */
+type SourceReader = ((url: string) => string | undefined) & {
+  readonly unreadableMaps?: Set<string>
+}
+
+type StackLine = Readonly<{
+  name: string | null
+  url: string
+  line: number
+  column: number
+}>
 
 // Reads `at name (url:1:2)`, `at new Name (url:1:2)`, `at async name (…)` and,
 // for a function without a name, `at url:1:2`. The innermost call is first.
@@ -1033,16 +1044,18 @@ function stackLines(stack: string | undefined): StackLine[] {
   const lines: StackLine[] = []
   for (const text of (stack ?? "").split("\n")) {
     const match =
-      /^\s*at\s+(?:async\s+)?(?:(?:new\s+)?(.+?)\s+\((.+):(\d+):\d+\)|([^\s(]+):(\d+):\d+)$/.exec(
+      /^\s*at\s+(?:async\s+)?(?:(?:new\s+)?(.+?)\s+\((.+):(\d+):(\d+)\)|([^\s(]+):(\d+):(\d+))$/.exec(
         text
       )
     if (match === null) continue
-    const [, call, callUrl, callLine, bareUrl, bareLine] = match
+    const [, call, callUrl, callLine, callColumn, ...bare] = match
+    const [bareUrl, bareLine, bareColumn] = bare
     const name = call?.replace(/\s+\[as .*\]$/, "")
     lines.push({
       name: name === undefined || name === "<anonymous>" ? null : name,
       url: callUrl ?? bareUrl ?? "",
       line: Number(callLine ?? bareLine),
+      column: Number(callColumn ?? bareColumn),
     })
   }
   return lines
@@ -1051,7 +1064,7 @@ function stackLines(stack: string | undefined): StackLine[] {
 /** The calls of the host, from the one the boundary made to the one that threw. */
 function hostDiagnosticFrames(
   stack: string | undefined,
-  readSource: (url: string) => string | undefined
+  readSource: SourceReader
 ): RuntimeDiagnosticFrame[] {
   const lines = stackLines(stack)
   // A bundle can hold the host and this runtime in one file. Only the name of
@@ -1072,7 +1085,7 @@ function hostDiagnosticFrames(
 
 function stackDiagnosticFrames(
   stack: string | undefined,
-  readSource: (url: string) => string | undefined
+  readSource: SourceReader
 ): RuntimeDiagnosticFrame[] {
   return stackLines(stack).flatMap(
     (line) => stackDiagnosticFrame(line, readSource) ?? []
@@ -1080,30 +1093,61 @@ function stackDiagnosticFrames(
 }
 
 function stackDiagnosticFrame(
-  { name, url, line }: StackLine,
-  readSource: (url: string) => string | undefined
+  { name, url, line, column }: StackLine,
+  readSource: SourceReader
 ): RuntimeDiagnosticFrame | undefined {
   const source = readSource(url)
   if (source === undefined) return undefined
+  const range = lineRange(source, line)
+  if (range === undefined) return undefined
+  const uri = packageUri(url)
+  const generated = {
+    language: "typescript",
+    function: name,
+    uri,
+    range,
+    generated: false,
+  } as const
+  const root = packageRoot(uri)
+  if (root === undefined) return generated
+  try {
+    const original = originalPosition(
+      source,
+      url,
+      line,
+      column,
+      readSource,
+      (candidate) => packageRoot(packageUri(candidate)) === root
+    )
+    if (original === undefined) return generated
+    const { text } = original
+    const mapped = text === undefined ? null : lineRange(text, original.line)
+    if (mapped === undefined) throw new Error("source map is invalid")
+    return { ...generated, uri: packageUri(original.url), range: mapped }
+  } catch {
+    readSource.unreadableMaps?.add(uri as string)
+    return generated
+  }
+}
+
+/** The bytes of a one-based line, without its indentation and semicolon. */
+function lineRange(
+  source: string,
+  line: number
+): Readonly<{ start: number; end: number }> | undefined {
   const lines = source.split("\n")
   const statement = lines[line - 1]
   if (statement === undefined) return undefined
+  const size = (text: string) => new TextEncoder().encode(text).length
   const leading = statement.length - statement.trimStart().length
-  const trimmed = statement.trim().replace(/;$/, "")
-  const prefix = lines.slice(0, line - 1).join("\n")
-  const lineStart = new TextEncoder().encode(
-    line <= 1 ? "" : `${prefix}\n`
-  ).length
-  const start =
-    lineStart + new TextEncoder().encode(statement.slice(0, leading)).length
-  const end = start + new TextEncoder().encode(trimmed).length
-  return {
-    language: "typescript",
-    function: name,
-    uri: packageUri(url),
-    range: { start, end },
-    generated: false,
-  }
+  const before = lines.slice(0, line - 1).map((text) => `${text}\n`)
+  const start = size(before.join("") + statement.slice(0, leading))
+  return { start, end: start + size(statement.trim().replace(/;$/, "")) }
+}
+
+/** The part of a package URI that names the package. */
+function packageRoot(uri: string | null): string | undefined {
+  return uri?.match(/^package:\/\/[^/]+\/[^/]+\//)?.[0]
 }
 
 function packageUri(url: string): string | null {

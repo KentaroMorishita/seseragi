@@ -2381,3 +2381,71 @@ fn a_foreign_failure_names_the_call_the_host_and_the_receiver() {
         ]
     );
 }
+
+#[test]
+fn a_host_source_map_moves_the_failure_to_the_original_source() {
+    let package = LockedProject::copy(
+        &repository_root().join("crates/seseragi-cli/tests/fixtures/foreign-failure-frames"),
+    );
+    let host = package.join("host/failure.mjs");
+    let code = fs::read_to_string(&host).unwrap();
+    // Every line of the original is one line further down.
+    let map = serde_json::json!({
+        "version": 3,
+        "sources": ["failure.ts"],
+        "sourcesContent": [format!("// typed\n{code}")],
+        "names": [],
+        "mappings": vec!["AACA"; code.lines().count()].join(";"),
+    });
+    fs::write(
+        &host,
+        format!("{code}//# sourceMappingURL=failure.mjs.map\n"),
+    )
+    .unwrap();
+    let run = |map: &str, args: &[&str]| {
+        fs::write(package.join("host/failure.mjs.map"), map).unwrap();
+        let updated = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["lock", "update"])
+            .arg(&*package)
+            .status()
+            .unwrap();
+        assert!(updated.success());
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .arg(&package)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let throw = "throw new Error(`inner ${label}`)";
+    let start = code.find(throw).unwrap();
+    let frame = |file: &str, start: usize| {
+        format!(
+            "inner package://fixture/foreign-failure-frames/host/{file}:{start}-{}",
+            start + throw.len()
+        )
+    };
+    let warning = "warning: cannot read the source map of \
+                   package://fixture/foreign-failure-frames/host/failure.mjs\n";
+
+    let text = run(&map.to_string(), &[]);
+    assert!(
+        text.contains(&frame("failure.ts", start + "// typed\n".len())),
+        "{text}"
+    );
+    assert!(!text.contains("warning"), "{text}");
+
+    let text = run("{", &[]);
+    assert!(
+        text.starts_with("Js.Error(SynchronousThrow): inner task\n"),
+        "{text}"
+    );
+    assert!(text.contains(&frame("failure.mjs", start)), "{text}");
+    assert!(text.ends_with(warning), "{text}");
+
+    let text = run("{", &["--diagnostic-format", "json"]);
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(text.contains("host/failure.mjs") && !text.contains("warning"));
+}
