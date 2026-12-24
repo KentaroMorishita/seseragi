@@ -66,7 +66,7 @@ fn the_written_arguments_still_have_to_match() {
 #[test]
 fn a_type_with_the_wrong_number_of_arguments_is_reported_once() {
     for source in [
-        "struct S { x: Maybe<Either<Int>>, y: Int }\npub fn make u: Unit -> S = S { x: Nothing, y: 1 }\n",
+        "pub struct S { x: Maybe<Either<Int>>, y: Int }\npub fn make u: Unit -> S = S { x: Nothing, y: 1 }\n",
         "fn f value: Array<Maybe<Int, Int>> -> Int = 1\npub fn use u: Unit -> Int = f []\n",
         "fn f value: Maybe<_> -> Int = 1\npub fn use u: Unit -> Int = f (Just 1)\n",
     ] {

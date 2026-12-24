@@ -22,9 +22,9 @@ fn an_omitted_local_parameter_can_be_returned_as_a_unit_function() {
 #[test]
 fn returned_local_functions_distinguish_prelude_unit_from_shadowing_types() {
     for source in [
-        "type Unit = | FakeUnit\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
-        "struct Unit { value: Int }\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
-        "type Token = | FakeUnit\nalias Unit = Token\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
+        "pub type Unit = | FakeUnit\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
+        "pub struct Unit { value: Int }\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
+        "pub type Token = | FakeUnit\nalias Unit = Token\npub fn make -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
         "pub fn make<Unit> -> (Unit -> Int) = { fn value -> Int = 42; value }\n",
         "alias PreludeUnit = Unit\npub fn make<Unit> -> (PreludeUnit -> Int) = { fn value unit: Unit -> Int = 42; value }\n",
     ] {
@@ -34,7 +34,7 @@ fn returned_local_functions_distinguish_prelude_unit_from_shadowing_types() {
         assert_eq!(diagnostics.diagnostics[0].message_key, "function.return-type-mismatch");
     }
     for source in [
-        "type Unit = | FakeUnit\npub fn make -> (Unit -> Int) = { fn value unit: Unit -> Int = 42; value }\n",
+        "pub type Unit = | FakeUnit\npub fn make -> (Unit -> Int) = { fn value unit: Unit -> Int = 42; value }\n",
         "pub fn make<Unit> -> (Unit -> Int) = { fn value unit: Unit -> Int = 42; value }\n",
         "type Unit = | FakeUnit\npub fn probe -> Int = { fn value -> Int = 42; value () }\n",
     ] {

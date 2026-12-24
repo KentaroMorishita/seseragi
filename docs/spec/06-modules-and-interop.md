@@ -63,7 +63,9 @@ signatureから、private型とprivate traitを参照できません。参照す
 
 - signatureは、引数、戻り値、失敗、要求するservice、制約、supertraitの型と、公開されるconstructorとfieldの型です。
 - 公開型への `pub fn` のmethodも同じです。private型へのmethodは、他moduleから呼べないため対象外です。
-- private aliasは、展開した先の型で判断します。private型を含まなければ、公開signatureに書けます。
+- 契約を省いた`pub effect fn`では、推論した契約が対象です。`main`も同じです。
+- private aliasは、展開した先の型で判断します。private型を含まなければ、公開signatureに書けます。aliasへ渡した
+  型引数は、展開した先に残らなくても対象です。
 
 公開ADTと公開newtypeのconstructor、公開structのfieldは、既定で型と一緒に公開されます。
 表現を隠したい場合は `opaque` を付けます。

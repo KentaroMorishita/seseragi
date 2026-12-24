@@ -28,6 +28,24 @@ pub(super) fn collect(resolved: &ResolvedModule, diagnostics: &mut Vec<Diagnosti
     }
 }
 
+/// The name and the declaration of each of `types` that is private.
+pub(crate) fn private_type_origins(
+    resolved: &ResolvedModule,
+    types: &BTreeSet<SymbolId>,
+) -> Vec<(String, ByteSpan)> {
+    if types.is_empty() {
+        return Vec::new();
+    }
+    let private = private_types(resolved);
+    resolved
+        .symbols
+        .iter()
+        .filter(|symbol| types.contains(&symbol.id))
+        .filter(|symbol| private.contains(&(symbol.origin.start, symbol.origin.end)))
+        .map(|symbol| (symbol.spelling.clone(), symbol.origin))
+        .collect()
+}
+
 struct Module<'a> {
     resolved: &'a ResolvedModule,
     aliases: BTreeMap<SymbolId, LocalAlias<'a>>,
@@ -41,6 +59,8 @@ struct Exposure<'m, 'a> {
     module: &'m Module<'a>,
     reported: BTreeSet<SymbolId>,
     message_key: &'static str,
+    /// The name of an `effect fn`.
+    name: Option<ByteRange>,
     diagnostics: &'m mut Vec<Diagnostic>,
 }
 
@@ -50,6 +70,7 @@ impl<'a> Module<'a> {
             module: self,
             reported: BTreeSet::new(),
             message_key: "visibility.private-type-exposure",
+            name: None,
             diagnostics,
         };
         match declaration {
@@ -74,6 +95,7 @@ impl<'a> Module<'a> {
             } => shown.signature(parameters, return_type, constraints),
             SurfaceDecl::EffectFn {
                 visibility: Visibility::Public,
+                name_span,
                 parameters,
                 return_type,
                 requirements,
@@ -81,6 +103,10 @@ impl<'a> Module<'a> {
                 constraints,
                 ..
             } => {
+                shown.name = Some(ByteRange {
+                    start: name_span.start,
+                    end: name_span.end,
+                });
                 shown.types(parameters.iter().map(|parameter| &parameter.type_ref));
                 shown.types(return_type);
                 for requirement in requirements {
@@ -166,6 +192,7 @@ impl<'a> Module<'a> {
             module: self,
             reported: BTreeSet::new(),
             message_key: "visibility.private-type-exposure",
+            name: None,
             diagnostics,
         };
         match member {
@@ -306,6 +333,17 @@ impl Exposure<'_, '_> {
                 end: declared.end,
             },
         });
+        // The check of an inferred contract reports the type at the name of the
+        // function. The place where the type is written says more.
+        let declared = diagnostic.related[0].primary;
+        self.diagnostics.retain(|other| {
+            Some(other.primary) != self.name
+                || other.message_key != message_key
+                || other
+                    .related
+                    .iter()
+                    .all(|related| related.primary != declared)
+        });
         self.diagnostics.push(diagnostic);
     }
 }
@@ -393,6 +431,29 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn a_contract_that_is_left_out_cannot_show_a_private_type() {
+        let key = "visibility.private-type-exposure".to_owned();
+        for (line, name) in [
+            ("pub effect fn e = succeed $ Pr { a: 1 }", "e"),
+            ("pub effect fn e = fail $ Pr { a: 1 }", "e"),
+            ("pub effect fn e = succeed [Just (Pr { a: 1 })]", "e"),
+            ("pub effect fn e = do { _ <- println \"a\" |> mapError (\\_ -> Pr { a: 1 })\n  succeed () }", "e"),
+            ("effect fn raw -> Int fails Pr = succeed 1\npub effect fn e = raw ()", "e"),
+            ("pub effect fn e p: Pr = succeed p", "Pr"),
+        ] {
+            assert_eq!(exposed(line), [(key.clone(), name.to_owned())], "{line}");
+        }
+        for line in [
+            "effect fn e = succeed $ Pr { a: 1 }",
+            "pub effect fn e = succeed $ (Pr { a: 1 }).a",
+            "pub effect fn e = succeed $ St { n: 1 }",
+            "pub effect fn e = do { let p = Pr { a: 1 }\n  succeed p.a }",
+        ] {
+            assert_eq!(exposed(line), [], "{line}");
+        }
     }
 
     #[test]

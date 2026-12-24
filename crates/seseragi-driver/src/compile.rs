@@ -479,7 +479,7 @@ fails ConsoleError =
     fn compiles_link_image_and_media_tags_with_tag_specific_props() {
         let source = r#"import * as html from "std/web/html"
 
-type Action = | Navigate
+pub type Action = | Navigate
 
 pub fn page destination: html.WebUrl -> media: html.WebUrl -> html.Html<Action> =
   html.article {
@@ -780,7 +780,7 @@ fn renderCustom ariaLabel: html.Attribute -> dataState: html.Attribute -> html.H
     fn compiles_focus_and_keyboard_actions_through_the_runtime_abi() {
         let source = r#"import * as html from "std/web/html"
 
-type Action =
+pub type Action =
   | Focused
   | Blurred
   | KeyPressed String
@@ -848,7 +848,7 @@ pub fn taskView action: Task<Unit> -> html.Html<Task<Unit>> =
     fn compiles_pointer_scroll_and_event_controls_through_the_runtime_abi() {
         let source = r#"import * as html from "std/web/html"
 
-type Action =
+pub type Action =
   | MouseButton Int
   | PointerKind String
   | Scrolled
@@ -911,7 +911,7 @@ pub fn view -> html.Html<Action> =
     fn compiles_form_table_and_interactive_tags_with_tag_specific_props() {
         let source = r#"import * as html from "std/web/html"
 
-type Action = | Changed String
+pub type Action = | Changed String
 
 fn changed event: html.ChangeEvent -> Action =
   Changed event.value
@@ -1023,7 +1023,7 @@ pub fn view -> html.Html<Action> =
     fn compiles_global_attributes_and_validated_custom_html_values() {
         let source = r#"import * as html from "std/web/html"
 
-type Action = | Selected
+pub type Action = | Selected
 
 pub fn safeTag name: String -> Either<html.HtmlBuildError, html.Tag> =
   html.customTag name
@@ -1407,7 +1407,7 @@ pub fn invalid value: Float -> String =
     fn rejects_a_form_event_handler_with_the_wrong_shape_before_lowering() {
         let source = r#"import * as html from "std/web/html"
 
-type Action = | Submitted
+pub type Action = | Submitted
 
 pub fn invalid -> html.Html<Action> =
   html.input { onInput: Submitted }
@@ -1740,7 +1740,7 @@ pub let distinctStatusReference: signals.Signal<Status> -> signals.Signal<Status
     fn rejects_signal_distinct_without_eq_evidence() {
         let source = r#"import * as signals from "std/signal"
 
-struct Reading {
+pub struct Reading {
   value: Int,
 }
 
@@ -1763,7 +1763,7 @@ pub fn invalid source: signals.Signal<Reading> -> signals.Signal<Reading> =
     fn rejects_unsupported_html_children_before_lowering() {
         let source = r#"import * as html from "std/web/html"
 
-type Action = | Confirm
+pub type Action = | Confirm
 
 pub fn invalid -> html.Html<Action> =
   html.div { children: 42 }
@@ -2239,8 +2239,8 @@ pub fn listRest -> Maybe<List<Int>> = lists.tail `[10, 20]
         for source in [
             "import * as v from \"std/validation\"\npub fn bad -> v.Validation<String, Int> = v.Invalid `[\"bad\"]\n",
             "import * as v from \"std/validation\"\npub fn bad -> v.Validation<String, Int> = v.Valid \"wrong\"\n",
-            "import * as v from \"std/validation\"\ntype Error = | Error\npub fn bad value: v.Validation<Error, Int> -> String = show value\n",
-            "import * as v from \"std/validation\"\ntype Validation<E, A> = | Local A\npub fn bad value: Validation<String, Int> -> Validation<String, Int> = map (\\n: Int -> n + 1) value\n",
+            "import * as v from \"std/validation\"\npub type Error = | Error\npub fn bad value: v.Validation<Error, Int> -> String = show value\n",
+            "import * as v from \"std/validation\"\npub type Validation<E, A> = | Local A\npub fn bad value: Validation<String, Int> -> Validation<String, Int> = map (\\n: Int -> n + 1) value\n",
             "import { Validation, Valid, Invalid } from \"std/validation\"\npub fn bad value: Validation<String, Int> -> Int = match value { Valid n -> n }\n",
         ] {
             assert!(compile_module(CompileInput::new("main.ssrg", "artifact/invalid-validation", source)).is_err(), "{source}");
@@ -2301,7 +2301,7 @@ pub fn listRest -> Maybe<List<Int>> = lists.tail `[10, 20]
     fn rejects_sequence_calls_without_required_evidence_or_matching_element_types() {
         for source in [
             "import * as arrays from \"std/array\"\npub fn bad -> Array<Float> = arrays.sort [1.0, 2.0]\n",
-            "import * as arrays from \"std/array\"\nimport * as maps from \"std/map\"\ntype Key deriving Eq = Key Int\npub fn bad -> maps.Map<Key, Array<Int>> = arrays.groupBy Key [1, 2]\n",
+            "import * as arrays from \"std/array\"\nimport * as maps from \"std/map\"\npub type Key deriving Eq = Key Int\npub fn bad -> maps.Map<Key, Array<Int>> = arrays.groupBy Key [1, 2]\n",
             "import * as arrays from \"std/array\"\npub fn bad -> Array<(Int, Int)> = arrays.zip [\"x\"] [1]\n",
         ] {
             assert!(compile_module(CompileInput::new("main.ssrg", "artifact/invalid-sequence", source)).is_err(), "{source}");

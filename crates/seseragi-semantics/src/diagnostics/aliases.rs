@@ -10,6 +10,8 @@ mod argument_kinds;
 mod private_exposure;
 mod service_requirements;
 
+pub(crate) use private_exposure::private_type_origins;
+
 pub(super) fn collect_alias_diagnostics(
     resolved: &ResolvedModule,
     resolution: &crate::typed::TypedResolution<'_>,
@@ -1270,7 +1272,7 @@ fn walk_type(type_ref: &TypeRef, visit: &mut impl TypeAnnotationVisitor) {
     }
 }
 
-fn error(code: &str, message_key: &str, span: ByteSpan) -> Diagnostic {
+pub(super) fn error(code: &str, message_key: &str, span: ByteSpan) -> Diagnostic {
     Diagnostic {
         type_difference: None,
         inference_conflict: None,

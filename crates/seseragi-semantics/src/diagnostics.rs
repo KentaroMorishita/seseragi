@@ -30,7 +30,7 @@ mod type_difference;
 pub(crate) mod type_labels;
 mod web_html;
 
-pub(crate) use aliases::TypeArityMismatches;
+pub(crate) use aliases::{private_type_origins, TypeArityMismatches};
 
 pub fn semantic_diagnostics(source_name: impl Into<String>, source: &str) -> DiagnosticArtifact {
     let source_name = source_name.into();

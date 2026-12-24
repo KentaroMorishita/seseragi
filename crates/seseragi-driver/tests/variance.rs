@@ -42,12 +42,12 @@ fn record_width_does_not_cross_collection_or_nominal_arguments() {
         ("", "Array", "[{ name: \"Aki\", id: 1 }]"),
         ("", "List", "`[{ name: \"Aki\", id: 1 }]"),
         (
-            "type Box<A> = | Box A",
+            "pub type Box<A> = | Box A",
             "Box",
             "Box ({ name: \"Aki\", id: 1 })",
         ),
         (
-            "struct Box<A> { value: A }",
+            "pub struct Box<A> { value: A }",
             "Box",
             "Box { value: { name: \"Aki\", id: 1 } }",
         ),
@@ -81,8 +81,8 @@ fn unchecked_struct_syntax_is_not_a_nominal_variance_control() {
                 .find(|diagnostic| diagnostic.message_key == "struct.construction-on-non-struct")
                 .unwrap_or_else(|| panic!("{source}\n{diagnostics:?}"));
             assert_eq!(construction.code, "SES-T0101");
-            assert_eq!(construction.primary.start, 66);
-            assert_eq!(construction.primary.end, 69);
+            assert_eq!(construction.primary.start, 70);
+            assert_eq!(construction.primary.end, 73);
             assert_eq!(
                 &source[construction.primary.start..construction.primary.end],
                 "Box"
