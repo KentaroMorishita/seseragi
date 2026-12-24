@@ -785,7 +785,10 @@ function labelFromObservedStack(stack: string | undefined): string | null {
 
 // Only display logical source identities. A host stack can contain paths,
 // URL credentials or query strings even in the function-name position.
-function frameText(frame: RuntimeDiagnosticFrame): string | undefined {
+function frameText(
+  frame: RuntimeDiagnosticFrame,
+  internals: boolean
+): string | undefined {
   const { language, function: fn, uri, range, generated } = frame
   if (
     language !== "typescript" &&
@@ -817,13 +820,24 @@ function frameText(frame: RuntimeDiagnosticFrame): string | undefined {
     !path.split("/").includes("..")
       ? path
       : "-"
+  if (!internals && location === "-") {
+    // A range means nothing without its file, nor a call without its name.
+    if (name === "-" && language !== "interop") return undefined
+    span = ""
+  }
   return `  [${language}] ${name} ${location}${span}${generated ? " generated" : ""}`
 }
 
+/**
+ * The lines below the message of a failure. Without `internals` they are the
+ * calls of the user and the first foreign boundary. A defect inside Seseragi
+ * has no such lines, because its message already starts with its position.
+ */
 export function renderDiagnosticFrames(
   value: unknown,
   kind: "Defect" | "TypedFailure",
-  readSource: (url: string) => string | undefined
+  readSource: (url: string) => string | undefined,
+  internals: boolean
 ): string {
   try {
     if (
@@ -838,12 +852,21 @@ export function renderDiagnosticFrames(
         ? runtimeDefectDiagnostic(value, readSource)
         : jsErrorDiagnostic(value, readSource)
     const lines: string[] = []
+    let boundaries = 0
+    let foreign = false
     for (const group of diagnostic?.groups ?? []) {
-      const frames = group.frames
-        .map(frameText)
-        .filter((line) => line !== undefined)
+      const frames: string[] = []
+      for (const frame of group.frames) {
+        const boundary = frame.language === "interop"
+        if (boundary && !internals && boundaries++ > 0) continue
+        const line = frameText(frame, internals)
+        if (line === undefined) continue
+        frames.push(line)
+        foreign ||= frame.language !== "seseragi"
+      }
       if (frames.length) lines.push(group.role, ...frames)
     }
+    if (!internals && !foreign) return ""
     return lines.length ? `${lines.join("\n")}\n` : ""
   } catch {
     // An unreadable stack must not replace the original failure.
