@@ -122,6 +122,7 @@ type ScenarioWindow = typeof globalThis & {
       activeSubscriptions: number
     }>
     publications: number
+    ended: boolean
   }
 }
 
@@ -160,12 +161,13 @@ async function servePage(
     if (path === "/index.html") body = replaceOnce(body, TARGET, document)
     if (path === "/assets/app.js") {
       // The product passes no trace, so the default takes the one of the
-      // test. It counts what cannot be seen in the document.
-      body = replaceOnce(
+      // test. It counts what cannot be seen in the document. The entry waits
+      // for the program and its cleanup, so its last line marks the end.
+      body = `${replaceOnce(
         body,
         INSTRUMENTATION,
         "mounted, instrumentation = { trace: (event) => globalThis.domScenario.trace.push(event) }) {"
-      )
+      )}\nglobalThis.domScenario.ended = true;\n`
     }
     await route.fulfill({
       body,
@@ -194,7 +196,7 @@ async function expectHtml(
       }
       return body.innerHTML.trim()
     }
-    // An update arrives a little after its event.
+    // An update of a slow Effect arrives after the page was quiet.
     const deadline = performance.now() + 2_000
     while (html() !== wanted && performance.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10))
@@ -204,6 +206,23 @@ async function expectHtml(
   if (actual !== expected) {
     throw new Error(`${when}\n  expected: ${expected}\n  actual:   ${actual}`)
   }
+}
+
+// Waits until the page has done nothing for a while. It counts turns of the
+// page instead of time, so a slow machine does not end it early.
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const { domScenario } = globalThis as ScenarioWindow
+    const state = () =>
+      `${domScenario.trace.length} ${domScenario.ended} ${document.body.innerHTML}`
+    let last = state()
+    for (let quiet = 0; quiet < 20; quiet += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      const next = state()
+      if (next !== last) quiet = -1
+      last = next
+    }
+  })
 }
 
 const status = (page: Page) =>
@@ -253,6 +272,7 @@ export async function runDomScenario(
       ;(globalThis as ScenarioWindow).domScenario = {
         trace: [],
         publications: 0,
+        ended: false,
       }
     })
     await servePage(page, output, scenario.document)
@@ -278,6 +298,7 @@ export async function runDomScenario(
         throw new Error(`the program ended before event ${index}`)
       }
       await dispatch(page, event)
+      await settle(page)
       await expectHtml(page, event.afterHtml, `after event ${index}`)
     }
 
@@ -286,21 +307,9 @@ export async function runDomScenario(
     if (events.length === 0 || last?.afterHtml !== undefined) {
       await page.evaluate(() => dispatchEvent(new Event("pagehide")))
     }
-    // Every mount that began has ended.
-    await page.waitForFunction(() => {
-      const scopes = (globalThis as ScenarioWindow).domScenario.trace.filter(
-        (event) => event.type === "scope" && "scopeId" in event
-      ) as unknown as Array<{ scopeId: string; operation: string }>
-      const count = (operation: string) =>
-        scopes.filter(
-          (event) => event.scopeId === "root" && event.operation === operation
-        ).length
-      return (
-        count("cleanup") >= count("attach") &&
-        (count("attach") > 0 ||
-          document.documentElement.dataset.seseragiStatus === "completed")
-      )
-    })
+    await page.waitForFunction(
+      () => (globalThis as ScenarioWindow).domScenario.ended
+    )
     await expectHtml(page, expected.finalHtml, "after the program")
     const ended = await page.evaluate(() => {
       const { publications, trace } = (globalThis as ScenarioWindow).domScenario
