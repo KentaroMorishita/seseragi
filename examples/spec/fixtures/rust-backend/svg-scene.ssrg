@@ -45,7 +45,7 @@ fn scene shift: Float -> svg.Svg<Unit> = svg.svg {
   ]
 }
 
-// A record with more fields than the parameter keeps them when it is passed on.
+// Fields that the parameter type does not show are left out when it is passed on.
 fn sized props: { width: Float } -> svg.Svg<Unit> = svg.rect props
 
 // A top-level scene without a type annotation.
