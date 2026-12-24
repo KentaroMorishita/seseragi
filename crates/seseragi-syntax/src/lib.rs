@@ -28,8 +28,7 @@ pub use diagnostics::{
     TypeDifferencePathSegment,
 };
 pub use documentation::{
-    extract_document_comments, extract_document_tests, DocumentComment, DocumentComments,
-    DocumentTestBlock, DocumentTestMode,
+    extract_document_comments, DocumentComment, DocumentComments, DocumentSubject,
 };
 pub use integer_literal::{decode_integer_literal, IntegerLiteralError};
 pub use interface::{

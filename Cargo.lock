@@ -686,6 +686,7 @@ dependencies = [
  "seseragi-project",
  "seseragi-release",
  "seseragi-runtime",
+ "seseragi-source",
  "seseragi-syntax",
  "sha2",
  "tar",

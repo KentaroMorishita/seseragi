@@ -60,7 +60,7 @@ pub use provider_plan::{
 pub use provider_requirements::{
     main_provider_requirements, stable_external_service_identity, ProviderRequirementError,
 };
-pub use reporting::render_terminal_diagnostics;
+pub use reporting::{render_terminal_diagnostics, render_terminal_diagnostics_with_sources};
 pub use seseragi_formatter::{FormatOptions, FormattedSource, DEFAULT_LINE_WIDTH};
 pub use seseragi_provider::{
     builtin_services, is_builtin_service, validate_provider_target, CompilerFeatureRequirement,
