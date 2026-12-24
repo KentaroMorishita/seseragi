@@ -208,6 +208,10 @@ impl Diagnostic {
                 "The instance heads cannot yet be proved disjoint".to_owned()
             }
             "record.field-unresolved" => "This record has no such field".to_owned(),
+            "record.spread-optional-field" => {
+                "This spread leaves the type of a field open".to_owned()
+            }
+            "trait.supertrait-cycle" => "A trait cannot require itself".to_owned(),
             "struct.field-unresolved" => "This struct has no such field".to_owned(),
             "effect.do-statement-not-effect"
             | "effect.bind-value-not-effect"
@@ -484,7 +488,7 @@ impl Diagnostic {
                 "Move the required value before this binding, or defer the read inside a function."
             }
             "module.initialization-cycle" => {
-                "Break the eager call cycle, or defer the call until after module initialization."
+                "Break the eager call cycle, or write a function that refers to itself with `fn`."
             }
             "alias.private-type-exposure" => {
                 "Make the exposed type public, or keep the alias private."
@@ -513,6 +517,12 @@ impl Diagnostic {
             "lint.readonly-signal-parameter" => "Consider Signal<A> after reviewing the public callable contract; this proof concerns its input reads, not other owners or API compatibility.",
             "lint.unused-local-binding" => {
                 "Use the binding, or prefix its name with `_` if the non-use is intentional."
+            }
+            "record.spread-optional-field" => {
+                "Give both records the same field type, or write the field after this spread."
+            }
+            "trait.supertrait-cycle" => {
+                "Remove one of the `where` conditions that lead back to this trait."
             }
             "record.field-unresolved" | "struct.field-unresolved" => {
                 "Check the field spelling and the type of the value being accessed."

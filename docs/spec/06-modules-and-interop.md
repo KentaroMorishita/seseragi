@@ -197,8 +197,7 @@ moduleはentryからimport / re-exportのsource順に依存を深さ優先でた
 `let` はsource順に評価します。関数、type、newtype、alias、struct、traitは評価前から
 名前解決できます。
 
-module-level function名が先に名前解決できても、関数body間の循環は2.9の同じ`rec` groupに属する場合だけ
-許可します。block内のlocal functionは3.2の宣言位置から始まるscopeを使い、module-levelのhoist規則を
+module-level functionは、2.9のとおり `rec` groupなしで互いのbodyから参照できます。block内のlocal functionは3.2の宣言位置から始まるscopeを使い、module-levelのhoist規則を
 適用しません。
 
 top-level `let` は、それより前の `let` とすべての関数宣言だけを参照できます。後続の

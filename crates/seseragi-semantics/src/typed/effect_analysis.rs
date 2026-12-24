@@ -398,7 +398,7 @@ fn compact_contract_clause(tokens: &[Token], span: ByteSpan) -> Option<ByteSpan>
         .map(token_span)
 }
 
-pub(super) fn expression_origin(expression: &TypedExpr) -> ByteSpan {
+pub(in crate::typed) fn expression_origin(expression: &TypedExpr) -> ByteSpan {
     match expression {
         TypedExpr::Unit { origin, .. }
         | TypedExpr::Integer { origin, .. }

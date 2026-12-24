@@ -76,6 +76,22 @@ pub(super) fn record_diagnostic(
             None,
             None,
         ),
+        RecordIssue::SpreadOptionalField {
+            spread,
+            name,
+            earlier,
+            actual,
+        } => (
+            "record.spread-optional-field",
+            *spread,
+            format!(
+                "optional field `{name}` is {} here, but {} when this spread leaves it out",
+                type_label(actual),
+                type_label(earlier)
+            ),
+            None,
+            None,
+        ),
         RecordIssue::UnknownStructField {
             field,
             name,

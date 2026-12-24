@@ -302,6 +302,11 @@ pub enum CoreRecordValueItem {
     },
     Spread {
         value: CoreExpr,
+        /// The record type that the checker saw. The value may hold more
+        /// fields than it, and the spread must not copy those. Absent when
+        /// the value holds exactly the fields of its type.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        visible: Option<CoreType>,
         origin: SourceSpan,
     },
 }

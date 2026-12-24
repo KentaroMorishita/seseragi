@@ -1110,6 +1110,35 @@ fn kind_body_has_object(value: &TypeScriptType) -> bool {
     }
 }
 
+/// Copies the fields of a record type out of a value that may hold others.
+fn render_visible_fields(
+    value: &TypeScriptExpr,
+    fields: &[crate::TypeScriptRecordTypeField],
+) -> String {
+    let record = render_typescript_type(&TypeScriptType::Record {
+        fields: fields.to_vec(),
+    });
+    let items = fields
+        .iter()
+        .map(|field| {
+            let key = object_property_key(&field.name, true);
+            let name = format!("{:?}", field.name);
+            if field.optional {
+                format!(
+                    "...((Object.prototype.hasOwnProperty.call($ssrg_record, {name}) ? {{ {key}: $ssrg_record[{name}] }} : {{}}) as Pick<{record}, {name}>)"
+                )
+            } else {
+                format!("{key}: $ssrg_record[{name}]")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "(($ssrg_record: {record}) => ({{ {items} }}))({})",
+        render_typescript_expr(value)
+    )
+}
+
 fn render_function_body(
     type_parameters: &[seseragi_syntax::TypeParameter],
     parameters: &[crate::TypeScriptParameter],
@@ -1542,9 +1571,14 @@ fn render_typescript_expr(expr: &TypeScriptExpr) -> String {
                             object_property_key(name, true),
                             render_typescript_expr(value)
                         ),
-                        TypeScriptRecordValueItem::Spread { value } => {
-                            format!("...{}", render_typescript_expr(value))
-                        }
+                        TypeScriptRecordValueItem::Spread { value, visible } => format!(
+                            "...{}",
+                            match visible {
+                                Some(TypeScriptType::Record { fields }) =>
+                                    render_visible_fields(value, fields),
+                                _ => render_typescript_expr(value),
+                            }
+                        ),
                     })
                     .collect::<Vec<_>>()
                     .join(", ")

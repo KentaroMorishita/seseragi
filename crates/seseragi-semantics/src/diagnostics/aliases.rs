@@ -18,6 +18,7 @@ pub(super) fn collect_alias_diagnostics(
     diagnostics.extend(resolution.arity_mismatches().diagnostics.iter().cloned());
     collect_cycle_diagnostics(resolved, diagnostics);
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
+    collect_supertrait_cycle_diagnostics(resolved, diagnostics);
     collect_private_exposure_diagnostics(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, resolution, diagnostics);
     service_requirements::collect(resolved, resolution, diagnostics);
@@ -352,6 +353,53 @@ fn collect_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mut Vec<Di
     for (owner, declaration) in aliases {
         if reaches(&graph, owner, owner, &mut BTreeSet::new()) {
             diagnostics.push(error("SES-T0602", "alias.cycle", declaration.name_span));
+        }
+    }
+}
+
+/// An instance needs the instances of every supertrait, so a trait that reaches
+/// itself could have none.
+fn collect_supertrait_cycle_diagnostics(
+    resolved: &ResolvedModule,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut names = Vec::new();
+    let mut graph = BTreeMap::new();
+    for declaration in &resolved.declarations {
+        let SurfaceDecl::Trait {
+            name_span,
+            constraints,
+            ..
+        } = declaration
+        else {
+            continue;
+        };
+        let Some(owner) = resolved
+            .symbols
+            .iter()
+            .find(|symbol| symbol.kind == SymbolKind::Trait && symbol.origin == *name_span)
+        else {
+            continue;
+        };
+        let edges = constraints
+            .iter()
+            .filter_map(|constraint| {
+                resolved
+                    .references
+                    .iter()
+                    .find(|reference| {
+                        reference.namespace == SymbolNamespace::Trait
+                            && reference.origin == constraint.name_span
+                    })
+                    .and_then(|reference| reference.target)
+            })
+            .collect::<BTreeSet<_>>();
+        names.push((owner.id, *name_span));
+        graph.insert(owner.id, edges);
+    }
+    for (owner, name_span) in names {
+        if reaches(&graph, owner, owner, &mut BTreeSet::new()) {
+            diagnostics.push(error("SES-T0203", "trait.supertrait-cycle", name_span));
         }
     }
 }

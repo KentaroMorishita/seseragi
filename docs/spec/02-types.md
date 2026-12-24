@@ -125,6 +125,15 @@ record `R1` が `R2` のsubtypeである条件は次です。
 subtypingは行いません。record literalが持つfieldは通常requiredとして推論し、期待型にないoptional fieldを
 Nothingで挿入したことにはしません。
 
+R1 が持たない optional field を R2 が持つとき、R1 の値を R2 の値として使うと、その field は不在です。
+値を作った record がその名前の field を持っていても、R1 の型に現れない field は見えません。
+
+```seseragi
+fn widen r: { y: Int } -> { x?: String, y: Int } = r
+
+let x = (widen { x: 1, y: 2 }).x // Nothing
+```
+
 ### closed structural record
 
 通常のrecord型はstructuralで、width subtypingにより余分なfieldを持つ値も利用できます。

@@ -460,14 +460,22 @@ pub struct TypeScriptRecordTypeField {
     rename_all_fields = "camelCase"
 )]
 pub enum TypeScriptRecordValueItem {
-    Field { name: String, value: TypeScriptExpr },
-    Spread { value: TypeScriptExpr },
+    Field {
+        name: String,
+        value: TypeScriptExpr,
+    },
+    Spread {
+        value: TypeScriptExpr,
+        /// Copy only the fields of this record type.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        visible: Option<TypeScriptType>,
+    },
 }
 
 impl TypeScriptRecordValueItem {
     pub fn value(&self) -> &TypeScriptExpr {
         match self {
-            Self::Field { value, .. } | Self::Spread { value } => value,
+            Self::Field { value, .. } | Self::Spread { value, .. } => value,
         }
     }
 }
