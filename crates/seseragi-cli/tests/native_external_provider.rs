@@ -2338,6 +2338,70 @@ pub effect fn main -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
 }
 
 #[test]
+fn sqlite_input_that_sqlite_cannot_take_is_a_failure() {
+    let scratch = tempfile::tempdir().unwrap();
+    let package = sqlite_fixture(scratch.path());
+    fs::write(
+        package.join("src/main.ssrg"),
+        r#"import * as effects from "std/effect"
+import * as sqlite from "sqlite"
+import { DriverError, FileConfig, Statement } from "sqlite"
+
+fn told result: Either<sqlite.Error, Unit> -> String = match result {
+  Left (sqlite.DriverFailure DriverError { message: message }) -> message
+  Left _ -> "another failure"
+  Right _ -> "success"
+}
+
+effect fn select database: sqlite.Database -> sql: String -> values: Array<sqlite.Value>
+  -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
+  _ <- sqlite.query database (Statement { sql: sql, values: values }) (sqlite.int "id")
+  succeed ()
+}
+
+effect fn file name: String -> readOnly: Bool -> timeout: Int
+  -> Unit with sqlite: sqlite.Sqlite fails sqlite.Error = do {
+  _ <- sqlite.openFile FileConfig {
+    filename: name, readOnly: readOnly, create: True, busyTimeoutMillis: timeout
+  }
+  succeed ()
+}
+
+effect fn say result: Either<sqlite.Error, Unit> -> Unit with Console fails sqlite.Error =
+  println (told result) |> mapError (\_ -> sqlite.DriverFailure DriverError {
+    operation: "println", code: "", message: ""
+  })
+
+pub effect fn main -> Unit with sqlite: sqlite.Sqlite, Console fails sqlite.Error = do {
+  database <- sqlite.openMemory 1000
+  empty <- effects.attempt $ select database "" []
+  say empty
+  nul <- effects.attempt $ select database "select 1\0" []
+  say nul
+  nan <- effects.attempt $ select database "select ?" [sqlite.floatValue (0.0 / 0.0)]
+  say nan
+  both <- effects.attempt $ file "a.db" True 1
+  say both
+  late <- effects.attempt $ file "a.db" False (-1)
+  say late
+  sqlite.close database
+}
+"#,
+    )
+    .unwrap();
+    lock(&package);
+    successful(build(&package));
+    let run = bounded(&mut Command::new(program(&package)), &package);
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "the SQL is empty\nthe SQL contains NUL\nNaN cannot be bound\n\
+         a read-only database cannot be created\nthe busy timeout is out of range\n",
+        "{run:?}"
+    );
+    assert_eq!(run.status.code(), Some(0), "{run:?}");
+}
+
+#[test]
 fn a_sqlite_transaction_rolls_back_and_scope_closes_database() {
     let scratch = tempfile::tempdir().unwrap();
     let package = sqlite_fixture(scratch.path());

@@ -7,7 +7,9 @@ import {
   type ProviderPackageEntry,
 } from "@seseragi/runtime/provider-package"
 
-export type DriverValue = string | number | bigint | null | Uint8Array
+/** A `Float` without a fraction, which must not be bound as an integer. */
+export type DriverReal = Readonly<{ tag: "Float"; value: number }>
+export type DriverValue = string | number | null | Uint8Array | DriverReal
 export type DriverStatement = Readonly<{
   sql: string
   values: ReadonlyArray<DriverValue>
@@ -22,6 +24,9 @@ export type DriverDatabase = Readonly<{
   beginImmediate: () => void
   commit: () => void
   rollback: () => void
+  lastInsertRowId: () => bigint
+  /** Whether SQLite itself is inside a transaction. */
+  inTransaction: () => boolean
   close: () => void
 }>
 export type SqliteDriver = Readonly<{
@@ -107,16 +112,16 @@ export function createSqliteProvider(
         return { kind: "success", value: queryResult(rows) }
       },
       async execute(value) {
-        let result: DriverExecuteResult
+        let result: ExecuteResult
         try {
           const input = dataRecord(value, ["database", "statement"])
           const database = ownedDatabase(input.database, databases)
           ensureAvailable(database)
-          result = database.database.execute(statementInput(input.statement))
+          result = execute(database.database, statementInput(input.statement))
         } catch (cause) {
           return failure("execute", cause)
         }
-        return { kind: "success", value: executeResult(result) }
+        return { kind: "success", value: result }
       },
       async begin(value) {
         try {
@@ -144,13 +149,14 @@ export function createSqliteProvider(
           rows = transaction.parent.database.query(
             statementInput(input.statement)
           )
+          ensureStillInTransaction(transaction)
         } catch (cause) {
           return failure("transactionQuery", cause)
         }
         return { kind: "success", value: queryResult(rows) }
       },
       async transactionExecute(value) {
-        let result: DriverExecuteResult
+        let result: ExecuteResult
         try {
           const input = dataRecord(value, ["transaction", "statement"])
           const transaction = ownedTransaction(
@@ -159,13 +165,15 @@ export function createSqliteProvider(
             transactions
           )
           ensureTransactionOpen(transaction)
-          result = transaction.parent.database.execute(
+          result = execute(
+            transaction.parent.database,
             statementInput(input.statement)
           )
+          ensureStillInTransaction(transaction)
         } catch (cause) {
           return failure("transactionExecute", cause)
         }
-        return { kind: "success", value: executeResult(result) }
+        return { kind: "success", value: result }
       },
       async commit(value) {
         try {
@@ -239,7 +247,11 @@ export function createSqliteProvider(
     token: TransactionToken,
     operation: "commit" | "rollback"
   ): Promise<void> {
-    token.parent.database[operation]()
+    // SQLite may have ended the transaction by itself, and so may a statement.
+    // Then nothing is left to roll back.
+    if (operation === "commit" || token.parent.database.inTransaction()) {
+      token.parent.database[operation]()
+    }
     token.parent.transaction = undefined
     transactions.delete(token)
   }
@@ -325,6 +337,16 @@ function ensureTransactionOpen(transaction: TransactionToken): void {
   if (transaction.parent.closeCompletion !== undefined) {
     throw resourceError("RESOURCE_CLOSED", "SQLite database is closed")
   }
+  ensureStillInTransaction(transaction)
+}
+
+function ensureStillInTransaction(transaction: TransactionToken): void {
+  if (!transaction.parent.database.inTransaction()) {
+    throw resourceError(
+      "TRANSACTION_ENDED",
+      "The statement ended the SQLite transaction"
+    )
+  }
 }
 
 function fileConfig(value: unknown) {
@@ -382,11 +404,16 @@ function driverValue(value: unknown): DriverValue {
   if (
     value === null ||
     typeof value === "string" ||
-    (typeof value === "number" && Number.isFinite(value))
+    (typeof value === "number" && !Number.isNaN(value))
   ) {
     return value
   }
   if (value instanceof Uint8Array) return new Uint8Array(value)
+  if (isPlainRecord(value)) {
+    const real = dataRecord(value, ["tag", "value"])
+    if (real.tag === "Float" && Number.isInteger(real.value))
+      return Object.freeze({ tag: "Float", value: real.value as number })
+  }
   throw new TypeError("SQLite bind value is invalid")
 }
 
@@ -414,21 +441,30 @@ function snapshotRow(value: unknown): unknown {
 
 function boundaryValue(value: unknown): unknown {
   if (typeof value === "bigint") return safeInt(value)
-  if (
-    value === null ||
-    typeof value === "string" ||
-    (typeof value === "number" && Number.isFinite(value))
-  ) {
-    return value
-  }
   if (value instanceof Uint8Array) return new Uint8Array(value)
   return value
 }
 
-function executeResult(value: DriverExecuteResult) {
+type ExecuteResult = Readonly<{ changes: number; lastInsertRowId: number }>
+
+function execute(
+  database: DriverDatabase,
+  statement: DriverStatement
+): ExecuteResult {
+  const before = database.lastInsertRowId()
+  const result = database.execute(statement)
+  const rowId = BigInt(result.lastInsertRowId)
+  const lastInsertRowId = safeInt(rowId)
+  // SQLite keeps the last rowid for the statements that insert nothing.
+  if (typeof lastInsertRowId === "bigint" && rowId !== before) {
+    throw resourceError(
+      "ROWID_OUT_OF_RANGE",
+      "The row was inserted, but its rowid is outside the range of Int"
+    )
+  }
   return Object.freeze({
-    changes: safeInt(value.changes),
-    lastInsertRowId: safeInt(value.lastInsertRowId),
+    changes: Number(result.changes),
+    lastInsertRowId: typeof lastInsertRowId === "bigint" ? 0 : lastInsertRowId,
   })
 }
 
