@@ -4474,7 +4474,7 @@ fn basic_json_derived_adts_keep_cold_replay_failure_defects_and_captured_ref_cyc
         serde_json::to_string(&wrapped).unwrap()
     );
     let source = format!(
-        "type Wrapped<A> deriving JsonEncode, JsonDecode = | Wrapped A\n{}",
+        "{}\ntype Wrapped<A> deriving JsonEncode, JsonDecode = | Wrapped A\n",
         original.replace(old, &replacement)
     );
     let original_expected = include_str!(
@@ -4548,7 +4548,7 @@ fn basic_json_derived_adts_recursive_encode_and_decode_unwind_the_host_limit() {
         ("encode","  let render = \\_: Unit -> json.encodeString (deep 512)"),
         ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> (wire 512) { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
     ] {
-        let path=scratch.0.join(format!("adt-host-limit-{name}.ssrg"));fs::write(&path,format!("{declaration}{}",original.replace(old,render))).unwrap();
+        let path=scratch.0.join(format!("adt-host-limit-{name}.ssrg"));fs::write(&path,format!("{}\n{declaration}",original.replace(old,render))).unwrap();
         let out=scratch.0.join(format!("native-{name}"));
         successful(bounded(Command::new(env!("CARGO_BIN_EXE_seseragi")).args(["experimental","build-native"]).arg(&path).args(["--entry","main","--out-dir"]).arg(&out),&scratch.0));
         let result=bounded(Command::new(out.join(format!("program{}",std::env::consts::EXE_SUFFIX))).env("SESERAGI_NATIVE_METRICS","1"),&scratch.0);
@@ -4654,7 +4654,7 @@ fn basic_json_derived_newtypes_recursive_encode_and_decode_unwind_the_host_limit
         ("decode","  let render = \\_: Unit -> match json.decodeString<Deep> \"1\" { Left _ -> \"domain\"; Right value -> json.encodeString value }"),
     ] {
         let path=scratch.0.join(format!("newtype-host-limit-{name}.ssrg"));
-        fs::write(&path,format!("{declaration}{}",original.replace(old,render))).unwrap();
+        fs::write(&path,format!("{}\n{declaration}",original.replace(old,render))).unwrap();
         let out=scratch.0.join(format!("native-{name}"));
         successful(bounded(Command::new(env!("CARGO_BIN_EXE_seseragi")).args(["experimental","build-native"]).arg(&path).args(["--entry","main","--out-dir"]).arg(&out),&scratch.0));
         let result=bounded(Command::new(out.join(format!("program{}",std::env::consts::EXE_SUFFIX))).env("SESERAGI_NATIVE_METRICS","1"),&scratch.0);
@@ -4746,7 +4746,7 @@ fn basic_json_derived_structs_recursive_codec_limit_unwinds_with_finalizer_and_r
     fs::write(
         &path,
         format!(
-            "{declarations}{}",
+            "{}\n{declarations}",
             original.replace(
                 old,
                 "  let render = \\_: Unit -> json.encodeString (deep 512)"
@@ -4876,7 +4876,7 @@ fn basic_json_containers_native_host_limit_unwinds_with_finalizer_and_root_clean
     fs::write(
         &path,
         format!(
-            "{declaration}{}",
+            "{}\n{declaration}",
             source.replace(
                 original,
                 "  let render = \\_: Unit -> json.encodeString (deep 512)"
