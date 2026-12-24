@@ -240,7 +240,15 @@ fn native_standard_error_text(
             };
             format!("{tag} {body}")
         }
+        "std/web/file::BlobReadError" if tag == "BlobReadLimitExceeded" => native_error_record(
+            debug,
+            tag,
+            &payload,
+            &[("limitBytes", false), ("sizeBytes", false)],
+        ),
         "std/http/multipart::MultipartBuildError"
+        | "std/web/file::BlobBuildError"
+        | "std/web/file::BlobReadError"
         | "std/sse::SseBuildError"
         | "std/sse::SseParseError" => match payload {
             V::Unit => tag.into(),
@@ -541,6 +549,7 @@ fn native_standard_error_text(
         "std/prelude::Ordering"
         | "std/effect::LoopControl"
         | "std/log::LogLevel"
+        | "std/web/storage::StorageArea"
         | "std/number::RoundingMode"
         | "std/stream::DropStrategy"
         | "std/stream::SignalStart"

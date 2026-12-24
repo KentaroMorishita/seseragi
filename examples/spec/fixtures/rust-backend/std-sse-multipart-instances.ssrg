@@ -35,4 +35,5 @@ pub effect fn main -> Unit with console: Console fails ConsoleError = do {
   println $ part (InvalidMultipartFieldName "a") (InvalidMultipartFileName "a")
   println $ show (InvalidMultipartFieldName "a")
   println $ debug (InvalidMultipartFileName "a")
+  println $ debug (InvalidMultipartFileName "a\0\u{85}")
 }

@@ -10,3 +10,4 @@ True
 False
 InvalidMultipartFieldName a
 InvalidMultipartFileName "a"
+InvalidMultipartFileName "a\0\u{85}"

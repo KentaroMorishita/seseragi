@@ -2331,20 +2331,20 @@ export const logEventDebug = /* @__PURE__ */ defineDebug((event: LogEvent) =>
 /** A constructor with no payload, or with one String or Int. */
 function scalarErrorDocument(
   error: Readonly<{ tag: string; value?: string | number }>,
-  string: StringDisplay
+  string: ShowEvidence<string>
 ): RenderDocument {
   if (error.value === undefined) return text(error.tag)
   return constructorDocument(
     error.tag,
     typeof error.value === "string"
-      ? text(string(error.value))
+      ? showDocument(string, error.value)
       : showDocument(intShow, error.value)
   )
 }
 
 function blobReadErrorDocument(
   error: BlobReadError,
-  string: StringDisplay
+  string: ShowEvidence<string>
 ): RenderDocument {
   return error.tag === "BlobReadLimitExceeded"
     ? recordConstructorDocument(error.tag, [
@@ -2355,43 +2355,43 @@ function blobReadErrorDocument(
 }
 
 export const sseBuildErrorShow = /* @__PURE__ */ defineShow(
-  (error: SseBuildError) => scalarErrorDocument(error, shown)
+  (error: SseBuildError) => scalarErrorDocument(error, stringShow)
 )
 
 export const sseBuildErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: SseBuildError) => scalarErrorDocument(error, quoted)
+  (error: SseBuildError) => scalarErrorDocument(error, stringDebug)
 )
 
 export const sseParseErrorShow = /* @__PURE__ */ defineShow(
-  (error: SseParseError) => scalarErrorDocument(error, shown)
+  (error: SseParseError) => scalarErrorDocument(error, stringShow)
 )
 
 export const sseParseErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: SseParseError) => scalarErrorDocument(error, quoted)
+  (error: SseParseError) => scalarErrorDocument(error, stringDebug)
 )
 
 export const multipartBuildErrorShow = /* @__PURE__ */ defineShow(
-  (error: MultipartBuildError) => scalarErrorDocument(error, shown)
+  (error: MultipartBuildError) => scalarErrorDocument(error, stringShow)
 )
 
 export const multipartBuildErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: MultipartBuildError) => scalarErrorDocument(error, quoted)
+  (error: MultipartBuildError) => scalarErrorDocument(error, stringDebug)
 )
 
 export const blobBuildErrorShow = /* @__PURE__ */ defineShow(
-  (error: BlobBuildError) => scalarErrorDocument(error, shown)
+  (error: BlobBuildError) => scalarErrorDocument(error, stringShow)
 )
 
 export const blobBuildErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: BlobBuildError) => scalarErrorDocument(error, quoted)
+  (error: BlobBuildError) => scalarErrorDocument(error, stringDebug)
 )
 
 export const blobReadErrorShow = /* @__PURE__ */ defineShow(
-  (error: BlobReadError) => blobReadErrorDocument(error, shown)
+  (error: BlobReadError) => blobReadErrorDocument(error, stringShow)
 )
 
 export const blobReadErrorDebug = /* @__PURE__ */ defineDebug(
-  (error: BlobReadError) => blobReadErrorDocument(error, quoted)
+  (error: BlobReadError) => blobReadErrorDocument(error, stringDebug)
 )
 
 export const hydrationModeShow = /* @__PURE__ */ defineShow(

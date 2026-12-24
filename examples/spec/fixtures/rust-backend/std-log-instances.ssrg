@@ -10,8 +10,11 @@ import {
   LogValue
 } from "std/log"
 
-fn event fields: List<(String, LogValue)> -> LogEvent =
-  LogEvent { level: LogInfo, message: "say \"hi\"", fields }
+fn event fields: List<(String, LogValue)> -> LogEvent = LogEvent {
+  level: LogInfo,
+  message: "say \"hi\"",
+  fields
+}
 
 pub effect fn main -> Unit with console: Console fails ConsoleError = do {
   println $ show (LogString "a b")
