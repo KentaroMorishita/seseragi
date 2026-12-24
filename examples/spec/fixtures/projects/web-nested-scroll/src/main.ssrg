@@ -1,0 +1,53 @@
+// A scroll event does not bubble: only the element that scrolled calls its
+// `onScroll`. The inner box has a handler in one half and none in the other.
+import * as dom from "std/web/dom"
+import * as html from "std/web/html"
+import * as signals from "std/signal"
+
+type Action = | Outer Float | Inner Float
+
+fn note action: Action -> log: String -> String = match action {
+  Outer top -> `${log}outer ${top};`
+  Inner top -> `${log}inner ${top};`
+}
+
+effect fn update log: signals.MutableSignal<String> -> action: Action -> Unit = do {
+  current <- *log
+  log := note action current
+}
+
+let tall: html.Html<Action> = html.div {
+  style: html.style { height: "400px" },
+  children: "tall"
+}
+
+let box = html.style { height: "40px", overflow: "auto" }
+
+fn view log: String -> html.Html<Action> = html.div {
+  children: [
+    html.div {
+      id: "outer",
+      style: html.style { height: "120px", overflow: "auto" },
+      onScroll: \event -> html.Dispatch (Outer event.scrollTop),
+      children: [
+        html.div { id: "plain", style: box, children: tall },
+        html.div {
+          id: "handled",
+          style: box,
+          onScroll: \event -> html.Dispatch (Inner event.scrollTop),
+          children: tall
+        },
+        tall
+      ]
+    },
+    html.p { id: "log", children: log }
+  ]
+}
+
+pub effect fn main -> Unit with dom: dom.Dom fails String = do {
+  root <- dom.query "#app"
+    |> mapError (\_error: dom.DomError -> "DOM target unavailable")
+  log <- signals.make ""
+  dom.run (dom.defaultOptions ()) root (update log) (signals.map view log)
+    |> mapError (\_error: dom.DomRuntimeError<Never> -> "DOM runtime failed")
+}

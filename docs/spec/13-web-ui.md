@@ -484,6 +484,7 @@ pointer eventを提供しないbrowserではpointer handlerは発火せず、cli
 `activePointerCount`はmount単位のactive pointer数です。pointerdown snapshotには現在のpointerを含み、pointerup / pointercancel
 snapshotでは現在のpointerを除きます。mouse / touch / penを同じledgerで数え、pointer IDごとに独立して管理します。
 scroll eventはbubbleしないためDOM rootのcapture listenerで観測しますが、mapperへ渡すoffsetはmarkerを持つcurrent targetの値です。
+`onScroll`はその要素自身がscrollしたときだけ呼び、子孫のscrollでは呼びません。
 
 event mapperはnative listener内で同期的に一度だけ評価します。modifierを付けない`IgnoreEvent`ならbrowser制御も
 Action dispatchも行いません。
