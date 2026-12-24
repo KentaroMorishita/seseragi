@@ -965,7 +965,23 @@ mod time_calendar_tests {
             );
             assert_eq!(native_time_format_offset(&value), text);
         }
+        for (text, index) in [
+            ("2020-01-01T00:00:00+09:60:01", 23),
+            ("2020-01-01T00:00:00+09:00x", 25),
+            ("2020-01-01T00:00:00+09:00:", 26),
+            ("2020-01-01T00:00:00+09:00:60", 26),
+            ("2020-01-01T00:00:00+09:00:1", 27),
+        ] {
+            let failure = native_time_parse_offset(text).payload();
+            assert!(failure.tagged("std/time::InvalidDateTimeText"), "{text}");
+            assert_eq!(
+                failure.payload().field("offset").render(),
+                index.to_string(),
+                "{text}"
+            );
+        }
         for text in [
+            "1799-12-31T19:03:58-04:56:02",
             "+9007199254740991-12-31T23:59:59.999999999Z",
             "-9007199254740991-01-01T00:00:00Z",
             "-000400-02-29T00:00:00Z",

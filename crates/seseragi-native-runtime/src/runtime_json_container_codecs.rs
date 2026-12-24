@@ -1,10 +1,12 @@
 thread_local! { static JSON_CODEC_DEPTH: Cell<usize> = const { Cell::new(0) }; }
+// Text of the deepest nesting that `parse` accepts decodes well within this.
+const NATIVE_JSON_CODEC_NESTING: usize = 4096;
 pub struct NativeJsonCodecFrame(usize);
 impl NativeJsonCodecFrame {
     pub fn enter() -> Self {
         JSON_CODEC_DEPTH.with(|depth| {
             let previous = depth.get();
-            if previous >= 128 {
+            if previous >= NATIVE_JSON_CODEC_NESTING {
                 panic!("JSON codec nesting exceeds host limits");
             }
             depth.set(previous + 1);
@@ -809,9 +811,13 @@ mod json_container_codec_tests {
     }
     #[test]
     fn dynamic_container_nesting_has_a_recoverable_limit_and_restores_the_frame() {
+        // A program has a larger stack than a test thread.
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
         let mut nested = primitive(true);
         let mut value = V::Int(42);
-        for _ in 0..2048 {
+        for _ in 0..=NATIVE_JSON_CODEC_NESTING {
             nested = codec("Array", true, vec![nested]);
             value = V::Array(Shared::new(vec![value]));
         }
@@ -826,5 +832,9 @@ mod json_container_codec_tests {
             ),
             "[7]"
         );
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }

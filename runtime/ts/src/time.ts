@@ -1052,12 +1052,7 @@ function invalidTextIndex(text: string, shape: TextShape): number {
     if (!take("00:00:00")) return index
     if (take(".") && takeDigits(9) === 0) return index
   }
-  if (
-    shape === "offsetDateTime" &&
-    !take("Z") &&
-    takeSign() &&
-    take("00:00")
-  ) {
+  if (shape === "offsetDateTime" && !take("Z") && takeSign() && take("00:00")) {
     take(":00")
   }
   return index

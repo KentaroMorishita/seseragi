@@ -1463,7 +1463,8 @@ rootからfailure位置までのfield / index順です。combinatorはpathを外
 DecodeErrorKindを保持します。
 
 parseはRFC 8259のUTF-8 JSONを受理し、numberをexact Decimalとして読みます。NaN、infinity、comment、trailing
-commaを受理しません。objectの重複fieldは後勝ちにせずDuplicateJsonFieldです。offsetは0-based UTF-8 byteです。
+commaを受理しません。arrayとobjectの入れ子は1024段までで、超えたときは、超えた `[` または `{` の位置の
+InvalidJsonSyntaxです。objectの重複fieldは後勝ちにせずDuplicateJsonFieldです。offsetは0-based UTF-8 byteです。
 stringifyは空白なし、objectのMap挿入順、array順、canonical Decimal表記、必要最小限のJSON escapeで出力します。
 同じJson valueから同じbytesを生成しますが、MapのEqが順序を無視するためEqなobject同士のcanonical hashを
 保証するものではありません。

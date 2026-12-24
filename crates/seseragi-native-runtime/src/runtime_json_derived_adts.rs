@@ -309,6 +309,10 @@ mod json_derived_adt_tests {
     }
     #[test]
     fn recursive_adt_dictionaries_bound_frames_and_restore_them_after_unwinding() {
+        // A program has a larger stack than a test thread.
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
         clear_dictionaries();
         enable_cycle_collection();
         let cell = V::reference(V::Unit);
@@ -321,7 +325,7 @@ mod json_derived_adt_tests {
         );
         cell.write_reference(parent.clone());
         let mut value = V::adt("x::End", V::Unit);
-        for _ in 0..2048 {
+        for _ in 0..=NATIVE_JSON_CODEC_NESTING {
             value = V::adt("x::Next", value);
         }
         let failed =
@@ -337,5 +341,9 @@ mod json_derived_adt_tests {
         clear_dictionaries();
         assert!(collect_cycles().unwrap().reclaimed > 0);
         assert_eq!(LIVE.with(Cell::get), 0);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }

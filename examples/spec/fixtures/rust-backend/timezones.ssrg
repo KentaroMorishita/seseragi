@@ -20,9 +20,9 @@ fn render value: ZonedDateTime -> String =
 fn resolve zone: time.TimeZone -> text: String -> String = match time.parseLocalDateTime text {
   Left error -> show error
   Right local -> match partial local zone {
-    time.Unique _ -> "Unique"
-    time.Ambiguous _ -> "Ambiguous"
-    time.Gap _ -> "Gap"
+    time.Unique value -> "Unique " + render value
+    time.Ambiguous values -> "Ambiguous " + render values.earlier + " " + render values.later
+    time.Gap gap -> "Gap " + show gap.transition + " " + show gap.offsetBefore + " " + show gap.offsetAfter
   }
 }
 

@@ -6,7 +6,7 @@ impl NativeJsonDecoderFrame {
     fn enter() -> Self {
         JSON_DECODER_DEPTH.with(|depth| {
             let previous = depth.get();
-            if previous >= 128 {
+            if previous >= NATIVE_JSON_CODEC_NESTING {
                 panic!("JSON decoder nesting exceeds host limits");
             }
             depth.set(previous + 1);
@@ -540,8 +540,12 @@ mod json_decoder_tests {
     }
     #[test]
     fn deep_dynamic_composition_is_a_bounded_defect_and_restores_decoder_frames() {
+        // A program has a larger stack than a test thread.
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(|| {
         let mut decoder = int();
-        for _ in 0..2048 {
+        for _ in 0..=NATIVE_JSON_CODEC_NESTING {
             decoder = native_json_decoder_operation(
                 "std/json::map",
                 vec![V::fun(vec![], |_, value| value), decoder],
@@ -554,6 +558,10 @@ mod json_decoder_tests {
         assert_eq!(JSON_DECODER_DEPTH.with(Cell::get), 0);
         drop(decoder);
         assert_eq!(int().apply(json("42")).payload().render(), "42");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]
