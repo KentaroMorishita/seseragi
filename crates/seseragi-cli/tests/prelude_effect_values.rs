@@ -74,6 +74,7 @@ fn ok<E, A> x: Either<E, A> -> Bool = match x {
 }
 fn same<A> x: A -> A = x
 fn either<E> x: Either<E, Int> -> y: Either<E, Int> -> Effect<{}, E, Int> = fromEither x
+let lifted = effects.fromEither
 fn get x: Int -> Effect<{}, Never, Int> = fromEither (Right x)
 effect fn go = do {
   x <- fromEither (Right 1)
@@ -98,6 +99,12 @@ pub effect fn main = do {
     (Left (Right n), Right m) -> show (n, m, k)
     _ -> "unexpected"
   }
+  let lift = fromEither
+  let present = effects.fromMaybe
+  l <- lift (Right 7)
+  m <- lifted (Right 8)
+  n <- effects.attempt (present "none" (Just 9))
+  println $ show (l, m, n)
 }
 "#;
 
@@ -116,7 +123,7 @@ fn a_value_of_any_type_needs_no_annotation_on_ts_and_native() {
         ));
         assert_eq!(
             String::from_utf8(run.stdout).unwrap(),
-            "(True, Right 1, Right 1, 1, 2, 1, 3)\n(Right 4, Left worse)\n(1, 5, 6)\n",
+            "(True, Right 1, Right 1, 1, 2, 1, 3)\n(Right 4, Left worse)\n(1, 5, 6)\n(7, 8, Right 9)\n",
             "{target}"
         );
     }

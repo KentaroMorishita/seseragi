@@ -324,13 +324,11 @@ impl Backend<'_> {
                         "Rust backend: fromMaybe canonical Maybe owner/arity mismatch".into(),
                     );
                 }
+                // It uses no service, so its environment can be any.
                 named(
                     "std/prelude::Effect",
                     vec![
-                        CoreType::Record {
-                            closed: true,
-                            fields: vec![],
-                        },
+                        effect_arguments(output)?[0].clone(),
                         parameters[0].clone(),
                         arguments[0].clone(),
                     ],
