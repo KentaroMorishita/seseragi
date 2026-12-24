@@ -1407,13 +1407,16 @@ function convertValue(
       if (optional) continue
       invalid(`${path}.${key}`, "present field")
     }
-    copy[key] = convertValue(
-      source[key],
-      fieldCodec,
-      `${path}.${key}`,
-      direction,
-      scope
-    )
+    Object.defineProperty(copy, key, {
+      enumerable: true,
+      value: convertValue(
+        source[key],
+        fieldCodec,
+        `${path}.${key}`,
+        direction,
+        scope
+      ),
+    })
   }
   return Object.freeze(copy)
 }
