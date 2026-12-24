@@ -1,5 +1,20 @@
 # Change Log
 
+## [0.84.1] - 2026-12-25
+
+### Changed
+
+- Spec 13.12 says that the HTML of a DOM scenario leaves out the `data-ssrg-` attributes and the script of the program (#2157).
+
+### Fixed
+
+- On the TypeScript target, cancelling while `zip` or `merge` was stopping one side could release a resource before its stream had closed, or never finish (#2141).
+- An update made while `signals.subscribe` was calling its observer for the first time never reached that observer (#2133).
+- A newline at the start of a `textarea` or `pre`, and a carriage return in text or an attribute, changed when a browser read the rendered HTML (#2135).
+- Updating a region with a `key` took the focus and the pointer capture away from inputs that stayed, and did not show a new `value`, `checked` or `selected` after the user had typed (#2147).
+- Releasing a button outside the mounted element left `activePointerCount` of `PointerEvent` too high (#2152).
+- `dom.disconnect` inside the callback of `dom.observeResize` never finished, and a defect in that callback left `dom.awaitObservation` waiting (#2155).
+
 ## [0.84.0] - 2026-12-24
 
 ### Changed
