@@ -268,7 +268,7 @@ impl Library {
             types: self.types.clone(),
         };
         let declared = all.declared_types();
-        let mut writer = Writer::new(&declared);
+        let mut writer = Writer::new(&declared, &[]);
         writer.short_arrays = true;
         let mut functions = Vec::new();
         for module in &self.modules {
