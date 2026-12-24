@@ -2783,7 +2783,7 @@ fn requires_callable_context(
     {
         return true;
     }
-    if wraps_unannotated_lambda(expression, context) {
+    if waits_for_other_operands(expression, context) {
         return true;
     }
     match expression {
@@ -3074,7 +3074,7 @@ fn fill_open_lambda_expectation(
             value = inner;
         }
         matches!(value, SurfaceExpr::Lambda { parameter, .. } if parameter.type_ref.is_none())
-            || wraps_unannotated_lambda(argument, context)
+            || waits_for_other_operands(argument, context)
     };
     let Some(application) = expected_application else {
         return expected;
@@ -3213,9 +3213,10 @@ fn is_unannotated_lambda(expression: &SurfaceExpr) -> bool {
 /// A constructor application or an array that holds a lambda without a
 /// parameter annotation, such as `Just (\x -> x * 2)` on the left of `<*>`,
 /// takes its parameter type from the other arguments, so it is typed after them.
-fn wraps_unannotated_lambda(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
+/// So is `pure f`, whose Applicative the other operand of `<*>` decides.
+fn waits_for_other_operands(expression: &SurfaceExpr, context: &PureExpressionContext<'_>) -> bool {
     match expression {
-        SurfaceExpr::Grouped { value, .. } => wraps_unannotated_lambda(value, context),
+        SurfaceExpr::Grouped { value, .. } => waits_for_other_operands(value, context),
         SurfaceExpr::Array { elements, .. } | SurfaceExpr::List { elements, .. } => {
             elements.iter().any(is_unannotated_lambda)
         }
@@ -3250,9 +3251,19 @@ fn wraps_unannotated_lambda(expression: &SurfaceExpr, context: &PureExpressionCo
                 .is_some_and(|symbol| {
                     symbol.kind == crate::SymbolKind::Prelude && symbol.spelling == "succeed"
                 });
+            // `pure f <*> x` does not say which Applicative it is for; `x` does.
+            let pure = target
+                .and_then(|target| context.callable(target))
+                .is_some_and(|callable| {
+                    callable.trait_identity.as_deref() == Some("std/prelude::Applicative")
+                        && callable.trait_method.as_deref() == Some("pure")
+                });
+            if pure {
+                return true;
+            }
             (applicative || succeed)
                 && arguments.into_iter().any(|argument| {
-                    is_unannotated_lambda(argument) || wraps_unannotated_lambda(argument, context)
+                    is_unannotated_lambda(argument) || waits_for_other_operands(argument, context)
                 })
         }
         _ => false,
