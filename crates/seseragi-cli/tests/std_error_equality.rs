@@ -39,6 +39,7 @@ fn standard_derived_instances_match_bun_node_and_native() {
         "std-web-instances",
         "std-enum-instances",
         "std-log-instances",
+        "std-sse-multipart-instances",
     ] {
         let input = root.join(format!("examples/spec/fixtures/rust-backend/{name}.ssrg"));
         let expected = fs::read(input.with_extension("stdout")).unwrap();
@@ -139,5 +140,59 @@ pub effect fn main -> Unit with console: Console fails ConsoleError = do {
         String::from_utf8_lossy(&output.stdout),
         "DomOptions { eventCapacity: 8, hydration: HydrateStrict, cleanup: PreserveRenderedDom }\n\
          HydrateOrReplace\nClearRenderedDom\nTrue\nFalse\nFalse\nTrue\n"
+    );
+}
+
+// Blob, storage and navigation errors come from a browser, so only the
+// TypeScript target compares and shows them.
+#[test]
+fn browser_errors_compare_and_show() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "seseragi-std-browser-errors-{}",
+        std::process::id()
+    )));
+    fs::create_dir(&scratch.0).unwrap();
+    let input = scratch.0.join("main.ssrg");
+    fs::write(
+        &input,
+        r#"import * as file from "std/web/file"
+import * as storage from "std/web/storage"
+import * as navigation from "std/web/navigation"
+
+fn quota key: String -> storage.StorageError =
+  storage.StorageQuotaExceeded ({ area: storage.Local, key, message: "full" })
+
+fn limit size: Int -> file.BlobReadError =
+  file.BlobReadLimitExceeded ({ limitBytes: 1, sizeBytes: size })
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ show (limit 2 == limit 2, limit 2 == limit 3)
+  println $ show (limit 2)
+  println $ debug (file.BlobReadFailure "gone")
+  println $ show (file.InvalidBlobMimeType "x" == file.InvalidBlobMimeType "x")
+  println $ show (storage.Local == storage.Local, storage.Local == storage.Session)
+  println $ show (quota "a" == quota "a", quota "a" == quota "b")
+  println $ show (navigation.UrlContainsUserInfo == navigation.UnsupportedUrlScheme "x")
+  println $ show (navigation.NavigationUnavailable "x" == navigation.NavigationUnavailable "y")
+}
+"#,
+    )
+    .unwrap();
+    let output = successful(bounded(
+        Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .arg(&input),
+        &scratch.0,
+    ));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "(True, False)\n\
+         BlobReadLimitExceeded { limitBytes: 1, sizeBytes: 2 }\n\
+         BlobReadFailure \"gone\"\n\
+         True\n\
+         (True, False)\n\
+         (True, False)\n\
+         False\n\
+         False\n"
     );
 }

@@ -84,6 +84,7 @@ import type {
 import type { List, NonEmptyList } from "./list"
 import type { LogError, LogEvent, LogLevel, LogValue } from "./logger-service"
 import { entries as mapEntries, type Map as PersistentMap } from "./map"
+import type { MultipartBuildError } from "./multipart"
 import type { NavigationError, UrlBuildError } from "./navigation"
 import type { RoundingMode } from "./number"
 import { type Path, type PathError, render as renderPath } from "./path"
@@ -100,6 +101,7 @@ import type {
 } from "./regex"
 import type { SemaphoreCreateError } from "./semaphore"
 import { type Set as PersistentSet, toArray as setValues } from "./set"
+import type { SseBuildError, SseParseError } from "./sse"
 import type { StdinConfigError, StdinError } from "./stdin-service"
 import type { StorageArea, StorageError } from "./storage"
 import type {
@@ -114,6 +116,7 @@ import type { TextSliceError, Utf8DecodeError } from "./text"
 import type { DateTimeError, TimeZoneError } from "./time"
 import type { NormalizationForm, UnicodeGeneralCategory } from "./unicode"
 import type { Validation } from "./validation"
+import type { BlobBuildError, BlobReadError } from "./web-file"
 
 export type RenderLayout = "compact" | "multiline" | "auto"
 
@@ -2323,6 +2326,72 @@ export const logEventDebug = /* @__PURE__ */ defineDebug((event: LogEvent) =>
     ["message", debugDocument(stringDebug, event.message)],
     ["fields", debugDocument(logFieldsDebug, event.fields)],
   ])
+)
+
+/** A constructor with no payload, or with one String or Int. */
+function scalarErrorDocument(
+  error: Readonly<{ tag: string; value?: string | number }>,
+  string: StringDisplay
+): RenderDocument {
+  if (error.value === undefined) return text(error.tag)
+  return constructorDocument(
+    error.tag,
+    typeof error.value === "string"
+      ? text(string(error.value))
+      : showDocument(intShow, error.value)
+  )
+}
+
+function blobReadErrorDocument(
+  error: BlobReadError,
+  string: StringDisplay
+): RenderDocument {
+  return error.tag === "BlobReadLimitExceeded"
+    ? recordConstructorDocument(error.tag, [
+        ["limitBytes", String(error.value.limitBytes)],
+        ["sizeBytes", String(error.value.sizeBytes)],
+      ])
+    : scalarErrorDocument(error, string)
+}
+
+export const sseBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: SseBuildError) => scalarErrorDocument(error, shown)
+)
+
+export const sseBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: SseBuildError) => scalarErrorDocument(error, quoted)
+)
+
+export const sseParseErrorShow = /* @__PURE__ */ defineShow(
+  (error: SseParseError) => scalarErrorDocument(error, shown)
+)
+
+export const sseParseErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: SseParseError) => scalarErrorDocument(error, quoted)
+)
+
+export const multipartBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: MultipartBuildError) => scalarErrorDocument(error, shown)
+)
+
+export const multipartBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: MultipartBuildError) => scalarErrorDocument(error, quoted)
+)
+
+export const blobBuildErrorShow = /* @__PURE__ */ defineShow(
+  (error: BlobBuildError) => scalarErrorDocument(error, shown)
+)
+
+export const blobBuildErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: BlobBuildError) => scalarErrorDocument(error, quoted)
+)
+
+export const blobReadErrorShow = /* @__PURE__ */ defineShow(
+  (error: BlobReadError) => blobReadErrorDocument(error, shown)
+)
+
+export const blobReadErrorDebug = /* @__PURE__ */ defineDebug(
+  (error: BlobReadError) => blobReadErrorDocument(error, quoted)
 )
 
 export const hydrationModeShow = /* @__PURE__ */ defineShow(

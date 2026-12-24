@@ -240,6 +240,12 @@ fn native_standard_error_text(
             };
             format!("{tag} {body}")
         }
+        "std/http/multipart::MultipartBuildError"
+        | "std/sse::SseBuildError"
+        | "std/sse::SseParseError" => match payload {
+            V::Unit => tag.into(),
+            _ => format!("{tag} {}", native_error_payload(payload, debug)),
+        },
         "std/log::LogValue" => format!("{tag} {}", native_error_payload(payload, debug)),
         "std/json::JsonPathSegment" => native_json_path_segment_text(value, debug),
         "std/json::DecodeErrorKind" => {

@@ -750,6 +750,15 @@
     {"id":"core.ordering.eq","kind":"runtime-binding","typescript":"Eq<Ordering> dictionary","boundary":"derived structural Eq<Ordering>","instanceIdentity":"Eq<std/prelude::Ordering>","import":{"module":"@seseragi/runtime/equality","export":"orderingEq"}},
     {"id":"effect.loop-control.eq","kind":"runtime-binding","typescript":"Eq<LoopControl> dictionary","boundary":"derived structural Eq<LoopControl>","instanceIdentity":"Eq<std/effect::LoopControl>","import":{"module":"@seseragi/runtime/equality","export":"loopControlEq"}},
     {"id":"log.level.eq","kind":"runtime-binding","typescript":"Eq<LogLevel> dictionary","boundary":"derived structural Eq<LogLevel>","instanceIdentity":"Eq<std/log::LogLevel>","import":{"module":"@seseragi/runtime/equality","export":"logLevelEq"}},
+    {"id":"sse.build-error.eq","kind":"runtime-binding","typescript":"Eq<SseBuildError> dictionary","boundary":"derived structural Eq<SseBuildError>","instanceIdentity":"Eq<std/sse::SseBuildError>","import":{"module":"@seseragi/runtime/equality","export":"sseBuildErrorEq"}},
+    {"id":"sse.parse-error.eq","kind":"runtime-binding","typescript":"Eq<SseParseError> dictionary","boundary":"derived structural Eq<SseParseError>","instanceIdentity":"Eq<std/sse::SseParseError>","import":{"module":"@seseragi/runtime/equality","export":"sseParseErrorEq"}},
+    {"id":"http.multipart.build-error.eq","kind":"runtime-binding","typescript":"Eq<MultipartBuildError> dictionary","boundary":"derived structural Eq<MultipartBuildError>","instanceIdentity":"Eq<std/http/multipart::MultipartBuildError>","import":{"module":"@seseragi/runtime/equality","export":"multipartBuildErrorEq"}},
+    {"id":"web.file.build-error.eq","kind":"runtime-binding","typescript":"Eq<BlobBuildError> dictionary","boundary":"derived structural Eq<BlobBuildError>","instanceIdentity":"Eq<std/web/file::BlobBuildError>","import":{"module":"@seseragi/runtime/equality","export":"blobBuildErrorEq"}},
+    {"id":"web.file.read-error.eq","kind":"runtime-binding","typescript":"Eq<BlobReadError> dictionary","boundary":"derived structural Eq<BlobReadError>","instanceIdentity":"Eq<std/web/file::BlobReadError>","import":{"module":"@seseragi/runtime/equality","export":"blobReadErrorEq"}},
+    {"id":"web.navigation.url-build-error.eq","kind":"runtime-binding","typescript":"Eq<UrlBuildError> dictionary","boundary":"derived structural Eq<UrlBuildError>","instanceIdentity":"Eq<std/web/navigation::UrlBuildError>","import":{"module":"@seseragi/runtime/equality","export":"urlBuildErrorEq"}},
+    {"id":"web.navigation.error.eq","kind":"runtime-binding","typescript":"Eq<NavigationError> dictionary","boundary":"derived structural Eq<NavigationError>","instanceIdentity":"Eq<std/web/navigation::NavigationError>","import":{"module":"@seseragi/runtime/equality","export":"navigationErrorEq"}},
+    {"id":"web.storage.area.eq","kind":"runtime-binding","typescript":"Eq<StorageArea> dictionary","boundary":"derived structural Eq<StorageArea>","instanceIdentity":"Eq<std/web/storage::StorageArea>","import":{"module":"@seseragi/runtime/equality","export":"storageAreaEq"}},
+    {"id":"web.storage.error.eq","kind":"runtime-binding","typescript":"Eq<StorageError> dictionary","boundary":"derived structural Eq<StorageError>","instanceIdentity":"Eq<std/web/storage::StorageError>","import":{"module":"@seseragi/runtime/equality","export":"storageErrorEq"}},
     {"id":"web.dom.hydration-mode.eq","kind":"runtime-binding","typescript":"Eq<HydrationMode> dictionary","boundary":"derived structural Eq<HydrationMode>","instanceIdentity":"Eq<std/web/dom::HydrationMode>","import":{"module":"@seseragi/runtime/equality","export":"hydrationModeEq"}},
     {"id":"web.dom.cleanup-mode.eq","kind":"runtime-binding","typescript":"Eq<CleanupMode> dictionary","boundary":"derived structural Eq<CleanupMode>","instanceIdentity":"Eq<std/web/dom::CleanupMode>","import":{"module":"@seseragi/runtime/equality","export":"cleanupModeEq"}},
     {"id":"web.dom.options.eq","kind":"runtime-binding","typescript":"Eq<DomOptions> dictionary","boundary":"derived structural Eq<DomOptions>","instanceIdentity":"Eq<std/web/dom::DomOptions>","import":{"module":"@seseragi/runtime/equality","export":"domOptionsEq"}},
@@ -8030,6 +8039,106 @@
       "import": {
         "module": "@seseragi/runtime/show",
         "export": "logEventDebug"
+      }
+    },
+    {
+      "id": "sse.build-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<SseBuildError>",
+      "boundary": "derived Show<SseBuildError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "sseBuildErrorShow"
+      }
+    },
+    {
+      "id": "sse.build-error.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<SseBuildError>",
+      "boundary": "derived Debug<SseBuildError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "sseBuildErrorDebug"
+      }
+    },
+    {
+      "id": "sse.parse-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<SseParseError>",
+      "boundary": "derived Show<SseParseError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "sseParseErrorShow"
+      }
+    },
+    {
+      "id": "sse.parse-error.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<SseParseError>",
+      "boundary": "derived Debug<SseParseError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "sseParseErrorDebug"
+      }
+    },
+    {
+      "id": "http.multipart.build-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<MultipartBuildError>",
+      "boundary": "derived Show<MultipartBuildError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "multipartBuildErrorShow"
+      }
+    },
+    {
+      "id": "http.multipart.build-error.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<MultipartBuildError>",
+      "boundary": "derived Debug<MultipartBuildError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "multipartBuildErrorDebug"
+      }
+    },
+    {
+      "id": "web.file.build-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<BlobBuildError>",
+      "boundary": "derived Show<BlobBuildError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "blobBuildErrorShow"
+      }
+    },
+    {
+      "id": "web.file.build-error.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<BlobBuildError>",
+      "boundary": "derived Debug<BlobBuildError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "blobBuildErrorDebug"
+      }
+    },
+    {
+      "id": "web.file.read-error.show",
+      "kind": "runtime-binding",
+      "typescript": "Show<BlobReadError>",
+      "boundary": "derived Show<BlobReadError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "blobReadErrorShow"
+      }
+    },
+    {
+      "id": "web.file.read-error.debug",
+      "kind": "runtime-binding",
+      "typescript": "Debug<BlobReadError>",
+      "boundary": "derived Debug<BlobReadError>",
+      "import": {
+        "module": "@seseragi/runtime/show",
+        "export": "blobReadErrorDebug"
       }
     },
     {

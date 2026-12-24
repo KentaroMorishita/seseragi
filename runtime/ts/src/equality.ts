@@ -10,6 +10,7 @@ import type { Headers } from "./http-client"
 import type { List, NonEmptyList } from "./list"
 import { type Path, render as renderPath } from "./path"
 import type { Ord } from "./sequence"
+import type { StorageError } from "./storage"
 import {
   type Either,
   Equal,
@@ -158,6 +159,57 @@ export const loopControlEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
 
 /** Standard `Eq<LogLevel>` dictionary. */
 export const logLevelEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<SseBuildError>` dictionary. */
+export const sseBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<SseParseError>` dictionary. */
+export const sseParseErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<MultipartBuildError>` dictionary. */
+export const multipartBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq(
+  {}
+)
+
+/** Standard `Eq<BlobBuildError>` dictionary. */
+export const blobBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<BlobReadError>` dictionary. */
+export const blobReadErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  BlobReadLimitExceeded: ["limitBytes", "sizeBytes"],
+})
+
+/** Standard `Eq<UrlBuildError>` dictionary. */
+export const urlBuildErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  InvalidUrl: ["offset"],
+  InvalidPercentEncoding: ["offset"],
+})
+
+/** Standard `Eq<NavigationError>` dictionary. */
+export const navigationErrorEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({
+  CrossOriginNavigation: ["expected", "actual"],
+})
+
+/** Standard `Eq<StorageArea>` dictionary. */
+export const storageAreaEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})
+
+/** Standard `Eq<StorageError>` dictionary. */
+export const storageErrorEq: Eq<unknown> = /* @__PURE__ */ Object.freeze({
+  eq:
+    (left: unknown) =>
+    (right: unknown): boolean => {
+      const a = left as StorageError
+      const b = right as StorageError
+      if (a.tag !== b.tag) return false
+      const x: Readonly<Record<string, unknown>> = a.value
+      const y: Readonly<Record<string, unknown>> = b.value
+      return (
+        a.value.area.tag === b.value.area.tag &&
+        x["key"] === y["key"] &&
+        x["message"] === y["message"]
+      )
+    },
+})
 
 /** Standard `Eq<HydrationMode>` dictionary. */
 export const hydrationModeEq: Eq<unknown> = /* @__PURE__ */ plainErrorEq({})

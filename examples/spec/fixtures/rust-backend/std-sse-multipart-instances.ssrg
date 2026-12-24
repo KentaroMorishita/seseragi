@@ -1,0 +1,38 @@
+// The errors of std/sse and std/http/multipart compare by constructor and
+// payload. Debug quotes the strings that Show prints as they are.
+import {
+  InvalidSseComment,
+  InvalidSseRetryMillis,
+  SseBuildError,
+  SseEventTooLarge,
+  SseInvalidUtf8,
+  SseMalformedRetry,
+  SseParseError
+} from "std/sse"
+import {
+  InvalidMultipartFieldName,
+  InvalidMultipartFileName,
+  MultipartBuildError
+} from "std/http/multipart"
+
+fn build left: SseBuildError -> right: SseBuildError -> String = show (left == right)
+
+fn parse left: SseParseError -> right: SseParseError -> String = show (left == right)
+
+fn part left: MultipartBuildError -> right: MultipartBuildError -> String =
+  show (left == right)
+
+pub effect fn main -> Unit with console: Console fails ConsoleError = do {
+  println $ build (InvalidSseRetryMillis (-1)) (InvalidSseRetryMillis (-1))
+  println $ build (InvalidSseRetryMillis (-1)) (InvalidSseRetryMillis (-2))
+  println $ show (InvalidSseRetryMillis (-1))
+  println $ debug (InvalidSseComment "a b")
+  println $ parse SseInvalidUtf8 SseInvalidUtf8
+  println $ parse (SseMalformedRetry "x") (SseMalformedRetry "y")
+  println $ show [SseInvalidUtf8, SseEventTooLarge 10, SseMalformedRetry "x"]
+  println $ debug (Just (SseMalformedRetry "x"))
+  println $ part (InvalidMultipartFieldName "a") (InvalidMultipartFieldName "a")
+  println $ part (InvalidMultipartFieldName "a") (InvalidMultipartFileName "a")
+  println $ show (InvalidMultipartFieldName "a")
+  println $ debug (InvalidMultipartFileName "a")
+}

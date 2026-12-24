@@ -93,6 +93,8 @@ const DERIVED_TYPES: &[(&str, &[&str], &[&str])] = &[
     ("std/log::LogLevel", &["Eq", "Show", "Debug"], &[]),
     ("std/log::LogValue", &["Show", "Debug"], &[]),
     ("std/log::LogEvent", &["Show", "Debug"], &[]),
+    ("std/sse::SseBuildError", &["Eq", "Show", "Debug"], &[]),
+    ("std/sse::SseParseError", &["Eq", "Show", "Debug"], &[]),
     ("std/number::RoundingMode", &["Eq", "Show"], &[]),
     ("std/stream::DropStrategy", &["Eq", "Show"], &[]),
     ("std/stream::BufferOverflowError", &["Eq", "Show"], &[]),
@@ -233,6 +235,7 @@ fn eq_type(name: &str) -> bool {
             | "std/fs::FileSystemErrorKind"
             | "std/child-process::ChildProcessConfigError"
             | "std/http::HttpBuildError"
+            | "std/http/multipart::MultipartBuildError"
             | "std/web/dom::DomError"
             | "std/web/html::HtmlBuildError"
             | "std/http::HttpError"

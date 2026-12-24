@@ -3098,10 +3098,10 @@ browserのfile inputはhost `File` / `Blob`をapplicationへ公開せず、`std/
 opaque type Blob
 opaque type File
 
-type BlobBuildError =
+type BlobBuildError deriving Eq, Show, Debug =
   | InvalidBlobMimeType String
 
-type BlobReadError =
+type BlobReadError deriving Eq, Show, Debug =
   | BlobReadLimitExceeded { limitBytes: Int, sizeBytes: Int }
   | BlobReadFailure String
 
@@ -3130,7 +3130,7 @@ errorです。
 ```seseragi
 opaque type Multipart<R, E>
 
-type MultipartBuildError =
+type MultipartBuildError deriving Eq, Show, Debug =
   | InvalidMultipartFieldName String
   | InvalidMultipartFileName String
   | InvalidMultipartMimeType String
@@ -3167,14 +3167,14 @@ browser `EventSource`をcanonical engineにせず、processとbrowserで同じ`s
 type Event
 type DecodeLimit
 
-type SseBuildError =
+type SseBuildError deriving Eq, Show, Debug =
   | InvalidSseEventName String
   | InvalidSseEventId String
   | InvalidSseRetryMillis Int
   | InvalidSseComment String
   | InvalidSseDecodeLimit Int
 
-type SseParseError =
+type SseParseError deriving Eq, Show, Debug =
   | SseUnexpectedStatus Int
   | SseInvalidContentType String
   | SseInvalidUtf8
@@ -3228,6 +3228,8 @@ chunkを跨ぐUTF-8 code pointとline endingを正しく復元し、上限超過
 `Right SseParseError`に置き、remote EOFは正常終了、downstream stopはcancellationのまま保ちます。final responseは
 2xxかつ単一の`Content-Type: text/event-stream`でなければなりません。informational responseはfinal headの前だけ、
 trailersはbodyの後だけを許し、out-of-order HTTP eventは`SseMalformedHttpEvents`です。
+`SseInvalidContentType`と`SseMalformedRetry`は、相手から受け取った文字列をそのまま持ちます。ShowとDebugも
+その文字列を伏せずに表示します。ほかのSseParseErrorは受信した文字列を持ちません。
 
 `response`はstatus 200のstreaming responseを作り、呼出側が指定していない場合だけ
 `Content-Type: text/event-stream`と`Cache-Control: no-cache`を補います。`withLastEventId`は検証済みidを
@@ -3365,13 +3367,13 @@ type Url
 type Query
 type Location
 
-type UrlBuildError deriving Show, Debug =
+type UrlBuildError deriving Eq, Show, Debug =
   | InvalidUrl { offset: Int }
   | UnsupportedUrlScheme String
   | UrlContainsUserInfo
   | InvalidPercentEncoding { offset: Int }
 
-type NavigationError deriving Show, Debug =
+type NavigationError deriving Eq, Show, Debug =
   | CrossOriginNavigation { expected: String, actual: String }
   | NavigationUnavailable String
   | NavigationSecurityFailure String
@@ -3453,11 +3455,11 @@ capabilityとして提供します。canonical requirementは`storage`です。�
 ```seseragi
 type Storage
 
-type StorageArea deriving Show, Debug =
+type StorageArea deriving Eq, Show, Debug =
   | Local
   | Session
 
-type StorageError deriving Show, Debug =
+type StorageError deriving Eq, Show, Debug =
   | StorageQuotaExceeded {
       area: StorageArea,
       key: String,
