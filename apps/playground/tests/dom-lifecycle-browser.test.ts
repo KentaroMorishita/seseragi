@@ -170,6 +170,7 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
         cleared: ["", "", false, "one"],
         composition: ["composing", "later"],
       },
+      observationEnds: ["disconnected", "success", "defect"],
     })
 
     // A drag goes on while the row that captured the pointer changes place.
