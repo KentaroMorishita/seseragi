@@ -442,7 +442,7 @@ fn collect_statement_runtime_requirements(
     requirements: &mut Vec<String>,
 ) {
     match statement {
-        CoreStatement::Effect { value }
+        CoreStatement::Effect { value, .. }
         | CoreStatement::PureLet { value, .. }
         | CoreStatement::Bind { value, .. } => {
             collect_expr_runtime_requirements(value, requirements);
@@ -1100,7 +1100,7 @@ fn collect_statement_runtime_imports(
     imports: &mut Vec<TypeScriptImport>,
 ) {
     match statement {
-        CoreStatement::Effect { value }
+        CoreStatement::Effect { value, .. }
         | CoreStatement::PureLet { value, .. }
         | CoreStatement::Bind { value, .. } => {
             collect_expr_runtime_imports(value, imports);

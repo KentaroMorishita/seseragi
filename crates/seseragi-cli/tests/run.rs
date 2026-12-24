@@ -2261,3 +2261,82 @@ fn show_internals_expands_only_process_text_frames() {
         );
     }
 }
+
+#[test]
+fn a_foreign_failure_names_the_call_the_host_and_the_receiver() {
+    let package = LockedProject::copy(
+        &repository_root().join("crates/seseragi-cli/tests/fixtures/foreign-failure-frames"),
+    );
+    let frames = |package: &LockedProject| {
+        let output = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .arg("run")
+            .arg(package)
+            .args(["--diagnostic-format", "json"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(output.stderr).unwrap();
+        let diagnostic: serde_json::Value = serde_json::from_str(&text).expect(&text);
+        diagnostic["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|group| {
+                group["frames"].as_array().unwrap().iter().map(|frame| {
+                    format!(
+                        "{} {} {}",
+                        group["role"].as_str().unwrap(),
+                        frame["language"].as_str().unwrap(),
+                        frame["function"].as_str().unwrap_or("-")
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let source = package.join("src/main.ssrg");
+    let rewrite = |text: String| {
+        fs::write(&source, text).unwrap();
+        let updated = Command::new(env!("CARGO_BIN_EXE_seseragi"))
+            .args(["lock", "update"])
+            .arg(&*package)
+            .status()
+            .unwrap();
+        assert!(updated.success());
+    };
+    assert_eq!(
+        frames(&package),
+        [
+            "Initiated seseragi make",
+            "Thrown typescript named",
+            "Thrown typescript inner",
+            "Observed seseragi main",
+            "Observed interop named",
+        ]
+    );
+
+    // A call that a `do` receives where it is written is one place.
+    let text = fs::read_to_string(&source).unwrap();
+    rewrite(text.replace("_ <- job", "_ <- named \"direct\""));
+    assert_eq!(
+        frames(&package),
+        [
+            "Thrown typescript named",
+            "Thrown typescript inner",
+            "Observed seseragi main",
+            "Observed interop named",
+        ]
+    );
+
+    let text = text
+        .replace("  task fn named", "  pure fn named")
+        .replace("Effect<{}, Js.Error, String>", "String")
+        .replace("_ <- job", "let _ = job");
+    rewrite(text);
+    assert_eq!(
+        frames(&package),
+        [
+            "Thrown seseragi make",
+            "Thrown typescript named",
+            "Thrown typescript inner",
+        ]
+    );
+}

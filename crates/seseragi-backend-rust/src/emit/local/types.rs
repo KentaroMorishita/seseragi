@@ -274,7 +274,7 @@ fn effect_block_type(statements: &[CoreStatement], result: &CoreExpr) -> Option<
     let actions = statements
         .iter()
         .filter_map(|statement| match statement {
-            CoreStatement::Effect { value } | CoreStatement::Bind { value, .. } => Some(value),
+            CoreStatement::Effect { value, .. } | CoreStatement::Bind { value, .. } => Some(value),
             _ => None,
         })
         .collect::<Vec<_>>();
