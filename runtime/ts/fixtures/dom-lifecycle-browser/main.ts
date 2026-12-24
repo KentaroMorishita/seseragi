@@ -37,6 +37,8 @@ import {
 import {
   button,
   type ChangeEvent,
+  capturePointer,
+  Dispatch,
   div,
   elementRef,
   fragment,
@@ -65,6 +67,11 @@ import { g, rect, svg, toHtml, viewBoxTarget, xTarget } from "../../src/svg"
 
 declare global {
   interface Window {
+    /** Set once the page can be dragged; see the end of this file. */
+    domLifecycleDrag?: Readonly<{
+      readonly swap: () => Promise<unknown>
+      readonly log: readonly string[]
+    }>
     domLifecycleResult?: Readonly<{
       readonly changeSnapshots: readonly ChangeEvent[]
       readonly strictMismatchPath: readonly number[]
@@ -97,6 +104,8 @@ declare global {
       readonly unmountDuringDispatch: Readonly<
         Record<string, readonly string[]>
       >
+      readonly keyedFocus: Readonly<Record<string, string>>
+      readonly keyedControls: Readonly<Record<string, readonly unknown[]>>
     }>
   }
 }
@@ -1122,6 +1131,120 @@ for (const from of ["outside", "dispatch", "release", "acquire"] as const) {
   unmountDuringDispatch[from] = log
   root.remove()
 }
+// What a keyed region keeps stays as the user left it.
+type ControlRow = Readonly<{ key: string; value: string; chosen: boolean }>
+const controlRow = ({ key, value, chosen }: ControlRow) =>
+  div<string>({
+    key,
+    children: [
+      input({ id: `text-${key}`, value, onInput: () => "input" }),
+      textarea({ id: `area-${key}`, value }),
+      input({ id: `check-${key}`, inputType: "checkbox", checked: chosen }),
+      select({
+        id: `select-${key}`,
+        children: [
+          option({ value: "one", selected: !chosen, children: "one" }),
+          option({ value: "two", selected: chosen, children: "two" }),
+        ],
+      }),
+    ],
+  })
+const controlRoot = document.createElement("div")
+host.append(controlRoot)
+const controlRows = (rows: readonly ControlRow[]) =>
+  reactiveContent<string>(fragment(rows.map(controlRow)), [])
+const rowsOf = (keys: string) =>
+  controlRows([...keys].map((key) => ({ key, value: key, chosen: false })))
+const controlSource = await effectValue(make(rowsOf("abc")))
+const showRows = (next: DomContent<string>) =>
+  effectValue(update(() => next, controlSource))
+const controlExecution = createEffectExecution()
+const controlMounted = await run(
+  mountContent(
+    defaultOptions(unit),
+    createDomTarget(controlRoot),
+    () => async () => unit,
+    reactiveContent(div<string>({ id: "control-rows", children: "" }), [
+      bindRegion<string>("#control-rows", controlSource),
+    ])
+  ),
+  { dom: createBrowserDom(document, () => undefined).service },
+  controlExecution.context
+)
+assert(controlMounted.kind === "success", "the control rows must mount")
+const controlOf = <Control extends Element>(id: string) =>
+  controlRoot.querySelector<Control>(`#${id}`)!
+
+const keyedFocus: Record<string, string> = {}
+for (const [name, before, after] of [
+  ["remove", "abc", "bc"],
+  ["insert", "b", "abc"],
+  ["swap", "ab", "ba"],
+  ["reverse", "abcd", "dcba"],
+  ["replace", "abc", "xby"],
+  ["last", "abc", "cab"],
+] as const) {
+  await showRows(rowsOf(before))
+  const field = controlOf<HTMLInputElement>("text-b")
+  field.value = "typed"
+  field.focus()
+  field.setSelectionRange(1, 3)
+  await showRows(rowsOf(after))
+  const order = [...controlOf("control-rows").children]
+    .map((row) => row.firstElementChild?.id.slice(-1))
+    .join("")
+  keyedFocus[name] = [
+    order,
+    field === controlOf("text-b") && document.activeElement === field,
+    field.value,
+    field.selectionStart,
+    field.selectionEnd,
+  ].join(" ")
+}
+
+const controlState = () => [
+  controlOf<HTMLInputElement>("text-a").value,
+  controlOf<HTMLTextAreaElement>("area-a").value,
+  controlOf<HTMLInputElement>("check-a").checked,
+  controlOf<HTMLSelectElement>("select-a").value,
+]
+const editControls = () => {
+  controlOf<HTMLInputElement>("text-a").value = "typed"
+  controlOf<HTMLTextAreaElement>("area-a").value = "typed"
+  controlOf<HTMLInputElement>("check-a").checked = true
+  controlOf<HTMLInputElement>("check-a").checked = false
+  controlOf<HTMLSelectElement>("select-a").value = "one"
+}
+await showRows(rowsOf("a"))
+editControls()
+await showRows(rowsOf("ab"))
+const unchangedControls = controlState()
+await showRows(controlRows([{ key: "a", value: "next", chosen: true }]))
+const changedControls = controlState()
+await showRows(controlRows([{ key: "a", value: "", chosen: false }]))
+const clearedControls = controlState()
+
+// A composition keeps the text it is editing until it ends.
+const composing = controlOf<HTMLInputElement>("text-a")
+composing.dispatchEvent(
+  new CompositionEvent("compositionstart", { bubbles: true })
+)
+composing.value = "composing"
+await showRows(controlRows([{ key: "a", value: "later", chosen: false }]))
+// The same value again must not drop the one that waits.
+await showRows(controlRows([{ key: "a", value: "later", chosen: false }]))
+const whileComposing = composing.value
+composing.dispatchEvent(
+  new CompositionEvent("compositionend", { bubbles: true })
+)
+await new Promise((resolve) => setTimeout(resolve, 20))
+const keyedControls = {
+  unchanged: unchangedControls,
+  changed: changedControls,
+  cleared: clearedControls,
+  composition: [whileComposing, composing.value],
+}
+await controlExecution.cancel()
 
 window.domLifecycleResult = Object.freeze({
   changeSnapshots,
@@ -1153,5 +1276,50 @@ window.domLifecycleResult = Object.freeze({
   targetRemoval,
   scopeEndReleasedTarget,
   unmountDuringDispatch,
+  keyedFocus,
+  keyedControls,
 })
+// The test drags one of these with a real pointer while they swap places.
+const dragRoot = document.createElement("div")
+dragRoot.style.cssText = "position: fixed; left: 0; top: 0"
+host.append(dragRoot)
+const dragLog: string[] = []
+const dragRows = (keys: string) =>
+  reactiveContent<string>(
+    fragment(
+      [...keys].map((key) =>
+        div<string>({
+          key,
+          id: `drag-${key}`,
+          children: `drag ${key}`,
+          onPointerDown: (event) => capturePointer(event, Dispatch("down")),
+          onPointerMove: () => Dispatch("move"),
+          onPointerUp: () => Dispatch("up"),
+        })
+      )
+    ),
+    []
+  )
+const dragSource = await effectValue(make(dragRows("ab")))
+const dragMounted = await run(
+  mountContent(
+    defaultOptions(unit),
+    createDomTarget(dragRoot),
+    (action: string) => () => {
+      if (dragLog.at(-1) !== action) dragLog.push(action)
+      return unit
+    },
+    reactiveContent(div<string>({ id: "drag-rows", children: "" }), [
+      bindRegion<string>("#drag-rows", dragSource),
+    ])
+  ),
+  { dom: createBrowserDom(document, () => undefined).service },
+  createEffectExecution().context
+)
+assert(dragMounted.kind === "success", "the rows to drag must mount")
+window.domLifecycleDrag = {
+  swap: () => effectValue(update(() => dragRows("ba"), dragSource)),
+  log: dragLog,
+}
+
 document.documentElement.dataset.domLifecycle = "complete"

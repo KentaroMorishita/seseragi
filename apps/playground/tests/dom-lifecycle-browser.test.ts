@@ -156,7 +156,47 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
         release: ["start go", "finished", "success", "released", "scope ended"],
         acquire: ["start go", "success", "released", "scope ended"],
       },
+      keyedFocus: {
+        remove: "bc true typed 1 3",
+        insert: "abc true typed 1 3",
+        swap: "ba true typed 1 3",
+        reverse: "dcba true typed 1 3",
+        replace: "xby true typed 1 3",
+        last: "cab true typed 1 3",
+      },
+      keyedControls: {
+        unchanged: ["typed", "typed", false, "one"],
+        changed: ["next", "next", true, "two"],
+        cleared: ["", "", false, "one"],
+        composition: ["composing", "later"],
+      },
     })
+
+    // A drag goes on while the row that captured the pointer changes place.
+    const row = await page.locator("#drag-b").boundingBox()
+    if (row === null) throw new Error("missing the row to drag")
+    await page.mouse.move(row.x + 5, row.y + 5)
+    await page.mouse.down()
+    await page.evaluate(() =>
+      (
+        window as typeof window & {
+          readonly domLifecycleDrag: { swap: () => Promise<unknown> }
+        }
+      ).domLifecycleDrag.swap()
+    )
+    await page.mouse.move(row.x + 300, row.y + 300)
+    await page.mouse.move(row.x + 310, row.y + 300)
+    await page.mouse.up()
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            window as typeof window & {
+              readonly domLifecycleDrag: { log: readonly string[] }
+            }
+          ).domLifecycleDrag.log
+      )
+    ).toEqual(["move", "down", "move", "up"])
   } finally {
     try {
       await page.close()
