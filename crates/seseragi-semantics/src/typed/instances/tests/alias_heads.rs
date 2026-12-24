@@ -98,7 +98,7 @@ fn alias_head_cannot_replace_a_standard_instance() {
 #[test]
 fn alias_head_preserves_nominal_and_shadowed_primitive_owners() {
     for nominal in ["Int", "Array", "Float", "Bool", "Char"] {
-        let source = format!("type {nominal} = | Value\nalias Name = {nominal}\ninstance Show<Name> {{ fn show value: {nominal} -> String = \"local\" }}\npub fn label value: {nominal} -> String = show value\n");
+        let source = format!("pub type {nominal} = | Value\nalias Name = {nominal}\ninstance Show<Name> {{ fn show value: {nominal} -> String = \"local\" }}\npub fn label value: {nominal} -> String = show value\n");
         let diagnostics = semantic_diagnostics("artifact/alias-owner/main.ssrg", &source);
         assert!(
             diagnostics.diagnostics.is_empty(),

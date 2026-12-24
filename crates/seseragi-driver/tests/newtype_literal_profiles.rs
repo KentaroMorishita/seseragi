@@ -2,7 +2,7 @@ use seseragi_driver::{analyze_module, compile_module, BuildProfile, CompileInput
 
 #[test]
 fn checked_newtype_literals_keep_record_array_and_tuple_representations_in_both_profiles() {
-    let source="// 雪🙂\nnewtype Row<A> = { value: A }\nnewtype Items<A> = Array<A>\nnewtype Pair<A> = (A, String)\npub fn row -> Row<Array<String>> = Row ({ value: [\"雪🙂\"] })\npub fn items -> Items<String> = Items [\"雪🙂\"]\npub fn pair -> Pair<Array<Int>> = Pair ([1,2], \"雪🙂\")\n";
+    let source="// 雪🙂\npub newtype Row<A> = { value: A }\npub newtype Items<A> = Array<A>\npub newtype Pair<A> = (A, String)\npub fn row -> Row<Array<String>> = Row ({ value: [\"雪🙂\"] })\npub fn items -> Items<String> = Items [\"雪🙂\"]\npub fn pair -> Pair<Array<Int>> = Pair ([1,2], \"雪🙂\")\n";
     for profile in [BuildProfile::Development, BuildProfile::Release] {
         let input = || {
             CompileInput::new("newtype-雪🙂.ssrg", "proof/newtypes", source).with_profile(profile)

@@ -117,7 +117,7 @@ fn alias_fields_keep_defining_structs_without_consumer_imports() {
         let directory = scratch.path();
         let source = if shadow {
             format!(
-                "import * as regex from \"./shadow\"\nstruct RegexSpan {{ start: Bool }}\n{MAIN}\npub fn local value:regex.RegexSpan -> String = value.start\npub fn own value:RegexSpan -> Bool = value.start\n"
+                "import * as regex from \"./shadow\"\npub struct RegexSpan {{ start: Bool }}\n{MAIN}\npub fn local value:regex.RegexSpan -> String = value.start\npub fn own value:RegexSpan -> Bool = value.start\n"
             )
             .replace("from \"./model\"", "from \"./facade\"")
         } else {

@@ -626,7 +626,7 @@ fn passes_type_class_operators_as_source_order_function_values() {
 #[test]
 fn resolves_type_class_operator_sections_to_the_lexical_trait_identity() {
     let source = concat!(
-        "type Box<A> = | Box A\n",
+        "pub type Box<A> = | Box A\n",
         "trait Monad<M<_>> {\n",
         "  fn flatMap<A, B> f: (A -> M<B>) -> value: M<A> -> M<B>\n",
         "}\n",

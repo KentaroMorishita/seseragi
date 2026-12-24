@@ -3851,7 +3851,7 @@ fn a_module_level_rec_group_is_checked_navigated_and_formatted() {
 
 const EDITOR_FEATURES: &str = "import * as clock from \"std/clock\"
 
-struct User { name: String }
+pub struct User { name: String }
 
 trait Describe<A> {
   fn describe self: A -> String

@@ -8,7 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod argument_kinds;
 mod environments;
+mod private_exposure;
 mod service_requirements;
+
+pub(crate) use private_exposure::private_type_origins;
 
 pub(super) fn collect_alias_diagnostics(
     resolved: &ResolvedModule,
@@ -20,7 +23,7 @@ pub(super) fn collect_alias_diagnostics(
     collect_cycle_diagnostics(resolved, diagnostics);
     collect_newtype_cycle_diagnostics(resolved, diagnostics);
     collect_supertrait_cycle_diagnostics(resolved, diagnostics);
-    collect_private_exposure_diagnostics(resolved, diagnostics);
+    private_exposure::collect(resolved, diagnostics);
     collect_requirement_merge_diagnostics(resolved, resolution, diagnostics);
     environments::collect(resolved, resolution, diagnostics);
     service_requirements::collect(resolved, resolution, diagnostics);
@@ -469,26 +472,6 @@ fn collect_newtype_cycle_diagnostics(resolved: &ResolvedModule, diagnostics: &mu
     }
 }
 
-fn collect_private_exposure_diagnostics(
-    resolved: &ResolvedModule,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    let aliases = local_aliases(resolved);
-    for declaration in aliases
-        .values()
-        .filter(|alias| alias.visibility == Visibility::Public)
-    {
-        if let Some(origin) = private_nominal_in(
-            resolved,
-            &aliases,
-            &declaration.target,
-            &mut BTreeSet::new(),
-        ) {
-            diagnostics.push(error("SES-T0603", "alias.private-type-exposure", origin));
-        }
-    }
-}
-
 #[derive(Clone, Copy)]
 struct LocalAlias<'a> {
     visibility: Visibility,
@@ -524,51 +507,6 @@ fn local_aliases(resolved: &ResolvedModule) -> BTreeMap<SymbolId, LocalAlias<'_>
             ))
         })
         .collect()
-}
-
-fn private_nominal_in(
-    resolved: &ResolvedModule,
-    aliases: &BTreeMap<SymbolId, LocalAlias<'_>>,
-    type_ref: &TypeRef,
-    visited: &mut BTreeSet<SymbolId>,
-) -> Option<ByteSpan> {
-    let mut found = None;
-    walk_type(type_ref, &mut |type_ref: &TypeRef| {
-        if found.is_some() {
-            return;
-        }
-        let TypeRef::Named { span, .. } = type_ref else {
-            return;
-        };
-        let Some(target) = type_target(resolved, *span) else {
-            return;
-        };
-        if let Some(alias) = aliases.get(&target) {
-            if visited.insert(target) {
-                found = private_nominal_in(resolved, aliases, alias.target, visited);
-                visited.remove(&target);
-            }
-            return;
-        }
-        let Some(symbol) = resolved.symbols.iter().find(|symbol| symbol.id == target) else {
-            return;
-        };
-        if symbol.origin.start == 0 && symbol.origin.end == 0 {
-            return;
-        }
-        if resolved.declarations.iter().any(|declaration| {
-            matches!(
-                declaration,
-                SurfaceDecl::Type { visibility: Visibility::Private, name_span, .. }
-                    | SurfaceDecl::Newtype { visibility: Visibility::Private, name_span, .. }
-                    | SurfaceDecl::Struct { visibility: Visibility::Private, name_span, .. }
-                    if *name_span == symbol.origin
-            )
-        }) {
-            found = Some(*span);
-        }
-    });
-    found
 }
 
 fn reaches(
@@ -1384,7 +1322,7 @@ fn walk_type(type_ref: &TypeRef, visit: &mut impl TypeAnnotationVisitor) {
     }
 }
 
-fn error(code: &str, message_key: &str, span: ByteSpan) -> Diagnostic {
+pub(super) fn error(code: &str, message_key: &str, span: ByteSpan) -> Diagnostic {
     Diagnostic {
         type_difference: None,
         inference_conflict: None,

@@ -45,7 +45,7 @@ function reject(source: string, key: string) {
 
 test("WASM rejects unproved recursive and large product matches", () => {
   reject(
-    "type Tree = | Leaf Int | Branch Tree\npub fn main tree: Tree -> Int = match tree { Leaf value -> value }\n",
+    "pub type Tree = | Leaf Int | Branch Tree\npub fn main tree: Tree -> Int = match tree { Leaf value -> value }\n",
     "match.non-exhaustive"
   )
   const types = Array(13).fill("Bool").join(", ")
@@ -126,7 +126,7 @@ test("WASM emits valid nominal annotations beside genuine scalar values", async 
     ...["Array", "List"].map((name) => [
       {
         path: "main.ssrg",
-        source: `struct Marker { tokens: Array<Never> }\nstruct ${name}<A> { value: A }\npub fn read value: ${name}<Marker> -> Marker = value.value\nlet genuineArray = [1]\nlet genuineList = \`[1]\nlet nestedList = {let item = 1; \`[item]}\nlet comprehensionList = \`[value | value <- \`[1]]\n${genuine}`,
+        source: `pub struct Marker { tokens: Array<Never> }\npub struct ${name}<A> { value: A }\npub fn read value: ${name}<Marker> -> Marker = value.value\nlet genuineArray = [1]\nlet genuineList = \`[1]\nlet nestedList = {let item = 1; \`[item]}\nlet comprehensionList = \`[value | value <- \`[1]]\n${genuine}`,
       },
     ]),
     [

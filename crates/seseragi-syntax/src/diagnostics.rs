@@ -245,6 +245,9 @@ impl Diagnostic {
                 "A template string cannot start with `[`, which is read as a List literal."
                     .to_owned()
             }
+            "parser.import-after-declaration" => {
+                "An import must come before every declaration".to_owned()
+            }
             "parser.expected-pattern" => "Expected a pattern here".to_owned(),
             "parser.match-guard-if" => "A match guard is written with `when`".to_owned(),
             "parser.match-case" => "A match arm starts with its pattern".to_owned(),
@@ -335,6 +338,12 @@ impl Diagnostic {
             "type.hole-in-value-type" => "`_` cannot stand for a value type".to_owned(),
             "alias.cycle" => "Type alias expands recursively into itself".to_owned(),
             "alias.private-type-exposure" => "Public type alias exposes a private type".to_owned(),
+            "visibility.private-type-exposure" => {
+                "Public declaration exposes a private type".to_owned()
+            }
+            "visibility.private-trait-exposure" => {
+                "Public declaration exposes a private trait".to_owned()
+            }
             "module.import-cycle" => "Modules import each other in a cycle".to_owned(),
             "package.dependency-undeclared" => {
                 "Import of a package that is not a dependency".to_owned()
@@ -498,6 +507,15 @@ impl Diagnostic {
             }
             "alias.private-type-exposure" => {
                 "Make the exposed type public, or keep the alias private."
+            }
+            "visibility.private-type-exposure" => {
+                "Make the type public, or keep the declaration private."
+            }
+            "visibility.private-trait-exposure" => {
+                "Make the trait public, or keep the declaration private."
+            }
+            "parser.import-after-declaration" => {
+                "Move the import above every declaration of the module."
             }
             "web.html.void-children" => {
                 "Remove `children`, or use a non-void element that can contain content."

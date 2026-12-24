@@ -175,7 +175,7 @@
       "kind": "adt",
       "symbol": "artifact/higher-kinded-alias::Box",
       "name": "Box",
-      "visibility": "private",
+      "visibility": "public",
       "opaque": false,
       "typeParameters": [
         "A"
@@ -215,14 +215,14 @@
             }
           },
           "origin": {
-            "start": 196,
-            "end": 201
+            "start": 200,
+            "end": 205
           }
         }
       ],
       "origin": {
         "start": 178,
-        "end": 203
+        "end": 207
       }
     },
     {
@@ -245,8 +245,8 @@
         ]
       },
       "origin": {
-        "start": 205,
-        "end": 242
+        "start": 209,
+        "end": 246
       }
     },
     {
@@ -267,8 +267,8 @@
             ]
           },
           "origin": {
-            "start": 252,
-            "end": 260
+            "start": 256,
+            "end": 264
           }
         }
       ],
@@ -288,14 +288,14 @@
           ]
         },
         "origin": {
-          "start": 252,
-          "end": 260
+          "start": 256,
+          "end": 264
         }
       },
       "visibility": "public",
       "origin": {
-        "start": 244,
-        "end": 291
+        "start": 248,
+        "end": 295
       },
       "scheme": {
         "typeParameters": [],
@@ -325,8 +325,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 289,
-              "end": 291
+              "start": 293,
+              "end": 295
             }
           }
         ],
@@ -379,8 +379,8 @@
           ]
         },
         "origin": {
-          "start": 284,
-          "end": 291
+          "start": 288,
+          "end": 295
         }
       }
     },
@@ -407,8 +407,8 @@
             ]
           },
           "origin": {
-            "start": 300,
-            "end": 306
+            "start": 304,
+            "end": 310
           }
         }
       ],
@@ -433,14 +433,14 @@
           ]
         },
         "origin": {
-          "start": 300,
-          "end": 306
+          "start": 304,
+          "end": 310
         }
       },
       "visibility": "public",
       "origin": {
-        "start": 292,
-        "end": 350
+        "start": 296,
+        "end": 354
       },
       "scheme": {
         "typeParameters": [],
@@ -475,8 +475,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 348,
-              "end": 350
+              "start": 352,
+              "end": 354
             }
           }
         ],
@@ -545,8 +545,8 @@
           ]
         },
         "origin": {
-          "start": 342,
-          "end": 350
+          "start": 346,
+          "end": 354
         }
       }
     },
@@ -568,8 +568,8 @@
             ]
           },
           "origin": {
-            "start": 359,
-            "end": 364
+            "start": 363,
+            "end": 368
           }
         }
       ],
@@ -589,14 +589,14 @@
           ]
         },
         "origin": {
-          "start": 359,
-          "end": 364
+          "start": 363,
+          "end": 368
         }
       },
       "visibility": "public",
       "origin": {
-        "start": 351,
-        "end": 392
+        "start": 355,
+        "end": 396
       },
       "scheme": {
         "typeParameters": [],
@@ -626,8 +626,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 390,
-              "end": 392
+              "start": 394,
+              "end": 396
             }
           }
         ],
@@ -680,8 +680,8 @@
           ]
         },
         "origin": {
-          "start": 384,
-          "end": 392
+          "start": 388,
+          "end": 396
         }
       }
     },
@@ -690,8 +690,8 @@
       "symbol": "artifact/higher-kinded-alias::runOptional",
       "visibility": "public",
       "origin": {
-        "start": 394,
-        "end": 484
+        "start": 398,
+        "end": 488
       },
       "scheme": {
         "typeParameters": [],
@@ -752,8 +752,8 @@
             }
           },
           "origin": {
-            "start": 413,
-            "end": 418
+            "start": 417,
+            "end": 422
           }
         }
       ],
@@ -770,8 +770,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 483,
-              "end": 484
+              "start": 487,
+              "end": 488
             }
           }
         ],
@@ -797,8 +797,8 @@
           ]
         },
         "origin": {
-          "start": 477,
-          "end": 484
+          "start": 481,
+          "end": 488
         }
       }
     },
@@ -807,8 +807,8 @@
       "symbol": "artifact/higher-kinded-alias::runEither",
       "visibility": "public",
       "origin": {
-        "start": 486,
-        "end": 589
+        "start": 490,
+        "end": 593
       },
       "scheme": {
         "typeParameters": [],
@@ -879,8 +879,8 @@
             }
           },
           "origin": {
-            "start": 503,
-            "end": 508
+            "start": 507,
+            "end": 512
           }
         }
       ],
@@ -897,8 +897,8 @@
               "arguments": []
             },
             "origin": {
-              "start": 588,
-              "end": 589
+              "start": 592,
+              "end": 593
             }
           }
         ],
@@ -929,8 +929,8 @@
           ]
         },
         "origin": {
-          "start": 582,
-          "end": 589
+          "start": 586,
+          "end": 593
         }
       }
     }

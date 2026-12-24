@@ -10,15 +10,15 @@
       "messageKey": "instance.missing",
       "message": "A required trait instance is not available",
       "primary": {
-        "start": 80,
-        "end": 84
+        "start": 84,
+        "end": 88
       },
       "related": [
         {
           "message": "no Show<Token> instance matches the inferred call arguments",
           "primary": {
-            "start": 24,
-            "end": 91
+            "start": 28,
+            "end": 95
           }
         }
       ],
@@ -26,8 +26,8 @@
         {
           "message": "no Show<Token> instance matches the inferred call arguments",
           "primary": {
-            "start": 24,
-            "end": 91
+            "start": 28,
+            "end": 95
           }
         }
       ],
