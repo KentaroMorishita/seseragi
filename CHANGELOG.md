@@ -1,5 +1,13 @@
 # Change Log
 
+## [0.83.11] - 2026-12-24
+
+### Fixed
+
+- On the TypeScript target, a host release that fails after its registration was cancelled now stops the program with a defect, as on native, instead of being ignored (#1695).
+- Names such as `package`, `private` and `static`, and string patterns with a digit after NUL, no longer generate JavaScript that fails to load (#2072).
+- `std/regex` keeps matching time close to linear in the input length when repetitions are nested, as in `(a+)+b`, on both TypeScript and native targets. Match results do not change (#2066).
+
 ## [0.83.10] - 2026-12-24
 
 ### Fixed
