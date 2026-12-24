@@ -691,7 +691,7 @@ async function awaitTask<Value>(
 ): Promise<Value> {
   if (context === undefined) return await value
   try {
-    return await awaitEffectValue(awaitHost(value, context), context)
+    return await awaitHost(awaitEffectValue(value, context), context)
   } finally {
     passCheckpoint(context)
   }

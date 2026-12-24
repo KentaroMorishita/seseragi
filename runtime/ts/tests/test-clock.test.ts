@@ -12,6 +12,7 @@ import {
   unit,
   yieldNow,
 } from "../src/effect"
+import { invokeForeignTask } from "../src/foreign"
 import { serviceEffect, serviceSuccess } from "../src/service"
 import {
   debounce,
@@ -113,11 +114,24 @@ test("values that need no wait arrive before a timer", async () => {
     return source
   }
   for (const layers of [0, 20, 200]) {
-    expect(
-      await result(runCollect(debounce(ms(10), layered(layers))))
-    ).toEqual([3])
+    expect(await result(runCollect(debounce(ms(10), layered(layers))))).toEqual(
+      [3]
+    )
     expect(
       await result(runCollect(throttleFirst(ms(10), layered(layers))))
     ).toEqual([1])
   }
+})
+
+test("a cancelled foreign call that never ends does not hold the clock", async () => {
+  const stuck = invokeForeignTask(
+    { load: async () => ({ wait: () => new Promise(() => {}) }) },
+    "wait",
+    "function",
+    [],
+    [],
+    "unit"
+  ) as Program<unknown>
+  const raced = race(stuck, repeat(50, yieldNow() as Program<unknown>))
+  expect(await result(then(then(raced, nap(5)), elapsed))).toBe(5)
 })
