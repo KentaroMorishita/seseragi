@@ -579,7 +579,8 @@ closed structural recordは、全fieldの対応するdictionaryを満たすと�
 昇順をcanonical順とし、compilerがfield名・optional flag・dictionaryを同じ順序でruntimeへ
 渡します。required fieldは`name: value`、optional fieldは存在時に
 `name?: Just value`、欠如時に`name?: Nothing`と表示するため、Unit等のpresent値とabsenceを
-混同しません。open recordは未知のfieldを失わず描画できないため構造的instanceを持ちません。
+混同しません。optional fieldの`value`は`Just`のpayloadなので、負の数やconstructorの適用は上の規則で
+`name?: Just (-2)`のように囲みます。open recordは未知のfieldを失わず描画できないため構造的instanceを持ちません。
 runtimeは`Object.keys`、`JSON.stringify`、host inspectionを使用しません。
 
 tuple / closed structural recordのcompiler提供instanceはsealedです。同じ構造headへの明示的な
