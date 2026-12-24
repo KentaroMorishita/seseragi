@@ -685,6 +685,9 @@ export function createBrowserDom(
           let eventQueue = Promise.resolve()
           let deferredTree: Html<Action> | undefined
           const deferredLeafWrites = new Map<Element, () => void>()
+          // What a region renders into a control outlives the content that
+          // rendered it: the next one writes only what it changes.
+          const deferredControlWrites = new Map<Element, () => void>()
           let restoringFocus = false
           let initialRender = true
           let initialFailure: DomError | undefined
@@ -731,6 +734,7 @@ export function createBrowserDom(
               document.defaultView!.clearTimeout(timer)
             }
             imeTimers.clear()
+            deferredControlWrites.clear()
             deferredLeafWrites.clear()
             ime.reset()
             pointerLifecycle.clear()
@@ -842,7 +846,11 @@ export function createBrowserDom(
               deferredTree = undefined
               render(tree)
             }
-            const writes = [...deferredLeafWrites.values()]
+            const writes = [
+              ...deferredControlWrites.values(),
+              ...deferredLeafWrites.values(),
+            ]
+            deferredControlWrites.clear()
             deferredLeafWrites.clear()
             for (const write of writes) write()
           }
@@ -1059,7 +1067,15 @@ export function createBrowserDom(
                 root,
                 expected,
                 beforeRemove,
-                scopeMutations
+                scopeMutations,
+                (control, write) => {
+                  if (ime.targets().includes(control as HTMLElement)) {
+                    deferredControlWrites.set(control, write)
+                  } else {
+                    deferredControlWrites.delete(control)
+                    write()
+                  }
+                }
               )
               if (!keyed) {
                 const mismatch = firstDomMismatch(
@@ -1707,7 +1723,8 @@ function reconcileKeyedRegionChildren(
   actual: Element,
   expected: DocumentFragment,
   beforeRemove: (node: Node) => void,
-  mutations?: MutableDomMutationSummary
+  mutations: MutableDomMutationSummary | undefined,
+  writeControl: ControlWriter
 ): boolean {
   const expectedChildren = keyedRegionChildren(expected)
   if (expectedChildren === undefined) return false
@@ -1726,37 +1743,62 @@ function reconcileKeyedRegionChildren(
     actualByKey.set(key, element)
   }
 
-  const finalNodes = new Set<Node>()
-  let cursor = actual.firstChild
-  for (const { key, node: expectedChild } of expectedChildren) {
+  const retained = expectedChildren.map(({ key, node }) => {
     const candidate = actualByKey.get(key)
-    const retained =
-      candidate !== undefined && sameDomNodeKind(candidate, expectedChild)
-    const next = retained ? candidate : expectedChild.cloneNode(true)
-    actualByKey.delete(key)
-    if (retained) {
-      reconcileAttributes(candidate, expectedChild, mutations)
-      attachHydratedChildren(candidate, expectedChild, beforeRemove, mutations)
-    } else if (candidate !== undefined) {
-      if (mutations !== undefined) mutations.replaced += 1
-    }
-    if (next !== cursor) {
-      actual.insertBefore(next, cursor)
-      if (mutations !== undefined) {
-        if (retained) mutations.moved += 1
-        else mutations.inserted += 1
+    return candidate !== undefined && sameDomNodeKind(candidate, node)
+      ? candidate
+      : undefined
+  })
+  if (mutations !== undefined) {
+    expectedChildren.forEach(({ key }, index) => {
+      if (retained[index] === undefined && actualByKey.has(key)) {
+        mutations.replaced += 1
       }
-    }
-    finalNodes.add(next)
-    cursor = next.nextSibling
+    })
   }
-
+  const kept = new Set<Node | undefined>(retained)
+  // Removed first, so that what stays does not move over what goes.
   for (const child of [...actual.childNodes]) {
-    if (finalNodes.has(child)) continue
+    if (kept.has(child)) continue
     beforeRemove(child)
     child.remove()
     if (mutations !== undefined) mutations.removed += 1
   }
+
+  // Moving an element takes the focus from it, so its siblings move instead.
+  const active = actual.ownerDocument.activeElement
+  const focused = retained.find((node) => node?.contains(active))
+  let cursor = actual.firstChild
+  expectedChildren.forEach(({ node: expectedChild }, index) => {
+    const candidate = retained[index]
+    const next = candidate ?? expectedChild.cloneNode(true)
+    if (candidate !== undefined) {
+      reconcileElement(
+        candidate,
+        expectedChild,
+        beforeRemove,
+        mutations,
+        writeControl
+      )
+    }
+    if (next === focused) {
+      let after = next.nextSibling
+      while (cursor !== null && cursor !== next) {
+        const sibling: ChildNode | null = cursor.nextSibling
+        actual.insertBefore(cursor, after)
+        if (mutations !== undefined) mutations.moved += 1
+        after = cursor.nextSibling
+        cursor = sibling
+      }
+    } else if (next !== cursor) {
+      actual.insertBefore(next, cursor)
+      if (mutations !== undefined) {
+        if (candidate !== undefined) mutations.moved += 1
+        else mutations.inserted += 1
+      }
+    }
+    cursor = next.nextSibling
+  })
   return true
 }
 
@@ -1868,7 +1910,8 @@ function attachHydratedChildren(
   actual: Node,
   expected: Node,
   beforeRemove: (node: Node) => void = () => {},
-  mutations?: MutableDomMutationSummary
+  mutations?: MutableDomMutationSummary,
+  writeControl: ControlWriter = (_control, write) => write()
 ): void {
   let index = 0
   while (index < expected.childNodes.length) {
@@ -1900,16 +1943,12 @@ function attachHydratedChildren(
       continue
     }
     if (actualChild.nodeType === 1 && expectedChild.nodeType === 1) {
-      reconcileAttributes(
+      reconcileElement(
         actualChild as Element,
         expectedChild as Element,
-        mutations
-      )
-      attachHydratedChildren(
-        actualChild,
-        expectedChild,
         beforeRemove,
-        mutations
+        mutations,
+        writeControl
       )
     }
     index += 1
@@ -1932,6 +1971,71 @@ function sameDomNodeKind(actual: Node, expected: Node): boolean {
     actualElement.localName === expectedElement.localName &&
     actualElement.namespaceURI === expectedElement.namespaceURI
   )
+}
+
+// Runs a write to what a control shows, now or once its composition ends.
+type ControlWriter = (control: Element, write: () => void) => void
+
+function reconcileElement(
+  actual: Element,
+  expected: Element,
+  beforeRemove: (node: Node) => void,
+  mutations: MutableDomMutationSummary | undefined,
+  writeControl: ControlWriter
+): void {
+  // Once a user has edited a control, its attributes and text no longer
+  // change what it shows. What the user edited stays unless these change.
+  const shown = renderedControlState(actual)
+  reconcileAttributes(actual, expected, mutations)
+  attachHydratedChildren(
+    actual,
+    expected,
+    beforeRemove,
+    mutations,
+    writeControl
+  )
+  const next = renderedControlState(expected)
+  if (shown === undefined || next === undefined || shown === next) return
+  writeControl(actual, () => showControlState(actual, next))
+}
+
+// The value, or whether it is chosen, that the rendered HTML gives a control.
+function renderedControlState(element: Element): string | boolean | undefined {
+  if (element.namespaceURI !== "http://www.w3.org/1999/xhtml") return undefined
+  switch (element.localName) {
+    case "textarea":
+      return element.textContent ?? ""
+    case "option":
+      return element.hasAttribute("selected")
+    case "input":
+      switch ((element as HTMLInputElement).type) {
+        case "checkbox":
+        case "radio":
+          return element.hasAttribute("checked")
+        case "file":
+          return undefined
+        default:
+          return element.getAttribute("value") ?? ""
+      }
+    default:
+      return undefined
+  }
+}
+
+function showControlState(element: Element, state: string | boolean): void {
+  if (typeof state === "string") {
+    updateControlValue(
+      element as HTMLInputElement | HTMLTextAreaElement,
+      state,
+      element.ownerDocument
+    )
+  } else if (element.localName === "option") {
+    const option = element as HTMLOptionElement
+    if (option.selected !== state) option.selected = state
+  } else {
+    const input = element as HTMLInputElement
+    if (input.checked !== state) input.checked = state
+  }
 }
 
 function reconcileAttributes(

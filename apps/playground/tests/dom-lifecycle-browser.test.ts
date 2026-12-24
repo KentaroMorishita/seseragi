@@ -149,6 +149,20 @@ test("owns mount, hydration, coarse updates, cancellation, and cleanup in a brow
       typedBindingKindMismatchRejected: true,
       cancellationReleasedTarget: true,
       targetRemoval: "DomTargetRemoved",
+      keyedFocus: {
+        remove: "bc true typed 1 3",
+        insert: "abc true typed 1 3",
+        swap: "ba true typed 1 3",
+        reverse: "dcba true typed 1 3",
+        replace: "xby true typed 1 3",
+        last: "cab true typed 1 3",
+      },
+      keyedControls: {
+        unchanged: ["typed", "typed", false, "one"],
+        changed: ["next", "next", true, "two"],
+        cleared: ["", "", false, "one"],
+        composition: ["composing", "later"],
+      },
     })
   } finally {
     try {

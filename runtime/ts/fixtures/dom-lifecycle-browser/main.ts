@@ -85,6 +85,8 @@ declare global {
       readonly typedBindingKindMismatchRejected: boolean
       readonly cancellationReleasedTarget: boolean
       readonly targetRemoval: string
+      readonly keyedFocus: Readonly<Record<string, string>>
+      readonly keyedControls: Readonly<Record<string, readonly unknown[]>>
     }>
   }
 }
@@ -992,6 +994,121 @@ for (const element of changesRoot.querySelectorAll<
 }
 await unmountTwice(changes.value)
 
+// What a keyed region keeps stays as the user left it.
+type ControlRow = Readonly<{ key: string; value: string; chosen: boolean }>
+const controlRow = ({ key, value, chosen }: ControlRow) =>
+  div<string>({
+    key,
+    children: [
+      input({ id: `text-${key}`, value, onInput: () => "input" }),
+      textarea({ id: `area-${key}`, value }),
+      input({ id: `check-${key}`, inputType: "checkbox", checked: chosen }),
+      select({
+        id: `select-${key}`,
+        children: [
+          option({ value: "one", selected: !chosen, children: "one" }),
+          option({ value: "two", selected: chosen, children: "two" }),
+        ],
+      }),
+    ],
+  })
+const controlRoot = document.createElement("div")
+host.append(controlRoot)
+const controlRows = (rows: readonly ControlRow[]) =>
+  reactiveContent<string>(fragment(rows.map(controlRow)), [])
+const rowsOf = (keys: string) =>
+  controlRows([...keys].map((key) => ({ key, value: key, chosen: false })))
+const controlSource = await effectValue(make(rowsOf("abc")))
+const showRows = (next: DomContent<string>) =>
+  effectValue(update(() => next, controlSource))
+const controlExecution = createEffectExecution()
+const controlMounted = await run(
+  mountContent(
+    defaultOptions(unit),
+    createDomTarget(controlRoot),
+    () => async () => unit,
+    reactiveContent(div<string>({ id: "control-rows", children: "" }), [
+      bindRegion<string>("#control-rows", controlSource),
+    ])
+  ),
+  { dom: createBrowserDom(document, () => undefined).service },
+  controlExecution.context
+)
+assert(controlMounted.kind === "success", "the control rows must mount")
+const controlOf = <Control extends Element>(id: string) =>
+  controlRoot.querySelector<Control>(`#${id}`)!
+
+const keyedFocus: Record<string, string> = {}
+for (const [name, before, after] of [
+  ["remove", "abc", "bc"],
+  ["insert", "b", "abc"],
+  ["swap", "ab", "ba"],
+  ["reverse", "abcd", "dcba"],
+  ["replace", "abc", "xby"],
+  ["last", "abc", "cab"],
+] as const) {
+  await showRows(rowsOf(before))
+  const field = controlOf<HTMLInputElement>("text-b")
+  field.value = "typed"
+  field.focus()
+  field.setSelectionRange(1, 3)
+  await showRows(rowsOf(after))
+  const order = [...controlOf("control-rows").children]
+    .map((row) => row.firstElementChild?.id.slice(-1))
+    .join("")
+  keyedFocus[name] = [
+    order,
+    field === controlOf("text-b") && document.activeElement === field,
+    field.value,
+    field.selectionStart,
+    field.selectionEnd,
+  ].join(" ")
+}
+
+const controlState = () => [
+  controlOf<HTMLInputElement>("text-a").value,
+  controlOf<HTMLTextAreaElement>("area-a").value,
+  controlOf<HTMLInputElement>("check-a").checked,
+  controlOf<HTMLSelectElement>("select-a").value,
+]
+const editControls = () => {
+  controlOf<HTMLInputElement>("text-a").value = "typed"
+  controlOf<HTMLTextAreaElement>("area-a").value = "typed"
+  controlOf<HTMLInputElement>("check-a").checked = true
+  controlOf<HTMLInputElement>("check-a").checked = false
+  controlOf<HTMLSelectElement>("select-a").value = "one"
+}
+await showRows(rowsOf("a"))
+editControls()
+await showRows(rowsOf("ab"))
+const unchangedControls = controlState()
+await showRows(controlRows([{ key: "a", value: "next", chosen: true }]))
+const changedControls = controlState()
+await showRows(controlRows([{ key: "a", value: "", chosen: false }]))
+const clearedControls = controlState()
+
+// A composition keeps the text it is editing until it ends.
+const composing = controlOf<HTMLInputElement>("text-a")
+composing.dispatchEvent(
+  new CompositionEvent("compositionstart", { bubbles: true })
+)
+composing.value = "composing"
+await showRows(controlRows([{ key: "a", value: "later", chosen: false }]))
+// The same value again must not drop the one that waits.
+await showRows(controlRows([{ key: "a", value: "later", chosen: false }]))
+const whileComposing = composing.value
+composing.dispatchEvent(
+  new CompositionEvent("compositionend", { bubbles: true })
+)
+await new Promise((resolve) => setTimeout(resolve, 20))
+const keyedControls = {
+  unchanged: unchangedControls,
+  changed: changedControls,
+  cleared: clearedControls,
+  composition: [whileComposing, composing.value],
+}
+await controlExecution.cancel()
+
 window.domLifecycleResult = Object.freeze({
   changeSnapshots,
   strictMismatchPath: mismatch.error.value.path,
@@ -1020,5 +1137,7 @@ window.domLifecycleResult = Object.freeze({
   typedBindingKindMismatchRejected,
   cancellationReleasedTarget,
   targetRemoval,
+  keyedFocus,
+  keyedControls,
 })
 document.documentElement.dataset.domLifecycle = "complete"
