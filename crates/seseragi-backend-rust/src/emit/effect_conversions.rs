@@ -136,6 +136,8 @@ impl Backend<'_> {
         }
         let input = local::method_argument_type(&arguments[0])
             .ok_or("Rust backend: missing fromEither argument type")?;
+        let input = self.close_open_types(&input, scope);
+        let output = self.close_open_types(&output, scope);
         if self.declared_method_type_kind(&input, scope) != Some(0)
             || self.declared_method_type_kind(&output, scope) != Some(0)
         {

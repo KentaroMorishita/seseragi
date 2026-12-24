@@ -4,7 +4,9 @@ use seseragi_syntax::{ByteSpan, SurfaceExpr, TypeRef};
 use std::collections::BTreeMap;
 
 use super::instantiation::{explain_value, GenericCall};
-use super::open_branch::{fixed_by, has_open_position, is_open, open_positions_as_holes};
+use super::open_branch::{
+    fixed_by, has_open_position, is_open, needs_only_open_types, open_positions_as_holes,
+};
 use super::{type_surface_expression, PureExpressionContext, SurfaceExpressionAnalysis};
 use crate::typed::explained::ExplainedTypes;
 use crate::typed::functions::{
@@ -1662,6 +1664,53 @@ pub(crate) fn type_known_application_with_explicit(
             *parameter = context.hydrate_callable_parameter(parameter.clone(), callee_span);
         }
     }
+    // `Right 7` can have any failure, so `fromEither (Right 7)` fails with
+    // nothing. Type it again at the widening minimum of the result (spec 2.12).
+    if argument_nodes.len() == signature.parameters.len() {
+        let mut defaulted = false;
+        for (index, argument) in argument_nodes.iter().enumerate() {
+            let Some(expected) = analyses[index]
+                .as_ref()
+                .filter(|analysis| !analysis.has_issues() && is_open(analysis, context))
+                .and_then(|_| {
+                    let arguments = semantic_arguments.iter().flatten().collect::<Vec<_>>();
+                    widening_minimum_argument(&signature, &arguments, index, context)
+                })
+            else {
+                continue;
+            };
+            let analysis = type_argument(argument, &context.with_expected(Some(expected)));
+            if analysis.has_issues() {
+                continue;
+            }
+            semantic_arguments[index] = Some(SemanticValueType {
+                type_ref: application_argument_type_from_expr(&analysis.value),
+                key: analysis.semantic_type.clone(),
+            });
+            analyses[index] = Some(analysis);
+            defaulted = true;
+        }
+        if defaulted {
+            let indexed_arguments = semantic_arguments
+                .iter()
+                .enumerate()
+                .filter_map(|(index, argument)| argument.clone().map(|argument| (index, argument)))
+                .collect::<Vec<_>>();
+            application = instantiated_application_indexed(
+                &signature,
+                expected_application,
+                argument_nodes.len(),
+                &indexed_arguments,
+                &|value| context.evidence_type(value),
+                &context.prelude_never(),
+                &|value, other| fixed_by(value, other, context),
+            );
+            refine_collection_parameters(&mut application, &signature, context);
+            for parameter in &mut application.parameters {
+                *parameter = context.hydrate_callable_parameter(parameter.clone(), callee_span);
+            }
+        }
+    }
     application.result = context.hydrate_semantic_value(application.result);
     let mut child_analyses = analyses
         .into_iter()
@@ -1918,6 +1967,18 @@ pub(crate) fn type_known_application_with_explicit(
             {
                 issue = Some(PureCallIssue::AmbiguousTypeArguments {
                     call: expression_span,
+                });
+                Vec::new()
+            }
+            // `show (Right 1)` needs `Show<E>` for the failure of `Right`.
+            Err(constraint)
+                if needs_only_open_types(&constraint, context)
+                    && open_argument(&semantic_arguments, context).is_some() =>
+            {
+                issue = open_argument(&semantic_arguments, context).map(|index| {
+                    PureCallIssue::AmbiguousTypeArguments {
+                        call: argument_nodes[index].span(),
+                    }
                 });
                 Vec::new()
             }
@@ -3307,6 +3368,125 @@ fn has_open_type_arguments(analysis: &SurfaceExpressionAnalysis, argument: &Surf
         &analysis.pure_call_issue,
         Some(PureCallIssue::AmbiguousTypeArguments { call: span }) if *span == call.span()
     )
+}
+
+fn open_argument(
+    arguments: &[SemanticValueType],
+    context: &PureExpressionContext<'_>,
+) -> Option<usize> {
+    arguments
+        .iter()
+        .position(|argument| has_open_position(argument, context))
+}
+
+/// The type of argument `index` with the widening minimum in place of each
+/// type parameter of `signature` that the arguments leave free and the result
+/// has only as a requirement or a failure (spec 2.12). `None` without one.
+#[inline(never)]
+fn widening_minimum_argument(
+    signature: &TopLevelPureFunction,
+    arguments: &[&SemanticValueType],
+    index: usize,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    let minimums =
+        crate::typed::functions::result_widening_minimums(signature, &context.prelude_never());
+    let opened = arguments
+        .iter()
+        .map(|argument| open_positions_as_holes(argument, context).type_ref)
+        .collect::<Vec<_>>();
+    let free = minimums
+        .into_iter()
+        .filter(|(name, _)| {
+            signature
+                .parameters
+                .iter()
+                .zip(&opened)
+                .all(|(template, value)| leaves_free(template, value, name))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let filled = fill_free(signature.parameters.get(index)?, opened.get(index)?, &free);
+    (filled != opened[index]).then(|| context.semantic_value_from_typed_type(&filled))
+}
+
+/// The type of an `Either` whose failure nothing fixes, with `Never` there.
+pub(crate) fn either_without_failure(
+    analysis: &SurfaceExpressionAnalysis,
+    context: &PureExpressionContext<'_>,
+) -> Option<SemanticValueType> {
+    if analysis.has_issues() {
+        return None;
+    }
+    let value = SemanticValueType {
+        type_ref: application_argument_type_from_expr(&analysis.value),
+        key: analysis.semantic_type.clone(),
+    };
+    let mut opened = open_positions_as_holes(&value, context).type_ref;
+    let (TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. }) =
+        &mut opened
+    else {
+        return None;
+    };
+    let [failure, _] = arguments.as_mut_slice() else {
+        return None;
+    };
+    if *failure != TypedType::Hole {
+        return None;
+    }
+    *failure = context.prelude_never();
+    Some(context.semantic_value_from_typed_type(&opened))
+}
+
+/// Whether `value` has a hole wherever `template` names the parameter.
+fn leaves_free(template: &TypedType, value: &TypedType, name: &str) -> bool {
+    if matches!(template, TypedType::Named { name: parameter, arguments } if parameter == name && arguments.is_empty())
+    {
+        return *value == TypedType::Hole;
+    }
+    if !contains_type_parameter(template, &[seseragi_syntax::TypeParameter::value(name)]) {
+        return true;
+    }
+    match (type_arguments(template), type_arguments(value)) {
+        (Some(templates), Some(values)) if templates.len() == values.len() => templates
+            .iter()
+            .zip(values)
+            .all(|(template, value)| leaves_free(template, value, name)),
+        _ => false,
+    }
+}
+
+fn fill_free(
+    template: &TypedType,
+    value: &TypedType,
+    free: &BTreeMap<String, TypedType>,
+) -> TypedType {
+    if let TypedType::Named { name, arguments } = template {
+        if let (true, Some(minimum)) = (arguments.is_empty(), free.get(name)) {
+            return minimum.clone();
+        }
+    }
+    let mut filled = value.clone();
+    if let (
+        Some(templates),
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. },
+    ) = (type_arguments(template), &mut filled)
+    {
+        if templates.len() == arguments.len() {
+            for (template, argument) in templates.iter().zip(arguments) {
+                *argument = fill_free(template, argument, free);
+            }
+        }
+    }
+    filled
+}
+
+fn type_arguments(type_ref: &TypedType) -> Option<&[TypedType]> {
+    match type_ref {
+        TypedType::Named { arguments, .. } | TypedType::ExternalNamed { arguments, .. } => {
+            Some(arguments)
+        }
+        _ => None,
+    }
 }
 
 /// A lambda without a parameter annotation, in parentheses or not.

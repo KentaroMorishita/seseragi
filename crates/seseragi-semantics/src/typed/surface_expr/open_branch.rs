@@ -11,10 +11,11 @@
 //! Every other position keeps its type, and the ordinary checks still compare
 //! the branches.
 
+use crate::typed::pure_issues::PureCallIssue;
 use crate::typed::semantic_types::{is_standard_never_value, SemanticTypeKey, SemanticValueType};
 use crate::typed::type_ref::{application_argument_type_from_expr, typed_type_contains_hole};
-use crate::{SymbolKind, SymbolNamespace, TypedType};
-use seseragi_syntax::SurfaceExpr;
+use crate::{SymbolKind, SymbolNamespace, TypedConstraint, TypedType};
+use seseragi_syntax::{ByteSpan, SurfaceExpr};
 
 use super::{PureExpressionContext, SurfaceExpressionAnalysis};
 
@@ -301,14 +302,23 @@ pub(super) fn open_positions_as_holes(
     value: &SemanticValueType,
     context: &PureExpressionContext<'_>,
 ) -> SemanticValueType {
+    let hole = SemanticValueType {
+        type_ref: TypedType::Hole,
+        key: SemanticTypeKey::Invalid,
+    };
+    replace_open_positions(value, &hole, context)
+}
+
+fn replace_open_positions(
+    value: &SemanticValueType,
+    replacement: &SemanticValueType,
+    context: &PureExpressionContext<'_>,
+) -> SemanticValueType {
     if is_open_position(value, context) {
-        return SemanticValueType {
-            type_ref: TypedType::Hole,
-            key: SemanticTypeKey::Invalid,
-        };
+        return replacement.clone();
     }
     fill_children(value, value, &|value, _| {
-        open_positions_as_holes(value, context)
+        replace_open_positions(value, replacement, context)
     })
     .unwrap_or_else(|| value.clone())
 }
@@ -450,6 +460,72 @@ pub(super) fn is_open_position(
         ),
         _ => false,
     }
+}
+
+/// The issue for `constraint` without an instance. When only a type that a
+/// value leaves open is in the way, as in `Nothing == Nothing`, no instance is
+/// missing: that value needs a type.
+#[inline(never)]
+pub(crate) fn missing_instance_of(
+    values: &[(ByteSpan, &SemanticValueType)],
+    callee: ByteSpan,
+    constraint: TypedConstraint,
+    context: &PureExpressionContext<'_>,
+) -> PureCallIssue {
+    let undecided = values
+        .iter()
+        .find(|(_, value)| has_open_position(value, context))
+        .filter(|_| needs_only_open_types(&constraint, context));
+    if let Some((call, _)) = undecided {
+        return PureCallIssue::AmbiguousTypeArguments { call: *call };
+    }
+    PureCallIssue::MissingInstance {
+        scoped: context.scoped_evidence(),
+        callee,
+        constraint,
+        unfixed_arguments: false,
+    }
+}
+
+/// Whether nothing but open types keeps `constraint` from an instance: it has
+/// no other argument, or `Int` in their place gives one.
+pub(super) fn needs_only_open_types(
+    constraint: &TypedConstraint,
+    context: &PureExpressionContext<'_>,
+) -> bool {
+    let arguments = constraint
+        .arguments
+        .iter()
+        .map(|argument| context.semantic_value_from_typed_type(argument))
+        .collect::<Vec<_>>();
+    if arguments
+        .iter()
+        .all(|value| is_open_position(value, context))
+    {
+        return true;
+    }
+    let int = SemanticValueType {
+        type_ref: TypedType::Named {
+            name: "Int".to_owned(),
+            arguments: Vec::new(),
+        },
+        key: SemanticTypeKey::Other,
+    };
+    let filled = TypedConstraint {
+        name: constraint.name.clone(),
+        arguments: arguments
+            .iter()
+            .map(|value| replace_open_positions(value, &int, context).type_ref)
+            .collect(),
+    };
+    filled != *constraint
+        && crate::typed::call_evidence::select_function_call_evidence(
+            &[filled],
+            &[context.trait_identity(&constraint.name)],
+            context.resolution,
+            &context.evidence_parameters,
+        )
+        .is_ok()
 }
 
 /// Whether nothing may have fixed this type yet. A type in scope that shares
