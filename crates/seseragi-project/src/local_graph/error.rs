@@ -1,7 +1,7 @@
-use crate::{ManifestError, ModuleGraphError, PackageIdentity, PackageName};
+use crate::{ManifestError, ModuleGraphError, PackageIdentity, PackageName, SourceDiagnostics};
 use std::fmt;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub enum LocalPackageGraphError {
@@ -14,6 +14,8 @@ pub enum LocalPackageGraphError {
     Manifest {
         path: PathBuf,
         error: ManifestError,
+        /// Points into the manifest when the error has a position.
+        diagnostics: Option<Box<SourceDiagnostics>>,
     },
     UnsupportedLanguageVersion {
         package: PackageName,
@@ -51,6 +53,22 @@ impl LocalPackageGraphError {
         }
     }
 
+    pub(crate) fn manifest(path: &Path, source: &str, error: ManifestError) -> Self {
+        Self::Manifest {
+            path: path.to_owned(),
+            diagnostics: error.diagnostics(path, source).map(Box::new),
+            error,
+        }
+    }
+
+    /// The diagnostics of an error that points into a manifest.
+    pub fn diagnostics(&self) -> Option<&SourceDiagnostics> {
+        match self {
+            Self::Manifest { diagnostics, .. } => diagnostics.as_deref(),
+            _ => None,
+        }
+    }
+
     pub const fn code(&self) -> &'static str {
         match self {
             Self::Manifest { .. } | Self::UnsupportedLanguageVersion { .. } => "SES-K0101",
@@ -71,7 +89,7 @@ impl fmt::Display for LocalPackageGraphError {
             Self::NotDirectory(path) => {
                 write!(formatter, "package root `{}` is not a directory", path.display())
             }
-            Self::Manifest { path, error } => {
+            Self::Manifest { path, error, .. } => {
                 write!(formatter, "invalid manifest `{}`: {error}", path.display())
             }
             Self::UnsupportedLanguageVersion {

@@ -1,15 +1,53 @@
 use crate::{
     LocalPackageGraphError, ModuleGraphError, ModuleIdentity, PackageIdentity, PackageLoadError,
 };
-use seseragi_syntax::{ByteSpan, DiagnosticArtifact};
+use seseragi_syntax::{
+    ByteRange, ByteSpan, Diagnostic, DiagnosticArtifact, DiagnosticSeverity, RelatedDiagnostic,
+};
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Diagnostics of one source module, with the text their ranges refer to.
 #[derive(Debug)]
 pub struct SourceDiagnostics {
     pub source: String,
     pub artifact: DiagnosticArtifact,
+}
+
+impl SourceDiagnostics {
+    /// One error at `primary`, with `label` under the marked text.
+    pub(crate) fn error(
+        path: &Path,
+        source: &str,
+        primary: ByteRange,
+        code: &str,
+        message_key: &str,
+        label: String,
+    ) -> Self {
+        Self {
+            source: source.to_owned(),
+            artifact: DiagnosticArtifact {
+                schema: 1,
+                source: path.to_string_lossy().into_owned(),
+                position_encoding: "utf-8".to_owned(),
+                diagnostics: vec![Diagnostic {
+                    id: "d1".to_owned(),
+                    code: code.to_owned(),
+                    severity: DiagnosticSeverity::Error,
+                    message_key: message_key.to_owned(),
+                    primary,
+                    related: vec![RelatedDiagnostic {
+                        source: None,
+                        message: label,
+                        primary,
+                    }],
+                    fixes: Vec::new(),
+                    type_difference: None,
+                    inference_conflict: None,
+                }],
+            },
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -32,6 +70,8 @@ pub enum LocalProjectLoadError {
         origin: ByteSpan,
         code: &'static str,
         reason: String,
+        /// Points at the specifier when the import itself is wrong.
+        diagnostics: Option<Box<SourceDiagnostics>>,
     },
     DuplicatePhysicalModule {
         first: Box<ModuleIdentity>,
@@ -65,10 +105,13 @@ impl LocalProjectLoadError {
         }
     }
 
-    /// The diagnostics of an error that points into a source module.
+    /// The diagnostics of an error that points into a source module or a
+    /// manifest.
     pub fn diagnostics(&self) -> Option<&SourceDiagnostics> {
         match self {
             Self::ImportCycle { diagnostics, .. } => Some(diagnostics),
+            Self::Import { diagnostics, .. } => diagnostics.as_deref(),
+            Self::Packages(error) => error.diagnostics(),
             _ => None,
         }
     }

@@ -467,9 +467,9 @@ type EventAction<Action> =
   | DispatchStopPropagation Action
   | DispatchPreventDefaultAndStop Action
 
-fn capturePointer event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
-fn releasePointer event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
-fn suppressCompatibilityClick event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn capturePointer<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn releasePointer<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
+fn suppressCompatibilityClick<Action> event: PointerEvent -> action: EventAction<Action> -> EventAction<Action>
 ```
 
 `onFocus: action`と`onBlur: action`は、bubbleする`focusin` / `focusout`をruntime内で正規化してActionをqueueへ
@@ -1039,9 +1039,9 @@ fn measure target: DomTarget
 fn observeResize<R, Failure> target: DomTarget
   -> callback: (ElementRect -> Effect<R, Failure, Unit>)
   -> Effect<R & { dom: Dom }, DomError, DomObservation<Failure>>
-fn awaitObservation observation: DomObservation<Failure>
+fn awaitObservation<Failure> observation: DomObservation<Failure>
   -> Effect<{}, Failure, Unit>
-fn disconnect observation: DomObservation<Failure>
+fn disconnect<Failure> observation: DomObservation<Failure>
   -> Effect<{}, Never, Unit>
 ```
 

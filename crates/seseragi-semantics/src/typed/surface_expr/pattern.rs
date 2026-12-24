@@ -1,5 +1,9 @@
-use crate::typed::pure_issues::MatchIssue;
-use crate::typed::pure_issues::PureCallIssue;
+use crate::typed::effect_analysis::contracts::type_ref_span;
+use crate::typed::explained::ExplainedTypes;
+use crate::typed::pure_issues::{
+    binding_value_rule, record_expected_source, record_pattern_source, BindingConflict, MatchIssue,
+    PatternConflict, PureCallIssue, TypeSource,
+};
 use crate::typed::semantic_types::{
     semantic_values_are_compatible, SemanticTypeKey, SemanticValueType,
 };
@@ -122,7 +126,7 @@ pub(crate) fn type_pattern_binding(
     } else {
         context.with_inferred_let(value, inferred.clone())
     };
-    let expression = match first {
+    let mut expression = match first {
         Some(first) if inferred.is_none() => first,
         Some(first) => {
             record(context, &first);
@@ -138,6 +142,10 @@ pub(crate) fn type_pattern_binding(
         }
         None => type_value(&expression_context),
     };
+    let source = annotation.map_or(TypeSource::Value(value.span()), |annotation| {
+        TypeSource::Annotation(type_ref_span(annotation))
+    });
+    record_expected_source(&mut expression, value, source);
     let actual = SemanticValueType {
         type_ref: application_argument_type_from_expr(&expression.value),
         key: expression.semantic_type.clone(),
@@ -150,25 +158,16 @@ pub(crate) fn type_pattern_binding(
             && !typed_type_contains_hole(&actual.type_ref)
             && !semantic_values_are_compatible(expected, &actual))
         .then(|| PureCallIssue::LocalBindingTypeMismatch {
-            conflict: match (annotation, ungrouped) {
-                (
-                    Some(TypeRef::Named {
-                        span, arguments, ..
-                    }),
-                    SurfaceExpr::Integer { .. }
-                    | SurfaceExpr::Float { .. }
-                    | SurfaceExpr::Char { .. }
-                    | SurfaceExpr::String { .. }
-                    | SurfaceExpr::Boolean { .. }
-                    | SurfaceExpr::Unit { .. },
-                ) if arguments.is_empty() && !expression.has_issues() => {
-                    Some(crate::typed::pure_issues::LiteralConflict {
-                        annotation: *span,
-                        literal: ungrouped.span(),
+            conflict: annotation
+                .filter(|_| !expression.has_issues())
+                .map(|annotation| {
+                    Box::new(BindingConflict {
+                        annotation: type_ref_span(annotation),
+                        value: ungrouped.span(),
+                        rule: binding_value_rule(ungrouped),
+                        explained: ExplainedTypes::new(expected, &actual),
                     })
-                }
-                _ => None,
-            },
+                }),
             binding: pattern.span(),
             expected: expected.type_ref.clone(),
             actual: actual.type_ref.clone(),
@@ -179,7 +178,8 @@ pub(crate) fn type_pattern_binding(
     // stage before a same-spelled quantified parameter is introduced.
     let input = expected.unwrap_or_else(|| expression_context.hydrate_semantic_value(actual));
     let surface_pattern = pattern;
-    let pattern = type_pattern(pattern, &input, &expression_context);
+    let mut pattern = type_pattern(pattern, &input, &expression_context);
+    record_pattern_source(&mut pattern.issues, surface_pattern.span(), source);
     let inferred = inferred.filter(|_| expression.pure_call_issue.is_none());
     let mut component_callables = Vec::new();
     let mut component_type_parameters = Vec::new();
@@ -396,13 +396,18 @@ fn type_collection_pattern(
             arguments[0].clone()
         }
         _ => {
-            return invalid(
+            return mismatch(
                 span,
                 format!(
                     "{} pattern requires a {} scrutinee",
                     kind.name(),
                     kind.name()
                 ),
+                &unknown_parts(TypedType::Named {
+                    name: kind.name().to_owned(),
+                    arguments: vec![TypedType::Hole],
+                }),
+                expected,
             );
         }
     };
@@ -483,24 +488,22 @@ fn type_constructor_pattern(
     let Some((owner, variant)) = context.semantic_types().constructor(target) else {
         return invalid(span, "constructor does not belong to a closed local ADT");
     };
+    let foreign_constructor = || {
+        let message = format!(
+            "constructor {} does not belong to the matched type",
+            variant.spelling
+        );
+        match context.semantic_types().constructed_type(owner) {
+            Some(constructed) => mismatch(span, message, &constructed, expected),
+            None => invalid(span, message),
+        }
+    };
     let Some((expected_owner, arguments)) = context.semantic_types().closed_adt(&expected.key)
     else {
-        return invalid(
-            span,
-            format!(
-                "constructor {} does not belong to the matched type",
-                variant.spelling
-            ),
-        );
+        return foreign_constructor();
     };
     if expected_owner != owner {
-        return invalid(
-            span,
-            format!(
-                "constructor {} does not belong to the matched type",
-                variant.spelling
-            ),
-        );
+        return foreign_constructor();
     }
     let only_variant = context
         .semantic_types()
@@ -562,16 +565,23 @@ fn type_tuple_pattern(
     let (TypedType::Tuple { elements: types }, SemanticTypeKey::Tuple(keys)) =
         (&expected.type_ref, &expected.key)
     else {
-        return invalid(span, "tuple pattern requires a tuple scrutinee");
+        return mismatch(
+            span,
+            "tuple pattern requires a tuple scrutinee",
+            &unknown_tuple(elements.len()),
+            expected,
+        );
     };
     if elements.len() != types.len() || elements.len() != keys.len() {
-        return invalid(
+        return mismatch(
             span,
             format!(
                 "tuple pattern has {} elements, matched tuple has {}",
                 elements.len(),
                 types.len()
             ),
+            &unknown_tuple(elements.len()),
+            expected,
         );
     }
     let children = elements
@@ -622,9 +632,41 @@ pub(super) fn invalid(
         issues: vec![MatchIssue::PatternMismatch {
             pattern: span,
             message: message.into(),
+            conflict: None,
         }],
         invalid: true,
     }
+}
+
+/// A pattern whose own type differs from the type of the value it is given.
+pub(super) fn mismatch(
+    span: seseragi_syntax::ByteSpan,
+    message: impl Into<String>,
+    pattern: &SemanticValueType,
+    expected: &SemanticValueType,
+) -> PatternAnalysis {
+    PatternAnalysis {
+        issues: vec![MatchIssue::PatternMismatch {
+            pattern: span,
+            message: message.into(),
+            conflict: Some(PatternConflict::new(pattern, expected)),
+        }],
+        ..invalid(span, "")
+    }
+}
+
+/// The type of a pattern that fixes only the outer shape of its value.
+pub(super) fn unknown_parts(type_ref: TypedType) -> SemanticValueType {
+    SemanticValueType {
+        type_ref,
+        key: SemanticTypeKey::Other,
+    }
+}
+
+fn unknown_tuple(length: usize) -> SemanticValueType {
+    unknown_parts(TypedType::Tuple {
+        elements: vec![TypedType::Hole; length],
+    })
 }
 
 fn suppressed_invalid(span: seseragi_syntax::ByteSpan) -> PatternAnalysis {

@@ -1,10 +1,10 @@
 //! The pair of constraints behind a type mismatch, for `lint --explain`
 //! (spec 12.14). Type checking found the mismatch; nothing is inferred again.
 
-use seseragi_syntax::{ByteSpan, InferenceConflict, InferenceConstraint};
+use seseragi_syntax::{ByteSpan, InferenceConflict, InferenceConstraint, InferenceExplanation};
 
 use super::type_labels::TypeScope;
-use crate::typed::{ExpectedBy, PureCallIssue};
+use crate::typed::{ExpectedBy, PatternConflict, PureCallIssue, SavedConflict};
 use crate::{TypeRenderOptions, TypedType};
 
 /// One side of a conflict. More than one type means that any of them fits.
@@ -28,7 +28,7 @@ pub(super) fn conflict(
     expected: Side<'_>,
     actual: Side<'_>,
     scope: &TypeScope,
-) -> InferenceConflict {
+) -> InferenceExplanation {
     // Type variables are named in source order, whichever side comes first.
     let actual_first = actual.span.start < expected.span.start;
     let mut types = expected.types.iter().collect::<Vec<_>>();
@@ -54,13 +54,47 @@ pub(super) fn conflict(
         span: side.span,
         type_name: labels.join(" or "),
     };
-    InferenceConflict {
+    InferenceExplanation::Conflict(InferenceConflict {
         expected: constraint(expected, expected_labels),
         actual: constraint(actual, actual_labels),
-    }
+    })
 }
 
-pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<InferenceConflict> {
+pub(super) fn saved_conflict(
+    origin: Option<&SavedConflict>,
+    scope: &TypeScope,
+) -> Option<InferenceExplanation> {
+    let origin = origin?;
+    let (rule, span) = origin.expected.as_ref()?;
+    Some(conflict(
+        Side::new(rule.as_str(), *span, origin.explained.expected()),
+        Side::new(origin.actual.0, origin.actual.1, origin.explained.actual()),
+        scope,
+    ))
+}
+
+pub(super) fn pattern_conflict(
+    pattern: ByteSpan,
+    origin: &PatternConflict,
+    scope: &TypeScope,
+) -> Option<InferenceExplanation> {
+    let (rule, span) = origin.source?.rule();
+    let rule = if origin.nested {
+        format!("{rule} part")
+    } else {
+        rule
+    };
+    Some(conflict(
+        Side::new(rule, span, origin.explained.expected()),
+        Side::new("pattern", pattern, origin.explained.actual()),
+        scope,
+    ))
+}
+
+pub(super) fn call_conflict(
+    issue: &PureCallIssue,
+    scope: &TypeScope,
+) -> Option<InferenceExplanation> {
     let (expected, actual) = match issue {
         PureCallIssue::ArgumentType {
             argument,
@@ -105,13 +139,24 @@ pub(super) fn call_conflict(issue: &PureCallIssue, scope: &TypeScope) -> Option<
         ),
         PureCallIssue::LocalBindingTypeMismatch {
             conflict: Some(origin),
-            expected,
-            actual,
             ..
         } => (
-            Side::new("annotation", origin.annotation, expected),
-            Side::new("literal", origin.literal, actual),
+            Side::new("annotation", origin.annotation, origin.explained.expected()),
+            Side::new(origin.rule, origin.value, origin.explained.actual()),
         ),
+        PureCallIssue::LambdaBodyTypeMismatch {
+            body,
+            expected_by: Some(source),
+            explained,
+            ..
+        } => {
+            // The source gives the type of the whole function.
+            let (rule, span) = source.rule();
+            (
+                Side::new(format!("{rule} result"), span, explained.expected()),
+                Side::new("body", *body, explained.actual()),
+            )
+        }
         PureCallIssue::LocalFunctionBodyTypeMismatch {
             annotation,
             body,

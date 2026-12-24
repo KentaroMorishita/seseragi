@@ -1,6 +1,8 @@
-use crate::{ModulePathError, PackageNameError};
+use crate::{ModulePathError, PackageNameError, SourceDiagnostics};
+use seseragi_syntax::ByteRange;
 use std::fmt;
 use std::ops::Range;
+use std::path::Path;
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum ManifestError {
@@ -73,6 +75,25 @@ impl ManifestError {
 
     pub const fn code(&self) -> &'static str {
         "SES-K0101"
+    }
+
+    /// The error at its position in the manifest, when it has one.
+    pub(crate) fn diagnostics(&self, path: &Path, source: &str) -> Option<SourceDiagnostics> {
+        let Self::Toml { message, range } = self else {
+            return None;
+        };
+        let range = range.as_ref()?;
+        Some(SourceDiagnostics::error(
+            path,
+            source,
+            ByteRange {
+                start: range.start,
+                end: range.end,
+            },
+            self.code(),
+            "package.manifest-invalid",
+            message.trim().replace('\n', "; "),
+        ))
     }
 
     pub fn range(&self) -> Option<Range<usize>> {

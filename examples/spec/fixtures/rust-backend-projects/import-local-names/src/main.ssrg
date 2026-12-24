@@ -1,0 +1,37 @@
+import { count, twice } from "./values"
+import * as values from "./values"
+import { operator <+> } from "./facade"
+
+fn parameter count: Int -> Int = count
+
+fn functionName twice: Int -> Int = twice + 1
+
+fn local value: Int -> Int = {
+  let count = value + 1
+  count
+}
+
+fn fromImport value: Int -> Int = {
+  let count = count + value
+  count
+}
+
+fn matched value: Maybe<Int> -> Int = match value {
+  Just count -> count
+  Nothing -> count
+}
+
+fn qualified count: Int -> Int = values.count + count
+
+let lambda: Int -> Int = \count: Int -> count
+
+pub effect fn main -> Unit with Console fails ConsoleError = do {
+  println (show [parameter 3, functionName 3, local 3, fromImport 3])
+  println (show [matched (Just 3), matched Nothing, qualified 3, lambda 3])
+  println (show [count | count <- [1, 2]])
+  println (show (1 <+> 2 <+> 3))
+  println (show (twice count))
+  let count = 7
+  println (show count)
+  for count <- [8, 9] { println (show count) }
+}

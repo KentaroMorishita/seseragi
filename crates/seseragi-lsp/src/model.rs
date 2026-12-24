@@ -269,3 +269,19 @@ pub struct SelectionRangeParams {
     pub text_document: TextDocumentIdentifier,
     pub positions: Vec<Position>,
 }
+
+/// The argument of `seseragi.explainDiagnostic`.
+#[derive(Deserialize)]
+pub struct ExplainDiagnosticArgument {
+    pub uri: String,
+    /// The document version that `id` belongs to.
+    pub version: Option<i64>,
+    pub id: String,
+}
+
+#[derive(Deserialize)]
+pub struct ExecuteCommandParams {
+    pub command: String,
+    #[serde(default)]
+    pub arguments: Vec<serde_json::Value>,
+}

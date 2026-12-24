@@ -10,6 +10,7 @@ const LEGACY_STUB_KIND = "seseragi-legacy-migration-stub"
 const EXPECTED_PROTOCOL_VERSION = 1
 const EXPECTED_ANALYSIS_SCHEMA_VERSION = 1
 const RESTART_LIMIT = 3
+const EXPLAIN_DIAGNOSTIC_COMMAND = "seseragi.explainDiagnostic"
 const SERVER_TARGET_TRIPLES = Object.freeze({
   "darwin-arm64": "aarch64-apple-darwin",
   "darwin-x64": "x86_64-apple-darwin",
@@ -248,6 +249,7 @@ function createExtensionController({
   })
   let client
   let output
+  let explanations
   let status
   let context
   let restartCount = 0
@@ -256,6 +258,35 @@ function createExtensionController({
   let startSequence = Promise.resolve()
 
   const log = (message) => output?.appendLine(`[Seseragi] ${message}`)
+
+  function showExplanation(text) {
+    if (explanations === undefined) {
+      explanations = vscode.window.createOutputChannel(
+        "Seseragi Type Explanation"
+      )
+      context.subscriptions.push(explanations)
+    }
+    explanations.clear()
+    explanations.append(text)
+    explanations.show(true)
+  }
+
+  async function executeCommand(command, args, next) {
+    if (command !== EXPLAIN_DIAGNOSTIC_COMMAND) return next(command, args)
+    try {
+      const explanation = await next(command, args)
+      // The client drops the server's error when the document changed.
+      if (typeof explanation?.text !== "string") {
+        throw new Error("the document changed")
+      }
+      showExplanation(explanation.text)
+      return explanation
+    } catch (error) {
+      void vscode.window.showInformationMessage(
+        `Seseragi could not explain this diagnostic: ${error.message || error}`
+      )
+    }
+  }
 
   function updateStatus(state, detail) {
     if (!status) return
@@ -360,6 +391,7 @@ function createExtensionController({
           vscode.workspace.createFileSystemWatcher("**/seseragi.toml"),
         ],
       },
+      middleware: { executeCommand },
       outputChannel: output,
       revealOutputChannelOn: RevealOutputChannelOn.Never,
       initializationFailedHandler(error) {

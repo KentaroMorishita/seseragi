@@ -44,17 +44,19 @@ mod type_ref;
 
 pub(crate) use analysis::{analyze_pure_function, PureFunctionAnalysis};
 pub(crate) use call_evidence::{
-    direct_supertrait_constraints, inherited_call_evidence, scoped_call_evidence,
-    scoped_call_evidence_from, scoped_resolved_call_evidence, select_function_call_evidence,
-    ScopedCallEvidence,
+    direct_supertrait_constraints, inherited_call_evidence, rejected_instances,
+    scoped_call_evidence, scoped_call_evidence_from, scoped_resolved_call_evidence,
+    select_function_call_evidence, InstanceOrigin, RejectedInstance, Rejection, ScopedCallEvidence,
 };
+pub(crate) use effect_analysis::contracts::type_ref_span;
 pub(crate) use effect_analysis::{analyze_effect_function, EffectFunctionIssue};
 pub(crate) use explained::{is_identified_variable, ExplainedTypes};
 pub(crate) use function_body::FunctionBodyIssue;
 use interface::typed_interface_from_modules;
 pub(crate) use pure_issues::{
-    ArrayIssue, ConditionalIssue, ExpectedBy, MatchIssue, MonadDoIssue, PureCallIssue, RangeIssue,
-    RecordIssue,
+    binding_value_rule, record_expected_source, record_pattern_source, ArrayIssue,
+    ConditionalIssue, ExpectedBy, MatchIssue, MissingPattern, MonadDoIssue, PatternConflict,
+    PureCallIssue, RangeIssue, RecordIssue, SavedConflict, TypeSource,
 };
 pub(crate) use resolution::{standard_reference_callables, standard_service_name, TypedResolution};
 pub(crate) use semantic_types::constructors::declared_parameter_name;

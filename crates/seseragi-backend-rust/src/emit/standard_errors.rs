@@ -228,6 +228,8 @@ fn eq_type(name: &str) -> bool {
             | "std/fs::FileSystemErrorKind"
             | "std/child-process::ChildProcessConfigError"
             | "std/http::HttpBuildError"
+            | "std/web/dom::DomError"
+            | "std/web/html::HtmlBuildError"
             | "std/http::HttpError"
             | "std/process::ProcessError"
             | "std/child-process::ChildExitStatus"

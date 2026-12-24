@@ -129,30 +129,10 @@ fn explain_conflict(documents: &[LintDocument], id: &str) -> Result<String, Stri
         .inference_conflict
         .as_ref()
         .ok_or_else(|| format!("no saved inference explanation for `{id}`"))?;
-    let (expected, actual) = (&conflict.expected, &conflict.actual);
-    // Constraints are numbered in source order; the conflict always names the
-    // expected type first.
-    let actual_first = actual.span.start < expected.span.start;
-    let (constraints, expected_id, actual_id) = if actual_first {
-        ([actual, expected], 2, 1)
-    } else {
-        ([expected, actual], 1, 2)
-    };
     let mut text = format!("explain {id} ({}, UTF-8 bytes)\n", doc.path);
-    for (index, constraint) in constraints.iter().enumerate() {
-        text.push_str(&format!(
-            "  {id}.{} [{}..{}) {}: [] -> {}\n",
-            index + 1,
-            constraint.span.start,
-            constraint.span.end,
-            constraint.rule,
-            constraint.type_name,
-        ));
+    for node in conflict.trace(id) {
+        text.push_str(&node.render(&format!("[{}..{})", node.span.start, node.span.end)));
     }
-    text.push_str(&format!(
-        "  {id}.3 [{}..{}) conflict({id}.{expected_id}, {id}.{actual_id}): [{}, {}] -> <unknown>\n",
-        actual.span.start, actual.span.end, expected.type_name, actual.type_name,
-    ));
     Ok(text)
 }
 

@@ -58,7 +58,7 @@ fn run_native(invocation: &Invocation) -> Result<i32, String> {
         &invocation.path,
         output.path(),
         ProjectCommand::Run,
-        invocation.profile.unwrap_or_default(),
+        invocation.profile,
     )?;
     let mut command =
         std::process::Command::new(output.path().join(crate::experimental::output::EXECUTABLE));

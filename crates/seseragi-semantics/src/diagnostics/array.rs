@@ -54,6 +54,7 @@ pub(super) fn array_diagnostic(
             index,
             expected,
             actual,
+            ..
         } => (
             format!("{}.element-type-mismatch", collection.to_lowercase()),
             *element,
@@ -66,8 +67,14 @@ pub(super) fn array_diagnostic(
             type_difference(expected, actual, scope),
         ),
     };
+    let inference_conflict = match issue {
+        ArrayIssue::ElementTypeMismatch { conflict, .. } => {
+            super::inference::saved_conflict(conflict.as_deref(), scope)
+        }
+        _ => None,
+    };
     Diagnostic {
-        inference_conflict: None,
+        inference_conflict,
         type_difference,
         id: String::new(),
         code: "SES-T0101".to_owned(),

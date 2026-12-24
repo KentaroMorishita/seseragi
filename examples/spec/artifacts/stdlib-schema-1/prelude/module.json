@@ -3477,6 +3477,14 @@
       "identity": "Debug<std/web/storage::StorageError>"
     },
     {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DomError",
+      "typeConstructorCanonical": "std/web/dom::DomError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::DomError>"
+    },
+    {
       "trait": "Show",
       "traitCanonical": "std/prelude::Show",
       "typeConstructor": "DomError",
@@ -3491,6 +3499,54 @@
       "typeConstructorCanonical": "std/web/dom::DomError",
       "typeConstructorArity": 0,
       "identity": "Debug<std/web/dom::DomError>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HydrationMode",
+      "typeConstructorCanonical": "std/web/dom::HydrationMode",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::HydrationMode>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "HydrationMode",
+      "typeConstructorCanonical": "std/web/dom::HydrationMode",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/dom::HydrationMode>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "CleanupMode",
+      "typeConstructorCanonical": "std/web/dom::CleanupMode",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::CleanupMode>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "CleanupMode",
+      "typeConstructorCanonical": "std/web/dom::CleanupMode",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/dom::CleanupMode>"
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "DomOptions",
+      "typeConstructorCanonical": "std/web/dom::DomOptions",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/dom::DomOptions>"
+    },
+    {
+      "trait": "Show",
+      "traitCanonical": "std/prelude::Show",
+      "typeConstructor": "DomOptions",
+      "typeConstructorCanonical": "std/web/dom::DomOptions",
+      "typeConstructorArity": 0,
+      "identity": "Show<std/web/dom::DomOptions>"
     },
     {
       "trait": "Show",
@@ -3521,6 +3577,14 @@
           "typeArgumentIndex": 0
         }
       ]
+    },
+    {
+      "trait": "Eq",
+      "traitCanonical": "std/prelude::Eq",
+      "typeConstructor": "HtmlBuildError",
+      "typeConstructorCanonical": "std/web/html::HtmlBuildError",
+      "typeConstructorArity": 0,
+      "identity": "Eq<std/web/html::HtmlBuildError>"
     },
     {
       "trait": "Show",
@@ -6475,6 +6539,14 @@
       },
       {
         "trait": "Eq",
+        "head": "CleanupMode",
+        "identity": "Eq<std/web/dom::CleanupMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "DateTimeError",
         "identity": "Eq<std/time::DateTimeError>",
         "status": "specified-and-implemented",
@@ -6541,6 +6613,22 @@
         "trait": "Eq",
         "head": "DirectoryEntry",
         "identity": "Eq<std/fs::DirectoryEntry>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "DomError",
+        "identity": "Eq<std/web/dom::DomError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "DomOptions",
+        "identity": "Eq<std/web/dom::DomOptions>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -6698,6 +6786,14 @@
       },
       {
         "trait": "Eq",
+        "head": "HtmlBuildError",
+        "identity": "Eq<std/web/html::HtmlBuildError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
         "head": "HttpBuildError",
         "identity": "Eq<std/http::HttpBuildError>",
         "status": "specified-and-implemented",
@@ -6724,6 +6820,14 @@
         "trait": "Eq",
         "head": "HttpVersion",
         "identity": "Eq<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.3 / 9.4"
+      },
+      {
+        "trait": "Eq",
+        "head": "HydrationMode",
+        "identity": "Eq<std/web/dom::HydrationMode>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.3 / 9.4"
@@ -8422,6 +8526,14 @@
       },
       {
         "trait": "Show",
+        "head": "CleanupMode",
+        "identity": "Show<std/web/dom::CleanupMode>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
         "head": "ConsoleError",
         "identity": "Show<std/prelude::ConsoleError>",
         "status": "specified-and-implemented",
@@ -8504,6 +8616,14 @@
         "trait": "Show",
         "head": "DomError",
         "identity": "Show<std/web/dom::DomError>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "DomOptions",
+        "identity": "Show<std/web/dom::DomOptions>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
@@ -8704,6 +8824,14 @@
         "trait": "Show",
         "head": "HttpVersion",
         "identity": "Show<std/http::HttpVersion>",
+        "status": "specified-and-implemented",
+        "classification": "dictionary",
+        "spec": "9.11"
+      },
+      {
+        "trait": "Show",
+        "head": "HydrationMode",
+        "identity": "Show<std/web/dom::HydrationMode>",
         "status": "specified-and-implemented",
         "classification": "dictionary",
         "spec": "9.11"
