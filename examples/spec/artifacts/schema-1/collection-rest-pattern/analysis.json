@@ -506,7 +506,7 @@
     {
       "range": {
         "start": 20,
-        "end": 30
+        "end": 25
       },
       "symbol": 3
     },
@@ -534,7 +534,7 @@
     {
       "range": {
         "start": 72,
-        "end": 82
+        "end": 77
       },
       "symbol": 3
     },
@@ -618,7 +618,7 @@
     {
       "range": {
         "start": 222,
-        "end": 231
+        "end": 226
       },
       "symbol": 12
     },
@@ -646,7 +646,7 @@
     {
       "range": {
         "start": 273,
-        "end": 282
+        "end": 277
       },
       "symbol": 12
     },

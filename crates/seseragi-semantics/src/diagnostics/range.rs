@@ -1,28 +1,33 @@
 use crate::typed::RangeIssue;
 use seseragi_syntax::{ByteRange, ByteSpan, Diagnostic, DiagnosticSeverity, RelatedDiagnostic};
 
-use super::type_labels::type_label;
+use super::type_labels::{type_label, TypeScope};
 
 pub(super) fn collect_range_diagnostic(
     issue: Option<&RangeIssue>,
     declaration: ByteSpan,
+    scope: &TypeScope,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Some(issue) = issue else {
         return;
     };
-    diagnostics.push(range_diagnostic(issue, declaration));
+    diagnostics.push(range_diagnostic(issue, declaration, scope));
 }
 
-pub(super) fn range_diagnostic(issue: &RangeIssue, declaration: ByteSpan) -> Diagnostic {
+pub(super) fn range_diagnostic(
+    issue: &RangeIssue,
+    declaration: ByteSpan,
+    scope: &TypeScope,
+) -> Diagnostic {
     Diagnostic {
         type_difference: None,
-        inference_conflict: None,
+        inference_conflict: super::inference::saved_conflict(Some(&issue.conflict), scope),
         id: String::new(),
         code: "SES-T0101".to_owned(),
         severity: DiagnosticSeverity::Error,
         message_key: "range.endpoint-not-int".to_owned(),
-        primary: byte_range(issue.endpoint),
+        primary: byte_range(issue.conflict.actual.1),
         related: vec![RelatedDiagnostic {
             source: None,
             message: format!(

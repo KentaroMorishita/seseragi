@@ -518,7 +518,9 @@ fn should_join(
     // describing the same items.
     if enclosing.is_some_and(|open| {
         delimiters.contains_comment(open)
-            && (previous == open || previous_token.kind == TokenKind::PunctuationComma)
+            && (previous == open
+                || previous_token.kind == TokenKind::PunctuationComma
+                    && !delimiters.separates_type_arguments(previous))
     }) {
         return false;
     }
@@ -593,6 +595,12 @@ fn should_join(
             TokenKind::KeywordThen | TokenKind::KeywordElse
         )
         || following_token.raw == "where"
+    {
+        return true;
+    }
+
+    if angles.contains(&previous) && previous_token.raw == "<"
+        || angles.contains(&following) && following_token.raw == ">"
     {
         return true;
     }
@@ -2169,6 +2177,8 @@ pub(super) struct Delimiters {
     enclosing: Vec<Option<usize>>,
     /// Opening delimiters with a comment anywhere before their closer.
     commented: HashSet<usize>,
+    /// The commas directly inside `<` and `>`, which are no delimiters.
+    type_argument_commas: HashSet<usize>,
 }
 
 impl Delimiters {
@@ -2176,9 +2186,23 @@ impl Delimiters {
         let mut matching = vec![None; tokens.len()];
         let mut enclosing = vec![None; tokens.len()];
         let mut commented = HashSet::new();
+        let mut type_argument_commas = HashSet::new();
         let mut stack: Vec<usize> = Vec::new();
+        // The delimiters around each `<` that is still open.
+        let mut open_angles: Vec<usize> = Vec::new();
         for (index, token) in tokens.iter().enumerate() {
             enclosing[index] = stack.last().copied();
+            if angles.contains(&index) {
+                if token.raw == "<" {
+                    open_angles.push(stack.len());
+                } else {
+                    open_angles.pop();
+                }
+            } else if token.kind == TokenKind::PunctuationComma
+                && open_angles.last() == Some(&stack.len())
+            {
+                type_argument_commas.insert(index);
+            }
             if token.kind == TokenKind::TriviaComment {
                 commented.extend(stack.iter().copied());
             } else if is_open_delimiter(token.kind) {
@@ -2246,7 +2270,12 @@ impl Delimiters {
             branch_depth,
             enclosing,
             commented,
+            type_argument_commas,
         }
+    }
+
+    fn separates_type_arguments(&self, comma: usize) -> bool {
+        self.type_argument_commas.contains(&comma)
     }
 
     pub fn matching(&self, index: usize) -> Option<usize> {

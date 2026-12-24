@@ -17,8 +17,8 @@
       "namespace": "type",
       "kind": "type",
       "definition": {
-        "start": 47,
-        "end": 53
+        "start": 43,
+        "end": 49
       },
       "typeName": "Action"
     },
@@ -30,8 +30,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 60,
-        "end": 67
+        "start": 56,
+        "end": 63
       },
       "typeName": "Action"
     },
@@ -43,8 +43,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 72,
-        "end": 83
+        "start": 68,
+        "end": 79
       },
       "typeName": "Int -> Action",
       "callable": {
@@ -72,8 +72,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 92,
-        "end": 103
+        "start": 88,
+        "end": 99
       },
       "typeName": "String -> Action",
       "callable": {
@@ -101,8 +101,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 115,
-        "end": 123
+        "start": 111,
+        "end": 119
       },
       "typeName": "Action"
     },
@@ -114,8 +114,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 128,
-        "end": 139
+        "start": 124,
+        "end": 135
       },
       "typeName": "html.MouseEvent -> html.EventAction<Action>",
       "callable": {
@@ -143,8 +143,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 254,
-        "end": 267
+        "start": 250,
+        "end": 263
       },
       "typeName": "html.PointerEvent -> html.EventAction<Action>",
       "callable": {
@@ -172,8 +172,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 390,
-        "end": 402
+        "start": 386,
+        "end": 398
       },
       "typeName": "html.ScrollEvent -> html.EventAction<Action>",
       "callable": {
@@ -201,8 +201,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 511,
-        "end": 515
+        "start": 507,
+        "end": 511
       },
       "typeName": "Unit -> html.Html<Action>",
       "callable": {
@@ -793,8 +793,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 140,
-        "end": 145
+        "start": 136,
+        "end": 141
       },
       "typeName": "html.MouseEvent"
     },
@@ -806,8 +806,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 268,
-        "end": 273
+        "start": 264,
+        "end": 269
       },
       "typeName": "html.PointerEvent"
     },
@@ -819,8 +819,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 403,
-        "end": 408
+        "start": 399,
+        "end": 404
       },
       "typeName": "html.ScrollEvent"
     },
@@ -862,64 +862,64 @@
   "symbolOccurrences": [
     {
       "range": {
-        "start": 47,
-        "end": 53
+        "start": 43,
+        "end": 49
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 60,
-        "end": 67
+        "start": 56,
+        "end": 63
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 72,
-        "end": 83
+        "start": 68,
+        "end": 79
       },
       "symbol": 2
     },
     {
       "range": {
-        "start": 92,
-        "end": 103
+        "start": 88,
+        "end": 99
       },
       "symbol": 3
     },
     {
       "range": {
-        "start": 115,
-        "end": 123
+        "start": 111,
+        "end": 119
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 128,
-        "end": 139
+        "start": 124,
+        "end": 135
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 254,
-        "end": 267
+        "start": 250,
+        "end": 263
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 390,
-        "end": 402
+        "start": 386,
+        "end": 398
       },
       "symbol": 7
     },
     {
       "range": {
-        "start": 511,
-        "end": 515
+        "start": 507,
+        "end": 511
       },
       "symbol": 8
     },
@@ -932,232 +932,232 @@
     },
     {
       "range": {
-        "start": 140,
-        "end": 145
+        "start": 136,
+        "end": 141
       },
       "symbol": 42
     },
     {
       "range": {
-        "start": 268,
-        "end": 273
+        "start": 264,
+        "end": 269
       },
       "symbol": 43
     },
     {
       "range": {
-        "start": 403,
-        "end": 408
+        "start": 399,
+        "end": 404
       },
       "symbol": 44
     },
     {
       "range": {
-        "start": 84,
-        "end": 87
+        "start": 80,
+        "end": 83
       },
       "symbol": 40
     },
     {
       "range": {
-        "start": 104,
-        "end": 110
+        "start": 100,
+        "end": 106
       },
       "symbol": 41
     },
     {
       "range": {
-        "start": 147,
-        "end": 162
+        "start": 143,
+        "end": 158
       },
       "symbol": 21
     },
     {
       "range": {
-        "start": 166,
-        "end": 190
+        "start": 162,
+        "end": 178
       },
       "symbol": 26
     },
     {
       "range": {
-        "start": 183,
-        "end": 189
+        "start": 179,
+        "end": 185
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 195,
-        "end": 222
+        "start": 191,
+        "end": 218
       },
       "symbol": 29
     },
     {
       "range": {
-        "start": 224,
-        "end": 235
+        "start": 220,
+        "end": 231
       },
       "symbol": 2
     },
     {
       "range": {
-        "start": 236,
-        "end": 241
+        "start": 232,
+        "end": 237
       },
       "symbol": 42
     },
     {
       "range": {
-        "start": 275,
-        "end": 292
+        "start": 271,
+        "end": 288
       },
       "symbol": 22
     },
     {
       "range": {
-        "start": 296,
-        "end": 320
+        "start": 292,
+        "end": 308
       },
       "symbol": 26
     },
     {
       "range": {
-        "start": 313,
-        "end": 319
+        "start": 309,
+        "end": 315
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 325,
-        "end": 353
+        "start": 321,
+        "end": 349
       },
       "symbol": 30
     },
     {
       "range": {
-        "start": 355,
-        "end": 366
+        "start": 351,
+        "end": 362
       },
       "symbol": 3
     },
     {
       "range": {
-        "start": 367,
-        "end": 372
+        "start": 363,
+        "end": 368
       },
       "symbol": 43
     },
     {
       "range": {
-        "start": 410,
-        "end": 426
+        "start": 406,
+        "end": 422
       },
       "symbol": 24
     },
     {
       "range": {
-        "start": 430,
-        "end": 454
+        "start": 426,
+        "end": 442
       },
       "symbol": 26
     },
     {
       "range": {
-        "start": 447,
-        "end": 453
+        "start": 443,
+        "end": 449
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 459,
-        "end": 493
+        "start": 455,
+        "end": 489
       },
       "symbol": 31
     },
     {
       "range": {
-        "start": 494,
-        "end": 502
+        "start": 490,
+        "end": 498
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 519,
-        "end": 536
+        "start": 515,
+        "end": 524
       },
       "symbol": 11
     },
     {
       "range": {
-        "start": 529,
-        "end": 535
+        "start": 525,
+        "end": 531
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 541,
-        "end": 549
+        "start": 537,
+        "end": 545
       },
       "symbol": 45
     },
     {
       "range": {
-        "start": 565,
-        "end": 572
+        "start": 561,
+        "end": 568
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 654,
-        "end": 665
+        "start": 650,
+        "end": 661
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 682,
-        "end": 693
+        "start": 678,
+        "end": 689
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 714,
-        "end": 727
+        "start": 710,
+        "end": 723
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 746,
-        "end": 759
+        "start": 742,
+        "end": 755
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 780,
-        "end": 791
+        "start": 776,
+        "end": 787
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 812,
-        "end": 823
+        "start": 808,
+        "end": 819
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 839,
-        "end": 851
+        "start": 835,
+        "end": 847
       },
       "symbol": 7
     }
@@ -1165,316 +1165,316 @@
   "typeOccurrences": [
     {
       "range": {
-        "start": 47,
-        "end": 53
+        "start": 43,
+        "end": 49
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 60,
-        "end": 67
+        "start": 56,
+        "end": 63
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 72,
-        "end": 83
+        "start": 68,
+        "end": 79
       },
       "type": "Int -> Action"
     },
     {
       "range": {
-        "start": 92,
-        "end": 103
+        "start": 88,
+        "end": 99
       },
       "type": "String -> Action"
     },
     {
       "range": {
-        "start": 115,
-        "end": 123
+        "start": 111,
+        "end": 119
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 128,
-        "end": 139
+        "start": 124,
+        "end": 135
       },
       "type": "html.MouseEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 140,
-        "end": 145
+        "start": 136,
+        "end": 141
       },
       "type": "html.MouseEvent"
     },
     {
       "range": {
-        "start": 183,
-        "end": 189
+        "start": 179,
+        "end": 185
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 195,
-        "end": 222
+        "start": 191,
+        "end": 218
       },
       "type": "Action -> EventAction<Action>"
     },
     {
       "range": {
-        "start": 195,
-        "end": 249
+        "start": 191,
+        "end": 245
       },
       "type": "html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 224,
-        "end": 235
+        "start": 220,
+        "end": 231
       },
       "type": "Int -> Action"
     },
     {
       "range": {
-        "start": 224,
-        "end": 248
+        "start": 220,
+        "end": 244
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 236,
-        "end": 241
+        "start": 232,
+        "end": 237
       },
       "type": "html.MouseEvent"
     },
     {
       "range": {
-        "start": 236,
-        "end": 248
+        "start": 232,
+        "end": 244
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 254,
-        "end": 267
+        "start": 250,
+        "end": 263
       },
       "type": "html.PointerEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 268,
-        "end": 273
+        "start": 264,
+        "end": 269
       },
       "type": "html.PointerEvent"
     },
     {
       "range": {
-        "start": 313,
-        "end": 319
+        "start": 309,
+        "end": 315
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 325,
-        "end": 353
+        "start": 321,
+        "end": 349
       },
       "type": "Action -> EventAction<Action>"
     },
     {
       "range": {
-        "start": 325,
-        "end": 385
+        "start": 321,
+        "end": 381
       },
       "type": "html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 355,
-        "end": 366
+        "start": 351,
+        "end": 362
       },
       "type": "String -> Action"
     },
     {
       "range": {
-        "start": 355,
-        "end": 384
+        "start": 351,
+        "end": 380
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 367,
-        "end": 372
+        "start": 363,
+        "end": 368
       },
       "type": "html.PointerEvent"
     },
     {
       "range": {
-        "start": 367,
-        "end": 384
+        "start": 363,
+        "end": 380
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 390,
-        "end": 402
+        "start": 386,
+        "end": 398
       },
       "type": "html.ScrollEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 403,
-        "end": 408
+        "start": 399,
+        "end": 404
       },
       "type": "html.ScrollEvent"
     },
     {
       "range": {
-        "start": 447,
-        "end": 453
+        "start": 443,
+        "end": 449
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 459,
-        "end": 493
+        "start": 455,
+        "end": 489
       },
       "type": "Action -> EventAction<Action>"
     },
     {
       "range": {
-        "start": 459,
-        "end": 502
+        "start": 455,
+        "end": 498
       },
       "type": "html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 494,
-        "end": 502
+        "start": 490,
+        "end": 498
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 511,
-        "end": 515
+        "start": 507,
+        "end": 511
       },
       "type": "Unit -> html.Html<Action>"
     },
     {
       "range": {
-        "start": 529,
-        "end": 535
+        "start": 525,
+        "end": 531
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 541,
-        "end": 549
+        "start": 537,
+        "end": 545
       },
       "type": "{ elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), children: C } -> Html<Action>"
     },
     {
       "range": {
-        "start": 541,
-        "end": 887
+        "start": 537,
+        "end": 883
       },
       "type": "html.Html<Action>"
     },
     {
       "range": {
-        "start": 550,
-        "end": 887
+        "start": 546,
+        "end": 883
       },
       "type": "{ children: String, onClick: Action, onContextMenu: (html.MouseEvent -> html.EventAction<Action>), onDoubleClick: (html.MouseEvent -> html.EventAction<Action>), onMouseDown: (html.MouseEvent -> html.EventAction<Action>), onMouseUp: (html.MouseEvent -> html.EventAction<Action>), onPointerDown: (html.PointerEvent -> html.EventAction<Action>), onPointerUp: (html.PointerEvent -> html.EventAction<Action>), onScroll: (html.ScrollEvent -> html.EventAction<Action>), preventClickDefault: Bool, stopClickPropagation: Bool }"
     },
     {
       "range": {
-        "start": 565,
-        "end": 572
+        "start": 561,
+        "end": 568
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 599,
-        "end": 603
+        "start": 595,
+        "end": 599
       },
       "type": "Bool"
     },
     {
       "range": {
-        "start": 631,
-        "end": 635
+        "start": 627,
+        "end": 631
       },
       "type": "Bool"
     },
     {
       "range": {
-        "start": 654,
-        "end": 665
+        "start": 650,
+        "end": 661
       },
       "type": "html.MouseEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 682,
-        "end": 693
+        "start": 678,
+        "end": 689
       },
       "type": "html.MouseEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 714,
-        "end": 727
+        "start": 710,
+        "end": 723
       },
       "type": "html.PointerEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 746,
-        "end": 759
+        "start": 742,
+        "end": 755
       },
       "type": "html.PointerEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 780,
-        "end": 791
+        "start": 776,
+        "end": 787
       },
       "type": "html.MouseEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 812,
-        "end": 823
+        "start": 808,
+        "end": 819
       },
       "type": "html.MouseEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 839,
-        "end": 851
+        "start": 835,
+        "end": 847
       },
       "type": "html.ScrollEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 867,
-        "end": 883
+        "start": 863,
+        "end": 879
       },
       "type": "String"
     }
@@ -1482,8 +1482,8 @@
   "callableOccurrences": [
     {
       "range": {
-        "start": 72,
-        "end": 83
+        "start": 68,
+        "end": 79
       },
       "callable": {
         "identity": "artifact/web-pointer-events::MouseButton",
@@ -1504,8 +1504,8 @@
     },
     {
       "range": {
-        "start": 92,
-        "end": 103
+        "start": 88,
+        "end": 99
       },
       "callable": {
         "identity": "artifact/web-pointer-events::PointerKind",
@@ -1526,8 +1526,8 @@
     },
     {
       "range": {
-        "start": 128,
-        "end": 139
+        "start": 124,
+        "end": 135
       },
       "callable": {
         "identity": "artifact/web-pointer-events::mouseAction",
@@ -1548,8 +1548,8 @@
     },
     {
       "range": {
-        "start": 254,
-        "end": 267
+        "start": 250,
+        "end": 263
       },
       "callable": {
         "identity": "artifact/web-pointer-events::pointerAction",
@@ -1570,8 +1570,8 @@
     },
     {
       "range": {
-        "start": 390,
-        "end": 402
+        "start": 386,
+        "end": 398
       },
       "callable": {
         "identity": "artifact/web-pointer-events::scrollAction",
@@ -1592,8 +1592,8 @@
     },
     {
       "range": {
-        "start": 511,
-        "end": 515
+        "start": 507,
+        "end": 511
       },
       "callable": {
         "identity": "artifact/web-pointer-events::view",
@@ -1613,8 +1613,8 @@
     },
     {
       "range": {
-        "start": 195,
-        "end": 222
+        "start": 191,
+        "end": 218
       },
       "callable": {
         "identity": "std/web/html::DispatchPreventDefault",
@@ -1637,8 +1637,8 @@
     },
     {
       "range": {
-        "start": 224,
-        "end": 235
+        "start": 220,
+        "end": 231
       },
       "callable": {
         "identity": "artifact/web-pointer-events::MouseButton",
@@ -1659,8 +1659,8 @@
     },
     {
       "range": {
-        "start": 325,
-        "end": 353
+        "start": 321,
+        "end": 349
       },
       "callable": {
         "identity": "std/web/html::DispatchStopPropagation",
@@ -1683,8 +1683,8 @@
     },
     {
       "range": {
-        "start": 355,
-        "end": 366
+        "start": 351,
+        "end": 362
       },
       "callable": {
         "identity": "artifact/web-pointer-events::PointerKind",
@@ -1705,8 +1705,8 @@
     },
     {
       "range": {
-        "start": 459,
-        "end": 493
+        "start": 455,
+        "end": 489
       },
       "callable": {
         "identity": "std/web/html::DispatchPreventDefaultAndStop",
@@ -1729,8 +1729,8 @@
     },
     {
       "range": {
-        "start": 541,
-        "end": 549
+        "start": 537,
+        "end": 545
       },
       "callable": {
         "identity": "std/web/html::div",
@@ -1756,8 +1756,8 @@
     },
     {
       "range": {
-        "start": 654,
-        "end": 665
+        "start": 650,
+        "end": 661
       },
       "callable": {
         "identity": "artifact/web-pointer-events::mouseAction",
@@ -1778,8 +1778,8 @@
     },
     {
       "range": {
-        "start": 682,
-        "end": 693
+        "start": 678,
+        "end": 689
       },
       "callable": {
         "identity": "artifact/web-pointer-events::mouseAction",
@@ -1800,8 +1800,8 @@
     },
     {
       "range": {
-        "start": 714,
-        "end": 727
+        "start": 710,
+        "end": 723
       },
       "callable": {
         "identity": "artifact/web-pointer-events::pointerAction",
@@ -1822,8 +1822,8 @@
     },
     {
       "range": {
-        "start": 746,
-        "end": 759
+        "start": 742,
+        "end": 755
       },
       "callable": {
         "identity": "artifact/web-pointer-events::pointerAction",
@@ -1844,8 +1844,8 @@
     },
     {
       "range": {
-        "start": 780,
-        "end": 791
+        "start": 776,
+        "end": 787
       },
       "callable": {
         "identity": "artifact/web-pointer-events::mouseAction",
@@ -1866,8 +1866,8 @@
     },
     {
       "range": {
-        "start": 812,
-        "end": 823
+        "start": 808,
+        "end": 819
       },
       "callable": {
         "identity": "artifact/web-pointer-events::mouseAction",
@@ -1888,8 +1888,8 @@
     },
     {
       "range": {
-        "start": 839,
-        "end": 851
+        "start": 835,
+        "end": 847
       },
       "callable": {
         "identity": "artifact/web-pointer-events::scrollAction",
@@ -1910,8 +1910,8 @@
     },
     {
       "range": {
-        "start": 195,
-        "end": 249
+        "start": 191,
+        "end": 245
       },
       "callable": {
         "identity": "std/web/html::DispatchPreventDefault",
@@ -1934,8 +1934,8 @@
     },
     {
       "range": {
-        "start": 224,
-        "end": 248
+        "start": 220,
+        "end": 244
       },
       "callable": {
         "identity": "artifact/web-pointer-events::MouseButton",
@@ -1956,8 +1956,8 @@
     },
     {
       "range": {
-        "start": 325,
-        "end": 385
+        "start": 321,
+        "end": 381
       },
       "callable": {
         "identity": "std/web/html::DispatchStopPropagation",
@@ -1980,8 +1980,8 @@
     },
     {
       "range": {
-        "start": 355,
-        "end": 384
+        "start": 351,
+        "end": 380
       },
       "callable": {
         "identity": "artifact/web-pointer-events::PointerKind",
@@ -2002,8 +2002,8 @@
     },
     {
       "range": {
-        "start": 459,
-        "end": 502
+        "start": 455,
+        "end": 498
       },
       "callable": {
         "identity": "std/web/html::DispatchPreventDefaultAndStop",
@@ -2026,8 +2026,8 @@
     },
     {
       "range": {
-        "start": 541,
-        "end": 887
+        "start": 537,
+        "end": 883
       },
       "callable": {
         "identity": "std/web/html::div",
@@ -2055,8 +2055,8 @@
   "completionContexts": [
     {
       "range": {
-        "start": 550,
-        "end": 887
+        "start": 546,
+        "end": 883
       },
       "type": "{ elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), children: String }",
       "recordFields": [

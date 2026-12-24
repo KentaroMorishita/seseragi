@@ -795,6 +795,8 @@ pub struct InferenceConstraint {
     /// What required the type, such as `annotation` or `argument 1`.
     pub rule: String,
     pub span: crate::ByteSpan,
+    /// The types that the constraint starts from, written like `type_name`.
+    pub inputs: Vec<String>,
     /// The required type in source syntax. Type variables are `a`, `b`, `c` in
     /// source order, and a type that inference did not fix is `<unknown>`.
     pub type_name: String,
@@ -811,7 +813,7 @@ impl InferenceExplanation {
     /// The steps in order. Their IDs start with `diagnostic_id`.
     pub fn trace(&self, diagnostic_id: &str) -> Vec<InferenceTraceNode> {
         match self {
-            Self::Conflict(conflict) => conflict.trace(diagnostic_id).into(),
+            Self::Conflict(conflict) => conflict.trace(diagnostic_id),
             Self::MissingInstance(search) => search.trace(diagnostic_id),
         }
     }
@@ -893,8 +895,12 @@ impl InstanceSearch {
 /// The first pair of constraints that could not both hold.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InferenceConflict {
-    pub expected: InferenceConstraint,
-    pub actual: InferenceConstraint,
+    /// In source order.
+    pub steps: Vec<InferenceConstraint>,
+    /// The index of the step that gave the expected type.
+    pub expected: usize,
+    /// The index of the step that gave the actual type.
+    pub actual: usize,
 }
 
 /// One step of an explanation (spec 12.14).
@@ -921,34 +927,31 @@ impl InferenceTraceNode {
 }
 
 impl InferenceConflict {
-    /// The two constraints in source order, then the conflict between them,
-    /// which always names the expected type first.
-    fn trace(&self, diagnostic_id: &str) -> [InferenceTraceNode; 3] {
-        let id = |index: usize| format!("{diagnostic_id}.{index}");
-        let node = |index: usize, constraint: &InferenceConstraint| InferenceTraceNode {
-            id: id(index),
-            rule: constraint.rule.clone(),
-            span: constraint.span,
-            inputs: Vec::new(),
-            output: constraint.type_name.clone(),
-        };
-        let (expected, actual) = (&self.expected, &self.actual);
-        let (first, second, expected_id, actual_id) = if actual.span.start < expected.span.start {
-            (actual, expected, id(2), id(1))
-        } else {
-            (expected, actual, id(1), id(2))
-        };
-        [
-            node(1, first),
-            node(2, second),
-            InferenceTraceNode {
-                id: id(3),
-                rule: format!("conflict({expected_id}, {actual_id})"),
-                span: actual.span,
-                inputs: vec![expected.type_name.clone(), actual.type_name.clone()],
-                output: "<unknown>".to_owned(),
-            },
-        ]
+    /// The steps, then the conflict between two of them, which always names
+    /// the expected type first.
+    fn trace(&self, diagnostic_id: &str) -> Vec<InferenceTraceNode> {
+        let id = |index: usize| format!("{diagnostic_id}.{}", index + 1);
+        let mut nodes = self
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(index, step)| InferenceTraceNode {
+                id: id(index),
+                rule: step.rule.clone(),
+                span: step.span,
+                inputs: step.inputs.clone(),
+                output: step.type_name.clone(),
+            })
+            .collect::<Vec<_>>();
+        let (expected, actual) = (&self.steps[self.expected], &self.steps[self.actual]);
+        nodes.push(InferenceTraceNode {
+            id: id(nodes.len()),
+            rule: format!("conflict({}, {})", id(self.expected), id(self.actual)),
+            span: actual.span,
+            inputs: vec![expected.type_name.clone(), actual.type_name.clone()],
+            output: "<unknown>".to_owned(),
+        });
+        nodes
     }
 }
 

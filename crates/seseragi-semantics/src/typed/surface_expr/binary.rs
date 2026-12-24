@@ -6,7 +6,7 @@ use super::{
     named_type, primitive_type_is, type_surface_expression, PureExpressionContext,
     SurfaceExpressionAnalysis,
 };
-use crate::typed::pure_issues::{ExpectedBy, PureCallIssue, RangeIssue};
+use crate::typed::pure_issues::{ExpectedBy, PureCallIssue, RangeIssue, SavedConflict};
 use crate::typed::semantic_types::{semantic_values_have_same_identity, SemanticValueType};
 use crate::typed::type_ref::{inferred_type_from_expr, typed_type_contains_hole};
 
@@ -175,7 +175,12 @@ pub(super) fn type_binary(
         let result_type = binary_result_type(operator, &left, &right);
         (result_type, Vec::new())
     };
-    let range_issue = range_issue(operator, [left_span, right_span], [&left, &right]);
+    let range_issue = range_issue(
+        (operator, operator_span),
+        [left_span, right_span],
+        [&left, &right],
+        context,
+    );
     let semantic_type = if missing_instance.is_some() || result_type == TypedType::Hole {
         crate::typed::semantic_types::SemanticTypeKey::Invalid
     } else if let Some(key) = arithmetic_output_identity {
@@ -442,10 +447,13 @@ fn operand_is(operand: &SurfaceExpressionAnalysis, primitive: &str) -> bool {
     )
 }
 
+// Out of the frames of the recursion over nested operators.
+#[inline(never)]
 fn range_issue(
-    operator: &str,
+    (operator, operator_span): (&str, ByteSpan),
     spans: [ByteSpan; 2],
     operands: [&SurfaceExpressionAnalysis; 2],
+    context: &PureExpressionContext<'_>,
 ) -> Option<RangeIssue> {
     if !matches!(operator, ".." | "..=") {
         return None;
@@ -455,9 +463,18 @@ fn range_issue(
         .zip(spans)
         .zip(operands)
         .find(|(_, operand)| !operand_is(operand, "Int"))
-        .map(|((position, endpoint), operand)| RangeIssue {
-            endpoint,
-            position,
-            actual: inferred_type_from_expr(&operand.value),
+        .map(|((position, endpoint), operand)| {
+            let actual = inferred_type_from_expr(&operand.value);
+            RangeIssue {
+                position,
+                conflict: SavedConflict::primitive(
+                    "Int",
+                    ("operator", operator_span),
+                    ("operand", endpoint),
+                    &actual,
+                    context.resolution,
+                ),
+                actual,
+            }
         })
 }

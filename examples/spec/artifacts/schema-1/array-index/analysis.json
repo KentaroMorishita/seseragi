@@ -17,8 +17,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 43,
-        "end": 47
+        "start": 7,
+        "end": 11
       },
       "typeName": "Array<A> -> Int -> Maybe<A>",
       "callable": {
@@ -135,8 +135,8 @@
       "namespace": "module",
       "kind": "module-import",
       "definition": {
-        "start": 12,
-        "end": 18
+        "start": 88,
+        "end": 94
       }
     },
     {
@@ -147,8 +147,8 @@
       "namespace": "type",
       "kind": "type-parameter",
       "definition": {
-        "start": 36,
-        "end": 111
+        "start": 12,
+        "end": 13
       }
     },
     {
@@ -171,8 +171,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 51,
-        "end": 57
+        "start": 15,
+        "end": 21
       },
       "typeName": "Array<A>"
     },
@@ -196,8 +196,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 71,
-        "end": 77
+        "start": 35,
+        "end": 41
       },
       "typeName": "Int"
     },
@@ -347,8 +347,8 @@
       "namespace": "value",
       "kind": "imported",
       "definition": {
-        "start": 12,
-        "end": 18
+        "start": 88,
+        "end": 94
       },
       "typeName": "Int -> Array<A> -> Maybe<A>",
       "callable": {
@@ -379,8 +379,8 @@
   "symbolOccurrences": [
     {
       "range": {
-        "start": 43,
-        "end": 47
+        "start": 7,
+        "end": 11
       },
       "symbol": 0
     },
@@ -414,85 +414,85 @@
     },
     {
       "range": {
-        "start": 12,
-        "end": 18
+        "start": 88,
+        "end": 94
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 36,
-        "end": 111
+        "start": 12,
+        "end": 13
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 51,
-        "end": 57
+        "start": 15,
+        "end": 21
       },
       "symbol": 8
     },
     {
       "range": {
-        "start": 71,
-        "end": 77
+        "start": 35,
+        "end": 41
       },
       "symbol": 10
     },
     {
       "range": {
-        "start": 59,
-        "end": 67
+        "start": 23,
+        "end": 28
       },
       "symbol": 7
     },
     {
       "range": {
-        "start": 65,
-        "end": 66
+        "start": 29,
+        "end": 30
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 79,
-        "end": 82
+        "start": 43,
+        "end": 46
       },
       "symbol": 9
     },
     {
       "range": {
-        "start": 86,
-        "end": 94
+        "start": 50,
+        "end": 55
       },
       "symbol": 11
     },
     {
       "range": {
-        "start": 92,
-        "end": 93
+        "start": 56,
+        "end": 57
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 97,
-        "end": 103
+        "start": 61,
+        "end": 67
       },
       "symbol": 8
     },
     {
       "range": {
-        "start": 104,
-        "end": 110
+        "start": 68,
+        "end": 74
       },
       "symbol": 10
     },
     {
       "range": {
         "start": 149,
-        "end": 159
+        "end": 154
       },
       "symbol": 7
     },
@@ -752,43 +752,43 @@
   "typeOccurrences": [
     {
       "range": {
-        "start": 43,
-        "end": 47
+        "start": 7,
+        "end": 11
       },
       "type": "Array<A> -> Int -> Maybe<A>"
     },
     {
       "range": {
-        "start": 51,
-        "end": 57
+        "start": 15,
+        "end": 21
       },
       "type": "Array<A>"
     },
     {
       "range": {
-        "start": 71,
-        "end": 77
+        "start": 35,
+        "end": 41
       },
       "type": "Int"
     },
     {
       "range": {
-        "start": 97,
-        "end": 103
+        "start": 61,
+        "end": 67
       },
       "type": "Array<A>"
     },
     {
       "range": {
-        "start": 97,
-        "end": 111
+        "start": 61,
+        "end": 75
       },
       "type": "Maybe<A>"
     },
     {
       "range": {
-        "start": 104,
-        "end": 110
+        "start": 68,
+        "end": 74
       },
       "type": "Int"
     },
@@ -1440,8 +1440,8 @@
   "callableOccurrences": [
     {
       "range": {
-        "start": 43,
-        "end": 47
+        "start": 7,
+        "end": 11
       },
       "callable": {
         "identity": "artifact/array-index::pick",

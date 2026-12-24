@@ -188,6 +188,7 @@ pub(super) fn call_diagnostic(
             parameter,
             expected,
             actual,
+            ..
         } => mismatch(
             "lambda.parameter-type-mismatch",
             parameter,
@@ -342,6 +343,7 @@ fn has_undetermined_type(issue: &PureCallIssue, scope: &TypeScope) -> bool {
             parameter: at,
             expected,
             actual,
+            ..
         }
         | PureCallIssue::LambdaBodyTypeMismatch {
             body: at,

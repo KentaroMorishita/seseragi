@@ -17,8 +17,8 @@
       "namespace": "type",
       "kind": "type",
       "definition": {
-        "start": 47,
-        "end": 53
+        "start": 43,
+        "end": 49
       },
       "typeName": "Action"
     },
@@ -30,8 +30,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 60,
-        "end": 67
+        "start": 56,
+        "end": 63
       },
       "typeName": "Action"
     },
@@ -43,8 +43,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 72,
-        "end": 79
+        "start": 68,
+        "end": 75
       },
       "typeName": "Action"
     },
@@ -56,8 +56,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 84,
-        "end": 94
+        "start": 80,
+        "end": 90
       },
       "typeName": "String -> Action",
       "callable": {
@@ -85,8 +85,8 @@
       "namespace": "value",
       "kind": "constructor",
       "definition": {
-        "start": 106,
-        "end": 116
+        "start": 102,
+        "end": 112
       },
       "typeName": "Action"
     },
@@ -98,8 +98,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 121,
-        "end": 130
+        "start": 117,
+        "end": 126
       },
       "typeName": "html.KeyboardEvent -> html.EventAction<Action>",
       "callable": {
@@ -127,8 +127,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 271,
-        "end": 278
+        "start": 267,
+        "end": 274
       },
       "typeName": "Effect<{}, Never, Unit> -> html.KeyboardEvent -> html.EventAction<Effect<{}, Never, Unit>>",
       "callable": {
@@ -160,8 +160,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 388,
-        "end": 397
+        "start": 384,
+        "end": 393
       },
       "typeName": "html.KeyboardEvent -> html.EventAction<Action>",
       "callable": {
@@ -189,8 +189,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 481,
-        "end": 485
+        "start": 477,
+        "end": 481
       },
       "typeName": "Unit -> html.Html<Action>",
       "callable": {
@@ -217,8 +217,8 @@
       "namespace": "value",
       "kind": "function",
       "definition": {
-        "start": 689,
-        "end": 697
+        "start": 685,
+        "end": 693
       },
       "typeName": "Effect<{}, Never, Unit> -> html.Html<Effect<{}, Never, Unit>>",
       "callable": {
@@ -798,8 +798,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 131,
-        "end": 136
+        "start": 127,
+        "end": 132
       },
       "typeName": "html.KeyboardEvent"
     },
@@ -836,8 +836,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 279,
-        "end": 285
+        "start": 275,
+        "end": 281
       },
       "typeName": "Effect<{}, Never, Unit>"
     },
@@ -849,8 +849,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 301,
-        "end": 306
+        "start": 297,
+        "end": 302
       },
       "typeName": "html.KeyboardEvent"
     },
@@ -862,8 +862,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 398,
-        "end": 403
+        "start": 394,
+        "end": 399
       },
       "typeName": "html.KeyboardEvent"
     },
@@ -909,8 +909,8 @@
       "namespace": "value",
       "kind": "parameter",
       "definition": {
-        "start": 698,
-        "end": 704
+        "start": 694,
+        "end": 700
       },
       "typeName": "Effect<{}, Never, Unit>"
     }
@@ -918,71 +918,71 @@
   "symbolOccurrences": [
     {
       "range": {
-        "start": 47,
-        "end": 53
+        "start": 43,
+        "end": 49
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 60,
-        "end": 67
+        "start": 56,
+        "end": 63
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 72,
-        "end": 79
+        "start": 68,
+        "end": 75
       },
       "symbol": 2
     },
     {
       "range": {
-        "start": 84,
-        "end": 94
+        "start": 80,
+        "end": 90
       },
       "symbol": 3
     },
     {
       "range": {
-        "start": 106,
-        "end": 116
+        "start": 102,
+        "end": 112
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 121,
-        "end": 130
+        "start": 117,
+        "end": 126
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 271,
-        "end": 278
+        "start": 267,
+        "end": 274
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 388,
-        "end": 397
+        "start": 384,
+        "end": 393
       },
       "symbol": 7
     },
     {
       "range": {
-        "start": 481,
-        "end": 485
+        "start": 477,
+        "end": 481
       },
       "symbol": 8
     },
     {
       "range": {
-        "start": 689,
-        "end": 697
+        "start": 685,
+        "end": 693
       },
       "symbol": 9
     },
@@ -995,295 +995,295 @@
     },
     {
       "range": {
-        "start": 131,
-        "end": 136
+        "start": 127,
+        "end": 132
       },
       "symbol": 42
     },
     {
       "range": {
-        "start": 279,
-        "end": 285
+        "start": 275,
+        "end": 281
       },
       "symbol": 45
     },
     {
       "range": {
-        "start": 301,
-        "end": 306
+        "start": 297,
+        "end": 302
       },
       "symbol": 46
     },
     {
       "range": {
-        "start": 398,
-        "end": 403
+        "start": 394,
+        "end": 399
       },
       "symbol": 47
     },
     {
       "range": {
-        "start": 698,
-        "end": 704
+        "start": 694,
+        "end": 700
       },
       "symbol": 49
     },
     {
       "range": {
-        "start": 95,
-        "end": 101
+        "start": 91,
+        "end": 97
       },
       "symbol": 41
     },
     {
       "range": {
-        "start": 138,
-        "end": 156
+        "start": 134,
+        "end": 152
       },
       "symbol": 21
     },
     {
       "range": {
-        "start": 160,
-        "end": 184
+        "start": 156,
+        "end": 172
       },
       "symbol": 27
     },
     {
       "range": {
-        "start": 177,
-        "end": 183
+        "start": 173,
+        "end": 179
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 189,
-        "end": 202
+        "start": 185,
+        "end": 198
       },
       "symbol": 29
     },
     {
       "range": {
-        "start": 207,
-        "end": 212
+        "start": 203,
+        "end": 208
       },
       "symbol": 42
     },
     {
       "range": {
-        "start": 229,
-        "end": 239
+        "start": 225,
+        "end": 235
       },
       "symbol": 4
     },
     {
       "range": {
-        "start": 245,
-        "end": 255
+        "start": 241,
+        "end": 251
       },
       "symbol": 3
     },
     {
       "range": {
-        "start": 256,
-        "end": 261
+        "start": 252,
+        "end": 257
       },
       "symbol": 42
     },
     {
       "range": {
-        "start": 287,
-        "end": 297
+        "start": 283,
+        "end": 287
       },
       "symbol": 43
     },
     {
       "range": {
-        "start": 292,
-        "end": 296
+        "start": 288,
+        "end": 292
       },
       "symbol": 44
     },
     {
       "range": {
-        "start": 308,
-        "end": 326
+        "start": 304,
+        "end": 322
       },
       "symbol": 21
     },
     {
       "range": {
-        "start": 330,
-        "end": 358
+        "start": 326,
+        "end": 342
       },
       "symbol": 27
     },
     {
       "range": {
-        "start": 347,
-        "end": 357
+        "start": 343,
+        "end": 347
       },
       "symbol": 43
     },
     {
       "range": {
-        "start": 352,
-        "end": 356
+        "start": 348,
+        "end": 352
       },
       "symbol": 44
     },
     {
       "range": {
-        "start": 363,
-        "end": 376
+        "start": 359,
+        "end": 372
       },
       "symbol": 29
     },
     {
       "range": {
-        "start": 377,
-        "end": 383
+        "start": 373,
+        "end": 379
       },
       "symbol": 45
     },
     {
       "range": {
-        "start": 405,
-        "end": 423
+        "start": 401,
+        "end": 419
       },
       "symbol": 21
     },
     {
       "range": {
-        "start": 427,
-        "end": 451
+        "start": 423,
+        "end": 439
       },
       "symbol": 27
     },
     {
       "range": {
-        "start": 444,
-        "end": 450
+        "start": 440,
+        "end": 446
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 456,
-        "end": 472
+        "start": 452,
+        "end": 468
       },
       "symbol": 28
     },
     {
       "range": {
-        "start": 489,
-        "end": 506
+        "start": 485,
+        "end": 494
       },
       "symbol": 12
     },
     {
       "range": {
-        "start": 499,
-        "end": 505
+        "start": 495,
+        "end": 501
       },
       "symbol": 0
     },
     {
       "range": {
-        "start": 511,
-        "end": 522
+        "start": 507,
+        "end": 518
       },
       "symbol": 48
     },
     {
       "range": {
-        "start": 565,
-        "end": 572
+        "start": 561,
+        "end": 568
       },
       "symbol": 1
     },
     {
       "range": {
-        "start": 586,
-        "end": 593
+        "start": 582,
+        "end": 589
       },
       "symbol": 2
     },
     {
       "range": {
-        "start": 610,
-        "end": 619
+        "start": 606,
+        "end": 615
       },
       "symbol": 5
     },
     {
       "range": {
-        "start": 634,
-        "end": 643
+        "start": 630,
+        "end": 639
       },
       "symbol": 7
     },
     {
       "range": {
-        "start": 706,
-        "end": 716
+        "start": 702,
+        "end": 706
       },
       "symbol": 43
     },
     {
       "range": {
-        "start": 711,
-        "end": 715
+        "start": 707,
+        "end": 711
       },
       "symbol": 44
     },
     {
       "range": {
-        "start": 720,
-        "end": 741
+        "start": 716,
+        "end": 725
       },
       "symbol": 12
     },
     {
       "range": {
-        "start": 730,
-        "end": 740
+        "start": 726,
+        "end": 730
       },
       "symbol": 43
     },
     {
       "range": {
-        "start": 735,
-        "end": 739
+        "start": 731,
+        "end": 735
       },
       "symbol": 44
     },
     {
       "range": {
-        "start": 746,
-        "end": 757
+        "start": 742,
+        "end": 753
       },
       "symbol": 48
     },
     {
       "range": {
-        "start": 773,
-        "end": 779
+        "start": 769,
+        "end": 775
       },
       "symbol": 49
     },
     {
       "range": {
-        "start": 796,
-        "end": 803
+        "start": 792,
+        "end": 799
       },
       "symbol": 6
     },
     {
       "range": {
-        "start": 804,
-        "end": 810
+        "start": 800,
+        "end": 806
       },
       "symbol": 49
     }
@@ -1291,344 +1291,344 @@
   "typeOccurrences": [
     {
       "range": {
-        "start": 47,
-        "end": 53
+        "start": 43,
+        "end": 49
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 60,
-        "end": 67
+        "start": 56,
+        "end": 63
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 72,
-        "end": 79
+        "start": 68,
+        "end": 75
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 84,
-        "end": 94
+        "start": 80,
+        "end": 90
       },
       "type": "String -> Action"
     },
     {
       "range": {
-        "start": 106,
-        "end": 116
+        "start": 102,
+        "end": 112
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 121,
-        "end": 130
+        "start": 117,
+        "end": 126
       },
       "type": "html.KeyboardEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 131,
-        "end": 136
+        "start": 127,
+        "end": 132
       },
       "type": "html.KeyboardEvent"
     },
     {
       "range": {
-        "start": 177,
-        "end": 183
+        "start": 173,
+        "end": 179
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 189,
-        "end": 202
+        "start": 185,
+        "end": 198
       },
       "type": "Action -> EventAction<Action>"
     },
     {
       "range": {
-        "start": 189,
-        "end": 266
+        "start": 185,
+        "end": 262
       },
       "type": "html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 204,
-        "end": 265
+        "start": 200,
+        "end": 261
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 207,
-        "end": 212
+        "start": 203,
+        "end": 208
       },
       "type": "html.KeyboardEvent"
     },
     {
       "range": {
-        "start": 207,
-        "end": 223
+        "start": 203,
+        "end": 219
       },
       "type": "Bool"
     },
     {
       "range": {
-        "start": 229,
-        "end": 239
+        "start": 225,
+        "end": 235
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 245,
-        "end": 255
+        "start": 241,
+        "end": 251
       },
       "type": "String -> Action"
     },
     {
       "range": {
-        "start": 245,
-        "end": 265
+        "start": 241,
+        "end": 261
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 256,
-        "end": 261
+        "start": 252,
+        "end": 257
       },
       "type": "html.KeyboardEvent"
     },
     {
       "range": {
-        "start": 256,
-        "end": 265
+        "start": 252,
+        "end": 261
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 271,
-        "end": 278
+        "start": 267,
+        "end": 274
       },
       "type": "Effect<{}, Never, Unit> -> html.KeyboardEvent -> html.EventAction<Effect<{}, Never, Unit>>"
     },
     {
       "range": {
-        "start": 279,
-        "end": 285
+        "start": 275,
+        "end": 281
       },
       "type": "Effect<{}, Never, Unit>"
     },
     {
       "range": {
-        "start": 301,
-        "end": 306
+        "start": 297,
+        "end": 302
       },
       "type": "html.KeyboardEvent"
     },
     {
       "range": {
-        "start": 363,
-        "end": 376
+        "start": 359,
+        "end": 372
       },
       "type": "Action -> EventAction<Action>"
     },
     {
       "range": {
-        "start": 363,
-        "end": 383
+        "start": 359,
+        "end": 379
       },
       "type": "html.EventAction<Effect<{}, Never, Unit>>"
     },
     {
       "range": {
-        "start": 377,
-        "end": 383
+        "start": 373,
+        "end": 379
       },
       "type": "Effect<{}, Never, Unit>"
     },
     {
       "range": {
-        "start": 388,
-        "end": 397
+        "start": 384,
+        "end": 393
       },
       "type": "html.KeyboardEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 398,
-        "end": 403
+        "start": 394,
+        "end": 399
       },
       "type": "html.KeyboardEvent"
     },
     {
       "range": {
-        "start": 444,
-        "end": 450
+        "start": 440,
+        "end": 446
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 456,
-        "end": 472
+        "start": 452,
+        "end": 468
       },
       "type": "html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 481,
-        "end": 485
+        "start": 477,
+        "end": 481
       },
       "type": "Unit -> html.Html<Action>"
     },
     {
       "range": {
-        "start": 499,
-        "end": 505
+        "start": 495,
+        "end": 501
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 511,
-        "end": 522
+        "start": 507,
+        "end": 518
       },
       "type": "{ elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), disabled?: Bool, buttonType?: String, name?: String, value?: String, autoFocus?: Bool, children: C } -> Html<Action>"
     },
     {
       "range": {
-        "start": 511,
-        "end": 680
+        "start": 507,
+        "end": 676
       },
       "type": "html.Html<Action>"
     },
     {
       "range": {
-        "start": 523,
-        "end": 680
+        "start": 519,
+        "end": 676
       },
       "type": "{ children: String, id: String, onBlur: Action, onFocus: Action, onKeyDown: (html.KeyboardEvent -> html.EventAction<Action>), onKeyUp: (html.KeyboardEvent -> html.EventAction<Action>) }"
     },
     {
       "range": {
-        "start": 533,
-        "end": 550
+        "start": 529,
+        "end": 546
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 565,
-        "end": 572
+        "start": 561,
+        "end": 568
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 586,
-        "end": 593
+        "start": 582,
+        "end": 589
       },
       "type": "Action"
     },
     {
       "range": {
-        "start": 610,
-        "end": 619
+        "start": 606,
+        "end": 615
       },
       "type": "html.KeyboardEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 634,
-        "end": 643
+        "start": 630,
+        "end": 639
       },
       "type": "html.KeyboardEvent -> html.EventAction<Action>"
     },
     {
       "range": {
-        "start": 659,
-        "end": 676
+        "start": 655,
+        "end": 672
       },
       "type": "String"
     },
     {
       "range": {
-        "start": 689,
-        "end": 697
+        "start": 685,
+        "end": 693
       },
       "type": "Effect<{}, Never, Unit> -> html.Html<Effect<{}, Never, Unit>>"
     },
     {
       "range": {
-        "start": 698,
-        "end": 704
+        "start": 694,
+        "end": 700
       },
       "type": "Effect<{}, Never, Unit>"
     },
     {
       "range": {
-        "start": 746,
-        "end": 757
+        "start": 742,
+        "end": 753
       },
       "type": "{ elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), disabled?: Bool, buttonType?: String, name?: String, value?: String, autoFocus?: Bool, children: C } -> Html<Action>"
     },
     {
       "range": {
-        "start": 746,
-        "end": 845
+        "start": 742,
+        "end": 841
       },
       "type": "html.Html<Effect<{}, Never, Unit>>"
     },
     {
       "range": {
-        "start": 758,
-        "end": 845
+        "start": 754,
+        "end": 841
       },
       "type": "{ children: String, onFocus: Effect<{}, Never, Unit>, onKeyDown: (html.KeyboardEvent -> html.EventAction<Effect<{}, Never, Unit>>) }"
     },
     {
       "range": {
-        "start": 773,
-        "end": 779
+        "start": 769,
+        "end": 775
       },
       "type": "Effect<{}, Never, Unit>"
     },
     {
       "range": {
-        "start": 796,
-        "end": 803
+        "start": 792,
+        "end": 799
       },
       "type": "Effect<{}, Never, Unit> -> html.KeyboardEvent -> html.EventAction<Effect<{}, Never, Unit>>"
     },
     {
       "range": {
-        "start": 796,
-        "end": 810
+        "start": 792,
+        "end": 806
       },
       "type": "html.KeyboardEvent -> html.EventAction<Effect<{}, Never, Unit>>"
     },
     {
       "range": {
-        "start": 804,
-        "end": 810
+        "start": 800,
+        "end": 806
       },
       "type": "Effect<{}, Never, Unit>"
     },
     {
       "range": {
-        "start": 826,
-        "end": 841
+        "start": 822,
+        "end": 837
       },
       "type": "String"
     }
@@ -1636,8 +1636,8 @@
   "callableOccurrences": [
     {
       "range": {
-        "start": 84,
-        "end": 94
+        "start": 80,
+        "end": 90
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::KeyPressed",
@@ -1658,8 +1658,8 @@
     },
     {
       "range": {
-        "start": 121,
-        "end": 130
+        "start": 117,
+        "end": 126
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::keyAction",
@@ -1680,8 +1680,8 @@
     },
     {
       "range": {
-        "start": 271,
-        "end": 278
+        "start": 267,
+        "end": 274
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::taskKey",
@@ -1706,8 +1706,8 @@
     },
     {
       "range": {
-        "start": 388,
-        "end": 397
+        "start": 384,
+        "end": 393
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::ignoreKey",
@@ -1728,8 +1728,8 @@
     },
     {
       "range": {
-        "start": 481,
-        "end": 485
+        "start": 477,
+        "end": 481
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::view",
@@ -1749,8 +1749,8 @@
     },
     {
       "range": {
-        "start": 689,
-        "end": 697
+        "start": 685,
+        "end": 693
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::taskView",
@@ -1771,8 +1771,8 @@
     },
     {
       "range": {
-        "start": 189,
-        "end": 202
+        "start": 185,
+        "end": 198
       },
       "callable": {
         "identity": "std/web/html::Dispatch",
@@ -1795,8 +1795,8 @@
     },
     {
       "range": {
-        "start": 245,
-        "end": 255
+        "start": 241,
+        "end": 251
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::KeyPressed",
@@ -1817,8 +1817,8 @@
     },
     {
       "range": {
-        "start": 363,
-        "end": 376
+        "start": 359,
+        "end": 372
       },
       "callable": {
         "identity": "std/web/html::Dispatch",
@@ -1841,8 +1841,8 @@
     },
     {
       "range": {
-        "start": 511,
-        "end": 522
+        "start": 507,
+        "end": 518
       },
       "callable": {
         "identity": "std/web/html::button",
@@ -1868,8 +1868,8 @@
     },
     {
       "range": {
-        "start": 610,
-        "end": 619
+        "start": 606,
+        "end": 615
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::keyAction",
@@ -1890,8 +1890,8 @@
     },
     {
       "range": {
-        "start": 634,
-        "end": 643
+        "start": 630,
+        "end": 639
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::ignoreKey",
@@ -1912,8 +1912,8 @@
     },
     {
       "range": {
-        "start": 746,
-        "end": 757
+        "start": 742,
+        "end": 753
       },
       "callable": {
         "identity": "std/web/html::button",
@@ -1939,8 +1939,8 @@
     },
     {
       "range": {
-        "start": 796,
-        "end": 803
+        "start": 792,
+        "end": 799
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::taskKey",
@@ -1965,8 +1965,8 @@
     },
     {
       "range": {
-        "start": 189,
-        "end": 266
+        "start": 185,
+        "end": 262
       },
       "callable": {
         "identity": "std/web/html::Dispatch",
@@ -1989,8 +1989,8 @@
     },
     {
       "range": {
-        "start": 245,
-        "end": 265
+        "start": 241,
+        "end": 261
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::KeyPressed",
@@ -2011,8 +2011,8 @@
     },
     {
       "range": {
-        "start": 363,
-        "end": 383
+        "start": 359,
+        "end": 379
       },
       "callable": {
         "identity": "std/web/html::Dispatch",
@@ -2035,8 +2035,8 @@
     },
     {
       "range": {
-        "start": 511,
-        "end": 680
+        "start": 507,
+        "end": 676
       },
       "callable": {
         "identity": "std/web/html::button",
@@ -2062,8 +2062,8 @@
     },
     {
       "range": {
-        "start": 746,
-        "end": 845
+        "start": 742,
+        "end": 841
       },
       "callable": {
         "identity": "std/web/html::button",
@@ -2089,8 +2089,8 @@
     },
     {
       "range": {
-        "start": 796,
-        "end": 810
+        "start": 792,
+        "end": 806
       },
       "callable": {
         "identity": "artifact/web-keyboard-events::taskKey",
@@ -2122,8 +2122,8 @@
   "completionContexts": [
     {
       "range": {
-        "start": 523,
-        "end": 680
+        "start": 519,
+        "end": 676
       },
       "type": "{ elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Action, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Action, onBlur?: Action, onKeyDown?: (KeyboardEvent -> EventAction<Action>), onKeyUp?: (KeyboardEvent -> EventAction<Action>), onMouseDown?: (MouseEvent -> EventAction<Action>), onMouseUp?: (MouseEvent -> EventAction<Action>), onPointerDown?: (PointerEvent -> EventAction<Action>), onPointerMove?: (PointerEvent -> EventAction<Action>), onPointerUp?: (PointerEvent -> EventAction<Action>), onPointerCancel?: (PointerEvent -> EventAction<Action>), onWheel?: (WheelEvent -> EventAction<Action>), onDoubleClick?: (MouseEvent -> EventAction<Action>), onContextMenu?: (MouseEvent -> EventAction<Action>), onScroll?: (ScrollEvent -> EventAction<Action>), disabled?: Bool, buttonType?: String, name?: String, value?: String, autoFocus?: Bool, children: String }",
       "recordFields": [
@@ -2316,8 +2316,8 @@
     },
     {
       "range": {
-        "start": 758,
-        "end": 845
+        "start": 754,
+        "end": 841
       },
       "type": "{ elementRef?: ElementRef, id?: String, class?: String, title?: String, hidden?: Bool, key?: String, style?: Style, attributes?: Array<Attribute>, role?: String, tabIndex?: Int, lang?: String, dir?: String, draggable?: Bool, contentEditable?: Bool, inert?: Bool, ariaLabel?: String, ariaBusy?: Bool, ariaExpanded?: Bool, ariaHidden?: Bool, ariaSelected?: Bool, onClick?: Effect<{}, Never, Unit>, preventClickDefault?: Bool, stopClickPropagation?: Bool, onFocus?: Effect<{}, Never, Unit>, onBlur?: Effect<{}, Never, Unit>, onKeyDown?: (KeyboardEvent -> EventAction<Effect<{}, Never, Unit>>), onKeyUp?: (KeyboardEvent -> EventAction<Effect<{}, Never, Unit>>), onMouseDown?: (MouseEvent -> EventAction<Effect<{}, Never, Unit>>), onMouseUp?: (MouseEvent -> EventAction<Effect<{}, Never, Unit>>), onPointerDown?: (PointerEvent -> EventAction<Effect<{}, Never, Unit>>), onPointerMove?: (PointerEvent -> EventAction<Effect<{}, Never, Unit>>), onPointerUp?: (PointerEvent -> EventAction<Effect<{}, Never, Unit>>), onPointerCancel?: (PointerEvent -> EventAction<Effect<{}, Never, Unit>>), onWheel?: (WheelEvent -> EventAction<Effect<{}, Never, Unit>>), onDoubleClick?: (MouseEvent -> EventAction<Effect<{}, Never, Unit>>), onContextMenu?: (MouseEvent -> EventAction<Effect<{}, Never, Unit>>), onScroll?: (ScrollEvent -> EventAction<Effect<{}, Never, Unit>>), disabled?: Bool, buttonType?: String, name?: String, value?: String, autoFocus?: Bool, children: String }",
       "recordFields": [
